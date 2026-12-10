@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { IssueId } from "@kira/domain/Issue/Issue.id"
+import { IssueDescription, IssueTitle } from "@kira/domain/Issue/Issue.values"
 import { KIR } from "@kira/domain/Team/Team.id"
 import { WORKSPACE } from "@kira/domain/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
@@ -23,7 +24,17 @@ import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIs
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
-import { editIssue, failureText, GetMe, issuesOf, Kira, peopleOf } from "./Kira.ts"
+import {
+	cardsOf,
+	editIssue,
+	failureText,
+	GetMe,
+	issuesOf,
+	Kira,
+	peopleOf,
+	textsOf,
+	textsToOpen,
+} from "./Kira.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -53,8 +64,8 @@ const fileIssue = (draft: Writing) => {
 		input: {
 			issueId,
 			team: KIR,
-			title: draft.title.trim(),
-			description: draft.description,
+			title: IssueTitle.plain(issueId, draft.title.trim()),
+			description: IssueDescription.plain(issueId, draft.description),
 			status: draft.status,
 			priority: draft.priority,
 			assignee: draft.assignee,
@@ -135,6 +146,10 @@ export const IssuesPage = Html.component({
 		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		me: { query: GetMe, args: () => ({}) },
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) => textsToOpen(cardsOf(queries.board).map((card) => card.title)),
+		},
 	},
 }).make({
 	init: () => ({
@@ -145,7 +160,7 @@ export const IssuesPage = Html.component({
 		palette: null,
 	}),
 	update: ($, message) => {
-		const loaded = () => issuesOf($.queries.board)
+		const loaded = () => issuesOf($.queries.board, textsOf($.queries.texts))
 		const people = () => peopleOf($.queries.directory)
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
@@ -211,7 +226,7 @@ export const IssuesPage = Html.component({
 					return palette({ step: entry.does.step, query: "", highlight: 0 })
 				}
 				const change = entry.does.change
-				const issues = issuesOf($.queries.board)
+				const issues = issuesOf($.queries.board, textsOf($.queries.texts))
 				const requests = issues
 					.filter((issue) => open.items.includes(issue.id))
 					.map((shown) => ({ shown, request: `bulk:${shown.id}:${crypto.randomUUID()}` }))
@@ -227,7 +242,9 @@ export const IssuesPage = Html.component({
 						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
 					})
 				}
-				const shown = issuesOf($.queries.board).find((issue) => issue.id === item)
+				const shown = issuesOf($.queries.board, textsOf($.queries.texts)).find(
+					(issue) => issue.id === item,
+				)
 				if (shown === undefined) {
 					return $.evolve({
 						outcomes: (o) => [...o, refused(request, "This issue doesn't exist.")],
@@ -294,7 +311,7 @@ export const IssuesPage = Html.component({
 				RecordList(h, {
 					props: {
 						label: "Issues",
-						records: issuesOf(h.queries.board)
+						records: issuesOf(h.queries.board, textsOf(h.queries.texts))
 							.filter((issue) => inTab(model.tab, issue.status))
 							.map(toItem),
 						loading: AsyncResult.isInitial(h.queries.board),
@@ -337,7 +354,9 @@ export const IssuesPage = Html.component({
 						model.palette,
 						paletteEntries(
 							model.palette,
-							issuesOf(h.queries.board).filter((issue) => model.palette?.items.includes(issue.id)),
+							issuesOf(h.queries.board, textsOf(h.queries.texts)).filter((issue) =>
+								model.palette?.items.includes(issue.id),
+							),
 							peopleOf(h.queries.directory),
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
 						),

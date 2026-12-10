@@ -1,4 +1,6 @@
+import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
+import * as Layer from "effect/Layer"
 import { it } from "@effect/vitest"
 import { Changed } from "../src/Changed.rejection.ts"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
@@ -13,6 +15,7 @@ import {
 } from "../src/Issue/FileIssue.command.ts"
 import { Issue } from "../src/Issue/Issue.aggregate.ts"
 import { IssueId } from "../src/Issue/Issue.id.ts"
+import { IssueDescription, IssueTitle } from "../src/Issue/Issue.values.ts"
 import { IssueBoard } from "../src/Issue/IssueBoard.view.ts"
 import { IssueDetail } from "../src/Issue/IssueDetail.view.ts"
 import { IssueMoved, MoveIssue } from "../src/Issue/MoveIssue.command.ts"
@@ -28,7 +31,7 @@ import { Team } from "../src/Team/Team.aggregate.ts"
 import { KIR } from "../src/Team/Team.id.ts"
 import { WORKSPACE } from "../src/Workspace.ts"
 
-const story = Story.make(Kira, { layer: KiraHandlers })
+const story = Story.make(Kira, { layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)) })
 
 const ada = Email.make("ada@example.com")
 const grace = Email.make("grace@example.com")
@@ -36,25 +39,37 @@ const kir = Team.ref(KIR)
 const first = Issue.ref(IssueId.make("issue-1"))
 const second = Issue.ref(IssueId.make("issue-2"))
 
+const typed = (text: string, issueId: IssueId = first.id) => IssueTitle.plain(issueId, text)
+const titled = (text: string, issueId: IssueId = first.id) =>
+	Domain.sealedInTest(IssueTitle, issueId, text)
+const written = (text: string, issueId: IssueId = first.id) => IssueDescription.plain(issueId, text)
+const described = (text: string, issueId: IssueId = first.id) =>
+	Domain.sealedInTest(IssueDescription, issueId, text)
+
 const as = (email: Email) => Story.provide(CurrentStamp, personOnScreen(email))
 
 const file = (issueId: IssueId, title: string, assignee: Email | null = null) =>
 	new FileIssue({
 		issueId,
 		team: kir.id,
-		title,
-		description: "",
+		title: typed(title, issueId),
+		description: written("", issueId),
 		status: "backlog",
 		priority: "none",
 		assignee,
 	})
 
-const filed = (number: number, title: string, assignee: Email | null = null) =>
+const filed = (
+	number: number,
+	title: string,
+	assignee: Email | null = null,
+	issueId: IssueId = number === 2 ? second.id : first.id,
+) =>
 	new IssueFiled({
 		team: kir.id,
 		number,
-		title,
-		description: "",
+		title: titled(title, issueId),
+		description: described("", issueId),
 		status: "backlog",
 		priority: "none",
 		assignee,
@@ -138,11 +153,19 @@ it.effect("each edit records what changed and who changed it", () =>
 		),
 		as(ada),
 		Story.when(
-			new RenameIssue({ issueId: first.id, was: "Add search", title: "Add issue search" }),
+			new RenameIssue({
+				issueId: first.id,
+				was: titled("Add search").box,
+				title: typed("Add issue search"),
+			}),
 		),
 		Story.then(
 			first,
-			new IssueRenamed({ from: "Add search", to: "Add issue search", stamp: personOnScreen(ada) }),
+			new IssueRenamed({
+				from: titled("Add search"),
+				to: titled("Add issue search"),
+				stamp: personOnScreen(ada),
+			}),
 		),
 		Story.when(new MoveIssue({ issueId: first.id, was: "backlog", status: "in_progress" })),
 		Story.then(
@@ -154,10 +177,20 @@ it.effect("each edit records what changed and who changed it", () =>
 			first,
 			new IssuePrioritized({ from: "none", to: "high", stamp: personOnScreen(ada) }),
 		),
-		Story.when(new DescribeIssue({ issueId: first.id, was: "", description: "By title or key." })),
+		Story.when(
+			new DescribeIssue({
+				issueId: first.id,
+				was: described("").box,
+				description: written("By title or key."),
+			}),
+		),
 		Story.then(
 			first,
-			new IssueDescribed({ description: "By title or key.", stamp: personOnScreen(ada) }),
+			new IssueDescribed({
+				from: described(""),
+				to: described("By title or key."),
+				stamp: personOnScreen(ada),
+			}),
 		),
 		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: grace })),
 		Story.then(first, new IssueAssigned({ from: null, to: grace, stamp: personOnScreen(ada) })),
@@ -167,10 +200,10 @@ it.effect("each edit records what changed and who changed it", () =>
 			IssueDetail,
 			first,
 			(detail) =>
-				detail.issue?.title === "Add issue search" &&
+				detail.issue?.title.box === titled("Add issue search").box &&
 				detail.issue.status === "in_progress" &&
 				detail.issue.priority === "high" &&
-				detail.issue.description === "By title or key." &&
+				detail.issue.description.box === described("By title or key.").box &&
 				detail.issue.assignee === null &&
 				detail.activity.map((line) => line.kind).join() ===
 					"filed,title,status,priority,assignee,assignee",
@@ -183,7 +216,13 @@ it.effect("an edit that changes nothing records nothing", () =>
 		Story.given(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
 		Story.given(first, filed(1, "Add search")),
 		as(ada),
-		Story.when(new RenameIssue({ issueId: first.id, was: "Add search", title: "Add search" })),
+		Story.when(
+			new RenameIssue({
+				issueId: first.id,
+				was: titled("Add search").box,
+				title: typed("Add search"),
+			}),
+		),
 		Story.then(first),
 		Story.when(new MoveIssue({ issueId: first.id, was: "backlog", status: "backlog" })),
 		Story.then(first),
@@ -199,14 +238,16 @@ it.effect("an edit made from a stale value is refused and changes nothing", () =
 		Story.given(
 			first,
 			new IssueRenamed({
-				from: "Add search",
-				to: "Add issue search",
+				from: titled("Add search"),
+				to: titled("Add issue search"),
 				stamp: personOnScreen(grace),
 			}),
 		),
 		as(ada),
-		Story.when(new RenameIssue({ issueId: first.id, was: "Add search", title: "Search" })),
-		Story.rejected(new Changed({ found: "Add issue search" })),
+		Story.when(
+			new RenameIssue({ issueId: first.id, was: titled("Add search").box, title: typed("Search") }),
+		),
+		Story.rejected(new Changed({ found: titled("Add issue search").box })),
 		Story.when(new MoveIssue({ issueId: first.id, was: "todo", status: "done" })),
 		Story.rejected(new Changed({ found: "backlog" })),
 		Story.when(new AssignIssue({ issueId: first.id, was: grace, assignee: null })),
@@ -218,7 +259,13 @@ it.effect("an edit made from a stale value is refused and changes nothing", () =
 it.effect("an issue that was never filed can't be edited", () =>
 	story(
 		as(ada),
-		Story.when(new RenameIssue({ issueId: first.id, was: "Add search", title: "Add search" })),
+		Story.when(
+			new RenameIssue({
+				issueId: first.id,
+				was: titled("Add search").box,
+				title: typed("Add search"),
+			}),
+		),
 		Story.rejected(new NotFiled()),
 		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: null })),
 		Story.rejected(new NotFiled()),

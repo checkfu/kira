@@ -8,7 +8,9 @@ import { Command, Query } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type { IssueChange, Person } from "./Issue.ts"
+import type { ActivityLine, Issue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityEntry } from "@kira/domain/Issue/IssueDetail.view"
+import { IssueDescription, IssueTitle } from "@kira/domain/Issue/Issue.values"
 import { Person as PersonSchema } from "@kira/domain/Member/Directory.view"
 
 type Queries = Parameters<
@@ -60,12 +62,12 @@ export const Kira = DomainEffectUI.make(WorkspaceApi, {
 	},
 })
 
-export const issuesOf = (
-	board: AsyncResult.AsyncResult<
-		DomainEffectUI.Snapshot<{ readonly issues: Readonly<Record<string, IssueCard>> }>,
-		unknown
-	>,
-): ReadonlyArray<IssueCard> =>
+type Board = AsyncResult.AsyncResult<
+	DomainEffectUI.Snapshot<{ readonly issues: Readonly<Record<string, IssueCard>> }>,
+	unknown
+>
+
+export const cardsOf = (board: Board): ReadonlyArray<IssueCard> =>
 	Option.match(AsyncResult.value(board), {
 		onNone: () => [],
 		onSome: ({ state }) =>
@@ -74,6 +76,54 @@ export const issuesOf = (
 				onSome: ({ issues }) => Object.values(issues).toSorted((a, b) => b.number - a.number),
 			}),
 	})
+
+interface Sealed {
+	readonly subject: string
+	readonly box: string
+}
+
+export type Texts = Readonly<Record<string, string>>
+
+const PLAIN = "plain."
+const decodePlain = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))
+
+export const textOf = (texts: Texts, sealed: Sealed): string =>
+	sealed.box.startsWith(PLAIN)
+		? Option.getOrElse(decodePlain(sealed.box.slice(PLAIN.length)), () => "")
+		: (texts[sealed.box] ?? "")
+
+export const textsToOpen = (sealed: ReadonlyArray<Sealed>) => {
+	const texts = sealed.filter((text) => !text.box.startsWith(PLAIN))
+	return texts.length === 0
+		? undefined
+		: { input: { texts: texts.map(({ subject, box }) => ({ subject, box })) } }
+}
+
+export const textsOf = (opened: AsyncResult.AsyncResult<Texts, unknown>): Texts =>
+	Option.getOrElse(AsyncResult.value(opened), () => ({}))
+
+export const shownIssue = (texts: Texts, card: IssueCard): Issue => ({
+	...card,
+	title: textOf(texts, card.title),
+	description: textOf(texts, card.description),
+	card,
+})
+
+export const shownActivity = (
+	texts: Texts,
+	activity: ReadonlyArray<ActivityEntry>,
+): ReadonlyArray<ActivityLine> =>
+	activity.map((entry) => ({
+		...entry,
+		from:
+			entry.from === null || typeof entry.from === "string"
+				? entry.from
+				: textOf(texts, entry.from),
+		to: entry.to === null || typeof entry.to === "string" ? entry.to : textOf(texts, entry.to),
+	}))
+
+export const issuesOf = (board: Board, texts: Texts): ReadonlyArray<Issue> =>
+	cardsOf(board).map((card) => shownIssue(texts, card))
 
 export const peopleOf = (
 	directory: AsyncResult.AsyncResult<
@@ -128,16 +178,20 @@ const settled = (request: string) =>
 			EditSettled.make({ request, reason: failureText(failure) }),
 	})
 
-export const editIssue = (request: string, shown: IssueCard, change: IssueChange) => {
+export const editIssue = (request: string, shown: Issue, change: IssueChange) => {
 	const issueId = shown.id
 	if (change.title !== undefined) {
 		return Kira.RenameIssue.make({
-			input: { issueId, was: shown.title, title: change.title },
+			input: { issueId, was: shown.card.title.box, title: IssueTitle.plain(issueId, change.title) },
 		}).pipe(settled(request))
 	}
 	if (change.description !== undefined) {
 		return Kira.DescribeIssue.make({
-			input: { issueId, was: shown.description, description: change.description },
+			input: {
+				issueId,
+				was: shown.card.description.box,
+				description: IssueDescription.plain(issueId, change.description),
+			},
 		}).pipe(settled(request))
 	}
 	if (change.status !== undefined) {

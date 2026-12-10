@@ -2,14 +2,14 @@ import * as Schema from "effect/Schema"
 import { Email } from "../Email.ts"
 import { TeamKey } from "../Team/Team.id.ts"
 import { IssueId } from "./Issue.id.ts"
-import { Priority, Status, Title } from "./Issue.values.ts"
+import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
 
 export const IssueCard = Schema.Struct({
 	id: IssueId,
 	team: TeamKey,
 	number: Schema.Int,
-	title: Title,
-	description: Schema.String,
+	title: IssueTitle,
+	description: IssueDescription,
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),

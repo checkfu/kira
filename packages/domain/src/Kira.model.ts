@@ -5,6 +5,7 @@ import { Filing } from "./Issue/Filing.decision.ts"
 import { Issue } from "./Issue/Issue.aggregate.ts"
 import { IssueBoard, IssueBoardLive } from "./Issue/IssueBoard.view.ts"
 import { IssueDetail, IssueDetailLive } from "./Issue/IssueDetail.view.ts"
+import { OpenTexts, OpenTextsLive } from "./Issue/OpenTexts.query.ts"
 import { Directory, DirectoryLive } from "./Member/Directory.view.ts"
 import { Member } from "./Member/Member.aggregate.ts"
 import { Team } from "./Team/Team.aggregate.ts"
@@ -13,6 +14,7 @@ export class Kira extends Domain.Model("Kira", {
 	aggregates: [Team, Issue, Member],
 	decisions: [Filing, Assignment],
 	views: [IssueBoard, IssueDetail, Directory],
+	queries: [OpenTexts],
 	relations: {
 		AnIssuesNumberWasGivenOut: Domain.Relation({
 			over: { team: Team, issue: Issue },
@@ -45,4 +47,9 @@ export class Kira extends Domain.Model("Kira", {
 	},
 }) {}
 
-export const KiraHandlers = Layer.mergeAll(IssueBoardLive, IssueDetailLive, DirectoryLive)
+export const KiraHandlers = Layer.mergeAll(
+	IssueBoardLive,
+	IssueDetailLive,
+	DirectoryLive,
+	OpenTextsLive,
+)

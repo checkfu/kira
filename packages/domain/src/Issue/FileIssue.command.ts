@@ -7,7 +7,7 @@ import { Membership } from "../Member/Membership.middleware.ts"
 import { Session } from "../Session.middleware.ts"
 import { TeamKey } from "../Team/Team.id.ts"
 import { IssueId } from "./Issue.id.ts"
-import { Priority, Status, Title } from "./Issue.values.ts"
+import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
 
 export class AlreadyFiled extends Domain.Rejection("AlreadyFiled", {}, { httpApiStatus: 409 }) {}
 
@@ -19,8 +19,8 @@ export class IssueNumbered extends Domain.Event("IssueNumbered", {
 export class IssueFiled extends Domain.Event("IssueFiled", {
 	team: TeamKey,
 	number: Schema.Int,
-	title: Title,
-	description: Schema.String,
+	title: IssueTitle,
+	description: IssueDescription,
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
@@ -32,8 +32,8 @@ export class FileIssue extends Domain.Command("FileIssue", {
 	input: {
 		issueId: IssueId,
 		team: TeamKey,
-		title: Title,
-		description: Schema.String,
+		title: IssueTitle,
+		description: IssueDescription,
 		status: Status,
 		priority: Priority,
 		assignee: Schema.NullOr(Email),

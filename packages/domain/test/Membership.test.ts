@@ -19,5 +19,12 @@ it.effect("only someone who has joined gets past the gate", () =>
 		assert.strictEqual(before._tag, "Unauthorized")
 		yield* (yield* Member).send(new JoinWorkspace({ email: ada, name: "Ada" })).pipe(asAda)
 		yield* requireJoined.pipe(asAda)
-	}).pipe(Effect.provide(Kira.layer(KiraHandlers).pipe(Layer.provide(Domain.InMemory)))),
+	}).pipe(
+		Effect.provide(
+			Kira.layer(KiraHandlers).pipe(
+				Layer.provide(Domain.VaultTest),
+				Layer.provide(Domain.InMemory),
+			),
+		),
+	),
 )

@@ -1,3 +1,4 @@
+import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
 
 export const Status = Schema.Literals([
@@ -21,3 +22,9 @@ export const Title = Schema.String.check(
 	Schema.isMaxLength(256),
 )
 export type Title = typeof Title.Type
+
+export const IssueTitle = Domain.Sealed(Title)
+export type IssueTitle = typeof IssueTitle.Type
+
+export const IssueDescription = Domain.Sealed(Schema.String)
+export type IssueDescription = typeof IssueDescription.Type

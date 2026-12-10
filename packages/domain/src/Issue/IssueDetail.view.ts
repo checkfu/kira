@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema"
 import { Session } from "../Session.middleware.ts"
 import { Issue } from "./Issue.aggregate.ts"
 import { IssueCard } from "./IssueCard.ts"
+import { IssueTitle } from "./Issue.values.ts"
 
 export const ActivityKind = Schema.Literals(["filed", "title", "status", "priority", "assignee"])
 export type ActivityKind = typeof ActivityKind.Type
@@ -12,8 +13,8 @@ export const ActivityEntry = Schema.Struct({
 	seq: Schema.Int,
 	kind: ActivityKind,
 	by: Schema.String,
-	from: Schema.NullOr(Schema.String),
-	to: Schema.NullOr(Schema.String),
+	from: Schema.NullOr(Schema.Union([Schema.String, IssueTitle])),
+	to: Schema.NullOr(Schema.Union([Schema.String, IssueTitle])),
 	at: Schema.DateTimeUtc,
 })
 export type ActivityEntry = typeof ActivityEntry.Type
@@ -75,7 +76,7 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 		IssueDescribed: (detail, event, { at }) =>
 			detail.issue === null
 				? detail
-				: { ...detail, issue: { ...detail.issue, description: event.description, updatedAt: at } },
+				: { ...detail, issue: { ...detail.issue, description: event.to, updatedAt: at } },
 		IssueMoved: (detail, event, { envelope, at }) =>
 			line(
 				detail,

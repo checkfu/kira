@@ -11,7 +11,9 @@ import { CopyText } from "./Clipboard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import type { ActivityEntry, Issue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityLine, Issue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityEntry } from "@kira/domain/Issue/IssueDetail.view"
+import type { IssueCard } from "@kira/domain/Issue/IssueCard"
 import { issueKey } from "./Issue.ts"
 import {
 	closedPicker,
@@ -21,7 +23,17 @@ import {
 	PickerState,
 	pickedChange,
 } from "./IssuePickers.ts"
-import { editIssue, issuesOf, Kira, peopleOf } from "./Kira.ts"
+import {
+	cardsOf,
+	editIssue,
+	Kira,
+	peopleOf,
+	shownActivity,
+	shownIssue,
+	textsOf,
+	textsToOpen,
+} from "./Kira.ts"
+import type { Texts } from "./Kira.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, issueHref } from "./routes.ts"
 
@@ -133,9 +145,25 @@ export const IssuePage = Html.component({
 		detail: {
 			query: Kira.IssueDetail,
 			args: ({ props, queries }) => {
-				const card = issuesOf(queries.board).find((issue) => issue.number === props.number)
+				const card = cardsOf(queries.board).find((issue) => issue.number === props.number)
 				return card === undefined ? undefined : { key: card.id }
 			},
+		},
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) =>
+				textsToOpen([
+					...cardsOf(queries.board).map((card) => card.title),
+					...Option.match(detailOf(queries.detail), {
+						onNone: () => [],
+						onSome: ({ issue, activity }) => [
+							...(issue === null ? [] : [issue.title, issue.description]),
+							...activity.flatMap(({ from, to }) =>
+								[from, to].filter((value) => value !== null && typeof value !== "string"),
+							),
+						],
+					}),
+				]),
 		},
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 	},
@@ -144,7 +172,7 @@ export const IssuePage = Html.component({
 		init: () => ({ picker: closedPicker, typing: {}, error: null }),
 		update: ($, message) => {
 			const save = (id: string, change: IssueChange) => {
-				const shown = issuesOf($.queries.board).find((issue) => issue.id === id)
+				const shown = Option.getOrUndefined(issueOf($.queries.detail, textsOf($.queries.texts)))
 				return shown === undefined
 					? $.evolve({ error: "This issue doesn't exist." })
 					: $.evolve({ picker: closedPicker, error: null }).run(
@@ -190,13 +218,14 @@ export const IssuePage = Html.component({
 		},
 		head: ({ props, queries }) => [
 			Head.title(
-				Option.getOrUndefined(issueOf(queries.detail))?.title ??
+				Option.getOrUndefined(issueOf(queries.detail, textsOf(queries.texts)))?.title ??
 					(props.number === null ? "Issue" : `KIR-${props.number}`),
 			),
 		],
 		view: (h, model) => {
-			const issue = issueOf(h.queries.detail)
-			const card = issuesOf(h.queries.board).find((c) => c.number === h.props.number)
+			const texts = textsOf(h.queries.texts)
+			const issue = issueOf(h.queries.detail, texts)
+			const card = cardsOf(h.queries.board).find((c) => c.number === h.props.number)
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
 					trail: [
@@ -224,7 +253,7 @@ export const IssuePage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.directory),
-							activityOf(h.queries.detail),
+							shownActivity(texts, activityOf(h.queries.detail)),
 						),
 				}),
 			)
@@ -234,22 +263,21 @@ export const IssuePage = Html.component({
 
 type Detail = AsyncResult.AsyncResult<
 	DomainEffectUI.Snapshot<{
-		readonly issue: Issue | null
+		readonly issue: IssueCard | null
 		readonly activity: ReadonlyArray<ActivityEntry>
 	}>,
 	unknown
 >
 
-const issueOf = (detail: Detail): Option.Option<Issue> =>
-	Option.flatMap(AsyncResult.value(detail), ({ state }) =>
-		Option.flatMap(state, (d) => Option.fromNullishOr(d.issue)),
+const detailOf = (detail: Detail) => Option.flatMap(AsyncResult.value(detail), ({ state }) => state)
+
+const issueOf = (detail: Detail, texts: Texts): Option.Option<Issue> =>
+	Option.flatMap(detailOf(detail), (d) =>
+		Option.map(Option.fromNullishOr(d.issue), (card) => shownIssue(texts, card)),
 	)
 
 const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
-	Option.match(AsyncResult.value(detail), {
-		onNone: () => [],
-		onSome: ({ state }) => Option.match(state, { onNone: () => [], onSome: (d) => d.activity }),
-	})
+	Option.match(detailOf(detail), { onNone: () => [], onSome: (d) => d.activity })
 
 const issueView = (
 	h: Html.H<IssuePageMessage>,
@@ -265,7 +293,7 @@ const issueView = (
 		>
 	},
 	people: ReadonlyArray<Person>,
-	activity: ReadonlyArray<ActivityEntry>,
+	activity: ReadonlyArray<ActivityLine>,
 ) =>
 	h.div
 		.key(issue.id)

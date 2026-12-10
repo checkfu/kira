@@ -13,4 +13,5 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"AssignIssue",
 	],
 	views: ["IssueBoard", "IssueDetail", "Directory"],
+	queries: ["OpenTexts"],
 }) {}
