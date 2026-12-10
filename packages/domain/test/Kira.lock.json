@@ -69,6 +69,18 @@
 			"Kira.TwoIssuesNeverShareANumber": {
 				"kind": "relation",
 				"source": "({ first, second }) =>\n\t\t\t\tfirst.state._tag === \"Absent\" ||\n\t\t\t\tsecond.state._tag === \"Absent\" ||\n\t\t\t\tfirst.state.counter !== second.state.counter ||\n\t\t\t\tfirst.state.number !== second.state.number"
+			},
+			"Agent.TheOwnerNeverChanges": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.owner === before.owner)"
+			},
+			"Agent.ADisconnectedAgentStaysDisconnected": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag !== \"Disconnected\" || after._tag === \"Disconnected\""
+			},
+			"Kira.AnAgentIsDisconnected": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
 			}
 		}
 	}

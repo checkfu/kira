@@ -1,14 +1,16 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import { Kira, KiraHandlers } from "@kira/domain/Kira.model"
-import { MembershipLive } from "@kira/core/Person/Membership.middleware"
+import { MembershipLive } from "@kira/core/Person/Membership.live"
 import { TextVault } from "@kira/kit/Text"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import * as Effect from "effect/Effect"
+import * as HttpRouter from "effect/http/HttpRouter"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
 
@@ -26,6 +28,8 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 	{ main: import.meta.url, workersDev: false },
 	Effect.gen(function* () {
 		const api = yield* WorkspaceApi
+		const connect = yield* connectAgent
+		const door = yield* HttpRouter.toHttpEffect(DoorMcp).pipe(Effect.orDie)
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
@@ -35,6 +39,12 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 						onNone: () => HttpServerResponse.text("Signed out", { status: 401 }),
 						onSome: (email) => HttpServerResponse.jsonUnsafe({ email }),
 					})
+				}
+				if (path === "/door/connect" && request.method === "POST") {
+					return yield* connect
+				}
+				if (path === "/mcp") {
+					return yield* Effect.scoped(door)
 				}
 				if (path.startsWith("/api")) {
 					return yield* api.fetch

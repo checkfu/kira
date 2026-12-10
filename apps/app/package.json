@@ -11,6 +11,7 @@
 		"@fontsource-variable/inter": "5.3.1",
 		"@kira/core": "workspace:*",
 		"@kira/domain": "workspace:*",
+		"@kira/door": "workspace:*",
 		"@kira/issues": "workspace:*",
 		"@kira/kit": "workspace:*",
 		"@stylexjs/stylex": "0.19.2",

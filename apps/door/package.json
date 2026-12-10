@@ -1,0 +1,17 @@
+{
+	"name": "@kira/door",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"@cloudflare/workers-oauth-provider": "1.4.2",
+		"@kira/core": "workspace:*",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "5.20261207.1"
+	}
+}
