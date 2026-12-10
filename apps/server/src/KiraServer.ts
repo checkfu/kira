@@ -1,0 +1,39 @@
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
+import { Kira, KiraHandlers } from "@kira/domain/Kira.model"
+import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
+import * as Effect from "effect/Effect"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import { actorOf, SessionLive } from "./Session.ts"
+
+const KiraLive = SessionLive.pipe(
+	Layer.provideMerge(Kira.layer(KiraHandlers)),
+	Layer.provide(DomainCloudflare.layerDurableObjects()),
+)
+
+export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
+	"KiraServer",
+	{ main: import.meta.url, workersDev: false },
+	Effect.gen(function* () {
+		const api = yield* WorkspaceApi
+		return {
+			fetch: Effect.gen(function* () {
+				const request = yield* HttpServerRequest
+				const path = new URL(request.url, "http://localhost").pathname
+				if (path === "/api/me") {
+					return Option.match(actorOf(request.headers), {
+						onNone: () => HttpServerResponse.text("Signed out", { status: 401 }),
+						onSome: (email) => HttpServerResponse.jsonUnsafe({ email }),
+					})
+				}
+				if (path.startsWith("/api")) {
+					return yield* api.fetch
+				}
+				return HttpServerResponse.text("Not Found", { status: 404 })
+			}),
+		}
+	}).pipe(Effect.provide(KiraLive)),
+) {}

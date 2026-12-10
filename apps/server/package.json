@@ -1,0 +1,16 @@
+{
+	"name": "@kira/server",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"@alchemy.run/cloudflare": "catalog:",
+		"@alchemy.run/domain": "catalog:",
+		"@kira/domain": "workspace:*",
+		"alchemy": "catalog:",
+		"effect": "catalog:"
+	}
+}

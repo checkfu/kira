@@ -2,14 +2,13 @@ import cloudflare from "@cloudflare/oxlint-config"
 import { strict as effectStrict } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
-// Cloudflare's rules plus Effect's strict preset, with the changes below.
 export default defineConfig({
 	...cloudflare,
 	extends: [effectStrict],
+	ignorePatterns: ["apps/app/src/ui/uicontext/**"],
 	rules: {
 		...cloudflare.rules,
 
-		// Effect rules the strict preset leaves out.
 		"effecttsgo/any-unknown-in-error-context": "error",
 		"effecttsgo/crypto-random-uuid-in-effect": "error",
 		"effecttsgo/effect-try-without-catch": "error",
@@ -28,7 +27,6 @@ export default defineConfig({
 		"effecttsgo/schema-union-of-literals": "error",
 		"effecttsgo/service-not-as-class": "error",
 		"effecttsgo/unsafe-effect-type-assertion": "error",
-		// Effect's unstable and experimental modules are allowed.
 		"effecttsgo/experimental-api-usage": "off",
 		"effecttsgo/unstable-api-usage": "off",
 
@@ -39,7 +37,6 @@ export default defineConfig({
 			{ terms: ["@nocommit", "oxlint-disable", "eslint-disable"], location: "anywhere" },
 		],
 
-		// Rules Cloudflare's preset leaves out.
 		"import/no-cycle": "error",
 		"import/no-duplicates": "error",
 		"no-proto": "error",
@@ -47,8 +44,6 @@ export default defineConfig({
 		"promise/no-new-statics": "error",
 		"promise/valid-params": "error",
 
-		// Effect modules are imported as namespaces (import * as Effect), and
-		// exactOptionalPropertyTypes needs conditional spreads to leave a key out.
 		"import-x/no-namespace": "off",
 		"quality/no-conditional-empty-object-spread": "off",
 	},

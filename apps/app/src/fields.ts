@@ -1,0 +1,149 @@
+import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
+import type { Issue, IssueChange, Person } from "./Issue.ts"
+import {
+	issueKey,
+	Priority,
+	PRIORITIES,
+	priorityLabel,
+	Status,
+	STATUSES,
+	statusLabel,
+} from "./Issue.ts"
+import { DateTime, Schema } from "effect"
+import { Email } from "@kira/domain/Email"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { issueHref } from "./routes.ts"
+
+const ring = (status: Status) => {
+	const label = statusLabel[status]
+	switch (status) {
+		case "triage":
+			return {
+				_tag: "Ring" as const,
+				color: "#f97316",
+				progress: 1,
+				mark: "swap" as const,
+				label,
+			}
+		case "backlog":
+			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0, dashed: true, label }
+		case "todo":
+			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0, label }
+		case "in_progress":
+			return { _tag: "Ring" as const, color: "#eab308", progress: 0.5, label }
+		case "in_review":
+			return { _tag: "Ring" as const, color: "#22c55e", progress: 0.75, label }
+		case "done":
+			return {
+				_tag: "Ring" as const,
+				color: color.accent,
+				progress: 1,
+				mark: "check" as const,
+				label,
+			}
+		case "duplicate":
+			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 1, mark: "slash" as const, label }
+		case "canceled":
+			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 1, mark: "cross" as const, label }
+	}
+}
+
+const bars: Record<Exclude<Priority, "none">, number> = { urgent: 3, high: 3, medium: 2, low: 1 }
+
+export const issueFields: ReadonlyArray<Property> = [
+	{
+		key: "status",
+		label: "Status",
+		kind: "select",
+		options: STATUSES.map((status) => ({
+			value: status,
+			label: statusLabel[status],
+			glyph: ring(status),
+		})),
+	},
+	{
+		key: "priority",
+		label: "Priority",
+		kind: "select",
+		empty: "No priority",
+		emptyAs: "dash",
+		options: PRIORITIES.filter((p) => p !== "none").map((priority) => ({
+			value: priority,
+			label: priorityLabel[priority],
+			glyph: {
+				_tag: "Bars" as const,
+				level: bars[priority],
+				...(priority === "urgent" ? { alert: true } : {}),
+				label: priorityLabel[priority],
+			},
+		})),
+	},
+]
+
+const filedOn = (at: DateTime.Utc, now = new Date()) => {
+	const date = DateTime.toDateUtc(at)
+	return date.getFullYear() === now.getFullYear()
+		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+}
+
+export const toItem = (issue: Issue): Item => ({
+	id: issue.id,
+	title: issue.title,
+	href: issueHref(issue),
+	prefix: issueKey(issue),
+	values: {
+		status: issue.status,
+		priority: issue.priority === "none" ? null : issue.priority,
+		created: filedOn(issue.filedAt),
+		assignee: issue.assignee,
+	},
+	...(issue.description === "" ? {} : { summary: issue.description }),
+})
+
+const decodeStatus = Schema.decodeUnknownOption(Status)
+const decodePriority = Schema.decodeUnknownOption(Priority)
+
+export const changeOf = (key: string, value: Value): IssueChange | undefined => {
+	if (key === "title" && typeof value === "string" && value.trim() !== "") {
+		return { title: value.trim() }
+	}
+	if (key === "status") {
+		const status = decodeStatus(value)
+		return status._tag === "Some" ? { status: status.value } : undefined
+	}
+	if (key === "priority") {
+		const priority = decodePriority(value ?? "none")
+		return priority._tag === "Some" ? { priority: priority.value } : undefined
+	}
+	if (key === "assignee" && (value === null || typeof value === "string")) {
+		return { assignee: value === null || value === "" ? null : Email.make(value) }
+	}
+	return undefined
+}
+
+export const personGlyph = (person: Person) => ({
+	_tag: "Person" as const,
+	id: person.email,
+	name: person.name,
+	agent: false,
+})
+
+export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
+	key: "assignee",
+	label: "Assignee",
+	kind: "person",
+	empty: "No assignee",
+	emptyAs: "ring",
+	options: people.map((person) => ({
+		value: person.email,
+		label: person.name,
+		glyph: personGlyph(person),
+	})),
+})
+
+export const listFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+	...issueFields,
+	assigneeField(people),
+	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
+]

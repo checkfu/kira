@@ -1,0 +1,147 @@
+:root {
+	color-scheme: light dark;
+}
+:root[data-scheme="light"] {
+	color-scheme: light;
+}
+:root[data-scheme="dark"] {
+	color-scheme: dark;
+}
+
+:root[data-scheme-changing] *,
+:root[data-scheme-changing] *::before,
+:root[data-scheme-changing] *::after {
+	transition: none !important;
+}
+
+html,
+body,
+#app {
+	height: 100%;
+	margin: 0;
+}
+
+html {
+	-webkit-tap-highlight-color: transparent;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	overscroll-behavior: none;
+}
+
+@font-face {
+	font-family: "Inter Fallback";
+	src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+	size-adjust: 107.35%;
+	ascent-override: 90.25%;
+	descent-override: 22.47%;
+	line-gap-override: 0%;
+}
+@font-face {
+	font-family: "JetBrains Mono Fallback";
+	src: local("Menlo"), local("Menlo-Regular"), local("Courier New"), local("Liberation Mono");
+	size-adjust: 99.65%;
+	ascent-override: 102.36%;
+	descent-override: 30.1%;
+	line-gap-override: 0%;
+}
+
+body {
+	background: Canvas;
+	color: CanvasText;
+	font-family:
+		"Inter Variable", "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, sans-serif;
+	font-size: 14px;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+@layer priority1 {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+	a {
+		color: inherit;
+		text-underline-offset: 0.2em;
+	}
+	button,
+	input,
+	select,
+	textarea {
+		font: inherit;
+	}
+	@media (pointer: coarse) {
+		input,
+		select,
+		textarea {
+			font-size: max(16px, 1em);
+		}
+	}
+	a,
+	button,
+	input,
+	select,
+	textarea,
+	label,
+	summary,
+	[role="button"],
+	[role="tab"],
+	[role^="menuitem"],
+	[role="option"],
+	[role="switch"],
+	[role="checkbox"],
+	[role="radio"] {
+		touch-action: manipulation;
+	}
+	button,
+	summary,
+	[role="button"],
+	[role="tab"],
+	[role^="menuitem"],
+	[role="option"],
+	[role="switch"] {
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+	h1,
+	h2,
+	h3,
+	h4,
+	p,
+	figure {
+		margin: 0;
+	}
+	body {
+		overflow-wrap: break-word;
+	}
+	h1,
+	h2,
+	h3,
+	h4 {
+		text-wrap: balance;
+	}
+	p {
+		text-wrap: pretty;
+	}
+	img,
+	video {
+		max-width: 100%;
+	}
+	svg {
+		flex-shrink: 0;
+		vertical-align: middle;
+	}
+	code,
+	kbd,
+	pre {
+		font-family:
+			"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+	}
+	:lang(ja) {
+		word-break: auto-phrase;
+	}
+}

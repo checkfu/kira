@@ -2,5 +2,5 @@
 	"$schema": "./node_modules/oxfmt/configuration_schema.json",
 	"useTabs": true,
 	"semi": false,
-	"ignorePatterns": ["bun.lock", "**/*.md"]
+	"ignorePatterns": ["bun.lock", "**/*.md", "apps/app/src/ui/uicontext/**"]
 }

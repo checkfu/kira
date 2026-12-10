@@ -1,0 +1,335 @@
+import { Component, Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
+import { IssueId } from "@kira/domain/Issue/Issue.id"
+import { WORKSPACE } from "@kira/domain/Workspace"
+import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { CopyText } from "./Clipboard.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { text } from "./text.stylex.ts"
+import type { ActivityEntry, Issue, IssueChange, Person } from "./Issue.ts"
+import { issueKey } from "./Issue.ts"
+import {
+	closedPicker,
+	IssuePickers,
+	openPicker,
+	PickerKey,
+	PickerState,
+	pickedChange,
+} from "./IssuePickers.ts"
+import { editIssue, issuesOf, Kira, peopleOf } from "./Kira.ts"
+import { ActivityFeed } from "./ActivityFeed.ts"
+import { AppRoute, issueHref } from "./routes.ts"
+
+export const IssuePageMessage = UiSchema.TaggedEnum({
+	TypedTitle: { id: Schema.String, title: Schema.String },
+	TypedDescription: { id: Schema.String, description: Schema.String },
+	ChangedTitle: { id: Schema.String, title: Schema.String },
+	ChangedDescription: { id: Schema.String, description: Schema.String },
+	OpenedPicker: { key: PickerKey },
+	ClosedPicker: {},
+	TypedQuery: { query: Schema.String },
+	PickedChoice: { id: Schema.String, value: Schema.String },
+	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	ClickedCopy: { text: Schema.String, title: Schema.String },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+})
+type IssuePageMessage = typeof IssuePageMessage.Type
+
+const styles = stylex.create({
+	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	layout: {
+		position: "relative",
+		display: "grid",
+		gridTemplateColumns: "minmax(0, 1fr) 300px",
+		flexGrow: 1,
+		minHeight: 0,
+		overflow: "auto",
+	},
+	toolbar: {
+		position: "absolute",
+		insetBlockStart: 12,
+		insetInlineEnd: 16,
+		display: "flex",
+		gap: 6,
+	},
+	iconButton: {
+		display: "grid",
+		placeItems: "center",
+		width: 28,
+		height: 28,
+		padding: 0,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: { default: color.muted, ":hover": color.fg },
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	main: { paddingBlock: "76px 64px", paddingInline: 56 },
+	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
+	side: { paddingBlockStart: 80, paddingInline: "8px 24px" },
+	sideLabel: {
+		margin: 0,
+		marginBlockEnd: 8,
+		paddingInline: 8,
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.muted,
+	},
+	field: {
+		width: "100%",
+		borderWidth: 0,
+		outline: "none",
+		backgroundColor: "transparent",
+		color: color.fg,
+		fontFamily: "inherit",
+		padding: 0,
+		resize: "none",
+		fieldSizing: "content",
+	},
+	title: { fontSize: text.title, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
+	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
+	muted: { color: color.muted, padding: 48 },
+	error: { margin: 0, fontSize: text.base, color: color.danger },
+})
+
+const iconButton = (
+	h: Html.H<IssuePageMessage>,
+	icon: "link" | "copy",
+	label: string,
+	message: IssuePageMessage,
+) =>
+	h.button
+		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
+		.on("click", message)
+		.children(FrameIcon(h, icon, 15))
+
+const newRequest = () => `edit_${crypto.randomUUID()}`
+
+export const IssuePage = Html.component({
+	name: "IssuePage",
+	props: Schema.Struct({ number: Schema.NullOr(Schema.Int) }),
+	model: Schema.Struct({
+		picker: PickerState,
+		typing: Schema.Record(
+			Schema.String,
+			Schema.Struct({
+				title: Schema.optional(Schema.String),
+				description: Schema.optional(Schema.String),
+			}),
+		),
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: IssuePageMessage,
+	queries: {
+		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		detail: {
+			query: Kira.IssueDetail,
+			args: ({ props, queries }) => {
+				const card = issuesOf(queries.board).find((issue) => issue.number === props.number)
+				return card === undefined ? undefined : { key: card.id }
+			},
+		},
+		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
+	},
+})
+	.make({
+		init: () => ({ picker: closedPicker, typing: {}, error: null }),
+		update: ($, message) => {
+			const save = (id: string, change: IssueChange) =>
+				$.evolve({ picker: closedPicker, error: null }).run(
+					editIssue(newRequest(), IssueId.make(id), change),
+				)
+			const typed = (
+				id: string,
+				part: { readonly title?: string; readonly description?: string },
+			) => $.evolve({ typing: (t) => ({ ...t, [id]: { ...t[id], ...part } }) })
+			const doneTyping =
+				(id: string, key: "title" | "description") => (t: typeof $.model.typing) => {
+					const { [key]: _, ...rest } = t[id] ?? {}
+					return { ...t, [id]: rest }
+				}
+			return IssuePageMessage.match(message, {
+				TypedTitle: ({ id, title }) => typed(id, { title }),
+				TypedDescription: ({ id, description }) => typed(id, { description }),
+				ChangedTitle: ({ id, title }) => {
+					const line = title.replaceAll(/\s+/gu, " ").trim()
+					return line === ""
+						? $.evolve({ typing: doneTyping(id, "title") })
+						: save(id, { title: line }).evolve({ typing: doneTyping(id, "title") })
+				},
+				ChangedDescription: ({ id, description }) =>
+					save(id, { description }).evolve({ typing: doneTyping(id, "description") }),
+				OpenedPicker: ({ key }) => $.evolve({ picker: openPicker(key) }),
+				ClosedPicker: () => $.evolve({ picker: closedPicker }),
+				TypedQuery: ({ query }) =>
+					$.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
+				PickedChoice: ({ id, value }) => {
+					const change = pickedChange($.model.picker?.key ?? null, value)
+					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
+				},
+				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				CopySettled: ({ title, copied }) =>
+					$.send(
+						ToastProvider,
+						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+					),
+				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+			})
+		},
+		head: ({ props, queries }) => [
+			Head.title(
+				Option.getOrUndefined(issueOf(queries.detail))?.title ??
+					(props.number === null ? "Issue" : `KIR-${props.number}`),
+			),
+		],
+		view: (h, model) => {
+			const issue = issueOf(h.queries.detail)
+			const card = issuesOf(h.queries.board).find((c) => c.number === h.props.number)
+			return h.div.attrs(sx(styles.page)).children(
+				PageBar(h, {
+					trail: [
+						{ label: "Issues", href: AppRoute.print(AppRoute.Issues()) },
+						{
+							label: Option.match(issue, {
+								onNone: () => (h.props.number === null ? "Issue" : `KIR-${h.props.number}`),
+								onSome: (loaded) => `${issueKey(loaded)} ${loaded.title}`,
+							}),
+						},
+					],
+				}),
+				Option.match(issue, {
+					onNone: () =>
+						h.p
+							.attrs(sx(styles.muted))
+							.children(
+								AsyncResult.isSuccess(h.queries.board) && card === undefined
+									? "There's no such issue."
+									: "Loading…",
+							),
+					onSome: (loaded) =>
+						issueView(
+							h,
+							loaded,
+							model,
+							peopleOf(h.queries.directory),
+							activityOf(h.queries.detail),
+						),
+				}),
+			)
+		},
+	})
+	.pipe(Component.provide(CopyText.layer))
+
+type Detail = AsyncResult.AsyncResult<
+	DomainEffectUI.Snapshot<{
+		readonly issue: Issue | null
+		readonly activity: ReadonlyArray<ActivityEntry>
+	}>,
+	unknown
+>
+
+const issueOf = (detail: Detail): Option.Option<Issue> =>
+	Option.flatMap(AsyncResult.value(detail), ({ state }) =>
+		Option.flatMap(state, (d) => Option.fromNullishOr(d.issue)),
+	)
+
+const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
+	Option.match(AsyncResult.value(detail), {
+		onNone: () => [],
+		onSome: ({ state }) => Option.match(state, { onNone: () => [], onSome: (d) => d.activity }),
+	})
+
+const issueView = (
+	h: Html.H<IssuePageMessage>,
+	issue: Issue,
+	model: {
+		readonly picker: PickerState
+		readonly error: string | null
+		readonly typing: Readonly<
+			Record<
+				string,
+				{ readonly title?: string | undefined; readonly description?: string | undefined }
+			>
+		>
+	},
+	people: ReadonlyArray<Person>,
+	activity: ReadonlyArray<ActivityEntry>,
+) =>
+	h.div
+		.key(issue.id)
+		.attrs(sx(styles.layout))
+		.children(
+			h.div.attrs({ role: "toolbar", "aria-label": "Issue", ...sx(styles.toolbar) }).children(
+				iconButton(
+					h,
+					"link",
+					"Copy issue link",
+					IssuePageMessage.ClickedCopy({
+						text: `${location.origin}${issueHref(issue)}`,
+						title: `Copied the link to ${issueKey(issue)}`,
+					}),
+				),
+				iconButton(
+					h,
+					"copy",
+					"Copy issue ID",
+					IssuePageMessage.ClickedCopy({
+						text: issueKey(issue),
+						title: `Copied ${issueKey(issue)}`,
+					}),
+				),
+			),
+			h.div.attrs(sx(styles.main)).children(
+				h.div.attrs(sx(styles.column)).children(
+					h.textarea
+						.attrs({ "aria-label": "Title", rows: "1", ...sx(styles.field, styles.title) })
+						.value(model.typing[issue.id]?.title ?? issue.title)
+						.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
+						.on("change", ({ value }) =>
+							IssuePageMessage.ChangedTitle({ id: issue.id, title: value }),
+						),
+					h.textarea
+						.attrs({
+							"aria-label": "Description",
+							placeholder: "Add description…",
+							...sx(styles.field, styles.description),
+						})
+						.value(model.typing[issue.id]?.description ?? issue.description)
+						.on("input", ({ value }) =>
+							IssuePageMessage.TypedDescription({ id: issue.id, description: value }),
+						)
+						.on("change", ({ value }) =>
+							IssuePageMessage.ChangedDescription({ id: issue.id, description: value }),
+						),
+					model.error !== null &&
+						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					ActivityFeed(h, activity, people),
+				),
+			),
+			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
+				h.h2.attrs(sx(styles.sideLabel)).children("Properties"),
+				IssuePickers(h, {
+					status: issue.status,
+					priority: issue.priority,
+					assignee: issue.assignee,
+					people,
+					state: model.picker,
+					messages: {
+						opened: (key) => IssuePageMessage.OpenedPicker({ key }),
+						closed: IssuePageMessage.ClosedPicker(),
+						typed: (query) => IssuePageMessage.TypedQuery({ query }),
+						picked: (value) => IssuePageMessage.PickedChoice({ id: issue.id, value }),
+					},
+					look: "rows",
+				}),
+			),
+		)

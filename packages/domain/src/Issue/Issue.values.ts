@@ -1,0 +1,23 @@
+import * as Schema from "effect/Schema"
+
+export const Status = Schema.Literals([
+	"backlog",
+	"todo",
+	"in_progress",
+	"in_review",
+	"done",
+	"canceled",
+	"duplicate",
+	"triage",
+])
+export type Status = typeof Status.Type
+
+export const Priority = Schema.Literals(["urgent", "high", "medium", "low", "none"])
+export type Priority = typeof Priority.Type
+
+export const Title = Schema.String.check(
+	Schema.isTrimmed(),
+	Schema.isMinLength(1),
+	Schema.isMaxLength(256),
+)
+export type Title = typeof Title.Type

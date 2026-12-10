@@ -1,0 +1,38 @@
+import * as Domain from "@alchemy.run/domain"
+import * as Schema from "effect/Schema"
+import { Email } from "../Email.ts"
+import { NotAMember } from "../Member/NotAMember.rejection.ts"
+import { Session } from "../Session.middleware.ts"
+import { TeamKey } from "../Team/Team.id.ts"
+import { IssueId } from "./Issue.id.ts"
+import { Priority, Status, Title } from "./Issue.values.ts"
+
+export class AlreadyFiled extends Domain.Rejection("AlreadyFiled", {}, { httpApiStatus: 409 }) {}
+
+export class IssueNumbered extends Domain.Event("IssueNumbered", { number: Schema.Int }) {}
+
+export class IssueFiled extends Domain.Event("IssueFiled", {
+	team: TeamKey,
+	number: Schema.Int,
+	title: Title,
+	description: Schema.String,
+	status: Status,
+	priority: Priority,
+	assignee: Schema.NullOr(Email),
+	by: Email,
+}) {}
+
+export class FileIssue extends Domain.Command("FileIssue", {
+	middleware: [Session],
+	input: {
+		issueId: IssueId,
+		team: TeamKey,
+		title: Title,
+		description: Schema.String,
+		status: Status,
+		priority: Priority,
+		assignee: Schema.NullOr(Email),
+	},
+	events: [IssueNumbered, IssueFiled],
+	rejects: [AlreadyFiled, NotAMember],
+}) {}

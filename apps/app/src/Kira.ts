@@ -1,0 +1,178 @@
+import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
+import { Email } from "@kira/domain/Email"
+import type { IssueId } from "@kira/domain/Issue/Issue.id"
+import type { IssueCard } from "@kira/domain/Issue/IssueCard"
+import { WORKSPACE } from "@kira/domain/Workspace"
+import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
+import { Command, Query } from "effect/ui"
+import { Effect, Option, Schema } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
+import { AsyncResult } from "effect/reactivity"
+import type { IssueChange, Person } from "./Issue.ts"
+import { Person as PersonSchema } from "@kira/domain/Member/Directory.view"
+
+type Queries = Parameters<
+	NonNullable<
+		NonNullable<
+			NonNullable<DomainEffectUI.MakeOptions<typeof WorkspaceApi>["commands"]>["RenameIssue"]
+		>["optimistic"]
+	>
+>[1]
+
+const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueCard>) => [
+	queries.IssueBoard.patch({ key: WORKSPACE }, (snapshot) => ({
+		...snapshot,
+		state: Option.map(snapshot.state, (board) => {
+			const card = board.issues[issueId]
+			return card === undefined
+				? board
+				: { issues: { ...board.issues, [issueId]: { ...card, ...change } } }
+		}),
+	})),
+	queries.IssueDetail.patch({ key: issueId }, (snapshot) => ({
+		...snapshot,
+		state: Option.map(snapshot.state, (detail) =>
+			detail.issue === null ? detail : { ...detail, issue: { ...detail.issue, ...change } },
+		),
+	})),
+]
+
+export const Kira = DomainEffectUI.make(WorkspaceApi, {
+	commands: {
+		RenameIssue: {
+			optimistic: ({ input }, queries) => showing(queries, input.issueId, { title: input.title }),
+		},
+		DescribeIssue: {
+			optimistic: ({ input }, queries) =>
+				showing(queries, input.issueId, { description: input.description }),
+		},
+		MoveIssue: {
+			optimistic: ({ input }, queries) => showing(queries, input.issueId, { status: input.status }),
+		},
+		PrioritizeIssue: {
+			optimistic: ({ input }, queries) =>
+				showing(queries, input.issueId, { priority: input.priority }),
+		},
+		AssignIssue: {
+			optimistic: ({ input }, queries) =>
+				showing(queries, input.issueId, { assignee: input.assignee }),
+		},
+	},
+})
+
+export const issuesOf = (
+	board: AsyncResult.AsyncResult<
+		DomainEffectUI.Snapshot<{ readonly issues: Readonly<Record<string, IssueCard>> }>,
+		unknown
+	>,
+): ReadonlyArray<IssueCard> =>
+	Option.match(AsyncResult.value(board), {
+		onNone: () => [],
+		onSome: ({ state }) =>
+			Option.match(state, {
+				onNone: () => [],
+				onSome: ({ issues }) => Object.values(issues).toSorted((a, b) => b.number - a.number),
+			}),
+	})
+
+export const peopleOf = (
+	directory: AsyncResult.AsyncResult<
+		DomainEffectUI.Snapshot<{ readonly people: Readonly<Record<string, Person>> }>,
+		unknown
+	>,
+): ReadonlyArray<Person> =>
+	Option.match(AsyncResult.value(directory), {
+		onNone: () => [],
+		onSome: ({ state }) =>
+			Option.match(state, {
+				onNone: () => [],
+				onSome: ({ people }) =>
+					Object.values(people).toSorted((a, b) => a.name.localeCompare(b.name)),
+			}),
+	})
+
+export const failureText = (failure: {
+	readonly _tag: string
+	readonly rejection?: { readonly _tag: string }
+}) => {
+	switch (failure._tag) {
+		case "Denied":
+			return "You're signed out. Reload to sign in again."
+		case "Rejected":
+			switch (failure.rejection?._tag) {
+				case "NotAMember":
+					return "They haven't joined this workspace yet."
+				case "NotFiled":
+					return "This issue doesn't exist."
+				case "AlreadyFiled":
+					return "This issue was already filed."
+				default:
+					return "This change was refused."
+			}
+		default:
+			return "This change couldn't be saved. Check your connection and try again."
+	}
+}
+
+export const EditSettled = Schema.TaggedStruct("EditSettled", {
+	request: Schema.String,
+	reason: Schema.NullOr(Schema.String),
+})
+
+const settled = (request: string) =>
+	Command.match({
+		onSuccess: () => EditSettled.make({ request, reason: null }),
+		onFailure: (failure: Parameters<typeof failureText>[0]) =>
+			EditSettled.make({ request, reason: failureText(failure) }),
+	})
+
+export const editIssue = (request: string, issueId: IssueId, change: IssueChange) => {
+	if (change.title !== undefined) {
+		return Kira.RenameIssue.make({ input: { issueId, title: change.title } }).pipe(settled(request))
+	}
+	if (change.description !== undefined) {
+		return Kira.DescribeIssue.make({ input: { issueId, description: change.description } }).pipe(
+			settled(request),
+		)
+	}
+	if (change.status !== undefined) {
+		return Kira.MoveIssue.make({ input: { issueId, status: change.status } }).pipe(settled(request))
+	}
+	if (change.priority !== undefined) {
+		return Kira.PrioritizeIssue.make({ input: { issueId, priority: change.priority } }).pipe(
+			settled(request),
+		)
+	}
+	return Kira.AssignIssue.make({ input: { issueId, assignee: change.assignee ?? null } }).pipe(
+		settled(request),
+	)
+}
+
+export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(
+	"SignedOut",
+	{},
+) {}
+
+export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
+	success: PersonSchema,
+	error: SignedOut,
+	staleTime: "1 hour",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+			const api = yield* WorkspaceApi.Client
+			return () =>
+				Effect.gen(function* () {
+					const { email } = yield* http
+						.get("/api/me")
+						.pipe(
+							Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ email: Email }))),
+						)
+					const name = email.split("@")[0] ?? email
+					yield* api.JoinWorkspace({ email, name })
+					return { email, name }
+				}).pipe(Effect.mapError(() => new SignedOut()))
+		}),
+	)
+}

@@ -1,0 +1,62 @@
+import * as Domain from "@alchemy.run/domain"
+import * as Effect from "effect/Effect"
+import { CurrentActor } from "../CurrentActor.context.ts"
+import { Member } from "../Member/Member.aggregate.ts"
+import { NotAMember } from "../Member/NotAMember.rejection.ts"
+import { Team } from "../Team/Team.aggregate.ts"
+import { AlreadyFiled, FileIssue, IssueFiled, IssueNumbered } from "./FileIssue.command.ts"
+import { Issue } from "./Issue.aggregate.ts"
+
+export class Filing extends Domain.Decision(FileIssue, {
+	reads: { team: Team, issue: Issue, assignee: Member },
+	keyOf: (command) => ({
+		team: command.team,
+		issue: command.issueId,
+		assignee: command.assignee === null ? [] : [command.assignee],
+	}),
+	decide: Effect.fn(function* (
+		{
+			team,
+			issue,
+			assignee,
+		}: {
+			readonly team: Domain.Decision.Read<typeof Team>
+			readonly issue: Domain.Decision.Read<typeof Issue>
+			readonly assignee: ReadonlyArray<Domain.Decision.Read<typeof Member>>
+		},
+		command: FileIssue,
+	) {
+		if (issue.state._tag === "Filed") {
+			return yield* new AlreadyFiled()
+		}
+		for (const member of assignee) {
+			if (member.state._tag !== "Joined") {
+				return yield* new NotAMember({ email: member.id })
+			}
+		}
+		const { email } = yield* CurrentActor
+		const number = team.state.lastNumber + 1
+		return [
+			team.record(new IssueNumbered({ number })),
+			issue.record(
+				new IssueFiled({
+					team: team.id,
+					number,
+					title: command.title,
+					description: command.description,
+					status: command.status,
+					priority: command.priority,
+					assignee: command.assignee,
+					by: email,
+				}),
+			),
+		]
+	}),
+	transitions: {
+		TheIssueTakesTheNextNumber: ({ before, after }) =>
+			after.team.lastNumber === before.team.lastNumber + 1 &&
+			after.issue._tag === "Filed" &&
+			after.issue.number === after.team.lastNumber,
+		OnlyANewIssueIsFiled: ({ before }) => before.issue._tag === "Unfiled",
+	},
+}) {}

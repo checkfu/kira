@@ -1,0 +1,19 @@
+import * as Domain from "@alchemy.run/domain"
+import { Email } from "../Email.ts"
+import { Session } from "../Session.middleware.ts"
+import { IssueId } from "./Issue.id.ts"
+import { Title } from "./Issue.values.ts"
+import { NotFiled } from "./NotFiled.rejection.ts"
+
+export class IssueRenamed extends Domain.Event("IssueRenamed", {
+	from: Title,
+	to: Title,
+	by: Email,
+}) {}
+
+export class RenameIssue extends Domain.Command("RenameIssue", {
+	middleware: [Session],
+	input: { issueId: IssueId, title: Title },
+	events: [IssueRenamed],
+	rejects: [NotFiled],
+}) {}

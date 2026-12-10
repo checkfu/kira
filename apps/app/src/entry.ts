@@ -1,0 +1,26 @@
+import "./ui/uicontext/app-setup/webmcp.ts"
+import "@fontsource-variable/inter"
+import "./base.css"
+import * as Domain from "@alchemy.run/domain"
+import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
+import { Effect, Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
+import * as Socket from "effect/socket/Socket"
+import { app } from "./app.ts"
+import { GetMe, Kira } from "./Kira.ts"
+
+const Connection = WorkspaceApi.layerClient.pipe(
+	Layer.provide(Domain.protocolWebSocket(`${location.origin}/api`)),
+	Layer.provide(Socket.layerWebSocketConstructorGlobal),
+)
+
+const Services = Layer.mergeAll(Kira.layer, GetMe.layer).pipe(
+	Layer.provide(Connection),
+	Layer.provide(FetchHttpClient.layer),
+)
+
+const root = document.querySelector("#app")
+if (root === null) {
+	throw new Error("index.html has no #app to mount the app into.")
+}
+Layer.launch(app.layer(root).pipe(Layer.provide(Services))).pipe(Effect.runFork)

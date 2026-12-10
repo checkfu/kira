@@ -1,0 +1,55 @@
+{
+	"version": 1,
+	"rules": {
+		"Kira": {
+			"Team.NumbersAreNeverNegative": {
+				"kind": "invariant",
+				"source": "(team) => team.lastNumber >= 0"
+			},
+			"Team.NumbersOnlyGoUp": {
+				"kind": "transition",
+				"source": "({ before, after }) => after.lastNumber >= before.lastNumber"
+			},
+			"Issue.AFiledIssueHasANumber": {
+				"kind": "invariant",
+				"source": "(issue) => issue._tag !== \"Filed\" || issue.number >= 1"
+			},
+			"Issue.AFiledIssueStaysFiled": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag !== \"Filed\" || after._tag === \"Filed\""
+			},
+			"Issue.AnIssueKeepsItsNumber": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag !== \"Filed\" ||\n\t\t\tafter._tag !== \"Filed\" ||\n\t\t\t(after.number === before.number && after.team === before.team)"
+			},
+			"Member.AMemberStaysJoined": {
+				"kind": "transition",
+				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag === \"Joined\""
+			},
+			"FileIssue.TheIssueTakesTheNextNumber": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tafter.team.lastNumber === before.team.lastNumber + 1 &&\n\t\t\tafter.issue._tag === \"Filed\" &&\n\t\t\tafter.issue.number === after.team.lastNumber"
+			},
+			"FileIssue.OnlyANewIssueIsFiled": {
+				"kind": "transition",
+				"source": "({ before }) => before.issue._tag === \"Unfiled\""
+			},
+			"Kira.NoTwoIssuesShareANumber": {
+				"kind": "model invariant",
+				"source": "(kira) =>\n\t\t\tkira.Issue.every((a) => {\n\t\t\t\tconst first = a.state\n\t\t\t\treturn (\n\t\t\t\t\tfirst._tag !== \"Filed\" ||\n\t\t\t\t\tkira.Issue.every(\n\t\t\t\t\t\t(b) =>\n\t\t\t\t\t\t\tb.id === a.id ||\n\t\t\t\t\t\t\tb.state._tag !== \"Filed\" ||\n\t\t\t\t\t\t\tb.state.team !== first.team ||\n\t\t\t\t\t\t\tb.state.number !== first.number,\n\t\t\t\t\t)\n\t\t\t\t)\n\t\t\t})"
+			},
+			"Kira.AnIssueIsFiled": {
+				"kind": "sometimes",
+				"source": "(kira) => kira.Issue.some((issue) => issue.state._tag === \"Filed\")"
+			},
+			"Kira.AnIssueIsAssigned": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.Issue.some((issue) => issue.state._tag === \"Filed\" && issue.state.assignee !== null)"
+			},
+			"Kira.AnIssuesNumberWasGivenOut": {
+				"kind": "relation",
+				"source": "({ team, issue }) =>\n\t\t\t\tissue.state._tag !== \"Filed\" ||\n\t\t\t\tissue.state.team !== team.id ||\n\t\t\t\tissue.state.number <= team.state.lastNumber"
+			}
+		}
+	}
+}
