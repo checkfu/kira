@@ -1,5 +1,7 @@
+import { Changed } from "../Changed.rejection.ts"
 import * as Domain from "@alchemy.run/domain"
 import { Email } from "../Email.ts"
+import { Membership } from "../Member/Membership.middleware.ts"
 import { Session } from "../Session.middleware.ts"
 import { IssueId } from "./Issue.id.ts"
 import { Status } from "./Issue.values.ts"
@@ -12,8 +14,8 @@ export class IssueMoved extends Domain.Event("IssueMoved", {
 }) {}
 
 export class MoveIssue extends Domain.Command("MoveIssue", {
-	middleware: [Session],
-	input: { issueId: IssueId, status: Status },
+	middleware: [Session, Membership],
+	input: { issueId: IssueId, was: Status, status: Status },
 	events: [IssueMoved],
-	rejects: [NotFiled],
+	rejects: [NotFiled, Changed],
 }) {}

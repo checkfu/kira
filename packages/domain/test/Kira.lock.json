@@ -49,6 +49,14 @@
 			"Kira.AnIssuesNumberWasGivenOut": {
 				"kind": "relation",
 				"source": "({ team, issue }) =>\n\t\t\t\tissue.state._tag !== \"Filed\" ||\n\t\t\t\tissue.state.team !== team.id ||\n\t\t\t\tissue.state.number <= team.state.lastNumber"
+			},
+			"Issue.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Filed\" ||\n\t\t\t((command._tag !== \"RenameIssue\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"DescribeIssue\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"MoveIssue\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"PrioritizeIssue\" || before.priority === command.was))"
+			},
+			"AssignIssue.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.issue._tag === \"Filed\" && before.issue.assignee === command.was)"
 			}
 		}
 	}

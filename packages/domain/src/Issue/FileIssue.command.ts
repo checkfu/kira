@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
 import { Email } from "../Email.ts"
 import { NotAMember } from "../Member/NotAMember.rejection.ts"
+import { Membership } from "../Member/Membership.middleware.ts"
 import { Session } from "../Session.middleware.ts"
 import { TeamKey } from "../Team/Team.id.ts"
 import { IssueId } from "./Issue.id.ts"
@@ -23,7 +24,7 @@ export class IssueFiled extends Domain.Event("IssueFiled", {
 }) {}
 
 export class FileIssue extends Domain.Command("FileIssue", {
-	middleware: [Session],
+	middleware: [Session, Membership],
 	input: {
 		issueId: IssueId,
 		team: TeamKey,
@@ -34,5 +35,6 @@ export class FileIssue extends Domain.Command("FileIssue", {
 		assignee: Schema.NullOr(Email),
 	},
 	events: [IssueNumbered, IssueFiled],
+	reply: { number: Schema.Int },
 	rejects: [AlreadyFiled, NotAMember],
 }) {}

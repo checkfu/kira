@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
+import { Changed } from "../Changed.rejection.ts"
 import { CurrentActor } from "../CurrentActor.context.ts"
 import { Member } from "../Member/Member.aggregate.ts"
 import { NotAMember } from "../Member/NotAMember.rejection.ts"
@@ -31,6 +32,9 @@ export class Assignment extends Domain.Decision(AssignIssue, {
 				return yield* new NotAMember({ email: member.id })
 			}
 		}
+		if (issue.state.assignee !== command.was) {
+			return yield* new Changed({ found: issue.state.assignee })
+		}
 		if (issue.state.assignee === command.assignee) {
 			return []
 		}
@@ -41,4 +45,9 @@ export class Assignment extends Domain.Decision(AssignIssue, {
 			),
 		]
 	}),
+	transitions: {
+		WasGuardsTheWrite: ({ before, command, events }) =>
+			events.length === 0 ||
+			(before.issue._tag === "Filed" && before.issue.assignee === command.was),
+	},
 }) {}

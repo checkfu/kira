@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story"
 import { it } from "@effect/vitest"
+import { Changed } from "../src/Changed.rejection.ts"
 import { CurrentActor } from "../src/CurrentActor.context.ts"
 import { Email } from "../src/Email.ts"
 import { AssignIssue, IssueAssigned } from "../src/Issue/AssignIssue.command.ts"
@@ -83,9 +84,11 @@ it.effect("each issue a team files takes its next number", () =>
 	story(
 		as(ada),
 		Story.when(file(first.id, "Add search")),
+		Story.replied({ number: 1 }),
 		Story.then(kir, new IssueNumbered({ number: 1 })),
 		Story.then(first, filed(1, "Add search")),
 		Story.when(file(second.id, "Fix the sidebar")),
+		Story.replied({ number: 2 }),
 		Story.then(kir, new IssueNumbered({ number: 2 })),
 		Story.then(second, filed(2, "Fix the sidebar")),
 		Story.view(
@@ -128,17 +131,19 @@ it.effect("each edit records what changed and who changed it", () =>
 		Story.given(first, filed(1, "Add search")),
 		Story.given(Member.ref(grace), new MemberJoined({ name: "Grace" })),
 		as(ada),
-		Story.when(new RenameIssue({ issueId: first.id, title: "Add issue search" })),
+		Story.when(
+			new RenameIssue({ issueId: first.id, was: "Add search", title: "Add issue search" }),
+		),
 		Story.then(first, new IssueRenamed({ from: "Add search", to: "Add issue search", by: ada })),
-		Story.when(new MoveIssue({ issueId: first.id, status: "in_progress" })),
+		Story.when(new MoveIssue({ issueId: first.id, was: "backlog", status: "in_progress" })),
 		Story.then(first, new IssueMoved({ from: "backlog", to: "in_progress", by: ada })),
-		Story.when(new PrioritizeIssue({ issueId: first.id, priority: "high" })),
+		Story.when(new PrioritizeIssue({ issueId: first.id, was: "none", priority: "high" })),
 		Story.then(first, new IssuePrioritized({ from: "none", to: "high", by: ada })),
-		Story.when(new DescribeIssue({ issueId: first.id, description: "By title or key." })),
+		Story.when(new DescribeIssue({ issueId: first.id, was: "", description: "By title or key." })),
 		Story.then(first, new IssueDescribed({ description: "By title or key.", by: ada })),
-		Story.when(new AssignIssue({ issueId: first.id, assignee: grace })),
+		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: grace })),
 		Story.then(first, new IssueAssigned({ from: null, to: grace, by: ada })),
-		Story.when(new AssignIssue({ issueId: first.id, assignee: null })),
+		Story.when(new AssignIssue({ issueId: first.id, was: grace, assignee: null })),
 		Story.then(first, new IssueAssigned({ from: grace, to: null, by: ada })),
 		Story.view(
 			IssueDetail,
@@ -160,11 +165,27 @@ it.effect("an edit that changes nothing records nothing", () =>
 		Story.given(kir, new IssueNumbered({ number: 1 })),
 		Story.given(first, filed(1, "Add search")),
 		as(ada),
-		Story.when(new RenameIssue({ issueId: first.id, title: "Add search" })),
+		Story.when(new RenameIssue({ issueId: first.id, was: "Add search", title: "Add search" })),
 		Story.then(first),
-		Story.when(new MoveIssue({ issueId: first.id, status: "backlog" })),
+		Story.when(new MoveIssue({ issueId: first.id, was: "backlog", status: "backlog" })),
 		Story.then(first),
-		Story.when(new AssignIssue({ issueId: first.id, assignee: null })),
+		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: null })),
+		Story.then(first),
+	),
+)
+
+it.effect("an edit made from a stale value is refused and changes nothing", () =>
+	story(
+		Story.given(kir, new IssueNumbered({ number: 1 })),
+		Story.given(first, filed(1, "Add search")),
+		Story.given(first, new IssueRenamed({ from: "Add search", to: "Add issue search", by: grace })),
+		as(ada),
+		Story.when(new RenameIssue({ issueId: first.id, was: "Add search", title: "Search" })),
+		Story.rejected(new Changed({ found: "Add issue search" })),
+		Story.when(new MoveIssue({ issueId: first.id, was: "todo", status: "done" })),
+		Story.rejected(new Changed({ found: "backlog" })),
+		Story.when(new AssignIssue({ issueId: first.id, was: grace, assignee: null })),
+		Story.rejected(new Changed({ found: null })),
 		Story.then(first),
 	),
 )
@@ -172,9 +193,9 @@ it.effect("an edit that changes nothing records nothing", () =>
 it.effect("an issue that was never filed can't be edited", () =>
 	story(
 		as(ada),
-		Story.when(new RenameIssue({ issueId: first.id, title: "Add search" })),
+		Story.when(new RenameIssue({ issueId: first.id, was: "Add search", title: "Add search" })),
 		Story.rejected(new NotFiled()),
-		Story.when(new AssignIssue({ issueId: first.id, assignee: null })),
+		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: null })),
 		Story.rejected(new NotFiled()),
 	),
 )
@@ -184,7 +205,7 @@ it.effect("an issue is assigned only to someone who has joined", () =>
 		Story.given(kir, new IssueNumbered({ number: 1 })),
 		Story.given(first, filed(1, "Add search")),
 		as(ada),
-		Story.when(new AssignIssue({ issueId: first.id, assignee: grace })),
+		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: grace })),
 		Story.rejected(new NotAMember({ email: grace })),
 	),
 )
