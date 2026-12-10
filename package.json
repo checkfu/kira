@@ -24,7 +24,7 @@
 		"dev": "env -u npm_execpath node node_modules/alchemy/bin/cli.js dev",
 		"deploy": "env -u npm_execpath node node_modules/alchemy/bin/cli.js deploy",
 		"destroy": "env -u npm_execpath node node_modules/alchemy/bin/cli.js destroy",
-		"typecheck": "effect-tsgo tsc --noEmit && effect-tsgo tsc --noEmit -p packages/domain && effect-tsgo tsc --noEmit -p apps/server && effect-tsgo tsc --noEmit -p apps/app",
+		"typecheck": "effect-tsgo tsc --noEmit && effect-tsgo tsc --noEmit -p packages/kit && effect-tsgo tsc --noEmit -p packages/domain && effect-tsgo tsc --noEmit -p apps/server && effect-tsgo tsc --noEmit -p apps/app",
 		"lint": "effect-tsgo oxlint --type-aware --deny-warnings",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",

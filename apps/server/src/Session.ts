@@ -1,4 +1,4 @@
-import { CurrentActor } from "@kira/domain/CurrentActor.context"
+import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Email } from "@kira/domain/Email"
 import { ACTOR_HEADER, Session, Unauthorized } from "@kira/domain/Session.middleware"
 import * as Effect from "effect/Effect"
@@ -15,6 +15,6 @@ export const actorOf = (headers: Headers.Headers) =>
 export const SessionLive = Layer.succeed(Session, (effect, { headers }) =>
 	Option.match(actorOf(headers), {
 		onNone: () => Effect.fail(new Unauthorized()),
-		onSome: (email) => Effect.provideService(effect, CurrentActor, { email }),
+		onSome: (email) => Effect.provideService(effect, CurrentStamp, personOnScreen(email)),
 	}),
 )

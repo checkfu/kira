@@ -1,3 +1,4 @@
+import { Stamp } from "@kira/kit/Stamp"
 import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
 import { Email } from "../Email.ts"
@@ -10,7 +11,10 @@ import { Priority, Status, Title } from "./Issue.values.ts"
 
 export class AlreadyFiled extends Domain.Rejection("AlreadyFiled", {}, { httpApiStatus: 409 }) {}
 
-export class IssueNumbered extends Domain.Event("IssueNumbered", { number: Schema.Int }) {}
+export class IssueNumbered extends Domain.Event("IssueNumbered", {
+	number: Schema.Int,
+	stamp: Stamp,
+}) {}
 
 export class IssueFiled extends Domain.Event("IssueFiled", {
 	team: TeamKey,
@@ -20,7 +24,7 @@ export class IssueFiled extends Domain.Event("IssueFiled", {
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
-	by: Email,
+	stamp: Stamp,
 }) {}
 
 export class FileIssue extends Domain.Command("FileIssue", {

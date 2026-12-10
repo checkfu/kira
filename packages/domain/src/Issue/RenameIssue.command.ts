@@ -1,6 +1,6 @@
+import { Stamp } from "@kira/kit/Stamp"
 import { Changed } from "../Changed.rejection.ts"
 import * as Domain from "@alchemy.run/domain"
-import { Email } from "../Email.ts"
 import { Membership } from "../Member/Membership.middleware.ts"
 import { Session } from "../Session.middleware.ts"
 import { IssueId } from "./Issue.id.ts"
@@ -10,7 +10,7 @@ import { NotFiled } from "./NotFiled.rejection.ts"
 export class IssueRenamed extends Domain.Event("IssueRenamed", {
 	from: Title,
 	to: Title,
-	by: Email,
+	stamp: Stamp,
 }) {}
 
 export class RenameIssue extends Domain.Command("RenameIssue", {

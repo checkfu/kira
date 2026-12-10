@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import type { Email } from "../Email.ts"
 import type { TeamKey } from "../Team/Team.id.ts"
 import type { IssueId } from "./Issue.id.ts"
-import { CurrentActor } from "../CurrentActor.context.ts"
+import { CurrentStamp } from "@kira/kit/Stamp"
 import { Member } from "../Member/Member.aggregate.ts"
 import { NotAMember } from "../Member/NotAMember.rejection.ts"
 import { Team } from "../Team/Team.aggregate.ts"
@@ -43,10 +43,10 @@ export class Filing extends Domain.Decision(FileIssue, {
 				return yield* new NotAMember({ email: member.id })
 			}
 		}
-		const { email } = yield* CurrentActor
+		const stamp = yield* CurrentStamp
 		const number = team.state.lastNumber + 1
 		return [
-			team.record(new IssueNumbered({ number })),
+			team.record(new IssueNumbered({ number, stamp })),
 			issue.record(
 				new IssueFiled({
 					team: team.id,
@@ -56,7 +56,7 @@ export class Filing extends Domain.Decision(FileIssue, {
 					status: command.status,
 					priority: command.priority,
 					assignee: command.assignee,
-					by: email,
+					stamp,
 				}),
 			),
 		]

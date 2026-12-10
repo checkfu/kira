@@ -45,6 +45,7 @@
         "@alchemy.run/cloudflare": "catalog:",
         "@alchemy.run/domain": "catalog:",
         "@kira/domain": "workspace:*",
+        "@kira/kit": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",
       },
@@ -53,10 +54,22 @@
       "name": "@kira/domain",
       "dependencies": {
         "@alchemy.run/domain": "catalog:",
+        "@kira/kit": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-node": "catalog:",
+        "@effect/vitest": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
+    "packages/kit": {
+      "name": "@kira/kit",
+      "dependencies": {
+        "@alchemy.run/domain": "catalog:",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
         "@effect/vitest": "catalog:",
         "vitest": "catalog:",
       },
@@ -356,6 +369,8 @@
     "@kira/app": ["@kira/app@workspace:apps/app"],
 
     "@kira/domain": ["@kira/domain@workspace:packages/domain"],
+
+    "@kira/kit": ["@kira/kit@workspace:packages/kit"],
 
     "@kira/server": ["@kira/server@workspace:apps/server"],
 

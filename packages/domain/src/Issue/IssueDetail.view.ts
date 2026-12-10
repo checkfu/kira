@@ -1,7 +1,6 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { Email } from "../Email.ts"
 import { Session } from "../Session.middleware.ts"
 import { Issue } from "./Issue.aggregate.ts"
 import { IssueCard } from "./IssueCard.ts"
@@ -12,7 +11,7 @@ export type ActivityKind = typeof ActivityKind.Type
 export const ActivityEntry = Schema.Struct({
 	seq: Schema.Int,
 	kind: ActivityKind,
-	by: Email,
+	by: Schema.String,
 	from: Schema.NullOr(Schema.String),
 	to: Schema.NullOr(Schema.String),
 	at: Schema.DateTimeUtc,
@@ -60,25 +59,37 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 				updatedAt: at,
 			},
 			activity: [
-				{ seq: envelope.seq, kind: "filed" as const, by: event.by, from: null, to: null, at },
+				{ seq: envelope.seq, kind: "filed" as const, by: event.stamp.by, from: null, to: null, at },
 			],
 		}),
 		IssueRenamed: (detail, event, { envelope, at }) =>
-			line(detail, { kind: "title", by: event.by, from: event.from, to: event.to }, envelope, at, {
-				title: event.to,
-			}),
+			line(
+				detail,
+				{ kind: "title", by: event.stamp.by, from: event.from, to: event.to },
+				envelope,
+				at,
+				{
+					title: event.to,
+				},
+			),
 		IssueDescribed: (detail, event, { at }) =>
 			detail.issue === null
 				? detail
 				: { ...detail, issue: { ...detail.issue, description: event.description, updatedAt: at } },
 		IssueMoved: (detail, event, { envelope, at }) =>
-			line(detail, { kind: "status", by: event.by, from: event.from, to: event.to }, envelope, at, {
-				status: event.to,
-			}),
+			line(
+				detail,
+				{ kind: "status", by: event.stamp.by, from: event.from, to: event.to },
+				envelope,
+				at,
+				{
+					status: event.to,
+				},
+			),
 		IssuePrioritized: (detail, event, { envelope, at }) =>
 			line(
 				detail,
-				{ kind: "priority", by: event.by, from: event.from, to: event.to },
+				{ kind: "priority", by: event.stamp.by, from: event.from, to: event.to },
 				envelope,
 				at,
 				{ priority: event.to },
@@ -86,7 +97,7 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 		IssueAssigned: (detail, event, { envelope, at }) =>
 			line(
 				detail,
-				{ kind: "assignee", by: event.by, from: event.from, to: event.to },
+				{ kind: "assignee", by: event.stamp.by, from: event.from, to: event.to },
 				envelope,
 				at,
 				{ assignee: event.to },

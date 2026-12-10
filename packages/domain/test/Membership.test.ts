@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import { assert, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { CurrentActor } from "../src/CurrentActor.context.ts"
+import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Email } from "../src/Email.ts"
 import { Kira, KiraHandlers } from "../src/Kira.model.ts"
 import { JoinWorkspace } from "../src/Member/JoinWorkspace.command.ts"
@@ -11,7 +11,7 @@ import { requireJoined } from "../src/Member/Membership.middleware.ts"
 
 const ada = Email.make("ada@example.com")
 
-const asAda = Effect.provideService(CurrentActor, { email: ada })
+const asAda = Effect.provideService(CurrentStamp, personOnScreen(ada))
 
 it.effect("only someone who has joined gets past the gate", () =>
 	Effect.gen(function* () {

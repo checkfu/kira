@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { CurrentActor } from "../CurrentActor.context.ts"
+import { CurrentStamp } from "@kira/kit/Stamp"
 import { Email } from "../Email.ts"
 import { JoinWorkspace, MemberJoined, NotYou } from "./JoinWorkspace.command.ts"
 
@@ -21,10 +21,11 @@ export class Member extends Domain.Aggregate("Member", {
 	keyOf: (command) => command.email,
 	decide: {
 		JoinWorkspace: Effect.fn(function* (member, command) {
-			if ((yield* CurrentActor).email !== command.email) {
+			const stamp = yield* CurrentStamp
+			if (stamp.by !== command.email) {
 				return yield* new NotYou()
 			}
-			return member._tag === "Joined" ? [] : [new MemberJoined({ name: command.name })]
+			return member._tag === "Joined" ? [] : [new MemberJoined({ name: command.name, stamp })]
 		}),
 	},
 	evolve: {

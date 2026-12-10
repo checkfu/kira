@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import { Changed } from "../Changed.rejection.ts"
-import { CurrentActor } from "../CurrentActor.context.ts"
+import { CurrentStamp } from "@kira/kit/Stamp"
 import { Member } from "../Member/Member.aggregate.ts"
 import { NotAMember } from "../Member/NotAMember.rejection.ts"
 import { AssignIssue, IssueAssigned } from "./AssignIssue.command.ts"
@@ -38,11 +38,9 @@ export class Assignment extends Domain.Decision(AssignIssue, {
 		if (issue.state.assignee === command.assignee) {
 			return []
 		}
-		const { email } = yield* CurrentActor
+		const stamp = yield* CurrentStamp
 		return [
-			issue.record(
-				new IssueAssigned({ from: issue.state.assignee, to: command.assignee, by: email }),
-			),
+			issue.record(new IssueAssigned({ from: issue.state.assignee, to: command.assignee, stamp })),
 		]
 	}),
 	transitions: {
