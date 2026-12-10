@@ -20,6 +20,7 @@ const STANDING = {
 	"FileIssue.OnlyANewIssueIsFiled": "proved",
 	"AssignIssue.WasGuardsTheWrite": "proved",
 	"Kira.AnIssuesNumberWasGivenOut": "proved",
+	"Kira.TwoIssuesNeverShareANumber": "proved",
 	"Kira.NoTwoIssuesShareANumber": "checked",
 	"Kira.AnIssueIsFiled": "reached",
 	"Kira.AnIssueIsAssigned": "reached",
