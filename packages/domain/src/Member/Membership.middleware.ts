@@ -1,18 +1,19 @@
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware"
-import { CurrentActor } from "../CurrentActor.context.ts"
+import { CurrentStamp } from "@kira/kit/Stamp"
+import { Email } from "../Email.ts"
 import { Unauthorized } from "../Session.middleware.ts"
 import { Member } from "./Member.aggregate.ts"
 
-export class Membership extends RpcMiddleware.Service<Membership, { requires: CurrentActor }>()(
+export class Membership extends RpcMiddleware.Service<Membership, { requires: CurrentStamp }>()(
 	"Kira/Membership",
 	{ error: Unauthorized },
 ) {}
 
 export const requireJoined = Effect.gen(function* () {
-	const { email } = yield* CurrentActor
-	const member = yield* (yield* Member).get(email)
+	const { by } = yield* CurrentStamp
+	const member = yield* (yield* Member).get(Email.make(by))
 	if (member._tag !== "Joined") {
 		return yield* new Unauthorized()
 	}

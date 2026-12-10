@@ -1,3 +1,4 @@
+import { Stamp } from "@kira/kit/Stamp"
 import { Changed } from "../Changed.rejection.ts"
 import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
@@ -11,7 +12,7 @@ import { NotFiled } from "./NotFiled.rejection.ts"
 export class IssueAssigned extends Domain.Event("IssueAssigned", {
 	from: Schema.NullOr(Email),
 	to: Schema.NullOr(Email),
-	by: Email,
+	stamp: Stamp,
 }) {}
 
 export class AssignIssue extends Domain.Command("AssignIssue", {

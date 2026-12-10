@@ -11,6 +11,7 @@
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "catalog:",
+		"@kira/kit": "workspace:*",
 		"effect": "catalog:"
 	},
 	"devDependencies": {
