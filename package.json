@@ -1,0 +1,53 @@
+{
+	"name": "kira",
+	"private": true,
+	"license": "MIT",
+	"workspaces": {
+		"packages": [
+			"apps/*"
+		],
+		"catalog": {
+			"@alchemy.run/cloudflare": "2.0.0-beta.88",
+			"@effect/platform-bun": "4.2.1",
+			"@effect/platform-node": "4.2.1",
+			"alchemy": "2.0.0-beta.88",
+			"effect": "4.2.1"
+		}
+	},
+	"type": "module",
+	"scripts": {
+		"dev": "alchemy dev",
+		"deploy": "alchemy deploy",
+		"destroy": "alchemy destroy",
+		"typecheck": "turbo run typecheck --output-logs=errors-only --continue && effect-tsgo tsc --noEmit -p tsconfig.stack.json",
+		"lint": "effect-tsgo oxlint --disable-nested-config --type-aware --deny-warnings --report-unused-disable-directives .",
+		"format": "oxfmt .",
+		"format:check": "oxfmt --check .",
+		"prepare": "bun .githooks/install.mjs",
+		"check": "bun run format:check && bun run lint --type-check"
+	},
+	"dependencies": {
+		"@alchemy.run/cloudflare": "catalog:",
+		"@effect/platform-bun": "catalog:",
+		"@effect/platform-node": "catalog:",
+		"@kira/app": "workspace:*",
+		"alchemy": "catalog:",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@cloudflare/oxlint-config": "0.1.0",
+		"@effect/tsgo": "0.73.2",
+		"lefthook": "2.2.2",
+		"oxfmt": "0.79.0",
+		"oxlint": "1.94.0",
+		"oxlint-tsgolint": "7.0.2007",
+		"turbo": "2.11.13"
+	},
+	"overrides": {
+		"effect": "catalog:"
+	},
+	"engines": {
+		"bun": ">=1.4.0"
+	},
+	"packageManager": "bun@1.4.2"
+}
