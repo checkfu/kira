@@ -1,14 +1,14 @@
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
 import { Email } from "@kira/domain/Email"
 import type { IssueId } from "@kira/domain/Issue/Issue.id"
-import type { IssueCard } from "@kira/domain/Issue/IssueCard"
+import type { IssueCard, IssueDetails } from "@kira/domain/Issue/IssueCard"
 import { WORKSPACE } from "@kira/domain/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type { ActivityLine, Issue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityLine, DetailedIssue, Issue, IssueChange, Person } from "./Issue.ts"
 import type { ActivityEntry } from "@kira/domain/Issue/IssueDetail.view"
 import { IssueDescription, IssueTitle } from "@kira/domain/Issue/Issue.values"
 import { Person as PersonSchema } from "@kira/domain/Member/Directory.view"
@@ -21,23 +21,26 @@ type Queries = Parameters<
 	>
 >[1]
 
-const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueCard>) => [
-	queries.IssueBoard.patch({ key: WORKSPACE }, (snapshot) => ({
-		...snapshot,
-		state: Option.map(snapshot.state, (board) => {
-			const card = board.issues[issueId]
-			return card === undefined
-				? board
-				: { issues: { ...board.issues, [issueId]: { ...card, ...change } } }
-		}),
-	})),
-	queries.IssueDetail.patch({ key: issueId }, (snapshot) => ({
-		...snapshot,
-		state: Option.map(snapshot.state, (detail) =>
-			detail.issue === null ? detail : { ...detail, issue: { ...detail.issue, ...change } },
-		),
-	})),
-]
+const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueDetails>) => {
+	const { description: _, ...onTheBoard } = change
+	return [
+		queries.IssueBoard.patch({ key: WORKSPACE }, (snapshot) => ({
+			...snapshot,
+			state: Option.map(snapshot.state, (board) => {
+				const card = board.issues[issueId]
+				return card === undefined
+					? board
+					: { issues: { ...board.issues, [issueId]: { ...card, ...onTheBoard } } }
+			}),
+		})),
+		queries.IssueDetail.patch({ key: issueId }, (snapshot) => ({
+			...snapshot,
+			state: Option.map(snapshot.state, (detail) =>
+				detail.issue === null ? detail : { ...detail, issue: { ...detail.issue, ...change } },
+			),
+		})),
+	]
+}
 
 export const Kira = DomainEffectUI.make(WorkspaceApi, {
 	commands: {
@@ -105,9 +108,17 @@ export const textsOf = (opened: AsyncResult.AsyncResult<Texts, unknown>): Texts 
 export const shownIssue = (texts: Texts, card: IssueCard): Issue => ({
 	...card,
 	title: textOf(texts, card.title),
-	description: textOf(texts, card.description),
 	card,
 })
+
+export const detailedIssue = (texts: Texts, details: IssueDetails): DetailedIssue => {
+	const { description, ...card } = details
+	return {
+		...shownIssue(texts, card),
+		description: textOf(texts, description),
+		described: description,
+	}
+}
 
 export const shownActivity = (
 	texts: Texts,
@@ -178,20 +189,24 @@ const settled = (request: string) =>
 			EditSettled.make({ request, reason: failureText(failure) }),
 	})
 
-export const editIssue = (request: string, shown: Issue, change: IssueChange) => {
+export const describeIssue = (request: string, shown: DetailedIssue, description: string) =>
+	Kira.DescribeIssue.make({
+		input: {
+			issueId: shown.id,
+			was: shown.described.box,
+			description: IssueDescription.plain(shown.id, description),
+		},
+	}).pipe(settled(request))
+
+export const editIssue = (
+	request: string,
+	shown: Issue,
+	change: Omit<IssueChange, "description">,
+) => {
 	const issueId = shown.id
 	if (change.title !== undefined) {
 		return Kira.RenameIssue.make({
 			input: { issueId, was: shown.card.title.box, title: IssueTitle.plain(issueId, change.title) },
-		}).pipe(settled(request))
-	}
-	if (change.description !== undefined) {
-		return Kira.DescribeIssue.make({
-			input: {
-				issueId,
-				was: shown.card.description.box,
-				description: IssueDescription.plain(issueId, change.description),
-			},
 		}).pipe(settled(request))
 	}
 	if (change.status !== undefined) {

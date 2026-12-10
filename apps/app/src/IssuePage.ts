@@ -11,9 +11,9 @@ import { CopyText } from "./Clipboard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import type { ActivityLine, Issue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityLine, DetailedIssue, IssueChange, Person } from "./Issue.ts"
 import type { ActivityEntry } from "@kira/domain/Issue/IssueDetail.view"
-import type { IssueCard } from "@kira/domain/Issue/IssueCard"
+import type { IssueDetails } from "@kira/domain/Issue/IssueCard"
 import { issueKey } from "./Issue.ts"
 import {
 	closedPicker,
@@ -29,7 +29,8 @@ import {
 	Kira,
 	peopleOf,
 	shownActivity,
-	shownIssue,
+	detailedIssue,
+	describeIssue,
 	textsOf,
 	textsToOpen,
 } from "./Kira.ts"
@@ -171,13 +172,17 @@ export const IssuePage = Html.component({
 	.make({
 		init: () => ({ picker: closedPicker, typing: {}, error: null }),
 		update: ($, message) => {
-			const save = (id: string, change: IssueChange) => {
+			const save = (_id: string, change: IssueChange) => {
 				const shown = Option.getOrUndefined(issueOf($.queries.detail, textsOf($.queries.texts)))
-				return shown === undefined
-					? $.evolve({ error: "This issue doesn't exist." })
-					: $.evolve({ picker: closedPicker, error: null }).run(
-							editIssue(newRequest(), shown, change),
-						)
+				if (shown === undefined) {
+					return $.evolve({ error: "This issue doesn't exist." })
+				}
+				const { description, ...rest } = change
+				return $.evolve({ picker: closedPicker, error: null }).run(
+					description === undefined
+						? editIssue(newRequest(), shown, rest)
+						: describeIssue(newRequest(), shown, description),
+				)
 			}
 			const typed = (
 				id: string,
@@ -263,7 +268,7 @@ export const IssuePage = Html.component({
 
 type Detail = AsyncResult.AsyncResult<
 	DomainEffectUI.Snapshot<{
-		readonly issue: IssueCard | null
+		readonly issue: IssueDetails | null
 		readonly activity: ReadonlyArray<ActivityEntry>
 	}>,
 	unknown
@@ -271,9 +276,9 @@ type Detail = AsyncResult.AsyncResult<
 
 const detailOf = (detail: Detail) => Option.flatMap(AsyncResult.value(detail), ({ state }) => state)
 
-const issueOf = (detail: Detail, texts: Texts): Option.Option<Issue> =>
+const issueOf = (detail: Detail, texts: Texts): Option.Option<DetailedIssue> =>
 	Option.flatMap(detailOf(detail), (d) =>
-		Option.map(Option.fromNullishOr(d.issue), (card) => shownIssue(texts, card)),
+		Option.map(Option.fromNullishOr(d.issue), (details) => detailedIssue(texts, details)),
 	)
 
 const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
@@ -281,7 +286,7 @@ const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
 
 const issueView = (
 	h: Html.H<IssuePageMessage>,
-	issue: Issue,
+	issue: DetailedIssue,
 	model: {
 		readonly picker: PickerState
 		readonly error: string | null

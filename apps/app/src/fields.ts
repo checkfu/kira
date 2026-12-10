@@ -98,7 +98,6 @@ export const toItem = (issue: Issue): Item => ({
 		created: filedOn(issue.filedAt),
 		assignee: issue.assignee,
 	},
-	...(issue.description === "" ? {} : { summary: issue.description }),
 })
 
 const decodeStatus = Schema.decodeUnknownOption(Status)

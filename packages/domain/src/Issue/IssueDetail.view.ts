@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { Session } from "../Session.middleware.ts"
 import { Issue } from "./Issue.aggregate.ts"
-import { IssueCard } from "./IssueCard.ts"
+import { IssueDetails } from "./IssueCard.ts"
 import { IssueTitle } from "./Issue.values.ts"
 
 export const ActivityKind = Schema.Literals(["filed", "title", "status", "priority", "assignee"])
@@ -20,7 +20,7 @@ export const ActivityEntry = Schema.Struct({
 export type ActivityEntry = typeof ActivityEntry.Type
 
 const DetailState = Schema.Struct({
-	issue: Schema.NullOr(IssueCard),
+	issue: Schema.NullOr(IssueDetails),
 	activity: Schema.Array(ActivityEntry),
 })
 type DetailState = typeof DetailState.Type
@@ -30,7 +30,7 @@ const line = (
 	entry: Omit<ActivityEntry, "seq" | "at">,
 	envelope: { readonly seq: number },
 	at: ActivityEntry["at"],
-	change: Partial<IssueCard>,
+	change: Partial<IssueDetails>,
 ): DetailState =>
 	detail.issue === null
 		? detail
