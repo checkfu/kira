@@ -1,7 +1,7 @@
 import type { Email } from "@kira/domain/Email"
 import type { IssueCard } from "@kira/domain/Issue/IssueCard"
 import type { ActivityEntry } from "@kira/domain/Issue/IssueDetail.view"
-import type { Priority, Status, Title } from "@kira/domain/Issue/Issue.values"
+import type { IssueDescription, Priority, Status, Title } from "@kira/domain/Issue/Issue.values"
 
 export type { Person } from "@kira/domain/Member/Directory.view"
 export { issueKey } from "@kira/domain/Issue/IssueCard"
@@ -12,10 +12,14 @@ export interface ActivityLine extends Omit<ActivityEntry, "from" | "to"> {
 	readonly to: string | null
 }
 
-export interface Issue extends Omit<IssueCard, "title" | "description"> {
+export interface Issue extends Omit<IssueCard, "title"> {
 	readonly title: string
-	readonly description: string
 	readonly card: IssueCard
+}
+
+export interface DetailedIssue extends Issue {
+	readonly description: string
+	readonly described: IssueDescription
 }
 
 export const STATUSES: ReadonlyArray<Status> = [
