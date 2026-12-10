@@ -11,7 +11,7 @@ import { issueFields } from "./fields.ts"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import { WORKSPACE } from "@kira/domain/Workspace"
-import { issuesOf, Kira } from "./Kira.ts"
+import { cardsOf, issuesOf, Kira, textsOf, textsToOpen } from "./Kira.ts"
 import { AppRoute, issueHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 
@@ -102,7 +102,13 @@ export const Search = Html.component({
 	name: "Search",
 	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
 	message: SearchMessage,
-	queries: { board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) } },
+	queries: {
+		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) => textsToOpen(cardsOf(queries.board).map((card) => card.title)),
+		},
+	},
 }).make({
 	init: () => ({ open: false, query: "" }),
 	update: ($, message) =>
@@ -110,7 +116,7 @@ export const Search = Html.component({
 			ChangedOpen: ({ open }) => $.evolve({ open, query: "" }),
 			Typed: ({ query }) => $.evolve({ query }),
 			Submitted: () => {
-				const issues = issuesOf($.queries.board)
+				const issues = issuesOf($.queries.board, textsOf($.queries.texts))
 				const first = searchIssues(issues, $.model.query)[0]
 				if (first === undefined) {
 					return $.model
@@ -127,7 +133,7 @@ export const Search = Html.component({
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
-		const issues = issuesOf(h.queries.board)
+		const issues = issuesOf(h.queries.board, textsOf(h.queries.texts))
 		const found = searchIssues(issues, model.query)
 		return Dialog(h, {
 			key: "search",

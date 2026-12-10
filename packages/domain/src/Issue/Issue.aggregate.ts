@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain"
+import { TextReference } from "@kira/kit/Text"
 import * as Effect from "effect/Effect"
 import * as Optic from "effect/Optic"
 import * as Schema from "effect/Schema"
@@ -10,7 +11,7 @@ import { IssueAssigned } from "./AssignIssue.command.ts"
 import { DescribeIssue, IssueDescribed } from "./DescribeIssue.command.ts"
 import { IssueFiled } from "./FileIssue.command.ts"
 import { IssueId } from "./Issue.id.ts"
-import { Priority, Status, Title } from "./Issue.values.ts"
+import { Priority, Status } from "./Issue.values.ts"
 import { IssueMoved, MoveIssue } from "./MoveIssue.command.ts"
 import { NotFiled } from "./NotFiled.rejection.ts"
 import { IssuePrioritized, PrioritizeIssue } from "./PrioritizeIssue.command.ts"
@@ -19,8 +20,8 @@ import { IssueRenamed, RenameIssue } from "./RenameIssue.command.ts"
 const Filed = Schema.TaggedStruct("Filed", {
 	team: TeamKey,
 	number: Schema.Int,
-	title: Title,
-	description: Schema.String,
+	title: TextReference,
+	description: TextReference,
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
@@ -69,9 +70,15 @@ export class Issue extends Domain.Aggregate("Issue", {
 				return yield* new Changed({ found: current.title })
 			}
 			const stamp = yield* CurrentStamp
-			return current.title === command.title
+			return current.title === command.title.box
 				? []
-				: [new IssueRenamed({ from: current.title, to: command.title, stamp })]
+				: [
+						new IssueRenamed({
+							from: { subject: command.issueId, box: current.title },
+							to: command.title,
+							stamp,
+						}),
+					]
 		}),
 		DescribeIssue: Effect.fn(function* (issue, command) {
 			const current = filedOr(issue)
@@ -82,9 +89,15 @@ export class Issue extends Domain.Aggregate("Issue", {
 				return yield* new Changed({ found: current.description })
 			}
 			const stamp = yield* CurrentStamp
-			return current.description === command.description
+			return current.description === command.description.box
 				? []
-				: [new IssueDescribed({ description: command.description, stamp })]
+				: [
+						new IssueDescribed({
+							from: { subject: command.issueId, box: current.description },
+							to: command.description,
+							stamp,
+						}),
+					]
 		}),
 		MoveIssue: Effect.fn(function* (issue, command) {
 			const current = filedOr(issue)
@@ -118,15 +131,14 @@ export class Issue extends Domain.Aggregate("Issue", {
 			_tag: "Filed" as const,
 			team: event.team,
 			number: event.number,
-			title: event.title,
-			description: event.description,
+			title: event.title.box,
+			description: event.description.box,
 			status: event.status,
 			priority: event.priority,
 			assignee: event.assignee,
 		}),
-		IssueRenamed: (issue, event) => Optic.replace(issue, filed.key("title"), event.to),
-		IssueDescribed: (issue, event) =>
-			Optic.replace(issue, filed.key("description"), event.description),
+		IssueRenamed: (issue, event) => Optic.replace(issue, filed.key("title"), event.to.box),
+		IssueDescribed: (issue, event) => Optic.replace(issue, filed.key("description"), event.to.box),
 		IssueMoved: (issue, event) => Optic.replace(issue, filed.key("status"), event.to),
 		IssuePrioritized: (issue, event) => Optic.replace(issue, filed.key("priority"), event.to),
 		IssueAssigned: (issue, event) => Optic.replace(issue, filed.key("assignee"), event.to),

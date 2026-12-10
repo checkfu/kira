@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { ActivityEntry, Person } from "./Issue.ts"
+import type { ActivityLine, Person } from "./Issue.ts"
 import { Priority, priorityLabel, Status, statusLabel } from "./Issue.ts"
 import { DateTime, Option, Schema } from "effect"
 import { issueFields } from "./fields.ts"
@@ -41,7 +41,7 @@ const priorityOf = (value: string | null) =>
 		onSome: (p) => priorityLabel[p],
 	})
 
-const said = (event: ActivityEntry, people: ReadonlyArray<Person>) => {
+const said = (event: ActivityLine, people: ReadonlyArray<Person>) => {
 	switch (event.kind) {
 		case "filed":
 			return "created the issue"
@@ -97,7 +97,7 @@ const styles = stylex.create({
 	actor: { color: color.fg, fontWeight: 500 },
 })
 
-const markOf = <M>(h: Html.H<M>, event: ActivityEntry, people: ReadonlyArray<Person>) => {
+const markOf = <M>(h: Html.H<M>, event: ActivityLine, people: ReadonlyArray<Person>) => {
 	if (event.kind === "status") {
 		const glyph = issueFields
 			.find((f) => f.key === "status")
@@ -111,7 +111,7 @@ const markOf = <M>(h: Html.H<M>, event: ActivityEntry, people: ReadonlyArray<Per
 
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
-	activity: ReadonlyArray<ActivityEntry>,
+	activity: ReadonlyArray<ActivityLine>,
 	people: ReadonlyArray<Person>,
 ) =>
 	h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
