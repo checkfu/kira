@@ -12,6 +12,8 @@ const STANDING = {
 	"Counter.TheCounterNeverGoesBelowZero": "proved",
 	"Counter.TheCounterOnlyGoesUp": "proved",
 	"Person.APersonStaysActive": "proved",
+	"Agent.TheOwnerNeverChanges": "proved",
+	"Agent.ADisconnectedAgentStaysDisconnected": "proved",
 	"Issue.AnIssueHasANumber": "proved",
 	"Issue.NothingIsLost": "proved",
 	"Issue.FollowsLifecycle": "proved",
@@ -26,6 +28,7 @@ const STANDING = {
 	"Kira.AnIssueIsLive": "reached",
 	"Kira.AnIssueIsArchived": "reached",
 	"Kira.AnIssueIsAssigned": "reached",
+	"Kira.AnAgentIsDisconnected": "reached",
 } as const
 
 const PROVED = Object.entries(STANDING).flatMap(([name, standing]) =>

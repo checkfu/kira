@@ -11,7 +11,7 @@ import { CopyText } from "./Clipboard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import type { ActivityLine, DetailedIssue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
 import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
 import { IssueId } from "@kira/issues/Issue.id"
 import type { IssueDetails } from "@kira/issues/IssueCard"
@@ -28,6 +28,7 @@ import {
 	cardsOf,
 	editIssue,
 	Kira,
+	actorsOf,
 	namesOf,
 	peopleOf,
 	archiveIssue,
@@ -157,12 +158,13 @@ export const IssuePage = Html.component({
 			},
 		},
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
+		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
 				textsToOpen([
 					...cardsOf(queries.board).map((card) => card.title),
-					...namesOf(queries.directory),
+					...namesOf(queries.directory, queries.agents),
 					...Option.match(detailOf(queries.detail), {
 						onNone: () => [],
 						onSome: ({ issue, activity }) => [
@@ -271,6 +273,7 @@ export const IssuePage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.directory, texts),
+							actorsOf(h.queries.directory, h.queries.agents, texts),
 							shownActivity(texts, activityOf(h.queries.detail)),
 						),
 				}),
@@ -311,6 +314,7 @@ const issueView = (
 		>
 	},
 	people: ReadonlyArray<Person>,
+	actors: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<ActivityLine>,
 ) =>
 	h.div
@@ -371,7 +375,7 @@ const issueView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					ActivityFeed(h, activity, people),
+					ActivityFeed(h, activity, actors),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(

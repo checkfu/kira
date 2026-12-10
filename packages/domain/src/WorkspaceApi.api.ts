@@ -5,6 +5,8 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 	model: Kira,
 	commands: [
 		"JoinWorkspace",
+		"AgentConnect",
+		"AgentDisconnect",
 		"IssueFile",
 		"IssueRename",
 		"IssueDescribe",
@@ -14,6 +16,6 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"IssueArchive",
 		"IssueRestore",
 	],
-	views: ["IssueBoard", "IssueDetail", "Directory"],
+	views: ["IssueBoard", "IssueDetail", "Directory", "Agents"],
 	queries: ["OpenTexts"],
 }) {}

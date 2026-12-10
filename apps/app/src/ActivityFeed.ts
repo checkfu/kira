@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { ActivityLine, Person } from "./Issue.ts"
+import type { ActivityLine, Actor } from "./Issue.ts"
 import { Priority, priorityLabel, Status, statusLabel } from "./Issue.ts"
 import { DateTime, Option, Schema } from "effect"
 import { issueFields } from "./fields.ts"
@@ -26,7 +26,7 @@ export const ago = (at: DateTime.Utc, now = Date.now()) => {
 	return "just now"
 }
 
-const nameOf = (people: ReadonlyArray<Person>, email: string | null) =>
+const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 	email === null
 		? "no one"
 		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
@@ -41,7 +41,7 @@ const priorityOf = (value: string | null) =>
 		onSome: (p) => priorityLabel[p],
 	})
 
-const said = (event: ActivityLine, people: ReadonlyArray<Person>) => {
+const said = (event: ActivityLine, people: ReadonlyArray<Actor>) => {
 	switch (event.kind) {
 		case "filed":
 			return "created the issue"
@@ -101,7 +101,7 @@ const styles = stylex.create({
 	actor: { color: color.fg, fontWeight: 500 },
 })
 
-const markOf = <M>(h: Html.H<M>, event: ActivityLine, people: ReadonlyArray<Person>) => {
+const markOf = <M>(h: Html.H<M>, event: ActivityLine, people: ReadonlyArray<Actor>) => {
 	if (event.kind === "status") {
 		const glyph = issueFields
 			.find((f) => f.key === "status")
@@ -116,7 +116,7 @@ const markOf = <M>(h: Html.H<M>, event: ActivityLine, people: ReadonlyArray<Pers
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
 	activity: ReadonlyArray<ActivityLine>,
-	people: ReadonlyArray<Person>,
+	people: ReadonlyArray<Actor>,
 ) =>
 	h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
 		h.h2.attrs({ id: "activity-heading", ...sx(styles.heading) }).children("Activity"),

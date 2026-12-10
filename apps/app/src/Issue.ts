@@ -12,6 +12,12 @@ export interface Person {
 	readonly name: string
 }
 
+/** Whoever appears in activity: a person (by email) or an agent (by id). */
+export interface Actor {
+	readonly email: string
+	readonly name: string
+}
+
 export interface ActivityLine extends Omit<ActivityEntry, "from" | "to"> {
 	readonly from: string | null
 	readonly to: string | null
