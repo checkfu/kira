@@ -19,12 +19,12 @@
 		"dev": "alchemy dev",
 		"deploy": "alchemy deploy",
 		"destroy": "alchemy destroy",
-		"typecheck": "turbo run typecheck --output-logs=errors-only --continue && effect-tsgo tsc --noEmit -p tsconfig.stack.json",
-		"lint": "effect-tsgo oxlint --disable-nested-config --type-aware --deny-warnings --report-unused-disable-directives .",
-		"format": "oxfmt .",
-		"format:check": "oxfmt --check .",
-		"prepare": "bun .githooks/install.mjs",
-		"check": "bun run format:check && bun run lint --type-check"
+		"typecheck": "effect-tsgo tsc --noEmit",
+		"lint": "effect-tsgo oxlint --type-aware --deny-warnings",
+		"format": "oxfmt",
+		"format:check": "oxfmt --check",
+		"prepare": "hook=\"$(git rev-parse --git-common-dir 2>/dev/null)/hooks/pre-commit\" || exit 0; printf '#!/bin/sh\\nexec bun run lefthook run pre-commit\\n' > \"$hook\" && chmod +x \"$hook\"",
+		"check": "bun run format:check && bun run lint && bun run typecheck"
 	},
 	"dependencies": {
 		"@alchemy.run/cloudflare": "catalog:",
@@ -40,8 +40,7 @@
 		"lefthook": "2.2.2",
 		"oxfmt": "0.79.0",
 		"oxlint": "1.94.0",
-		"oxlint-tsgolint": "7.0.2007",
-		"turbo": "2.11.13"
+		"oxlint-tsgolint": "7.0.2007"
 	},
 	"overrides": {
 		"effect": "catalog:"

@@ -1,8 +1,6 @@
 # Kira
 
-The last software for your team: an open-source workspace that a small team runs in its own Cloudflare account.
-
-Today it is one page behind Cloudflare Access: sign in, see hello world, sign out.
+Open source alternative to Linear that runs in your Cloudflare account.
 
 ## Run it
 
@@ -18,6 +16,5 @@ bun run deploy          # to your Cloudflare account, behind Access
 ## Check
 
 ```sh
-bun run typecheck
-bun run check       # format and lint
+bun run check       # format, lint and typecheck; the same checks run on each commit
 ```
