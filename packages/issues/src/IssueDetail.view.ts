@@ -1,12 +1,20 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { Session } from "@kira/kernel/Session.middleware"
+import { Session } from "@kira/core/Session.middleware"
 import { Issue } from "./Issue.aggregate.ts"
 import { IssueDetails } from "./IssueCard.ts"
 import { IssueTitle } from "./Issue.values.ts"
 
-export const ActivityKind = Schema.Literals(["filed", "title", "status", "priority", "assignee"])
+export const ActivityKind = Schema.Literals([
+	"filed",
+	"title",
+	"status",
+	"priority",
+	"assignee",
+	"archived",
+	"restored",
+])
 export type ActivityKind = typeof ActivityKind.Type
 
 export const ActivityEntry = Schema.Struct({
@@ -49,13 +57,14 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 		IssueFiled: (_, event, { source, envelope, at }) => ({
 			issue: {
 				id: source.id,
-				team: event.team,
+				counter: event.counter,
 				number: event.number,
 				title: event.title,
 				description: event.description,
 				status: event.status,
 				priority: event.priority,
 				assignee: event.assignee,
+				archived: false,
 				filedAt: at,
 				updatedAt: at,
 			},
@@ -77,7 +86,7 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 			detail.issue === null
 				? detail
 				: { ...detail, issue: { ...detail.issue, description: event.to, updatedAt: at } },
-		IssueMoved: (detail, event, { envelope, at }) =>
+		IssueStatusSet: (detail, event, { envelope, at }) =>
 			line(
 				detail,
 				{ kind: "status", by: event.stamp.by, from: event.from, to: event.to },
@@ -87,7 +96,7 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 					status: event.to,
 				},
 			),
-		IssuePrioritized: (detail, event, { envelope, at }) =>
+		IssuePrioritySet: (detail, event, { envelope, at }) =>
 			line(
 				detail,
 				{ kind: "priority", by: event.stamp.by, from: event.from, to: event.to },
@@ -103,6 +112,14 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 				at,
 				{ assignee: event.to },
 			),
+		IssueArchived: (detail, event, { envelope, at }) =>
+			line(detail, { kind: "archived", by: event.stamp.by, from: null, to: null }, envelope, at, {
+				archived: true,
+			}),
+		IssueRestored: (detail, event, { envelope, at }) =>
+			line(detail, { kind: "restored", by: event.stamp.by, from: null, to: null }, envelope, at, {
+				archived: false,
+			}),
 	},
 }) {}
 

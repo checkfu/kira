@@ -1,8 +1,8 @@
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { Email } from "@kira/kernel/Email"
+import { Email } from "@kira/core/Email"
 import type { IssueId } from "@kira/issues/Issue.id"
 import type { IssueCard, IssueDetails } from "@kira/issues/IssueCard"
-import { WORKSPACE } from "@kira/kernel/Workspace"
+import { WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
@@ -11,12 +11,13 @@ import { AsyncResult } from "effect/reactivity"
 import type { ActivityLine, DetailedIssue, Issue, IssueChange, Person } from "./Issue.ts"
 import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
 import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { Person as PersonSchema } from "@kira/kernel/Member/Directory.view"
+import type { DirectoryEntry } from "@kira/core/Person/Directory.view"
+import { PersonName } from "@kira/core/Person/JoinWorkspace.command"
 
 type Queries = Parameters<
 	NonNullable<
 		NonNullable<
-			NonNullable<DomainEffectUI.MakeOptions<typeof WorkspaceApi>["commands"]>["RenameIssue"]
+			NonNullable<DomainEffectUI.MakeOptions<typeof WorkspaceApi>["commands"]>["IssueRename"]
 		>["optimistic"]
 	>
 >[1]
@@ -44,21 +45,21 @@ const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueDetail
 
 export const Kira = DomainEffectUI.make(WorkspaceApi, {
 	commands: {
-		RenameIssue: {
+		IssueRename: {
 			optimistic: ({ input }, queries) => showing(queries, input.issueId, { title: input.title }),
 		},
-		DescribeIssue: {
+		IssueDescribe: {
 			optimistic: ({ input }, queries) =>
 				showing(queries, input.issueId, { description: input.description }),
 		},
-		MoveIssue: {
+		IssueSetStatus: {
 			optimistic: ({ input }, queries) => showing(queries, input.issueId, { status: input.status }),
 		},
-		PrioritizeIssue: {
+		IssueSetPriority: {
 			optimistic: ({ input }, queries) =>
 				showing(queries, input.issueId, { priority: input.priority }),
 		},
-		AssignIssue: {
+		IssueAssign: {
 			optimistic: ({ input }, queries) =>
 				showing(queries, input.issueId, { assignee: input.assignee }),
 		},
@@ -133,24 +134,32 @@ export const shownActivity = (
 		to: entry.to === null || typeof entry.to === "string" ? entry.to : textOf(texts, entry.to),
 	}))
 
+/** The issues to list and search: every one that isn't archived. */
 export const issuesOf = (board: Board, texts: Texts): ReadonlyArray<Issue> =>
-	cardsOf(board).map((card) => shownIssue(texts, card))
+	cardsOf(board)
+		.filter((card) => !card.archived)
+		.map((card) => shownIssue(texts, card))
 
-export const peopleOf = (
-	directory: AsyncResult.AsyncResult<
-		DomainEffectUI.Snapshot<{ readonly people: Readonly<Record<string, Person>> }>,
-		unknown
-	>,
-): ReadonlyArray<Person> =>
+type DirectoryResult = AsyncResult.AsyncResult<
+	DomainEffectUI.Snapshot<{ readonly people: Readonly<Record<string, DirectoryEntry>> }>,
+	unknown
+>
+
+const entriesOf = (directory: DirectoryResult): ReadonlyArray<DirectoryEntry> =>
 	Option.match(AsyncResult.value(directory), {
 		onNone: () => [],
 		onSome: ({ state }) =>
-			Option.match(state, {
-				onNone: () => [],
-				onSome: ({ people }) =>
-					Object.values(people).toSorted((a, b) => a.name.localeCompare(b.name)),
-			}),
+			Option.match(state, { onNone: () => [], onSome: ({ people }) => Object.values(people) }),
 	})
+
+/** The sealed names in the directory, to open with the page's other texts. */
+export const namesOf = (directory: DirectoryResult) =>
+	entriesOf(directory).map((entry) => entry.name)
+
+export const peopleOf = (directory: DirectoryResult, texts: Texts): ReadonlyArray<Person> =>
+	entriesOf(directory)
+		.map((entry) => ({ email: entry.email, name: textOf(texts, entry.name) }))
+		.toSorted((a, b) => a.name.localeCompare(b.name))
 
 export const failureText = (failure: {
 	readonly _tag: string
@@ -161,12 +170,14 @@ export const failureText = (failure: {
 			return "You're signed out, or haven't joined this workspace. Reload to try again."
 		case "Rejected":
 			switch (failure.rejection?._tag) {
-				case "NotAMember":
+				case "NotActive":
 					return "They haven't joined this workspace yet."
-				case "NotFiled":
+				case "IssueNotFiled":
 					return "This issue doesn't exist."
-				case "AlreadyFiled":
+				case "IssueAlreadyFiled":
 					return "This issue was already filed."
+				case "Archived":
+					return "This issue is archived. Restore it to change it."
 				case "Changed":
 					return "Someone else changed this first. Your edit wasn't saved."
 				default:
@@ -190,13 +201,19 @@ const settled = (request: string) =>
 	})
 
 export const describeIssue = (request: string, shown: DetailedIssue, description: string) =>
-	Kira.DescribeIssue.make({
+	Kira.IssueDescribe.make({
 		input: {
 			issueId: shown.id,
 			was: shown.described.box,
 			description: IssueDescription.plain(shown.id, description),
 		},
 	}).pipe(settled(request))
+
+export const archiveIssue = (request: string, issueId: IssueId) =>
+	Kira.IssueArchive.make({ input: { issueId } }).pipe(settled(request))
+
+export const restoreIssue = (request: string, issueId: IssueId) =>
+	Kira.IssueRestore.make({ input: { issueId } }).pipe(settled(request))
 
 export const editIssue = (
 	request: string,
@@ -205,21 +222,21 @@ export const editIssue = (
 ) => {
 	const issueId = shown.id
 	if (change.title !== undefined) {
-		return Kira.RenameIssue.make({
+		return Kira.IssueRename.make({
 			input: { issueId, was: shown.card.title.box, title: IssueTitle.plain(issueId, change.title) },
 		}).pipe(settled(request))
 	}
 	if (change.status !== undefined) {
-		return Kira.MoveIssue.make({
+		return Kira.IssueSetStatus.make({
 			input: { issueId, was: shown.status, status: change.status },
 		}).pipe(settled(request))
 	}
 	if (change.priority !== undefined) {
-		return Kira.PrioritizeIssue.make({
+		return Kira.IssueSetPriority.make({
 			input: { issueId, was: shown.priority, priority: change.priority },
 		}).pipe(settled(request))
 	}
-	return Kira.AssignIssue.make({
+	return Kira.IssueAssign.make({
 		input: { issueId, was: shown.assignee, assignee: change.assignee ?? null },
 	}).pipe(settled(request))
 }
@@ -230,7 +247,7 @@ export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: u
 ) {}
 
 export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
-	success: PersonSchema,
+	success: Schema.Struct({ email: Email, name: Schema.String }),
 	error: SignedOut,
 	staleTime: "1 hour",
 }) {
@@ -246,7 +263,7 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 							Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ email: Email }))),
 						)
 					const name = email.split("@")[0] ?? email
-					yield* api.JoinWorkspace({ email, name })
+					yield* api.JoinWorkspace({ email, name: PersonName.plain(email, name) })
 					return { email, name }
 				}).pipe(Effect.mapError(() => new SignedOut()))
 		}),

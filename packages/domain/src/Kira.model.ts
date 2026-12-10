@@ -1,57 +1,42 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Layer from "effect/Layer"
-import { Assignment } from "../../issues/src/Assignment.decision.ts"
-import { Filing } from "../../issues/src/Filing.decision.ts"
 import { Issue } from "../../issues/src/Issue.aggregate.ts"
+import { IssueAssignment } from "../../issues/src/IssueAssignment.decision.ts"
 import { IssueBoard, IssueBoardLive } from "../../issues/src/IssueBoard.view.ts"
 import { IssueDetail, IssueDetailLive } from "../../issues/src/IssueDetail.view.ts"
-import { OpenTexts, OpenTextsLive } from "../../kernel/src/OpenTexts.query.ts"
-import { Directory, DirectoryLive } from "../../kernel/src/Member/Directory.view.ts"
-import { Member } from "../../kernel/src/Member/Member.aggregate.ts"
-import { Team } from "../../kernel/src/Team/Team.aggregate.ts"
+import { IssueFiling } from "../../issues/src/IssueFiling.decision.ts"
+import { Counter } from "../../core/src/Counter/Counter.aggregate.ts"
+import { OpenTexts, OpenTextsLive } from "../../core/src/OpenTexts.query.ts"
+import { Directory, DirectoryLive } from "../../core/src/Person/Directory.view.ts"
+import { Person } from "../../core/src/Person/Person.aggregate.ts"
 
 export class Kira extends Domain.Model("Kira", {
-	aggregates: [Team, Issue, Member],
-	decisions: [Filing, Assignment],
+	aggregates: [Counter, Person, Issue],
+	decisions: [IssueFiling, IssueAssignment],
 	views: [IssueBoard, IssueDetail, Directory],
 	queries: [OpenTexts],
 	relations: {
 		AnIssuesNumberWasGivenOut: Domain.Relation({
-			over: { team: Team, issue: Issue },
-			holds: ({ team, issue }) =>
-				issue.state._tag !== "Filed" ||
-				issue.state.team !== team.id ||
-				issue.state.number <= team.state.lastNumber,
+			over: { counter: Counter, issue: Issue },
+			holds: ({ counter, issue }) =>
+				issue.state._tag === "Absent" ||
+				issue.state.counter !== counter.id ||
+				issue.state.number <= counter.state.last,
 		}),
 		TwoIssuesNeverShareANumber: Domain.Relation({
 			over: { first: Issue, second: Issue },
 			holds: ({ first, second }) =>
-				first.state._tag !== "Filed" ||
-				second.state._tag !== "Filed" ||
-				first.state.team !== second.state.team ||
+				first.state._tag === "Absent" ||
+				second.state._tag === "Absent" ||
+				first.state.counter !== second.state.counter ||
 				first.state.number !== second.state.number,
 		}),
 	},
-	invariants: {
-		NoTwoIssuesShareANumber: (kira) =>
-			kira.Issue.every((a) => {
-				const first = a.state
-				return (
-					first._tag !== "Filed" ||
-					kira.Issue.every(
-						(b) =>
-							b.id === a.id ||
-							b.state._tag !== "Filed" ||
-							b.state.team !== first.team ||
-							b.state.number !== first.number,
-					)
-				)
-			}),
-	},
 	sometimes: {
-		AnIssueIsFiled: (kira) => kira.Issue.some((issue) => issue.state._tag === "Filed"),
+		AnIssueIsLive: (kira) => kira.Issue.some((issue) => issue.state._tag === "Live"),
+		AnIssueIsArchived: (kira) => kira.Issue.some((issue) => issue.state._tag === "Archived"),
 		AnIssueIsAssigned: (kira) =>
-			kira.Issue.some((issue) => issue.state._tag === "Filed" && issue.state.assignee !== null),
+			kira.Issue.some((issue) => issue.state._tag === "Live" && issue.state.assignee !== null),
 	},
 }) {}
 
