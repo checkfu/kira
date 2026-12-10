@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { WORKSPACE } from "@kira/kernel/Workspace"
+import { WORKSPACE } from "@kira/core/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -13,6 +13,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import type { ActivityLine, DetailedIssue, IssueChange, Person } from "./Issue.ts"
 import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
+import { IssueId } from "@kira/issues/Issue.id"
 import type { IssueDetails } from "@kira/issues/IssueCard"
 import { issueKey } from "./Issue.ts"
 import {
@@ -27,7 +28,10 @@ import {
 	cardsOf,
 	editIssue,
 	Kira,
+	namesOf,
 	peopleOf,
+	archiveIssue,
+	restoreIssue,
 	shownActivity,
 	detailedIssue,
 	describeIssue,
@@ -49,6 +53,7 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	PickedChoice: { id: Schema.String, value: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ClickedCopy: { text: Schema.String, title: Schema.String },
+	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
 type IssuePageMessage = typeof IssuePageMessage.Type
@@ -111,11 +116,12 @@ const styles = stylex.create({
 	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
 	muted: { color: color.muted, padding: 48 },
 	error: { margin: 0, fontSize: text.base, color: color.danger },
+	archived: { margin: 0, fontSize: text.base, color: color.muted },
 })
 
 const iconButton = (
 	h: Html.H<IssuePageMessage>,
-	icon: "link" | "copy",
+	icon: "link" | "copy" | "archive",
 	label: string,
 	message: IssuePageMessage,
 ) =>
@@ -150,11 +156,13 @@ export const IssuePage = Html.component({
 				return card === undefined ? undefined : { key: card.id }
 			},
 		},
+		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
 				textsToOpen([
 					...cardsOf(queries.board).map((card) => card.title),
+					...namesOf(queries.directory),
 					...Option.match(detailOf(queries.detail), {
 						onNone: () => [],
 						onSome: ({ issue, activity }) => [
@@ -166,7 +174,6 @@ export const IssuePage = Html.component({
 					}),
 				]),
 		},
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 	},
 })
 	.make({
@@ -213,6 +220,12 @@ export const IssuePage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				ClickedArchive: ({ id, archived }) =>
+					$.evolve({ error: null }).run(
+						archived
+							? restoreIssue(newRequest(), IssueId.make(id))
+							: archiveIssue(newRequest(), IssueId.make(id)),
+					),
 				CopySettled: ({ title, copied }) =>
 					$.send(
 						ToastProvider,
@@ -257,7 +270,7 @@ export const IssuePage = Html.component({
 							h,
 							loaded,
 							model,
-							peopleOf(h.queries.directory),
+							peopleOf(h.queries.directory, texts),
 							shownActivity(texts, activityOf(h.queries.detail)),
 						),
 				}),
@@ -323,9 +336,19 @@ const issueView = (
 						title: `Copied ${issueKey(issue)}`,
 					}),
 				),
+				iconButton(
+					h,
+					"archive",
+					issue.archived ? "Restore issue" : "Archive issue",
+					IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
+				),
 			),
 			h.div.attrs(sx(styles.main)).children(
 				h.div.attrs(sx(styles.column)).children(
+					issue.archived &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.archived) })
+							.children("This issue is archived. Restore it to change it."),
 					h.textarea
 						.attrs({ "aria-label": "Title", rows: "1", ...sx(styles.field, styles.title) })
 						.value(model.typing[issue.id]?.title ?? issue.title)

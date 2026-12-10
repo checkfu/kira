@@ -4,20 +4,21 @@ import * as Schema from "effect/Schema"
 import { Email } from "../Email.ts"
 import { Session } from "../Session.middleware.ts"
 import { Workspace, WORKSPACE } from "../Workspace.ts"
-import { Member } from "./Member.aggregate.ts"
+import { PersonName } from "./JoinWorkspace.command.ts"
+import { Person } from "./Person.aggregate.ts"
 
-export const Person = Schema.Struct({ email: Email, name: Schema.String })
-export type Person = typeof Person.Type
+export const DirectoryEntry = Schema.Struct({ email: Email, name: PersonName })
+export type DirectoryEntry = typeof DirectoryEntry.Type
 
 export class Directory extends Domain.View("Directory", {
-	from: [Member],
+	from: [Person],
 	key: Workspace,
 	middleware: [Session],
-	keyOf: { Member: () => WORKSPACE },
-	state: Schema.Struct({ people: Schema.Record(Email, Person) }),
+	keyOf: { Person: () => WORKSPACE },
+	state: Schema.Struct({ people: Schema.Record(Email, DirectoryEntry) }),
 	initial: { people: {} },
 	evolve: {
-		MemberJoined: (directory, event, { source }) => ({
+		PersonJoined: (directory, event, { source }) => ({
 			people: { ...directory.people, [source.id]: { email: source.id, name: event.name } },
 		}),
 	},

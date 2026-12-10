@@ -1,5 +1,5 @@
 {
-	"name": "@kira/kernel",
+	"name": "@kira/core",
 	"private": true,
 	"type": "module",
 	"sideEffects": false,

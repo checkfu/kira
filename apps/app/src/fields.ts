@@ -10,7 +10,7 @@ import {
 	statusLabel,
 } from "./Issue.ts"
 import { DateTime, Schema } from "effect"
-import { Email } from "@kira/kernel/Email"
+import { Email } from "@kira/core/Email"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
 

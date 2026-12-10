@@ -5,8 +5,7 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { IssueId } from "@kira/issues/Issue.id"
 import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { KIR } from "@kira/kernel/Team/Team.id"
-import { WORKSPACE } from "@kira/kernel/Workspace"
+import { WORKSPACE } from "@kira/core/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -31,6 +30,7 @@ import {
 	GetMe,
 	issuesOf,
 	Kira,
+	namesOf,
 	peopleOf,
 	textsOf,
 	textsToOpen,
@@ -60,10 +60,9 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 
 const fileIssue = (draft: Writing) => {
 	const issueId = IssueId.make(`issue_${crypto.randomUUID().replaceAll("-", "")}`)
-	return Kira.FileIssue.make({
+	return Kira.IssueFile.make({
 		input: {
 			issueId,
-			team: KIR,
 			title: IssueTitle.plain(issueId, draft.title.trim()),
 			description: IssueDescription.plain(issueId, draft.description),
 			status: draft.status,
@@ -148,7 +147,11 @@ export const IssuesPage = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		texts: {
 			query: Kira.OpenTexts,
-			args: ({ queries }) => textsToOpen(cardsOf(queries.board).map((card) => card.title)),
+			args: ({ queries }) =>
+				textsToOpen([
+					...cardsOf(queries.board).map((card) => card.title),
+					...namesOf(queries.directory),
+				]),
 		},
 	},
 }).make({
@@ -161,7 +164,7 @@ export const IssuesPage = Html.component({
 	}),
 	update: ($, message) => {
 		const loaded = () => issuesOf($.queries.board, textsOf($.queries.texts))
-		const people = () => peopleOf($.queries.directory)
+		const people = () => peopleOf($.queries.directory, textsOf($.queries.texts))
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
 			loaded().filter((issue) => items.includes(issue.id))
@@ -275,7 +278,7 @@ export const IssuesPage = Html.component({
 				actions: NewIssueDialog(
 					h,
 					model.draft,
-					peopleOf(h.queries.directory),
+					peopleOf(h.queries.directory, textsOf(h.queries.texts)),
 					{
 						opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
 						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
@@ -315,7 +318,7 @@ export const IssuesPage = Html.component({
 							.filter((issue) => inTab(model.tab, issue.status))
 							.map(toItem),
 						loading: AsyncResult.isInitial(h.queries.board),
-						fields: listFields(peopleOf(h.queries.directory)),
+						fields: listFields(peopleOf(h.queries.directory, textsOf(h.queries.texts))),
 						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
 						columns: [
 							{ key: "priority", at: "start", iconOnly: true },
@@ -357,7 +360,7 @@ export const IssuesPage = Html.component({
 							issuesOf(h.queries.board, textsOf(h.queries.texts)).filter((issue) =>
 								model.palette?.items.includes(issue.id),
 							),
-							peopleOf(h.queries.directory),
+							peopleOf(h.queries.directory, textsOf(h.queries.texts)),
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
 						),
 						{

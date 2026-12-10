@@ -2,11 +2,20 @@ import cloudflare from "@cloudflare/oxlint-config"
 import { strict as effectStrict } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
-// Kira's packages may import only the ones listed: an app imports only the kernel and the kit.
+// Kira's packages may import only the ones listed, and only by package name: an app imports
+// only core and the kit, and core imports only the kit. A file path into another package
+// ("../../issues/src/...") or into an app is refused too.
 const onlyFrom = (allowed: ReadonlyArray<string>) => [
 	{
 		group: ["@kira/**", ...allowed.map((name) => `!@kira/${name}/**`)],
-		message: "An app imports only @kira/kernel and @kira/kit; the kernel imports only @kira/kit.",
+		message: "An app imports only @kira/core and @kira/kit; core imports only @kira/kit.",
+	},
+	{
+		group: [
+			...["kit", "core", "issues", "domain", "apps"].map((name) => `**/${name}/**`),
+			"!@alchemy.run/**",
+		],
+		message: "Import another package by its name, never by a file path into it.",
 	},
 ]
 
@@ -62,12 +71,12 @@ export default defineConfig({
 			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom([]) }] },
 		},
 		{
-			files: ["packages/kernel/**"],
+			files: ["packages/core/**"],
 			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit"]) }] },
 		},
 		{
 			files: ["packages/issues/**"],
-			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "kernel"]) }] },
+			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "core"]) }] },
 		},
 	],
 })

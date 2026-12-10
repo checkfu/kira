@@ -2,8 +2,8 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Optic from "effect/Optic"
 import * as Schema from "effect/Schema"
-import { Session } from "@kira/kernel/Session.middleware"
-import { Workspace, WORKSPACE } from "@kira/kernel/Workspace"
+import { Session } from "@kira/core/Session.middleware"
+import { Workspace, WORKSPACE } from "@kira/core/Workspace"
 import { Issue } from "./Issue.aggregate.ts"
 import { IssueId } from "./Issue.id.ts"
 import { IssueCard } from "./IssueCard.ts"
@@ -26,12 +26,13 @@ export class IssueBoard extends Domain.View("IssueBoard", {
 				...board.issues,
 				[source.id]: {
 					id: source.id,
-					team: event.team,
+					counter: event.counter,
 					number: event.number,
 					title: event.title,
 					status: event.status,
 					priority: event.priority,
 					assignee: event.assignee,
+					archived: false,
 					filedAt: at,
 					updatedAt: at,
 				},
@@ -41,12 +42,16 @@ export class IssueBoard extends Domain.View("IssueBoard", {
 			card(source.id).modify((c) => ({ ...c, title: event.to, updatedAt: at }))(board),
 		IssueDescribed: (board, _, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, updatedAt: at }))(board),
-		IssueMoved: (board, event, { source, at }) =>
+		IssueStatusSet: (board, event, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, status: event.to, updatedAt: at }))(board),
-		IssuePrioritized: (board, event, { source, at }) =>
+		IssuePrioritySet: (board, event, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, priority: event.to, updatedAt: at }))(board),
 		IssueAssigned: (board, event, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, assignee: event.to, updatedAt: at }))(board),
+		IssueArchived: (board, _, { source, at }) =>
+			card(source.id).modify((c) => ({ ...c, archived: true, updatedAt: at }))(board),
+		IssueRestored: (board, _, { source, at }) =>
+			card(source.id).modify((c) => ({ ...c, archived: false, updatedAt: at }))(board),
 	},
 }) {}
 

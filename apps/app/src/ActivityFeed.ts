@@ -59,6 +59,10 @@ const said = (event: ActivityLine, people: ReadonlyArray<Person>) => {
 				: event.to === event.by
 					? "self-assigned the issue"
 					: `assigned the issue to ${nameOf(people, event.to)}`
+		case "archived":
+			return "archived the issue"
+		case "restored":
+			return "restored the issue"
 	}
 }
 

@@ -18,7 +18,7 @@ const slugOf = (title: string) =>
 		.slice(0, 60)
 		.replace(/-+$/u, "")
 
-export const issueHref = (issue: Pick<Issue, "team" | "number" | "title">) =>
+export const issueHref = (issue: Pick<Issue, "number" | "title">) =>
 	AppRoute.print(
 		AppRoute.Issue({ params: { key: issueKey(issue), slug: slugOf(issue.title) || "issue" } }),
 	)

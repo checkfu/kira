@@ -9,20 +9,22 @@ import { WorkspaceApi } from "../src/WorkspaceApi.api.ts"
 const story = Story.make(Kira, { layer: KiraHandlers })
 
 const STANDING = {
-	"Team.NumbersAreNeverNegative": "proved",
-	"Team.NumbersOnlyGoUp": "proved",
-	"Issue.AFiledIssueHasANumber": "proved",
-	"Issue.AFiledIssueStaysFiled": "proved",
+	"Counter.TheCounterNeverGoesBelowZero": "proved",
+	"Counter.TheCounterOnlyGoesUp": "proved",
+	"Person.APersonStaysActive": "proved",
+	"Issue.AnIssueHasANumber": "proved",
+	"Issue.NothingIsLost": "proved",
+	"Issue.FollowsLifecycle": "proved",
+	"Issue.ArchivedIsFrozen": "proved",
 	"Issue.WasGuardsTheWrite": "proved",
-	"Issue.AnIssueKeepsItsNumber": "proved",
-	"Member.AMemberStaysJoined": "proved",
-	"FileIssue.TheIssueTakesTheNextNumber": "proved",
-	"FileIssue.OnlyANewIssueIsFiled": "proved",
-	"AssignIssue.WasGuardsTheWrite": "proved",
+	"Issue.TheNumberNeverChanges": "proved",
+	"IssueFile.AFiledIssueTakesTheNextNumber": "proved",
+	"IssueFile.OnlyANewIssueIsFiled": "proved",
+	"IssueAssign.WasGuardsTheWrite": "proved",
 	"Kira.AnIssuesNumberWasGivenOut": "proved",
 	"Kira.TwoIssuesNeverShareANumber": "proved",
-	"Kira.NoTwoIssuesShareANumber": "checked",
-	"Kira.AnIssueIsFiled": "reached",
+	"Kira.AnIssueIsLive": "reached",
+	"Kira.AnIssueIsArchived": "reached",
 	"Kira.AnIssueIsAssigned": "reached",
 } as const
 

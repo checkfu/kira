@@ -1,7 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import { Kira, KiraHandlers } from "@kira/domain/Kira.model"
-import { MembershipLive } from "@kira/kernel/Member/Membership.middleware"
+import { MembershipLive } from "@kira/core/Person/Membership.middleware"
 import { TextVault } from "@kira/kit/Text"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import * as Effect from "effect/Effect"

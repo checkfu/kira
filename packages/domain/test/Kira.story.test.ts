@@ -2,35 +2,46 @@ import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
 import { it } from "@effect/vitest"
+import { Counter, ISSUES, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
+import { Email } from "@kira/core/Email"
+import { Directory } from "@kira/core/Person/Directory.view"
+import {
+	JoinWorkspace,
+	NotYou,
+	PersonJoined,
+	PersonName,
+} from "@kira/core/Person/JoinWorkspace.command"
+import { NotActive } from "@kira/core/Person/NotActive.rejection"
+import { Person } from "@kira/core/Person/Person.aggregate"
+import { WORKSPACE } from "@kira/core/Workspace"
+import { Archived } from "@kira/kit/Archived.rejection"
 import { Changed } from "@kira/kit/Changed.rejection"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
-import { Email } from "@kira/kernel/Email"
-import { AssignIssue, IssueAssigned } from "@kira/issues/AssignIssue.command"
-import { DescribeIssue, IssueDescribed } from "@kira/issues/DescribeIssue.command"
-import { AlreadyFiled, FileIssue, IssueFiled, IssueNumbered } from "@kira/issues/FileIssue.command"
 import { Issue } from "@kira/issues/Issue.aggregate"
 import { IssueId } from "@kira/issues/Issue.id"
 import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
+import {
+	IssueArchive,
+	IssueArchived,
+	IssueRestore,
+	IssueRestored,
+} from "@kira/issues/IssueArchive.command"
+import { IssueAssign, IssueAssigned } from "@kira/issues/IssueAssign.command"
 import { IssueBoard } from "@kira/issues/IssueBoard.view"
+import { IssueDescribe, IssueDescribed } from "@kira/issues/IssueDescribe.command"
 import { IssueDetail } from "@kira/issues/IssueDetail.view"
-import { IssueMoved, MoveIssue } from "@kira/issues/MoveIssue.command"
-import { NotFiled } from "@kira/issues/NotFiled.rejection"
-import { IssuePrioritized, PrioritizeIssue } from "@kira/issues/PrioritizeIssue.command"
-import { IssueRenamed, RenameIssue } from "@kira/issues/RenameIssue.command"
+import { IssueFile, IssueFiled } from "@kira/issues/IssueFile.command"
+import { IssueAlreadyFiled, IssueNotFiled } from "@kira/issues/IssueRejections"
+import { IssueRename, IssueRenamed } from "@kira/issues/IssueRename.command"
+import { IssuePrioritySet, IssueSetPriority } from "@kira/issues/IssueSetPriority.command"
+import { IssueSetStatus, IssueStatusSet } from "@kira/issues/IssueSetStatus.command"
 import { Kira, KiraHandlers } from "../src/Kira.model.ts"
-import { Directory } from "@kira/kernel/Member/Directory.view"
-import { JoinWorkspace, MemberJoined, NotYou } from "@kira/kernel/Member/JoinWorkspace.command"
-import { Member } from "@kira/kernel/Member/Member.aggregate"
-import { NotAMember } from "@kira/kernel/Member/NotAMember.rejection"
-import { Team } from "@kira/kernel/Team/Team.aggregate"
-import { KIR } from "@kira/kernel/Team/Team.id"
-import { WORKSPACE } from "@kira/kernel/Workspace"
 
 const story = Story.make(Kira, { layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)) })
 
 const ada = Email.make("ada@example.com")
 const grace = Email.make("grace@example.com")
-const kir = Team.ref(KIR)
+const counter = Counter.ref(ISSUES)
 const first = Issue.ref(IssueId.make("issue-1"))
 const second = Issue.ref(IssueId.make("issue-2"))
 
@@ -41,12 +52,17 @@ const written = (text: string, issueId: IssueId = first.id) => IssueDescription.
 const described = (text: string, issueId: IssueId = first.id) =>
 	Domain.sealedInTest(IssueDescription, issueId, text)
 
+const named = (text: string, email: Email) => Domain.sealedInTest(PersonName, email, text)
+const joined = (email: Email, name: string) =>
+	new PersonJoined({ name: named(name, email), stamp: personOnScreen(email) })
+const took = (number: number) =>
+	new NumberTaken({ from: number - 1, to: number, stamp: personOnScreen(ada) })
+
 const as = (email: Email) => Story.provide(CurrentStamp, personOnScreen(email))
 
 const file = (issueId: IssueId, title: string, assignee: Email | null = null) =>
-	new FileIssue({
+	new IssueFile({
 		issueId,
-		team: kir.id,
 		title: typed(title, issueId),
 		description: written("", issueId),
 		status: "backlog",
@@ -61,7 +77,7 @@ const filed = (
 	issueId: IssueId = number === 2 ? second.id : first.id,
 ) =>
 	new IssueFiled({
-		team: kir.id,
+		counter: ISSUES,
 		number,
 		title: titled(title, issueId),
 		description: described("", issueId),
@@ -74,18 +90,20 @@ const filed = (
 it.effect("someone joins as themselves, once", () =>
 	story(
 		as(ada),
-		Story.when(new JoinWorkspace({ email: ada, name: "Ada" })),
-		Story.then(Member.ref(ada), new MemberJoined({ name: "Ada", stamp: personOnScreen(ada) })),
-		Story.when(new JoinWorkspace({ email: ada, name: "Ada" })),
-		Story.then(Member.ref(ada)),
-		Story.view(Directory, WORKSPACE, { people: { [ada]: { email: ada, name: "Ada" } } }),
+		Story.when(new JoinWorkspace({ email: ada, name: PersonName.plain(ada, "Ada") })),
+		Story.then(Person.ref(ada), joined(ada, "Ada")),
+		Story.when(new JoinWorkspace({ email: ada, name: PersonName.plain(ada, "Ada") })),
+		Story.then(Person.ref(ada)),
+		Story.view(Directory, WORKSPACE, {
+			people: { [ada]: { email: ada, name: named("Ada", ada) } },
+		}),
 	),
 )
 
 it.effect("nobody joins as someone else", () =>
 	story(
 		as(ada),
-		Story.when(new JoinWorkspace({ email: grace, name: "Grace" })),
+		Story.when(new JoinWorkspace({ email: grace, name: PersonName.plain(grace, "Grace") })),
 		Story.rejected(new NotYou()),
 	),
 )
@@ -95,11 +113,11 @@ it.effect("each issue a team files takes its next number", () =>
 		as(ada),
 		Story.when(file(first.id, "Add search")),
 		Story.replied({ number: 1 }),
-		Story.then(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.then(counter, took(1)),
 		Story.then(first, filed(1, "Add search")),
 		Story.when(file(second.id, "Fix the sidebar")),
 		Story.replied({ number: 2 }),
-		Story.then(kir, new IssueNumbered({ number: 2, stamp: personOnScreen(ada) })),
+		Story.then(counter, took(2)),
 		Story.then(second, filed(2, "Fix the sidebar")),
 		Story.view(
 			IssueBoard,
@@ -117,39 +135,33 @@ it.effect("each issue a team files takes its next number", () =>
 it.effect("an issue is filed once", () =>
 	story(
 		Story.given(first, filed(1, "Add search")),
-		Story.given(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.given(counter, took(1)),
 		as(ada),
 		Story.when(file(first.id, "Add search again")),
-		Story.rejected(new AlreadyFiled()),
+		Story.rejected(new IssueAlreadyFiled()),
 	),
 )
 
-it.effect("an issue is assigned only to a member", () =>
+it.effect("an issue is assigned only to an active person", () =>
 	story(
 		as(ada),
 		Story.when(file(first.id, "Add search", grace)),
-		Story.rejected(new NotAMember({ email: grace })),
-		Story.given(
-			Member.ref(grace),
-			new MemberJoined({ name: "Grace", stamp: personOnScreen(grace) }),
-		),
+		Story.rejected(new NotActive({ email: grace })),
+		Story.given(Person.ref(grace), joined(grace, "Grace")),
 		Story.when(file(first.id, "Add search", grace)),
-		Story.then(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.then(counter, took(1)),
 		Story.then(first, filed(1, "Add search", grace)),
 	),
 )
 
 it.effect("each edit records what changed and who changed it", () =>
 	story(
-		Story.given(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.given(counter, took(1)),
 		Story.given(first, filed(1, "Add search")),
-		Story.given(
-			Member.ref(grace),
-			new MemberJoined({ name: "Grace", stamp: personOnScreen(grace) }),
-		),
+		Story.given(Person.ref(grace), joined(grace, "Grace")),
 		as(ada),
 		Story.when(
-			new RenameIssue({
+			new IssueRename({
 				issueId: first.id,
 				was: titled("Add search").box,
 				title: typed("Add issue search"),
@@ -163,18 +175,18 @@ it.effect("each edit records what changed and who changed it", () =>
 				stamp: personOnScreen(ada),
 			}),
 		),
-		Story.when(new MoveIssue({ issueId: first.id, was: "backlog", status: "in_progress" })),
+		Story.when(new IssueSetStatus({ issueId: first.id, was: "backlog", status: "in_progress" })),
 		Story.then(
 			first,
-			new IssueMoved({ from: "backlog", to: "in_progress", stamp: personOnScreen(ada) }),
+			new IssueStatusSet({ from: "backlog", to: "in_progress", stamp: personOnScreen(ada) }),
 		),
-		Story.when(new PrioritizeIssue({ issueId: first.id, was: "none", priority: "high" })),
+		Story.when(new IssueSetPriority({ issueId: first.id, was: "none", priority: "high" })),
 		Story.then(
 			first,
-			new IssuePrioritized({ from: "none", to: "high", stamp: personOnScreen(ada) }),
+			new IssuePrioritySet({ from: "none", to: "high", stamp: personOnScreen(ada) }),
 		),
 		Story.when(
-			new DescribeIssue({
+			new IssueDescribe({
 				issueId: first.id,
 				was: described("").box,
 				description: written("By title or key."),
@@ -188,9 +200,9 @@ it.effect("each edit records what changed and who changed it", () =>
 				stamp: personOnScreen(ada),
 			}),
 		),
-		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: grace })),
+		Story.when(new IssueAssign({ issueId: first.id, was: null, assignee: grace })),
 		Story.then(first, new IssueAssigned({ from: null, to: grace, stamp: personOnScreen(ada) })),
-		Story.when(new AssignIssue({ issueId: first.id, was: grace, assignee: null })),
+		Story.when(new IssueAssign({ issueId: first.id, was: grace, assignee: null })),
 		Story.then(first, new IssueAssigned({ from: grace, to: null, stamp: personOnScreen(ada) })),
 		Story.view(
 			IssueDetail,
@@ -209,27 +221,27 @@ it.effect("each edit records what changed and who changed it", () =>
 
 it.effect("an edit that changes nothing records nothing", () =>
 	story(
-		Story.given(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.given(counter, took(1)),
 		Story.given(first, filed(1, "Add search")),
 		as(ada),
 		Story.when(
-			new RenameIssue({
+			new IssueRename({
 				issueId: first.id,
 				was: titled("Add search").box,
 				title: typed("Add search"),
 			}),
 		),
 		Story.then(first),
-		Story.when(new MoveIssue({ issueId: first.id, was: "backlog", status: "backlog" })),
+		Story.when(new IssueSetStatus({ issueId: first.id, was: "backlog", status: "backlog" })),
 		Story.then(first),
-		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: null })),
+		Story.when(new IssueAssign({ issueId: first.id, was: null, assignee: null })),
 		Story.then(first),
 	),
 )
 
 it.effect("an edit made from a stale value is refused and changes nothing", () =>
 	story(
-		Story.given(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.given(counter, took(1)),
 		Story.given(first, filed(1, "Add search")),
 		Story.given(
 			first,
@@ -241,12 +253,12 @@ it.effect("an edit made from a stale value is refused and changes nothing", () =
 		),
 		as(ada),
 		Story.when(
-			new RenameIssue({ issueId: first.id, was: titled("Add search").box, title: typed("Search") }),
+			new IssueRename({ issueId: first.id, was: titled("Add search").box, title: typed("Search") }),
 		),
 		Story.rejected(new Changed({ found: titled("Add issue search").box })),
-		Story.when(new MoveIssue({ issueId: first.id, was: "todo", status: "done" })),
+		Story.when(new IssueSetStatus({ issueId: first.id, was: "todo", status: "done" })),
 		Story.rejected(new Changed({ found: "backlog" })),
-		Story.when(new AssignIssue({ issueId: first.id, was: grace, assignee: null })),
+		Story.when(new IssueAssign({ issueId: first.id, was: grace, assignee: null })),
 		Story.rejected(new Changed({ found: null })),
 		Story.then(first),
 	),
@@ -256,24 +268,69 @@ it.effect("an issue that was never filed can't be edited", () =>
 	story(
 		as(ada),
 		Story.when(
-			new RenameIssue({
+			new IssueRename({
 				issueId: first.id,
 				was: titled("Add search").box,
 				title: typed("Add search"),
 			}),
 		),
-		Story.rejected(new NotFiled()),
-		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: null })),
-		Story.rejected(new NotFiled()),
+		Story.rejected(new IssueNotFiled()),
+		Story.when(new IssueAssign({ issueId: first.id, was: null, assignee: null })),
+		Story.rejected(new IssueNotFiled()),
 	),
 )
 
-it.effect("an issue is assigned only to someone who has joined", () =>
+it.effect("an issue already filed is assigned only to an active person", () =>
 	story(
-		Story.given(kir, new IssueNumbered({ number: 1, stamp: personOnScreen(ada) })),
+		Story.given(counter, took(1)),
 		Story.given(first, filed(1, "Add search")),
 		as(ada),
-		Story.when(new AssignIssue({ issueId: first.id, was: null, assignee: grace })),
-		Story.rejected(new NotAMember({ email: grace })),
+		Story.when(new IssueAssign({ issueId: first.id, was: null, assignee: grace })),
+		Story.rejected(new NotActive({ email: grace })),
+	),
+)
+
+it.effect("an archived issue keeps its number and takes no edit until it is restored", () =>
+	story(
+		Story.given(counter, took(1)),
+		Story.given(first, filed(1, "Add search")),
+		as(ada),
+		Story.when(new IssueArchive({ issueId: first.id })),
+		Story.then(first, new IssueArchived({ stamp: personOnScreen(ada) })),
+		Story.when(new IssueArchive({ issueId: first.id })),
+		Story.then(first),
+		Story.when(new IssueSetStatus({ issueId: first.id, was: "backlog", status: "done" })),
+		Story.rejected(new Archived()),
+		Story.when(new IssueAssign({ issueId: first.id, was: null, assignee: ada })),
+		Story.rejected(new Archived()),
+		Story.view(IssueBoard, WORKSPACE, (board) => board.issues[first.id]?.archived === true),
+		Story.when(file(second.id, "Fix the sidebar")),
+		Story.then(counter, took(2)),
+		Story.then(second, filed(2, "Fix the sidebar")),
+		Story.when(new IssueRestore({ issueId: first.id })),
+		Story.then(first, new IssueRestored({ stamp: personOnScreen(ada) })),
+		Story.when(new IssueSetStatus({ issueId: first.id, was: "backlog", status: "done" })),
+		Story.then(
+			first,
+			new IssueStatusSet({ from: "backlog", to: "done", stamp: personOnScreen(ada) }),
+		),
+		Story.view(
+			IssueDetail,
+			first,
+			(detail) =>
+				detail.issue?.archived === false &&
+				detail.issue.number === 1 &&
+				detail.activity.map((line) => line.kind).join() === "filed,archived,restored,status",
+		),
+	),
+)
+
+it.effect("an issue that was never filed can't be archived or restored", () =>
+	story(
+		as(ada),
+		Story.when(new IssueArchive({ issueId: first.id })),
+		Story.rejected(new IssueNotFiled()),
+		Story.when(new IssueRestore({ issueId: first.id })),
+		Story.rejected(new IssueNotFiled()),
 	),
 )

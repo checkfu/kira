@@ -1,45 +1,62 @@
-import { cannotBeUndone, undoneBy } from "@kira/kit/Opposite"
+import { undoneBy } from "@kira/kit/Opposite"
 import type { Opposites } from "@kira/kit/Opposite"
-import { AssignIssue } from "./AssignIssue.command.ts"
-import type { IssueAssigned } from "./AssignIssue.command.ts"
-import { DescribeIssue } from "./DescribeIssue.command.ts"
-import type { IssueDescribed } from "./DescribeIssue.command.ts"
-import type { IssueFiled } from "./FileIssue.command.ts"
 import { IssueId } from "./Issue.id.ts"
-import { MoveIssue } from "./MoveIssue.command.ts"
-import type { IssueMoved } from "./MoveIssue.command.ts"
-import { PrioritizeIssue } from "./PrioritizeIssue.command.ts"
-import type { IssuePrioritized } from "./PrioritizeIssue.command.ts"
-import { RenameIssue } from "./RenameIssue.command.ts"
-import type { IssueRenamed } from "./RenameIssue.command.ts"
+import { IssueArchive, IssueRestore } from "./IssueArchive.command.ts"
+import type { IssueArchived, IssueRestored } from "./IssueArchive.command.ts"
+import { IssueAssign } from "./IssueAssign.command.ts"
+import type { IssueAssigned } from "./IssueAssign.command.ts"
+import { IssueDescribe } from "./IssueDescribe.command.ts"
+import type { IssueDescribed } from "./IssueDescribe.command.ts"
+import type { IssueFiled } from "./IssueFile.command.ts"
+import { IssueRename } from "./IssueRename.command.ts"
+import type { IssueRenamed } from "./IssueRename.command.ts"
+import { IssueSetPriority } from "./IssueSetPriority.command.ts"
+import type { IssuePrioritySet } from "./IssueSetPriority.command.ts"
+import { IssueSetStatus } from "./IssueSetStatus.command.ts"
+import type { IssueStatusSet } from "./IssueSetStatus.command.ts"
 
-/** Each issue event and what undoes it: the same command, sent from what it changed to back to what was there. */
+/** Each issue event and what undoes it. A value goes back by the same command, from what it became to what was there. */
 export const IssueOpposites = {
-	IssueFiled: cannotBeUndone("Archive puts an issue away, and it is not built yet"),
+	IssueFiled: undoneBy(
+		(_: IssueFiled, issue) => new IssueArchive({ issueId: IssueId.make(issue) }),
+	),
+	IssueArchived: undoneBy(
+		(_: IssueArchived, issue) => new IssueRestore({ issueId: IssueId.make(issue) }),
+	),
+	IssueRestored: undoneBy(
+		(_: IssueRestored, issue) => new IssueArchive({ issueId: IssueId.make(issue) }),
+	),
 	IssueRenamed: undoneBy(
 		(event: IssueRenamed, issue) =>
-			new RenameIssue({ issueId: IssueId.make(issue), was: event.to.box, title: event.from }),
+			new IssueRename({ issueId: IssueId.make(issue), was: event.to.box, title: event.from }),
 	),
 	IssueDescribed: undoneBy(
 		(event: IssueDescribed, issue) =>
-			new DescribeIssue({
+			new IssueDescribe({
 				issueId: IssueId.make(issue),
 				was: event.to.box,
 				description: event.from,
 			}),
 	),
-	IssueMoved: undoneBy(
-		(event: IssueMoved, issue) =>
-			new MoveIssue({ issueId: IssueId.make(issue), was: event.to, status: event.from }),
+	IssueStatusSet: undoneBy(
+		(event: IssueStatusSet, issue) =>
+			new IssueSetStatus({ issueId: IssueId.make(issue), was: event.to, status: event.from }),
 	),
-	IssuePrioritized: undoneBy(
-		(event: IssuePrioritized, issue) =>
-			new PrioritizeIssue({ issueId: IssueId.make(issue), was: event.to, priority: event.from }),
+	IssuePrioritySet: undoneBy(
+		(event: IssuePrioritySet, issue) =>
+			new IssueSetPriority({ issueId: IssueId.make(issue), was: event.to, priority: event.from }),
 	),
 	IssueAssigned: undoneBy(
 		(event: IssueAssigned, issue) =>
-			new AssignIssue({ issueId: IssueId.make(issue), was: event.to, assignee: event.from }),
+			new IssueAssign({ issueId: IssueId.make(issue), was: event.to, assignee: event.from }),
 	),
 } satisfies Opposites<
-	IssueFiled | IssueRenamed | IssueDescribed | IssueMoved | IssuePrioritized | IssueAssigned
+	| IssueFiled
+	| IssueArchived
+	| IssueRestored
+	| IssueRenamed
+	| IssueDescribed
+	| IssueStatusSet
+	| IssuePrioritySet
+	| IssueAssigned
 >

@@ -1,17 +1,19 @@
 import * as Schema from "effect/Schema"
-import { Email } from "@kira/kernel/Email"
-import { TeamKey } from "@kira/kernel/Team/Team.id"
+import { CounterKey } from "@kira/core/Counter/Counter.aggregate"
+import { Email } from "@kira/core/Email"
+import { ISSUE_PREFIX } from "@kira/core/Workspace"
 import { IssueId } from "./Issue.id.ts"
 import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
 
 export const IssueCard = Schema.Struct({
 	id: IssueId,
-	team: TeamKey,
+	counter: CounterKey,
 	number: Schema.Int,
 	title: IssueTitle,
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
+	archived: Schema.Boolean,
 	filedAt: Schema.DateTimeUtc,
 	updatedAt: Schema.DateTimeUtc,
 })
@@ -20,5 +22,5 @@ export type IssueCard = typeof IssueCard.Type
 export const IssueDetails = Schema.Struct({ ...IssueCard.fields, description: IssueDescription })
 export type IssueDetails = typeof IssueDetails.Type
 
-export const issueKey = (issue: Pick<IssueCard, "team" | "number">) =>
-	`${issue.team}-${issue.number}`
+/** How people name an issue: the counter's prefix and the number, such as KIR-12. */
+export const issueKey = (issue: Pick<IssueCard, "number">) => `${ISSUE_PREFIX}-${issue.number}`
