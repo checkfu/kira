@@ -13,3 +13,6 @@ export class Session extends RpcMiddleware.Service<Session, { provides: CurrentS
 ) {}
 
 export const ACTOR_HEADER = "x-kira-actor"
+
+/** Set only by Kira's own app worker, after it checks a guest agent's OAuth token. */
+export const AGENT_HEADER = "x-kira-agent"

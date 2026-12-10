@@ -5,15 +5,17 @@ import { IssueAssignment } from "../../issues/src/IssueAssignment.decision.ts"
 import { IssueBoard, IssueBoardLive } from "../../issues/src/IssueBoard.view.ts"
 import { IssueDetail, IssueDetailLive } from "../../issues/src/IssueDetail.view.ts"
 import { IssueFiling } from "../../issues/src/IssueFiling.decision.ts"
+import { Agent } from "../../core/src/Agent/Agent.aggregate.ts"
 import { Counter } from "../../core/src/Counter/Counter.aggregate.ts"
 import { OpenTexts, OpenTextsLive } from "../../core/src/OpenTexts.query.ts"
+import { Agents, AgentsLive } from "../../core/src/Agent/Agents.view.ts"
 import { Directory, DirectoryLive } from "../../core/src/Person/Directory.view.ts"
 import { Person } from "../../core/src/Person/Person.aggregate.ts"
 
 export class Kira extends Domain.Model("Kira", {
-	aggregates: [Counter, Person, Issue],
+	aggregates: [Counter, Person, Agent, Issue],
 	decisions: [IssueFiling, IssueAssignment],
-	views: [IssueBoard, IssueDetail, Directory],
+	views: [IssueBoard, IssueDetail, Directory, Agents],
 	queries: [OpenTexts],
 	relations: {
 		AnIssuesNumberWasGivenOut: Domain.Relation({
@@ -33,6 +35,8 @@ export class Kira extends Domain.Model("Kira", {
 		}),
 	},
 	sometimes: {
+		AnAgentIsDisconnected: (kira) =>
+			kira.Agent.some((agent) => agent.state._tag === "Disconnected"),
 		AnIssueIsLive: (kira) => kira.Issue.some((issue) => issue.state._tag === "Live"),
 		AnIssueIsArchived: (kira) => kira.Issue.some((issue) => issue.state._tag === "Archived"),
 		AnIssueIsAssigned: (kira) =>
@@ -44,5 +48,6 @@ export const KiraHandlers = Layer.mergeAll(
 	IssueBoardLive,
 	IssueDetailLive,
 	DirectoryLive,
+	AgentsLive,
 	OpenTextsLive,
 )

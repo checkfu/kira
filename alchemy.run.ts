@@ -20,14 +20,22 @@ export default Alchemy.Stack(
 	Effect.gen(function* () {
 		const owner = yield* Config.String("KIRA_OWNER_EMAIL")
 		const server = yield* KiraServer
+		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
+		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
-			env: { KIRA: server },
+			env: { KIRA: server, OAUTH_KV: oauth },
 			access: { policies: [{ decision: "allow", include: [{ email: owner }] }] },
 			dev: { access: { identity: { email: owner } } },
-			assets: { runWorkerFirst: ["/api", "/api/*"] },
+			assets: { runWorkerFirst: ["/api", "/api/*", "/connect"] },
 		})
-		return { app: app.url.as<string>() }
+		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
+		const door = yield* Cloudflare.Worker("Door", {
+			main: "apps/door/src/Door.worker.ts",
+			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
+			compatibility: { flags: ["global_fetch_strictly_public"] },
+		})
+		return { app: app.url.as<string>(), door: door.url.as<string>() }
 	}),
 )

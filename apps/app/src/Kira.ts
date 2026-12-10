@@ -8,9 +8,10 @@ import { Command, Query } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type { ActivityLine, DetailedIssue, Issue, IssueChange, Person } from "./Issue.ts"
+import type { ActivityLine, Actor, DetailedIssue, Issue, IssueChange, Person } from "./Issue.ts"
 import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
 import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
+import type { AgentEntry } from "@kira/core/Agent/Agents.view"
 import type { DirectoryEntry } from "@kira/core/Person/Directory.view"
 import { PersonName } from "@kira/core/Person/JoinWorkspace.command"
 
@@ -145,6 +146,18 @@ type DirectoryResult = AsyncResult.AsyncResult<
 	unknown
 >
 
+type AgentsResult = AsyncResult.AsyncResult<
+	DomainEffectUI.Snapshot<{ readonly agents: Readonly<Record<string, AgentEntry>> }>,
+	unknown
+>
+
+const agentsOf = (agents: AgentsResult): ReadonlyArray<readonly [string, AgentEntry]> =>
+	Option.match(AsyncResult.value(agents), {
+		onNone: () => [],
+		onSome: ({ state }) =>
+			Option.match(state, { onNone: () => [], onSome: ({ agents }) => Object.entries(agents) }),
+	})
+
 const entriesOf = (directory: DirectoryResult): ReadonlyArray<DirectoryEntry> =>
 	Option.match(AsyncResult.value(directory), {
 		onNone: () => [],
@@ -153,8 +166,30 @@ const entriesOf = (directory: DirectoryResult): ReadonlyArray<DirectoryEntry> =>
 	})
 
 /** The sealed names in the directory, to open with the page's other texts. */
-export const namesOf = (directory: DirectoryResult) =>
-	entriesOf(directory).map((entry) => entry.name)
+export const namesOf = (directory: DirectoryResult, agents?: AgentsResult) => [
+	...entriesOf(directory).map((entry) => entry.name),
+	...(agents === undefined ? [] : agentsOf(agents).map(([, agent]) => agent.client)),
+]
+
+/**
+ * Everyone who can appear in an issue's activity: people, and the agents
+ * they connected, named for what they are and whom they act for.
+ */
+export const actorsOf = (
+	directory: DirectoryResult,
+	agents: AgentsResult,
+	texts: Texts,
+): ReadonlyArray<Actor> => {
+	const people = peopleOf(directory, texts)
+	const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
+	return [
+		...people,
+		...agentsOf(agents).map(([id, agent]) => ({
+			email: id,
+			name: `${textOf(texts, agent.client)} for ${nameOf(agent.owner)}`,
+		})),
+	]
+}
 
 export const peopleOf = (directory: DirectoryResult, texts: Texts): ReadonlyArray<Person> =>
 	entriesOf(directory)
