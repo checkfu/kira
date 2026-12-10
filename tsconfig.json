@@ -22,5 +22,5 @@
 			}
 		]
 	},
-	"include": ["*.ts", "apps/*/src"]
+	"include": ["*.ts"]
 }

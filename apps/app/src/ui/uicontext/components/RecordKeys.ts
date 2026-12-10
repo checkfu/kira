@@ -1,0 +1,197 @@
+import type { Html } from "effect/ui/html"
+import { Subscription } from "effect/ui"
+import * as stylex from "@stylexjs/stylex"
+import { Stream } from "effect"
+import type { FieldShortcut, Item, Property } from "./domain/Record.ts"
+import { Kbd } from "./Kbd.ts"
+import { sx } from "./Sx.ts"
+import { showToast, type ToastInput } from "./Toast.ts"
+import { color, font, space } from "./tokens.stylex.ts"
+import type { Edit } from "./Property.ts"
+import { refusals } from "./Property.ts"
+import type { Outcome } from "./domain/Outcome.ts"
+import { recordName } from "./domain/RecordQuery.ts"
+
+// The keys List, Board and Data Grid share, so triage feels the same in every layout: j and k move
+// like the arrows, x selects, Space peeks at the focused record, Enter opens it, and single keys
+// the app configures (s for Status, p for Priority, a for Assignee) open that field's picker on
+// the focused record, or on every selected one. Arrows, Home, End and Escape stay each layout's
+// own, since a grid moves in two dimensions and a list in one.
+//
+// Edits are optimistic: a view shows the new value at once and keeps its request id. When the app
+// refuses, the old value comes back and the view posts a Toast saying why, through the nearest
+// ToastProvider (none above it: no toast, the inline marks still show).
+
+/** What a key asks a record view to do, before the view knows what's focused. */
+export type CollectionIntent =
+	| { readonly _tag: "Move"; readonly by: 1 | -1; readonly extend: boolean }
+	| { readonly _tag: "Select" }
+	| { readonly _tag: "Peek" }
+	| { readonly _tag: "Shortcut"; readonly field: string }
+
+export interface KeyPress {
+	readonly key: string
+	readonly shift: boolean
+	readonly alt: boolean
+	readonly mod: boolean
+}
+
+/**
+ * The shared meaning of a key, or null when it's the layout's own (arrows, Enter, Escape) or not
+ * a collection key. Modified keys never match a letter, so Mod+X still cuts and Mod+K still
+ * reaches a command menu.
+ */
+export const collectionIntent = (
+	press: KeyPress,
+	shortcuts: ReadonlyArray<FieldShortcut> = [],
+): CollectionIntent | null => {
+	if (press.mod || press.alt) return null
+	const key = press.key.length === 1 ? press.key.toLowerCase() : press.key
+	if (key === "j") return { _tag: "Move", by: 1, extend: press.shift }
+	if (key === "k") return { _tag: "Move", by: -1, extend: press.shift }
+	if (press.shift) return null
+	if (key === "x") return { _tag: "Select" }
+	if (key === " ") return { _tag: "Peek" }
+	const shortcut = shortcuts.find((s) => s.key.toLowerCase() === key)
+	return shortcut === undefined ? null : { _tag: "Shortcut", field: shortcut.field }
+}
+
+/** Every key a record view's keydown handler should take for the shared keymap. */
+export const collectionKeys = (shortcuts: ReadonlyArray<FieldShortcut> = []): ReadonlySet<string> =>
+	new Set(["j", "k", "J", "K", "x", " ", ...shortcuts.flatMap((s) => [s.key.toLowerCase(), s.key.toUpperCase()])])
+
+/** The shortcuts that name a field a person can change here, so a key never opens a dead picker. */
+export const usableShortcuts = (
+	shortcuts: ReadonlyArray<FieldShortcut> | undefined,
+	fields: ReadonlyArray<Property>,
+): ReadonlyArray<FieldShortcut> =>
+	(shortcuts ?? []).filter(
+		(s) => s.key.length === 1 && fields.some((f) => f.key === s.field && f.readOnly === undefined),
+	)
+
+/** The records a shortcut applies to: the selection when the focused record is in it, else the focused one. */
+export const shortcutTargets = (focused: string, selected: ReadonlyArray<string>): ReadonlyArray<string> =>
+	selected.includes(focused) ? selected : [focused]
+
+// --- refusals as toasts ------------------------------------------------------------------------------
+
+export { recordName }
+
+/** The toast for one refused edit. Its id is the request, so it's posted once however often it's asked. */
+export const refusalToast = (
+	request: string,
+	item: Item | undefined,
+	field: Property | undefined,
+	reason: string,
+): ToastInput => ({
+	id: `refused:${request}`,
+	title: `Couldn't change ${field?.label ?? "the field"}`,
+	description: `${recordName(item)}: ${reason} The old value is back.`,
+	variant: "danger",
+})
+
+/** The refusals a view hasn't toasted yet, newest last. */
+export const untoasted = (
+	pending: ReadonlyArray<Edit>,
+	items: ReadonlyArray<Item>,
+	outcomes: ReadonlyArray<Outcome> | undefined,
+	toasted: ReadonlyArray<string>,
+) => refusals(pending, items, outcomes).filter((r) => !toasted.includes(r.request))
+
+/**
+ * A subscription that reports refusals the view hasn't toasted, keyed on their requests so each set
+ * is reported once. The view's update answers with `toastRefusals` and remembers the requests.
+ */
+export const RefusalToasts = <M>(
+	refused: ReadonlyArray<{ readonly request: string }>,
+	toMessage: (requests: ReadonlyArray<string>) => M,
+) =>
+	refused.length > 0 &&
+	Subscription.make("refusal-toasts", refused.map((r) => r.request).join(" "), () =>
+		Stream.make(toMessage(refused.map((r) => r.request))),
+	)
+
+/** The toast messages for refused requests, ready for `$.send(ToastProvider, …)`. */
+export const refusalToasts = (
+	requests: ReadonlyArray<string>,
+	pending: ReadonlyArray<Edit>,
+	items: ReadonlyArray<Item>,
+	fields: ReadonlyArray<Property>,
+	outcomes: ReadonlyArray<Outcome> | undefined,
+) =>
+	refusals(pending, items, outcomes)
+		.filter((r) => requests.includes(r.request))
+		.map((r) =>
+			showToast(
+				refusalToast(
+					r.request,
+					items.find((i) => i.id === r.item),
+					fields.find((f) => f.key === r.key),
+					r.message,
+				),
+			),
+		)
+
+// --- the keymap, as docs show it -----------------------------------------------------------------------
+
+export interface KeymapEntry {
+	readonly keys: ReadonlyArray<string>
+	readonly does: string
+}
+
+/** The shared keymap, for a view's docs or a help panel. */
+export const collectionKeymap = (shortcuts: ReadonlyArray<FieldShortcut & { readonly label?: string }> = []) => [
+	{ keys: ["j", "↓"], does: "Next record" },
+	{ keys: ["k", "↑"], does: "Previous record" },
+	{ keys: ["shift+j", "shift+k"], does: "Extend the selection" },
+	{ keys: ["x"], does: "Select or unselect" },
+	{ keys: ["space"], does: "Peek at the record; Escape closes it" },
+	{ keys: ["enter"], does: "Open the record" },
+	...shortcuts.map((s) => ({ keys: [s.key], does: `Change ${s.label ?? s.field} on the focused or selected records` })),
+	{ keys: ["escape"], does: "Clear the selection" },
+]
+
+/** The Data Grid's own keys, beside the shared ones. */
+export const gridKeymap: ReadonlyArray<{ readonly keys: ReadonlyArray<string>; readonly does: string }> = [
+	{ keys: ["enter", "f2"], does: "Edit the cell, or type to replace it; Escape cancels and Tab saves and moves" },
+	{ keys: ["shift+↓", "shift+→"], does: "Stretch a range of cells; Shift+click or drag does too" },
+	{ keys: ["mod+c", "mod+v"], does: "Copy or paste cells as tab-separated text; one value pasted fills the range" },
+	{ keys: ["mod+d"], does: "Fill down from the range's top row, or from the row above" },
+	{ keys: ["delete"], does: "Clear the cell or the range" },
+	{ keys: ["mod+z", "mod+shift+z"], does: "Undo or redo your last change" },
+	{ keys: ["alt+shift+→"], does: "Move a column, on its header" },
+]
+
+const styles = stylex.create({
+	keymap: {
+		// a touch-only screen has no keys to press, so the legend would be noise there
+		display: { default: "grid", "@media (hover: none) and (pointer: coarse)": "none" },
+		gridTemplateColumns: "max-content 1fr",
+		alignItems: "center",
+		columnGap: space.lg,
+		rowGap: space.sm,
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	keys: { display: "flex", alignItems: "center", gap: space.xs, margin: 0 },
+	or: { color: color.faint, fontSize: font.xs },
+	does: { margin: 0, color: color.fg },
+})
+
+/** A keymap as a two-column list: keys, then what they do. */
+export const KeymapLegend = <M>(h: Html.H<M>, entries: ReadonlyArray<KeymapEntry>, label = "Keyboard shortcuts") =>
+	h.dl.attrs({ "aria-label": label, ...sx(styles.keymap) }).children(
+		...entries.flatMap((entry) => [
+			h.dt
+				.key(`k:${entry.does}`)
+				.attrs(sx(styles.keys))
+				.children(
+					...entry.keys.flatMap((keys, i) => [
+						i > 0 && h.span.key(`or${i}`).attrs({ "aria-hidden": "true", ...sx(styles.or) }).children("/"),
+						Kbd(h, keys),
+					]),
+				),
+			h.dd.key(`d:${entry.does}`).attrs(sx(styles.does)).children(entry.does),
+		]),
+	)

@@ -1,0 +1,348 @@
+import { Command, Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { IssueId } from "@kira/domain/Issue/Issue.id"
+import { KIR } from "@kira/domain/Team/Team.id"
+import { WORKSPACE } from "@kira/domain/Workspace"
+import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Value } from "./ui/uicontext/components/domain/Record.ts"
+import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { RecordList } from "./ui/uicontext/components/RecordList.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { changeOf, listFields, toItem } from "./fields.ts"
+import type { Status as StatusType } from "./Issue.ts"
+import { Status } from "./Issue.ts"
+import type { Writing } from "./NewIssue.ts"
+import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
+import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
+import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
+import { editIssue, failureText, GetMe, issuesOf, Kira, peopleOf } from "./Kira.ts"
+
+export const IssuesPageMessage = UiSchema.TaggedEnum({
+	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
+	ChangedComposer: { open: Schema.Boolean },
+	ComposedInGroup: { group: Schema.String },
+	UpdatedTitle: { title: Schema.String },
+	UpdatedDescription: { description: Schema.String },
+	OpenedPicker: { key: PickerKey },
+	ClosedPicker: {},
+	TypedQuery: { query: Schema.String },
+	PickedChoice: { value: Schema.String },
+	SubmittedNewIssue: {},
+	CreatedIssue: { id: IssueId },
+	FailedCreateIssue: { reason: Schema.String },
+	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
+	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
+	ClosedPalette: {},
+	TypedPalette: { query: Schema.String },
+	MovedPalette: { highlight: Schema.Int },
+	ChosePalette: { id: Schema.String },
+	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+})
+
+const fileIssue = (draft: Writing) => {
+	const issueId = IssueId.make(`issue_${crypto.randomUUID().replaceAll("-", "")}`)
+	return Kira.FileIssue.make({
+		input: {
+			issueId,
+			team: KIR,
+			title: draft.title.trim(),
+			description: draft.description,
+			status: draft.status,
+			priority: draft.priority,
+			assignee: draft.assignee,
+		},
+	}).pipe(
+		Command.match({
+			onSuccess: () => IssuesPageMessage.CreatedIssue({ id: issueId }),
+			onFailure: (failure) => IssuesPageMessage.FailedCreateIssue({ reason: failureText(failure) }),
+		}),
+	)
+}
+
+type Tab = "all" | "active" | "backlog"
+
+const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
+	{ tab: "all", label: "All issues" },
+	{ tab: "active", label: "Active" },
+	{ tab: "backlog", label: "Backlog" },
+]
+
+const inTab = (tab: Tab, status: StatusType) =>
+	tab === "all" ||
+	(tab === "backlog"
+		? status === "backlog"
+		: status === "todo" || status === "in_progress" || status === "in_review")
+
+const styles = stylex.create({
+	newIssue: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
+	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	tabs: {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		height: 44,
+		paddingInline: 12,
+		flexShrink: 0,
+	},
+	tab: {
+		height: 28,
+		paddingInline: 11,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: { default: "light-dark(#ffffff, #151517)", ":hover": color.hover },
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		fontFamily: "inherit",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	tabCurrent: { backgroundColor: color.hover, borderColor: "transparent", color: color.fg },
+	list: {
+		flexGrow: 1,
+		minHeight: 0,
+		display: "flex",
+		flexDirection: "column",
+	},
+})
+
+export const IssuesPage = Html.component({
+	name: "IssuesPage",
+	model: Schema.Struct({
+		tab: Schema.Literals(["all", "active", "backlog"]),
+		draft: DraftSchema,
+		fresh: Schema.Array(Schema.String),
+		outcomes: Schema.Array(Outcome),
+		palette: Schema.NullOr(PaletteState),
+	}),
+	message: IssuesPageMessage,
+	queries: {
+		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
+		me: { query: GetMe, args: () => ({}) },
+	},
+}).make({
+	init: () => ({
+		tab: "all",
+		draft: closedDraft,
+		fresh: [],
+		outcomes: [],
+		palette: null,
+	}),
+	update: ($, message) => {
+		const loaded = () => issuesOf($.queries.board)
+		const people = () => peopleOf($.queries.directory)
+		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
+		const selectedIssues = (items: ReadonlyArray<string>) =>
+			loaded().filter((issue) => items.includes(issue.id))
+		const palette = (part: Partial<PaletteStateType>) =>
+			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
+		const draft = (change: (d: Writing) => Writing) =>
+			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		return IssuesPageMessage.match(message, {
+			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			ChangedComposer: ({ open }) =>
+				$.evolve({
+					draft: (d) =>
+						d._tag === "Saving" ? d : open ? (d._tag === "Writing" ? d : writing()) : closedDraft,
+				}),
+			ComposedInGroup: ({ group }) => {
+				const status = Schema.decodeUnknownOption(Status)(group)
+				return $.evolve({
+					draft: (d) =>
+						d._tag === "Saving" ? d : writing(status._tag === "Some" ? status.value : "backlog"),
+				})
+			},
+			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
+			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
+			OpenedPicker: ({ key }) => draft((d) => ({ ...d, picker: openPicker(key) })),
+			ClosedPicker: () => draft((d) => ({ ...d, picker: closedPicker })),
+			TypedQuery: ({ query }) =>
+				draft((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
+			PickedChoice: ({ value }) => draft((d) => pick(d, value)),
+			SubmittedNewIssue: () => {
+				const d = $.model.draft
+				if (d._tag !== "Writing" || d.title.trim() === "") {
+					return $.model
+				}
+				const { picker: _, error: __, ...form } = d
+				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileIssue(d))
+			},
+			CreatedIssue: ({ id }) => $.evolve({ draft: closedDraft, fresh: (fresh) => [...fresh, id] }),
+			FailedCreateIssue: ({ reason }) =>
+				$.evolve({
+					draft: (d) =>
+						d._tag === "Saving"
+							? { ...d, _tag: "Writing", picker: closedPicker, error: reason }
+							: d,
+				}),
+			RequestedAction: ({ action, items }) =>
+				action === "actions" ? $.evolve({ palette: openPalette(items) }) : $.model,
+			ClosedPalette: () => $.evolve({ palette: null }),
+			TypedPalette: ({ query }) => palette({ query, highlight: 0 }),
+			MovedPalette: ({ highlight }) => palette({ highlight }),
+			ChosePalette: ({ id }) => {
+				const open = $.model.palette
+				if (open === null) {
+					return $.model
+				}
+				const entry = paletteEntries(open, selectedIssues(open.items), people(), me()).find(
+					(e) => e.id === id,
+				)
+				if (entry === undefined) {
+					return $.model
+				}
+				if ("step" in entry.does) {
+					return palette({ step: entry.does.step, query: "", highlight: 0 })
+				}
+				const change = entry.does.change
+				const requests = open.items.map((item) => ({
+					item,
+					request: `bulk:${item}:${crypto.randomUUID()}`,
+				}))
+				return $.evolve({
+					palette: null,
+					outcomes: (o) => [...o, ...requests.map(({ request }) => pending(request))],
+				}).run(
+					...requests.map(({ item, request }) => editIssue(request, IssueId.make(item), change)),
+				)
+			},
+			RequestedEdit: ({ request, item, key, value }) => {
+				const change = changeOf(key, value)
+				if (change === undefined) {
+					return $.evolve({
+						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
+					})
+				}
+				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
+					editIssue(request, IssueId.make(item), change),
+				)
+			},
+			EditSettled: ({ request, reason }) =>
+				$.evolve({
+					outcomes: (o) =>
+						o.map((outcome) =>
+							outcome.request !== request
+								? outcome
+								: reason === null
+									? accepted(request)
+									: refused(request, reason),
+						),
+				}),
+		})
+	},
+	head: () => [Head.title("Issues")],
+	view: (h, model) =>
+		h.div.attrs(sx(styles.page)).children(
+			PageBar(h, {
+				trail: [{ label: "Issues" }],
+				actions: NewIssueDialog(
+					h,
+					model.draft,
+					peopleOf(h.queries.directory),
+					{
+						opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
+						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
+						typedDescription: (description) =>
+							IssuesPageMessage.UpdatedDescription({ description }),
+						openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
+						closedPicker: IssuesPageMessage.ClosedPicker(),
+						typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
+						picked: (value) => IssuesPageMessage.PickedChoice({ value }),
+						submitted: IssuesPageMessage.SubmittedNewIssue(),
+					},
+					(dialog) =>
+						dialog
+							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newIssue }))
+							.children(FrameIcon(h, "plus"), "New issue"),
+				),
+			}),
+			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
+				TABS.map(({ tab, label }) =>
+					h.button
+						.key(tab)
+						.attrs({
+							type: "button",
+							role: "tab",
+							"aria-selected": tab === model.tab ? "true" : "false",
+							...sx(styles.tab, tab === model.tab && styles.tabCurrent),
+						})
+						.on("click", IssuesPageMessage.ChoseTab({ tab }))
+						.children(label),
+				),
+			),
+			h.div.attrs(sx(styles.list)).children(
+				RecordList(h, {
+					props: {
+						label: "Issues",
+						records: issuesOf(h.queries.board)
+							.filter((issue) => inTab(model.tab, issue.status))
+							.map(toItem),
+						loading: AsyncResult.isInitial(h.queries.board),
+						fields: listFields(peopleOf(h.queries.directory)),
+						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
+						columns: [
+							{ key: "priority", at: "start", iconOnly: true },
+							{ key: "status", at: "start", iconOnly: true },
+							{ key: "created" },
+							{ key: "assignee", iconOnly: true },
+						],
+						shortcuts: [
+							{ key: "s", field: "status" },
+							{ key: "p", field: "priority" },
+							{ key: "a", field: "assignee" },
+						],
+						actions: [{ id: "actions", label: "Actions" }],
+						barFields: false,
+						prefixAt: 1,
+						noPeekButton: true,
+						create: "New issue",
+						noun: { one: "issue", other: "issues" },
+						empty: { title: "No issues yet", hint: "File the first one above.", art: "statuses" },
+						fresh: model.fresh,
+						outcomes: model.outcomes,
+					},
+					onEmit: only({
+						RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
+						RequestedAction: ({ action, items }) =>
+							IssuesPageMessage.RequestedAction({ action, items }),
+						RequestedCreate: ({ group }) =>
+							IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
+					}),
+				}),
+			),
+			model.palette === null
+				? null
+				: ActionsPalette(
+						h,
+						model.palette,
+						paletteEntries(
+							model.palette,
+							issuesOf(h.queries.board).filter((issue) => model.palette?.items.includes(issue.id)),
+							peopleOf(h.queries.directory),
+							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
+						),
+						{
+							closed: IssuesPageMessage.ClosedPalette(),
+							typed: (query) => IssuesPageMessage.TypedPalette({ query }),
+							moved: (highlight) => IssuesPageMessage.MovedPalette({ highlight }),
+							chose: (id) => IssuesPageMessage.ChosePalette({ id }),
+						},
+					),
+		),
+})

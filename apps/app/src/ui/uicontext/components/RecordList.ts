@@ -1,0 +1,2028 @@
+import { Component, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
+import { Menu, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import * as Agent from "./agent/Agent.ts"
+import { buttonStyle } from "./Button.ts"
+import {
+	Item,
+	Property,
+	type PropertyKind,
+	Value,
+	viewOf,
+	visibleFields,
+} from "./domain/Record.ts"
+import { GlyphView } from "./Glyph.ts"
+import { groupValue, sortedDropValues } from "./domain/RecordQuery.ts"
+import { createIn, type Entry, foldKey, groupKey, iconOnly, type Layout, layoutOf, type Moves, placingKeys, type RecordListColumn, RecordListEvents, RecordListProps, unfiltered } from "./RecordList.core.ts"
+import { slot } from "./Slot.ts"
+import { EmptyState } from "./EmptyState.ts"
+import { type Style, sx, visuallyHidden } from "./Sx.ts"
+import "./Truncated.ts"
+import { motionStyles } from "./Motion.ts"
+import { ToastProvider } from "./Toast.ts"
+import { tint } from "./tints.stylex.ts"
+import { color, corner, density, font, icon, motion, space, stroke, weight } from "./tokens.stylex.ts"
+import { collectionTouch } from "./collection.stylex.ts"
+import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
+import { RestoreCollectionFocus } from "./CollectionFocus.ts"
+import { Peek } from "./Peek.ts"
+import { SelectionBar } from "./SelectionBar.ts"
+import { ChoicePicker, type ChoicePickerItem, choicePickerStyle, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.ts"
+import { ContextMenu, type ContextMenuArea, contextMenuClosed, ContextMenuState } from "./ContextMenu.ts"
+import { MenuEvents } from "./Menu.core.ts"
+import { choiceEdits, recordMenuEntries, recordMenuPick } from "./RecordMenu.core.ts"
+import {
+	BusyMark,
+	CellMarks,
+	choicesOf,
+	choiceValue,
+	Edit,
+	editorOf,
+	fieldLocked,
+	formatValue,
+	inputText,
+	inputType,
+	invalidValue,
+	isEmpty,
+	ItemAction,
+	listOf,
+	optionOf,
+	parseInput,
+	picksMany,
+	prunePending,
+	readValue,
+	refusals,
+	sameValue,
+	shownEdit,
+	TITLE,
+	ValueView,
+} from "./Property.ts"
+import {
+	collectionIntent,
+	collectionKeys,
+	recordName,
+	RefusalToasts,
+	refusalToasts,
+	shortcutTargets,
+	untoasted,
+	usableShortcuts,
+} from "./RecordKeys.ts"
+import { makeRequestNonce } from "./RequestNonce.ts"
+import { direction, inlineKey } from "./Direction.ts"
+import { Spoken } from "./Spoken.ts"
+import { only } from "./Emit.ts"
+import { countLabel, labels, localeOf, localeSource, withLocale } from "./Locale.ts"
+import { recordListLabels } from "./locale/en/recordList.ts"
+import { dragSort, dragSortAttrs } from "./DragSort.ts"
+import { formatCount, formatNumber } from "./domain/Format.ts"
+
+const { t } = labels(recordListLabels)
+
+export { RecordListColumn, RecordListEvents, RecordListProps } from "./RecordList.core.ts"
+
+// RecordList: grouped, sorted rows with inline property chips and multi-select, for triage. Rows are a
+// WAI-ARIA treegrid with one Tab stop and the record views' shared keymap:
+//
+//   j / ArrowDown, k / ArrowUp   next and previous row (Shift extends the selection)
+//   ArrowLeft / ArrowRight       between a row's cells; on a group header, or a parent's title, fold and unfold
+//   x                            select or unselect the row (Shift+x selects the range)
+//   Space                        peek at the row in a card (a side sheet with peek: "sheet"); on a checkbox cell, toggle it
+//   Enter                        open the row; on a property chip, edit it (F2 too)
+//   s, p, a ... (`shortcuts`)    open that field's picker on the row; a pick applies to the selection
+//   Mod+A, Escape                select every row, clear the selection
+//   Alt+ArrowUp / ArrowDown      move the row, when the list is reorderable
+//
+// Only the rows near the visible part are rendered (the kit's VirtualList), so a list of ten
+// thousand rows costs what forty do. The trailing cells are chips: a click, or Enter on one, opens
+// its picker in place. A row's hover action, or Space, opens Peek; Escape closes it and focus goes
+// back to the row.
+//
+// The app owns the records, the view (filter, sort, grouping, hidden fields) and every write. An
+// edit is a request: the chip shows the asked-for value at once, `RequestedEdit` carries a request
+// id, and the app answers through `outcomes`. A refusal puts the old value back, marks the row, and
+// posts a Toast through the nearest ToastProvider, when there is one.
+
+const Focus = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String })
+
+export const RecordListModel = /* @__PURE__ */ Schema.Struct({
+	/** request prefix reserved for this instance */
+	nonce: Schema.String,
+	seq: Schema.Number,
+	focus: Schema.NullOr(Focus),
+	selected: Schema.Array(Schema.String),
+	anchor: Schema.NullOr(Schema.String),
+	editing: Schema.NullOr(Focus),
+	/** the rows the open editor writes to, from a field shortcut; empty means the edited row */
+	targets: Schema.Array(Schema.String),
+	draft: Schema.String,
+	query: Schema.String,
+	pending: Schema.Array(Edit),
+	dismissed: Schema.Array(Schema.String),
+	/** refusals already posted as toasts */
+	toasted: Schema.Array(Schema.String),
+	collapsed: Schema.Array(Schema.String),
+	scroll: Schema.NullOr(VirtualListScrollTo),
+	dragging: Schema.NullOr(Schema.String),
+	/** where rows dropped here sit until the app's order shows them there */
+	placed: Schema.Array(Schema.Struct({ item: Schema.String, before: Schema.NullOr(Schema.String), group: Schema.String })),
+	/** the record the Peek sheet shows */
+	peek: Schema.NullOr(Schema.String),
+	/** the right-click menu: open, and on which row's area */
+	rowMenu: ContextMenuState,
+})
+export type RecordListModel = typeof RecordListModel.Type
+
+export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
+	FocusedCell: { item: Schema.String, key: Schema.String },
+	ClickedCell: { item: Schema.String, key: Schema.String },
+	PressedKey: { key: Schema.String, shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Boolean },
+	ClickedSelect: { item: Schema.String, shift: Schema.Boolean },
+	RequestedSelection: { items: Schema.Array(Schema.String) },
+	ClickedClearSelection: {},
+	ClickedSelectionField: { field: Schema.String },
+	ClickedAction: { action: Schema.String },
+	ToggledGroup: { group: Schema.String },
+	ActivatedRow: { item: Schema.String },
+	CommittedEdit: { item: Schema.String, key: Schema.String, value: Value },
+	UpdatedDraft: { text: Schema.String },
+	SubmittedDraft: {},
+	PressedEditorEscape: {},
+	BlurredEditor: {},
+	RequestedCloseEditor: {},
+	PickedEditorOption: { value: Schema.String, checked: Schema.optional(Schema.Boolean) },
+	RequestedEditorQuery: { query: Schema.String },
+	ClickedDismissRefusal: { request: Schema.String },
+	/** a group header's + (with its group) or the empty state's button */
+	ClickedCreate: { group: Schema.optional(Schema.String) },
+	/** "Clear filters" under a list the filter thins out */
+	ClickedClearFilters: {},
+	ClickedPeek: { item: Schema.String },
+	/** the pointer came onto a row while the peek card is open: it shows that row */
+	HoveredRow: { item: Schema.String },
+	ClosedPeek: {},
+	SteppedPeek: { by: Schema.Literals([1, -1]) },
+	OpenedPeekRecord: {},
+	/** the right-click menu asks to open, close or show a submenu */
+	ChangedRowMenu: { menu: ContextMenuState },
+	/** a pick in the right-click menu opened on `item` */
+	PickedRowMenu: { item: Schema.String, event: MenuEvents },
+	RefusedEdits: { requests: Schema.Array(Schema.String) },
+	MovedRow: { item: Schema.String, before: Schema.NullOr(Schema.String) },
+	StartedDrag: { item: Schema.String },
+	EndedDrag: {},
+	/** `on`: the row it lands beside, or "" for the end */
+	DroppedRow: { item: Schema.String, on: Schema.String, below: Schema.Boolean },
+	CompletedFocus: { found: Schema.Boolean, item: Schema.String, key: Schema.String, retry: Schema.Number },
+	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
+})
+export type RecordListMessage = typeof RecordListMessage.Type
+
+/** The record views' shared events. A list changes its own view only to clear its filter (`RequestedView`). */
+const NONE = ":none"
+
+/** The action a single key runs, if one claims it. */
+const actionFor = (actions: ReadonlyArray<ItemAction> | undefined, key: string) =>
+	key.length === 1 ? actions?.find((a) => a.key !== undefined && a.key.toLowerCase() === key.toLowerCase()) : undefined
+
+const effectiveFocus = (layout: Layout, focus: RecordListModel["focus"]): RecordListModel["focus"] => {
+	const index = focus === null ? undefined : layout.at.get(focus.item)
+	if (focus !== null && index !== undefined) {
+		const key = layout.entries[index]?._tag === "Row" && layout.cells.includes(focus.key) ? focus.key : TITLE
+		return key === focus.key ? focus : { item: focus.item, key }
+	}
+	const first = layout.entries[0]
+	return first === undefined
+		? null
+		: { item: first._tag === "Group" ? groupKey(first.group.value) : first.item.id, key: TITLE }
+}
+
+const propertyOf = (props: RecordListProps, key: string) => props.fields.find((p) => p.key === key)
+
+/** Why a cell can't be edited, or undefined when it can. */
+const lockedReason = (props: RecordListProps, item: Item, key: string): string | undefined => {
+	if (key === TITLE) return "The title is edited on the item's page."
+	const property = propertyOf(props, key)
+	if (property === undefined) return `There's no property ${key}.`
+	return item.locked ?? fieldLocked(property) ?? item.cells?.[key]?.locked
+}
+
+/** What a cell shows now: the asked-for value while a request is out, else the app's. */
+const shownValue = (model: RecordListModel, props: RecordListProps, item: Item, key: string): Value => {
+	const shown = shownEdit(model.pending, props.outcomes, item, key)
+	return shown._tag === "Pending" ? shown.value : readValue(item, key)
+}
+
+/**
+ * Where rows sit before the app answers: the values asked for that place a row (group, sort), and
+ * drops whose place the app's order doesn't show yet.
+ */
+const movesOf = (model: RecordListModel, props: RecordListProps): Moves => {
+	const keys = placingKeys(props)
+	const values = keys.length === 0 ? [] : model.pending.filter((e) => keys.includes(e.key) && shownEdit(model.pending, props.outcomes, props.records.find((i) => i.id === e.item) ?? { id: e.item, title: "", values: {} }, e.key)._tag === "Pending")
+	if (values.length === 0 && model.placed.length === 0) return { values: [], placed: [] }
+	const groupBy = viewOf(props.view, "list").groupBy
+	const groupOf = (item: Item) => groupBy == null ? "" : groupValue(values.findLast((v) => v.item === item.id && v.key === groupBy)?.value ?? readValue(item, groupBy))
+	// a drop holds while the row stays in the group it was dropped in, until the app's own order has
+	// it just above the row it was dropped above
+	const placed = model.placed.filter(({ item, before, group }) => {
+		const record = props.records.find((i) => i.id === item)
+		if (record === undefined || groupOf(record) !== group) return false
+		const same = props.records.filter((i) => groupOf(i) === group)
+		return (same[same.findIndex((i) => i.id === item) + 1]?.id ?? null) !== before
+	})
+	return { values, placed }
+}
+
+/** Rows can move between groups by drag: the list is grouped by one choice a person sets, without sub-groups. */
+const crossGroups = (props: RecordListProps, layout: Layout) =>
+	props.reorderable === true &&
+	layout.grouped !== undefined &&
+	layout.subGrouped === undefined &&
+	layout.grouped.kind === "select" &&
+	fieldLocked(layout.grouped) === undefined
+
+const visibleSelection = (model: RecordListModel, layout: Layout) => model.selected.filter((id) => layout.byId.has(id))
+
+/** Whether a menu choice is the value a record holds now. */
+const holds = (value: Value, choice: string) =>
+	Array.isArray(value) ? value.includes(choice) : value !== null && String(value) === choice
+
+// --- update helpers ----------------------------------------------------------------------------------
+
+/** A picker's choices for a field's value: "No …" first (the digit 0) when it can be emptied, the current one checked. */
+const pickerItems = (property: Property, value: Value, bulk: number, noLabel: string): ReadonlyArray<ChoicePickerItem> => [
+	...(!picksMany(property) && property.kind !== "rating" && property.empty !== undefined && (!isEmpty(value) || bulk > 1)
+		? [{ value: NONE, label: property.empty ?? noLabel }]
+		: []),
+	...choicesOf(property).map((o) => ({ value: o.value, label: o.label, checked: holds(value, o.value), glyph: o.glyph })),
+]
+
+const Cell = /* @__PURE__ */ Html.ref("RecordList.cell", "div")
+const Editor = /* @__PURE__ */ Html.ref("RecordList.editor", "input")
+const cellRef = (item: string, key: string) => Cell.at(`${item}\u0001${key}`)
+
+/** A row dragged by pointer, within its group: picked up, dropped before another (or last), or put back. */
+const RowDrag = dragSort("RecordList.Drag", (event) => {
+	if (event.phase === "start") return RecordListMessage.StartedDrag({ item: event.item })
+	if (event.phase === "cancel") return RecordListMessage.EndedDrag()
+	if (event.phase === "drop") return RecordListMessage.DroppedRow({ item: event.item, on: event.before ?? "", below: event.before === null })
+	return undefined
+})
+
+const focusCell = (item: string, key: string, retry = 0) =>
+	HtmlCommand.focus(cellRef(item, key), ({ found }) => RecordListMessage.CompletedFocus({ found, item, key, retry }))
+
+const silent = () => Component.noop
+
+/** The rows between the anchor and `to`, in display order. */
+const range = (layout: Layout, from: string | null, to: string): ReadonlyArray<string> => {
+	const a = from === null ? -1 : layout.rows.indexOf(from)
+	const b = layout.rows.indexOf(to)
+	if (a < 0 || b < 0) return [to]
+	return layout.rows.slice(Math.min(a, b), Math.max(a, b) + 1)
+}
+
+// --- the agent contract ----------------------------------------------------------------------------------
+
+const SNAPSHOT_ROWS = 12
+
+const ListAgent = Agent.contract({
+	component: "RecordList",
+	message: RecordListMessage,
+	id: (props: RecordListProps) => props.agentId ?? `list:${props.label}`,
+	label: (_model: RecordListModel, props) => props.label,
+	snapshot: {
+		schema: Schema.Struct({
+			/** the records shown, after the view's filter */
+			records: Schema.Number,
+			groupBy: Schema.NullOr(Schema.String),
+			shown: Schema.Array(
+				Schema.Struct({ id: Schema.String, title: Schema.String, values: Schema.Record(Schema.String, Schema.String) }),
+			),
+			more: Schema.Number,
+			selected: Schema.Array(Schema.String),
+			peek: Schema.NullOr(Schema.String),
+			refused: Schema.Array(Schema.Struct({ item: Schema.String, key: Schema.String, message: Schema.String })),
+			notice: Schema.NullOr(Schema.String),
+		}),
+		from: (model, props) => {
+			const layout = layoutOf(props, model.collapsed)
+			return {
+				records: layout.order.length,
+				groupBy: layout.grouped?.key ?? null,
+				shown: layout.order.slice(0, SNAPSHOT_ROWS).map((item) => ({
+					id: item.id,
+					title: recordName(item),
+					values: Object.fromEntries(
+						layout.columns.map(({ property }) => [
+							property.key,
+							formatValue(property, shownValue(model, props, item, property.key), props.locale),
+						]),
+					),
+				})),
+				more: Math.max(0, layout.order.length - SNAPSHOT_ROWS),
+				selected: visibleSelection(model, layout).slice(0, 50),
+				peek: model.peek !== null && layout.byId.has(model.peek) ? model.peek : null,
+				refused: refusals(model.pending, props.records, props.outcomes).map(({ item, key, message }) => ({
+					item,
+					key,
+					message,
+				})),
+				notice: props.notice ?? null,
+			}
+		},
+	},
+	// every row, for page_query, which pages them
+	choices: (_model, props) => props.records.map((i) => ({ value: i.id, label: recordName(i) })),
+	actions: {
+		CommittedEdit: {
+			description:
+				"Set one field of one row. value: an option value (see the field's choices), a list of them, text, a number, an ISO date, true/false, or null to clear",
+			check: (_model, props, message: { readonly item: string; readonly key: string; readonly value: Value }) => {
+				const item = props.records.find((i) => i.id === message.item)
+				if (item === undefined) return `There's no row ${message.item}.`
+				const locked = lockedReason(props, item, message.key)
+				if (locked !== undefined) return locked
+				return invalidValue(propertyOf(props, message.key)!, message.value)
+			},
+			// done once the app accepted, refused, or its value came back
+			settled: (model, props, message: { readonly item: string; readonly key: string }) =>
+				shownEdit(
+					model.pending,
+					props.outcomes,
+					props.records.find((i) => i.id === message.item),
+					message.key,
+				)._tag !== "Pending",
+		},
+		RequestedSelection: {
+			description: "Select rows by id, replacing the selection ([] clears it)",
+			enabled: (_model, props) => props.selectable !== false,
+			check: (_model, props, message: { readonly items: ReadonlyArray<string> }) => {
+				const missing = message.items.filter((id) => !props.records.some((i) => i.id === id))
+				return missing.length === 0 ? undefined : `No rows ${missing.join(", ")}.`
+			},
+		},
+		ClickedAction: {
+			description: "Run one of the list's actions on the selected rows; destructive ones name the selection as the target",
+			enabled: (model, props) => model.selected.length > 0 && (props.actions ?? []).length > 0,
+			check: (_model, props, message: { readonly action: string }) =>
+				(props.actions ?? []).some((a) => a.id === message.action)
+					? undefined
+					: `${message.action} isn't one of this list's actions.`,
+			// one message for every action: destructive ones are consequential, and target the selection
+			consequential: (_model, props, message: { readonly action: string }) =>
+				(props.actions ?? []).find((a) => a.id === message.action)?.consequential === true,
+			confirmationTitle: (_model, props, message: { readonly action: string }) =>
+				props.actions?.find((action) => action.id === message.action)?.label,
+			targetOf: (model, props) => ({ selected: visibleSelection(model, layoutOf(props, model.collapsed)) }),
+		},
+		ActivatedRow: {
+			description: "Open a row, as Enter on it does",
+			check: (_model, props, message: { readonly item: string }) =>
+				props.records.some((i) => i.id === message.item) ? undefined : `There's no row ${message.item}.`,
+		},
+		ClickedPeek: {
+			description: "Peek at a row: its fields in a card (or a side sheet), without leaving the list",
+			check: (_model, props, message: { readonly item: string }) =>
+				props.records.some((i) => i.id === message.item) ? undefined : `There's no row ${message.item}.`,
+		},
+		ToggledGroup: {
+			description: "Collapse or expand a group by its value",
+			enabled: (model, props) => layoutOf(props, model.collapsed).grouped !== undefined,
+		},
+		MovedRow: {
+			description: "Move a row before another (or to the end with before: null)",
+			enabled: (_model, props) => props.reorderable === true,
+			check: (_model, props, message: { readonly item: string; readonly before: string | null }) =>
+				props.records.some((i) => i.id === message.item) &&
+				(message.before === null || props.records.some((i) => i.id === message.before))
+					? undefined
+					: "Name rows that are in the list.",
+		},
+	},
+})
+
+// --- the component -----------------------------------------------------------------------------------------
+
+
+const NARROW = "@media (max-width: 639px)"
+
+const prefixStyles = stylex.create({
+	width: (chars: number) => ({ width: `${chars}ch` }),
+})
+const prefixWidth = (chars: number) => prefixStyles.width(chars)
+
+const styles = stylex.create({
+	root: {
+		display: "flex",
+		flexDirection: "column",
+		height: "100%",
+		minHeight: 0,
+		position: "relative",
+		color: color.fg,
+		fontSize: font.base,
+	},
+	bar: {
+		display: "flex",
+		flexShrink: 0,
+		alignItems: "center",
+		flexWrap: "wrap",
+		gap: space.sm,
+		minHeight: `calc(${density.header} - 12px)`,
+		paddingInline: { default: space.xl, [NARROW]: space.lg },
+		paddingBlock: space.xs,
+		borderBottomWidth: stroke.hairline,
+		borderBottomStyle: "solid",
+		borderBottomColor: color.line,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	notice: { color: color.danger, fontSize: font.sm },
+	// under the rows, inside the list's edges: what the filter hides and Clear filters
+	hiddenFooter: {
+		display: "flex",
+		flexShrink: 0,
+		alignItems: "center",
+		flexWrap: "wrap",
+		gap: space.sm,
+		minHeight: density.row,
+		paddingInline: { default: space.xl, [NARROW]: space.lg },
+		borderTopWidth: stroke.hairline,
+		borderTopStyle: "solid",
+		borderTopColor: color.line,
+		color: color.muted,
+		fontSize: font.sm,
+		fontVariantNumeric: "tabular-nums",
+	},
+	filteredOut: { display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "center", gap: space.md },
+	body: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0 },
+	viewport: {
+		flexGrow: 1,
+		minHeight: 0,
+		overflowY: "auto",
+		overscrollBehavior: "contain",
+		position: "relative",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
+	},
+	grid: { minWidth: "100%" },
+	rows: { margin: 0, padding: 0 },
+	row: {
+		// the title's link stretches over the row, so a click anywhere opens the record
+		position: "relative",
+		// a Shift+click extends the selection, not a run of selected text
+		userSelect: "none",
+		display: "flex",
+		alignItems: "center",
+		flexWrap: { default: "nowrap", [NARROW]: "wrap" },
+		columnGap: 2,
+		rowGap: space.xxs,
+		// the hover band stops 2px short above and below, so it never meets the group's header; a
+		// clear border keeps the row 44px tall for the list's measuring
+		minHeight: 44,
+		borderBlockWidth: 2,
+		borderBlockStyle: "solid",
+		borderBlockColor: "transparent",
+		backgroundClip: "padding-box",
+		boxSizing: "border-box",
+		// no lines between rows: a row's hover, focus and selection are a rounded band, inset from the
+		// list's edges, and its content stays where it was
+		marginInline: { default: space.md, [NARROW]: space.xs },
+		borderRadius: corner.control,
+		paddingInlineStart: { default: 29, [NARROW]: space.xs },
+		paddingInlineEnd: space.xs,
+		paddingBlock: { default: 0, [NARROW]: space.xs },
+		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		// no fade: the highlight keeps up with the arrow keys
+	},
+	rowSelected: { backgroundColor: { default: tint.accentWash, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.accentSoft } } },
+	rowPeeked: { boxShadow: `inset 2px 0 0 ${color.accent}` },
+	rowMenuOpen: { backgroundColor: color.hover },
+	// a row the app just added: tinted, then fading back as `fresh` lets go of it
+	rowFresh: { backgroundColor: { default: tint.accentSoft, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } }, transitionDuration: "0ms" },
+	rowAttention: {
+		backgroundColor: { default: tint.warningWash, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+	},
+	// a finger resting on a row picks it up rather than selecting its text
+	rowMovable: { userSelect: { default: null, "@media (pointer: coarse)": "none" }, WebkitTouchCallout: "none" },
+	// Linear's measures: the chevron, the group's mark and its label 10px apart; each row's first
+	// mark under the group's, and its id where the group's label starts
+	group: {
+		display: "flex",
+		alignItems: "center",
+		gap: 10,
+		height: 36,
+		boxSizing: "border-box",
+		// a group's header is a filled band, inset like the rows under it
+		marginInline: { default: space.md, [NARROW]: space.xs },
+		borderRadius: corner.control,
+		paddingInlineStart: { default: 9, [NARROW]: space.md },
+		paddingInlineEnd: { default: space.sm, [NARROW]: space.md },
+		backgroundColor: color.raised,
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		color: color.fg,
+		cursor: "default",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
+	},
+	// a sub-group sits inside its group: indented, on the row color, its label quieter
+	subGroup: { paddingInlineStart: { default: `calc(${space.md} + 20px)`, [NARROW]: `calc(${space.md} + 16px)` }, backgroundColor: "transparent", color: color.muted, height: 34 },
+	groupLabel: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	chevron: {
+		display: "inline-grid",
+		placeItems: "center",
+		width: 16,
+		height: 16,
+		color: color.faint,
+	},
+	chevronClosed: { rotate: { default: "-90deg", ":dir(rtl)": "90deg" } },
+	count: { color: color.faint, fontWeight: weight.regular, fontVariantNumeric: "tabular-nums" },
+	groupAdd: {
+		marginInlineStart: "auto",
+		opacity: {
+			default: 0,
+			":focus-visible": 1,
+			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			[stylex.when.ancestor(":focus-within")]: 1,
+			"@media (hover: none)": 1,
+		},
+	},
+	cell: {
+		// over the title's stretched link, so a cell's own button still takes its clicks
+		position: "relative",
+		zIndex: 1,
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		minWidth: 0,
+		height: 28,
+		boxSizing: "border-box",
+		paddingInline: space.xs,
+		borderRadius: corner.control,
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
+		cursor: "default",
+	},
+	cellEditable: { backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } } },
+	cellPending: { opacity: 0.7 },
+	cellRefused: { boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.danger}` },
+	cellCompact: { justifyContent: "center", width: 28, paddingInline: 0 },
+	// a cell and a slot are both flex boxes
+	wideOnly: { display: { default: "flex", [NARROW]: "none" } },
+	// a trailing cell is a fixed-width slot, so chips line up from row to row
+	slot: {
+		display: "flex",
+		alignItems: "center",
+		flexShrink: 1,
+		minWidth: 0,
+	},
+	w28: { width: 28, flexShrink: 0 },
+	// a slot sized for its values: a CSS length, auto on a phone like the others
+	sized: (width: string) => ({ width: { default: width, [NARROW]: "auto" }, flexShrink: 0 }),
+	// a label's slot sized to its longest value, giving way before the title does
+	fits: (width: string) => ({ width: { default: width, [NARROW]: "auto" }, flexShrink: 1, minWidth: 44 }),
+	w48: { width: { default: 48, [NARROW]: "auto" }, flexShrink: 0 },
+	w72: { width: { default: 72, [NARROW]: "auto" }, flexShrink: 0 },
+	w96: { width: { default: 96, [NARROW]: "auto" } },
+	w112: { width: { default: 112, [NARROW]: "auto" } },
+	w128: { width: { default: 128, [NARROW]: "auto" } },
+	chip: {
+		maxWidth: "100%",
+		height: `calc(${density.control} - 8px)`,
+		paddingInline: space.sm,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.line }, ":focus-visible": "transparent" },
+		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.panel } },
+		color: color.muted,
+		fontSize: font.sm,
+		overflow: "hidden",
+		whiteSpace: "nowrap",
+		transitionProperty: "border-color, background-color",
+		transitionDuration: { default: motion.fast, "@media (prefers-reduced-motion: reduce)": "0s" },
+	},
+	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
+	chipLocked: { borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, backgroundColor: "transparent" },
+	// the title takes what the chips leave, but never less than 40% of the row: past that the label
+	// chips give way first. Every row shares one flex basis, so a long title never pushes its chips
+	// out of line
+	title: {
+		// under the cells, so the link inside reaches the whole row
+		position: "static",
+		zIndex: "auto",
+		// Linear's 10px from the status mark to the title
+		paddingInlineStart: { default: 0, [NARROW]: null },
+		flexGrow: 1,
+		flexShrink: 0,
+		flexBasis: 0,
+		minWidth: { default: "40%", [NARROW]: 0 },
+		// on a phone the title shares its line with the start cells and an avatar, and truncates
+		height: { default: 28, [NARROW]: "auto" },
+		// a finger gets the title a whole row high, whatever the line holds
+		minHeight: { default: 28, "@media (pointer: coarse)": density.control },
+		gap: space.sm,
+		overflow: "hidden",
+	},
+	// on a phone the first line is the start cells, the title and the compact end cells (an avatar);
+	// the title's basis leaves them 32px each, and the other chips go to the second line
+	reserve0: { flexBasis: { default: 0, [NARROW]: "100%" } },
+	reserve1: { flexBasis: { default: 0, [NARROW]: "calc(100% - 32px)" } },
+	reserve2: { flexBasis: { default: 0, [NARROW]: "calc(100% - 64px)" } },
+	reserve3: { flexBasis: { default: 0, [NARROW]: "calc(100% - 96px)" } },
+	reserve4: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
+	lineTwo: { order: { default: 0, [NARROW]: 1 } },
+	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
+	// Linear's: the checkbox sits in the row's start gutter, out of sight until the row is hovered or
+	// focused, and stays once anything is selected
+	gutterHit: {
+		position: "absolute",
+		zIndex: 2,
+		insetInlineStart: 8,
+		insetBlockStart: "50%",
+		translate: "0 -50%",
+		display: "grid",
+		placeItems: "center",
+		width: 16,
+		height: 16,
+		cursor: "pointer",
+		opacity: {
+			default: 0,
+			":focus-within": 1,
+			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			[stylex.when.ancestor(":focus-within")]: 1,
+			"@media (hover: none)": 1,
+		},
+	},
+	gutterShown: { opacity: 1 },
+	gutterCheck: {
+		appearance: "none",
+		margin: 0,
+		width: 14,
+		height: 14,
+		borderRadius: 4,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: { default: color.controlLine, ":hover": color.muted, ":checked": color.accent },
+		backgroundColor: { default: "transparent", ":checked": color.accent },
+		backgroundImage: {
+			default: "none",
+			":checked": `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.8 7.2l2.1 2.1 4.3-4.6' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
+		},
+		backgroundSize: "100%",
+		cursor: "pointer",
+		outline: "none",
+	},
+	// a fingertip reaches the row's checkbox anywhere within 40px of it, not only on the 13px box
+	hit: {
+		position: "relative",
+		display: "inline-flex",
+		flexShrink: 0,
+		// the cell clips at its 4px padding, so on a touch screen the area reaches toward the title instead
+		"::after": {
+			content: '""',
+			position: "absolute",
+			insetBlock: collectionTouch.checkInset,
+			insetInlineStart: collectionTouch.checkInsetStart,
+			insetInlineEnd: collectionTouch.checkInsetEnd,
+		},
+	},
+	prefix: {
+		flexShrink: 0,
+		fontVariantNumeric: "tabular-nums",
+		color: color.faint,
+		minWidth: { default: 56, [NARROW]: 0 },
+		// on a phone the id sits under the title, small, so the title keeps the row's width
+		order: { default: 0, [NARROW]: 1 },
+		fontSize: { default: font.sm, [NARROW]: font.xs },
+		lineHeight: { default: null, [NARROW]: 1.3 },
+	},
+	// the id as its own column (prefixAt): the same size as the title, never under it
+	prefixColumn: { order: 0, minWidth: 0, fontSize: font.sm, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3 },
+	// the id and the title: side by side in a row, stacked on a phone
+	titleStack: {
+		display: { default: "contents", [NARROW]: "flex" },
+		flexDirection: "column",
+		flexGrow: 1,
+		minWidth: 0,
+	},
+	titleText: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		overflowWrap: "anywhere",
+		fontWeight: weight.medium,
+		color: "inherit",
+		textDecoration: "none",
+		"::after": { content: '""', position: "absolute", inset: 0 },
+		// the link reaches the cell's edges for a finger, without making the line any taller
+		paddingBlock: { default: null, "@media (pointer: coarse)": space.lg },
+		marginBlock: { default: null, "@media (pointer: coarse)": `calc(-1 * ${space.lg})` },
+	},
+	// the note takes only the room the title leaves: it starts from nothing and grows into the rest,
+	// so the title keeps its words and the note is what ends in an ellipsis
+	note: {
+		flexGrow: 1,
+		flexShrink: 1,
+		flexBasis: 0,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.faint,
+		fontSize: font.sm,
+		display: { default: "inline", [NARROW]: "none" },
+	},
+	peekButton: {
+		marginInlineStart: "auto",
+		flexShrink: 0,
+		opacity: {
+			default: 0,
+			":focus-visible": 1,
+			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			"@media (hover: none)": 0,
+		},
+		transitionProperty: "opacity",
+		transitionDuration: { default: motion.fast, "@media (prefers-reduced-motion: reduce)": "0s" },
+	},
+	peekGlyph: { width: 14, height: 14 },
+	peekStroke: { fill: "none", stroke: "currentColor", strokeWidth: `calc(${icon.stroke} * 1.4 / 1.5)`, strokeLinecap: "round", strokeLinejoin: "round" },
+	anchor: { width: 0, height: 0, padding: 0, margin: 0, borderWidth: 0, overflow: "hidden", opacity: 0 },
+	refusal: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		maxWidth: 360,
+		paddingInline: space.sm,
+		height: 20,
+		borderRadius: corner.pill,
+		backgroundColor: tint.dangerSoft,
+		color: color.danger,
+		fontSize: font.xs,
+	},
+	refusalText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	dismiss: {
+		borderWidth: 0,
+		padding: 0,
+		backgroundColor: "transparent",
+		color: "inherit",
+		cursor: "pointer",
+		fontSize: font.sm,
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+	},
+	trigger: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		height: "100%",
+		minWidth: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: "inherit",
+		font: "inherit",
+		outline: { default: "none", ":focus": "2px solid transparent" },
+	},
+	input: {
+		boxSizing: "border-box",
+		width: 160,
+		height: `calc(${density.control} - 4px)`,
+		paddingInline: space.sm,
+		borderRadius: corner.control,
+		borderWidth: stroke.control,
+		borderStyle: "solid",
+		borderColor: color.fg,
+		boxShadow: `0 0 0 3px ${tint.fgWash}`,
+		backgroundColor: color.panel,
+		color: color.fg,
+		fontFamily: "inherit",
+		fontSize: { default: font.sm, "@media (pointer: coarse)": "1rem" },
+		outline: { default: "none", ":focus": "2px solid transparent" },
+	},
+	form: { display: "contents" },
+	display: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0, overflow: "hidden" },
+	indent: { flexShrink: 0 },
+	depth1: { width: 16 },
+	depth2: { width: 32 },
+	depth3: { width: 48 },
+	depth4: { width: 64 },
+	depth5: { width: 80 },
+	// a parent's fold button, or the room it takes beside a row with none, so nested titles line up
+	fold: {
+		flexShrink: 0,
+		display: "inline-grid",
+		placeItems: "center",
+		width: 20,
+		height: 20,
+		marginInlineStart: `calc(-1 * ${space.xs})`,
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: corner.control,
+		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		color: color.muted,
+		cursor: "pointer",
+		transitionProperty: "rotate",
+		transitionDuration: motion.fast,
+	},
+	foldSpace: { flexShrink: 0, width: 16 },
+	foldGlyph: { fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" },
+	handle: { cursor: "grab", color: color.faint, fontSize: font.sm, userSelect: "none" },
+	skeleton: {
+		height: 12,
+		marginBlock: 14,
+		marginInline: space.xl,
+		borderRadius: corner.tag,
+		backgroundColor: color.hover,
+	},
+	positioner: { margin: 0, padding: 0, borderWidth: 0, backgroundColor: "transparent", outline: { default: "none", ":focus": "2px solid transparent" } },
+})
+
+const depthStyles = [null, styles.depth1, styles.depth2, styles.depth3, styles.depth4, styles.depth5]
+const reserves = [styles.reserve0, styles.reserve1, styles.reserve2, styles.reserve3, styles.reserve4]
+
+const MEASURED = new Set<PropertyKind>(["number", "rollup", "formula"])
+const measured = new WeakMap<ReadonlyArray<Item>, Map<string, number>>()
+
+/**
+ * The widest formatted value of a numeric field among `records`, in characters: "$12,400.00" is 10.
+ * Kept per records array, so scrolling a long list doesn't format it again.
+ */
+const widestValue = (records: ReadonlyArray<Item>, property: Property, locale: string | undefined) => {
+	let byField = measured.get(records)
+	if (byField === undefined) {
+		byField = new Map()
+		measured.set(records, byField)
+	}
+	const key = `${property.key}\u0000${locale ?? ""}\u0000${JSON.stringify(property.format ?? null)}`
+	const known = byField.get(key)
+	if (known !== undefined) return known
+	let widest = 0
+	for (const item of records) widest = Math.max(widest, formatValue(property, item.values[property.key] ?? null, locale).length)
+	byField.set(key, widest)
+	return widest
+}
+
+/**
+ * A numeric slot's width: the column's own `width`, or room for its widest value, between the kind's
+ * usual width and 200px. Digits are tabular, so a character is about `1ch`.
+ */
+const numericWidth = (column: RecordListColumn, property: Property, records: ReadonlyArray<Item>, locale: string | undefined) => {
+	if (column.width !== undefined) return styles.sized(`${Math.max(28, column.width)}px`)
+	if (iconOnly(column) || !MEASURED.has(property.kind)) return null
+	const chars = widestValue(records, property, locale)
+	const least = property.kind === "number" ? 48 : 96
+	return styles.sized(`clamp(${least}px, calc(${chars}ch + 16px), 200px)`)
+}
+
+/** Kinds whose chip is a label of any length: their slot fits the longest one the records hold. */
+const LABELLED = new Set<PropertyKind>(["select", "person", "multiSelect", "relation", "text", "url", "email", "phone"])
+
+/** How many characters a chip shows for `value`: a list shows its first label, then "+N". */
+const chipChars = (property: Property, value: Item["values"][string] | undefined, locale: string | undefined) => {
+	if (isEmpty(value)) return 0
+	if (property.kind !== "multiSelect" && property.kind !== "relation") return formatValue(property, value, locale).length
+	const values = listOf(value)
+	const first = values[0] === undefined ? "" : (optionOf(property, values[0])?.label ?? values[0])
+	return first.length + (values.length > 1 ? 4 : 0)
+}
+
+/** The widest chip a field shows among `records`, in characters; 0 when every record leaves it empty. */
+const widestChip = (records: ReadonlyArray<Item>, property: Property, locale: string | undefined) => {
+	let byField = measured.get(records)
+	if (byField === undefined) {
+		byField = new Map()
+		measured.set(records, byField)
+	}
+	const key = `chip\u0000${property.key}\u0000${locale ?? ""}`
+	const known = byField.get(key)
+	if (known !== undefined) return known
+	let widest = 0
+	for (const item of records) widest = Math.max(widest, chipChars(property, item.values[property.key], locale))
+	byField.set(key, widest)
+	return widest
+}
+
+/**
+ * A chip's slot sized to what the records put in it, so the title takes the rest of the row: a field
+ * every record leaves empty keeps a 28px target to set it, and a label fits its longest value, up to
+ * the kind's usual width or 200px for a label.
+ */
+const contentWidth = (column: RecordListColumn, property: Property, records: ReadonlyArray<Item>, locale: string | undefined) => {
+	if (iconOnly(column) || property.kind === "checkbox") return null
+	const chars = LABELLED.has(property.kind) ? widestChip(records, property, locale) : records.some((item) => !isEmpty(item.values[property.key])) ? -1 : 0
+	if (chars === 0) return styles.sized("28px")
+	if (chars < 0) return null
+	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's dot
+	return styles.fits(`clamp(48px, calc(${chars} * .85ch + 28px), 200px)`)
+}
+
+/** A chip's width by its field's kind, so a list's columns line up from row to row. */
+
+
+const chipWidth = (kind: PropertyKind, glyph: boolean) => {
+	if (glyph) return styles.w28
+	switch (kind) {
+		case "number":
+		case "checkbox":
+			return styles.w48
+		case "date":
+		case "rating":
+			return styles.w72
+		case "rollup":
+		case "formula":
+			return styles.w96
+		case "select":
+		case "person":
+		case "phone":
+			return styles.w112
+		default:
+			return styles.w128
+	}
+}
+
+const FoldGlyph = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({ viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true", ...sx(styles.foldGlyph) })
+		.children(h.path.attrs({ d: "M4 6l4 4 4-4" }))
+
+const PeekGlyph = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.peekGlyph) })
+		.children(
+			h.path.attrs({ d: "M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z", ...sx(styles.peekStroke) }),
+			h.circle.attrs({ cx: "8", cy: "8", r: "2", ...sx(styles.peekStroke) }),
+		)
+
+export const RecordList = /* @__PURE__ */ Html.component({
+	name: "RecordList",
+	props: RecordListProps,
+	model: RecordListModel,
+	message: RecordListMessage,
+	events: RecordListEvents,
+	reads: { locale: localeSource, toast: { provider: ToastProvider, optional: true }, direction },
+	slots: ["empty"],
+	restore: (model) => ({
+		...model,
+		nonce: makeRequestNonce(),
+		editing: null,
+		targets: [],
+		draft: "",
+		query: "",
+		scroll: null,
+		dragging: null,
+		peek: null,
+		rowMenu: contextMenuClosed,
+	}),
+}).make({
+	init: () => ({
+		nonce: makeRequestNonce(),
+		seq: 0,
+		focus: null,
+		selected: [],
+		anchor: null,
+		editing: null,
+		targets: [],
+		draft: "",
+		query: "",
+		pending: [],
+		dismissed: [],
+		toasted: [],
+		collapsed: [],
+		scroll: null,
+		dragging: null,
+		placed: [],
+		peek: null,
+		rowMenu: contextMenuClosed,
+	}),
+	subscriptions: ($) => [
+		ListAgent($),
+		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
+			RecordListMessage.RefusedEdits({ requests }),
+		),
+	],
+	update: ($, message) => {
+		const props = $.props
+		const model = $.model
+		const moves = movesOf(model, props)
+		const layout = layoutOf(withLocale($, props), model.collapsed, moves)
+		const pending = prunePending(model.pending, props.records, props.outcomes, model.dismissed)
+		const shortcuts = usableShortcuts(props.shortcuts, props.fields)
+		const closed = { editing: null, targets: [], draft: "", query: "" }
+
+		/**
+		 * Asks for new values, one request per row whose value changes, and closes the editor (giving
+		 * focus back to its cell when `refocus`). Locked rows and invalid values are left out.
+		 */
+		const commitMany = (key: string, rows: ReadonlyArray<string>, valueFor: (item: Item) => Value, refocus: boolean) => {
+			const property = propertyOf(props, key)
+			const asks: Array<Edit> = []
+			let seq = model.seq
+			if (property !== undefined) {
+				for (const id of rows) {
+					const item = layout.byId.get(id)
+					if (item === undefined || lockedReason(props, item, key) !== undefined) continue
+					const value = valueFor(item)
+					if (invalidValue(property, value) !== undefined || sameValue(shownValue(model, props, item, key), value)) continue
+					asks.push({ request: `${model.nonce}.${seq}`, item: id, key, value })
+					seq += 1
+				}
+			}
+			// an edit can sort the focused row out of view: the view follows it, so focus can go back
+			const at = refocus && asks.length > 0 ? effectiveFocus(layout, model.focus) : null
+			const index = at === null ? undefined : layout.at.get(at.item)
+			const follow = index === undefined ? {} : { scroll: { target: { _tag: "Key" as const, key: layout.keys[index]! }, align: "nearest" as const, id: seq } }
+			let step = $.evolve({ ...closed, seq, pending: [...pending, ...asks], ...follow })
+			for (const ask of asks) step = step.emit(RecordListEvents.RequestedEdit(ask))
+			return refocus ? step.run(focusBack()) : step
+		}
+
+		/** where focus goes when the editor closes: the cell focused when it opened (a shortcut leaves it put) */
+		const focusBack = () => {
+			const at = effectiveFocus(layout, model.focus)
+			return focusCell(at?.item ?? "", at?.key ?? TITLE)
+		}
+
+		/** the rows the open editor writes to */
+		const editTargets = () =>
+			model.targets.length > 0 ? model.targets : model.editing === null ? [] : [model.editing.item]
+
+		/** starts editing a cell for `rows`, or toggles a checkbox on them */
+		const edit = (itemId: string, key: string, rows: ReadonlyArray<string> = [itemId], shortcut = false) => {
+			const item = layout.byId.get(itemId)
+			const property = propertyOf(props, key)
+			if (item === undefined || property === undefined || lockedReason(props, item, key) !== undefined) {
+				return $.evolve({ focus: layout.cells.includes(key) ? { item: itemId, key } : model.focus })
+			}
+			const targets = rows.length > 1 ? rows : []
+			switch (editorOf(property)) {
+				case "toggle": {
+					const next = shownValue(model, props, item, key) !== true
+					return commitMany(key, rows, () => next, false)
+				}
+				case "menu":
+					return $.evolve({
+						focus: shortcut ? effectiveFocus(layout, model.focus) : { item: itemId, key },
+						editing: { item: itemId, key },
+						targets,
+						query: "",
+					})
+				case "input":
+					// an input lives in its cell: a field the row doesn't show can't be typed into here
+					return layout.cells.includes(key)
+						? $.evolve({
+								focus: { item: itemId, key },
+								editing: { item: itemId, key },
+								targets,
+								draft: inputText(shownValue(model, props, item, key)),
+							}).run(HtmlCommand.focus(Editor, silent))
+						: $.model
+				case "none":
+					return $.model
+			}
+		}
+
+		const changeSelection = (selected: ReadonlyArray<string>, anchor: string | null) => {
+			const next = [...new Set(selected)]
+			const step = $.evolve({ selected: next, anchor, pending })
+			return sameValue(next, model.selected) ? step : step.emit(RecordListEvents.Selected({ items: next }))
+		}
+
+		const toggleOne = (itemId: string, shift: boolean) => {
+			if (props.selectable === false || !layout.byId.has(itemId)) return $.model
+			if (shift && model.anchor !== null) {
+				const span = range(layout, model.anchor, itemId)
+				return changeSelection([...model.selected, ...span], model.anchor)
+			}
+			return model.selected.includes(itemId)
+				? changeSelection(
+						model.selected.filter((id) => id !== itemId),
+						itemId,
+					)
+				: changeSelection([...model.selected, itemId], itemId)
+		}
+
+		const scrollTo = (index: number) => ({
+			target: { _tag: "Key" as const, key: layout.keys[index]! },
+			align: "nearest" as const,
+			id: model.seq,
+		})
+
+		/** moves focus to an entry (and cell), scrolling it into view first */
+		const card = props.peek !== "sheet"
+		const moveTo = (index: number, key: string, extend: boolean) => {
+			const at = Math.max(0, Math.min(layout.entries.length - 1, index))
+			const target = layout.entries[at]
+			if (target === undefined) return $.model
+			const itemId = target._tag === "Row" ? target.item.id : groupKey(target.group.value)
+			const cellKey = target._tag === "Row" ? key : TITLE
+			// the peek card follows focus while it's open
+			const follow = card && model.peek !== null && target._tag === "Row" ? { peek: itemId } : {}
+			const step = $.evolve({ focus: { item: itemId, key: cellKey }, scroll: scrollTo(at), seq: model.seq + 1, ...follow })
+			if (extend && target._tag === "Row" && props.selectable !== false) {
+				const span = range(layout, model.anchor ?? model.focus?.item ?? itemId, itemId)
+				const next = [...new Set([...model.selected, ...span])]
+				return step
+					.evolve({ selected: next, anchor: model.anchor ?? model.focus?.item ?? itemId })
+					.emit(RecordListEvents.Selected({ items: next }))
+					.run(focusCell(itemId, cellKey))
+			}
+			return step.run(focusCell(itemId, cellKey))
+		}
+
+		/**
+		 * Puts a row before another in a group (null: last), and asks for the reorder. A row landing in
+		 * another group takes its value, and one landing among rows sorted by a choice (a priority)
+		 * takes its neighbours', so it stays where it was put. It sits there before the app answers.
+		 */
+		const reorder = (itemId: string, before: string | null, group: string | null = null) => {
+			const item = layout.byId.get(itemId)
+			if (props.reorderable !== true || itemId === before || item === undefined) return $.evolve({ dragging: null })
+			const view = viewOf(props.view, "list")
+			const groupBy = layout.grouped?.key
+			const into = group ?? (groupBy === undefined ? null : groupValue(shownValue(model, props, item, groupBy)))
+			const shown: Item = { ...item, values: { ...item.values, ...Object.fromEntries(view.sort.map((s) => [s.key, shownValue(model, props, item, s.key)])) } }
+			const others = layout.entries.flatMap((e) => (e._tag === "Row" && e.item.id !== itemId && (into === null || e.group === into) ? [e.item] : []))
+			const values: Record<string, Value> = {
+				...(groupBy !== undefined && into !== null && into !== groupValue(shownValue(model, props, item, groupBy)) ? { [groupBy]: into === "" ? null : into } : {}),
+				...sortedDropValues(others, props.fields, view.sort, shown, before, props.locale),
+			}
+			let seq = model.seq
+			const asks: Array<Edit> = []
+			for (const [key, value] of Object.entries(values)) {
+				if (lockedReason(props, item, key) !== undefined) continue
+				asks.push({ request: `${model.nonce}.${seq}`, item: itemId, key, value })
+				seq += 1
+			}
+			const placed = [...moves.placed.filter((p) => p.item !== itemId), { item: itemId, before, group: into ?? "" }].slice(-20)
+			const step = asks.reduce(
+				(st, ask) => st.emit(RecordListEvents.RequestedEdit(ask)),
+				$.evolve({ dragging: null, seq, pending: [...pending, ...asks], placed }).emit(RecordListEvents.RequestedReorder({ item: itemId, before })),
+			)
+			return step
+		}
+
+		const peekAt = (itemId: string) =>
+			// Space on the row the card shows puts it away; the card leaves focus on the row
+			card && model.peek === itemId
+				? $.evolve({ peek: null })
+				: layout.byId.has(itemId)
+				? $.evolve({
+						peek: itemId,
+						focus: model.focus?.item === itemId ? model.focus : { item: itemId, key: TITLE },
+						...closed,
+					})
+				: $.model
+
+		/** closes Peek and gives focus back to the row it showed */
+		const closePeek = () => {
+			if (model.peek === null) return $.model
+			const index = layout.at.get(model.peek)
+			if (index === undefined) return $.evolve({ peek: null })
+			const key = model.focus?.item === model.peek ? model.focus.key : TITLE
+			return $.evolve({ peek: null, focus: { item: model.peek, key }, scroll: scrollTo(index), seq: model.seq + 1 }).run(
+				focusCell(model.peek, key),
+			)
+		}
+
+		/** a choice picked in the open picker, for every row it edits */
+		const pickOption = (value: string, checked: boolean | undefined) => {
+			if (model.editing === null) return $.model
+			const { item: itemId, key } = model.editing
+			const property = propertyOf(props, key)
+			const focused = layout.byId.get(itemId)
+			if (focused === undefined || property === undefined) return $.evolve(closed)
+			const rows = editTargets()
+			if (value === NEW_CHOICE) {
+				// the typed name, as a new choice for the rows: the app adds it and gives it to them
+				const label = model.query.trim()
+				if (label === "") return $.model
+				const ask = RecordListEvents.RequestedNewChoice({ key, label, items: rows })
+				return (picksMany(property) ? $.evolve({ query: "" }) : $.evolve(closed).run(focusBack())).emit(ask)
+			}
+			if (picksMany(property)) {
+				// every row gains the choice, or every row loses it, as the focused row's box now says
+				const adding = checked ?? !holds(shownValue(model, props, focused, key), value)
+				const step = commitMany(
+					key,
+					rows,
+					(item) => {
+						const current = shownValue(model, props, item, key)
+						const list = Array.isArray(current) ? current.filter((v) => v !== value) : []
+						return adding ? [...list, value] : list
+					},
+					false,
+				)
+				// keep the menu open for more choices
+				return step.evolve({ editing: model.editing, targets: model.targets })
+			}
+			const next = value === NONE ? null : choiceValue(property, value)
+			return commitMany(key, rows, () => next, true)
+		}
+
+		return RecordListMessage.match(message, {
+			FocusedCell: ({ item, key }) => {
+				if (model.focus?.item === item && model.focus.key === key) return $.model
+				// the focused row left (an edit moved it out of the view) and focus fell to the next row's
+				// first cell: keep the column it was in, so Enter still opens and the shortcuts still apply
+				const left = model.focus !== null && !layout.at.has(model.focus.item) && model.focus.key !== key && (model.focus.key === TITLE || layout.cells.includes(model.focus.key))
+				return left
+					? $.evolve({ focus: { item, key: model.focus!.key } }).run(focusCell(item, model.focus!.key))
+					: $.evolve({ focus: { item, key } })
+			},
+			ClickedCell: ({ item, key }) => (key === TITLE ? $.evolve({ focus: { item, key } }) : edit(item, key)),
+			PressedKey: ({ key, shift, alt, mod }) => {
+				const focus = effectiveFocus(layout, model.focus)
+				if (focus === null) return $.model
+				const index = layout.at.get(focus.item)!
+				const entry = layout.entries[index]!
+				const col = Math.max(0, layout.cells.indexOf(focus.key))
+				const onGroup = entry._tag === "Group"
+				// Shift+x selects the range from the anchor, as Shift+click does
+				if ((key === "x" || key === "X") && shift && !mod && !alt) {
+					return onGroup ? $.model : toggleOne(entry.item.id, true)
+				}
+				const intent = collectionIntent({ key, shift, alt, mod }, shortcuts)
+				if (intent !== null) {
+					switch (intent._tag) {
+						case "Move":
+							return moveTo(index + intent.by, focus.key, intent.extend)
+						case "Select":
+							return onGroup ? $.model : toggleOne(entry.item.id, false)
+						case "Peek": {
+							if (onGroup) return $.model
+							const property = propertyOf(props, focus.key)
+							return property !== undefined && editorOf(property) === "toggle"
+								? edit(entry.item.id, focus.key)
+								: peekAt(entry.item.id)
+						}
+						case "Shortcut":
+							return onGroup
+								? $.model
+								: edit(entry.item.id, intent.field, shortcutTargets(entry.item.id, visibleSelection(model, layout)), true)
+					}
+				}
+				const keyed = mod || alt || shift || onGroup ? undefined : actionFor(props.actions, key)
+				if (keyed !== undefined && entry._tag === "Row") {
+					return $.emit(RecordListEvents.RequestedAction({ action: keyed.id, items: shortcutTargets(entry.item.id, visibleSelection(model, layout)) }))
+				}
+				switch (key) {
+					case "ArrowDown":
+					case "ArrowUp": {
+						const delta = key === "ArrowDown" ? 1 : -1
+						if (alt && entry._tag === "Row") {
+							// move the row past its neighbour, within the list's own order
+							const ids = layout.order.map((i) => i.id)
+							const at = ids.indexOf(entry.item.id)
+							const before = delta === 1 ? (ids[at + 2] ?? null) : (ids[at - 1] ?? undefined)
+							return before === undefined ? $.model : reorder(entry.item.id, before)
+						}
+						return moveTo(index + delta, focus.key, shift)
+					}
+					case "PageDown":
+					case "PageUp":
+						return moveTo(index + (key === "PageDown" ? 10 : -10), focus.key, shift)
+					case "Home":
+					case "End":
+						if (mod || onGroup) return moveTo(key === "Home" ? 0 : layout.entries.length - 1, focus.key, shift)
+						return moveTo(index, key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!, false)
+					case "ArrowLeft":
+					case "ArrowRight": {
+						if (onGroup) {
+							const collapsed = entry.collapsed
+							return (inlineKey(key, $.reads.direction) === "ArrowLeft") === collapsed
+								? $.model
+								: $.evolve({
+										collapsed: collapsed
+											? model.collapsed.filter((g) => g !== entry.group.value)
+											: [...model.collapsed, entry.group.value],
+									})
+						}
+						const forward = inlineKey(key, $.reads.direction) === "ArrowRight"
+						// on a parent's title, the arrows unfold and fold its rows first
+						if (entry._tag === "Row" && focus.key === TITLE && (entry.children ?? 0) > 0 && forward === (entry.folded === true)) {
+							const fold = foldKey(entry.item.id)
+							return $.evolve({ collapsed: forward ? model.collapsed.filter((g) => g !== fold) : [...model.collapsed, fold] })
+						}
+						const next = layout.cells[col + (forward ? 1 : -1)]
+						return next === undefined ? $.model : moveTo(index, next, false)
+					}
+					case "Enter":
+					case "F2":
+						if (onGroup) {
+							return $.evolve({
+								collapsed: entry.collapsed
+									? model.collapsed.filter((g) => g !== entry.group.value)
+									: [...model.collapsed, entry.group.value],
+							})
+						}
+						if (focus.key === TITLE) {
+							return key === "Enter" ? $.emit(RecordListEvents.RequestedOpen({ item: entry.item.id })) : $.model
+						}
+						return edit(entry.item.id, focus.key)
+					case "a":
+					case "A":
+						return mod && props.selectable !== false
+							? changeSelection(
+									layout.order.map((i) => i.id),
+									model.anchor,
+								)
+							: $.model
+					case "Escape":
+						// the peek card goes first, then the selection
+						if (card && model.peek !== null) return $.evolve({ peek: null })
+						return model.selected.length > 0 ? changeSelection([], null) : $.model
+					default:
+						return $.model
+				}
+			},
+			ClickedSelect: ({ item, shift }) => toggleOne(item, shift),
+			RequestedSelection: ({ items }) =>
+				props.selectable === false
+					? $.model
+					: changeSelection(
+							items.filter((id) => layout.byId.has(id)),
+							items.at(-1) ?? null,
+						),
+			ClickedClearSelection: () => changeSelection([], null),
+			// the bar's field buttons do what the field's key does on a selected row
+			ClickedSelectionField: ({ field }) => {
+				const rows = visibleSelection(model, layout)
+				const focused = effectiveFocus(layout, model.focus)?.item
+				const row = focused !== undefined && rows.includes(focused) ? focused : rows[0]
+				return row === undefined ? $.model : edit(row, field, rows, true)
+			},
+			ClickedAction: ({ action }) => {
+				const items = visibleSelection(model, layout)
+				return items.length === 0 || !(props.actions ?? []).some((a) => a.id === action)
+					? $.model
+					: $.emit(RecordListEvents.RequestedAction({ action, items }))
+			},
+			ToggledGroup: ({ group }) =>
+				$.evolve({
+					collapsed: model.collapsed.includes(group)
+						? model.collapsed.filter((g) => g !== group)
+						: [...model.collapsed, group],
+				}),
+			ActivatedRow: ({ item }) => (layout.byId.has(item) ? $.emit(RecordListEvents.RequestedOpen({ item })) : $.model),
+			CommittedEdit: ({ item, key, value }) => commitMany(key, [item], () => value, false),
+			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
+			SubmittedDraft: () => {
+				if (model.editing === null) return $.model
+				const property = propertyOf(props, model.editing.key)
+				if (property === undefined) return $.evolve(closed)
+				const value = parseInput(property, model.draft)
+				return commitMany(model.editing.key, editTargets(), () => value, true)
+			},
+			PressedEditorEscape: () =>
+				model.editing === null ? $.model : $.evolve(closed).run(focusCell(model.editing.item, model.editing.key)),
+			BlurredEditor: () => {
+				if (model.editing === null) return $.model
+				const property = propertyOf(props, model.editing.key)
+				if (property === undefined || editorOf(property) !== "input") return $.model
+				const value = parseInput(property, model.draft)
+				return commitMany(model.editing.key, editTargets(), () => value, false)
+			},
+			RequestedCloseEditor: () => {
+				if (model.editing === null) return $.model
+				return $.evolve(closed).run(focusBack())
+			},
+			PickedEditorOption: ({ value, checked }) => pickOption(value, checked),
+			RequestedEditorQuery: ({ query }) => {
+				// a digit typed into the empty search picks that choice: 1 is the first, 0 the empty one
+				const property = model.editing === null ? undefined : propertyOf(props, model.editing.key)
+				const item = model.editing === null ? undefined : layout.byId.get(model.editing.item)
+				if (property === undefined || item === undefined || editorOf(property) !== "menu") return $.evolve({ query })
+				const value = digitPick(pickerItems(property, shownValue(model, props, item, property.key), model.targets.length, ""), NONE, model.query, query)
+				return value === undefined ? $.evolve({ query }) : pickOption(value, undefined)
+			},
+			ClickedDismissRefusal: ({ request }) =>
+				$.evolve({
+					dismissed: [...model.dismissed.slice(-49), request],
+					pending: pending.filter((e) => e.request !== request),
+				}),
+			// a sub-group's + starts the record in its group and its sub-group
+			ClickedCreate: ({ group }) => $.emit(createIn(layout, group)),
+			ClickedClearFilters: () => $.emit(RecordListEvents.RequestedView({ view: unfiltered(props) })),
+			ClickedPeek: ({ item }) => peekAt(item),
+			HoveredRow: ({ item }) => (card && model.peek !== null && model.peek !== item && layout.byId.has(item) ? $.evolve({ peek: item }) : $.model),
+			ClosedPeek: closePeek,
+			SteppedPeek: ({ by }) => {
+				if (model.peek === null) return $.model
+				const next = layout.rows[layout.rows.indexOf(model.peek) + by]
+				if (next === undefined) return $.model
+				const key = model.focus !== null && layout.cells.includes(model.focus.key) ? model.focus.key : TITLE
+				return $.evolve({
+					peek: next,
+					focus: { item: next, key },
+					scroll: scrollTo(layout.at.get(next)!),
+					seq: model.seq + 1,
+				})
+			},
+			OpenedPeekRecord: () =>
+				model.peek === null || !layout.byId.has(model.peek)
+					? $.model
+					: $.evolve({ peek: null }).emit(RecordListEvents.RequestedOpen({ item: model.peek })),
+			RefusedEdits: ({ requests }) => {
+				const step = $.evolve({ toasted: [...model.toasted, ...requests].slice(-50) })
+				const [first, ...rest] = refusalToasts(requests, model.pending, props.records, props.fields, props.outcomes)
+				return first === undefined
+					? step
+					: rest.reduce((sent, toast) => sent.send(ToastProvider, toast), step.send(ToastProvider, first))
+			},
+			ChangedRowMenu: ({ menu }) => $.evolve({ rowMenu: menu }),
+			PickedRowMenu: ({ item, event }) => {
+				const rows = shortcutTargets(item, visibleSelection(model, layout)).flatMap((id) => layout.byId.get(id) ?? [])
+				const pick = recordMenuPick(event)
+				// a choice from a field that holds one, or an action, is done; ticking labels goes on
+				const done = pick._tag === "Action" || pick.checked === undefined ? { rowMenu: contextMenuClosed } : {}
+				if (pick._tag === "Action") {
+					return rows.length === 0 ? $.evolve(done) : $.evolve(done).emit(RecordListEvents.RequestedAction({ action: pick.action, items: rows.map((r) => r.id) }))
+				}
+				const property = propertyOf(props, pick.key)
+				if (property === undefined) return $.evolve(done)
+				const shown = (row: Item, key: string) => shownValue(model, props, row, key)
+				const values = new Map(choiceEdits(property, rows, shown, pick).map((e) => [e.item, e.value]))
+				return commitMany(pick.key, [...values.keys()], (row) => values.get(row.id) ?? null, false).evolve(done)
+			},
+			MovedRow: ({ item, before }) => reorder(item, before),
+			StartedDrag: ({ item }) => $.evolve({ dragging: item }),
+			EndedDrag: () => $.evolve({ dragging: null }),
+			DroppedRow: ({ item, on, below }) => {
+				if (item === on) return $.evolve({ dragging: null })
+				if (!crossGroups(props, layout)) {
+					// no row to land before: the end
+					if (on === "") return reorder(item, null)
+					const ids = layout.order.map((i) => i.id).filter((id) => id !== item)
+					const at = ids.indexOf(on)
+					return reorder(item, below ? (ids[at + 1] ?? null) : on)
+				}
+				// across groups the headers count as places: landing above one is the end of the group before it
+				const entries = layout.entries.filter((e) => e._tag === "Group" || e.item.id !== item)
+				const keyOf = (e: Entry) => (e._tag === "Group" ? groupKey(e.group.value) : e.item.id)
+				const found = on === "" ? entries.length : entries.findIndex((e) => keyOf(e) === on)
+				const at = found < 0 ? entries.length : found + (below ? 1 : 0)
+				const header = entries.slice(0, at).findLast((e) => e._tag === "Group")
+				if (header === undefined || header._tag !== "Group") return $.evolve({ dragging: null })
+				const next = entries[at]
+				return reorder(item, next?._tag === "Row" ? next.item.id : null, header.group.value)
+			},
+			CompletedFocus: ({ found, item, key, retry }) =>
+				// a jump far down renders its row a frame later: try again once it's painted
+				found || retry >= 3
+					? $.model
+					: $.run(HtmlCommand.waitForPaint(() => RecordListMessage.CompletedWaitForPaint({ item, key, retry: retry + 1 }))),
+			CompletedWaitForPaint: ({ item, key, retry }) => $.run(focusCell(item, key, retry)),
+		})
+	},
+	view: (h, model) => {
+		const props = h.props
+		const layout = layoutOf(withLocale(h, props), model.collapsed, movesOf(model, props))
+		const selectable = props.selectable !== false
+		const editorTriggerId = h.id("editor")
+		const hintPrefix = h.id("hint")
+		const selected = new Set(visibleSelection(model, layout))
+		const refused = refusals(model.pending, props.records, props.outcomes).filter(
+			(r) => !model.dismissed.includes(r.request),
+		)
+		const focusItem = effectiveFocus(layout, model.focus)
+		const shortcuts = usableShortcuts(props.shortcuts, props.fields)
+		const handled = new Set([
+			...HANDLED,
+			...collectionKeys(shortcuts),
+			...(props.actions ?? []).flatMap((a) => (a.key === undefined ? [] : [a.key.toLowerCase(), a.key.toUpperCase()])),
+		])
+		const listKeys = ({ key, shift, alt, ctrl, meta, editable }: { readonly key: string; readonly shift: boolean; readonly alt: boolean; readonly ctrl: boolean; readonly meta: boolean; readonly editable: boolean }) =>
+			!editable && handled.has(key) ? RecordListMessage.PressedKey({ key, shift, alt, mod: ctrl || meta }) : undefined
+		const editingProperty = model.editing === null ? undefined : propertyOf(props, model.editing.key)
+		const editingItem = model.editing === null ? undefined : layout.byId.get(model.editing.item)
+		const menuOpen = editingProperty !== undefined && editingItem !== undefined && editorOf(editingProperty) === "menu"
+		/** the menu hangs from the title when the row doesn't show the field (a shortcut to a hidden field) */
+		const menuOnTitle = menuOpen && !layout.cells.includes(editingProperty.key)
+		const editingValue =
+			editingItem === undefined || editingProperty === undefined
+				? null
+				: shownValue(model, props, editingItem, editingProperty.key)
+		const multi = editingProperty !== undefined && picksMany(editingProperty)
+		const bulk = model.targets.length
+		const menuItems = menuOpen ? [...pickerItems(editingProperty, editingValue, bulk, t(h, "recordList.noLabel", { label: editingProperty.label.toLowerCase() })), ...newChoiceItem(editingProperty, model.query)] : []
+
+		// the right-click menu: each row's area is named by the row's id after this prefix
+		const rowMenuPrefix = `${h.id("row-menu")}-`
+		const rowMenuItem = model.rowMenu.target?.startsWith(rowMenuPrefix) === true ? model.rowMenu.target.slice(rowMenuPrefix.length) : null
+		const rowMenuEntries = props.menu === undefined
+			? []
+			: recordMenuEntries({
+					fields: props.fields,
+					shortcuts,
+					menu: props.menu,
+					targets: rowMenuItem === null ? [] : shortcutTargets(rowMenuItem, [...selected]).flatMap((id) => layout.byId.get(id) ?? []),
+					shown: (row, key) => shownValue(model, props, row, key),
+				})
+
+		const selection = [...selected].flatMap((id) => layout.byId.get(id) ?? [])
+		const actionBar =
+			selectable && selected.size > 0
+				? SelectionBar(h, {
+						label: t(h, "recordList.labelSelectedRows", { label: props.label }),
+						count: t(h, "recordList.sizeSelected", { size: formatNumber(selected.size, localeOf(h, props.locale)) }),
+						clear: { label: t(h, "recordList.clearSelection"), onClear: RecordListMessage.ClickedClearSelection() },
+						// the bar's field buttons do what the field's key does on a selected row
+						fields: props.barFields === false ? [] : shortcuts.flatMap((sc) => {
+							const field = propertyOf(props, sc.field)
+							return field === undefined ? [] : [{ key: sc.field, label: field.label, shortcut: sc.key, onPress: RecordListMessage.ClickedSelectionField({ field: sc.field }) }]
+						}),
+						actions: (props.actions ?? []).map((a) => ({ key: a.id, label: a.label, tone: a.tone, shortcut: a.key, hint: a.hint, onPress: RecordListMessage.ClickedAction({ action: a.id }) })),
+						...(props.menu === undefined || selection[0] === undefined
+							? {}
+							: {
+									more: {
+										label: t(h, "recordList.moreActions"),
+										entries: recordMenuEntries({ fields: props.fields, shortcuts, menu: props.menu, targets: selection, shown: (row, key) => shownValue(model, props, row, key) }),
+										onSelect: (event) => RecordListMessage.PickedRowMenu({ item: selection[0]!.id, event }),
+									},
+								}),
+						notice: props.notice,
+					})
+				: props.notice !== null && props.notice !== undefined
+					? h.div
+							.attrs(sx(styles.bar))
+							.children(h.span.attrs({ role: "status", ...sx(styles.notice) }).children(props.notice))
+					: null
+
+		const live = h.div
+			.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
+			.children(refused.length === 0 ? "" : `${refused.at(-1)!.message}`)
+
+		if (props.loading === true) {
+			return h.div
+				.attrs({ "aria-busy": "true", "aria-label": props.label, ...sx(styles.root) })
+				.children(...[0, 1, 2, 3, 4].map((i) => h.div.key(String(i)).attrs(sx(styles.skeleton))))
+		}
+
+		// what the filter hides, and the way back: "41 issues hidden by filters · Clear filters"
+		const filteredFooter =
+			layout.hidden > 0 &&
+			h.div.key("hidden").attrs(sx(styles.hiddenFooter)).children(
+				h.span.children(
+					t(h, "recordList.hiddenByFilters", {
+						count: props.noun === undefined ? countLabel(h, layout.hidden, "record", props.locale) : formatCount(layout.hidden, props.noun.one, props.noun.other, localeOf(h, props.locale)),
+					}),
+				),
+				h.button
+					.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
+					.on("click", RecordListMessage.ClickedClearFilters())
+					.children(t(h, "recordList.clearFilters")),
+			)
+
+		if (layout.order.length === 0) {
+			const title = layout.hidden > 0 ? t(h, "recordList.noneMatch") : (props.empty?.title ?? "Nothing here")
+			// the one thing to do sits under the words, not apart from them
+			const create = props.empty?.create === undefined ? undefined : h.button
+				.attrs({ type: "button", ...sx(...buttonStyle({ tone: "primary", size: "sm" })) })
+				.on("click", RecordListMessage.ClickedCreate({}))
+				.children(props.empty.create)
+			// a filter that leaves nothing says so, with the way back in place of the usual hint and button
+			if (layout.hidden > 0) {
+				return h.div.attrs(sx(styles.root)).children(
+					actionBar,
+					h.div.attrs(sx(styles.filteredOut)).children(EmptyState(h, { title, density: "compact" }), filteredFooter),
+				)
+			}
+			return h.div.attrs(sx(styles.root)).children(
+				actionBar,
+				// the caller's own empty state, when it passes `slots.empty`, replaces this one
+				h.div.attrs(sx(slot.box)).children(h.slots.empty),
+				h.div.attrs(sx(slot.fallback)).children(
+					EmptyState(h, {
+						title,
+						density: "compact",
+						...(props.empty?.hint === undefined ? {} : { hint: props.empty.hint }),
+						...(props.empty?.art === undefined ? {} : { art: props.empty.art }),
+						...(create === undefined ? {} : { actions: create }),
+					}),
+				),
+			)
+		}
+
+		const peeked = model.peek === null ? undefined : layout.byId.get(model.peek)
+		const peekIndex = peeked === undefined ? -1 : layout.rows.indexOf(peeked.id)
+
+		const root = h.div.attrs({ "data-uicontext-collection": "", ...sx(styles.root) }).onMount(RestoreCollectionFocus())
+		return root.children(
+			actionBar,
+			live,
+			Peek(h, {
+				record: peeked,
+				// every field, hidden ones too: the row is dense, the peek is the whole record
+				fields: visibleFields(props.fields, { order: viewOf(props.view, "list").order ?? [] }),
+				shown: (record, key) => shownValue(model, props, record, key),
+				...(peekIndex < 0 ? {} : { position: { index: peekIndex, count: layout.rows.length } }),
+				locale: localeOf(h, props.locale),
+				onClose: RecordListMessage.ClosedPeek(),
+				onOpen: RecordListMessage.OpenedPeekRecord(),
+				onStep: (by) => RecordListMessage.SteppedPeek({ by }),
+				variant: props.peek ?? "card",
+			}),
+			Menu(h, {
+				props: {
+					open: menuOpen,
+					triggerId: menuOpen ? editorTriggerId : null,
+					items: menuItems,
+					query: model.query,
+					autoHighlight: "always",
+					side: "bottom",
+					align: "start",
+					sideOffset: 4,
+				},
+				onEmit: only({
+					RequestedClose: () => RecordListMessage.RequestedCloseEditor(),
+					RequestedQuery: ({ query }) => RecordListMessage.RequestedEditorQuery({ query }),
+					Picked: ({ value, checked }) => RecordListMessage.PickedEditorOption({ value, checked }),
+				}),
+				view: (menu) => {
+					// the id column is as wide as the longest id, so what follows it lines up row to row
+					const longestPrefix = props.records.reduce((n, r) => Math.max(n, r.prefix?.length ?? 0), 0)
+					const cellView = (item: Item, column: RecordListColumn, property: Property, trailing: boolean) => {
+						const key = property.key
+						const compact = iconOnly(column)
+						const shown = shownEdit(model.pending, props.outcomes, item, key)
+						const value = shown._tag === "Pending" ? shown.value : (item.values[key] ?? null)
+						const locked = lockedReason(props, item, key)
+						const isFocus = focusItem?.item === item.id && focusItem.key === key
+						const editing = model.editing?.item === item.id && model.editing.key === key
+						const state = item.cells?.[key]
+						const display = h.span
+							.attrs(sx(styles.display))
+							.children(ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) }), CellMarks(h, state))
+						const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
+						const editor = editorOf(property)
+						// why it can't change, why a change was refused, or a note on its value
+						const note = locked ?? (shown._tag === "Refused" ? shown.message : (state?.note ?? undefined))
+						const hint = note === undefined || editing ? undefined : cellHintId(hintPrefix, item.id, key)
+						const content =
+							editing && menuOpen
+								? menu
+										.trigger({ element: h.button.attr("id", editorTriggerId) })
+										.attrs({ "aria-label": name, ...sx(styles.trigger) })
+										.children(display)
+								: editing && editor === "input"
+									? h.form
+											.attrs(sx(styles.form))
+											.on("submit", RecordListMessage.SubmittedDraft())
+											.children(
+												h.input
+													.ref(Editor)
+													.attrs({
+														type: property.kind === "number" ? "number" : inputType(property),
+														"aria-label": property.label,
+														...sx(styles.input),
+													})
+													.value(model.draft)
+													.on("input", ({ value }) => RecordListMessage.UpdatedDraft({ text: value }))
+													.on(
+														"keydown",
+														({ key }) => (key === "Escape" ? RecordListMessage.PressedEditorEscape() : undefined),
+														{ preventDefault: true },
+													)
+													.on("blur", RecordListMessage.BlurredEditor()),
+											)
+									: editor === "toggle"
+										? h.input
+												.attrs({
+													type: "checkbox",
+													tabindex: "-1",
+													"aria-label": property.label,
+													disabled: locked === undefined ? undefined : "",
+													...sx(styles.check),
+												})
+												.checked(value === true)
+												.on("click", RecordListMessage.ClickedCell({ item: item.id, key }))
+										: display
+						const cell = h.div
+							.key(trailing ? "cell" : key)
+							.ref(cellRef(item.id, key))
+							.attrs({
+								role: "gridcell",
+								tabindex: isFocus ? "0" : "-1",
+								// a chip or a compact cell shows less than it means ("+1"): it says the whole value
+								"aria-label": (compact || trailing) && editing ? name : undefined,
+								"aria-readonly": locked === undefined ? undefined : "true",
+								"aria-busy": shown._tag === "Pending" ? "true" : undefined,
+								"aria-haspopup": locked === undefined && editor === "menu" ? "listbox" : undefined,
+								"aria-describedby": hint,
+								...sx(
+									...cellHintHost,
+									styles.cell,
+									trailing && styles.chip,
+									trailing && editing && styles.chipOpen,
+									trailing && locked !== undefined && styles.chipLocked,
+									!trailing && locked === undefined && styles.cellEditable,
+									compact && styles.cellCompact,
+									!trailing && column.wide && styles.wideOnly,
+									shown._tag === "Pending" && styles.cellPending,
+									shown._tag === "Refused" && styles.cellRefused,
+								),
+							})
+							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key }))
+							.on("click", RecordListMessage.ClickedCell({ item: item.id, key }))
+							.children(...((compact || trailing) && !editing ? Spoken(h, name, content) : [content]), hint !== undefined && note !== undefined && CellHint(h, hint, note))
+						return trailing
+							? h.div
+									.key(key)
+									.attrs(
+										sx(
+											styles.slot,
+											editing && editor === "input"
+												? null
+												: (numericWidth(column, property, props.records, localeOf(h, props.locale)) ??
+													contentWidth(column, property, props.records, localeOf(h, props.locale)) ??
+													chipWidth(property.kind, compact)),
+											column.wide && styles.wideOnly,
+											// a blank cell on a phone would leave its second line empty
+											!editing && property.emptyAs === "blank" && (value === null || value === "" || (Array.isArray(value) && value.length === 0)) && styles.wideOnly,
+											!compact && styles.lineTwo,
+										),
+									)
+									.children(cell)
+							: cell
+					}
+
+					const across = crossGroups(props, layout)
+					const rowView = (entry: Extract<Entry, { _tag: "Row" }>, element: ReturnType<typeof rowElement>, area: ContextMenuArea | undefined) => {
+						const { item } = entry
+						const isSelected = selected.has(item.id)
+						const rowRefusals = refused.filter((r) => r.item === item.id)
+						const titleFocus = focusItem?.item === item.id && focusItem.key === TITLE
+						const starts = layout.columns.filter((c) => c.column.at === "start")
+						const ends = layout.columns.filter((c) => c.column.at !== "start")
+						// the cells that share the title's line on a phone
+						const firstLine = starts.filter((c) => c.column.wide !== true).length + ends.filter((c) => iconOnly(c.column) && c.column.wide !== true).length
+						const name = recordName(item)
+						const title = h.div
+							.key(TITLE)
+							.ref(cellRef(item.id, TITLE))
+							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, reserves[Math.min(firstLine, reserves.length - 1)]) })
+							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
+							// Shift+click on a row extends the selection to it, as it does on its checkbox
+							.on("click", ({ shift }) => (shift && selectable ? RecordListMessage.ClickedSelect({ item: item.id, shift: true }) : RecordListMessage.ClickedCell({ item: item.id, key: TITLE })))
+							.children(
+								(item.depth ?? 0) > 0 &&
+									h.span.attrs({
+										"aria-hidden": "true",
+										...sx(styles.indent, depthStyles[Math.min(5, item.depth ?? 0)]),
+									}),
+								entry.children !== undefined &&
+									(entry.children === 0
+										? h.span.attrs({ "aria-hidden": "true", ...sx(styles.foldSpace) })
+										: h.button
+												.key("fold")
+												.attrs({
+													type: "button",
+													tabindex: "-1",
+													"aria-label": t(h, entry.folded === true ? "recordList.showSubItems" : "recordList.hideSubItems", { count: String(entry.children) }),
+													...sx(styles.fold, entry.folded === true && styles.chevronClosed),
+												})
+												.on("click", RecordListMessage.ToggledGroup({ group: foldKey(item.id) }))
+												.children(FoldGlyph(h))),
+								props.reorderable === true &&
+									h.span.attrs({ "aria-hidden": "true", ...sx(styles.handle) }).children("⋮⋮"),
+								selectable &&
+									h.label
+										.attrs(
+											sx(
+												...(props.prefixAt === undefined
+													? [styles.hit]
+													: [styles.gutterHit, isSelected && styles.gutterShown]),
+											),
+										)
+										.children(
+										h.input
+											.attrs({
+												type: "checkbox",
+												tabindex: "-1",
+												"aria-label": t(h, "recordList.selectTitle", { title: item.title }),
+												...sx(props.prefixAt === undefined ? styles.check : styles.gutterCheck),
+											})
+											.checked(isSelected)
+											.on("click", ({ shift }) => RecordListMessage.ClickedSelect({ item: item.id, shift })),
+									),
+								h.span.attrs(sx(styles.titleStack)).children(
+									props.prefixAt === undefined && item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
+									item.href === undefined
+										? h.span.attrs({ dir: "auto", ...sx(styles.titleText) }).children(item.title)
+										: h.a.attrs({ href: item.href, tabindex: "-1", dir: "auto", ...sx(styles.titleText) }).children(item.title),
+								),
+								item.busy !== undefined && BusyMark(h, item.busy),
+								item.note !== undefined && h.span.attrs(sx(styles.note)).children(item.note),
+								...rowRefusals.map((r) =>
+									h.span
+										.key(r.request)
+										.attrs(sx(styles.refusal))
+										.children(
+											h.span
+												.attrs(sx(styles.refusalText))
+												.children(`${propertyOf(props, r.key)?.label ?? r.key}: ${r.message}`),
+											h.button
+												.attrs({ type: "button", tabindex: "-1", "aria-label": t(h, "recordList.dismiss"), ...sx(styles.dismiss) })
+												.on("click", RecordListMessage.ClickedDismissRefusal({ request: r.request }))
+												.children("×"),
+										),
+								),
+								menuOnTitle &&
+									model.editing?.item === item.id &&
+									menu
+										.trigger({ element: h.button.attr("id", editorTriggerId) })
+										.attrs({ "aria-label": editingProperty.label, tabindex: "-1", ...sx(styles.anchor) }),
+								props.noPeekButton !== true &&
+								h.button
+									.key("peek")
+									.attrs({
+										type: "button",
+										tabindex: "-1",
+										"aria-label": t(h, "recordList.peekAtName", { name }),
+										title: t(h, "recordList.peekSpace"),
+										...sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.peekButton })),
+									})
+									.on("click", RecordListMessage.ClickedPeek({ item: item.id }))
+									.children(PeekGlyph(h)),
+							)
+						const rowStyle: ReadonlyArray<Style> = [
+							stylex.defaultMarker(),
+							styles.row,
+							motionStyles.hoverFade,
+							isSelected && styles.rowSelected,
+							item.attention === true && !isSelected && styles.rowAttention,
+							model.peek === item.id && styles.rowPeeked,
+							props.fresh?.includes(item.id) === true && !isSelected && styles.rowFresh,
+							props.reorderable === true && styles.rowMovable,
+							// the row a right-click menu is open on stays marked, with the selection it applies to
+							model.rowMenu.open && !isSelected && rowMenuItem === item.id && styles.rowMenuOpen,
+						]
+						const attrs = element
+							.attrs({
+								role: "row",
+								"aria-selected": selectable ? `${isSelected}` : undefined,
+								"aria-level": layout.grouped === undefined && entry.children === undefined ? undefined : String((layout.grouped === undefined ? 1 : layout.subGrouped === undefined ? 2 : 3) + (item.depth ?? 0)),
+								"aria-expanded": (entry.children ?? 0) > 0 ? `${entry.folded !== true}` : undefined,
+								"aria-disabled": item.locked === undefined ? undefined : "true",
+								...(area === undefined ? sx(rowStyle) : {}),
+								...(props.reorderable === true ? dragSortAttrs.item(item.id, item.locked !== undefined, across ? undefined : (entry.group ?? undefined)) : {}),
+							})
+						// a row opens the menu without becoming a Tab stop: its cells are
+						// a row that opens the menu takes the list's keys too, or the menu's would swallow them
+						const menuRow = area === undefined ? attrs : (area(attrs.attr("tabindex", "-1"), `${rowMenuPrefix}${item.id}`, rowStyle) as typeof attrs).on("keydown", listKeys, { preventDefault: true })
+						// while the peek card is open, it shows the row the mouse comes onto
+						const row = props.peek !== "sheet" && model.peek !== null
+							? menuRow.on("pointerenter", ({ pointerType }) => (pointerType === "mouse" ? RecordListMessage.HoveredRow({ item: item.id }) : undefined))
+							: menuRow
+						const at = props.prefixAt ?? starts.length
+						return row.children(
+							...starts.slice(0, at).map((c) => cellView(item, c.column, c.property, false)),
+							props.prefixAt !== undefined &&
+								h.span
+									.key("prefix")
+									.attrs(sx(styles.prefix, styles.prefixColumn, prefixWidth(longestPrefix)))
+									.children(item.prefix ?? ""),
+							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
+							title,
+							...ends.map((c) => cellView(item, c.column, c.property, true)),
+						)
+					}
+
+					const groupView = (entry: Extract<Entry, { _tag: "Group" }>, element: ReturnType<typeof rowElement>) => {
+						const id = groupKey(entry.group.value)
+						const isFocus = focusItem?.item === id
+						return element
+							// across groups a header is a place to drop above: the end of the group before it
+							.attrs({ role: "row", "aria-level": `${entry.depth}`, "aria-expanded": `${!entry.collapsed}`, ...(across ? dragSortAttrs.item(id, true) : {}) })
+							.children(
+								h.div
+									.ref(cellRef(id, TITLE))
+									.attrs({ role: "gridcell", tabindex: isFocus ? "0" : "-1", ...sx(stylex.defaultMarker(), styles.group, entry.depth === 2 && styles.subGroup) })
+									.on("focusin", RecordListMessage.FocusedCell({ item: id, key: TITLE }))
+									.on("click", RecordListMessage.ToggledGroup({ group: entry.group.value }))
+									.children(
+										h.span
+											.attrs({ "aria-hidden": "true", ...sx(styles.chevron, entry.collapsed && styles.chevronClosed) })
+											.children(h.svg.attrs({ width: "10", height: "10", viewBox: "0 0 10 10", fill: "currentColor" }).children(h.path.attr("d", "M1.5 3h7L5 7.5z"))),
+										entry.group.glyph !== undefined && GlyphView(h, entry.group.glyph),
+										h.span.attrs(sx(styles.groupLabel)).children(entry.group.label),
+										entry.total === undefined
+											? h.span.attrs(sx(styles.count)).children(formatNumber(entry.group.items.length, localeOf(h, props.locale)))
+											: h.span
+													.attrs({ "aria-label": t(h, "recordList.shownOfTotal", { shown: formatNumber(entry.group.items.length, localeOf(h, props.locale)), total: formatNumber(entry.total, localeOf(h, props.locale)) }), ...sx(styles.count) })
+													.children(`${formatNumber(entry.group.items.length, localeOf(h, props.locale))} / ${formatNumber(entry.total, localeOf(h, props.locale))}`),
+										props.create !== undefined &&
+											h.button
+												.attrs({
+													type: "button",
+													tabindex: "-1",
+													"aria-label": t(h, "recordList.createInLabel", { create: props.create, label: entry.group.label }),
+													title: t(h, "recordList.createInLabel", { create: props.create, label: entry.group.label }),
+													...sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.groupAdd })),
+												})
+												.on("click", RecordListMessage.ClickedCreate({ group: entry.group.value }))
+												.children("+"),
+									),
+							)
+					}
+
+					const rowElement = (key: string) => h.div.key(key)
+					const sized = { keys: layout.keys, itemSize: props.rowHeight ?? 40, initialCount: 40, overscan: 6 }
+					const virtualProps = model.scroll === null ? sized : { ...sized, scrollTo: model.scroll }
+					const body = h.div.attrs(sx(styles.body))
+					const rows = (area: ContextMenuArea | undefined) => VirtualList(h, {
+							props: virtualProps,
+							view: (virtualList) =>
+								virtualList
+									.viewport(h.div)
+									.attrs(sx(styles.viewport))
+									.children(
+										virtualList
+											.table(h.div)
+											.attrs({
+												role: "treegrid",
+												"aria-label": props.label,
+												"aria-multiselectable": selectable ? "true" : undefined,
+												...(props.reorderable === true ? dragSortAttrs.zone("rows") : {}),
+												...sx(styles.grid),
+											})
+											.on("keydown", listKeys, { preventDefault: true })
+											.children(
+												virtualList
+													.list(h.div)
+													.attrs({ role: "rowgroup", ...dragSortAttrs.list, ...sx(styles.rows) })
+													.children(
+														...virtualList.items.map((index) => {
+															const entry = layout.entries[index]!
+															const element = virtualList.item({
+																element: rowElement(layout.keys[index]!).attr("role", "row"),
+																index,
+															})
+															return entry._tag === "Group" ? groupView(entry, element) : rowView(entry, element, area)
+														}),
+													),
+											),
+										menu
+											.positioner(h.div)
+											.attrs(sx(styles.positioner))
+											.children(
+												menu
+													.popup(h.div)
+													.attrs(sx(motionStyles.popup, choicePickerStyle.popup))
+													.children(
+														...ChoicePicker(h, menu, {
+															label: editingProperty?.label ?? t(h, "recordList.filter"),
+															placeholder:
+																editingProperty === undefined ? "" : (bulk > 1 ? t(h, "recordList.labelForFormatcount", { label: editingProperty.label, formatCount: (props.noun === undefined ? countLabel(h, bulk, "record") : `${bulk} ${props.noun.other}`) }) : t(h, "recordList.changeLabel", { label: editingProperty.label.toLowerCase() })),
+															shortcut: shortcuts.find((sc) => sc.field === editingProperty?.key)?.key,
+															items: menuItems,
+															none: NONE,
+															multi,
+															empty: t(h, "recordList.noMatches"),
+														}),
+													),
+											),
+									),
+						})
+					const list = props.reorderable === true ? body.onMount(RowDrag({})) : body
+					// with the app's `menu`, a right click (a long press by touch) on a row opens it; without, the browser's own
+					return props.menu === undefined
+						? list.children(rows(undefined))
+						: ContextMenu(h, {
+								key: "row-menu",
+								state: model.rowMenu,
+								onStateChange: (menu) => RecordListMessage.ChangedRowMenu({ menu }),
+								entries: rowMenuEntries,
+								onSelect: (event) => (rowMenuItem === null ? undefined : RecordListMessage.PickedRowMenu({ item: rowMenuItem, event })),
+								view: (area) => list.children(rows(area)),
+							})
+				},
+			}),
+			filteredFooter,
+		)
+	},
+})
+
+/** The list's own keys; the shared keymap's (j, k, x, Space, shortcuts) are added per render. */
+const HANDLED = new Set([
+	"ArrowDown",
+	"ArrowUp",
+	"ArrowLeft",
+	"ArrowRight",
+	"PageDown",
+	"PageUp",
+	"Home",
+	"End",
+	"Enter",
+	"F2",
+	"X",
+	"a",
+	"A",
+	"Escape",
+])

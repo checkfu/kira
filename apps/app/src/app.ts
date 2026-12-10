@@ -1,0 +1,167 @@
+import * as stylex from "@stylexjs/stylex"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { createApp } from "./ui/uicontext/components/app/createApp.ts"
+import type { AppMessage } from "./ui/uicontext/components/app/createApp.ts"
+import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { IssuePage } from "./IssuePage.ts"
+import { IssuesPage } from "./IssuesPage.ts"
+import { Search } from "./Search.ts"
+import { AppRoute, numberOfKey } from "./routes.ts"
+
+const styles = stylex.create({
+	frame: {
+		display: "grid",
+		gridTemplateColumns: "48px 226px minmax(0, 1fr)",
+		height: "100%",
+		minHeight: 0,
+		backgroundColor: color.app,
+	},
+	rail: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		gap: 6,
+		paddingBlockStart: 14,
+		borderInlineEndWidth: 1,
+		borderInlineEndStyle: "solid",
+		borderInlineEndColor: color.line,
+	},
+	railButton: {
+		display: "grid",
+		placeItems: "center",
+		width: 32,
+		height: 32,
+		padding: 0,
+		borderRadius: 8,
+		borderWidth: 0,
+		color: { default: color.muted, ":hover": color.fg },
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		cursor: "pointer",
+	},
+	railCurrent: { backgroundColor: color.hover, color: color.fg },
+	sidebar: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		paddingBlockStart: 8,
+		paddingInline: 12,
+	},
+	heading: {
+		margin: 0,
+		height: 44,
+		marginBlockEnd: 8,
+		paddingInline: 8,
+		display: "flex",
+		alignItems: "center",
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.fg,
+	},
+	link: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 28,
+		paddingInline: 8,
+		borderRadius: 6,
+		color: color.muted,
+		fontSize: text.base,
+		fontWeight: 500,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	current: { backgroundColor: color.hover, color: color.fg },
+	main: {
+		minWidth: 0,
+		minHeight: 0,
+		margin: 8,
+		marginInlineStart: 4,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.panel,
+		overflow: "hidden",
+	},
+	notFound: { padding: space.lg, fontSize: font.base },
+})
+
+const homeIcon = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({
+			width: "16",
+			height: "16",
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.8",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+		})
+		.children(
+			h.path.attr("d", "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"),
+		)
+
+type NeedsOf<V> = V extends View.Input<infer _M, infer R> ? R : never
+type PageNeeds = NeedsOf<ReturnType<typeof IssuePage>>
+
+const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
+	IssuePage(h, { key: `issue:${key}`, props: { number: numberOfKey(key) ?? null } })
+
+export const app = createApp({
+	name: "Kira",
+	routes: AppRoute,
+	title: (title) => `${title} · Kira`,
+	theme: createAppTheme({
+		accent: "light-dark(#2563eb, #4f8ff7)",
+		accentFg: "#ffffff",
+		color: { line: "light-dark(#ececef, #1c1c1f)" },
+	}),
+	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
+		switch (route._tag) {
+			case "Issues":
+				return IssuesPage(h, { key: "issues" })
+			case "Issue":
+			case "IssueByKey":
+				return issuePage(h, route.params.key)
+			case "NotFound":
+				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
+		}
+	},
+	shell: (h, { page, route }) => {
+		const home = AppRoute.print(AppRoute.Issues())
+		const onIssues = route._tag === "Issues"
+		return h.div.attrs(sx(styles.frame)).children(
+			h.nav.attrs({ "aria-label": "Places", ...sx(styles.rail) }).children(
+				h.a
+					.attrs({
+						href: home,
+						"aria-label": "Home",
+						title: "Home",
+						...sx(styles.railButton, styles.railCurrent),
+					})
+					.children(homeIcon(h)),
+				Search(h, { key: "search" }),
+			),
+			h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
+				h.h2.attrs(sx(styles.heading)).children("Home"),
+				h.a
+					.attrs({
+						href: home,
+						"aria-current": onIssues ? "page" : undefined,
+						...sx(styles.link, onIssues && styles.current),
+					})
+					.children(FrameIcon(h, "issues"), "Issues"),
+			),
+			h.main.attrs(sx(styles.main)).children(page),
+		)
+	},
+})

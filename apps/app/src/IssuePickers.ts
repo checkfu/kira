@@ -1,0 +1,214 @@
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Menu } from "effect/ui/kit"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import {
+	ChoicePicker,
+	choicePickerStyle,
+	digitPick,
+} from "./ui/uicontext/components/ChoicePicker.ts"
+import { choiceItems } from "./ui/uicontext/components/Detail.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
+import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { Email } from "@kira/domain/Email"
+import type { IssueChange, Person, Priority, Status } from "./Issue.ts"
+import { assigneeField, issueFields } from "./fields.ts"
+
+const NONE = ":none"
+
+export const PickerKey = Schema.Literals(["status", "priority", "assignee"])
+export type PickerKey = typeof PickerKey.Type
+
+export const PickerState = Schema.NullOr(Schema.Struct({ key: PickerKey, query: Schema.String }))
+export type PickerState = typeof PickerState.Type
+export const closedPicker: PickerState = null
+export const openPicker = (key: PickerKey): PickerState => ({ key, query: "" })
+
+export interface PickerMessages<M> {
+	readonly opened: (key: PickerKey) => M
+	readonly closed: M
+	readonly typed: (query: string) => M
+	readonly picked: (value: string) => M
+}
+
+const decodeStatus = Schema.decodeUnknownOption(
+	Schema.Literals([
+		"backlog",
+		"todo",
+		"in_progress",
+		"in_review",
+		"done",
+		"canceled",
+		"duplicate",
+		"triage",
+	]),
+)
+const decodePriority = Schema.decodeUnknownOption(
+	Schema.Literals(["urgent", "high", "medium", "low", "none"]),
+)
+
+export const pickedChange = (picking: PickerKey | null, value: string): IssueChange | undefined => {
+	if (picking === "status") {
+		const status = decodeStatus(value)
+		return status._tag === "Some" ? { status: status.value } : undefined
+	}
+	if (picking === "priority") {
+		const priority = decodePriority(value === NONE ? "none" : value)
+		return priority._tag === "Some" ? { priority: priority.value } : undefined
+	}
+	if (picking === "assignee") {
+		return { assignee: value === NONE ? null : Email.make(value) }
+	}
+	return undefined
+}
+
+const styles = stylex.create({
+	chips: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
+	rows: { display: "flex", flexDirection: "column" },
+	button: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: 8,
+		height: 28,
+		borderWidth: 0,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.fg,
+		fontFamily: "inherit",
+		fontSize: text.base,
+		fontWeight: 500,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	chip: {
+		paddingInline: 10,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+	},
+	row: {
+		width: "100%",
+		height: 32,
+		paddingInline: space.sm,
+		borderRadius: 6,
+		textAlign: "start",
+		fontSize: text.base,
+	},
+	empty: { color: color.muted },
+	positioner: {
+		zIndex: 60,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		overflow: "visible",
+		color: "inherit",
+	},
+	popup: { outline: { default: "none", ":focus": "none", ":focus-visible": "none" } },
+})
+
+export const IssuePickers = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly status: Status
+		readonly priority: Priority
+		readonly assignee: string | null
+		readonly people: ReadonlyArray<Person>
+		readonly state: PickerState
+		readonly messages: PickerMessages<M>
+		readonly look: "chips" | "rows"
+		readonly after?: View.Input<M, never> | undefined
+	},
+) => {
+	const { state, messages, look } = options
+	const fields = [...issueFields, assigneeField(options.people)]
+	const field = (key: PickerKey) => fields.find((f) => f.key === key)
+	const picking = state === null ? undefined : field(state.key)
+	const current =
+		state?.key === "status"
+			? options.status
+			: state?.key === "assignee"
+				? options.assignee
+				: options.priority === "none"
+					? null
+					: options.priority
+	const items = picking === undefined ? [] : choiceItems(picking, current, NONE)
+	const triggerId = h.id("picker")
+
+	return Menu(h, {
+		props: {
+			open: picking !== undefined,
+			triggerId: picking === undefined ? null : triggerId,
+			items,
+			query: state?.query ?? "",
+			autoHighlight: "always",
+			side: "bottom",
+			align: "start",
+			sideOffset: 4,
+		},
+		onEmit: only({
+			RequestedClose: () => messages.closed,
+			RequestedQuery: ({ query }) => {
+				const value = digitPick(items, NONE, state?.query ?? "", query)
+				return value === undefined ? messages.typed(query) : messages.picked(value)
+			},
+			Picked: ({ value }) => messages.picked(value),
+		}),
+		view: (menu) => {
+			const trigger = (key: PickerKey, value: string, empty: string) => {
+				const property = field(key)
+				const option = property?.options?.find((o) => o.value === value)
+				const button = h.button.attrs({
+					type: "button",
+					"aria-haspopup": "menu",
+					"aria-label": `${property?.label ?? key}: ${option?.label ?? empty}`,
+					id: state?.key === key ? triggerId : undefined,
+					...sx(styles.button, look === "chips" ? styles.chip : styles.row),
+				})
+				return (
+					state?.key === key
+						? menu.trigger({ element: button })
+						: button.on("click", messages.opened(key))
+				).children(
+					option?.glyph === undefined
+						? key === "assignee"
+							? NoOne(h, empty)
+							: h.span.attrs(sx(styles.empty)).children("---")
+						: GlyphView(h, option.glyph, 14),
+					h.span.attrs(sx(option === undefined && styles.empty)).children(option?.label ?? empty),
+				)
+			}
+			return h.div.attrs(sx(look === "chips" ? styles.chips : styles.rows)).children(
+				trigger("status", options.status, "Status"),
+				trigger("priority", options.priority, "Priority"),
+				trigger("assignee", options.assignee ?? "", "Assign"),
+				menu
+					.positioner(h.div)
+					.attrs(sx(styles.positioner))
+					.children(
+						menu
+							.popup(h.div)
+							.attrs(sx(choicePickerStyle.popup, styles.popup))
+							.children(
+								...ChoicePicker(h, menu, {
+									label: picking?.label ?? "",
+									placeholder:
+										picking === undefined ? "" : `Change ${picking.label.toLowerCase()}…`,
+									items: items.map((item) => ({
+										...item,
+										glyph: picking?.options?.find((o) => o.value === item.value)?.glyph,
+									})),
+									none: NONE,
+									empty: "No matches",
+								}),
+							),
+					),
+				options.after,
+			)
+		},
+	})
+}
