@@ -1,20 +1,18 @@
+import { IssueNumbered } from "@kira/kernel/Team/Team.aggregate"
 import { Stamp } from "@kira/kit/Stamp"
 import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
-import { Email } from "../Email.ts"
-import { NotAMember } from "../Member/NotAMember.rejection.ts"
-import { Membership } from "../Member/Membership.middleware.ts"
-import { Session } from "../Session.middleware.ts"
-import { TeamKey } from "../Team/Team.id.ts"
+import { Email } from "@kira/kernel/Email"
+import { NotAMember } from "@kira/kernel/Member/NotAMember.rejection"
+import { Membership } from "@kira/kernel/Member/Membership.middleware"
+import { Session } from "@kira/kernel/Session.middleware"
+import { TeamKey } from "@kira/kernel/Team/Team.id"
 import { IssueId } from "./Issue.id.ts"
 import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
 
-export class AlreadyFiled extends Domain.Rejection("AlreadyFiled", {}, { httpApiStatus: 409 }) {}
+export { IssueNumbered }
 
-export class IssueNumbered extends Domain.Event("IssueNumbered", {
-	number: Schema.Int,
-	stamp: Stamp,
-}) {}
+export class AlreadyFiled extends Domain.Rejection("AlreadyFiled", {}, { httpApiStatus: 409 }) {}
 
 export class IssueFiled extends Domain.Event("IssueFiled", {
 	team: TeamKey,

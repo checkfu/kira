@@ -1,11 +1,11 @@
-import type { Email } from "@kira/domain/Email"
-import type { IssueCard } from "@kira/domain/Issue/IssueCard"
-import type { ActivityEntry } from "@kira/domain/Issue/IssueDetail.view"
-import type { IssueDescription, Priority, Status, Title } from "@kira/domain/Issue/Issue.values"
+import type { Email } from "@kira/kernel/Email"
+import type { IssueCard } from "@kira/issues/IssueCard"
+import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
+import type { IssueDescription, Priority, Status, Title } from "@kira/issues/Issue.values"
 
-export type { Person } from "@kira/domain/Member/Directory.view"
-export { issueKey } from "@kira/domain/Issue/IssueCard"
-export { Priority, Status } from "@kira/domain/Issue/Issue.values"
+export type { Person } from "@kira/kernel/Member/Directory.view"
+export { issueKey } from "@kira/issues/IssueCard"
+export { Priority, Status } from "@kira/issues/Issue.values"
 
 export interface ActivityLine extends Omit<ActivityEntry, "from" | "to"> {
 	readonly from: string | null

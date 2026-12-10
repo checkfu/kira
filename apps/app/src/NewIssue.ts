@@ -9,7 +9,7 @@ import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { Priority, Status } from "./Issue.ts"
-import { Email } from "@kira/domain/Email"
+import { Email } from "@kira/kernel/Email"
 import type { PickerKey } from "./IssuePickers.ts"
 import { closedPicker, IssuePickers, PickerState, pickedChange } from "./IssuePickers.ts"
 

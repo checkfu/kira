@@ -10,6 +10,9 @@
 		"@alchemy.run/domain": "catalog:",
 		"@fontsource-variable/inter": "5.3.1",
 		"@kira/domain": "workspace:*",
+		"@kira/issues": "workspace:*",
+		"@kira/kernel": "workspace:*",
+		"@kira/kit": "workspace:*",
 		"@stylexjs/stylex": "0.19.2",
 		"effect": "catalog:"
 	},

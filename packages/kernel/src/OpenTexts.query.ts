@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { Session } from "../Session.middleware.ts"
+import { Session } from "./Session.middleware.ts"
 
 const AnyText = Domain.Sealed(Schema.String)
 
