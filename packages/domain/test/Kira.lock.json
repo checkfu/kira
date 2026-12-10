@@ -57,6 +57,10 @@
 			"AssignIssue.WasGuardsTheWrite": {
 				"kind": "transition",
 				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.issue._tag === \"Filed\" && before.issue.assignee === command.was)"
+			},
+			"Kira.TwoIssuesNeverShareANumber": {
+				"kind": "relation",
+				"source": "({ first, second }) =>\n\t\t\t\tfirst.state._tag !== \"Filed\" ||\n\t\t\t\tsecond.state._tag !== \"Filed\" ||\n\t\t\t\tfirst.state.team !== second.state.team ||\n\t\t\t\tfirst.state.number !== second.state.number"
 			}
 		}
 	}

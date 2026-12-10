@@ -23,6 +23,14 @@ export class Kira extends Domain.Model("Kira", {
 				issue.state.team !== team.id ||
 				issue.state.number <= team.state.lastNumber,
 		}),
+		TwoIssuesNeverShareANumber: Domain.Relation({
+			over: { first: Issue, second: Issue },
+			holds: ({ first, second }) =>
+				first.state._tag !== "Filed" ||
+				second.state._tag !== "Filed" ||
+				first.state.team !== second.state.team ||
+				first.state.number !== second.state.number,
+		}),
 	},
 	invariants: {
 		NoTwoIssuesShareANumber: (kira) =>
