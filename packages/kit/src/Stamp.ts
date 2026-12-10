@@ -1,21 +1,22 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
+import { Identifier } from "./Identifier.ts"
 
 export const Kind = Schema.Literals(["person", "agent", "system"])
 
 export const Door = Schema.Literals(["screen", "kira", "mcp", "bridge", "import", "system"])
 
 export const Stamp = Schema.Struct({
-	by: Schema.String,
+	by: Identifier,
 	kind: Kind,
-	for: Schema.NullOr(Schema.String),
-	session: Schema.NullOr(Schema.String),
-	run: Schema.NullOr(Schema.String),
-	cause: Schema.NullOr(Schema.String),
+	for: Schema.NullOr(Identifier),
+	session: Schema.NullOr(Identifier),
+	run: Schema.NullOr(Identifier),
+	cause: Schema.NullOr(Identifier),
 	door: Door,
 	hops: Schema.Int,
 	outside: Schema.Boolean,
-	undoes: Schema.NullOr(Schema.String),
+	undoes: Schema.NullOr(Identifier),
 })
 export type Stamp = typeof Stamp.Type
 
