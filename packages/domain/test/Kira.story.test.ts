@@ -113,7 +113,8 @@ it.effect("each issue a team files takes its next number", () =>
 				Object.values(board.issues)
 					.map((issue) => issue.number)
 					.toSorted((a, b) => a - b)
-					.join() === "1,2",
+					.join() === "1,2" &&
+				Object.values(board.issues).every((issue) => !Object.hasOwn(issue, "description")),
 		),
 	),
 )

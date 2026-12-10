@@ -9,7 +9,6 @@ export const IssueCard = Schema.Struct({
 	team: TeamKey,
 	number: Schema.Int,
 	title: IssueTitle,
-	description: IssueDescription,
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
@@ -17,6 +16,9 @@ export const IssueCard = Schema.Struct({
 	updatedAt: Schema.DateTimeUtc,
 })
 export type IssueCard = typeof IssueCard.Type
+
+export const IssueDetails = Schema.Struct({ ...IssueCard.fields, description: IssueDescription })
+export type IssueDetails = typeof IssueDetails.Type
 
 export const issueKey = (issue: Pick<IssueCard, "team" | "number">) =>
 	`${issue.team}-${issue.number}`
