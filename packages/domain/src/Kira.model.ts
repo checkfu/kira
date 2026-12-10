@@ -1,14 +1,14 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Layer from "effect/Layer"
-import { Assignment } from "./Issue/Assignment.decision.ts"
-import { Filing } from "./Issue/Filing.decision.ts"
-import { Issue } from "./Issue/Issue.aggregate.ts"
-import { IssueBoard, IssueBoardLive } from "./Issue/IssueBoard.view.ts"
-import { IssueDetail, IssueDetailLive } from "./Issue/IssueDetail.view.ts"
-import { OpenTexts, OpenTextsLive } from "./Issue/OpenTexts.query.ts"
-import { Directory, DirectoryLive } from "./Member/Directory.view.ts"
-import { Member } from "./Member/Member.aggregate.ts"
-import { Team } from "./Team/Team.aggregate.ts"
+import { Assignment } from "../../issues/src/Assignment.decision.ts"
+import { Filing } from "../../issues/src/Filing.decision.ts"
+import { Issue } from "../../issues/src/Issue.aggregate.ts"
+import { IssueBoard, IssueBoardLive } from "../../issues/src/IssueBoard.view.ts"
+import { IssueDetail, IssueDetailLive } from "../../issues/src/IssueDetail.view.ts"
+import { OpenTexts, OpenTextsLive } from "../../kernel/src/OpenTexts.query.ts"
+import { Directory, DirectoryLive } from "../../kernel/src/Member/Directory.view.ts"
+import { Member } from "../../kernel/src/Member/Member.aggregate.ts"
+import { Team } from "../../kernel/src/Team/Team.aggregate.ts"
 
 export class Kira extends Domain.Model("Kira", {
 	aggregates: [Team, Issue, Member],

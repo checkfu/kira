@@ -1,6 +1,6 @@
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
-import { Email } from "@kira/domain/Email"
-import { ACTOR_HEADER, Session, Unauthorized } from "@kira/domain/Session.middleware"
+import { Email } from "@kira/kernel/Email"
+import { ACTOR_HEADER, Session, Unauthorized } from "@kira/kernel/Session.middleware"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import * as Layer from "effect/Layer"

@@ -1,0 +1,14 @@
+{
+	"name": "@kira/kernel",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"@alchemy.run/domain": "catalog:",
+		"@kira/kit": "workspace:*",
+		"effect": "catalog:"
+	}
+}

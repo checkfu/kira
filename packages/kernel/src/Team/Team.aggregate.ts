@@ -1,7 +1,12 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
-import { IssueNumbered } from "../Issue/FileIssue.command.ts"
+import { Stamp } from "@kira/kit/Stamp"
 import { TeamKey } from "./Team.id.ts"
+
+export class IssueNumbered extends Domain.Event("IssueNumbered", {
+	number: Schema.Int,
+	stamp: Stamp,
+}) {}
 
 export class Team extends Domain.Aggregate("Team", {
 	id: TeamKey,
