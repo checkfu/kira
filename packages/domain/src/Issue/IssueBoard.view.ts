@@ -41,9 +41,7 @@ export class IssueBoard extends Domain.View("IssueBoard", {
 		IssueRenamed: (board, event, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, title: event.to, updatedAt: at }))(board),
 		IssueDescribed: (board, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, description: event.description, updatedAt: at }))(
-				board,
-			),
+			card(source.id).modify((c) => ({ ...c, description: event.to, updatedAt: at }))(board),
 		IssueMoved: (board, event, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, status: event.to, updatedAt: at }))(board),
 		IssuePrioritized: (board, event, { source, at }) =>

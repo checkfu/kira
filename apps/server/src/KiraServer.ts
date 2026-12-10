@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import { Kira, KiraHandlers } from "@kira/domain/Kira.model"
 import { MembershipLive } from "@kira/domain/Member/Membership.middleware"
+import { TextVault } from "@kira/kit/Text"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -9,10 +10,15 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { actorOf, SessionLive } from "./Session.ts"
+import { TextStoreD1 } from "./TextDatabase.ts"
 
 const KiraLive = Layer.mergeAll(SessionLive, MembershipLive).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
-	Layer.provide(DomainCloudflare.layerDurableObjects()),
+	Layer.provideMerge(TextVault),
+	Layer.provide(TextStoreD1),
+	Layer.provide(
+		Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding),
+	),
 )
 
 export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
