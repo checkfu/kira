@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import { Kira, KiraHandlers } from "@kira/domain/Kira.model"
+import { MembershipLive } from "@kira/domain/Member/Membership.middleware"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -9,7 +10,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { actorOf, SessionLive } from "./Session.ts"
 
-const KiraLive = SessionLive.pipe(
+const KiraLive = Layer.mergeAll(SessionLive, MembershipLive).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provide(DomainCloudflare.layerDurableObjects()),
 )

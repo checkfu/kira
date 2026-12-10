@@ -4,7 +4,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { IssueId } from "@kira/domain/Issue/Issue.id"
 import { WORKSPACE } from "@kira/domain/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -144,10 +143,14 @@ export const IssuePage = Html.component({
 	.make({
 		init: () => ({ picker: closedPicker, typing: {}, error: null }),
 		update: ($, message) => {
-			const save = (id: string, change: IssueChange) =>
-				$.evolve({ picker: closedPicker, error: null }).run(
-					editIssue(newRequest(), IssueId.make(id), change),
-				)
+			const save = (id: string, change: IssueChange) => {
+				const shown = issuesOf($.queries.board).find((issue) => issue.id === id)
+				return shown === undefined
+					? $.evolve({ error: "This issue doesn't exist." })
+					: $.evolve({ picker: closedPicker, error: null }).run(
+							editIssue(newRequest(), shown, change),
+						)
+			}
 			const typed = (
 				id: string,
 				part: { readonly title?: string; readonly description?: string },

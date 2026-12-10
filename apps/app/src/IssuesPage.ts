@@ -211,16 +211,14 @@ export const IssuesPage = Html.component({
 					return palette({ step: entry.does.step, query: "", highlight: 0 })
 				}
 				const change = entry.does.change
-				const requests = open.items.map((item) => ({
-					item,
-					request: `bulk:${item}:${crypto.randomUUID()}`,
-				}))
+				const issues = issuesOf($.queries.board)
+				const requests = issues
+					.filter((issue) => open.items.includes(issue.id))
+					.map((shown) => ({ shown, request: `bulk:${shown.id}:${crypto.randomUUID()}` }))
 				return $.evolve({
 					palette: null,
 					outcomes: (o) => [...o, ...requests.map(({ request }) => pending(request))],
-				}).run(
-					...requests.map(({ item, request }) => editIssue(request, IssueId.make(item), change)),
-				)
+				}).run(...requests.map(({ shown, request }) => editIssue(request, shown, change)))
 			},
 			RequestedEdit: ({ request, item, key, value }) => {
 				const change = changeOf(key, value)
@@ -229,8 +227,14 @@ export const IssuesPage = Html.component({
 						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
 					})
 				}
+				const shown = issuesOf($.queries.board).find((issue) => issue.id === item)
+				if (shown === undefined) {
+					return $.evolve({
+						outcomes: (o) => [...o, refused(request, "This issue doesn't exist.")],
+					})
+				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
-					editIssue(request, IssueId.make(item), change),
+					editIssue(request, shown, change),
 				)
 			},
 			EditSettled: ({ request, reason }) =>

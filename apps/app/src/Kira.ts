@@ -97,7 +97,7 @@ export const failureText = (failure: {
 }) => {
 	switch (failure._tag) {
 		case "Denied":
-			return "You're signed out. Reload to sign in again."
+			return "You're signed out, or haven't joined this workspace. Reload to try again."
 		case "Rejected":
 			switch (failure.rejection?._tag) {
 				case "NotAMember":
@@ -106,6 +106,8 @@ export const failureText = (failure: {
 					return "This issue doesn't exist."
 				case "AlreadyFiled":
 					return "This issue was already filed."
+				case "Changed":
+					return "Someone else changed this first. Your edit wasn't saved."
 				default:
 					return "This change was refused."
 			}
@@ -126,26 +128,31 @@ const settled = (request: string) =>
 			EditSettled.make({ request, reason: failureText(failure) }),
 	})
 
-export const editIssue = (request: string, issueId: IssueId, change: IssueChange) => {
+export const editIssue = (request: string, shown: IssueCard, change: IssueChange) => {
+	const issueId = shown.id
 	if (change.title !== undefined) {
-		return Kira.RenameIssue.make({ input: { issueId, title: change.title } }).pipe(settled(request))
+		return Kira.RenameIssue.make({
+			input: { issueId, was: shown.title, title: change.title },
+		}).pipe(settled(request))
 	}
 	if (change.description !== undefined) {
-		return Kira.DescribeIssue.make({ input: { issueId, description: change.description } }).pipe(
-			settled(request),
-		)
+		return Kira.DescribeIssue.make({
+			input: { issueId, was: shown.description, description: change.description },
+		}).pipe(settled(request))
 	}
 	if (change.status !== undefined) {
-		return Kira.MoveIssue.make({ input: { issueId, status: change.status } }).pipe(settled(request))
+		return Kira.MoveIssue.make({
+			input: { issueId, was: shown.status, status: change.status },
+		}).pipe(settled(request))
 	}
 	if (change.priority !== undefined) {
-		return Kira.PrioritizeIssue.make({ input: { issueId, priority: change.priority } }).pipe(
-			settled(request),
-		)
+		return Kira.PrioritizeIssue.make({
+			input: { issueId, was: shown.priority, priority: change.priority },
+		}).pipe(settled(request))
 	}
-	return Kira.AssignIssue.make({ input: { issueId, assignee: change.assignee ?? null } }).pipe(
-		settled(request),
-	)
+	return Kira.AssignIssue.make({
+		input: { issueId, was: shown.assignee, assignee: change.assignee ?? null },
+	}).pipe(settled(request))
 }
 
 export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(

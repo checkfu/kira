@@ -1,5 +1,8 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
+import type { Email } from "../Email.ts"
+import type { TeamKey } from "../Team/Team.id.ts"
+import type { IssueId } from "./Issue.id.ts"
 import { CurrentActor } from "../CurrentActor.context.ts"
 import { Member } from "../Member/Member.aggregate.ts"
 import { NotAMember } from "../Member/NotAMember.rejection.ts"
@@ -7,9 +10,15 @@ import { Team } from "../Team/Team.aggregate.ts"
 import { AlreadyFiled, FileIssue, IssueFiled, IssueNumbered } from "./FileIssue.command.ts"
 import { Issue } from "./Issue.aggregate.ts"
 
+interface FilingKeys {
+	readonly team: TeamKey
+	readonly issue: IssueId
+	readonly assignee: ReadonlyArray<Email>
+}
+
 export class Filing extends Domain.Decision(FileIssue, {
 	reads: { team: Team, issue: Issue, assignee: Member },
-	keyOf: (command) => ({
+	keyOf: (command): FilingKeys => ({
 		team: command.team,
 		issue: command.issueId,
 		assignee: command.assignee === null ? [] : [command.assignee],
@@ -52,6 +61,7 @@ export class Filing extends Domain.Decision(FileIssue, {
 			),
 		]
 	}),
+	reply: ({ team }) => ({ number: team.lastNumber }),
 	transitions: {
 		TheIssueTakesTheNextNumber: ({ before, after }) =>
 			after.team.lastNumber === before.team.lastNumber + 1 &&

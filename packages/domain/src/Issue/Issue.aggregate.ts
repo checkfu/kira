@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Optic from "effect/Optic"
 import * as Schema from "effect/Schema"
+import { Changed } from "../Changed.rejection.ts"
 import { CurrentActor } from "../CurrentActor.context.ts"
 import { Email } from "../Email.ts"
 import { TeamKey } from "../Team/Team.id.ts"
@@ -43,6 +44,13 @@ export class Issue extends Domain.Aggregate("Issue", {
 	},
 	transitions: {
 		AFiledIssueStaysFiled: ({ before, after }) => before._tag !== "Filed" || after._tag === "Filed",
+		WasGuardsTheWrite: ({ before, command, events }) =>
+			events.length === 0 ||
+			before._tag !== "Filed" ||
+			((command._tag !== "RenameIssue" || before.title === command.was) &&
+				(command._tag !== "DescribeIssue" || before.description === command.was) &&
+				(command._tag !== "MoveIssue" || before.status === command.was) &&
+				(command._tag !== "PrioritizeIssue" || before.priority === command.was)),
 		AnIssueKeepsItsNumber: ({ before, after }) =>
 			before._tag !== "Filed" ||
 			after._tag !== "Filed" ||
@@ -57,6 +65,9 @@ export class Issue extends Domain.Aggregate("Issue", {
 			if (current._tag !== "Filed") {
 				return yield* current
 			}
+			if (current.title !== command.was) {
+				return yield* new Changed({ found: current.title })
+			}
 			const { email } = yield* CurrentActor
 			return current.title === command.title
 				? []
@@ -66,6 +77,9 @@ export class Issue extends Domain.Aggregate("Issue", {
 			const current = filedOr(issue)
 			if (current._tag !== "Filed") {
 				return yield* current
+			}
+			if (current.description !== command.was) {
+				return yield* new Changed({ found: current.description })
 			}
 			const { email } = yield* CurrentActor
 			return current.description === command.description
@@ -77,6 +91,9 @@ export class Issue extends Domain.Aggregate("Issue", {
 			if (current._tag !== "Filed") {
 				return yield* current
 			}
+			if (current.status !== command.was) {
+				return yield* new Changed({ found: current.status })
+			}
 			const { email } = yield* CurrentActor
 			return current.status === command.status
 				? []
@@ -86,6 +103,9 @@ export class Issue extends Domain.Aggregate("Issue", {
 			const current = filedOr(issue)
 			if (current._tag !== "Filed") {
 				return yield* current
+			}
+			if (current.priority !== command.was) {
+				return yield* new Changed({ found: current.priority })
 			}
 			const { email } = yield* CurrentActor
 			return current.priority === command.priority
