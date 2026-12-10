@@ -14,7 +14,7 @@ import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Email } from "@kira/domain/Email"
+import { Email } from "@kira/kernel/Email"
 import type { IssueChange, Person, Priority, Status } from "./Issue.ts"
 import { assigneeField, issueFields } from "./fields.ts"
 

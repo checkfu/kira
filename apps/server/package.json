@@ -10,6 +10,8 @@
 		"@alchemy.run/cloudflare": "catalog:",
 		"@alchemy.run/domain": "catalog:",
 		"@kira/domain": "workspace:*",
+		"@kira/issues": "workspace:*",
+		"@kira/kernel": "workspace:*",
 		"@kira/kit": "workspace:*",
 		"alchemy": "catalog:",
 		"effect": "catalog:"

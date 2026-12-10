@@ -3,11 +3,11 @@ import { assert, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
-import { Email } from "../src/Email.ts"
+import { Email } from "@kira/kernel/Email"
 import { Kira, KiraHandlers } from "../src/Kira.model.ts"
-import { JoinWorkspace } from "../src/Member/JoinWorkspace.command.ts"
-import { Member } from "../src/Member/Member.aggregate.ts"
-import { requireJoined } from "../src/Member/Membership.middleware.ts"
+import { JoinWorkspace } from "@kira/kernel/Member/JoinWorkspace.command"
+import { Member } from "@kira/kernel/Member/Member.aggregate"
+import { requireJoined } from "@kira/kernel/Member/Membership.middleware"
 
 const ada = Email.make("ada@example.com")
 

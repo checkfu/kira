@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema"
-import { Email } from "../Email.ts"
-import { TeamKey } from "../Team/Team.id.ts"
+import { Email } from "@kira/kernel/Email"
+import { TeamKey } from "@kira/kernel/Team/Team.id"
 import { IssueId } from "./Issue.id.ts"
 import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
 

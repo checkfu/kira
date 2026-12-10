@@ -1,4 +1,4 @@
-import { ACTOR_HEADER } from "@kira/domain/Session.middleware"
+import { ACTOR_HEADER } from "@kira/kernel/Session.middleware"
 
 interface Fetcher {
 	fetch(request: Request): Promise<Response>

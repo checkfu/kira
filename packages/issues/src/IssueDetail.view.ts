@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { Session } from "../Session.middleware.ts"
+import { Session } from "@kira/kernel/Session.middleware"
 import { Issue } from "./Issue.aggregate.ts"
 import { IssueDetails } from "./IssueCard.ts"
 import { IssueTitle } from "./Issue.values.ts"

@@ -2,6 +2,14 @@ import cloudflare from "@cloudflare/oxlint-config"
 import { strict as effectStrict } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
+// Kira's packages may import only the ones listed: an app imports only the kernel and the kit.
+const onlyFrom = (allowed: ReadonlyArray<string>) => [
+	{
+		group: ["@kira/**", ...allowed.map((name) => `!@kira/${name}/**`)],
+		message: "An app imports only @kira/kernel and @kira/kit; the kernel imports only @kira/kit.",
+	},
+]
+
 export default defineConfig({
 	...cloudflare,
 	extends: [effectStrict],
@@ -47,4 +55,19 @@ export default defineConfig({
 		"import-x/no-namespace": "off",
 		"quality/no-conditional-empty-object-spread": "off",
 	},
+	overrides: [
+		...(cloudflare.overrides ?? []),
+		{
+			files: ["packages/kit/**"],
+			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom([]) }] },
+		},
+		{
+			files: ["packages/kernel/**"],
+			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit"]) }] },
+		},
+		{
+			files: ["packages/issues/**"],
+			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "kernel"]) }] },
+		},
+	],
 })
