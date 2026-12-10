@@ -1,29 +1,30 @@
+import { readdirSync } from "node:fs"
 import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { IssueAssigned } from "@kira/issues/AssignIssue.command"
-import { IssueDescribed } from "@kira/issues/DescribeIssue.command"
-import { IssueFiled } from "@kira/issues/FileIssue.command"
+import { Counter, ISSUES, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
+import { Email } from "@kira/core/Email"
+import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
+import { Person } from "@kira/core/Person/Person.aggregate"
 import { Issue } from "@kira/issues/Issue.aggregate"
 import { IssueId } from "@kira/issues/Issue.id"
 import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { IssueMoved } from "@kira/issues/MoveIssue.command"
-import { IssuePrioritized } from "@kira/issues/PrioritizeIssue.command"
-import { IssueRenamed } from "@kira/issues/RenameIssue.command"
-import { Email } from "@kira/kernel/Email"
-import { MemberJoined } from "@kira/kernel/Member/JoinWorkspace.command"
-import { Member } from "@kira/kernel/Member/Member.aggregate"
-import { IssueNumbered, Team } from "@kira/kernel/Team/Team.aggregate"
-import { KIR } from "@kira/kernel/Team/Team.id"
+import { IssueArchived, IssueRestored } from "@kira/issues/IssueArchive.command"
+import { IssueAssigned } from "@kira/issues/IssueAssign.command"
+import { IssueDescribed } from "@kira/issues/IssueDescribe.command"
+import { IssueFiled } from "@kira/issues/IssueFile.command"
+import { IssueRenamed } from "@kira/issues/IssueRename.command"
+import { IssuePrioritySet } from "@kira/issues/IssueSetPriority.command"
+import { IssueStatusSet } from "@kira/issues/IssueSetStatus.command"
 import type { Opposite } from "@kira/kit/Opposite"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import type * as SchemaAST from "effect/SchemaAST"
 import * as Schema from "effect/Schema"
 import { Identifier, isIdentifier } from "@kira/kit/Identifier"
 import { IssueOpposites } from "@kira/issues/Issue.opposites"
-import { KernelOpposites } from "@kira/kernel/Kernel.opposites"
+import { CoreOpposites } from "@kira/core/Core.opposites"
 import { Kira, KiraHandlers } from "../src/Kira.model.ts"
 
 /**
@@ -81,22 +82,11 @@ export const lists = (ast: SchemaAST.AST, at: string): ReadonlyArray<string> => 
 	}
 }
 
-/**
- * Free text already in stored events. This list may only shrink: a name is a
- * person's own words and belongs in the text database, but moving it changes
- * MemberJoined, which the workspace's stored events hold.
- */
-const STORED_BEFORE_THIS_RULE = ["MemberJoined.name"]
-
 describe("ground rule 7: free text is stored by reference", () => {
 	const found = events.flatMap((event) => freeText(event.ast, event.tag))
 
 	it("no event has a field that holds free text", () => {
-		expect(found.filter((place) => !STORED_BEFORE_THIS_RULE.includes(place))).toEqual([])
-	})
-
-	it("each free text field stored before the rule is still there, or leaves the list", () => {
-		expect(STORED_BEFORE_THIS_RULE.filter((place) => !found.includes(place))).toEqual([])
+		expect(found).toEqual([])
 	})
 
 	it("finds free text, and passes ids, choices and references", () => {
@@ -128,7 +118,7 @@ describe("ground rule 11: a record's state holds no lists", () => {
 })
 
 describe("ground rule 6: every event names its opposite", () => {
-	const named = new Set(Object.keys({ ...KernelOpposites, ...IssueOpposites }))
+	const named = new Set(Object.keys({ ...CoreOpposites, ...IssueOpposites }))
 	const tags = new Set(events.map((event) => event.tag))
 
 	it("every event of the model has an entry", () => {
@@ -151,7 +141,7 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 	const title = (text: string) => Domain.sealedInTest(IssueTitle, issue.id, text)
 	const description = (text: string) => Domain.sealedInTest(IssueDescription, issue.id, text)
 	const filed = new IssueFiled({
-		team: KIR,
+		counter: ISSUES,
 		number: 1,
 		title: title("Add search"),
 		description: description(""),
@@ -161,20 +151,55 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 		stamp,
 	})
 
-	type IssueEvent = IssueRenamed | IssueDescribed | IssueMoved | IssuePrioritized | IssueAssigned
+	type IssueEvent =
+		| IssueFiled
+		| IssueArchived
+		| IssueRestored
+		| IssueRenamed
+		| IssueDescribed
+		| IssueStatusSet
+		| IssuePrioritySet
+		| IssueAssigned
 
-	const undoes = <E extends IssueEvent>(entry: Opposite<E>, event: E, opposite: E) =>
+	/** Given the issue filed and then `after`, the undo of `event` records `opposite`. */
+	const undoes = <E extends IssueEvent>(
+		entry: Opposite<E>,
+		event: E,
+		opposite: IssueEvent,
+		after: ReadonlyArray<IssueEvent> = [event],
+	) =>
 		entry._tag === "UndoneBy"
 			? story(
-					Story.given(Team.ref(KIR), new IssueNumbered({ number: 1, stamp })),
-					Story.given(Member.ref(ada), new MemberJoined({ name: "Ada", stamp })),
-					Story.given(issue, filed, event),
+					Story.given(Counter.ref(ISSUES), new NumberTaken({ from: 0, to: 1, stamp })),
+					Story.given(
+						Person.ref(ada),
+						new PersonJoined({ name: Domain.sealedInTest(PersonName, ada, "Ada"), stamp }),
+					),
+					Story.given(issue, filed, ...after),
 					Story.provide(CurrentStamp, stamp),
 					Story.when(entry.undo(event, issue.id)),
 					Story.then(issue, opposite),
 				)
 			: Effect.die(`${event._tag} has no undo`)
 
+	it.effect("a filing", () =>
+		undoes(IssueOpposites.IssueFiled, filed, new IssueArchived({ stamp }), []),
+	)
+	it.effect("an archive", () =>
+		undoes(
+			IssueOpposites.IssueArchived,
+			new IssueArchived({ stamp }),
+			new IssueRestored({ stamp }),
+		),
+	)
+	it.effect("a restore", () =>
+		undoes(
+			IssueOpposites.IssueRestored,
+			new IssueRestored({ stamp }),
+			new IssueArchived({ stamp }),
+			[new IssueArchived({ stamp }), new IssueRestored({ stamp })],
+		),
+	)
 	it.effect("a rename", () =>
 		undoes(
 			IssueOpposites.IssueRenamed,
@@ -189,18 +214,18 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 			new IssueDescribed({ from: description("By key."), to: description(""), stamp }),
 		),
 	)
-	it.effect("a move", () =>
+	it.effect("a status", () =>
 		undoes(
-			IssueOpposites.IssueMoved,
-			new IssueMoved({ from: "backlog", to: "done", stamp }),
-			new IssueMoved({ from: "done", to: "backlog", stamp }),
+			IssueOpposites.IssueStatusSet,
+			new IssueStatusSet({ from: "backlog", to: "done", stamp }),
+			new IssueStatusSet({ from: "done", to: "backlog", stamp }),
 		),
 	)
 	it.effect("a priority", () =>
 		undoes(
-			IssueOpposites.IssuePrioritized,
-			new IssuePrioritized({ from: "none", to: "urgent", stamp }),
-			new IssuePrioritized({ from: "urgent", to: "none", stamp }),
+			IssueOpposites.IssuePrioritySet,
+			new IssuePrioritySet({ from: "none", to: "urgent", stamp }),
+			new IssuePrioritySet({ from: "urgent", to: "none", stamp }),
 		),
 	)
 	it.effect("an assignment", () =>
@@ -210,4 +235,50 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 			new IssueAssigned({ from: grace, to: null, stamp }),
 		),
 	)
+})
+
+/** Each app's prefix. Core is not an app: its names carry none (ground rule 1). */
+const APPS = { issues: "Issue" } as const
+const KINDS = new Set(["Aggregate", "Command", "Event", "Rejection", "Decision", "View", "Query"])
+
+interface Named {
+	readonly kind: string
+	readonly tag?: string
+	readonly aggregateName?: string
+	readonly name: string
+}
+
+const isNamed = (value: unknown): value is Named =>
+	typeof value === "function" && "kind" in value && KINDS.has(String(value.kind))
+
+const nameOf = (value: Named) => value.tag ?? value.aggregateName ?? value.name
+
+/** The names of every command, event, type and part a package's source exports. */
+const namesIn = async (pkg: string) => {
+	const dir = new URL(`../../${pkg}/src/`, import.meta.url)
+	const files = readdirSync(dir, { recursive: true })
+		.map(String)
+		.filter((file) => file.endsWith(".ts"))
+	const modules = await Promise.all(
+		files.map((file): Promise<object> => import(new URL(file, dir).href)),
+	)
+	return [
+		...new Set(modules.flatMap((module) => Object.values(module).filter(isNamed).map(nameOf))),
+	]
+}
+
+describe("NamesCarryTheirApp", () => {
+	it("every name in an app starts with its prefix", async () => {
+		for (const [pkg, prefix] of Object.entries(APPS)) {
+			const names = await namesIn(pkg)
+			expect(names.length).toBeGreaterThan(0)
+			expect(names.filter((name) => !name.startsWith(prefix))).toEqual([])
+		}
+	})
+
+	it("every name fits in 64 characters and no two are the same", async () => {
+		const names = (await Promise.all(["core", ...Object.keys(APPS)].map(namesIn))).flat()
+		expect(names.filter((name) => name.length > 64)).toEqual([])
+		expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([])
+	})
 })

@@ -4,17 +4,17 @@ import * as RpcMiddleware from "effect/rpc/RpcMiddleware"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { Email } from "../Email.ts"
 import { Unauthorized } from "../Session.middleware.ts"
-import { Member } from "./Member.aggregate.ts"
+import { Person } from "./Person.aggregate.ts"
 
 export class Membership extends RpcMiddleware.Service<Membership, { requires: CurrentStamp }>()(
 	"Kira/Membership",
 	{ error: Unauthorized },
 ) {}
 
-export const requireJoined = Effect.gen(function* () {
+export const requireActive = Effect.gen(function* () {
 	const { by } = yield* CurrentStamp
-	const member = yield* (yield* Member).get(Email.make(by))
-	if (member._tag !== "Joined") {
+	const person = yield* (yield* Person).get(Email.make(by))
+	if (person._tag !== "Active") {
 		return yield* new Unauthorized()
 	}
 })
@@ -22,8 +22,8 @@ export const requireJoined = Effect.gen(function* () {
 export const MembershipLive = Layer.effect(
 	Membership,
 	Effect.gen(function* () {
-		const members = yield* Member
+		const people = yield* Person
 		return (effect) =>
-			requireJoined.pipe(Effect.provideService(Member, members), Effect.andThen(effect))
+			requireActive.pipe(Effect.provideService(Person, people), Effect.andThen(effect))
 	}),
 )

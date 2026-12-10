@@ -28,9 +28,9 @@
       "dependencies": {
         "@alchemy.run/domain": "catalog:",
         "@fontsource-variable/inter": "5.3.1",
+        "@kira/core": "workspace:*",
         "@kira/domain": "workspace:*",
         "@kira/issues": "workspace:*",
-        "@kira/kernel": "workspace:*",
         "@kira/kit": "workspace:*",
         "@stylexjs/stylex": "0.19.2",
         "effect": "catalog:",
@@ -47,11 +47,19 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@alchemy.run/domain": "catalog:",
+        "@kira/core": "workspace:*",
         "@kira/domain": "workspace:*",
         "@kira/issues": "workspace:*",
-        "@kira/kernel": "workspace:*",
         "@kira/kit": "workspace:*",
         "alchemy": "catalog:",
+        "effect": "catalog:",
+      },
+    },
+    "packages/core": {
+      "name": "@kira/core",
+      "dependencies": {
+        "@alchemy.run/domain": "catalog:",
+        "@kira/kit": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -59,8 +67,8 @@
       "name": "@kira/domain",
       "dependencies": {
         "@alchemy.run/domain": "catalog:",
+        "@kira/core": "workspace:*",
         "@kira/issues": "workspace:*",
-        "@kira/kernel": "workspace:*",
         "@kira/kit": "workspace:*",
         "effect": "catalog:",
       },
@@ -74,15 +82,7 @@
       "name": "@kira/issues",
       "dependencies": {
         "@alchemy.run/domain": "catalog:",
-        "@kira/kernel": "workspace:*",
-        "@kira/kit": "workspace:*",
-        "effect": "catalog:",
-      },
-    },
-    "packages/kernel": {
-      "name": "@kira/kernel",
-      "dependencies": {
-        "@alchemy.run/domain": "catalog:",
+        "@kira/core": "workspace:*",
         "@kira/kit": "workspace:*",
         "effect": "catalog:",
       },
@@ -392,11 +392,11 @@
 
     "@kira/app": ["@kira/app@workspace:apps/app"],
 
+    "@kira/core": ["@kira/core@workspace:packages/core"],
+
     "@kira/domain": ["@kira/domain@workspace:packages/domain"],
 
     "@kira/issues": ["@kira/issues@workspace:packages/issues"],
-
-    "@kira/kernel": ["@kira/kernel@workspace:packages/kernel"],
 
     "@kira/kit": ["@kira/kit@workspace:packages/kit"],
 
