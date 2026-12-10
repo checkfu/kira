@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Optic from "effect/Optic"
 import * as Schema from "effect/Schema"
 import { Changed } from "../Changed.rejection.ts"
-import { CurrentActor } from "../CurrentActor.context.ts"
+import { CurrentStamp } from "@kira/kit/Stamp"
 import { Email } from "../Email.ts"
 import { TeamKey } from "../Team/Team.id.ts"
 import { IssueAssigned } from "./AssignIssue.command.ts"
@@ -68,10 +68,10 @@ export class Issue extends Domain.Aggregate("Issue", {
 			if (current.title !== command.was) {
 				return yield* new Changed({ found: current.title })
 			}
-			const { email } = yield* CurrentActor
+			const stamp = yield* CurrentStamp
 			return current.title === command.title
 				? []
-				: [new IssueRenamed({ from: current.title, to: command.title, by: email })]
+				: [new IssueRenamed({ from: current.title, to: command.title, stamp })]
 		}),
 		DescribeIssue: Effect.fn(function* (issue, command) {
 			const current = filedOr(issue)
@@ -81,10 +81,10 @@ export class Issue extends Domain.Aggregate("Issue", {
 			if (current.description !== command.was) {
 				return yield* new Changed({ found: current.description })
 			}
-			const { email } = yield* CurrentActor
+			const stamp = yield* CurrentStamp
 			return current.description === command.description
 				? []
-				: [new IssueDescribed({ description: command.description, by: email })]
+				: [new IssueDescribed({ description: command.description, stamp })]
 		}),
 		MoveIssue: Effect.fn(function* (issue, command) {
 			const current = filedOr(issue)
@@ -94,10 +94,10 @@ export class Issue extends Domain.Aggregate("Issue", {
 			if (current.status !== command.was) {
 				return yield* new Changed({ found: current.status })
 			}
-			const { email } = yield* CurrentActor
+			const stamp = yield* CurrentStamp
 			return current.status === command.status
 				? []
-				: [new IssueMoved({ from: current.status, to: command.status, by: email })]
+				: [new IssueMoved({ from: current.status, to: command.status, stamp })]
 		}),
 		PrioritizeIssue: Effect.fn(function* (issue, command) {
 			const current = filedOr(issue)
@@ -107,10 +107,10 @@ export class Issue extends Domain.Aggregate("Issue", {
 			if (current.priority !== command.was) {
 				return yield* new Changed({ found: current.priority })
 			}
-			const { email } = yield* CurrentActor
+			const stamp = yield* CurrentStamp
 			return current.priority === command.priority
 				? []
-				: [new IssuePrioritized({ from: current.priority, to: command.priority, by: email })]
+				: [new IssuePrioritized({ from: current.priority, to: command.priority, stamp })]
 		}),
 	},
 	evolve: {

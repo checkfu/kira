@@ -1,13 +1,13 @@
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware"
 import * as Schema from "effect/Schema"
-import type { CurrentActor } from "./CurrentActor.context.ts"
+import type { CurrentStamp } from "@kira/kit/Stamp"
 
 export class Unauthorized extends Schema.TaggedError<
 	Unauthorized,
 	{ readonly brand: unique symbol }
 >()("Unauthorized", {}) {}
 
-export class Session extends RpcMiddleware.Service<Session, { provides: CurrentActor }>()(
+export class Session extends RpcMiddleware.Service<Session, { provides: CurrentStamp }>()(
 	"Kira/Session",
 	{ error: Unauthorized },
 ) {}
