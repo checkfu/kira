@@ -388,7 +388,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 30)
+		assert.strictEqual(describe().commands.length, 32)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {

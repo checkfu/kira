@@ -1,0 +1,159 @@
+import { assert, describe, it } from "vitest"
+import { Api } from "../src/Api.ts"
+import { COMMANDS } from "../src/Door.ts"
+import type { Command } from "../src/Door.ts"
+import { PERSON_ONLY } from "../src/People.ts"
+import type { PersonOnly } from "../src/People.ts"
+
+/**
+ * A screen and an agent send the same commands. Every RPC the screens use
+ * is listed here as one of: a read; reachable through the door's `act`, by
+ * the commands named; a person's alone, by its entry on the person-only
+ * list; or not yet reachable, with why. A new RPC that is none of these
+ * fails this test, so nothing reaches the screens that agents were simply
+ * forgotten for.
+ */
+type Reach =
+	| "read"
+	| { readonly act: ReadonlyArray<Command> }
+	| { readonly person: PersonOnly }
+	| { readonly notYet: string }
+
+const REACH = {
+	Me: "read",
+	People: "read",
+	Agents: "read",
+	Pulse: "read",
+	TaskList: "read",
+	TaskCounts: "read",
+	TaskGet: "read",
+	ProjectList: "read",
+	ProjectGet: "read",
+	CodeList: "read",
+	CodeGet: "read",
+	Search: "read",
+	Refusals: "read",
+	Sessions: "read",
+	SessionChanges: "read",
+	Approvals: "read",
+	ApprovalsPast: "read",
+	Machines: "read",
+	Stars: "read",
+	NotificationsGet: "read",
+	InboxRead: "read",
+	Following: "read",
+	Thread: "read",
+	Attachments: "read",
+	Contacts: "read",
+	Files: "read",
+	Updates: "read",
+
+	TaskFile: { act: ["TaskFile"] },
+	TaskEdit: {
+		act: [
+			"TaskRename",
+			"TaskDescribe",
+			"TaskSetStatus",
+			"TaskSetPriority",
+			"TaskAssign",
+			"TaskDelegate",
+			"TaskArchive",
+			"TaskRestore",
+			"TaskSetProject",
+			"TaskSetParent",
+			"TaskMarkDuplicate",
+			"TaskUnmarkDuplicate",
+		],
+	},
+	ProjectCreate: { act: ["ProjectCreate"] },
+	ProjectEdit: {
+		act: [
+			"ProjectRename",
+			"ProjectDescribe",
+			"ProjectSetStatus",
+			"ProjectSetPriority",
+			"ProjectSetLead",
+			"ProjectSetStart",
+			"ProjectSetTarget",
+			"ProjectArchive",
+			"ProjectRestore",
+		],
+	},
+	LinkSet: { act: ["TaskLink"] },
+	Unlink: { act: ["TaskUnlink"] },
+	MessagePost: { act: ["MessagePost"] },
+	MessageEdit: { act: ["MessageEdit"] },
+	UpdatePost: { act: ["ProjectPostUpdate"] },
+	AttachmentAttach: { act: ["LinkAttach"] },
+	AttachmentEdit: { act: ["LinkDetach"] },
+	Undo: { act: ["Undo"] },
+	SessionUndo: { act: ["UndoSession"] },
+
+	Join: { person: "Join" },
+	AgentDisconnect: { person: "DisconnectAgent" },
+	AgentSet: { person: "ChangeAgent" },
+	TaskImport: { person: "ImportTask" },
+	ContactMirror: { person: "ImportTask" },
+	TaskPurge: { person: "PurgeTask" },
+	ProjectPurge: { person: "PurgeProject" },
+	ContactPurge: { person: "PurgeContact" },
+	GroupUndo: { person: "UndoGroup" },
+	GroupUndoPlan: { person: "UndoGroup" },
+	GoBack: { person: "GoBack" },
+	GoBackPlan: { person: "GoBack" },
+	UndoLast: { person: "UndoLast" },
+	BackupTake: { person: "TakeBackup" },
+	BackupRestore: { person: "TakeBackup" },
+	SessionUndoPlan: { person: "UndoSession" },
+	SessionReview: { person: "ReviewSession" },
+	PersonInvite: { person: "ManagePeople" },
+	PersonWithdraw: { person: "ManagePeople" },
+	PersonRemove: { person: "ManagePeople" },
+	ApprovalAnswer: { person: "AnswerApproval" },
+	MachineRename: { person: "Machine" },
+	MachineRevoke: { person: "Machine" },
+	StarSet: { person: "Star" },
+	NotificationsSet: { person: "Notifications" },
+	NoticeMark: { person: "Notice" },
+	FollowSet: { person: "Follow" },
+
+	CodeStart: { notYet: "a coding session is its person's own; agents start none in phase 1" },
+	CodeRetry: { notYet: "a coding session is its person's own; agents start none in phase 1" },
+	CodeEdit: { notYet: "a coding session is its person's own; agents start none in phase 1" },
+	FileAttach: { notYet: "the door takes no bytes yet, so an agent has no upload to attach" },
+	FileEdit: { notYet: "comes with files through the door" },
+	ContactEdit: { notYet: "contacts come from imports, which are people's; no agent use yet" },
+	UpdateEdit: { notYet: "archiving an update through the door: no command yet" },
+} satisfies { readonly [rpc: string]: Reach }
+
+describe("screens and agents share commands", () => {
+	it("every RPC is a read, reachable through act, a person's alone, or listed as not yet", () => {
+		const rpcs = [...Api.requests.keys()].toSorted()
+		assert.deepStrictEqual(Object.keys(REACH).toSorted(), rpcs)
+		const commands = new Set<string>(COMMANDS)
+		const personOnly = new Set<string>(PERSON_ONLY)
+		for (const [rpc, reach] of Object.entries<Reach>(REACH)) {
+			if (typeof reach === "object" && "act" in reach) {
+				assert.isTrue(
+					reach.act.every((command) => commands.has(command)),
+					rpc,
+				)
+			}
+			if (typeof reach === "object" && "person" in reach) {
+				assert.isTrue(personOnly.has(reach.person), rpc)
+			}
+		}
+	})
+
+	it("every door command serves some RPC: none reaches what the screens can't", () => {
+		const served = new Set(
+			Object.values<Reach>(REACH).flatMap((reach) =>
+				typeof reach === "object" && "act" in reach ? reach.act : [],
+			),
+		)
+		assert.deepStrictEqual(
+			COMMANDS.filter((command) => !served.has(command)),
+			[],
+		)
+	})
+})
