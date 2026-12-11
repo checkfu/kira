@@ -21,7 +21,7 @@ import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
 import { priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
-import { dayLabel, ProjectStatus, progressOf, projectGroup } from "./Project.ts"
+import { dayLabel, ProjectStatus, projectGroup } from "./Project.ts"
 import {
 	leadField,
 	openProjectPicker,
@@ -39,7 +39,7 @@ import {
 } from "./NewProject.ts"
 import { projectHref } from "./routes.ts"
 import {
-	cardsOf,
+	progressByProject,
 	editProject,
 	failureText,
 	Kira,
@@ -195,7 +195,8 @@ export const ProjectsPage = Html.component({
 	message: ProjectsPageMessage,
 	queries: {
 		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
-		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		// Each project's progress, counted where the issues are kept.
+		progress: { query: Kira.IssueProjectSearch, args: () => ({ input: {} }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
@@ -292,7 +293,7 @@ export const ProjectsPage = Html.component({
 	view: (h, model) => {
 		const texts = textsOf(h.queries.texts)
 		const people = peopleOf(h.queries.directory, texts)
-		const cards = cardsOf(h.queries.board)
+		const progress = progressByProject(h.queries.progress)
 		const projects = projectsOf(h.queries.projects, texts).filter(
 			(project) =>
 				!project.archived && (model.tab === "all" || projectGroup(project.status) === model.tab),
@@ -341,7 +342,7 @@ export const ProjectsPage = Html.component({
 					props: {
 						label: "Projects",
 						records: projects.map((project) =>
-							toProjectItem(project, progressOf(project.id, cards)),
+							toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
 						),
 						loading: AsyncResult.isInitial(h.queries.projects),
 						fields: projectListFields(people),

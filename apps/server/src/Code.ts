@@ -99,25 +99,24 @@ export const makeCode = Effect.gen(function* () {
 		})
 
 	/** What the agent should know about the project it works for: its brief and its issues. */
+	const BRIEF_ISSUES = 200
 	const projectBrief = (headers: Headers.Headers, project: ProjectId) =>
 		Effect.gen(function* () {
 			const detail = yield* client.IssueProjectDetail.get(project, { headers })
-			const board = yield* client.IssueBoard.get(WORKSPACE, { headers })
+			// The project's first issues, oldest first: enough to say what the work is.
+			const found = yield* client.IssueSearch({ project }, { headers, take: BRIEF_ISSUES })
 			if (detail?.project === undefined || detail.project === null) {
 				return ""
 			}
-			const cards = Object.values(board?.issues ?? {})
-				.filter((card) => card.project === project)
-				.toSorted((a, b) => a.number - b.number)
-			const sealed = [
-				detail.project.title,
-				detail.project.description,
-				...cards.map((card) => card.title),
-			].map(({ subject, box }) => ({ subject, box }))
+			const cards = found.entries.toSorted((a, b) => a.number - b.number)
+			const sealed = [detail.project.title, detail.project.description].map(({ subject, box }) => ({
+				subject,
+				box,
+			}))
 			const texts = yield* client.OpenTexts({ texts: sealed }, { headers })
 			const open = (text: { readonly box: string }) => texts[text.box] ?? ""
 			const issues = cards.map(
-				(card) => `- ${ISSUE_PREFIX}-${card.number} ${open(card.title)} (${card.status})`,
+				(card) => `- ${ISSUE_PREFIX}-${card.number} ${card.titleText} (${card.status})`,
 			)
 			return [
 				`This session is for the project "${open(detail.project.title)}" in Kira, the team's tracker.`,

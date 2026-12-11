@@ -466,6 +466,8 @@ export const RecordViewEvents = {
 	RequestedView: { view: View },
 	/** the selection changed */
 	Selected: { items: Schema.Array(Schema.String) },
+	/** the reader neared the end of the records the app gave, and the app said it has `more` */
+	RequestedMore: {},
 } as const
 
 /** A single key that opens a field's picker on the focused or selected records: `s` for Status. */
