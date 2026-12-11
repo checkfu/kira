@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -133,6 +134,7 @@ const styles = stylex.create({
 		backgroundColor: color.line,
 	},
 	mark: { display: "grid", placeItems: "center", width: 16, height: 16, flexShrink: 0 },
+	undo: { marginInlineStart: "auto", flexShrink: 0, color: color.muted },
 	actor: { color: color.fg, fontWeight: 500 },
 	via: { color: color.muted },
 })
@@ -140,6 +142,8 @@ const styles = stylex.create({
 /** One thing that happened, in words: who did it, what they did, and a mark that shows it. */
 export interface Happened {
 	readonly seq: number
+	/** whether Undo can put it back: a field's change, a creation or an archive */
+	readonly undoable?: boolean
 	readonly by: string
 	readonly at: number
 	readonly said: string
@@ -163,24 +167,31 @@ export const ActivityFeed = <M>(
 	people: ReadonlyArray<Actor>,
 	projects: ReadonlyArray<Named> = [],
 	what = "task",
+	undo?: (seq: number) => M,
 ) =>
 	Feed(
 		h,
 		activity.map((event) => ({
 			seq: event.seq,
+			undoable: event.field !== "purged",
 			by: byOf(event, people),
 			at: event.at,
-			said: said(event, people, projects, what),
+			said:
+				event.undoes === null
+					? said(event, people, projects, what)
+					: `${said(event, people, projects, what)}, undoing an earlier change`,
 			glyph: event.field === "status" ? statusGlyph(textOf(event.now)) : undefined,
 		})),
 		people,
+		undo,
 	)
 
-/** A list of what happened to a record, oldest first. */
+/** A list of what happened to a record, oldest first. With `undo`, each line can be put back. */
 export const Feed = <M>(
 	h: Html.H<M>,
 	activity: ReadonlyArray<Happened>,
 	people: ReadonlyArray<Actor>,
+	undo?: (seq: number) => M,
 ) =>
 	h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
 		h.h2.attrs({ id: "activity-heading", ...sx(styles.heading) }).children("Activity"),
@@ -211,6 +222,12 @@ export const Feed = <M>(
 								})
 								.children(ago(event.at)),
 						),
+						undo !== undefined &&
+							event.undoable === true &&
+							Button(h, { size: "sm", emphasis: "ghost", style: styles.undo })
+								.attrs({ "aria-label": `Undo: ${event.said}`, title: "Undo this change" })
+								.on("click", undo(event.seq))
+								.children("Undo"),
 					),
 			),
 		),

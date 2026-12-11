@@ -642,6 +642,28 @@ const settled = (request: string) =>
 			EditSettled.make({ request, reason: failureText(failure) }),
 	})
 
+export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
+	reason: Schema.NullOr(Schema.String),
+})
+
+/** Puts back one change from a record's activity; the page says how it went in a toast. */
+export const undoChange = (seq: number) =>
+	UndoChange.make({ seq }).pipe(
+		Command.match({
+			onSuccess: () => UndoSettled.make({ reason: null }),
+			onFailure: (failure: typeof Failure.Type) =>
+				UndoSettled.make({ reason: failureText(failure) }),
+		}),
+	)
+
+/** The toast after an undo: done, or the board's reason it couldn't be. */
+export const undoToast = (reason: string | null) => ({
+	id: "undo",
+	title: reason === null ? "Undone" : "Couldn't undo",
+	...(reason === null ? {} : { description: reason }),
+	variant: reason === null ? ("success" as const) : ("danger" as const),
+})
+
 export const describeTask = (request: string, shown: DetailedTask, description: string) =>
 	EditTask.make({
 		id: shown.id,

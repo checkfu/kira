@@ -163,6 +163,27 @@ describe("the door", () => {
 		)
 	})
 
+	it("undoes one change by the number its activity line shows, and says so in the activity", () => {
+		const { call, act, get } = door()
+		act({ command: "TaskFile", input: { title: "Fix login" }, key: "a" }, call)
+		act({ command: "TaskSetStatus", input: { task: "KIR-1", status: "todo" }, key: "b" }, call)
+		const before = get({ key: "KIR-1" }, call)
+		const set = before.task?.activity.find((line) => line.did === "set the status")
+		assert.isDefined(set)
+		const answer = act({ command: "Undo", input: { change: set?.change }, key: "c" }, call)
+		assert.strictEqual(answer.done, "Undid change " + String(set?.change) + " on KIR-1")
+		assert.strictEqual(answer.task?.status, "backlog")
+		const after = get({ key: "KIR-1" }, call).task?.activity.at(-1)
+		assert.strictEqual(after?.did, `set the status, undoing change ${String(set?.change)}`)
+		assert.deepStrictEqual([after?.from, after?.to], ["todo", "backlog"])
+		// the field moved on since: refused, not overwritten
+		act({ command: "TaskSetStatus", input: { task: "KIR-1", status: "done" }, key: "d" }, call)
+		assert.strictEqual(
+			tagOf(() => act({ command: "Undo", input: { change: set?.change }, key: "e" }, call)),
+			"Changed",
+		)
+	})
+
 	it("searches tasks and projects, and reads a task in full with its activity", () => {
 		const { board, call, act, search, get, whoami, describe } = door()
 		board.projects.create({ id: "p1", title: "Login rework" }, person(ADA, 1), "k0")
@@ -201,6 +222,6 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 19)
+		assert.strictEqual(describe().commands.length, 20)
 	})
 })
