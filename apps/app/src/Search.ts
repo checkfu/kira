@@ -11,8 +11,9 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskFields } from "./fields.ts"
 import type { Task } from "./Task.ts"
 import { taskKey } from "./Task.ts"
-import { Kira, loadedTasks, NOT_LOADED, readFailed } from "./Kira.ts"
-import { AppRoute, taskHref, numberOfKey } from "./routes.ts"
+import { Kira, loadedTasks, NOT_LOADED, prefixShown, readFailed } from "./Kira.ts"
+import { WORKSPACE } from "@kira/core/Workspace"
+import { AppRoute, taskHref, taskRoute, numberOfKey } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -107,6 +108,7 @@ export const Search = Html.component({
 	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
 	message: SearchMessage,
 	queries: {
+		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
 			query: Kira.TaskSearch,
@@ -142,17 +144,15 @@ export const Search = Html.component({
 					return $.model
 				}
 				return $.evolve({ open: false, query: "" }).run(
-					Router.push(
-						AppRoute,
-						AppRoute.Task({
-							params: { key: taskKey(first), slug: taskHref(first).split("/").at(-1) ?? "" },
-						}),
-					).pipe(Command.as(SearchMessage.Navigated())),
+					Router.push(AppRoute, taskRoute(prefixShown($.queries.workspace), first)).pipe(
+						Command.as(SearchMessage.Navigated()),
+					),
 				)
 			},
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
+		const prefix = prefixShown(h.queries.workspace)
 		const found = searchTasks(
 			loadedTasks(h.queries.exact),
 			loadedTasks(h.queries.found),
@@ -209,12 +209,12 @@ export const Search = Html.component({
 								return h.li.key(task.id).children(
 									h.a
 										.attrs({
-											href: taskHref(task),
+											href: taskHref(prefix, task),
 											...sx(styles.result, index === 0 && styles.first),
 										})
 										.on("click", SearchMessage.ChangedOpen({ open: false }))
 										.children(
-											h.span.attrs(sx(styles.key)).children(taskKey(task)),
+											h.span.attrs(sx(styles.key)).children(taskKey(prefix, task)),
 											glyph === undefined ? null : GlyphView(h, glyph, 14),
 											h.span.attrs(sx(styles.title)).children(task.title),
 										),

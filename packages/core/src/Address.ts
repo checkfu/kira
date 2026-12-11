@@ -1,4 +1,5 @@
-import { TASK_PREFIX } from "./Workspace.ts"
+import { keyOfTask } from "./Workspace.ts"
+import type { TaskPrefix } from "./Workspace.ts"
 
 /**
  * Where a task lives in the app: by its key, never its title, so a link
@@ -10,7 +11,8 @@ export const TASK_ROUTE = "/task/:key"
 /** Where a project lives in the app, by its id: its name can change. */
 export const PROJECT_ROUTE = "/project/:id"
 
-export const taskPath = (number: number) => TASK_ROUTE.replace(":key", `${TASK_PREFIX}-${number}`)
+export const taskPath = (prefix: TaskPrefix, number: number) =>
+	TASK_ROUTE.replace(":key", keyOfTask(prefix, number))
 
 export const projectPath = (id: string) => PROJECT_ROUTE.replace(":id", id)
 

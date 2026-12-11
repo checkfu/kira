@@ -9,7 +9,8 @@ import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
 import { AgentId } from "@kira/core/Agent/Agent.id"
 import type { AgentEntry } from "@kira/core/Agent/Agents.view"
-import { WORKSPACE } from "@kira/core/Workspace"
+import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
+import type { TaskPrefix } from "@kira/core/Workspace"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -27,6 +28,7 @@ import {
 	Kira,
 	namesOf,
 	peopleOf,
+	prefixShown,
 	textOf,
 	textsOf,
 	textsToOpen,
@@ -54,7 +56,7 @@ export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
 	)
 }
 
-const Section = Schema.Literals(["appearance", "profile", "members", "import", "mcp"])
+const Section = Schema.Literals(["appearance", "profile", "workspace", "members", "import", "mcp"])
 type Section = typeof Section.Type
 
 const groups: ReadonlyArray<{
@@ -75,6 +77,7 @@ const groups: ReadonlyArray<{
 	{
 		label: "Workspace",
 		items: [
+			{ id: "workspace", label: "General", icon: "building" },
 			{ id: "members", label: "Members", icon: "people" },
 			{ id: "import", label: "Import", icon: "download" },
 		],
@@ -207,6 +210,7 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	value: { fontSize: text.base, color: color.muted },
+	named: { display: "flex", alignItems: "center", gap: 8 },
 	code: {
 		fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
 		fontSize: 12,
@@ -218,6 +222,9 @@ const styles = stylex.create({
 	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	error: { margin: 0, marginBlockStart: 12, fontSize: text.base, color: color.danger },
 })
+
+/** The workspace's name, until it is chosen at claim. */
+const WORKSPACE_NAME = "Kira"
 
 type DirectoryQuery = Parameters<typeof namesOf>[0]
 type AgentsQuery = NonNullable<Parameters<typeof namesOf>[1]>
@@ -275,6 +282,10 @@ export const Settings = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		// Settings sits in the shell on every screen: it reads these only while it is open.
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
+		workspace: {
+			query: Kira.WorkspaceProfile,
+			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
+		},
 		directory: {
 			query: Kira.Directory,
 			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
@@ -329,6 +340,7 @@ export const Settings = Html.component({
 			const page = pageOf(h, model.section, model.scheme, {
 				texts,
 				me: Option.getOrUndefined(AsyncResult.value(h.queries.me)),
+				prefix: prefixShown(h.queries.workspace),
 				directory: h.queries.directory,
 				agents: h.queries.agents,
 				mcp: mcpUrlOf(h.queries.door),
@@ -396,6 +408,7 @@ export const Settings = Html.component({
 interface PageData {
 	readonly texts: Texts
 	readonly me: { readonly email: string; readonly name: string } | undefined
+	readonly prefix: TaskPrefix
 	readonly directory: DirectoryQuery
 	readonly agents: AgentsQuery
 	readonly mcp: string | null
@@ -462,6 +475,36 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 					),
 			]
 		}
+		case "workspace":
+			return [
+				...header(
+					"Workspace",
+					"The workspace everyone here works in. Its prefix is chosen when it is claimed.",
+				),
+				h.div
+					.attrs(sx(styles.card))
+					.children(
+						row(
+							h,
+							"Name",
+							null,
+							h.div
+								.attrs(sx(styles.named))
+								.children(
+									Avatar(h, { id: WORKSPACE, name: WORKSPACE_NAME, app: true }, 20),
+									h.span.attrs(sx(styles.value)).children(WORKSPACE_NAME),
+								),
+						),
+						row(
+							h,
+							"Task prefix",
+							h.span
+								.attrs(sx(styles.hint))
+								.children(`Before each task's number, as in ${keyOfTask(data.prefix, 12)}`),
+							h.span.attrs(sx(styles.value)).children(data.prefix),
+						),
+					),
+			]
 		case "import":
 			return [
 				...header("Import", "Bring in projects and tasks from another Kira's export."),

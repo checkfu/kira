@@ -46,6 +46,7 @@ import {
 	textsToOpen,
 	NOT_LOADED,
 	readFailed,
+	prefixShown,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -182,6 +183,7 @@ export const TasksPage = Html.component({
 		// What each group's header says: the list holds only its first pages.
 		counts: { query: Kira.TaskCounts, args: ({ props }) => ({ input: within(props.project) }) },
 		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
+		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		me: { query: GetMe, args: () => ({}) },
 		texts: {
@@ -388,7 +390,7 @@ export const TasksPage = Html.component({
 				RecordList(h, {
 					props: {
 						label: "Tasks",
-						records: tasks.map(toItem),
+						records: tasks.map(toItem(prefixShown(h.queries.workspace))),
 						more: hasMoreTasks(h.queries.tasks),
 						...(countsOf(h.queries.counts) === undefined
 							? {}
