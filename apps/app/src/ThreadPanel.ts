@@ -3,7 +3,14 @@ import type { File as StoredFile } from "@kira/board/Files"
 import type { Message as Stored } from "@kira/board/Messages"
 
 /** A message as the Thread read gives it: whether its words are from outside, and its files, come with it. */
-type Message = Stored & { readonly outside?: boolean; readonly files?: ReadonlyArray<StoredFile> }
+type Message = Stored & {
+	readonly outside?: boolean
+	readonly files?: ReadonlyArray<StoredFile>
+	readonly emoji?: ReadonlyArray<{
+		readonly emoji: string
+		readonly members: ReadonlyArray<string>
+	}>
+}
 import { HomeType } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -17,6 +24,7 @@ import {
 	actorsOf,
 	Agents,
 	EditMessage,
+	SetEmoji,
 	failureText,
 	GetMe,
 	People,
@@ -28,6 +36,7 @@ import {
 import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Reactions } from "./ui/uicontext/components/Reactions.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { FileList } from "./ui/uicontext/components/FileList.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -57,6 +66,9 @@ const ThreadMessage = UiSchema.TaggedEnum({
 	SavedEdit: { id: Schema.String, was: Schema.String },
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** the emoji picker under one message opened or closed */
+	ToggledPicker: { id: Schema.String, open: Schema.Boolean },
+	PickedEmoji: { id: Schema.String, emoji: Schema.String, on: Schema.Boolean },
 })
 type ThreadMessage = typeof ThreadMessage.Type
 
@@ -133,6 +145,8 @@ export const ThreadPanel = Html.component({
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
+		/** the message whose emoji picker is open */
+		picking: Schema.NullOr(Schema.String),
 	}),
 	message: ThreadMessage,
 	queries: {
@@ -145,7 +159,14 @@ export const ThreadPanel = Html.component({
 		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ replyTo: null, editing: null, outcome: null, error: null, held: [] }),
+	init: () => ({
+		replyTo: null,
+		editing: null,
+		outcome: null,
+		error: null,
+		held: [],
+		picking: null,
+	}),
 	update: ($, message) => {
 		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 		const shown = (id: string) => messages.find((m) => m.id === id)
@@ -216,6 +237,18 @@ export const ThreadPanel = Html.component({
 							}).pipe(edited),
 						),
 			Edited: ({ reason }) => $.evolve({ error: reason }),
+			ToggledPicker: ({ id, open }) =>
+				$.evolve({ picking: open ? id : $.model.picking === id ? null : $.model.picking }),
+			PickedEmoji: ({ id, emoji, on }) =>
+				$.evolve({ picking: null, error: null }).run(
+					SetEmoji.make({
+						message: id,
+						homeType: $.props.homeType,
+						home: $.props.home,
+						emoji,
+						on,
+					}).pipe(edited),
+				),
 		})
 	},
 	view: (h, model) => {
@@ -229,6 +262,7 @@ export const ThreadPanel = Html.component({
 			me: me?.email,
 			editing: model.editing,
 			prefix: prefixShown(h.queries.me),
+			picking: model.picking,
 		}
 		const replyingTo =
 			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
@@ -300,6 +334,8 @@ interface Shown {
 	readonly editing: { readonly id: string; readonly body: string } | null
 	/** the workspace's key prefix, for links to tasks named in a message */
 	readonly prefix: string
+	/** the message whose emoji picker is open */
+	readonly picking: string | null
 }
 
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
@@ -350,7 +386,7 @@ const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) =
 const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, people, me, editing, prefix }: Shown,
+	{ actors, people, me, editing, prefix, picking }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 ) => {
@@ -416,6 +452,21 @@ const messageView = (
 									),
 								),
 				!message.archived && filesView(h, message.files ?? []),
+				!message.archived &&
+					Reactions(h, {
+						reactions: (message.emoji ?? []).map(({ emoji, members }) => ({
+							emoji,
+							count: members.length,
+							mine: me !== undefined && members.includes(me),
+							names: members.map((member) => nameOf(actors, member)),
+						})),
+						onToggle: (emoji, on) => ThreadMessage.PickedEmoji({ id: message.id, emoji, on }),
+						picker: {
+							id: `emoji-${message.id}`,
+							open: picking === message.id,
+							onToggle: (open) => ThreadMessage.ToggledPicker({ id: message.id, open }),
+						},
+					}),
 				editing?.id !== message.id &&
 					h.div.attrs(sx(styles.actions)).children(
 						canReply &&

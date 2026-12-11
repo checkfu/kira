@@ -461,6 +461,22 @@ export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessag
 	)
 }
 
+/** Puts the caller's emoji on a message, or takes it off. Not a change in history: the thread is read again. */
+export class SetEmoji extends Command.Service<SetEmoji>()("kira/SetEmoji", {
+	args: { message: Id, homeType: HomeType, home: Id, emoji: Schema.String, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ message, emoji, on }) =>
+					UiRpc.wrap(client.EmojiSet({ message, emoji, on })),
+		),
+	)
+}
+
 export class EditMessage extends Command.Service<EditMessage>()("kira/EditMessage", {
 	args: {
 		id: Id,
@@ -1272,6 +1288,7 @@ export const KiraLayer = Layer.mergeAll(
 	GoBackTo.layer,
 	PlanSessionUndo.layer,
 	PlanGroupUndo.layer,
+	SetEmoji.layer,
 	UndoGroupRun.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
