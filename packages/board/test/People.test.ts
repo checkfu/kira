@@ -155,6 +155,20 @@ describe("agents", () => {
 })
 
 describe("members", () => {
+	it("a disconnected agent is left no work: its delegated tasks lose it, in history", () => {
+		const made = board()
+		const { agents, tasks } = made
+		agents.connect(CODEX, "Codex", person(ADA, 2))
+		tasks.file({ id: "t", title: "Hand off" }, person(ADA, 3), "k1")
+		tasks.edit("t", "delegate", null, CODEX, person(ADA, 4), "k2")
+		assert.isFalse(made.disconnectAgent(CODEX, person(ADA, 5)).connected)
+		assert.strictEqual(tasks.get("t")?.delegate, null)
+		assert.deepStrictEqual(
+			[made.activity("task", "t").at(-1)?.field, made.activity("task", "t").at(-1)?.by],
+			["delegate", ADA],
+		)
+	})
+
 	const DAY = 86_400_000
 	it("the first to sign in starts the workspace; after that only the invited join, within 7 days", () => {
 		const { people } = board()
@@ -194,7 +208,10 @@ describe("members", () => {
 		tasks.edit("t", "delegate", null, CODEX, person(BOB, 6), "k2")
 		projects.create({ id: "p", title: "Bob leads", lead: BOB }, person(ADA, 7), "k3")
 		refused("PeopleOnly", () => made.removePerson(BOB, agents.admit(BOB, CODEX, "mcp", 8), "r1"))
+		people.invite("cy@example.com", person(BOB, 8))
 		made.removePerson(BOB, person(ADA, 9), "r2")
+		// the invitation Bob sent goes with him
+		refused("NotInvited", () => people.join("cy@example.com", "Cy", person("cy@example.com", 10)))
 		assert.isFalse(people.has(BOB))
 		refused("NotAMember", () => agents.admit(BOB, null, "screen", 10))
 		assert.isFalse(agents.get(CODEX)?.connected)

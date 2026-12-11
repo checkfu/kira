@@ -143,7 +143,7 @@ export const handlers = (
 		Agents: (_, { headers }) =>
 			read("Agents", headers, (actor) => board.agents.of(actor.for ?? actor.by)),
 		AgentDisconnect: ({ id }, { headers }) =>
-			change("AgentDisconnect", headers, (actor) => board.agents.disconnect(id, actor)),
+			change("AgentDisconnect", headers, (actor) => board.disconnectAgent(id, actor)),
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
 
 		TaskList: ({ filter, order, after, take }, { headers }) =>
