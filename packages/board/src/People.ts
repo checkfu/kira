@@ -49,6 +49,7 @@ export const PERSON_ONLY = [
 	"TakeBackup",
 	"PurgeProject",
 	"PurgeTask",
+	"PurgeContact",
 	"Star",
 	"Notice",
 	"Follow",

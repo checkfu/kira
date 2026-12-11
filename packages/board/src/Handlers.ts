@@ -295,6 +295,13 @@ export const handlers = (
 			change("LinkSet", headers, (actor) => board.links.link(link, actor, key)),
 		Unlink: ({ link, key }, { headers }) =>
 			change("Unlink", headers, (actor) => board.links.unlink(link, actor, key)),
+		Contacts: ({ take }, { headers }) => read("Contacts", headers, () => board.contacts.list(take)),
+		ContactMirror: ({ contact, key }, { headers }) =>
+			change("ContactMirror", headers, (actor) => board.contacts.mirror(contact, actor, key)),
+		ContactEdit: ({ id, was, to, key }, { headers }) =>
+			change("ContactEdit", headers, (actor) => board.contacts.edit(id, was, to, actor, key)),
+		ContactPurge: ({ id, key }, { headers }) =>
+			change("ContactPurge", headers, (actor) => board.contacts.purge(id, actor, key)),
 		Files: ({ homeType, home }, { headers }) =>
 			read("Files", headers, () => board.files.of(homeType, home)),
 		FileAttach: ({ id, homeType, home, key }, { headers }) =>

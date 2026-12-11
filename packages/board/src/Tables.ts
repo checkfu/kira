@@ -340,6 +340,16 @@ CREATE TABLE blobs_gone (blob TEXT PRIMARY KEY);
 CREATE TRIGGER files_removed AFTER DELETE ON files BEGIN
 	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
 END;
+-- A person outside the team, as an import or a mirror met them. Its id is its source and its id there.
+CREATE TABLE contacts (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	source_id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
 -- A person has looked over an agent's day of work, up to its change at this moment.
 -- A change the agent makes later leaves the day unreviewed again.
 CREATE TABLE session_reviews (
