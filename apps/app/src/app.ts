@@ -44,7 +44,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		justifyContent: { default: "flex-start", [NARROW_SHELL]: "space-around" },
 		gap: 6,
-		paddingBlock: { default: "14px 0", [NARROW_SHELL]: 6 },
+		paddingBlock: { default: "14px 12px", [NARROW_SHELL]: 6 },
 		borderInlineEndWidth: { default: 1, [NARROW_SHELL]: 0 },
 		borderBlockStartWidth: { default: 0, [NARROW_SHELL]: 1 },
 		borderStyle: "solid",
@@ -66,6 +66,8 @@ const styles = stylex.create({
 		position: "relative",
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
+	// what follows sits at the rail's foot: Search, Settings and the account
+	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	sidebar: {
 		display: "flex",
 		flexDirection: "column",
@@ -306,6 +308,7 @@ export const app = createApp({
 									...sx(styles.railButton, onAgents && styles.railCurrent),
 								})
 								.children(FrameIcon(h, "bot", 16)),
+							h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 							Search(h, { key: "search" }),
 							LiveTasks(h, { key: "live-tasks" }),
 							UndoKey(h, { key: "undo-key" }),
