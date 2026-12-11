@@ -191,6 +191,8 @@ export const makeLinks = (sql: Sql, records: Records) => {
 			FROM ends
 			LEFT JOIN tasks ON ends.otherType = 'task' AND tasks.id = ends.otherId
 			LEFT JOIN projects ON ends.otherType = 'project' AND projects.id = ends.otherId
+			-- a link whose other end isn't there (a restored backup can carry one) is left out
+			WHERE COALESCE(tasks.id, projects.id) IS NOT NULL
 			ORDER BY ends.made`,
 			type,
 			id,

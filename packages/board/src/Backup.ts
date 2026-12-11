@@ -21,6 +21,7 @@ const TABLES = [
 	"code_sessions",
 	"messages",
 	"links",
+	"stars",
 	"changes",
 ] as const
 

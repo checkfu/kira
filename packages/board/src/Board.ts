@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
+import { makeStars } from "./Stars.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import { makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
@@ -52,6 +53,7 @@ export const makeBoard = (sql: Sql) => {
 	const code = makeCodeSessions(sql, records)
 	const messages = makeMessages(sql, records)
 	const links = makeLinks(sql, records)
+	const stars = makeStars(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
@@ -87,6 +89,7 @@ export const makeBoard = (sql: Sql) => {
 		code,
 		messages,
 		links,
+		stars,
 
 		people,
 		agents,

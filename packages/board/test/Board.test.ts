@@ -9,6 +9,7 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const ada = (at = 1000): Actor => person(ADA, at)
+const BEN = "ben@example.com"
 const CLAUDE_ID = `agent_${"c".repeat(32)}`
 const claude: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 2000 }
 
@@ -545,6 +546,63 @@ describe("links", () => {
 	})
 })
 
+describe("stars", () => {
+	it("leave out a star or link whose record isn't there, as a restored backup can carry", () => {
+		const sql = memory()
+		const { tasks, stars, links, people } = makeBoard(sql)
+		people.join(ADA, "Ada", person(ADA, 1))
+		tasks.file({ id: "t", title: "Here" }, ada(), "f1")
+		stars.star("task", "t", ada())
+		sql.run(
+			"INSERT INTO stars (person, record_type, record, at) VALUES (?, 'task', 'gone', 5)",
+			ADA,
+		)
+		sql.run(
+			`INSERT INTO links (id, source_type, source, kind, target_type, target, created_at, updated_at)
+			VALUES ('task:t>refs>task:gone', 'task', 't', 'refs', 'task', 'gone', 5, 5)`,
+		)
+		assert.deepStrictEqual(
+			stars.of(ADA).map((star) => star.id),
+			["t"],
+		)
+		assert.deepStrictEqual(links.of("task", "t"), [])
+	})
+
+	it("are each person's own, listed in the order starred, and go with a purged record", () => {
+		const { tasks, projects, stars, people } = board()
+		people.join(BEN, "Ben", person(BEN, 1))
+		tasks.file({ id: "t", title: "Fix login" }, ada(), "f1")
+		projects.create({ id: "p", title: "Launch" }, ada(), "f2")
+		stars.star("project", "p", ada())
+		stars.star("task", "t", ada())
+		stars.star("task", "t", ada())
+		assert.deepStrictEqual(
+			stars.of(ADA).map((star) => [star.type, star.title, star.number]),
+			[
+				["project", "Launch", null],
+				["task", "Fix login", 1],
+			],
+		)
+		// Ben never sees Ada's
+		assert.deepStrictEqual(stars.of(BEN), [])
+		stars.star("task", "t", person(BEN, 2))
+		stars.unstar("task", "t", ada())
+		assert.deepStrictEqual(
+			stars.of(ADA).map((star) => star.id),
+			["p"],
+		)
+		assert.deepStrictEqual(
+			stars.of(BEN).map((star) => star.id),
+			["t"],
+		)
+		refused("NotFound", () => stars.star("task", "nope", ada()))
+		refused("PeopleOnly", () => stars.star("task", "t", claude))
+		tasks.edit("t", "archived", false, true, ada(), "a1")
+		tasks.purge("t", ada(), "a2")
+		assert.deepStrictEqual(stars.of(BEN), [])
+	})
+})
+
 describe("purging a task", () => {
 	it("erases its words from the row, search, history and its thread", () => {
 		const { tasks, messages, history, backup } = board()
@@ -973,8 +1031,8 @@ describe("backup", () => {
 		const made = board()
 		made.tasks.file({ id: "a", title: "Old" }, ada(), "k1")
 		const taken = made.backup()
-		// from before messages and links, too: no such keys at all
-		const { messages: _m, links: _l, ...tables } = taken.tables
+		// from before messages, links and stars, too: no such keys at all
+		const { messages: _m, links: _l, stars: _s, ...tables } = taken.tables
 		const older = {
 			...taken,
 			tables: {

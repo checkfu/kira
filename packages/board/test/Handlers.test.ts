@@ -56,16 +56,17 @@ describe("the server's answers", () => {
 			Effect.gen(function* () {
 				const api = yield* clientOf(makeBoard(memory()))
 				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
-				const [list, agents, code, me] = yield* Effect.all(
+				const [list, agents, code, stars, me] = yield* Effect.all(
 					[
 						Effect.flip(api.TaskList({ filter: {}, order: "board", take: 10 }, stranger)),
 						Effect.flip(api.Agents(undefined, stranger)),
 						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
+						Effect.flip(api.Stars(undefined, stranger)),
 						api.Me(undefined, stranger),
 					],
 					{ concurrency: "unbounded" },
 				)
-				for (const refused of [list, agents, code]) {
+				for (const refused of [list, agents, code, stars]) {
 					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
 				}
 				assert.deepStrictEqual(me, { email: "new@example.com", name: null, prefix: "KIR" })
@@ -262,6 +263,7 @@ describe("the server's answers", () => {
 				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
 				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
 				PurgeTask: refusedTag(api.TaskPurge({ id: "t", key: "y" }, CLAUDE)),
+				Star: refusedTag(api.StarSet({ type: "task", id: "t", on: true }, CLAUDE)),
 			}
 			for (const operation of PERSON_ONLY) {
 				assert.strictEqual(yield* asAgent[operation], "PeopleOnly", operation)
