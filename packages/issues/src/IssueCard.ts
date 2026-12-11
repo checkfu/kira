@@ -21,6 +21,10 @@ export const IssueCard = Schema.Struct({
 })
 export type IssueCard = typeof IssueCard.Type
 
+/** A card as a list shows it: with its title opened. */
+export const IssueListed = Schema.Struct({ ...IssueCard.fields, titleText: Schema.String })
+export type IssueListed = typeof IssueListed.Type
+
 export const IssueDetails = Schema.Struct({ ...IssueCard.fields, description: IssueDescription })
 export type IssueDetails = typeof IssueDetails.Type
 

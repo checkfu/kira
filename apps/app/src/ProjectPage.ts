@@ -5,7 +5,6 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
 import { WORKSPACE } from "@kira/core/Workspace"
-import type { IssueCard } from "@kira/issues/IssueCard"
 import { ProjectId } from "@kira/issues/Project.id"
 import type { ProjectDetails } from "@kira/issues/ProjectCard"
 import type { IssueProjectActivityEntry } from "@kira/issues/IssueProjectDetail.view"
@@ -42,7 +41,8 @@ import { AppRoute, projectHref, projectIssuesHref } from "./routes.ts"
 import {
 	actorsOf,
 	archiveProject,
-	cardsOf,
+	countsOf,
+	totalOf,
 	describeProject,
 	detailedProject,
 	editProject,
@@ -282,7 +282,11 @@ export const ProjectPage = Html.component({
 			query: Kira.IssueProjectDetail,
 			args: ({ props }) => ({ key: ProjectId.make(props.id) }),
 		},
-		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		// How many of the project's issues have each status: its progress, without its issues.
+		counts: {
+			query: Kira.IssueCounts,
+			args: ({ props }) => ({ input: { project: ProjectId.make(props.id) } }),
+		},
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
 		texts: {
@@ -371,8 +375,7 @@ export const ProjectPage = Html.component({
 		view: (h, model) => {
 			const texts = textsOf(h.queries.texts)
 			const project = projectOf(h.queries.detail, texts)
-			const cards = cardsOf(h.queries.board)
-			const inProject = cards.filter((card) => card.project === h.props.id && !card.archived)
+			const byStatus = countsOf(h.queries.counts) ?? {}
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
 					trail: [
@@ -385,7 +388,7 @@ export const ProjectPage = Html.component({
 						},
 					],
 				}),
-				ProjectTabs(h, h.props.id, "overview", inProject.length),
+				ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
 				Option.match(project, {
 					onNone: () =>
 						h.p
@@ -405,7 +408,7 @@ export const ProjectPage = Html.component({
 								actorsOf(h.queries.directory, h.queries.agents, texts),
 								activityOf(h.queries.detail),
 							),
-							inProject,
+							byStatus,
 						),
 				}),
 			)
@@ -427,13 +430,11 @@ const iconButton = (
 const progressView = (
 	h: Html.H<ProjectPageMessage>,
 	project: DetailedProject,
-	issues: ReadonlyArray<IssueCard>,
+	byStatus: Readonly<Record<string, number>>,
 ) => {
-	const progress = progressOf(project.id, issues)
+	const progress = progressOf(byStatus)
 	const percent = percentOf(progress)
-	const started = issues.filter(
-		(card) => card.status === "in_progress" || card.status === "in_review",
-	).length
+	const started = (byStatus["in_progress"] ?? 0) + (byStatus["in_review"] ?? 0)
 	return h.section
 		.attrs({ "aria-labelledby": "progress-heading", ...sx(styles.progress) })
 		.children(
@@ -484,7 +485,7 @@ const projectView = (
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<Happened>,
-	issues: ReadonlyArray<IssueCard>,
+	byStatus: Readonly<Record<string, number>>,
 ) =>
 	h.div
 		.key(project.id)
@@ -532,7 +533,7 @@ const projectView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					progressView(h, project, issues),
+					progressView(h, project, byStatus),
 					Feed(h, activity, actors),
 				),
 			),

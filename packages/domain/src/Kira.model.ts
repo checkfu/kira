@@ -2,7 +2,6 @@ import * as Domain from "@alchemy.run/domain"
 import * as Layer from "effect/Layer"
 import { Issue } from "../../issues/src/Issue.aggregate.ts"
 import { IssueAssignment } from "../../issues/src/IssueAssignment.decision.ts"
-import { IssueBoard, IssueBoardLive } from "../../issues/src/IssueBoard.view.ts"
 import {
 	IssueCards,
 	IssueCardsLive,
@@ -17,7 +16,13 @@ import {
 	IssueProjectSearch,
 	IssueProjectSearchLive,
 } from "../../issues/src/IssueProjectSearch.query.ts"
-import { IssueSearch, IssueSearchLive } from "../../issues/src/IssueSearch.query.ts"
+import {
+	IssueCounts,
+	IssueCountsLive,
+	IssueSearch,
+	IssueSearchLive,
+} from "../../issues/src/IssueSearch.query.ts"
+import { IssuePulse, IssuePulseLive } from "../../issues/src/IssuePulse.view.ts"
 import { IssueDetail, IssueDetailLive } from "../../issues/src/IssueDetail.view.ts"
 import { IssueFiling } from "../../issues/src/IssueFiling.decision.ts"
 import { IssueProjecting } from "../../issues/src/IssueProjecting.decision.ts"
@@ -48,7 +53,7 @@ export class Kira extends Domain.Model("Kira", {
 		IssueProjectLeading,
 	],
 	views: [
-		IssueBoard,
+		IssuePulse,
 		IssueDetail,
 		IssueProjects,
 		IssueProjectDetail,
@@ -57,7 +62,7 @@ export class Kira extends Domain.Model("Kira", {
 		CodeSessions,
 	],
 	projections: [IssueCards, IssueProjectCards],
-	queries: [OpenTexts, IssueSearch, IssueProjectSearch],
+	queries: [OpenTexts, IssueSearch, IssueCounts, IssueProjectSearch],
 	relations: {
 		AnIssuesNumberWasGivenOut: Domain.Relation({
 			over: { counter: Counter, issue: Issue },
@@ -110,8 +115,9 @@ export const KiraHandlers = Layer.mergeAll(
 	IssueCardsLive,
 	IssueProjectCardsLive,
 	IssueSearchLive,
+	IssueCountsLive,
+	IssuePulseLive,
 	IssueProjectSearchLive,
-	IssueBoardLive,
 	IssueDetailLive,
 	IssueProjectsLive,
 	IssueProjectDetailLive,

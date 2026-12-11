@@ -1,7 +1,7 @@
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
 import { Email } from "@kira/core/Email"
 import type { IssueId } from "@kira/issues/Issue.id"
-import type { IssueCard, IssueDetails } from "@kira/issues/IssueCard"
+import type { IssueCard, IssueDetails, IssueListed } from "@kira/issues/IssueCard"
 import { WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
@@ -27,17 +27,21 @@ type Queries = Parameters<
 	>
 >[1]
 
+/** How many issues a list asks for at a time. */
+export const ISSUES_A_PAGE = 100
+
 const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueDetails>) => {
-	const { description: _, ...onTheBoard } = change
+	const { description: _, ...onTheList } = change
+	const listed =
+		onTheList.title === undefined
+			? onTheList
+			: { ...onTheList, titleText: textOf({}, onTheList.title) }
 	return [
-		queries.IssueBoard.patch({ key: WORKSPACE }, (snapshot) => ({
-			...snapshot,
-			state: Option.map(snapshot.state, (board) => {
-				const card = board.issues[issueId]
-				return card === undefined
-					? board
-					: { issues: { ...board.issues, [issueId]: { ...card, ...onTheBoard } } }
-			}),
+		queries.IssueSearch.patchAll((page) => ({
+			...page,
+			entries: page.entries.map((entry) =>
+				entry.id === issueId ? { ...entry, ...listed } : entry,
+			),
 		})),
 		queries.IssueDetail.patch({ key: issueId }, (snapshot) => ({
 			...snapshot,
@@ -74,6 +78,10 @@ const showingProject = (
 }
 
 export const Kira = DomainEffectUI.make(WorkspaceApi, {
+	queries: {
+		IssueSearch: { key: (issue) => issue.id, take: ISSUES_A_PAGE },
+		IssueProjectSearch: { key: (project) => project.id, take: 200 },
+	},
 	commands: {
 		IssueSetProject: {
 			optimistic: ({ input }, queries) =>
@@ -119,21 +127,6 @@ export const Kira = DomainEffectUI.make(WorkspaceApi, {
 		},
 	},
 })
-
-type Board = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{ readonly issues: Readonly<Record<string, IssueCard>> }>,
-	unknown
->
-
-export const cardsOf = (board: Board): ReadonlyArray<IssueCard> =>
-	Option.match(AsyncResult.value(board), {
-		onNone: () => [],
-		onSome: ({ state }) =>
-			Option.match(state, {
-				onNone: () => [],
-				onSome: ({ issues }) => Object.values(issues).toSorted((a, b) => b.number - a.number),
-			}),
-	})
 
 interface Sealed {
 	readonly subject: string
@@ -188,11 +181,74 @@ export const shownActivity = (
 		to: entry.to === null || typeof entry.to === "string" ? entry.to : textOf(texts, entry.to),
 	}))
 
-/** The issues to list and search: every one that isn't archived. */
-export const issuesOf = (board: Board, texts: Texts): ReadonlyArray<Issue> =>
-	cardsOf(board)
-		.filter((card) => !card.archived)
-		.map((card) => shownIssue(texts, card))
+/** An issue as a list shows it, from a page of the list: its title comes opened. */
+export const listedIssue = (listed: IssueListed): Issue => {
+	const { titleText, ...card } = listed
+	return { ...card, title: titleText, card }
+}
+
+type IssuePages = AsyncResult.AsyncResult<
+	{ readonly items: ReadonlyArray<IssueListed>; readonly more: { readonly _tag: string } },
+	unknown
+>
+
+/** The issues a list has loaded so far, in the order the list asked for. */
+export const loadedIssues = (pages: IssuePages): ReadonlyArray<Issue> =>
+	Option.match(AsyncResult.value(pages), {
+		onNone: () => [],
+		onSome: ({ items }) => items.map(listedIssue),
+	})
+
+/** Whether a list has more pages to ask for, and isn't asking already. */
+export const hasMoreIssues = (pages: IssuePages): boolean =>
+	Option.match(AsyncResult.value(pages), {
+		onNone: () => false,
+		onSome: ({ more }) => more._tag === "Available",
+	})
+
+type Counts = AsyncResult.AsyncResult<
+	{ readonly byStatus: Readonly<Partial<Record<string, number | undefined>>> },
+	unknown
+>
+
+/** How many issues a list has in all, by status; undefined until the counts arrive. */
+export const countsOf = (counts: Counts): Readonly<Record<string, number>> | undefined =>
+	Option.match(AsyncResult.value(counts), {
+		onNone: () => undefined,
+		onSome: ({ byStatus }) =>
+			Object.fromEntries(
+				Object.entries(byStatus).flatMap(([status, count]) =>
+					count === undefined ? [] : [[status, count] as const],
+				),
+			),
+	})
+
+type ProjectPages = AsyncResult.AsyncResult<
+	{
+		readonly items: ReadonlyArray<{
+			readonly id: ProjectId
+			readonly progress: { readonly done: number; readonly total: number }
+		}>
+	},
+	unknown
+>
+
+/** Each listed project's progress, by its id. */
+export const progressByProject = (pages: ProjectPages) =>
+	new Map(
+		Option.match(AsyncResult.value(pages), {
+			onNone: () => [],
+			onSome: ({ items }) => items.map((project) => [project.id, project.progress] as const),
+		}),
+	)
+
+/** Every issue a filter finds, from its counts. */
+export const totalOf = (counts: Counts): number | undefined => {
+	const byStatus = countsOf(counts)
+	return byStatus === undefined
+		? undefined
+		: Object.values(byStatus).reduce((sum, count) => sum + count, 0)
+}
 
 type ProjectsResult = AsyncResult.AsyncResult<
 	DomainEffectUI.Snapshot<{ readonly projects: Readonly<Record<string, ProjectCard>> }>,
@@ -465,5 +521,27 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 					return { email, name }
 				}).pipe(Effect.mapError(() => new SignedOut()))
 		}),
+	)
+}
+
+/**
+ * Reads every list of issues again: the pages a screen holds, the counts and
+ * the projects' progress. Run when the pulse says someone changed an issue.
+ */
+export class RefreshIssues extends Command.Service<RefreshIssues>()("kira/RefreshIssues", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			Effect.all(
+				[
+					Kira.IssueSearch.invalidate(),
+					Kira.IssueCounts.invalidate(),
+					Kira.IssueProjectSearch.invalidate(),
+				],
+				{ discard: true },
+			),
+		),
 	)
 }

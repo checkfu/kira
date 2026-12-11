@@ -25,7 +25,7 @@ import {
 	pickedChange,
 } from "./IssuePickers.ts"
 import {
-	cardsOf,
+	loadedIssues,
 	editIssue,
 	Kira,
 	actorsOf,
@@ -152,11 +152,16 @@ export const IssuePage = Html.component({
 	}),
 	message: IssuePageMessage,
 	queries: {
-		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		// The page is named by the issue's number: find which issue has it, archived or not.
+		found: {
+			query: Kira.IssueSearch,
+			args: ({ props }) =>
+				props.number === null ? undefined : { input: { number: props.number, archived: true } },
+		},
 		detail: {
 			query: Kira.IssueDetail,
-			args: ({ props, queries }) => {
-				const card = cardsOf(queries.board).find((issue) => issue.number === props.number)
+			args: ({ queries }) => {
+				const card = loadedIssues(queries.found)[0]
 				return card === undefined ? undefined : { key: card.id }
 			},
 		},
@@ -167,7 +172,6 @@ export const IssuePage = Html.component({
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
 				textsToOpen([
-					...cardsOf(queries.board).map((card) => card.title),
 					...projectCardsOf(queries.projects).map((card) => card.title),
 					...namesOf(queries.directory, queries.agents),
 					...Option.match(detailOf(queries.detail), {
@@ -250,7 +254,7 @@ export const IssuePage = Html.component({
 		view: (h, model) => {
 			const texts = textsOf(h.queries.texts)
 			const issue = issueOf(h.queries.detail, texts)
-			const card = cardsOf(h.queries.board).find((c) => c.number === h.props.number)
+			const card = loadedIssues(h.queries.found)[0]
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
 					trail: [
@@ -268,7 +272,8 @@ export const IssuePage = Html.component({
 						h.p
 							.attrs(sx(styles.muted))
 							.children(
-								AsyncResult.isSuccess(h.queries.board) && card === undefined
+								(h.props.number === null || AsyncResult.isSuccess(h.queries.found)) &&
+									card === undefined
 									? "There's no such issue."
 									: "Loading…",
 							),

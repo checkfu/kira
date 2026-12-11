@@ -27,14 +27,16 @@ import { ProjectId } from "@kira/issues/Project.id"
 import { AppRoute, projectHref } from "./routes.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
-	cardsOf,
+	countsOf,
 	editIssue,
+	hasMoreIssues,
+	loadedIssues,
+	totalOf,
 	liveProjectsOf,
 	projectCardsOf,
 	projectsOf,
 	failureText,
 	GetMe,
-	issuesOf,
 	Kira,
 	namesOf,
 	peopleOf,
@@ -62,6 +64,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	MovedPalette: { highlight: Schema.Int },
 	ChosePalette: { id: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	RequestedMore: {},
 })
 
 const fileIssue = (draft: Writing) => {
@@ -92,11 +95,13 @@ const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 	{ tab: "backlog", label: "Backlog" },
 ]
 
-const inTab = (tab: Tab, status: StatusType) =>
-	tab === "all" ||
-	(tab === "backlog"
-		? status === "backlog"
-		: status === "todo" || status === "in_progress" || status === "in_review")
+/** The statuses a tab lists, or undefined for every status. */
+const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
+	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
+
+/** Which issues the page lists: a project's, or every one. */
+const within = (project: string | null) =>
+	project === null ? {} : { project: ProjectId.make(project) }
 
 const styles = stylex.create({
 	newIssue: {
@@ -153,7 +158,22 @@ export const IssuesPage = Html.component({
 	}),
 	message: IssuesPageMessage,
 	queries: {
-		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		// A page at a time, in the order the list shows them: more as the reader scrolls.
+		issues: {
+			query: Kira.IssueSearch,
+			args: ({ props, model }) => {
+				const statuses = statusesOf(model.tab)
+				return {
+					input: {
+						order: "board" as const,
+						...within(props.project),
+						...(statuses === undefined ? {} : { statuses }),
+					},
+				}
+			},
+		},
+		// What each group's header says: the list holds only its first pages.
+		counts: { query: Kira.IssueCounts, args: ({ props }) => ({ input: within(props.project) }) },
 		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		me: { query: GetMe, args: () => ({}) },
@@ -161,7 +181,6 @@ export const IssuesPage = Html.component({
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
 				textsToOpen([
-					...cardsOf(queries.board).map((card) => card.title),
 					...projectCardsOf(queries.projects).map((card) => card.title),
 					...namesOf(queries.directory),
 				]),
@@ -177,10 +196,7 @@ export const IssuesPage = Html.component({
 	}),
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
-		const loaded = () =>
-			issuesOf($.queries.board, textsOf($.queries.texts)).filter(
-				(issue) => inProject === null || issue.project === inProject,
-			)
+		const loaded = () => loadedIssues($.queries.issues)
 		const people = () => peopleOf($.queries.directory, textsOf($.queries.texts))
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
@@ -283,6 +299,8 @@ export const IssuesPage = Html.component({
 					editIssue(request, shown, change),
 				)
 			},
+			RequestedMore: () =>
+				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,
 			EditSettled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: (o) =>
@@ -311,9 +329,7 @@ export const IssuesPage = Html.component({
 				? undefined
 				: projectsOf(h.queries.projects, texts).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects, texts)
-		const issues = issuesOf(h.queries.board, texts).filter(
-			(issue) => inProject === null || issue.project === inProject,
-		)
+		const issues = loadedIssues(h.queries.issues)
 		return h.div.attrs(sx(styles.page)).children(
 			PageBar(h, {
 				trail:
@@ -346,7 +362,8 @@ export const IssuesPage = Html.component({
 							.children(FrameIcon(h, "plus"), "New issue"),
 				),
 			}),
-			inProject !== null && ProjectTabs(h, inProject, "issues", issues.length),
+			inProject !== null &&
+				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),
 			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
 				TABS.map(({ tab, label }) =>
 					h.button
@@ -365,8 +382,12 @@ export const IssuesPage = Html.component({
 				RecordList(h, {
 					props: {
 						label: "Issues",
-						records: issues.filter((issue) => inTab(model.tab, issue.status)).map(toItem),
-						loading: AsyncResult.isInitial(h.queries.board),
+						records: issues.map(toItem),
+						more: hasMoreIssues(h.queries.issues),
+						...(countsOf(h.queries.counts) === undefined
+							? {}
+							: { totals: countsOf(h.queries.counts) }),
+						loading: AsyncResult.isInitial(h.queries.issues),
 						fields: listFields(
 							peopleOf(h.queries.directory, texts),
 							projectsOf(h.queries.projects, texts),
@@ -402,6 +423,7 @@ export const IssuesPage = Html.component({
 						RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
 						RequestedAction: ({ action, items }) =>
 							IssuesPageMessage.RequestedAction({ action, items }),
+						RequestedMore: () => IssuesPageMessage.RequestedMore(),
 						RequestedCreate: ({ group }) =>
 							IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
 					}),

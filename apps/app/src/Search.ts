@@ -2,6 +2,7 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
@@ -10,9 +11,8 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { cardsOf, issuesOf, Kira, textsOf, textsToOpen } from "./Kira.ts"
-import { AppRoute, issueHref } from "./routes.ts"
+import { Kira, loadedIssues } from "./Kira.ts"
+import { AppRoute, issueHref, numberOfKey } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
@@ -24,20 +24,21 @@ export const SearchMessage = UiSchema.TaggedEnum({
 
 const LIMIT = 8
 
-export const searchIssues = (issues: ReadonlyArray<Issue>, query: string): ReadonlyArray<Issue> => {
-	const q = query.trim().toLowerCase()
-	if (q === "") {
-		return issues.slice(0, LIMIT)
-	}
-	const words = q.split(/\s+/u)
-	const byKey = issues.filter(
-		(issue) => issueKey(issue).toLowerCase() === q || String(issue.number) === q,
-	)
-	const byTitle = issues.filter(
-		(issue) =>
-			!byKey.includes(issue) && words.every((word) => issue.title.toLowerCase().includes(word)),
-	)
-	return [...byKey, ...byTitle].slice(0, LIMIT)
+/** The issue number a query names outright: "KIR-12" or "12". */
+export const numberIn = (query: string) => numberOfKey(query.trim())
+
+/**
+ * The first few of the issues the server found, with the one whose key or
+ * number the query names ahead of the rest.
+ */
+export const searchIssues = (
+	exact: ReadonlyArray<Issue>,
+	issues: ReadonlyArray<Issue>,
+	query: string,
+): ReadonlyArray<Issue> => {
+	const number = numberIn(query)
+	const byKey = [...exact, ...issues].filter((issue) => issue.number === number).slice(0, 1)
+	return [...byKey, ...issues.filter((issue) => issue.number !== number)].slice(0, LIMIT)
 }
 
 const styles = stylex.create({
@@ -103,10 +104,21 @@ export const Search = Html.component({
 	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
 	message: SearchMessage,
 	queries: {
-		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) => textsToOpen(cardsOf(queries.board).map((card) => card.title)),
+		// Asked of the server as the person types, and only while the dialog is open.
+		found: {
+			query: Kira.IssueSearch,
+			args: ({ model }) => {
+				const text = model.query.trim()
+				return model.open ? { input: text === "" ? {} : { text } } : undefined
+			},
+		},
+		// The issue a key or number names, however many newer ones match the same text.
+		exact: {
+			query: Kira.IssueSearch,
+			args: ({ model }) => {
+				const number = numberIn(model.query)
+				return model.open && number !== undefined ? { input: { number } } : undefined
+			},
 		},
 	},
 }).make({
@@ -116,8 +128,11 @@ export const Search = Html.component({
 			ChangedOpen: ({ open }) => $.evolve({ open, query: "" }),
 			Typed: ({ query }) => $.evolve({ query }),
 			Submitted: () => {
-				const issues = issuesOf($.queries.board, textsOf($.queries.texts))
-				const first = searchIssues(issues, $.model.query)[0]
+				const first = searchIssues(
+					loadedIssues($.queries.exact),
+					loadedIssues($.queries.found),
+					$.model.query,
+				)[0]
 				if (first === undefined) {
 					return $.model
 				}
@@ -133,8 +148,11 @@ export const Search = Html.component({
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
-		const issues = issuesOf(h.queries.board, textsOf(h.queries.texts))
-		const found = searchIssues(issues, model.query)
+		const found = searchIssues(
+			loadedIssues(h.queries.exact),
+			loadedIssues(h.queries.found),
+			model.query,
+		)
 		return Dialog(h, {
 			key: "search",
 			open: model.open,
@@ -171,7 +189,13 @@ export const Search = Html.component({
 				found.length === 0
 					? h.p
 							.attrs(sx(styles.note))
-							.children(issues.length === 0 ? "No issues yet." : "No issues match.")
+							.children(
+								AsyncResult.isInitial(h.queries.found)
+									? "Searching…"
+									: model.query.trim() === ""
+										? "No issues yet."
+										: "No issues match.",
+							)
 					: h.ul.attrs({ "aria-label": "Results", ...sx(styles.results) }).children(
 							found.map((issue, index) => {
 								const glyph = statusGlyph(issue)

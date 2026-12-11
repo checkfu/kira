@@ -13,6 +13,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeHome, CodeSession } from "./CodePage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
+import { LiveIssues } from "./LiveIssues.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
@@ -192,6 +193,7 @@ export const app = createApp({
 							})
 							.children(FrameIcon(h, "terminal", 16)),
 						Search(h, { key: "search" }),
+						LiveIssues(h, { key: "live-issues" }),
 						Settings(h, { key: "settings" }),
 					),
 					onCode

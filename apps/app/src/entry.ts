@@ -8,7 +8,7 @@ import { FetchHttpClient } from "effect/http"
 import * as Socket from "effect/socket/Socket"
 import { app } from "./app.ts"
 import { CodeModels } from "./Code.ts"
-import { GetMe, Kira } from "./Kira.ts"
+import { GetMe, Kira, RefreshIssues } from "./Kira.ts"
 import { GetDoor } from "./Settings.ts"
 
 const Connection = WorkspaceApi.layerClient.pipe(
@@ -16,8 +16,15 @@ const Connection = WorkspaceApi.layerClient.pipe(
 	Layer.provide(Socket.layerWebSocketConstructorGlobal),
 )
 
-const Services = Layer.mergeAll(Kira.layer, GetMe.layer, GetDoor.layer, CodeModels.layer).pipe(
-	Layer.provide(Connection),
+const Services = Layer.mergeAll(
+	Kira.layer,
+	GetMe.layer,
+	GetDoor.layer,
+	CodeModels.layer,
+	RefreshIssues.layer,
+).pipe(
+	// Merged, not only provided: the pulse subscription reads the connection too.
+	Layer.provideMerge(Connection),
 	Layer.provide(FetchHttpClient.layer),
 )
 
