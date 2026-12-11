@@ -113,6 +113,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedDisconnect: { agentId: Schema.String },
+	CanceledDisconnect: {},
+	ConfirmedDisconnect: {},
 	Disconnected: { reason: Schema.NullOr(Schema.String) },
 	ClickedAgentChoice: {
 		agentId: Schema.String,
@@ -349,6 +351,8 @@ export const Settings = Html.component({
 		invite: Schema.String,
 		/** the member a confirmation asks to remove */
 		removing: Schema.NullOr(Schema.String),
+		/** the agent Disconnect was pressed for, until it is confirmed */
+		disconnecting: Schema.NullOr(Schema.String),
 		/** what this browser allows for notices: granted, denied, default or unsupported */
 		permission: Schema.String,
 	}),
@@ -373,6 +377,7 @@ export const Settings = Html.component({
 			error: null,
 			invite: "",
 			removing: null,
+			disconnecting: null,
 			permission: notifyPermission(),
 		}),
 		update: ($, message) =>
@@ -389,16 +394,20 @@ export const Settings = Html.component({
 						ToastProvider,
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
-				ClickedDisconnect: ({ agentId }) =>
-					$.evolve({ error: null }).run(
-						DisconnectAgent.make({ id: agentId }).pipe(
-							Command.match({
-								onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
-								onFailure: (failure) =>
-									SettingsMessage.Disconnected({ reason: failureText(failure) }),
-							}),
-						),
-					),
+				ClickedDisconnect: ({ agentId }) => $.evolve({ disconnecting: agentId, error: null }),
+				CanceledDisconnect: () => $.evolve({ disconnecting: null }),
+				ConfirmedDisconnect: () =>
+					$.model.disconnecting === null
+						? $.model
+						: $.evolve({ disconnecting: null }).run(
+								DisconnectAgent.make({ id: $.model.disconnecting }).pipe(
+									Command.match({
+										onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
+										onFailure: (failure) =>
+											SettingsMessage.Disconnected({ reason: failureText(failure) }),
+									}),
+								),
+							),
 				Disconnected: ({ reason }) => $.evolve({ error: reason }),
 				// turning it on asks the browser first: the switch says on only once it may show them
 				ToggledBrowserNotify: ({ on }) =>
@@ -505,6 +514,7 @@ export const Settings = Html.component({
 				mcp: mcpUrlOf(h.queries.door),
 				invite: model.invite,
 				removing: model.removing,
+				disconnecting: model.disconnecting,
 				notify: Option.getOrUndefined(AsyncResult.value(h.queries.notify))?.browser,
 				permission: model.permission,
 			})
@@ -593,6 +603,7 @@ interface PageData {
 	readonly mcp: string | null
 	readonly invite: string
 	readonly removing: string | null
+	readonly disconnecting: string | null
 	/** whether the person wants browser notices; undefined while it loads */
 	readonly notify: boolean | undefined
 	readonly permission: string
@@ -842,7 +853,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 					open: removing !== undefined,
 					title: `Remove ${removing?.name ?? "this member"}?`,
 					description:
-						"Their agents are disconnected, their tasks are unassigned and their projects are left without a lead. Each change can be put back from history.",
+						"Their agents are disconnected, their tasks are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
 					confirmLabel: "Remove",
 					onCancel: SettingsMessage.CanceledRemove(),
 					onConfirm: SettingsMessage.ConfirmedRemove(),
@@ -927,6 +938,16 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 									)
 							}),
 				),
+				ConfirmDialog(h, {
+					key: "disconnect-agent",
+					open: data.disconnecting !== null,
+					title: `Disconnect ${agents.find(([id]) => id === data.disconnecting)?.[1].client ?? "this agent"}?`,
+					description:
+						"It can't call Kira again until it is connected anew, and the tasks delegated to it are left without a delegate. Each change can be put back from history.",
+					confirmLabel: "Disconnect",
+					onCancel: SettingsMessage.CanceledDisconnect(),
+					onConfirm: SettingsMessage.ConfirmedDisconnect(),
+				}),
 			]
 		}
 	}
