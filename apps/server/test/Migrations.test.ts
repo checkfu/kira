@@ -31,7 +31,15 @@ it("the migrations run in order on an empty database, and again on one that has 
 		.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'trigger') ORDER BY name")
 		.all()
 		.map((row) => String(row["name"]))
-	for (const name of ["project_cards", "task_cards", "task_search", "task_search_erased", "text"]) {
+	for (const name of [
+		"project_cards",
+		"project_search",
+		"project_search_erased",
+		"task_cards",
+		"task_search",
+		"task_search_erased",
+		"text",
+	]) {
 		assert.include(tables, name)
 	}
 })
@@ -80,4 +88,38 @@ it("a text erased leaves search", () => {
 	assert.strictEqual(found(), 1)
 	db.exec("DELETE FROM text WHERE record = 'task_1'")
 	assert.strictEqual(found(), 0)
+})
+
+it("a project is found by its name through an index, and its name erased leaves search", () => {
+	const db = migrated()
+	db.exec(`
+		INSERT INTO text (record, digest, body) VALUES ('project_1', 'd', '"Search"');
+		INSERT INTO project_search (id, name) VALUES ('project_1', 'search');
+	`)
+	const plan = planOf(db, "SELECT id FROM project_search WHERE name = 'search'")
+	assert.include(plan, "project_search_name")
+	db.exec("DELETE FROM text WHERE record = 'project_1'")
+	assert.strictEqual(db.prepare("SELECT id FROM project_search").all().length, 0)
+})
+
+it("projects written before the search table are found by the names they hold", () => {
+	const db = new DatabaseSync(":memory:")
+	const files = readdirSync(DIR).toSorted()
+	for (const file of files.filter((name) => name < "0005")) {
+		db.exec(readFileSync(new URL(file, DIR), "utf8"))
+	}
+	db.exec(`
+		INSERT INTO text (record, digest, body) VALUES ('project_1', 'd', '" Search "');
+		INSERT INTO project_cards (id, cursor, archived, seq, version, card) VALUES ('project_1', 'c', 0, 1, 0, '{"title":{"subject":"project_1","box":"text.d"}}');
+	`)
+	for (const file of files.filter((name) => name >= "0005")) {
+		db.exec(readFileSync(new URL(file, DIR), "utf8"))
+	}
+	assert.deepStrictEqual(
+		db
+			.prepare("SELECT id, name FROM project_search")
+			.all()
+			.map((row) => ({ ...row })),
+		[{ id: "project_1", name: "search" }],
+	)
 })
