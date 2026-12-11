@@ -5,7 +5,7 @@ import type { Board } from "./Board.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { ProjectListed } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
-import { isRefused, refusal } from "./Refused.ts"
+import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { OPEN, SettableStatus, Status } from "./Tasks.ts"
 import type { TaskListed } from "./Tasks.ts"
@@ -237,7 +237,7 @@ export const Acts = {
 		}),
 	},
 	TaskSetStatus: {
-		does: "Set a task's status.",
+		does: "Set a task's status. A duplicate's status comes with TaskMarkDuplicate and stays until TaskUnmarkDuplicate; duplicate isn't set here.",
 		input: Schema.Struct({ task: Key, status: SettableStatus, was: Schema.optional(Status) }),
 	},
 	TaskSetPriority: {
@@ -380,7 +380,7 @@ export const Acts = {
 		input: Schema.Struct({ project: ProjectName }),
 	},
 	Undo: {
-		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since. Undoing a filed task or a created project archives it.",
+		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since, or if what it would put back is no longer allowed (a duplicate with no original). Undoing a filed task or a created project archives it.",
 		input: Schema.Struct({ change: Schema.Int }),
 	},
 } as const
@@ -1278,6 +1278,14 @@ export const makeDoor = (board: Board) => {
 				does: Acts[name].does,
 				input: Schema.toJsonSchemaDocument(Acts[name].input).schema,
 			})),
+			// what `refused` can say, and what to do about it: the same words a refusal answers with
+			refusals: RefusalTag.literals.map((tag) => {
+				const next = NEXT_STEP.get(tag)
+				return {
+					refused: tag,
+					reason: next === undefined ? REFUSALS[tag] : `${REFUSALS[tag]} ${next}`,
+				}
+			}),
 		}),
 
 		/** Runs one command. Sent again with the same key, it runs once and answers with how things are now. */

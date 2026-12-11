@@ -4,6 +4,7 @@ import { makeBoard } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
+import { RefusalTag, refusal } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
@@ -29,6 +30,20 @@ const tagOf = (work: () => void) => {
 }
 
 describe("the door", () => {
+	it("describe lists every refusal, in the words a refused call answers with", () => {
+		const described = makeDoor(makeBoard(memory())).describe()
+		assert.deepStrictEqual(
+			described.refusals.map((each) => each.refused),
+			[...RefusalTag.literals],
+		)
+		const archived = described.refusals.find((each) => each.refused === "Archived")
+		const answered = answering(() => {
+			throw refusal("Archived")
+		})
+		assert.deepStrictEqual(Result.isFailure(answered) ? answered.failure : undefined, archived)
+		assert.isDefined(described.refusals.find((each) => each.refused === "Unavailable"))
+	})
+
 	it("files a task by plain names and answers with its summary", () => {
 		const { board, call, act } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
