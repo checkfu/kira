@@ -21,7 +21,6 @@ import { closedDraft, DraftSchema, NewTaskDialog, pick, writing } from "./NewTas
 import { closedPicker, openPicker, PickerKey } from "./TaskPickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
-import { ProjectId } from "./Task.ts"
 import { AppRoute, projectHref } from "./routes.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
@@ -102,7 +101,7 @@ const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
 	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
 
 /** Which tasks the page lists: a project's, or every one. */
-const within = (project: string | null) => (project === null ? {} : { project: project })
+const within = (project: string | null) => (project === null ? {} : { project })
 
 const styles = stylex.create({
 	newTask: {

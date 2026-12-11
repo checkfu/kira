@@ -1,3 +1,4 @@
+import type { Cause } from "effect"
 import { Effect, Queue, Ref, Stream } from "effect"
 import { KiraClient } from "./Kira.ts"
 
@@ -15,6 +16,9 @@ const pulseIn = (data: unknown): number | undefined => {
 	const pulse = typeof data === "string" ? Number(data) : Number.NaN
 	return Number.isSafeInteger(pulse) ? pulse : undefined
 }
+
+const offerTo = (queue: Queue.Queue<number, Cause.Done>) => (pulse: number) =>
+	Effect.sync(() => Queue.offerUnsafe(queue, pulse))
 
 /** One connection's pulses, ending when the socket closes. */
 const connection = (url: string, opened: Effect.Effect<void>) =>
@@ -52,7 +56,7 @@ export const pulses = Effect.gen(function* () {
 	const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${LIVE_PATH}`
 	return Stream.callback<number>((queue) =>
 		Effect.gen(function* () {
-			const offer = (pulse: number) => Effect.sync(() => Queue.offerUnsafe(queue, pulse))
+			const offer = offerTo(queue)
 			const open = yield* Ref.make(false)
 			const downs = yield* Ref.make(0)
 			const opened = Effect.andThen(Ref.set(open, true), Ref.set(downs, 0))

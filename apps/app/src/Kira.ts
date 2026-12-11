@@ -5,7 +5,8 @@ import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Pr
 import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
-import { Change, Id } from "@kira/board/Values"
+import type { Change } from "@kira/board/Values"
+import { Id } from "@kira/board/Values"
 import { Cause, Context, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
@@ -224,7 +225,7 @@ export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessio
 const changeOf = <S extends { readonly entries: ReadonlyArray<{ readonly id: string }> }>(
 	page: S,
 	id: string,
-	change: Readonly<Record<string, unknown>>,
+	change: Readonly<Record<string, Value>>,
 ): S => ({
 	...page,
 	entries: page.entries.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)),
@@ -578,16 +579,18 @@ export const restoreTask = (
 		to: false,
 	}).pipe(settled(request))
 
+const TASK_FIELDS = ["title", "status", "priority", "project", "assignee"] as const
+const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
+
 /** One field of a task, from what the screen showed to what the person chose. */
 export const editTask = (
 	request: string,
 	shown: Omit<TaskListed, "projectTitle">,
 	change: Omit<TaskChange, "description">,
 ) => {
-	const [field, to] = (Object.entries(change)[0] ?? ["assignee", null]) as [
-		keyof Omit<TaskChange, "description">,
-		Value,
-	]
+	// One field at a time: the first the change names. Clearing the assignee names none.
+	const field = TASK_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
+	const to = change[field] ?? null
 	return EditTask.make({ id: shown.id, number: shown.number, field, was: shown[field], to }).pipe(
 		settled(request),
 	)
@@ -613,10 +616,8 @@ export const editProject = (
 	shown: Omit<ShownProject, "tasks" | "done">,
 	change: Omit<ProjectChange, "description">,
 ) => {
-	const [field, to] = (Object.entries(change)[0] ?? ["lead", null]) as [
-		keyof Omit<ProjectChange, "description">,
-		Value,
-	]
+	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"
+	const to = change[field] ?? null
 	return EditProject.make({ id: shown.id, field, was: shown[field], to }).pipe(settled(request))
 }
 

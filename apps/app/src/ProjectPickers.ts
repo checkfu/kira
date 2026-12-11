@@ -3,7 +3,6 @@ import type { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { Email } from "./Task.ts"
 import type { Day } from "@kira/board/Values"
 import {
 	ChoicePicker,

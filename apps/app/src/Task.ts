@@ -1,8 +1,6 @@
-import type { Change } from "@kira/board/Values"
+import type { Change, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
-import type { Task as BoardTask, TaskListed } from "@kira/board/Tasks"
-import type { Status } from "@kira/board/Tasks"
-import type { Priority } from "@kira/board/Values"
+import type { Status, Task as BoardTask, TaskListed } from "@kira/board/Tasks"
 
 export { Status } from "@kira/board/Tasks"
 export { Priority } from "@kira/board/Values"

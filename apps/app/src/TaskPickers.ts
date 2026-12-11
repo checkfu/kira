@@ -15,11 +15,9 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Email } from "./Task.ts"
 import type { TaskChange, Person, Priority, Status } from "./Task.ts"
 import { assigneeField, taskFields, projectField } from "./fields.ts"
 import type { Project } from "./Project.ts"
-import { ProjectId } from "./Task.ts"
 
 const NONE = ":none"
 

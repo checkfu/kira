@@ -135,11 +135,11 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 					yield* client.CodeStart({ session, key })
 					return CodeStarted.make({ id, error: null })
 				}).pipe(
-					Effect.catch((failure) =>
+					Effect.catch((error) =>
 						Effect.succeed(
 							CodeStarted.make({
 								id: null,
-								error: failure._tag === "Refused" ? failure.message : "Couldn't reach the server.",
+								error: error._tag === "Refused" ? error.message : "Couldn't reach the server.",
 							}),
 						),
 					),
@@ -194,10 +194,10 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 			return ({ id }: { readonly id: string }) =>
 				client.CodeRetry({ id }).pipe(
 					Effect.as(CodeRetried.make({ error: null })),
-					Effect.catch((failure) =>
+					Effect.catch((error) =>
 						Effect.succeed(
 							CodeRetried.make({
-								error: failure._tag === "Refused" ? failure.message : "Couldn't reach the server.",
+								error: error._tag === "Refused" ? error.message : "Couldn't reach the server.",
 							}),
 						),
 					),
