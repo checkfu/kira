@@ -28,6 +28,8 @@ export const FilterField = Schema.Literals([
 	"delegate",
 	"project",
 	"archived",
+	"parent",
+	"outside",
 ])
 export type FilterField = typeof FilterField.Type
 
@@ -40,6 +42,9 @@ export const Chosen = Schema.Struct({
 	project: Schema.Array(Schema.String),
 	/** "shown" to list archived tasks too */
 	archived: Schema.Array(Schema.String),
+	parent: Schema.Array(Schema.String),
+	/** "yes" for tasks holding words from outside, "no" for those holding none */
+	outside: Schema.Array(Schema.String),
 })
 export type Chosen = typeof Chosen.Type
 export const nothingChosen: Chosen = {
@@ -49,6 +54,8 @@ export const nothingChosen: Chosen = {
 	delegate: [],
 	project: [],
 	archived: [],
+	parent: [],
+	outside: [],
 }
 
 /** The menu: closed, choosing a field, or choosing that field's values. */
@@ -129,6 +136,10 @@ export const filterOf = (chosen: Chosen) => {
 		...(chosen.delegate.length > 0 ? { delegate: one(chosen.delegate) ?? null } : {}),
 		...(chosen.project.length > 0 ? { project: one(chosen.project) ?? null } : {}),
 		...(one(chosen.archived) === "shown" ? { archived: true } : {}),
+		...(chosen.parent.length > 0 ? { parent: one(chosen.parent) ?? null } : {}),
+		...(chosen.outside[0] === "yes" || chosen.outside[0] === "no"
+			? { outside: chosen.outside[0] === "yes" }
+			: {}),
 	}
 }
 
@@ -200,6 +211,20 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	delegate: "Delegate",
 	project: "Project",
 	archived: "Archived",
+	parent: "Parent",
+	outside: "From outside",
+}
+
+/** Words from an agent its person doesn't trust: any of them, or none. */
+const outsideField: Property = {
+	key: "outside",
+	label: "From outside",
+	kind: "select",
+	required: true,
+	options: [
+		{ value: "yes", label: "Holds words from outside" },
+		{ value: "no", label: "Holds none" },
+	],
 }
 
 /** Archived tasks are left out unless the filter shows them too. */
@@ -218,6 +243,8 @@ export const FilterBar = <M>(
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
 		readonly agents: ReadonlyArray<AgentChoice>
+		/** tasks with subtasks, for the parent filter: "KIR-3 Draft the notes" */
+		readonly parents: ReadonlyArray<{ readonly value: string; readonly label: string }>
 		readonly menu: FilterMenu
 		readonly messages: FilterMessages<M>
 		/** fields the list already decides, such as status on Triage */
@@ -232,6 +259,14 @@ export const FilterBar = <M>(
 		delegateField(options.agents, "all"),
 		projectField(options.projects),
 		archivedField,
+		outsideField,
+		{
+			key: "parent",
+			label: "Parent",
+			kind: "select",
+			empty: "No parent",
+			options: options.parents,
+		},
 	]
 	const fieldOf = (key: FilterField) => fields.find((f) => f.key === key)
 	const labelOf = (key: FilterField, value: string) =>
@@ -249,7 +284,8 @@ export const FilterBar = <M>(
 				: picking === undefined
 					? []
 					: [
-							...(MANY.has(menu.step)
+							// a field that is always something offers no "none"
+							...(MANY.has(menu.step) || picking.required === true
 								? []
 								: [
 										{

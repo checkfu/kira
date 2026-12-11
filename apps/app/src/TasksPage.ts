@@ -479,6 +479,12 @@ export const TasksPage = Html.component({
 					people: peopleOf(h.queries.people),
 					projects: projectsOf(h.queries.projects),
 					agents: agentsOf(h.queries.agents),
+					parents: tasks
+						.filter((task) => task.subtasks > 0)
+						.map((task) => ({
+							value: task.id,
+							label: `${taskKey(prefixShown(h.queries.me), task)} ${task.title}`,
+						})),
 					fixed: [
 						...(h.props.list === "triage" ? (["status"] as const) : []),
 						...(h.props.list === "mine" ? (["assignee"] as const) : []),
