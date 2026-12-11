@@ -99,20 +99,22 @@ export const paletteEntries = (
 				},
 			]
 		}
+		// Projects and people have no key: their names are typed to find them, and a name
+		// may start with a digit. A key there would move every selected task on the first letter.
 		case "project":
 			return [
 				{
 					id: ":none",
 					label: "No project",
 					glyph: "none",
-					key: "0",
+					key: undefined,
 					does: { change: { project: null } },
 				},
-				...projects.map((project, index) => ({
+				...projects.map((project) => ({
 					id: project.id,
 					label: project.title,
 					glyph: projectRing(project.status),
-					key: digit(index),
+					key: undefined,
 					does: { change: { project: project.id } },
 				})),
 			]
@@ -140,14 +142,14 @@ export const paletteEntries = (
 					id: ":none",
 					label: "No assignee",
 					glyph: "none",
-					key: "0",
+					key: undefined,
 					does: { change: { assignee: null } },
 				},
-				...people.map((person, index) => ({
+				...people.map((person) => ({
 					id: person.email,
 					label: person.name,
 					glyph: personGlyph(person),
-					key: digit(index),
+					key: undefined,
 					does: { change: { assignee: person.email } },
 				})),
 			]
