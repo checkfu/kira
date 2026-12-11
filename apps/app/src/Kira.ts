@@ -5,6 +5,7 @@ import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/Co
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
+import { StarType } from "@kira/board/Stars"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
@@ -440,6 +441,31 @@ export class PurgeTask extends Command.Service<PurgeTask>()("kira/PurgeTask", {
 	)
 }
 
+/** What the signed-in person starred. */
+export class StarsOf extends UiRpc.QueryService<StarsOf>()("kira/Stars", {
+	group: Api,
+	client: KiraClient,
+	tag: "Stars",
+	staleTime: "1 minute",
+}) {}
+
+/** Stars a record for the signed-in person, or takes the star off: their own, not history. */
+export class SetStar extends Command.Service<SetStar>()("kira/SetStar", {
+	args: { type: StarType, id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	// no pulse moves for a star: this read is the one that shows it
+	invalidates: () => [StarsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ type, id, on }) =>
+					UiRpc.wrap(client.StarSet({ type, id, on })),
+		),
+	)
+}
+
 /** Turns a link between two records on or off. */
 export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
 	args: { link: NewLink, on: Schema.Boolean },
@@ -593,6 +619,7 @@ export const KiraLayer = Layer.mergeAll(
 	Whoami.layer,
 	Thread.layer,
 	Everything.layer,
+	StarsOf.layer,
 	PostMessage.layer,
 	EditMessage.layer,
 	JoinWorkspace.layer,
@@ -611,6 +638,7 @@ export const KiraLayer = Layer.mergeAll(
 	EditTask.layer,
 	PurgeTask.layer,
 	SetLink.layer,
+	SetStar.layer,
 	CreateProject.layer,
 	EditProject.layer,
 	DisconnectAgent.layer,

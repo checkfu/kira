@@ -12,6 +12,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
+import { StarButton } from "./Stars.ts"
 import type { Actor, Person } from "./Task.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import { dayLabel, percentOf, progressOf, projectStatusLabel } from "./Project.ts"
@@ -422,6 +423,7 @@ const projectView = (
 		.attrs(sx(styles.layout))
 		.children(
 			h.div.attrs({ role: "toolbar", "aria-label": "Project", ...sx(styles.toolbar) }).children(
+				StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
 				iconButton(
 					h,
 					"link",

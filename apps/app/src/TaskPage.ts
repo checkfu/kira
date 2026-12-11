@@ -9,6 +9,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, TASK_KEYS, taskFields } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
+import { StarButton } from "./Stars.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
@@ -563,6 +564,7 @@ const taskView = (
 		.attrs(sx(styles.layout))
 		.children(
 			h.div.attrs({ role: "toolbar", "aria-label": "Task", ...sx(styles.toolbar) }).children(
+				StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
 				iconButton(
 					h,
 					"link",
