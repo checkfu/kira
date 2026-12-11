@@ -31,6 +31,8 @@ const startOf = (day: string): number => {
  */
 export const Session = Schema.Struct({
 	agent: AgentId,
+	/** What the agent's app is called ("Claude"), whoever connected it. */
+	client: Schema.NullOr(Schema.String),
 	day: Day,
 	/** The person the agent acted for. */
 	for: Schema.NullOr(Schema.String),
@@ -51,7 +53,7 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 		rows(
 			sql,
 			SessionRow,
-			`SELECT c.by AS agent, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
+			`SELECT c.by AS agent, (SELECT client FROM agents WHERE agents.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
 				SUM(c.undoes IS NULL AND c.field != 'purged'
 					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
 				MIN(c.at) AS first, MAX(c.at) AS last
