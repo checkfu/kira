@@ -1,3 +1,4 @@
+import { MEMBER_HEADER } from "@kira/core/Pulse"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/core/Session.middleware"
 import { CONSENT_PATH } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
@@ -51,6 +52,7 @@ export default {
 		const forwarded = new Request(request)
 		forwarded.headers.delete(ACTOR_HEADER)
 		forwarded.headers.delete(AGENT_HEADER)
+		forwarded.headers.delete(MEMBER_HEADER)
 		const email = await emailOf(request, ctx)
 		if (email !== undefined) {
 			forwarded.headers.set(ACTOR_HEADER, email.toLowerCase())

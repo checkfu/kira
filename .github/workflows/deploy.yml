@@ -57,3 +57,4 @@ jobs:
           KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}
           CHECKFU_URL: ${{ secrets.CHECKFU_URL }}
           CHECKFU_API_KEY: ${{ secrets.CHECKFU_API_KEY }}
+          KIRA_LOCATION_HINT: ${{ vars.KIRA_LOCATION_HINT }}

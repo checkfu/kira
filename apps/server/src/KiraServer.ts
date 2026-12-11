@@ -1,11 +1,15 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import { Kira, KiraHandlers } from "@kira/domain/Kira.model"
+import type { Email } from "@kira/core/Email"
 import { MembershipLive } from "@kira/core/Person/Membership.live"
+import { Person } from "@kira/core/Person/Person.aggregate"
+import { MEMBER_HEADER, PULSE_PATH } from "@kira/core/Pulse"
 import { TextVault } from "@kira/kit/Text"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import * as Effect from "effect/Effect"
 import * as HttpRouter from "effect/http/HttpRouter"
+import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
@@ -15,7 +19,9 @@ import { makeImport } from "./Import.ts"
 import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
 import { CardStoresD1 } from "./CardDatabase.ts"
-import { HistoryStoreD1 } from "./HistoryDatabase.ts"
+import { HistoryStoreD1, readPulse } from "./HistoryDatabase.ts"
+import { admit } from "./Pulse.ts"
+import { HistoryMovedToRoom, pulseRoom } from "./PulseRoom.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
 
 /**
@@ -29,7 +35,11 @@ const Traces = Cloudflare.Telemetry()
 const KiraLive = Layer.mergeAll(SessionLive, MembershipLive, Traces).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provideMerge(TextVault),
-	Layer.provide(Layer.mergeAll(CardStoresD1, HistoryStoreD1).pipe(Layer.provideMerge(TextStoreD1))),
+	Layer.provide(
+		Layer.mergeAll(CardStoresD1, HistoryStoreD1, HistoryMovedToRoom).pipe(
+			Layer.provideMerge(TextStoreD1),
+		),
+	),
 	Layer.provide(
 		Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding),
 	),
@@ -49,6 +59,35 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 		const door = yield* HttpRouter.toHttpEffect(DoorMcp).pipe(Effect.orDie)
 		const code = yield* makeCode
 		const imports = yield* makeImport
+		const people = yield* Person
+		const room = yield* pulseRoom
+		const pulseOf = yield* readPulse
+		const isMember = (email: Email) =>
+			people.get(email).pipe(
+				Effect.map((person) => person._tag === "Active"),
+				Effect.orElseSucceed(() => false),
+			)
+		/**
+		 * The pulse: a WebSocket to the room for a page, or the pulse once
+		 * while its socket is down. The gate fixes the member before the room
+		 * sees the request, replacing anything the client said.
+		 */
+		const pulse = Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const member = yield* admit(request.headers, isMember)
+			if (Option.getOrUndefined(Headers.get(request.headers, "upgrade")) === "websocket") {
+				return yield* room()
+					.fetch(request.modify({ headers: Headers.set(request.headers, MEMBER_HEADER, member) }))
+					.pipe(Effect.orDie)
+			}
+			return HttpServerResponse.jsonUnsafe(yield* pulseOf(member), {
+				headers: { "cache-control": "no-store" },
+			})
+		}).pipe(
+			Effect.catchTag("Refused", (refused) =>
+				Effect.succeed(HttpServerResponse.text(refused.message, { status: refused.status })),
+			),
+		)
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
@@ -58,6 +97,9 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 						onNone: () => HttpServerResponse.text("Signed out", { status: 401 }),
 						onSome: (email) => HttpServerResponse.jsonUnsafe({ email }),
 					})
+				}
+				if (path === PULSE_PATH) {
+					return yield* pulse
 				}
 				if (path === "/door/connect" && request.method === "POST") {
 					return yield* connect
