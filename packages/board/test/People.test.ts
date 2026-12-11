@@ -70,7 +70,11 @@ describe("agents", () => {
 			for: ADA,
 			door: "mcp",
 			at: 12,
+			// not trusted yet: what it writes is marked as from outside
+			outside: true,
 		})
+		agents.set(CLAUDE, "trusted", true, person(ADA, 13))
+		assert.isUndefined(agents.admit(ADA, CLAUDE, "mcp", 14).outside)
 	})
 
 	it("only its person connects or disconnects it, and never through an agent", () => {

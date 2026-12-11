@@ -204,7 +204,9 @@ export const makeAgents = (sql: Sql, people: People) => {
 					throw refusal("Paused")
 				}
 			}
-			return actorOf(member, agent, door, at)
+			const actor = actorOf(member, agent, door, at)
+			// what an agent its person doesn't trust writes is marked as from outside
+			return agent !== null && get(agent)?.trusted !== true ? { ...actor, outside: true } : actor
 		},
 	}
 }

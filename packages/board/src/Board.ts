@@ -164,6 +164,8 @@ export const makeBoard = (sql: Sql) => {
 			[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
 				(a, b) => a.seq - b.seq,
 			),
+		/** The fields of a record whose current words an untrusted agent wrote; see `Records.outside`. */
+		outside: records.outside,
 		/** Puts back one change; see `Records.undo`. */
 		undo: records.undo,
 		/**

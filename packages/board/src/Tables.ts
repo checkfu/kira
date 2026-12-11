@@ -41,7 +41,9 @@ CREATE TABLE changes (
 	on_behalf TEXT,
 	door TEXT NOT NULL,
 	at INTEGER NOT NULL,
-	undoes INTEGER
+	undoes INTEGER,
+	-- written by an agent its person doesn't trust: outside content until a person changes it
+	outside INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX changes_record ON changes (type, record, seq);
 -- an agent's day of changes, read as its session
