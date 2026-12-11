@@ -25,6 +25,13 @@ export type TaskCard = typeof TaskCard.Type
 export const TaskListed = Schema.Struct({ ...TaskCard.fields, titleText: Schema.String })
 export type TaskListed = typeof TaskListed.Type
 
+/** A card as a search answers it: with its project's name too, null in no project. */
+export const TaskFound = Schema.Struct({
+	...TaskListed.fields,
+	projectTitle: Schema.NullOr(Schema.String),
+})
+export type TaskFound = typeof TaskFound.Type
+
 export const TaskDetails = Schema.Struct({ ...TaskCard.fields, description: TaskDescription })
 export type TaskDetails = typeof TaskDetails.Type
 
