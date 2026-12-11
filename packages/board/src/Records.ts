@@ -244,6 +244,35 @@ export const makeRecords = (
 				since,
 			)[0],
 
+		/** Every change one caller made from a moment until another, in order. */
+		madeBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} WHERE by = ? AND at >= ? AND at < ? ORDER BY seq`,
+				by,
+				from,
+				until,
+			),
+
+		/**
+		 * The changes one caller made in that time that still stand: nothing
+		 * has put them back, and they are not undos themselves. Newest first,
+		 * the order to put them back in.
+		 */
+		standingBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} AS c
+				 WHERE by = ? AND at >= ? AND at < ? AND undoes IS NULL AND field != 'purged'
+				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				 ORDER BY seq DESC`,
+				by,
+				from,
+				until,
+			),
+
 		/**
 		 * Records a fact the server learned about a record, such as the run that
 		 * started for it: a column no caller edits, and that undo leaves alone.
