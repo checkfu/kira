@@ -47,11 +47,40 @@ const tagOf = (work: () => void) => {
 const inboxOf = (made: ReturnType<typeof board>, who: string) => made.notices.inbox(who)
 
 describe("notices", () => {
-	it("reads mentions as member emails, each once", () => {
+	it("reads mentions as member emails, or a name exactly one member has, each once", () => {
+		const members = [
+			{ email: BEN, name: "Ben" },
+			{ email: CY, name: "Cy Twombly" },
+			{ email: "dee@example.com", name: "Dee" },
+			{ email: "dee2@example.com", name: "Dee" },
+		]
 		assert.deepStrictEqual(
-			mentionsIn("@ben@example.com and @Ben@example.com, cc @cy@example.com."),
+			mentionsIn(
+				"@ben@example.com and @Ben@example.com, cc @cy@example.com. @nobody@example.com",
+				members,
+			),
 			[BEN, CY],
 		)
+		// a name counts when one member has it; two Dees, so neither; "@Bent" isn't Ben
+		assert.deepStrictEqual(mentionsIn("@Cy Twombly and @ben, ask @Dee or @Bent", members), [
+			CY,
+			BEN,
+		])
+	})
+
+	it("an agent's @Name mentions the one member with that name; an edit tells only who it adds", () => {
+		const made = board()
+		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.messages.post(
+			{ id: "m", homeType: "task", home: "t", body: "Over to @Ben" },
+			adasClaude,
+			key(),
+		)
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "mention")
+		made.messages.edit("m", "body", "Over to @Ben", "Over to @Ben and @Cy", adasClaude, key())
+		assert.strictEqual(inboxOf(made, CY).entries[0]?.reason, "mention")
+		// ben was mentioned already: the edit adds no cause for him
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
 	})
 
 	it("story 27: a mention is retracted, then restored; the notice is withdrawn, then back", () => {

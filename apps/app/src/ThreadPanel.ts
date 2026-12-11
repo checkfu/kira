@@ -7,6 +7,7 @@ import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { ago, nameOf } from "./ActivityFeed.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
+import { mentionablesOf, mentionRuns, storedMentions, typedMentions } from "./Mentions.ts"
 import {
 	actorsOf,
 	Agents,
@@ -14,6 +15,7 @@ import {
 	failureText,
 	GetMe,
 	People,
+	peopleOf,
 	PostMessage,
 	prefixShown,
 	Thread,
@@ -56,6 +58,13 @@ const styles = stylex.create({
 	author: { fontWeight: 500 },
 	muted: { color: color.muted },
 	body: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	mention: {
+		paddingInline: 3,
+		borderRadius: 4,
+		color: color.accent,
+		backgroundColor: `color-mix(in srgb, ${color.accent} 12%, transparent)`,
+		fontWeight: 500,
+	},
 	actions: { display: "flex", gap: 4 },
 	edit: {
 		font: "inherit",
@@ -139,7 +148,11 @@ export const ThreadPanel = Html.component({
 				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, body }) }),
 			CanceledEdit: () => $.evolve({ editing: null }),
 			SavedEdit: ({ id, was }) => {
-				const to = $.model.editing?.body.trim() ?? ""
+				// names typed back as the emails they mention, as the composer sends them
+				const to = storedMentions(
+					$.model.editing?.body.trim() ?? "",
+					mentionablesOf(peopleOf($.queries.people)),
+				)
 				return to === "" || to === was
 					? $.evolve({ editing: null })
 					: $.evolve({ editing: null, error: null }).run(
@@ -176,6 +189,7 @@ export const ThreadPanel = Html.component({
 		const top = messages.filter((m) => m.parent === null)
 		const shown: Shown = {
 			actors,
+			people: peopleOf(h.queries.people),
 			me: me?.email,
 			editing: model.editing,
 			prefix: prefixShown(h.queries.me),
@@ -220,10 +234,14 @@ export const ThreadPanel = Html.component({
 						placeholder: replyingTo === undefined ? "Leave a comment…" : "Reply…",
 						outcome: model.outcome,
 						hints: false,
+						mentionables: mentionablesOf(peopleOf(h.queries.people)),
 					},
 					onEmit: (event) =>
 						event._tag === "Sent"
-							? ThreadMessage.Sent({ text: event.text, request: event.request ?? newRequest() })
+							? ThreadMessage.Sent({
+									text: storedMentions(event.text, event.mentions ?? []),
+									request: event.request ?? newRequest(),
+								})
 							: undefined,
 				}),
 		)
@@ -233,6 +251,8 @@ export const ThreadPanel = Html.component({
 /** What every message in a thread is shown with. */
 interface Shown {
 	readonly actors: ReadonlyArray<Actor>
+	/** the members, for showing a mention by name */
+	readonly people: ReturnType<typeof peopleOf>
 	readonly me: string | undefined
 	readonly editing: { readonly id: string; readonly body: string } | null
 	/** the workspace's key prefix, for links to tasks named in a message */
@@ -242,7 +262,7 @@ interface Shown {
 const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, me, editing, prefix }: Shown,
+	{ actors, people, me, editing, prefix }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 ) => {
@@ -291,7 +311,17 @@ const messageView = (
 											Button(h, ghost).on("click", ThreadMessage.CanceledEdit()).children("Cancel"),
 										),
 								)
-						: h.p.attrs(sx(styles.body)).children(...withKeyLinks(h, message.body, prefix)),
+						: h.p
+								.attrs(sx(styles.body))
+								.children(
+									...mentionRuns(message.body, people).map((run) =>
+										run._tag === "Mention"
+											? h.span
+													.attrs({ title: run.email, ...sx(styles.mention) })
+													.children(`@${run.name}`)
+											: h.span.children(...withKeyLinks(h, run.text, prefix)),
+									),
+								),
 				editing?.id !== message.id &&
 					h.div.attrs(sx(styles.actions)).children(
 						canReply &&
@@ -302,7 +332,13 @@ const messageView = (
 						mine &&
 							!message.archived &&
 							Button(h, ghost)
-								.on("click", ThreadMessage.ClickedEdit({ id: message.id, body: message.body }))
+								.on(
+									"click",
+									ThreadMessage.ClickedEdit({
+										id: message.id,
+										body: typedMentions(message.body, people),
+									}),
+								)
 								.children("Edit"),
 						mine &&
 							Button(h, ghost)

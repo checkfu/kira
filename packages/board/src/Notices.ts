@@ -90,12 +90,52 @@ const InboxRow = Schema.Struct({
 /** The person an actor is: an agent counts as the person it acts for. */
 const personOf = (actor: Actor) => actor.for ?? actor.by
 
-/** The member emails a message mentions, each once, in the order written. */
-export const mentionsIn = (body: string): ReadonlyArray<string> => [
-	...new Set(
-		[...body.matchAll(MENTION)].map((found) => (found[1] ?? "").replace(/\.+$/u, "").toLowerCase()),
-	),
-]
+/** A member as a mention can name them. */
+export interface Member {
+	readonly email: string
+	readonly name: string
+}
+
+const NAME_CHAR = /[\p{L}\p{N}_]/u
+
+/**
+ * Who a message mentions, each once, in the order written. The editor writes
+ * a mention as the member's email ("@ada@example.com"); an agent may write a
+ * name ("@Ada"), which counts only when exactly one member has it.
+ */
+export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
+	const emails = new Set(members.map((member) => member.email))
+	const found: Array<{ readonly at: number; readonly email: string }> = []
+	for (const match of body.matchAll(MENTION)) {
+		const email = (match[1] ?? "").replace(/\.+$/u, "").toLowerCase()
+		if (emails.has(email)) {
+			found.push({ at: match.index, email })
+		}
+	}
+	const byName = new Map<string, Array<Member>>()
+	for (const member of members) {
+		const name = member.name.toLowerCase()
+		byName.set(name, [...(byName.get(name) ?? []), member])
+	}
+	const lower = body.toLowerCase()
+	for (const [name, named] of byName) {
+		const [only, ...others] = named
+		if (only === undefined || others.length > 0 || name === "") {
+			continue
+		}
+		for (let at = lower.indexOf(`@${name}`); at !== -1; at = lower.indexOf(`@${name}`, at + 1)) {
+			const before = at === 0 ? "" : (body[at - 1] ?? "")
+			const after = body[at + 1 + name.length]
+			if (
+				(before === "" || /[\s([{"'“‘]/u.test(before)) &&
+				(after === undefined || !NAME_CHAR.test(after))
+			) {
+				found.push({ at, email: only.email })
+			}
+		}
+	}
+	return [...new Set(found.toSorted((a, b) => a.at - b.at).map((each) => each.email))]
+}
 
 /**
  * Notices, follows and read marks: a person's own state about threads.
@@ -107,6 +147,12 @@ export const mentionsIn = (body: string): ReadonlyArray<string> => [
  * concerns hears of it then, or the change doesn't happen.
  */
 export const makeNotices = (sql: Sql) => {
+	const members = () =>
+		rows(
+			sql,
+			Schema.Struct({ email: Schema.String, name: Schema.String }),
+			"SELECT email, name FROM people",
+		)
 	const followers = (type: string, id: string) =>
 		rows(
 			sql,
@@ -170,13 +216,34 @@ export const makeNotices = (sql: Sql) => {
 				subject: [message.home_type, message.home],
 				source: ["message", record],
 				hear: [
-					...mentionsIn(message.body).map((person) => ({ person, reason: "mention" as const })),
+					...mentionsIn(message.body, members()).map((person) => ({
+						person,
+						reason: "mention" as const,
+					})),
 					...followers(message.home_type, message.home).map((person) => ({
 						person,
 						reason: "reply" as const,
 					})),
 				],
 			}
+		}
+		if (type === "message" && field === "body" && typeof line.now === "string") {
+			// an edit tells only whom it newly mentions: who was mentioned already heard
+			const message = one(
+				Schema.Struct({ home_type: SubjectType, home: Schema.String }),
+				"SELECT home_type, home FROM messages WHERE id = ?",
+				record,
+			)
+			const everyone = members()
+			const before = new Set(typeof line.was === "string" ? mentionsIn(line.was, everyone) : [])
+			const added = mentionsIn(line.now, everyone).filter((person) => !before.has(person))
+			return message === undefined || added.length === 0
+				? undefined
+				: {
+						subject: [message.home_type, message.home],
+						source: ["message", record],
+						hear: added.map((person) => ({ person, reason: "mention" as const })),
+					}
 		}
 		if (type === "task" && field === "created") {
 			// whoever files a task follows it
