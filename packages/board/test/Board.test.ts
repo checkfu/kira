@@ -280,6 +280,32 @@ describe("history and undo", () => {
 	})
 })
 
+describe("undo your last change", () => {
+	it("walks back through the person's own changes, and skips what is already put back", () => {
+		const { tasks, undoLast, undo, history } = board()
+		tasks.file({ id: "a", title: "First" }, ada(1), "k1")
+		tasks.edit("a", "status", "backlog", "todo", ada(2), "k2")
+		tasks.edit("a", "priority", "none", "high", claude, "k3")
+		tasks.edit("a", "title", "First", "Renamed", ada(4), "k4")
+		undoLast(ada(5), "u1")
+		assert.strictEqual(tasks.get("a")?.title, "First")
+		// the agent's change is not the person's own
+		undoLast(ada(6), "u2")
+		assert.deepStrictEqual([tasks.get("a")?.status, tasks.get("a")?.priority], ["backlog", "high"])
+		// a change already put back from its activity line is skipped
+		undoLast(ada(7), "u3")
+		assert.strictEqual(tasks.get("a")?.archived, true)
+		refused("NotFound", () => undoLast(ada(8), "u4"))
+		refused("PeopleOnly", () => undoLast(claude, "u5"))
+		// the undos are changes too, and undoing one is redo
+		const lines = history("task", "a")
+		const lastUndo = lines.at(-1)
+		assert.strictEqual(lastUndo?.undoes, lines[0]?.seq)
+		undo(lastUndo?.seq ?? 0, ada(9), "r1")
+		assert.strictEqual(tasks.get("a")?.archived, false)
+	})
+})
+
 describe("backup", () => {
 	it("a backup restored into an empty workspace is the same workspace", () => {
 		const first = memory()

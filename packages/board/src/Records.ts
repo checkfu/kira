@@ -35,6 +35,7 @@ const Row = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Fin
 export type Row = typeof Row.Type
 
 const JsonText = Schema.fromJsonString(Schema.Json)
+const Seq = Schema.Struct({ seq: Schema.Int })
 const ChangeRow = Schema.Struct({
 	...Change.fields,
 	was: Schema.NullOr(JsonText),
@@ -123,6 +124,41 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 	const ranBefore = (key: string) =>
 		rows(sql, Touched, "SELECT type, record FROM changes WHERE key = ?", key)[0]
 
+	/**
+	 * Puts back what one change changed, as a new change, so an undo can be
+	 * undone. Refused if the field has moved on since. A record's creation
+	 * is undone by archiving it.
+	 */
+	const undo = (
+		seq: number,
+		actor: Actor,
+		key: string,
+	): { readonly type: string; readonly record: string } =>
+		sql.atomically(() => {
+			const before = ranBefore(key)
+			if (before !== undefined) {
+				return before
+			}
+			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
+			if (line === undefined) {
+				throw refusal("NotFound")
+			}
+			const type = typeOf(line.type)
+			if (line.field === "created") {
+				change(type, line.record, "archived", false, true, actor, key, seq)
+			} else if (
+				(line.field === "archived" || line.field in type.fields) &&
+				Schema.is(Value)(line.was) &&
+				Schema.is(Value)(line.now) &&
+				line.field !== "purged"
+			) {
+				change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+			} else {
+				throw refusal("CannotUndo")
+			}
+			return { type: line.type, record: line.record }
+		})
+
 	return {
 		/**
 		 * Runs a command once. Sent again with the same key (a retry after a
@@ -154,35 +190,33 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 			key: string,
 		) => change(typeOf(typeName), id, field, was, to, actor, key, null),
 
+		/** Puts back one change; see `undo` above. */
+		undo,
+
 		/**
-		 * Puts back what one change changed, as a new change, so an undo can be
-		 * undone. Refused if the field has moved on since. A record's creation
-		 * is undone by archiving it.
+		 * Puts back the person's own latest change that nothing has put back
+		 * yet, so pressing it again walks further back. Their undos are skipped:
+		 * undoing one is done from its activity line.
 		 */
-		undo: (seq: number, actor: Actor, key: string) =>
+		undoLast: (actor: Actor, key: string) =>
 			sql.atomically(() => {
 				const before = ranBefore(key)
 				if (before !== undefined) {
 					return before
 				}
-				const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
-				if (line === undefined) {
-					throw refusal("NotFound")
+				const [last] = rows(
+					sql,
+					Seq,
+					`SELECT seq FROM changes AS c
+					 WHERE by = ? AND kind = 'person' AND undoes IS NULL AND field != 'purged'
+					   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+					 ORDER BY seq DESC LIMIT 1`,
+					actor.by,
+				)
+				if (last === undefined) {
+					throw refusal("NotFound", "Nothing of yours to undo.")
 				}
-				const type = typeOf(line.type)
-				if (line.field === "created") {
-					change(type, line.record, "archived", false, true, actor, key, seq)
-				} else if (
-					(line.field === "archived" || line.field in type.fields) &&
-					Schema.is(Value)(line.was) &&
-					Schema.is(Value)(line.now) &&
-					line.field !== "purged"
-				) {
-					change(type, line.record, line.field, line.now, line.was, actor, key, seq)
-				} else {
-					throw refusal("CannotUndo")
-				}
-				return { type: line.type, record: line.record }
+				return undo(last.seq, actor, key)
 			}),
 
 		/**

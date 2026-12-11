@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
-import { makePeople } from "./People.ts"
+import { makePeople, peopleOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
@@ -10,6 +10,7 @@ import { refusal } from "./Refused.ts"
 import { migrate, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
+import type { Actor } from "./Values.ts"
 import { makeTasks, taskType } from "./Tasks.ts"
 
 export const FIRST_PREFIX = "KIR"
@@ -70,6 +71,11 @@ export const makeBoard = (sql: Sql) => {
 		history: records.history,
 		/** Puts back one change; see `Records.undo`. */
 		undo: records.undo,
+		/** Puts back the person's own latest change not yet put back; see `Records.undoLast`. */
+		undoLast: (actor: Actor, key: string) => {
+			peopleOnly(actor)
+			return records.undoLast(actor, key)
+		},
 		/** The last change's number. A screen holding an older one reads again. */
 		pulse: records.pulse,
 	}

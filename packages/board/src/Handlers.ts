@@ -200,5 +200,6 @@ export const handlers = (
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
 		Undo: ({ seq, key }, { headers }) => change(headers, (actor) => board.undo(seq, actor, key)),
+		UndoLast: ({ key }, { headers }) => change(headers, (actor) => board.undoLast(actor, key)),
 	})
 }

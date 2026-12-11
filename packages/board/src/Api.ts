@@ -173,6 +173,13 @@ export class Undo extends Rpc.make("Undo", {
 	error: Refused,
 }) {}
 
+/** Ctrl+Z: puts back the person's own latest change that nothing has put back yet. People only. */
+export class UndoLast extends Rpc.make("UndoLast", {
+	payload: { key: Key },
+	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	error: Refused,
+}) {}
+
 /** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
 export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
 
@@ -209,6 +216,7 @@ export const Api = RpcGroup.make(
 	CodeRetry,
 	CodeEdit,
 	Undo,
+	UndoLast,
 	BackupTake,
 	BackupRestore,
 )
