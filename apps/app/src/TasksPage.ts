@@ -59,6 +59,7 @@ import {
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 
 export const TasksPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -190,22 +191,7 @@ const styles = stylex.create({
 		paddingInline: 12,
 		flexShrink: 0,
 	},
-	tab: {
-		height: 28,
-		paddingInline: 11,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "light-dark(#ffffff, #151517)", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
-		fontWeight: 500,
-		fontFamily: "inherit",
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	tabCurrent: { backgroundColor: color.hover, borderColor: "transparent", color: color.fg },
+
 	list: {
 		flexGrow: 1,
 		minHeight: 0,
@@ -473,22 +459,20 @@ export const TasksPage = Html.component({
 				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
 			h.div.attrs(sx(styles.filters)).children(
 				h.props.list !== "triage" &&
-					h.div
-						.attrs({ role: "radiogroup", "aria-label": "Layout", ...sx(styles.layouts) })
-						.children(
-							(["list", "board"] as const).map((layout) =>
-								h.button
-									.key(layout)
-									.attrs({
-										type: "button",
-										role: "radio",
-										"aria-checked": layout === model.layout ? "true" : "false",
-										...sx(styles.tab, layout === model.layout && styles.tabCurrent),
-									})
-									.on("click", TasksPageMessage.ChoseLayout({ layout }))
-									.children(layout === "list" ? "List" : "Board"),
-							),
-						),
+					h.div.attrs(sx(styles.layouts)).children(
+						SegmentedControl(h, {
+							key: "layout",
+							label: "Layout",
+							size: "sm",
+							value: model.layout,
+							options: [
+								{ value: "list", label: "List" },
+								{ value: "board", label: "Board" },
+							],
+							onChange: (value) =>
+								TasksPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" }),
+						}),
+					),
 				FilterBar(h, {
 					chosen: model.chosen,
 					menu: model.filterMenu,
@@ -510,19 +494,19 @@ export const TasksPage = Html.component({
 				}),
 			),
 			h.props.list !== "triage" &&
-				h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
-					TABS.map(({ tab, label }) =>
-						h.button
-							.key(tab)
-							.attrs({
-								type: "button",
-								role: "tab",
-								"aria-selected": tab === model.tab ? "true" : "false",
-								...sx(styles.tab, tab === model.tab && styles.tabCurrent),
-							})
-							.on("click", TasksPageMessage.ChoseTab({ tab }))
-							.children(label),
-					),
+				// one Tab stop: the arrow keys move between the views and pick one
+				h.div.attrs(sx(styles.tabs)).children(
+					SegmentedControl(h, {
+						key: "views",
+						label: "Views",
+						size: "sm",
+						value: model.tab,
+						options: TABS.map(({ tab, label }) => ({ value: tab, label })),
+						onChange: (value) =>
+							TasksPageMessage.ChoseTab({
+								tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+							}),
+					}),
 				),
 			onBoard(h.props.list, model.layout)
 				? boardFilter === undefined
@@ -540,6 +524,7 @@ export const TasksPage = Html.component({
 				: h.div.attrs(sx(styles.list)).children(
 						RecordList(h, {
 							props: {
+								pageKeys: true,
 								label: "Tasks",
 								records: tasks.map(toItem(prefixShown(h.queries.me))),
 								more: hasMoreTasks(h.queries.tasks),

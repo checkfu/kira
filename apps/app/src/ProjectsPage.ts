@@ -332,6 +332,7 @@ export const ProjectsPage = Html.component({
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
+						pageKeys: true,
 						label: "Projects",
 						records: projects.map((project) =>
 							toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
