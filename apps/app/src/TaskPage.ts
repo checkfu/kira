@@ -46,7 +46,9 @@ import {
 	readFailed,
 	prefixShown,
 	refusedAs,
+	Thread,
 } from "./Kira.ts"
+import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { Subtask, TaskRef } from "@kira/board/Tasks"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -213,6 +215,10 @@ const choiceOf = (prefix: string, task: TaskRef) => ({
 	label: `${taskKey(prefix, task)} ${task.title}`,
 })
 
+/** How many messages the thread holds, leaving out retracted ones. */
+const liveMessages = (thread: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>) =>
+	AsyncResult.isSuccess(thread) ? thread.value.filter((m) => !m.archived).length : 0
+
 const refLink = (h: Html.H<TaskPageMessage>, prefix: string, task: TaskRef, inset = false) =>
 	h.a
 		.attrs({ href: taskHref(prefix, task), ...sx(styles.link, inset && styles.inset) })
@@ -262,6 +268,14 @@ export const TaskPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// the thread's count, in the side panel (the thread itself reads the same)
+		thread: {
+			query: Thread,
+			args: ({ queries }) =>
+				AsyncResult.isSuccess(queries.detail)
+					? { homeType: "task" as const, home: queries.detail.value.task.id }
+					: undefined,
+		},
 		// what "Parent" and "Duplicate of" offer: tasks whose title or key holds what was typed
 		candidates: {
 			query: Tasks,
@@ -404,6 +418,7 @@ export const TaskPage = Html.component({
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
 							loadedTasks(h.queries.candidates).filter((other) => other.id !== loaded.id),
+							liveMessages(h.queries.thread),
 						),
 				}),
 			)
@@ -460,6 +475,7 @@ const taskView = (
 	projects: ReadonlyArray<Project>,
 	links: Links,
 	candidates: ReadonlyArray<TaskRef>,
+	messages: number,
 ) =>
 	h.div
 		.key(task.id)
@@ -560,6 +576,10 @@ const taskView = (
 					},
 					look: "rows",
 				}),
+				messages > 0 &&
+					h.a
+						.attrs({ href: "#thread", ...sx(styles.link, styles.inset) })
+						.children(`${messages} ${messages === 1 ? "message" : "messages"}`),
 				links.duplicates.length > 0 &&
 					h.div
 						.attrs(sx(styles.related))
