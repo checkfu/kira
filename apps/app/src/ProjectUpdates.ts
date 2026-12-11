@@ -24,7 +24,7 @@ import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute } from "./routes.ts"
 import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
-import { PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -36,18 +36,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 
 const styles = stylex.create({
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
-	body: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 16,
-		width: "100%",
-		maxWidth: 720,
-		marginInline: "auto",
-		padding: 32,
-		boxSizing: "border-box",
-		overflow: "auto",
-	},
+	body: { display: "flex", flexDirection: "column", gap: 16, padding: 32 },
 	composer: { display: "flex", flexDirection: "column", gap: 8 },
 	list: {
 		display: "flex",
@@ -188,15 +177,18 @@ export const ProjectUpdates = Html.component({
 		// who may take one down: its writer, or the person it was written for
 		const mayArchive = (update: Update) =>
 			me !== undefined && (update.by === me.email || update.author === me.email)
-		return h.div.attrs(sx(styles.page)).children(
-			PageBar(h, {
+		return Page(
+			h,
+			{
 				trail: [
 					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 					{ label: detail?.project.title ?? "Project" },
 				],
-			}),
+			},
 			ProjectTabs(h, h.props.id, "updates", totalOf(h.queries.counts) ?? 0),
-			h.div.attrs(sx(styles.body)).children(
+			PageColumn(
+				h,
+				{ width: "narrow", style: styles.body },
 				!archived &&
 					h.section.attrs({ "aria-label": "New update", ...sx(styles.composer) }).children(
 						SegmentedControl(h, {

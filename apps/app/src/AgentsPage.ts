@@ -38,7 +38,7 @@ import { projectFields } from "./ProjectPage.ts"
 import { agentSessionHref, AppRoute, changesSinceHref, projectHref, taskHref } from "./routes.ts"
 import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
-import { PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Badge } from "./ui/uicontext/components/Badge.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
@@ -48,16 +48,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
-	body: {
-		width: "100%",
-		maxWidth: 820,
-		marginInline: "auto",
-		boxSizing: "border-box",
-		paddingBlock: 16,
-		paddingInline: 16,
-		overflow: "auto",
-	},
+	body: { paddingBlock: 16, paddingInline: 16 },
 	lede: { margin: 0, marginBlockEnd: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	list: { display: "flex", flexDirection: "column", margin: 0, padding: 0, listStyle: "none" },
 	row: {
@@ -438,9 +429,12 @@ export const AgentsPage = Html.component({
 					line.kind === "agent" ? actors.find((actor) => actor.email === line.by) : undefined
 				return agent?.via === undefined ? person : `${person} via ${agent.via}`
 			}
-			return h.div.attrs(sx(styles.page)).children(
-				PageBar(h, { trail: [{ label: "Refused" }] }),
-				h.div.attrs(sx(styles.body)).children(
+			return Page(
+				h,
+				{ trail: [{ label: "Refused" }] },
+				PageColumn(
+					h,
+					{ style: styles.body },
 					h.p
 						.attrs(sx(styles.lede))
 						.children(
@@ -521,9 +515,12 @@ export const AgentsPage = Html.component({
 								.children("Undo"),
 					)
 			}
-			return h.div.attrs(sx(styles.page)).children(
-				PageBar(h, { trail: [{ label: "Sessions", href: sessionsHref }, { label: title }] }),
-				h.div.attrs(sx(styles.body)).children(
+			return Page(
+				h,
+				{ trail: [{ label: "Sessions", href: sessionsHref }, { label: title }] },
+				PageColumn(
+					h,
+					{ style: styles.body },
 					isGroup(shows) &&
 						h.div.attrs(sx(styles.head)).children(
 							h.p
@@ -628,9 +625,12 @@ export const AgentsPage = Html.component({
 			)
 		}
 
-		return h.div.attrs(sx(styles.page)).children(
-			PageBar(h, { trail: [{ label: "Sessions" }] }),
-			h.div.attrs(sx(styles.body)).children(
+		return Page(
+			h,
+			{ trail: [{ label: "Sessions" }] },
+			PageColumn(
+				h,
+				{ style: styles.body },
 				h.p
 					.attrs(sx(styles.lede))
 					.children(

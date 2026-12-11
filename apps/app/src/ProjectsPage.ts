@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Day } from "@kira/board/Values"
-import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -159,7 +159,6 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
 	tabs: {
 		display: "flex",
 		alignItems: "center",
@@ -290,8 +289,9 @@ export const ProjectsPage = Html.component({
 			(project) =>
 				!project.archived && (model.tab === "all" || projectGroup(project.status) === model.tab),
 		)
-		return h.div.attrs(sx(styles.page)).children(
-			PageBar(h, {
+		return Page(
+			h,
+			{
 				trail: [{ label: "Projects" }],
 				actions: NewProjectDialog(
 					h,
@@ -314,7 +314,7 @@ export const ProjectsPage = Html.component({
 							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newProject }))
 							.children(FrameIcon(h, "plus"), "New project"),
 				),
-			}),
+			},
 			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
 				TABS.map(({ tab, label }) =>
 					h.button
