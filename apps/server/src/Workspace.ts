@@ -183,18 +183,18 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					)
 				const imports = makeImportRoutes(board, job, sourceFor, nudge)
 				/** The sessions whose machine has been told they wait for a terminal. */
-				let nudged = new Set<string>()
+				let poked = new Set<string>()
 				/**
 				 * Tells a machine when a new session waits for its terminal. Read from
 				 * the board after every change, so it holds however the session was
 				 * opened; a machine that is away reads its sessions when it is back.
 				 */
-				const nudge = Effect.suspend(() => {
+				const pokeMachines = Effect.suspend(() => {
 					const owed = board.code.awaiting()
 					const fresh = new Set(
-						owed.filter(({ session }) => !nudged.has(session)).map(({ machine }) => machine),
+						owed.filter(({ session }) => !poked.has(session)).map(({ machine }) => machine),
 					)
-					nudged = new Set(owed.map(({ session }) => session))
+					poked = new Set(owed.map(({ session }) => session))
 					return Effect.forEach(
 						fresh,
 						(machine) => Effect.ignore(machines.getByName(machine).poke()),
@@ -202,7 +202,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					)
 				})
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
-				const settle = Effect.andThen(tell, nudge)
+				const settle = Effect.andThen(tell, pokeMachines)
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
