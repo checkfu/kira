@@ -570,6 +570,12 @@ const HeldOne = Schema.Struct({
 
 /** How many tasks and projects an agent makes or archives in a day before the next waits for a yes. */
 const ALLOWANCE = 20
+
+/**
+ * Where act's key is kept: under the agent and its day session, so one
+ * agent's key never answers another's command, nor another session's.
+ */
+const actKey = (agent: string, day: string, key: string) => `${agent}:${day}:${key}`
 /** The commands that make or archive a task or a project: the ones that can be held. */
 const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 	"TaskFile",
@@ -1000,12 +1006,12 @@ export const makeDoor = (board: Board) => {
 		if (actor.kind !== "agent" || actor.for === null) {
 			return
 		}
+		const day = utcDayOf(actor.at)
 		const more = commands.filter(
 			(one) =>
 				MAKES_OR_ARCHIVES.has(one.command) &&
-				(one.key === undefined || board.ran(`${actor.by}:${one.key}`) === undefined),
+				(one.key === undefined || board.ran(actKey(actor.by, day, one.key)) === undefined),
 		).length
-		const day = utcDayOf(actor.at)
 		const allowed = ALLOWANCE * (1 + board.approvals.used(actor.by, day))
 		const made = board.sessions.madeOrArchived(actor.by, day)
 		if (more === 0 || made + more <= allowed) {
@@ -1029,11 +1035,12 @@ export const makeDoor = (board: Board) => {
 		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
-	const runHeldMany = (id: string, input: string, call: DoorCall): string => {
+	const runHeldMany = (id: string, input: string, call: DoorCall, day: string): string => {
 		const commands = Schema.decodeUnknownSync(Schema.Array(HeldOne))(JSON.parse(input))
 		let ran = 0
 		commands.forEach((one, index) => {
-			const key = `${call.actor.by}:${one.key ?? `${id}_${index}`}`
+			// kept under the session that asked, so its own retries find what ran
+			const key = actKey(call.actor.by, day, one.key ?? `${id}_${index}`)
 			if (board.ran(key) !== undefined) {
 				ran += 1
 				return
@@ -1518,7 +1525,7 @@ export const makeDoor = (board: Board) => {
 				try {
 					const done =
 						held.command === MANY_HELD
-							? runHeldMany(id, held.input, call)
+							? runHeldMany(id, held.input, call, approval.day)
 							: run(
 									Schema.decodeUnknownSync(Schema.Literals(COMMANDS))(held.command),
 									JSON.parse(held.input),
@@ -1545,7 +1552,7 @@ export const makeDoor = (board: Board) => {
 			call: DoorCall,
 		): ActAnswer => {
 			// A key is the agent's own: two agents may pick the same one.
-			const key = `${call.actor.by}:${given.key ?? call.newId("task")}`
+			const key = actKey(call.actor.by, utcDayOf(call.actor.at), given.key ?? call.newId("task"))
 			const ran = board.ran(key)
 			const result: Done =
 				ran === undefined

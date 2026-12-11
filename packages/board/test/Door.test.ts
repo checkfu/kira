@@ -126,6 +126,22 @@ describe("the door", () => {
 		assert.strictEqual(board.tasks.counts({})["backlog"], 2)
 	})
 
+	it("a key is kept under its day session: the next day's session may use it again", () => {
+		const { board, call, act } = door()
+		act({ command: "TaskFile", input: { title: "One" }, key: "a" }, call)
+		const later = { ...call, actor: { ...call.actor, at: call.actor.at + 3_600_000 } }
+		assert.match(
+			act({ command: "TaskFile", input: { title: "One" }, key: "a" }, later).done,
+			/ran before/u,
+		)
+		const tomorrow = { ...call, actor: { ...call.actor, at: call.actor.at + 86_400_000 } }
+		assert.strictEqual(
+			act({ command: "TaskFile", input: { title: "Two" }, key: "a" }, tomorrow).done,
+			"Filed KIR-2",
+		)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 2)
+	})
+
 	it("fills in what the agent saw when it leaves it out, and refuses a stale one", () => {
 		const { call, act } = door()
 		act({ command: "TaskFile", input: { title: "One" } }, call)
