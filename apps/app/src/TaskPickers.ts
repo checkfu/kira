@@ -283,7 +283,13 @@ export const TaskPickers = <M>(
 					trigger("delegate", options.delegation.delegate ?? "", "Delegate to an agent"),
 				trigger("project", options.project ?? "", "Project"),
 				related !== undefined && trigger("parent", related.parent?.id ?? "", "No parent"),
-				related !== undefined && trigger("original", related.original?.id ?? "", "Not a duplicate"),
+				related !== undefined &&
+					trigger(
+						"original",
+						related.original?.id ?? "",
+						// a duplicate kept from before, with no original: say what's missing, not "Not a duplicate"
+						options.status === "duplicate" ? "Duplicate of an unknown task" : "Not a duplicate",
+					),
 				menu
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

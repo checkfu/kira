@@ -30,6 +30,10 @@ import { FIRST_PREFIX } from "./Values.ts"
  * a list reads is what a command wrote: there is no second copy to keep in
  * step.
  */
+/** A sentence as the clause after a colon: lower-case first letter, no closing period. */
+const asClause = (sentence: string) =>
+	`${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`.replace(/\.$/u, "")
+
 export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
@@ -169,7 +173,7 @@ export const makeBoard = (sql: Sql) => {
 					if (isRefused(error)) {
 						throw refusal(
 							error.tag,
-							`Can't undo ${yourChange(line)}: ${why[error.tag] ?? error.message}.`,
+							`Can't undo ${yourChange(line)}: ${asClause(why[error.tag] ?? error.message)}.`,
 						)
 					}
 					throw error
