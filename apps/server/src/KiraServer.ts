@@ -14,6 +14,7 @@ import {
 	STEER_HEADER,
 	TERMINAL_HEADER,
 } from "./Machine.ts"
+import { nameIn } from "./MachineRoutes.ts"
 import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /** A page's line to a session's terminal. */
@@ -22,8 +23,6 @@ const TERMINAL_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminal$/u
 const ONLINE_PATH = "/api/machines/online"
 /** A machine's own line. */
 const MACHINE_SOCKET = "/machine/socket"
-/** A machine being connected for the person who allowed it at the door. */
-const MACHINE_CONNECT = "/door/machine"
 
 const refused = (status: number, error: string) =>
 	HttpServerResponse.jsonUnsafe({ error }, { status })
@@ -104,7 +103,11 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 					if (caller === undefined || machine === undefined) {
 						return refused(401, "Signed out")
 					}
-					if (!(yield* board().admitMachine(machine, caller).pipe(Effect.orDie))) {
+					if (
+						!(yield* board()
+							.admitMachine(machine, caller, nameIn(request.headers))
+							.pipe(Effect.orDie))
+					) {
 						return refused(403, "This machine is no longer connected to Kira")
 					}
 					return yield* machines
@@ -118,8 +121,7 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 					path.startsWith("/api/") ||
 					path.startsWith("/machine/") ||
 					path === MCP_PATH ||
-					path === CONNECT_PATH ||
-					path === MACHINE_CONNECT
+					path === CONNECT_PATH
 				) {
 					return yield* board().fetch(request).pipe(Effect.orDie)
 				}

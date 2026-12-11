@@ -310,7 +310,8 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 			// a person's to ask, never an agent's: refused before anything is said of the session
 			personOnly("Machine", actor)
 			const session = read(id)
-			if (session === undefined || session.machine === null) {
+			// an archived session is put away: nobody looks at its terminal
+			if (session === undefined || session.machine === null || session.archived) {
 				throw refusal("NotFound")
 			}
 			const { machine, steer } = machines.open(session.machine, actor)
@@ -337,13 +338,26 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 				machine,
 			).map((row) => ({ ...row, archived: false })),
 
-		/** The live sessions whose terminal has not started, each with the machine that owes it. */
-		awaiting: (): ReadonlyArray<{ readonly session: string; readonly machine: string }> =>
+		/**
+		 * Every live session on a machine that still stands, with its terminal
+		 * once it has one. What the server reads after each change: a session with
+		 * no terminal is owed one, and a line to a session no longer here is closed.
+		 */
+		live: (): ReadonlyArray<{
+			readonly session: string
+			readonly machine: string
+			readonly terminal: string | null
+		}> =>
 			rows(
 				sql,
-				Schema.Struct({ session: Schema.String, machine: Schema.String }),
-				`SELECT id AS session, machine FROM code_sessions
-				WHERE machine IS NOT NULL AND terminal IS NULL AND archived = 0 ORDER BY created_at, id`,
+				Schema.Struct({
+					session: Schema.String,
+					machine: Schema.String,
+					terminal: Schema.NullOr(Schema.String),
+				}),
+				`SELECT s.id AS session, s.machine, s.terminal FROM code_sessions s
+				JOIN machines m ON m.id = s.machine AND m.revoked_at IS NULL
+				WHERE s.archived = 0 ORDER BY s.created_at, s.id`,
 			),
 
 		/** Its run started on Checkfu: one Checkfu session, never another. */

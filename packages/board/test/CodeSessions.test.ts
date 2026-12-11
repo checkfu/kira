@@ -191,8 +191,8 @@ describe("code sessions", () => {
 			refused("NotFound", () => code.open({ ...ON_MINI, id: "m2" }, ada(), "k3"))
 		})
 
-		it("tells a machine its live sessions, and names the machines still owed a terminal", () => {
-			const { code } = withMachines()
+		it("tells a machine its live sessions, and the server every live session", () => {
+			const { code, machines } = withMachines()
 			code.open(ON_MINI, ada(), "k1")
 			code.open({ ...ON_MINI, id: "m2", title: "Second" }, ada(), "k2")
 			code.open({ id: "m3", title: "Bob's", machine: LAPTOP.id, harness: "codex" }, bob, "k3")
@@ -202,9 +202,17 @@ describe("code sessions", () => {
 				code.onMachine(MINI.id).map((each) => [each.id, each.terminal]),
 				[["m1", "t7"]],
 			)
-			assert.deepStrictEqual(code.awaiting(), [{ session: "m3", machine: LAPTOP.id }])
+			// live: not archived, on a machine that stands, with its terminal once it has one
+			assert.deepStrictEqual(code.live(), [
+				{ session: "m1", machine: MINI.id, terminal: "t7" },
+				{ session: "m3", machine: LAPTOP.id, terminal: null },
+			])
 			code.placed("m3", "t1", bob, "k6")
-			assert.deepStrictEqual(code.awaiting(), [])
+			machines.revoke(MINI.id, ada())
+			assert.deepStrictEqual(code.live(), [{ session: "m3", machine: LAPTOP.id, terminal: "t1" }])
+			// and an archived session's terminal is nobody's to look at
+			code.edit("m3", "archived", false, true, bob, "k7")
+			refused("NotFound", () => code.terminalOf("m3", bob))
 		})
 
 		it("lists everyone's sessions when asked, and a person's own otherwise", () => {

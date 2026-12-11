@@ -17,6 +17,9 @@ import * as Schema from "effect/Schema"
 /** The header that names the machine a request comes from. Only a gate sets it. */
 export const MACHINE_HEADER = "x-kira-machine"
 
+/** The header that carries what the machine called itself when it signed in, URI-encoded. */
+export const MACHINE_NAME_HEADER = "x-kira-machine-name"
+
 /** The WebSocket subprotocol a machine's line speaks. Its token follows it in the same header. */
 export const MACHINE_PROTOCOL = "kira-machine"
 

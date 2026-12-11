@@ -182,27 +182,59 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						again(id, 0, at).pipe(Effect.provideContext(runtime)),
 					)
 				const imports = makeImportRoutes(board, job, sourceFor, nudge)
+				/** Who is a member, and which sessions stand on which machines, as last looked. */
+				const standing = () => ({
+					members: new Set(
+						board.people
+							.list()
+							.filter((each) => each.state === "active")
+							.map((each) => each.email),
+					),
+					sessions: board.code.live(),
+				})
+				let stood = standing()
 				/** The sessions whose machine has been told they wait for a terminal. */
 				let poked = new Set<string>()
 				/**
-				 * Tells a machine when a new session waits for its terminal. Read from
-				 * the board after every change, so it holds however the session was
-				 * opened; a machine that is away reads its sessions when it is back.
+				 * Keeps the machines in step with the board, read after every change
+				 * so it holds however the change was made.
+				 *
+				 * A new session that waits for its terminal: its machine is told. A
+				 * machine that is away reads its sessions when it is back.
+				 *
+				 * A session archived, a machine revoked, a member removed: lines opened
+				 * before may no longer be allowed, so the machines they touch drop
+				 * theirs, and whoever still may comes back through the gate.
 				 */
-				const pokeMachines = Effect.suspend(() => {
-					const owed = board.code.awaiting()
+				const tendMachines = Effect.suspend(() => {
+					const now = standing()
+					const lostMember = [...stood.members].some((member) => !now.members.has(member))
+					const still = new Set(now.sessions.map(({ session }) => session))
+					const drops = new Set(
+						stood.sessions
+							.filter(({ session }) => lostMember || !still.has(session))
+							.map(({ machine }) => machine),
+					)
+					const owed = now.sessions.filter(({ terminal }) => terminal === null)
 					const fresh = new Set(
 						owed.filter(({ session }) => !poked.has(session)).map(({ machine }) => machine),
 					)
+					stood = now
 					poked = new Set(owed.map(({ session }) => session))
-					return Effect.forEach(
-						fresh,
-						(machine) => Effect.ignore(machines.getByName(machine).poke()),
-						{ discard: true },
+					return Effect.andThen(
+						Effect.forEach(
+							drops,
+							(machine) =>
+								Effect.ignore(machines.getByName(machine).drop("Access to this changed")),
+							{ discard: true },
+						),
+						Effect.forEach(fresh, (machine) => Effect.ignore(machines.getByName(machine).poke()), {
+							discard: true,
+						}),
 					)
 				})
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
-				const settle = Effect.andThen(tell, pokeMachines)
+				const settle = Effect.andThen(tell, tendMachines)
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
@@ -301,8 +333,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					reach: (session: string, email: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),
-					admitMachine: (machine: string, owner: string) =>
-						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, at)),
+					admitMachine: (machine: string, owner: string, name: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					knownMachines: (email: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.known(email, at)),
 					// Pages send nothing; a stray message is dropped.

@@ -13,6 +13,8 @@ import type { Size, ToMachine, ToPage } from "@kira/wire/Machine"
  * - A view opens when its page has said how big it draws, and the machine
  *   is told again whenever its line comes back.
  * - Bytes from the machine go to the one page whose view they name.
+ * - Who may watch and who may type is decided when a line opens. When that
+ *   may have changed, every line is dropped and asked for again.
  */
 
 type Message = string | Uint8Array
@@ -20,6 +22,7 @@ type Message = string | Uint8Array
 /** The machine's line. */
 export interface MachineLine {
 	readonly send: (message: Message) => void
+	readonly close: (reason: string) => void
 }
 
 /** A page showing one terminal. */
@@ -131,6 +134,17 @@ export const makeRelay = (lines: Lines) => ({
 		if (page.size !== null && machine !== undefined) {
 			toMachine(machine, { _tag: "close", view: page.view })
 		}
+	},
+	/**
+	 * What let these lines open may no longer hold: a machine revoked, a
+	 * person removed, a session archived. Every line closes. Whoever still
+	 * may comes back through the gate, which decides again.
+	 */
+	drop: (reason: string) => {
+		for (const page of lines.pages()) {
+			page.close(reason)
+		}
+		lines.machine()?.close(reason)
 	},
 	/** The board has something new for the machine. */
 	poke: () => {

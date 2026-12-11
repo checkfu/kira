@@ -5,7 +5,12 @@ import {
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
 import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER } from "@kira/board/Handlers"
-import { MACHINE_HEADER, MACHINE_PROTOCOL, protocolToken } from "@kira/wire/Machine"
+import {
+	MACHINE_HEADER,
+	MACHINE_NAME_HEADER,
+	MACHINE_PROTOCOL,
+	protocolToken,
+} from "@kira/wire/Machine"
 import {
 	CONSENT_PATH,
 	newWaitingId,
@@ -43,6 +48,8 @@ interface Grant {
 	readonly person: string
 	readonly agent?: string
 	readonly machine?: string
+	/** What the machine called itself when it signed in. */
+	readonly name?: string
 }
 
 const MACHINE_SCOPE = "machine"
@@ -114,6 +121,10 @@ const rolesFor = (origin: string) => {
 				const forwarded = new Request(request)
 				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
 				forwarded.headers.set(MACHINE_HEADER, ctx.props.machine)
+				forwarded.headers.set(
+					MACHINE_NAME_HEADER,
+					encodeURIComponent(ctx.props.name ?? "A machine"),
+				)
 				// its token came in this header on a WebSocket: the server is not sent it
 				if (forwarded.headers.has("sec-websocket-protocol")) {
 					forwarded.headers.set("sec-websocket-protocol", MACHINE_PROTOCOL)
@@ -219,26 +230,16 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	const approved = await oauth.approveConsent(request, waiting.handle)
 	const person = waiting.answer.person
 	if (approved.request.scope.includes(MACHINE_SCOPE)) {
+		// the machine is connected in Kira the first time it uses this sign-in, not before:
+		// a sign-in whose code is never traded leaves nothing behind
 		const machine = `machine_${newWaitingId().slice(0, 32)}`
-		const connected = await env.KIRA.fetch(
-			new Request("https://kira.internal/door/machine", {
-				method: "POST",
-				headers: { [ACTOR_HEADER]: person, "Content-Type": "application/json" },
-				body: JSON.stringify({ machine, name: machineName(waiting.client.name) }),
-			}),
-		)
-		if (!connected.ok) {
-			return page(
-				403,
-				"Kira could not connect this machine for you. Have you joined the workspace?",
-			)
-		}
+		const name = machineName(waiting.client.name)
 		const { redirectTo } = await oauth.completeAuthorization({
 			request: approved.request,
 			userId: person,
 			metadata: { machine, client: waiting.client.name },
 			scope: approved.request.scope,
-			props: { person, machine } satisfies Grant,
+			props: { person, machine, name } satisfies Grant,
 		})
 		approved.headers.set("Location", redirectTo)
 		return new Response(null, { status: 302, headers: approved.headers })
@@ -280,6 +281,7 @@ export default {
 		clean.headers.delete(AGENT_HEADER)
 		clean.headers.delete(APP_URL_HEADER)
 		clean.headers.delete(MACHINE_HEADER)
+		clean.headers.delete(MACHINE_NAME_HEADER)
 		try {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)

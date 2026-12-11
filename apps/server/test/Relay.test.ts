@@ -20,11 +20,20 @@ const lastBytes = (sent: ReadonlyArray<string | Uint8Array>) => {
 const setUp = (options: { readonly online: boolean } = { online: true }) => {
 	const sent: Array<string | Uint8Array> = []
 	let online = options.online
+	let dropped: string | undefined
 	const pages: Array<
 		PageLine & { readonly heard: Array<string | Uint8Array>; closed: string | undefined }
 	> = []
 	const relay = makeRelay({
-		machine: () => (online ? { send: (message) => void sent.push(message) } : undefined),
+		machine: () =>
+			online
+				? {
+						send: (message) => void sent.push(message),
+						close: (reason) => {
+							dropped = reason
+						},
+					}
+				: undefined,
 		pages: () => pages,
 	})
 	const page = (view: number, steer: boolean) => {
@@ -59,6 +68,7 @@ const setUp = (options: { readonly online: boolean } = { online: true }) => {
 		sent,
 		words,
 		said,
+		dropped: () => dropped,
 		setOnline: (now: boolean) => {
 			online = now
 		},
@@ -170,5 +180,16 @@ describe("the relay between a machine and its pages", () => {
 		relay.pageLeft(unopened)
 		relay.poke()
 		assert.deepStrictEqual(words().slice(1), [{ _tag: "close", view: 1 }, { _tag: "poke" }])
+	})
+
+	it("drops every line when what let them open may no longer hold", () => {
+		const { relay, page, dropped } = setUp()
+		const owner = page(1, true)
+		const watcher = page(2, false)
+		relay.drop("Access changed")
+		assert.deepStrictEqual(
+			[owner.closed, watcher.closed, dropped()],
+			["Access changed", "Access changed", "Access changed"],
+		)
 	})
 })

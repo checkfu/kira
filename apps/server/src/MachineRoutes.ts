@@ -1,11 +1,11 @@
 import type { Board } from "@kira/board/Board"
 import { TerminalAddress } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { MachineId, MachineName } from "@kira/board/Machines"
+import { NewMachine } from "@kira/board/Machines"
 import { isRefused } from "@kira/board/Refused"
 import type { RefusalTag } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { MACHINE_HEADER } from "@kira/wire/Machine"
+import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -30,9 +30,9 @@ import * as Schema from "effect/Schema"
  *   GET  /machine/sessions   the live sessions on this machine → { sessions }
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
  *
- * And the door's, when a person has allowed a machine on the consent page:
- *
- *   POST /door/machine       { machine, name } → connects it for that person
+ * A machine is connected in Kira the first time its sign-in is used: the
+ * door names it, its owner and what it called itself, and the board makes
+ * its row then. A sign-in that is never used leaves nothing behind.
  *
  * A machine acts as nobody but its owner, and only to say where a session's
  * terminal is. It reads no task, message or file, and nothing of a terminal
@@ -78,10 +78,35 @@ const answer = <A>(result: Gated<A>, body: (value: A) => Json) =>
 		? HttpServerResponse.jsonUnsafe(body(result))
 		: HttpServerResponse.jsonUnsafe({ error: result.error }, { status: result.status })
 
+/** What the machine called itself when it signed in, as the door passes it on. */
+export const nameIn = (headers: Headers.Headers) => {
+	const sent = Option.getOrElse(Headers.get(headers, MACHINE_NAME_HEADER), () => "")
+	try {
+		return decodeURIComponent(sent).trim().slice(0, 80).trim() || "A machine"
+	} catch {
+		return "A machine"
+	}
+}
+
 const Placed = Schema.Struct({ session: Schema.String, terminal: TerminalAddress })
-const Connect = Schema.Struct({ machine: MachineId, name: MachineName })
 
 export const makeMachineRoutes = (board: Board) => {
+	/**
+	 * The machine, if this is still the one its sign-in was for. Connects it
+	 * the first time: only for a member, and never again once revoked.
+	 */
+	const admitted = (machine: string, owner: string, name: string, at: number) => {
+		const actor = board.agents.admit(owner, null, "screen", at)
+		try {
+			board.machines.get(machine, actor)
+		} catch (error) {
+			if (!isRefused(error) || error.tag !== "NotFound") {
+				throw error
+			}
+			board.machines.connect(Schema.decodeSync(NewMachine)({ id: machine, name }), actor)
+		}
+		return board.machines.admit(machine, owner)
+	}
 	/** The machine a request is from, and its owner: the door named both. */
 	const calling = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -92,7 +117,7 @@ export const makeMachineRoutes = (board: Board) => {
 			return refusedAs(undefined)
 		}
 		return gated(() => ({
-			machine: board.machines.admit(machine.value, owner.value),
+			machine: admitted(machine.value, owner.value, nameIn(request.headers), at),
 			owner: person(owner.value, at),
 		}))
 	})
@@ -137,35 +162,14 @@ export const makeMachineRoutes = (board: Board) => {
 			(done) => ({ terminal: done.terminal }),
 		)
 	})
-	const connect = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const owner = Headers.get(request.headers, ACTOR_HEADER)
-		const body = yield* Effect.option(
-			Effect.flatMap(request.json, Schema.decodeUnknownEffect(Connect)),
-		)
-		const at = yield* Clock.currentTimeMillis
-		if (Option.isNone(owner) || Option.isNone(body)) {
-			return HttpServerResponse.jsonUnsafe({ error: "Refused" }, { status: 403 })
-		}
-		return answer(
-			gated(() => ({
-				machine: board.machines.connect(
-					{ id: body.value.machine, name: body.value.name },
-					person(owner.value, at),
-				).id,
-			})),
-			(done) => ({ machine: done.machine }),
-		)
-	})
-
 	return {
 		/** Where a session's terminal is, for a member, and whether they may type there. */
 		reach: (session: string, email: string, at: number) =>
 			gated(() => board.code.terminalOf(session, board.agents.admit(email, null, "screen", at))),
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
-		admit: (machine: string, owner: string, at: number): boolean => {
+		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {
-				board.machines.admit(machine, owner)
+				admitted(machine, owner, name, at)
 				board.machines.seen(machine, at)
 				return true
 			} catch {
@@ -186,9 +190,6 @@ export const makeMachineRoutes = (board: Board) => {
 			}
 			if (path === "/machine/placed" && method === "POST") {
 				return Option.some(placed)
-			}
-			if (path === "/door/machine" && method === "POST") {
-				return Option.some(connect)
 			}
 			return Option.none()
 		},

@@ -33,6 +33,8 @@ type Line = typeof Line.Type
 const readLine = Schema.decodeUnknownOption(Line)
 
 const OPEN = 1
+/** The close code of a line dropped because access may have changed. */
+const DROPPED = 4003
 
 const upgrading = (request: HttpServerRequest) =>
 	Option.getOrUndefined(Headers.get(request.headers, "upgrade")) === "websocket"
@@ -83,7 +85,9 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 					.filter((socket) => socket !== leaving && socket.readyState === OPEN)
 			const machine = (): MachineLine | undefined => {
 				const socket = live("machine").at(-1)
-				return socket === undefined ? undefined : { send: send(socket) }
+				return socket === undefined
+					? undefined
+					: { send: send(socket), close: (reason) => shut(socket, DROPPED, reason.slice(0, 100)) }
 			}
 			const pageOf = (socket: Socket): PageLine | undefined => {
 				const line = lineOf(socket)
@@ -157,6 +161,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				}),
 				/** Whether the machine's line is up. */
 				online: () => Effect.sync(() => machine() !== undefined),
+				/** What let these lines open may no longer hold: close them all. */
+				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */
 				poke: () => Effect.sync(() => relay.poke()),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
