@@ -472,6 +472,22 @@ describe("the door", () => {
 			["Launch", "KIR-2", "KIR-1", "Launch"],
 		)
 		assert.strictEqual(board.messages.thread("project", "p1").length, 1)
+		// once a task is erased, its keys say so rather than naming a record that isn't there
+		const kir1 = board.tasks.byNumber(1)
+		assert.isDefined(kir1)
+		act({ command: "TaskArchive", input: { task: "KIR-1" }, key: "a1" }, call)
+		board.tasks.purge(kir1?.id ?? "", person(ADA, 1), "purge1")
+		for (const given of [
+			sent[2],
+			{ command: "TaskFile", input: { title: "Schema" }, key: "f1" },
+		] as const) {
+			const answer = act(given, call)
+			assert.strictEqual(
+				answer.done,
+				"This key ran before, so nothing new ran. What it changed has since been erased.",
+			)
+			assert.isUndefined(answer.task)
+		}
 	})
 
 	it("links tasks with one vocabulary in and out, and shows them in get and activity", () => {
