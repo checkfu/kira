@@ -192,6 +192,28 @@ describe("projects", () => {
 		)
 	})
 
+	it("keeps live projects' names apart, and a project's start on or before its target", () => {
+		const { projects } = board()
+		projects.create(
+			{ id: "p1", title: "Launch", start: 20_270_101, target: 20_270_301 },
+			ada(),
+			"k1",
+		)
+		refused("NameTaken", () => projects.create({ id: "p2", title: "launch" }, ada(), "k2"))
+		projects.create({ id: "p2", title: "Billing" }, ada(), "k3")
+		refused("NameTaken", () => projects.edit("p2", "title", "Billing", "LAUNCH", ada(), "k4"))
+		projects.edit("p1", "archived", false, true, ada(), "k5")
+		projects.edit("p2", "title", "Billing", "Launch", ada(), "k6")
+		refused("NameTaken", () => projects.edit("p1", "archived", true, false, ada(), "k7"))
+		const moved = projects.edit("p2", "target", null, 20_270_301, ada(), "k8")
+		assert.deepStrictEqual([moved.start, moved.target], [null, 20_270_301])
+		projects.edit("p2", "start", null, 20_270_201, ada(), "k9")
+		const later = projects.edit("p2", "start", 20_270_201, 20_270_401, ada(), "k10")
+		assert.deepStrictEqual([later.start, later.target], [20_270_401, 20_270_401])
+		const earlier = projects.edit("p2", "target", 20_270_401, 20_270_115, ada(), "k11")
+		assert.deepStrictEqual([earlier.start, earlier.target], [20_270_115, 20_270_115])
+	})
+
 	it("purges only an archived project that holds no task, and only for a person", () => {
 		const { tasks, projects, history } = board()
 		projects.create({ id: "p1", title: "Secret plan", description: "Do not tell" }, ada(), "k1")

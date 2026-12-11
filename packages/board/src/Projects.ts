@@ -108,6 +108,22 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
 	}
+	/**
+	 * Agents name projects, so no two live projects share a name: a second
+	 * one would make every command that names it a question.
+	 */
+	const nameIsFree = (title: string, except: string) => {
+		if (
+			any(
+				sql,
+				"SELECT 1 FROM projects WHERE name = ? AND archived = 0 AND id <> ?",
+				title.trim().toLowerCase(),
+				except,
+			)
+		) {
+			throw refusal("NameTaken", `There's already a project named ${title}.`)
+		}
+	}
 	const existing = (id: string): Project => {
 		const project = read(id)
 		if (project === undefined) {
@@ -134,6 +150,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 						target: project.target ?? null,
 					}
 					type.check?.("lead", fields.lead)
+					nameIsFree(fields.title, fields.id)
 					if (read(project.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
@@ -167,7 +184,22 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		): Project =>
 			existing(
 				records.once(key, () => {
+					if (field === "title" && typeof to === "string") {
+						nameIsFree(to, id)
+					}
+					if (field === "archived" && to === false) {
+						nameIsFree(existing(id).title, id)
+					}
 					records.edit("project", id, field, was, to, actor, key)
+					// A project never ends before it starts: moving one day past the other takes the other along.
+					const { start, target } = existing(id)
+					if (start !== null && target !== null && start > target) {
+						if (field === "start") {
+							records.edit("project", id, "target", target, start, actor, `${key}:target`)
+						} else if (field === "target") {
+							records.edit("project", id, "start", start, target, actor, `${key}:start`)
+						}
+					}
 					return id
 				}),
 			),
