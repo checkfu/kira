@@ -37,9 +37,17 @@ jobs:
     timeout-minutes: 30
     environment: live
     steps:
+      # The whole history, so a short commit id resolves: checkout itself takes
+      # only a branch, a tag or a full id, and failed on a short one.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || 'main' }}
+          ref: main
+          fetch-depth: 0
+      - name: Check out the commit to deploy
+        if: inputs.ref != ''
+        env:
+          REF: ${{ inputs.ref }}
+        run: git checkout --detach "$(git rev-parse --verify "origin/$REF^{commit}" 2>/dev/null || git rev-parse --verify "$REF^{commit}")"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
