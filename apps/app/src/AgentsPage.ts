@@ -6,6 +6,7 @@ import type { Session, SessionLine, UndoGroup } from "@kira/board/Sessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
+import { ConnectedAgents } from "./ConnectedAgents.ts"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { ago, nameOf, saidOf } from "./ActivityFeed.ts"
@@ -111,6 +112,8 @@ export const AgentsShows = Schema.Union([
 	Schema.TaggedStruct("Sessions", {}),
 	Schema.TaggedStruct("Session", { agent: Schema.String, day: Schema.String }),
 	Schema.TaggedStruct("Refused", {}),
+	/** the apps connected as agents, and their people's choices about each */
+	Schema.TaggedStruct("Connected", {}),
 	/** everything one person or agent changed since a moment that still stands */
 	Schema.TaggedStruct("Changes", { by: Schema.String, from: Schema.Finite }),
 	/** everything an import brought in that still stands */
@@ -286,7 +289,15 @@ export const AgentsPage = Html.component({
 			return [Head.title("What an import brought in")]
 		}
 		if (shows._tag !== "Session") {
-			return [Head.title(shows._tag === "Refused" ? "Refused" : "Sessions")]
+			return [
+				Head.title(
+					shows._tag === "Refused"
+						? "Refused"
+						: shows._tag === "Connected"
+							? "Connected agents"
+							: "Sessions",
+				),
+			]
 		}
 		const session = Option.getOrUndefined(AsyncResult.value(queries.sessions))?.find(
 			(each) => each.agent === shows.agent && each.day === shows.day,
@@ -420,6 +431,22 @@ export const AgentsPage = Html.component({
 				? NotLoaded(h, { key: "agents-failed", props: { what: "this", page: true } })
 				: h.p.attrs(sx(styles.empty)).children("Loading…")
 
+		if (shows._tag === "Connected") {
+			return Page(
+				h,
+				{ trail: [{ label: "Connected" }] },
+				PageColumn(
+					h,
+					{ style: styles.body },
+					h.p
+						.attrs(sx(styles.lede))
+						.children(
+							"The apps you've connected as agents. Pause one and its calls are refused while it stays signed in; disconnect ends its access. What an agent you don't trust writes is marked as from outside.",
+						),
+					ConnectedAgents(h, { key: "connected" }),
+				),
+			)
+		}
 		if (shows._tag === "Refused") {
 			const lines = Option.getOrUndefined(AsyncResult.value(h.queries.refusals))
 			// "Ada", or "Ada via Claude" when an agent sent it for her

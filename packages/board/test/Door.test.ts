@@ -126,6 +126,20 @@ describe("the door", () => {
 		assert.strictEqual(board.tasks.counts({})["backlog"], 2)
 	})
 
+	it("one key from two clients of an agent runs the first command only, and both hear the same", () => {
+		const { board, call, act } = door()
+		// the same agent on two machines, each sending its own command under one key
+		const first = act({ command: "TaskFile", input: { title: "From the laptop" }, key: "k" }, call)
+		const second = act(
+			{ command: "TaskFile", input: { title: "From the desktop" }, key: "k" },
+			{ ...call, actor: { ...call.actor, at: call.actor.at + 1 } },
+		)
+		assert.strictEqual(first.task?.key, "KIR-1")
+		assert.strictEqual(second.task?.key, "KIR-1")
+		assert.strictEqual(second.task?.title, "From the laptop")
+		assert.strictEqual(board.tasks.counts({})["backlog"], 1)
+	})
+
 	it("fills in what the agent saw when it leaves it out, and refuses a stale one", () => {
 		const { call, act } = door()
 		act({ command: "TaskFile", input: { title: "One" } }, call)
