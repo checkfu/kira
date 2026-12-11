@@ -6,6 +6,7 @@ import { ProjectCard } from "@kira/core/Project/ProjectCard"
 import { TaskCard } from "@kira/tasks/TaskCard"
 import { TASK_CARDS_VERSION } from "@kira/tasks/TaskCards.projection"
 import type * as JsonSchema from "effect/JsonSchema"
+import { HISTORY_VERSION, HistoryEvent, HistoryRecord } from "@kira/core/History/HistoryRow"
 import * as Schema from "effect/Schema"
 import { Kira } from "../src/Kira.model.ts"
 
@@ -74,6 +75,13 @@ const stored = (): Record<string, Locked> => {
 	entries.push(
 		["projection TaskCards", { version: TASK_CARDS_VERSION, shape: shapeOf(TaskCard) }],
 		["projection ProjectCards", { version: PROJECT_CARDS_VERSION, shape: shapeOf(ProjectCard) }],
+		[
+			"projection History",
+			{
+				version: HISTORY_VERSION,
+				shape: shapeOf(Schema.Struct({ events: HistoryEvent, records: HistoryRecord })),
+			},
+		],
 	)
 	return Object.fromEntries(entries.toSorted(([a], [b]) => a.localeCompare(b)))
 }

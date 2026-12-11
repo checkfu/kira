@@ -113,6 +113,10 @@
 	"event TaskStatusSet": {
 		"shape": "5b8c0a54a2c7f495"
 	},
+	"projection History": {
+		"version": 0,
+		"shape": "14bb332a3134f112"
+	},
 	"projection ProjectCards": {
 		"version": 0,
 		"shape": "5e59ae9962b5703a"
