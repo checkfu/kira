@@ -7,11 +7,31 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 
-export const TextDatabase = Cloudflare.D1.Database("Text")
+/**
+ * The one D1 database: the texts, and the card tables that read titles from
+ * them. Its tables come from the files in migrations/, which a deploy (and
+ * `bun run dev`) applies in order before any code runs against them.
+ */
+export const TextDatabase = Cloudflare.D1.Database("Text", {
+	migrations: "apps/server/migrations",
+})
 
-/** Where texts are kept. The card tables read titles from it, so they make it too. */
-export const TEXT_TABLE =
-	"CREATE TABLE IF NOT EXISTS text (record TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (record, digest))"
+/** Run a statement inside the model's runtime: the database is bound there, and nowhere else. */
+const run = <A>(effect: Effect.Effect<A, never, RuntimeContext>) =>
+	Effect.serviceOption(RuntimeContext).pipe(
+		Effect.flatMap(
+			Option.match({
+				onNone: () => Effect.die(new Error("The database is read only inside the model's runtime")),
+				onSome: (runtime) => Effect.provideService(effect, RuntimeContext, runtime),
+			}),
+		),
+	)
+
+/** The database, and the way to run its statements. */
+export const database = Effect.map(
+	Effect.flatMap(TextDatabase, (text) => QueryDatabase(text)),
+	(db) => ({ db, run }),
+)
 
 /** D1 binds at most 100 values a statement; a text is named by two. */
 const TEXTS_A_STATEMENT = 50
@@ -26,33 +46,7 @@ const chunksOf = <A>(items: ReadonlyArray<A>, size: number): ReadonlyArray<Reado
 export const TextStoreD1 = Layer.effect(
 	TextStore,
 	Effect.gen(function* () {
-		const db = yield* QueryDatabase(yield* TextDatabase)
-		let created = false
-		const ready = Effect.suspend(() =>
-			created
-				? Effect.void
-				: db
-						.prepare(TEXT_TABLE)
-						.run()
-						.pipe(
-							Effect.andThen(
-								Effect.sync(() => {
-									created = true
-								}),
-							),
-						),
-		)
-		const run = <A>(effect: Effect.Effect<A, never, RuntimeContext>) =>
-			Effect.serviceOption(RuntimeContext).pipe(
-				Effect.flatMap(
-					Option.match({
-						onNone: () =>
-							Effect.die(new Error("The text store runs only inside the model's runtime")),
-						onSome: (runtime) =>
-							ready.pipe(Effect.andThen(effect), Effect.provideService(RuntimeContext, runtime)),
-					}),
-				),
-			)
+		const { db, run } = yield* database
 		return {
 			put: (record, digest, body) =>
 				run(
