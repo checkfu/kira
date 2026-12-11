@@ -45,6 +45,7 @@ import type { Project } from "./Project.ts"
 import type { Texts } from "./Kira.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, taskHref } from "./routes.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const TaskPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { id: Schema.String, title: Schema.String },
@@ -138,6 +139,8 @@ const newRequest = () => `edit_${crypto.randomUUID()}`
 
 export const TaskPage = Html.component({
 	name: "TaskPage",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	props: Schema.Struct({ number: Schema.NullOr(Schema.Int) }),
 	model: Schema.Struct({
 		picker: PickerState,

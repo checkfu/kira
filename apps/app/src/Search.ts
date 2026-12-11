@@ -14,6 +14,7 @@ import { taskKey } from "./Task.ts"
 import { Kira, loadedTasks } from "./Kira.ts"
 import { AppRoute, taskHref, numberOfKey } from "./routes.ts"
 import { text } from "./text.stylex.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -101,6 +102,8 @@ const statusGlyph = (task: Task) =>
 
 export const Search = Html.component({
 	name: "Search",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
 	message: SearchMessage,
 	queries: {

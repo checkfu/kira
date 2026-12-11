@@ -9,6 +9,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 // Import: bring another Kira's projects and tasks into this one, from its export file. The file
 // goes to the server's import door a page at a time, oldest task first, so each task keeps its
@@ -107,6 +108,8 @@ const styles = stylex.create({
 /** The Import section of Settings. */
 export const ImportData = Html.component({
 	name: "ImportData",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		name: Schema.NullOr(Schema.String),
 		busy: Schema.Boolean,

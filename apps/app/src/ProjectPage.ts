@@ -56,6 +56,7 @@ import {
 	textsToOpen,
 } from "./Kira.ts"
 import type { Texts } from "./Kira.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
@@ -266,6 +267,8 @@ const happened = (
 
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		picker: ProjectPickerState,
