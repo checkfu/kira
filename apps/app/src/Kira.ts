@@ -838,6 +838,14 @@ export class SessionsOf extends UiRpc.QueryService<SessionsOf>()("kira/Sessions"
 	staleTime: "10 seconds",
 }) {}
 
+/** Marks a session looked at, or not: it shows as reviewed until its agent changes something more. */
+export class ReviewSession extends UiRpc.CommandService<ReviewSession>()("kira/ReviewSession", {
+	group: Api,
+	client: KiraClient,
+	tag: "SessionReview",
+	invalidates: () => [SessionsOf],
+}) {}
+
 /** What one agent's session changed, in order, each line with the task or project it is on. */
 export class SessionChangesOf extends UiRpc.QueryService<SessionChangesOf>()(
 	"kira/SessionChanges",
@@ -965,6 +973,7 @@ export const KiraLayer = Layer.mergeAll(
 	RemovePerson.layer,
 	SessionsOf.layer,
 	SessionChangesOf.layer,
+	ReviewSession.layer,
 	UndoSession.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
