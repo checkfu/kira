@@ -1307,6 +1307,25 @@ describe("an agent's session", () => {
 		refused("BadInput", () => sessions.changes(CLAUDE_ID, "yesterday"))
 	})
 
+	it("says what task or project each line is on: a message's is the task it sits on", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Launch" }, agent(D1 + 1), "p1")
+		made.tasks.file({ id: "a", title: "First" }, agent(D1 + 2), "t1")
+		made.messages.post(
+			{ id: "m", homeType: "task", home: "a", body: "Done soon" },
+			agent(D1 + 3),
+			"m1",
+		)
+		assert.deepStrictEqual(
+			made.sessions.changes(CLAUDE_ID, "2026-12-10").map((line) => [line.type, line.home]),
+			[
+				["project", { type: "project", id: "p", number: null, title: "Launch" }],
+				["task", { type: "task", id: "a", number: 1, title: "First" }],
+				["message", { type: "task", id: "a", number: 1, title: "First" }],
+			],
+		)
+	})
+
 	it("is undone as a group by a person: what moved on since is left, and a retry undoes nothing twice", () => {
 		const { tasks, sessions } = board()
 		tasks.file({ id: "a", title: "Old" }, ada(D1 - 5), "k0")

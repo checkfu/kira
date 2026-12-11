@@ -5,6 +5,7 @@ import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { Change } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 const DAY = 86_400_000
@@ -23,6 +24,30 @@ const startOf = (day: string): number => {
 	}
 	return start
 }
+
+/**
+ * The task or project a change is on, as a person finds it: a message's,
+ * an update's or a link's is the record it sits on. Null once it's erased.
+ */
+export const Home = Schema.Struct({
+	type: Schema.Literals(["task", "project"]),
+	id: Schema.String,
+	/** the task's number, as in KIR-12; null for a project */
+	number: Schema.NullOr(Schema.Int),
+	title: Schema.String,
+})
+export type Home = typeof Home.Type
+
+/** A line of a session, with the task or project it is on. */
+export const SessionLine = Schema.Struct({ ...Change.fields, home: Schema.NullOr(Home) })
+export type SessionLine = typeof SessionLine.Type
+
+const Placed = Schema.Struct({
+	kind: Schema.String,
+	id: Schema.String,
+	type: Schema.String,
+	home: Schema.String,
+})
 
 /**
  * An agent's session: everything one connected agent changed in one day
@@ -82,10 +107,59 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 		)
 	},
 
-	/** What a session changed, in the order it did. */
-	changes: (agent: string, day: string) => {
+	/**
+	 * What a session changed, in the order it did, each line with the task or
+	 * project it is on. Homes are read a set at a time: one read for the
+	 * messages, updates and links the lines name, one for their tasks and
+	 * projects, however long the session.
+	 */
+	changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
 		const start = startOf(day)
-		return records.madeBy(agent, start, start + DAY)
+		const lines = records.madeBy(agent, start, start + DAY)
+		const idsOf = (types: ReadonlyArray<string>) =>
+			JSON.stringify([
+				...new Set(lines.filter((line) => types.includes(line.type)).map((line) => line.record)),
+			])
+		// a message's, an update's and a link's place: the task or project it sits on
+		const placed = new Map(
+			rows(
+				sql,
+				Placed,
+				`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
+				UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
+				UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
+				idsOf(["message"]),
+				idsOf(["update"]),
+				idsOf(["link"]),
+			).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
+		)
+		const placeOf = (type: string, id: string) =>
+			type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
+		const places = lines.flatMap((line) => {
+			const place = placeOf(line.type, line.record)
+			return place === undefined ? [] : [place]
+		})
+		const wanted = (type: string) =>
+			JSON.stringify([
+				...new Set(places.filter((place) => place.type === type).map((place) => place.id)),
+			])
+		const homes = new Map<string, Home>(
+			rows(
+				sql,
+				Home,
+				`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
+				UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
+				wanted("task"),
+				wanted("project"),
+			).map((home) => [`${home.type}:${home.id}`, home] as const),
+		)
+		return lines.map((line) => {
+			const place = placeOf(line.type, line.record)
+			return {
+				...line,
+				home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
+			}
+		})
 	},
 
 	/**
