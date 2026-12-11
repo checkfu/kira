@@ -13,26 +13,21 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
 import type { Actor, Person } from "./Task.ts"
-import { Priority, priorityLabel } from "./Task.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
-import {
-	dayLabel,
-	percentOf,
-	progressOf,
-	projectRing,
-	projectStatusLabel,
-	ProjectStatus,
-} from "./Project.ts"
+import { dayLabel, percentOf, progressOf, projectStatusLabel } from "./Project.ts"
 import {
 	closedProjectPicker,
 	openProjectPicker,
 	pickedProjectChange,
 	ProjectPickerKey,
 	ProjectPickers,
+	leadField,
+	projectStatusField,
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
-import type { Happened } from "./ActivityFeed.ts"
-import { Feed, linkSaid, nameOf } from "./ActivityFeed.ts"
+import { ActivityFeed } from "./ActivityFeed.ts"
+import { priorityField } from "./fields.ts"
+import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectHref, projectTasksHref } from "./routes.ts"
@@ -204,81 +199,17 @@ const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
 const activityOf = (detail: Detail): ReadonlyArray<Change> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
-const decodeStatus = Schema.decodeUnknownOption(ProjectStatus)
+const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
+	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
 
-const plain = (value: Change["now"]) =>
-	value === null ||
-	typeof value === "string" ||
-	typeof value === "number" ||
-	typeof value === "boolean"
-		? value
-		: JSON.stringify(value)
-
-const decodePriority = Schema.decodeUnknownOption(Priority)
-
-/** What happened to the project, in words. */
-const happened = (
-	people: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<Change>,
-	linked: { readonly links: ReadonlyArray<LinkShown>; readonly prefix: string },
-): ReadonlyArray<Happened> =>
-	activity.map((entry) => {
-		const to = plain(entry.now)
-		const said = (() => {
-			if (entry.type === "link") {
-				return linkSaid(entry, linked.links, linked.prefix)
-			}
-			switch (entry.field) {
-				case "created":
-					return "created the project"
-				case "title":
-					return `renamed the project to “${String(to ?? "")}”`
-				case "status": {
-					const status = decodeStatus(to)
-					return `set the status to ${status._tag === "Some" ? projectStatusLabel[status.value] : String(to)}`
-				}
-				case "priority": {
-					const priority = decodePriority(to)
-					return priority._tag === "None"
-						? `set the priority to ${String(to)}`
-						: priority.value === "none"
-							? "removed the priority"
-							: `set the priority to ${priorityLabel[priority.value]}`
-				}
-				case "description":
-					return "changed the description"
-				case "purged":
-					return "erased the project"
-				case "lead":
-					return to === null
-						? "removed the lead"
-						: to === entry.for
-							? "made themselves the lead"
-							: `made ${nameOf(people, String(to))} the lead`
-				case "start":
-					return to === null
-						? "removed the start date"
-						: `set the start date to ${dayLabel(Number(to))}`
-				case "target":
-					return to === null
-						? "removed the target date"
-						: `set the target date to ${dayLabel(Number(to))}`
-				case "archived":
-					return to === true ? "archived the project" : "restored the project"
-				default:
-					return `changed the ${entry.field}`
-			}
-		})()
-		const status = entry.field === "status" ? decodeStatus(to) : Option.none()
-		return {
-			seq: entry.seq,
-			undoable: entry.field !== "purged",
-			by: people.some((p) => p.email === entry.by) ? entry.by : (entry.for ?? entry.by),
-			at: entry.at,
-			said: entry.undoes === null ? said : `${said}, undoing an earlier change`,
-			glyph: status._tag === "Some" ? projectRing(status.value) : undefined,
-		}
-	})
+/** A project's fields, as its activity words them. */
+const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+	projectStatusField,
+	priorityField,
+	leadField(people),
+	{ key: "start", label: "Start date", kind: "date" },
+	{ key: "target", label: "Target date", kind: "date" },
+]
 
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
@@ -402,13 +333,9 @@ export const ProjectPage = Html.component({
 							model,
 							peopleOf(h.queries.people),
 							actorsOf(h.queries.people, h.queries.agents),
-							happened(actorsOf(h.queries.people, h.queries.agents), activityOf(h.queries.detail), {
-								links: Option.match(AsyncResult.value(h.queries.detail), {
-									onNone: () => [],
-									onSome: (detail) => detail.links,
-								}),
-								prefix: prefixShown(h.queries.me),
-							}),
+							activityOf(h.queries.detail),
+							linksOf(h.queries.detail),
+							prefixShown(h.queries.me),
 							byStatus,
 						),
 				}),
@@ -485,7 +412,9 @@ const projectView = (
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<Happened>,
+	activity: ReadonlyArray<Change>,
+	links: ReadonlyArray<LinkShown>,
+	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
 ) =>
 	h.div
@@ -539,7 +468,14 @@ const projectView = (
 						key: `thread:${project.id}`,
 						props: { homeType: "project", home: project.id, archived: project.archived },
 					}),
-					Feed(h, activity, actors, (seq) => ProjectPageMessage.ClickedUndo({ seq })),
+					ActivityFeed(h, {
+						activity,
+						actors,
+						record: { what: "project", fields: projectFields(people) },
+						links,
+						prefix,
+						undo: (seq) => ProjectPageMessage.ClickedUndo({ seq }),
+					}),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
