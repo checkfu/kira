@@ -2,7 +2,7 @@ import type { RefusalNoted } from "@kira/board/Refusals"
 import { AgentId } from "@kira/board/Agents"
 import { REFUSALS } from "@kira/board/Refused"
 import { UndoRun } from "@kira/board/Sessions"
-import type { Session, SessionLine } from "@kira/board/Sessions"
+import type { Session, SessionLine, UndoGroup } from "@kira/board/Sessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -122,6 +122,8 @@ export const AgentsShows = Schema.Union([
 	Schema.TaggedStruct("Refused", {}),
 	/** everything one person or agent changed since a moment that still stands */
 	Schema.TaggedStruct("Changes", { by: Schema.String, from: Schema.Finite }),
+	/** everything an import brought in that still stands */
+	Schema.TaggedStruct("Import", { id: Schema.String }),
 ])
 export type AgentsShows = typeof AgentsShows.Type
 
@@ -140,12 +142,20 @@ const AgentsMessage = UiSchema.TaggedEnum({
 	Settled: { title: Schema.String, failed: Schema.Boolean },
 })
 
-/** A group by who and since when: until never, so the page's question stays the same as it reads again. */
-const groupOf = (shows: { readonly by: string; readonly from: number }) => ({
-	by: shows.by,
-	from: shows.from,
-	until: Number.MAX_SAFE_INTEGER,
-})
+/**
+ * The group a page undoes: an import, or who and since when, until never, so
+ * the page's question stays the same as it reads again.
+ */
+const groupOf = (shows: GroupShown): UndoGroup =>
+	shows._tag === "Import"
+		? { import: shows.id }
+		: { by: shows.by, from: shows.from, until: Number.MAX_SAFE_INTEGER }
+
+/** The pages that show a group's changes. */
+type GroupShown = Extract<AgentsShows, { readonly _tag: "Changes" | "Import" }>
+
+const isGroup = (shows: AgentsShows): shows is GroupShown =>
+	shows._tag === "Changes" || shows._tag === "Import"
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 const sinceText = (at: number) =>
@@ -267,8 +277,7 @@ export const AgentsPage = Html.component({
 		},
 		group: {
 			query: GroupChangesOf,
-			args: ({ props }) =>
-				props.shows._tag === "Changes" ? { group: groupOf(props.shows) } : undefined,
+			args: ({ props }) => (isGroup(props.shows) ? { group: groupOf(props.shows) } : undefined),
 		},
 		refusals: {
 			query: RefusalsOf,
@@ -281,6 +290,9 @@ export const AgentsPage = Html.component({
 		const shows = props.shows
 		if (shows._tag === "Changes") {
 			return [Head.title(`Changes since ${sinceText(shows.from)}`)]
+		}
+		if (shows._tag === "Import") {
+			return [Head.title("What an import brought in")]
 		}
 		if (shows._tag !== "Session") {
 			return [Head.title(shows._tag === "Refused" ? "Refused" : "Sessions")]
@@ -317,7 +329,7 @@ export const AgentsPage = Html.component({
 				const opening = $.evolve({ confirming: true, plan: null, ran: null, undid: null })
 				return shows._tag === "Session"
 					? opening.run(PlanSessionUndo.make({ agent: shows.agent, day: shows.day }).pipe(planned))
-					: shows._tag === "Changes"
+					: isGroup(shows)
 						? opening.run(PlanGroupUndo.make({ group: groupOf(shows) }).pipe(planned))
 						: $.model
 			},
@@ -387,7 +399,7 @@ export const AgentsPage = Html.component({
 				const closing = $.evolve({ confirming: false, plan: null })
 				return shows._tag === "Session"
 					? closing.run(UndoSession.make({ agent: shows.agent, day: shows.day }).pipe(settled))
-					: shows._tag === "Changes"
+					: isGroup(shows)
 						? closing.run(
 								UndoGroupRun.make({ group: groupOf(shows) }).pipe(
 									Command.match({
@@ -459,7 +471,7 @@ export const AgentsPage = Html.component({
 			)
 		}
 
-		if (shows._tag === "Session" || shows._tag === "Changes") {
+		if (shows._tag === "Session" || isGroup(shows)) {
 			const session =
 				shows._tag === "Session"
 					? sessions?.find((each) => each.agent === shows.agent && each.day === shows.day)
@@ -468,10 +480,12 @@ export const AgentsPage = Html.component({
 			const title =
 				shows._tag === "Changes"
 					? `${who} since ${sinceText(shows.from)}`
-					: session === undefined
-						? shows.day
-						: `${sessionName(session, actors)} · ${shows.day}`
-			const read = shows._tag === "Changes" ? h.queries.group : h.queries.changes
+					: shows._tag === "Import"
+						? "What an import brought in"
+						: session === undefined
+							? shows.day
+							: `${sessionName(session, actors)} · ${shows.day}`
+			const read = isGroup(shows) ? h.queries.group : h.queries.changes
 			const lines = Option.getOrUndefined(AsyncResult.value(read))
 			const prefix = prefixShown(h.queries.me)
 			const taskRecord: Described = {
@@ -510,25 +524,27 @@ export const AgentsPage = Html.component({
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, { trail: [{ label: "Sessions", href: sessionsHref }, { label: title }] }),
 				h.div.attrs(sx(styles.body)).children(
-					shows._tag === "Changes" &&
+					isGroup(shows) &&
 						h.div.attrs(sx(styles.head)).children(
 							h.p
 								.attrs(sx(styles.lede, styles.lineText))
 								.children(
-									`What ${who} changed since then that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
+									`${shows._tag === "Import" ? "What the import brought in" : `What ${who} changed since then`} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
 								),
-							...(
-								[
-									["Last hour", HOUR],
-									["Last day", 24 * HOUR],
-									["Last week", 7 * 24 * HOUR],
-								] as const
-							).map(([label, span]) =>
-								ButtonLink(h, changesSinceHref(shows.by, Date.now() - span), {
-									size: "sm",
-									emphasis: "ghost",
-								}).children(label),
-							),
+							...(shows._tag === "Import"
+								? []
+								: (
+										[
+											["Last hour", HOUR],
+											["Last day", 24 * HOUR],
+											["Last week", 7 * 24 * HOUR],
+										] as const
+									).map(([label, span]) =>
+										ButtonLink(h, changesSinceHref(shows.by, Date.now() - span), {
+											size: "sm",
+											emphasis: "ghost",
+										}).children(label),
+									)),
 							model.undid !== null &&
 								Button(h, { size: "sm", emphasis: "outline" })
 									.on("click", AgentsMessage.ClickedUndoThatUndo())
@@ -567,7 +583,9 @@ export const AgentsPage = Html.component({
 									.children(
 										shows._tag === "Changes"
 											? "Nothing changed since then still stands."
-											: "This session changed nothing.",
+											: shows._tag === "Import"
+												? "Nothing the import brought in still stands."
+												: "This session changed nothing.",
 									)
 							: groupsOf(lines).map((group, index) =>
 									h.section
