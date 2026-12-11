@@ -13,9 +13,10 @@ import type { MachineLine, PageLine } from "./Relay.ts"
 export const TERMINAL_HEADER = "x-kira-terminal"
 export const STEER_HEADER = "x-kira-steer"
 
-/** Where the server sends a line once its gate has let it through. */
-export const MACHINE_LINE = "/line/machine"
-export const PAGE_LINE = "/line/page"
+/** Which line this is, set by the server once its gate has let it through. */
+export const LINE_HEADER = "x-kira-line"
+export const MACHINE_LINE = "machine"
+export const PAGE_LINE = "page"
 
 /** What a socket is, kept with it so it is still known after the object has slept. */
 const Line = Schema.Union([
@@ -119,11 +120,11 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 			return {
 				fetch: Effect.gen(function* () {
 					const request = yield* HttpServerRequest
-					const path = new URL(request.url, "http://kira").pathname
+					const line = Option.getOrUndefined(Headers.get(request.headers, LINE_HEADER))
 					if (!upgrading(request)) {
 						return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
 					}
-					if (path === MACHINE_LINE) {
+					if (line === MACHINE_LINE) {
 						// one line a machine: a newer one takes the older one's place
 						for (const older of live("machine")) {
 							shut(older, 4001, "Replaced by a newer line")
@@ -133,7 +134,7 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 						relay.machineJoined()
 						return response
 					}
-					if (path === PAGE_LINE) {
+					if (line === PAGE_LINE) {
 						const terminal = Headers.get(request.headers, TERMINAL_HEADER)
 						if (Option.isNone(terminal)) {
 							return HttpServerResponse.text("Not Found", { status: 404 })

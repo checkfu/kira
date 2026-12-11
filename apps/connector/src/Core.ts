@@ -43,8 +43,20 @@ export const Terminal = Schema.Struct({
 	cwd: Schema.optionalKey(Schema.String),
 	argv: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.optionalKey(Schema.String),
-	/** What its program last reported of itself: `working`, `blocked`, `done`. Null when it reports nothing. */
-	status: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	/**
+	 * What its program last reported of itself: `working`, `blocked` (on a
+	 * question, with what it asks in `msg`), `done`. Null when it reports nothing.
+	 */
+	status: Schema.optionalKey(
+		Schema.NullOr(
+			Schema.Struct({
+				state: Schema.String,
+				app: Schema.optionalKey(Schema.NullOr(Schema.String)),
+				kind: Schema.optionalKey(Schema.NullOr(Schema.String)),
+				msg: Schema.optionalKey(Schema.NullOr(Schema.String)),
+			}),
+		),
+	),
 	title: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	turn: Schema.optionalKey(Schema.Finite),
 	/** What whoever started it wrote on it. Kira's sessions are marked this way. */

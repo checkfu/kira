@@ -5,7 +5,7 @@ import {
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
 import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER } from "@kira/board/Handlers"
-import { MACHINE_HEADER, MACHINE_PROTOCOL } from "@kira/wire/Machine"
+import { MACHINE_HEADER, MACHINE_PROTOCOL, protocolToken } from "@kira/wire/Machine"
 import {
 	CONSENT_PATH,
 	newWaitingId,
@@ -147,9 +147,10 @@ const machineName = (client: string) => client.trim().slice(0, 80).trim() || "A 
  * offers, after the protocol's own name, and is moved to the header here.
  */
 const withLineToken = (request: Request) => {
-	const [protocol, token] = (request.headers.get("sec-websocket-protocol") ?? "")
+	const [protocol, spelled = ""] = (request.headers.get("sec-websocket-protocol") ?? "")
 		.split(",")
 		.map((each) => each.trim())
+	const token = protocolToken(spelled)
 	if (
 		protocol !== MACHINE_PROTOCOL ||
 		token === undefined ||

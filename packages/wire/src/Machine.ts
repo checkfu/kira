@@ -20,6 +20,22 @@ export const MACHINE_HEADER = "x-kira-machine"
 /** The WebSocket subprotocol a machine's line speaks. Its token follows it in the same header. */
 export const MACHINE_PROTOCOL = "kira-machine"
 
+/**
+ * A machine's token as a subprotocol: a WebSocket cannot carry a header
+ * from every runtime, and a subprotocol's letters are few, so the token is
+ * spelled in them.
+ */
+export const tokenProtocol = (token: string) =>
+	`token.${btoa(token).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")}`
+
+/** The token a subprotocol spells, if it spells one. */
+export const protocolToken = (protocol: string): string | undefined => {
+	if (!/^token\.[A-Za-z0-9_-]+$/u.test(protocol)) {
+		return undefined
+	}
+	return atob(protocol.slice("token.".length).replaceAll("-", "+").replaceAll("_", "/"))
+}
+
 const Cells = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1000 }))
 
 /** A terminal's size, in character cells. */

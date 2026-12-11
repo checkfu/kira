@@ -1,4 +1,4 @@
-import { MACHINE_PROTOCOL } from "@kira/wire/Machine"
+import { MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
 import type * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -81,7 +81,7 @@ export const dial = (kept: Kept) =>
 		const url = `${kept.door.replace(/^http/u, "ws")}/machine/socket`
 		const socket = yield* Effect.acquireRelease(
 			Effect.sync(() => {
-				const made = new WebSocket(url, [MACHINE_PROTOCOL, kept.access])
+				const made = new WebSocket(url, [MACHINE_PROTOCOL, tokenProtocol(kept.access)])
 				made.binaryType = "arraybuffer"
 				return made
 			}),

@@ -6,7 +6,14 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
-import { Machine, MACHINE_LINE, PAGE_LINE, STEER_HEADER, TERMINAL_HEADER } from "./Machine.ts"
+import {
+	LINE_HEADER,
+	Machine,
+	MACHINE_LINE,
+	PAGE_LINE,
+	STEER_HEADER,
+	TERMINAL_HEADER,
+} from "./Machine.ts"
 import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /** A page's line to a session's terminal. */
@@ -61,8 +68,8 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 						.getByName(reach.machine)
 						.fetch(
 							request.modify({
-								url: PAGE_LINE,
 								headers: Headers.setAll(request.headers, {
+									[LINE_HEADER]: PAGE_LINE,
 									[TERMINAL_HEADER]: reach.terminal,
 									[STEER_HEADER]: reach.steer ? "yes" : "no",
 								}),
@@ -102,7 +109,9 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 					}
 					return yield* machines
 						.getByName(machine)
-						.fetch(request.modify({ url: MACHINE_LINE }))
+						.fetch(
+							request.modify({ headers: Headers.set(request.headers, LINE_HEADER, MACHINE_LINE) }),
+						)
 						.pipe(Effect.orDie)
 				}
 				if (
