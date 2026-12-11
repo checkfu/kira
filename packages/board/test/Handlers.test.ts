@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
-import { ACTOR_HEADER, AGENT_HEADER, handlers } from "../src/Handlers.ts"
+import { ACTOR_HEADER, AGENT_HEADER, callerHeaders, handlers } from "../src/Handlers.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = { headers: { [ACTOR_HEADER]: "ada@example.com" } }
@@ -70,8 +70,27 @@ describe("the server's answers", () => {
 				api.TaskFile({ task: { id: "b", title: "B" }, key: "k7" }),
 			)
 			assert.strictEqual(signedOut.tag, "SignedOut")
+			const taken = yield* api.BackupTake(undefined, ADA)
+			assert.strictEqual(taken.tables["tasks"]?.length, 1)
+			assert.strictEqual((yield* Effect.flip(api.BackupTake(undefined, CLAUDE))).tag, "PeopleOnly")
+			assert.strictEqual(
+				(yield* Effect.flip(api.BackupRestore({ backup: taken }, ADA))).tag,
+				"IdTaken",
+			)
 			const undone = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
 			assert.deepStrictEqual(undone, { type: "task", record: "a" })
+		}),
+	)
+
+	it.effect("given names of its own, the server takes no caller's word under the plain ones", () =>
+		Effect.gen(function* () {
+			const names = callerHeaders("made-up-by-the-server")
+			const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+				Effect.provide(Api.toLayer(Effect.sync(() => handlers(makeBoard(memory()), names)))),
+			)
+			const spoofed = yield* Effect.flip(api.Join({ name: "Mallory" }, ADA))
+			assert.strictEqual(spoofed.tag, "SignedOut")
+			yield* api.Join({ name: "Ada" }, { headers: { [names.actor]: "ada@example.com" } })
 		}),
 	)
 })

@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { backup, restore } from "./Backup.ts"
+import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
 import { makeRecords } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -64,6 +66,9 @@ export const makeBoard = (sql: Sql) => {
 				)
 			},
 		},
+
+		backup: () => backup(sql),
+		restore: (from: Backup) => restore(sql, from),
 
 		/** A record's history, oldest first. */
 		history: records.history,

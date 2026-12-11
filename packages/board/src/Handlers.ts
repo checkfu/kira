@@ -7,11 +7,24 @@ import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
 
 /**
- * Who is calling, as headers only the server's gate can set: it strips
- * whatever a caller sent under these names before it sets its own.
+ * The headers that say who is calling. Only the server may set them, and a
+ * caller must not be able to: an RPC message can carry headers of its own,
+ * which the library adds to the request's. So the server passes names no
+ * caller can know (`callerHeaders`), and these plain names are only what its
+ * gate uses between its own workers, and what tests use.
  */
 export const ACTOR_HEADER = "x-kira-actor"
 export const AGENT_HEADER = "x-kira-agent"
+export interface CallerHeaders {
+	readonly actor: string
+	readonly agent: string
+}
+
+/** Names for the caller's headers that nothing outside this process can guess. */
+export const callerHeaders = (secret: string): CallerHeaders => ({
+	actor: `${ACTOR_HEADER}-${secret}`,
+	agent: `${AGENT_HEADER}-${secret}`,
+})
 
 /** Runs a piece of the board. What it refuses is the call's failure; anything else is a defect. */
 const run = <A>(work: () => A): Effect.Effect<A, Refused> =>
@@ -22,9 +35,6 @@ const run = <A>(work: () => A): Effect.Effect<A, Refused> =>
 			return isRefused(error) ? Effect.fail(error) : Effect.die(error)
 		}
 	})
-
-const signedIn = (headers: Headers.Headers) =>
-	Effect.mapError(Effect.fromOption(Headers.get(headers, ACTOR_HEADER)), () => refusal("SignedOut"))
 
 const found = <A>(record: A | undefined): A => {
 	if (record === undefined) {
@@ -37,7 +47,14 @@ const found = <A>(record: A | undefined): A => {
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
  */
-export const handlers = (board: Board) => {
+export const handlers = (
+	board: Board,
+	names: CallerHeaders = { actor: ACTOR_HEADER, agent: AGENT_HEADER },
+) => {
+	const signedIn = (headers: Headers.Headers) =>
+		Effect.mapError(Effect.fromOption(Headers.get(headers, names.actor)), () =>
+			refusal("SignedOut"),
+		)
 	/** The member calling, and the agent acting for them if one is. */
 	const member = (headers: Headers.Headers) =>
 		Effect.gen(function* () {
@@ -45,7 +62,7 @@ export const handlers = (board: Board) => {
 			if (!board.people.has(email)) {
 				return yield* refusal("NotAMember")
 			}
-			const agent = Option.getOrNull(Headers.get(headers, AGENT_HEADER))
+			const agent = Option.getOrNull(Headers.get(headers, names.agent))
 			const at = yield* Clock.currentTimeMillis
 			const actor: Actor =
 				agent === null
@@ -116,6 +133,20 @@ export const handlers = (board: Board) => {
 			change(headers, (actor) => board.projects.edit(id, field, was, to, actor, key)),
 		ProjectPurge: ({ id, key }, { headers }) =>
 			change(headers, (actor) => board.projects.purge(id, actor, key)),
+
+		BackupTake: (_, { headers }) =>
+			change(headers, (actor) => {
+				if (actor.kind !== "person") {
+					throw refusal("PeopleOnly")
+				}
+				return board.backup()
+			}),
+		// Whoever the gate lets in may fill an empty workspace: there is no member yet to ask.
+		BackupRestore: ({ backup }, { headers }) =>
+			Effect.andThen(
+				signedIn(headers),
+				run(() => board.restore(backup)),
+			),
 
 		Undo: ({ seq, key }, { headers }) => change(headers, (actor) => board.undo(seq, actor, key)),
 	})

@@ -5,6 +5,7 @@ import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
 import { ImportedTask, NewTask, Task, TaskField, TaskFilter, TaskListed } from "./Tasks.ts"
 import { Change, Id } from "./Values.ts"
+import { Backup } from "./Backup.ts"
 
 /**
  * What the screens ask the server, and what it answers. The server answers
@@ -115,6 +116,18 @@ export class Undo extends Rpc.make("Undo", {
 	error: Refused,
 }) {}
 
+/** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
+export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
+
+/**
+ * Puts a backup into a workspace that holds nothing yet: how a workspace is
+ * moved, and how one is brought back. Refused once anything is here.
+ */
+export class BackupRestore extends Rpc.make("BackupRestore", {
+	payload: { backup: Backup },
+	error: Refused,
+}) {}
+
 export const Api = RpcGroup.make(
 	Me,
 	Join,
@@ -132,4 +145,6 @@ export const Api = RpcGroup.make(
 	ProjectEdit,
 	ProjectPurge,
 	Undo,
+	BackupTake,
+	BackupRestore,
 )
