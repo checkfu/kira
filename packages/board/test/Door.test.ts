@@ -809,7 +809,9 @@ describe("the door", () => {
 		assert.isTrue(open[0]?.shown.startsWith("TaskFile\ntitle: Task 21\n\nTaskFile\ntitle: Task 22"))
 		const settled = answer(open[0]?.id ?? "", true, person(ADA, call.actor.at + 1))
 		assert.deepStrictEqual([settled.state, settled.result], ["used", "Ran 30 of 30 commands."])
-		assert.strictEqual(board.tasks.counts({})["backlog"], 50)
+		// the 30 run as the agent, which its person doesn't trust: they land in triage
+		const counts = board.tasks.counts({})
+		assert.strictEqual((counts["backlog"] ?? 0) + (counts["triage"] ?? 0), 50)
 		// a batch of edits is never held
 		assert.strictEqual(
 			actMany(

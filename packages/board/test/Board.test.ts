@@ -286,6 +286,26 @@ describe("projects", () => {
 	})
 })
 
+describe("triage", () => {
+	it("a task filed from outside starts in triage whatever it asked for; a trusted agent's doesn't", () => {
+		const { tasks } = board()
+		const untrusted: Actor = { ...claude, outside: true }
+		assert.strictEqual(
+			tasks.file({ id: "a", title: "From outside", status: "todo" }, untrusted, "k1").status,
+			"triage",
+		)
+		assert.strictEqual(tasks.file({ id: "b", title: "Plain" }, untrusted, "k2").status, "triage")
+		assert.strictEqual(
+			tasks.file({ id: "c", title: "Trusted", status: "todo" }, claude, "k3").status,
+			"todo",
+		)
+		assert.strictEqual(tasks.file({ id: "d", title: "A person's" }, ada(), "k4").status, "backlog")
+		assert.strictEqual(tasks.counts({})["triage"], 2)
+		// sorting it is a change like any other, and its undo puts it back in triage
+		assert.strictEqual(tasks.edit("a", "status", "triage", "todo", ada(), "k5").status, "todo")
+	})
+})
+
 describe("history and undo", () => {
 	it("keeps who changed what, and for whom", () => {
 		const { tasks, history } = board()

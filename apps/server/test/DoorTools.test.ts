@@ -25,6 +25,19 @@ const memory = (): Sql => {
 }
 
 describe("the door's tools", () => {
+	it("an external agent gets these eight and no way out: no open, call, ask or finish", () => {
+		assert.deepStrictEqual(Object.keys(DoorTools.tools).toSorted(), [
+			"act",
+			"act_many",
+			"activity",
+			"approvals",
+			"describe",
+			"get",
+			"search",
+			"whoami",
+		])
+	})
+
 	it.effect(
 		"a read the database can't answer is Unavailable, worded as any refusal, and logged by name",
 		() =>
