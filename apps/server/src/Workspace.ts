@@ -23,7 +23,7 @@ import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
-import { makeImportJob } from "./ImportJob.ts"
+import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
 import { IMPORT_START_PATH, makeImportRoutes } from "./ImportRoutes.ts"
 import { trackerApi } from "./TrackerApi.ts"
@@ -175,13 +175,26 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 					}),
 				)
+				// A day after a start, an import nobody confirmed ends and lets its key go.
+				const expiry = yield* Alchemy.makeCallback("import-expire", (payload: { id: string }) =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) => job.expire(payload.id, at)).pipe(
+						Effect.andThen(tell),
+					),
+				)
 				const runtime = yield* Effect.context<RuntimeContext>()
 				/** Something an import's job waits on happened: its next step, now. */
 				const nudge = (id: string) =>
 					Effect.flatMap(Clock.currentTimeMillis, (at) =>
 						again(id, 0, at).pipe(Effect.provideContext(runtime)),
 					)
-				const imports = makeImportRoutes(board, job, sourceFor, nudge)
+				const imports = makeImportRoutes(board, job, sourceFor, (id) =>
+					Effect.andThen(
+						nudge(id),
+						expiry
+							.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
+							.pipe(Effect.ignore, Effect.provideContext(runtime)),
+					),
+				)
 				/** Who is a member, and which sessions stand on which machines, as last looked. */
 				const standing = () => ({
 					members: new Set(
