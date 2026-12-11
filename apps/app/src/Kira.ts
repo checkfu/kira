@@ -4,6 +4,7 @@ import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
+import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
 import type { Change } from "@kira/board/Values"
@@ -350,6 +351,51 @@ export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
 	)
 }
 
+/** A task's or project's thread, oldest first. */
+export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
+	group: Api,
+	client: KiraClient,
+	tag: "Thread",
+	staleTime: "30 seconds",
+}) {}
+
+export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessage", {
+	args: { message: NewMessage },
+	success: Message,
+	error: Failure,
+	invalidates: ({ message }) => [Thread.entry({ homeType: message.homeType, home: message.home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ message }) =>
+					UiRpc.wrap(keyed((key) => client.MessagePost({ message, key }))),
+		),
+	)
+}
+
+export class EditMessage extends Command.Service<EditMessage>()("kira/EditMessage", {
+	args: {
+		id: Id,
+		homeType: HomeType,
+		home: Id,
+		field: MessageField,
+		was: Value,
+		to: Value,
+	},
+	success: Message,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.MessageEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
 export class EditTask extends Command.Service<EditTask>()("kira/EditTask", {
 	args: { id: Id, number: Schema.Int, field: TaskField, was: Value, to: Value },
 	success: Task,
@@ -489,6 +535,7 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					ProjectGet.invalidate(),
 					CodeSessions.invalidate(),
 					People.invalidate(),
+					Thread.invalidate(),
 				],
 				{ discard: true },
 			),
@@ -500,6 +547,9 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 export const KiraLayer = Layer.mergeAll(
 	GetMe.layer,
 	Whoami.layer,
+	Thread.layer,
+	PostMessage.layer,
+	EditMessage.layer,
 	JoinWorkspace.layer,
 	RestoreBackup.layer,
 	DownloadBackup.layer,

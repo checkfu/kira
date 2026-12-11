@@ -201,6 +201,42 @@ describe("the door", () => {
 		assert.strictEqual(moved.task?.parent, null)
 	})
 
+	it("posts in a task's thread, replies, edits its own words, and get shows the thread", () => {
+		const { call, act, get } = door()
+		act({ command: "TaskFile", input: { title: "Top" }, key: "a" }, call)
+		const posted = act(
+			{ command: "MessagePost", input: { task: "KIR-1", body: "Starting on this" }, key: "b" },
+			call,
+		)
+		assert.strictEqual(posted.task?.key, "KIR-1")
+		const first = get({ key: "KIR-1" }, call).task?.thread[0]
+		assert.deepStrictEqual(
+			[first?.body, first?.replyTo, first?.edited],
+			["Starting on this", null, false],
+		)
+		act(
+			{
+				command: "MessagePost",
+				input: { task: "KIR-1", body: "Done", replyTo: first?.id ?? "" },
+				key: "c",
+			},
+			call,
+		)
+		act(
+			{ command: "MessageEdit", input: { message: first?.id ?? "", body: "Started" }, key: "d" },
+			call,
+		)
+		const shown = get({ key: "KIR-1" }, call).task
+		assert.deepStrictEqual(
+			shown?.thread.map((m) => [m.body, m.replyTo === null]),
+			[
+				["Started", true],
+				["Done", false],
+			],
+		)
+		assert.strictEqual(shown?.moreMessages, false)
+	})
+
 	it("marks a duplicate by keys, and unmarking brings its status back", () => {
 		const { call, act, get } = door()
 		act({ command: "TaskFile", input: { title: "Original" }, key: "a" }, call)
@@ -257,6 +293,6 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 23)
+		assert.strictEqual(describe().commands.length, 25)
 	})
 })

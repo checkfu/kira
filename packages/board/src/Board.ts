@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
+import { makeMessages, messageType } from "./Messages.ts"
 import { makePeople, peopleOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
@@ -30,7 +31,12 @@ export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	const agents = makeAgents(sql, people)
-	const records = makeRecords(sql, [taskType(sql), projectType(sql), codeSessionType(sql)])
+	const records = makeRecords(sql, [
+		taskType(sql),
+		projectType(sql),
+		codeSessionType(sql),
+		messageType(),
+	])
 	const setting = (name: string): string | undefined =>
 		rows(
 			sql,
@@ -42,6 +48,7 @@ export const makeBoard = (sql: Sql) => {
 	const tasks = makeTasks(sql, records)
 	const projects = makeProjects(sql, records)
 	const code = makeCodeSessions(sql, records)
+	const messages = makeMessages(sql, records)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
@@ -75,6 +82,7 @@ export const makeBoard = (sql: Sql) => {
 		tasks,
 		projects,
 		code,
+		messages,
 
 		people,
 		agents,

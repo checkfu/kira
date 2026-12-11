@@ -53,6 +53,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, taskHref } from "./routes.ts"
+import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const TaskPageMessage = UiSchema.TaggedEnum({
@@ -527,6 +528,10 @@ const taskView = (
 					Subtasks(h, prefix, task, links.subtasks, model.subtask),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					ThreadPanel(h, {
+						key: `thread:${task.id}`,
+						props: { homeType: "task", home: task.id, archived: task.archived },
+					}),
 					ActivityFeed(h, activity, actors, projects, "task", (seq) =>
 						TaskPageMessage.ClickedUndo({ seq }),
 					),

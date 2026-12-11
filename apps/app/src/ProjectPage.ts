@@ -55,6 +55,7 @@ import {
 	refusedAs,
 	TaskCounts,
 } from "./Kira.ts"
+import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
@@ -516,6 +517,10 @@ const projectView = (
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					progressView(h, project, byStatus),
+					ThreadPanel(h, {
+						key: `thread:${project.id}`,
+						props: { homeType: "project", home: project.id, archived: project.archived },
+					}),
 					Feed(h, activity, actors, (seq) => ProjectPageMessage.ClickedUndo({ seq })),
 				),
 			),
