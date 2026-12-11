@@ -126,3 +126,41 @@ describe("files", () => {
 		assert.strictEqual(files.of("message", "m2").length, 1)
 	})
 })
+
+const frame = (id: string, address = "https://design.example/file/1?node=7") => ({
+	id,
+	homeType: "task" as const,
+	home: "t",
+	address,
+	title: "Checkout frame",
+})
+
+describe("attachments", () => {
+	it("an address is attached to a live record once, links only to its own app, and moves nothing", () => {
+		const made = board()
+		const { attachments, tasks } = made
+		refused("BadInput", () =>
+			attachments.attach(frame("x", "javascript:alert(1)"), at(ADA, 3), "a0"),
+		)
+		refused("BadInput", () => attachments.attach(frame("x", "not an address"), at(ADA, 3), "a0"))
+		const before = tasks.get("t")
+		const attached = attachments.attach(frame("a"), at(ADA, 4), "a1")
+		assert.strictEqual(attached.app, "design.example")
+		refused("IdTaken", () => attachments.attach(frame("b"), at(BEN, 5), "a2"))
+		// the task itself is as it was
+		assert.deepStrictEqual(tasks.get("t"), before)
+		// detached, then attached again: the same attachment comes back
+		attachments.edit("a", false, true, at(ADA, 6), "d1")
+		assert.deepStrictEqual(attachments.of("task", "t"), [])
+		assert.strictEqual(attachments.attach(frame("c"), at(BEN, 7), "a3").id, "a")
+		assert.strictEqual(attachments.of("task", "t").length, 1)
+		// nothing is attached to an archived task, or changed on one; a purge takes them along
+		tasks.edit("t", "archived", false, true, at(ADA, 8), "x1")
+		refused("NotFound", () =>
+			attachments.attach(frame("d", "https://other.example/1"), at(ADA, 9), "a4"),
+		)
+		refused("Archived", () => attachments.edit("a", false, true, at(ADA, 9), "d2"))
+		tasks.purge("t", at(ADA, 10), "p")
+		assert.isUndefined(attachments.get("a"))
+	})
+})

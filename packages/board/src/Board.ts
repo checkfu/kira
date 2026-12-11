@@ -3,6 +3,7 @@ import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeApprovals } from "./Approvals.ts"
+import { attachmentType, makeAttachments } from "./Attachments.ts"
 import { contactType, makeContacts } from "./Contacts.ts"
 import { fileType, makeFiles } from "./Files.ts"
 import { makeRefusals } from "./Refusals.ts"
@@ -57,6 +58,7 @@ export const makeBoard = (sql: Sql) => {
 			linkType(sql),
 			fileType(sql),
 			contactType,
+			attachmentType(sql),
 		],
 		notices.tell,
 	)
@@ -78,6 +80,7 @@ export const makeBoard = (sql: Sql) => {
 	const refusals = makeRefusals(sql)
 	const files = makeFiles(sql, records)
 	const contacts = makeContacts(sql, records)
+	const attachments = makeAttachments(sql, records)
 	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
@@ -120,6 +123,7 @@ export const makeBoard = (sql: Sql) => {
 		refusals,
 		files,
 		contacts,
+		attachments,
 		approvals,
 		notices,
 		sessions,

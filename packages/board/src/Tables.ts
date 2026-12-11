@@ -340,6 +340,19 @@ CREATE TABLE blobs_gone (blob TEXT PRIMARY KEY);
 CREATE TRIGGER files_removed AFTER DELETE ON files BEGIN
 	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
 END;
+-- A thing in another app shown on a task or a project: an address, attached once per record.
+CREATE TABLE attachments (
+	id TEXT PRIMARY KEY,
+	home_type TEXT NOT NULL,
+	home TEXT NOT NULL,
+	address TEXT NOT NULL,
+	app TEXT NOT NULL,
+	title TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	UNIQUE (home_type, home, address)
+);
 -- A person outside the team, as an import or a mirror met them. Its id is its source and its id there.
 CREATE TABLE contacts (
 	id TEXT PRIMARY KEY,
