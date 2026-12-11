@@ -1,17 +1,27 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
-import * as Optic from "effect/Optic"
+import type * as DateTime from "effect/DateTime"
 import * as Schema from "effect/Schema"
 import { Session } from "@kira/core/Session.middleware"
 import { Workspace, WORKSPACE } from "@kira/core/Workspace"
 import { IssueProject } from "./IssueProject.aggregate.ts"
 import { ProjectId } from "./Project.id.ts"
 import { ProjectCard } from "./ProjectCard.ts"
+import { foldProjectCard } from "./ProjectCard.fold.ts"
+import type { ProjectCardEvent } from "./ProjectCard.fold.ts"
 
 const ProjectsState = Schema.Struct({ projects: Schema.Record(ProjectId, ProjectCard) })
 type ProjectsState = typeof ProjectsState.Type
 
-const card = (id: ProjectId) => Optic.id<ProjectsState>().key("projects").at(id)
+/** The list after one of a project's events: its card folded as every list folds it. */
+const fold = (
+	list: ProjectsState,
+	event: ProjectCardEvent,
+	{ source, at }: { readonly source: { readonly id: ProjectId }; readonly at: DateTime.Utc },
+): ProjectsState => {
+	const card = foldProjectCard(list.projects[source.id], source.id, event, at)
+	return card === undefined ? list : { projects: { ...list.projects, [source.id]: card } }
+}
 
 /** Every project in the workspace, archived ones included. */
 export class IssueProjects extends Domain.View("IssueProjects", {
@@ -22,41 +32,16 @@ export class IssueProjects extends Domain.View("IssueProjects", {
 	state: ProjectsState,
 	initial: { projects: {} },
 	evolve: {
-		IssueProjectCreated: (list, event, { source, at }) => ({
-			projects: {
-				...list.projects,
-				[source.id]: {
-					id: source.id,
-					title: event.title,
-					status: event.status,
-					priority: event.priority,
-					lead: event.lead,
-					start: event.start,
-					target: event.target,
-					archived: false,
-					createdAt: at,
-					updatedAt: at,
-				},
-			},
-		}),
-		IssueProjectRenamed: (list, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, title: event.to, updatedAt: at }))(list),
-		IssueProjectDescribed: (list, _, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, updatedAt: at }))(list),
-		IssueProjectStatusSet: (list, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, status: event.to, updatedAt: at }))(list),
-		IssueProjectPrioritySet: (list, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, priority: event.to, updatedAt: at }))(list),
-		IssueProjectStartSet: (list, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, start: event.to, updatedAt: at }))(list),
-		IssueProjectTargetSet: (list, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, target: event.to, updatedAt: at }))(list),
-		IssueProjectLeadSet: (list, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, lead: event.to, updatedAt: at }))(list),
-		IssueProjectArchived: (list, _, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, archived: true, updatedAt: at }))(list),
-		IssueProjectRestored: (list, _, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, archived: false, updatedAt: at }))(list),
+		IssueProjectCreated: fold,
+		IssueProjectRenamed: fold,
+		IssueProjectDescribed: fold,
+		IssueProjectStatusSet: fold,
+		IssueProjectPrioritySet: fold,
+		IssueProjectStartSet: fold,
+		IssueProjectTargetSet: fold,
+		IssueProjectLeadSet: fold,
+		IssueProjectArchived: fold,
+		IssueProjectRestored: fold,
 	},
 }) {}
 

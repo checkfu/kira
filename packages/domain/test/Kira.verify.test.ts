@@ -3,10 +3,10 @@ import * as Verify from "@alchemy.run/domain/Verify"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
-import { Kira, KiraHandlers } from "../src/Kira.model.ts"
+import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 import { WorkspaceApi } from "../src/WorkspaceApi.api.ts"
 
-const story = Story.make(Kira, { layer: KiraHandlers })
+const story = Story.make(Kira, { layer: KiraInMemory })
 
 const STANDING = {
 	"Counter.TheCounterNeverGoesBelowZero": "proved",

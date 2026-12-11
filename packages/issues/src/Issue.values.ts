@@ -28,3 +28,6 @@ export type IssueTitle = typeof IssueTitle.Type
 
 export const IssueDescription = Domain.Sealed(Schema.String)
 export type IssueDescription = typeof IssueDescription.Type
+
+/** Statuses of issues still to be done: everything but done, canceled and duplicate. */
+export const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]

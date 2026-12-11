@@ -3,6 +3,21 @@ import * as Layer from "effect/Layer"
 import { Issue } from "../../issues/src/Issue.aggregate.ts"
 import { IssueAssignment } from "../../issues/src/IssueAssignment.decision.ts"
 import { IssueBoard, IssueBoardLive } from "../../issues/src/IssueBoard.view.ts"
+import {
+	IssueCards,
+	IssueCardsLive,
+	IssueCardStoreInMemory,
+} from "../../issues/src/IssueCards.projection.ts"
+import {
+	IssueProjectCards,
+	IssueProjectCardsLive,
+	IssueProjectCardStoreInMemory,
+} from "../../issues/src/IssueProjectCards.projection.ts"
+import {
+	IssueProjectSearch,
+	IssueProjectSearchLive,
+} from "../../issues/src/IssueProjectSearch.query.ts"
+import { IssueSearch, IssueSearchLive } from "../../issues/src/IssueSearch.query.ts"
 import { IssueDetail, IssueDetailLive } from "../../issues/src/IssueDetail.view.ts"
 import { IssueFiling } from "../../issues/src/IssueFiling.decision.ts"
 import { IssueProjecting } from "../../issues/src/IssueProjecting.decision.ts"
@@ -31,7 +46,8 @@ export class Kira extends Domain.Model("Kira", {
 		IssueProjectLeading,
 	],
 	views: [IssueBoard, IssueDetail, IssueProjects, IssueProjectDetail, Directory, Agents],
-	queries: [OpenTexts],
+	projections: [IssueCards, IssueProjectCards],
+	queries: [OpenTexts, IssueSearch, IssueProjectSearch],
 	relations: {
 		AnIssuesNumberWasGivenOut: Domain.Relation({
 			over: { counter: Counter, issue: Issue },
@@ -69,7 +85,16 @@ export class Kira extends Domain.Model("Kira", {
 	},
 }) {}
 
+/**
+ * Every handler of the model. The projections and their queries need their
+ * stores: D1 on Cloudflare (the server provides it), memory in stories
+ * (KiraInMemory).
+ */
 export const KiraHandlers = Layer.mergeAll(
+	IssueCardsLive,
+	IssueProjectCardsLive,
+	IssueSearchLive,
+	IssueProjectSearchLive,
 	IssueBoardLive,
 	IssueDetailLive,
 	IssueProjectsLive,
@@ -78,3 +103,12 @@ export const KiraHandlers = Layer.mergeAll(
 	AgentsLive,
 	OpenTextsLive,
 )
+
+/** The stores the projections write, in memory: for stories and local tools. */
+export const KiraStoresInMemory = Layer.mergeAll(
+	IssueCardStoreInMemory,
+	IssueProjectCardStoreInMemory,
+)
+
+/** Every handler with its stores in memory. */
+export const KiraInMemory = KiraHandlers.pipe(Layer.provide(KiraStoresInMemory))

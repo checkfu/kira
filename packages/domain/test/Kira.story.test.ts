@@ -35,9 +35,9 @@ import { IssueAlreadyFiled, IssueNotFiled } from "@kira/issues/IssueRejections"
 import { IssueRename, IssueRenamed } from "@kira/issues/IssueRename.command"
 import { IssuePrioritySet, IssueSetPriority } from "@kira/issues/IssueSetPriority.command"
 import { IssueSetStatus, IssueStatusSet } from "@kira/issues/IssueSetStatus.command"
-import { Kira, KiraHandlers } from "../src/Kira.model.ts"
+import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 
-const story = Story.make(Kira, { layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)) })
+const story = Story.make(Kira, { layer: KiraInMemory.pipe(Layer.provideMerge(Domain.VaultTest)) })
 
 const ada = Email.make("ada@example.com")
 const grace = Email.make("grace@example.com")

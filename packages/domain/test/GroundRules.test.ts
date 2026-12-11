@@ -42,7 +42,7 @@ import { Identifier, isIdentifier } from "@kira/kit/Identifier"
 import { IssueOpposites } from "@kira/issues/Issue.opposites"
 import { CoreOpposites } from "@kira/core/Core.opposites"
 import { IssueProjectOpposites } from "@kira/issues/IssueProject.opposites"
-import { Kira, KiraHandlers } from "../src/Kira.model.ts"
+import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 
 /**
  * CI's checks of the ground rules that the prover does not cover: no free
@@ -151,7 +151,7 @@ describe("ground rule 6: every event names its opposite", () => {
 
 describe("ground rule 6: an undo puts back what its event changed", () => {
 	const story = Story.make(Kira, {
-		layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)),
+		layer: KiraInMemory.pipe(Layer.provideMerge(Domain.VaultTest)),
 	})
 	const ada = Email.make("ada@example.com")
 	const grace = Email.make("grace@example.com")
@@ -304,7 +304,7 @@ describe("NamesCarryTheirApp", () => {
 
 describe("ground rule 6: an undo puts back what a project event changed", () => {
 	const story = Story.make(Kira, {
-		layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)),
+		layer: KiraInMemory.pipe(Layer.provideMerge(Domain.VaultTest)),
 	})
 	const ada = Email.make("ada@example.com")
 	const grace = Email.make("grace@example.com")
