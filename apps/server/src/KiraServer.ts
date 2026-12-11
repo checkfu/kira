@@ -29,7 +29,7 @@ const Traces = Cloudflare.Telemetry()
 const KiraLive = Layer.mergeAll(SessionLive, MembershipLive, Traces).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provideMerge(TextVault),
-	Layer.provide(Layer.mergeAll(TextStoreD1, CardStoresD1, HistoryStoreD1)),
+	Layer.provide(Layer.mergeAll(CardStoresD1, HistoryStoreD1).pipe(Layer.provideMerge(TextStoreD1))),
 	Layer.provide(
 		Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding),
 	),
