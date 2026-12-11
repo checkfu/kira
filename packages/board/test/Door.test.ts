@@ -571,4 +571,30 @@ describe("the door", () => {
 			"unlinked: blocked_by KIR-1",
 		)
 	})
+
+	it("a refused command leaves a line in the gate log, and act_many one for each refused", () => {
+		const { act, actMany, board, call } = door()
+		assert.strictEqual(
+			tagOf(() =>
+				act({ command: "TaskRename", input: { task: "KIR-9", title: "x" }, key: "a" }, call),
+			),
+			"NotFound",
+		)
+		actMany(
+			{
+				commands: [
+					{ command: "TaskFile", input: { title: "Ship" } },
+					{ command: "TaskArchive", input: { task: "KIR-9" } },
+				],
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			board.refusals.list(10).map((line) => [line.command, line.refused, line.by, line.for]),
+			[
+				["TaskArchive", "NotFound", CLAUDE, ADA],
+				["TaskRename", "NotFound", CLAUDE, ADA],
+			],
+		)
+	})
 })
