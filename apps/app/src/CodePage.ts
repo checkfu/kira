@@ -1,10 +1,10 @@
+import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { DateTime, Effect, Option, Schema, Stream } from "effect"
+import { Effect, Layer, Option, Schema, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { CodeSessionId } from "@kira/code/CodeSession.id"
-import { WORKSPACE } from "@kira/core/Workspace"
 import {
 	ageOf,
 	CodeEvent,
@@ -15,6 +15,7 @@ import {
 	HARNESSES,
 	harnessLabel,
 	modelLabel,
+	runnerLabel,
 	failureWords,
 	isWorking,
 	RetryCode,
@@ -24,7 +25,7 @@ import {
 	turnsOf,
 } from "./Code.ts"
 import type { Turn } from "./Code.ts"
-import { GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
+import { CodeGet, CodeSessions, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
 import { AppRoute, codeSessionHref, projectHref } from "./routes.ts"
 import { DISPLAY, statusOf } from "./CodeSidebar.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -49,6 +50,10 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 
 /** How long a start may take before the screen offers to try again. */
 const STALLED_AFTER = 45_000
+
+/** The session the page shows, once it has been read. */
+const sessionOf = (detail: AsyncResult.AsyncResult<{ readonly session: SessionRecord }, unknown>) =>
+	Option.getOrUndefined(Option.map(AsyncResult.value(detail), ({ session }) => session))
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
@@ -261,26 +266,8 @@ export const CodeHome = Html.component({
 	message: CodeHomeMessage,
 	queries: {
 		models: { query: CodeModels, args: ({ model }) => ({ harness: model.harness }) },
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		me: { query: GetMe, args: () => ({}) },
-		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...Option.match(AsyncResult.value(queries.projects), {
-						onNone: () => [],
-						onSome: ({ state }) =>
-							Option.match(state, {
-								onNone: () => [],
-								onSome: ({ projects }) => Object.values(projects).map((p) => p.title),
-							}),
-					}),
-					...codeSessionsOf(queries.sessions, null, true)
-						.slice(0, RECENT)
-						.map((s) => s.title),
-				]),
-		},
+		projects: { query: Projects, args: () => ({}) },
+		sessions: { query: CodeSessions, args: () => ({}) },
 	},
 })
 	.make({
@@ -342,22 +329,20 @@ export const CodeHome = Html.component({
 			}),
 		head: () => [Head.title("Code")],
 		view: (h, model) => {
-			const texts = textsOf(h.queries.texts)
-			const projects = liveProjectsOf(h.queries.projects, texts)
+			const projects = liveProjectsOf(h.queries.projects)
 			const project = projects.find((p) => p.id === model.project)
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const now = Date.now()
 			// your latest sessions, in this project when one is picked
-			const recent = codeSessionsOf(h.queries.sessions, me?.email ?? null)
+			const recent = codeSessionsOf(h.queries.sessions)
 				.filter((s) => !s.archived && (model.project === null || s.project === model.project))
 				.slice(0, RECENT)
 				.map((s) => ({
 					id: s.id,
-					title: textOf(texts, s.title) || "Session",
-					branch: modelLabel(s.model),
+					title: s.title || "Session",
+					branch: runnerLabel(s),
 					href: codeSessionHref(s.id),
 					...statusOf(s),
-					age: ageOf(DateTime.toEpochMillis(s.updatedAt), now),
+					age: ageOf(s.updatedAt, now),
 				}))
 			return h.div.attrs(sx(styles.home)).children(
 				h.h1
@@ -423,7 +408,8 @@ export const CodeHome = Html.component({
 			)
 		},
 	})
-	.pipe(Component.provide(StartCode.layer))
+	// its ids come from the browser's crypto, which the app's own layer keeps to itself
+	.pipe(Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
 	GotEvent: { event: CodeEvent },
@@ -457,25 +443,8 @@ export const CodeSession = Html.component({
 	message: CodeSessionMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...codeSessionsOf(queries.sessions, null, true).flatMap((s) =>
-						s.prompt === null ? [s.title] : [s.title, s.prompt],
-					),
-					...Option.match(AsyncResult.value(queries.projects), {
-						onNone: () => [],
-						onSome: ({ state }) =>
-							Option.match(state, {
-								onNone: () => [],
-								onSome: ({ projects }) => Object.values(projects).map((p) => p.title),
-							}),
-					}),
-				]),
-		},
+		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		projects: { query: Projects, args: () => ({}) },
 	},
 })
 	.make({
@@ -539,20 +508,17 @@ export const CodeSession = Html.component({
 				Ticked: ({ now }) => $.evolve({ now }),
 			}),
 		head: ($) => {
-			const card = codeSessionsOf($.queries.sessions, null, true).find((s) => s.id === $.props.id)
-			const title = card === undefined ? "Code" : textOf(textsOf($.queries.texts), card.title)
+			const card = sessionOf($.queries.detail)
+			const title = card === undefined ? "Code" : card.title
 			return [Head.title(title === "" ? "Code" : title)]
 		},
 		view: (h, model) => {
-			const texts = textsOf(h.queries.texts)
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-			const card = codeSessionsOf(h.queries.sessions, me?.email ?? null).find(
-				(s) => s.id === CodeSessionId.make(h.props.id),
-			)
+			const card = sessionOf(h.queries.detail)
 			const project =
 				card?.project === null || card === undefined
 					? undefined
-					: liveProjectsOf(h.queries.projects, texts).find((p) => p.id === card.project)
+					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 			const turns = turnsOf(model.events, model.preview)
 			const run = card === undefined ? "running" : runStateOf(card)
 			const starting = run === "starting" || (run === "failed" && model.retrying)
@@ -561,10 +527,10 @@ export const CodeSession = Html.component({
 				!model.retrying &&
 				run === "starting" &&
 				card !== undefined &&
-				model.now - DateTime.toEpochMillis(card.updatedAt) > STALLED_AFTER
+				model.now - card.updatedAt > STALLED_AFTER
 			const working = isWorking(turns) || starting
-			const prompt = card?.prompt === null || card === undefined ? "" : textOf(texts, card.prompt)
-			const label = card === undefined ? "" : modelLabel(card.model)
+			const prompt = card?.prompt ?? ""
+			const label = card === undefined ? "" : runnerLabel(card)
 			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 			const person =
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
@@ -573,9 +539,7 @@ export const CodeSession = Html.component({
 				h.header
 					.attrs(sx(styles.header))
 					.children(
-						h.h1
-							.attrs(sx(styles.title))
-							.children(card === undefined ? "Session" : textOf(texts, card.title)),
+						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
 						project !== undefined &&
 							h.a
 								.attrs({ href: projectHref(project.id), ...sx(styles.chip) })

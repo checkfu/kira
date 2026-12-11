@@ -1,0 +1,97 @@
+import { Schema } from "effect"
+
+/**
+ * The three things the board needs from a database. A Durable Object's own
+ * SQLite gives them on Cloudflare (`ctx.storage.sql`), and `node:sqlite`
+ * gives them in tests, so the whole board runs in a test with no server.
+ */
+export interface Sql {
+	readonly all: (query: string, ...binds: ReadonlyArray<Bind>) => ReadonlyArray<unknown>
+	readonly run: (query: string, ...binds: ReadonlyArray<Bind>) => void
+	/** Everything `work` does, or none of it. */
+	readonly atomically: <A>(work: () => A) => A
+}
+
+/** What a statement may be given, and what a column holds. */
+export type Bind = string | number | null
+
+/** A field's value: what a column holds, or a yes or no (kept as 1 or 0). */
+export type Value = Bind | boolean
+export const Value = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null])
+export const stored = (value: Value): Bind => (typeof value === "boolean" ? (value ? 1 : 0) : value)
+
+/** A yes or no as a column holds it. */
+export const Flag = Schema.Literals([0, 1])
+
+/** Reads rows, each checked against what the caller expects of it. */
+export const rows = <A>(
+	sql: Sql,
+	row: Schema.Codec<A, unknown>,
+	query: string,
+	...binds: ReadonlyArray<Bind>
+): ReadonlyArray<A> => Schema.decodeSync(Schema.Array(row))(sql.all(query, ...binds))
+
+/** Whether a query finds anything. */
+export const any = (sql: Sql, query: string, ...binds: ReadonlyArray<Bind>): boolean =>
+	sql.all(query, ...binds).length > 0
+
+/** Statements run once each, in order, and never edited after they ship: add a new one. */
+export const migrate = (sql: Sql, migrations: ReadonlyArray<string>) => {
+	sql.run("CREATE TABLE IF NOT EXISTS migrations (step INTEGER PRIMARY KEY)")
+	const [done] = rows(
+		sql,
+		Schema.Struct({ step: Schema.NullOr(Schema.Int) }),
+		"SELECT MAX(step) AS step FROM migrations",
+	)
+	for (let step = (done?.step ?? -1) + 1; step < migrations.length; step++) {
+		sql.atomically(() => {
+			for (const statement of splitStatements(migrations[step] ?? "")) {
+				sql.run(statement)
+			}
+			sql.run("INSERT INTO migrations (step) VALUES (?)", step)
+		})
+	}
+}
+
+/** One statement at a time; a trigger's body keeps its own semicolons. */
+const splitStatements = (script: string): ReadonlyArray<string> => {
+	const statements: Array<string> = []
+	let current = ""
+	for (const line of script.split("\n")) {
+		if (line.trim() === "" || line.trim().startsWith("--")) {
+			continue
+		}
+		current += `${line}\n`
+		const trigger = /^\s*CREATE TRIGGER/iu.test(current)
+		if (trigger ? /^\s*END;\s*$/iu.test(line) : line.trimEnd().endsWith(";")) {
+			statements.push(current)
+			current = ""
+		}
+	}
+	return current.trim() === "" ? statements : [...statements, current]
+}
+
+/**
+ * Runs `work` and takes back everything it wrote, answering what it
+ * answered: how a plan says what a run would do without a second copy of
+ * the run to drift from it. Only at the top: never inside a transaction.
+ */
+export const tryOut = <A>(sql: Sql, work: () => A): A => {
+	const takenBack = new Error("taken back")
+	const answered: Array<A> = []
+	try {
+		sql.atomically(() => {
+			answered.push(work())
+			throw takenBack
+		})
+	} catch (error) {
+		if (error !== takenBack) {
+			throw error
+		}
+	}
+	const [answer] = answered
+	if (answer === undefined) {
+		throw takenBack
+	}
+	return answer
+}

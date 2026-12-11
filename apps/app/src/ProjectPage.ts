@@ -1,65 +1,77 @@
-import { wordsFor } from "@kira/domain/Refusals"
-import { Component, Head, UiSchema } from "effect/ui"
+import { AttachmentsOn } from "./AttachmentsOn.ts"
+import { FilesOn } from "./FilesOn.ts"
+import { GoBackDialog } from "./GoBackDialog.ts"
+import { REFUSALS } from "@kira/board/Refused"
+import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/core/Project/Project.id"
-import type { ProjectDetails } from "@kira/core/Project/ProjectCard"
-import type { ProjectActivityEntry } from "@kira/core/Project/ProjectDetail.view"
-import { Day } from "@kira/core/Project/Project.values"
+import type { Change } from "@kira/board/Values"
+import { Day } from "@kira/board/Values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
-import type { Actor, Person } from "./Task.ts"
-import { Priority, priorityLabel } from "./Task.ts"
+import { StarButton } from "./Stars.ts"
+import type { Actor, Person, Status } from "./Task.ts"
+import { taskKey } from "./Task.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
-import {
-	dayLabel,
-	percentOf,
-	progressOf,
-	projectRing,
-	projectStatusLabel,
-	ProjectStatus,
-} from "./Project.ts"
+import { dayLabel, percentOf, progressOf, projectStatusLabel } from "./Project.ts"
 import {
 	closedProjectPicker,
 	openProjectPicker,
 	pickedProjectChange,
 	ProjectPickerKey,
 	ProjectPickers,
+	leadField,
+	projectStatusField,
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
-import type { Happened } from "./ActivityFeed.ts"
-import { Feed, nameOf } from "./ActivityFeed.ts"
+import { ActivityFeed } from "./ActivityFeed.ts"
+import { priorityField, statusField } from "./fields.ts"
+import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import type { TaskListed } from "@kira/board/Tasks"
+import type { Property } from "./ui/uicontext/components/domain/Record.ts"
+import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
-import { AppRoute, projectHref, projectTasksHref } from "./routes.ts"
+import { AppRoute, projectHref, projectTasksHref, projectUpdatesHref, taskHref } from "./routes.ts"
+
+/** What still needs doing: the statuses Overview lists. */
+const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]
+const OPEN_SHOWN = 8
+import { updateLine } from "./ProjectUpdates.ts"
+import type { Update } from "@kira/board/Updates"
 import {
 	actorsOf,
 	archiveProject,
+	undoChange,
+	undoToast,
 	countsOf,
 	totalOf,
 	describeProject,
-	detailedProject,
 	editProject,
-	Kira,
-	namesOf,
 	peopleOf,
-	projectCardsOf,
 	restoreProject,
-	textOf,
-	textsOf,
-	textsToOpen,
-	NOT_LOADED,
 	readFailed,
+	Agents,
+	People,
+	ProjectGet,
+	UpdatesOf,
+	Tasks,
+	loadedTasks,
+	Projects,
+	refusedAs,
+	TaskCounts,
+	GetMe,
+	prefixShown,
 } from "./Kira.ts"
-import type { Texts } from "./Kira.ts"
+import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { FollowButton } from "./Follow.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
@@ -75,15 +87,31 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	ClickedArchive: { archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	ClickedUndo: { seq: Schema.Int },
+	ClickedGoBack: { seq: Schema.Int },
+	ClosedGoBack: {},
+	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
 
+/** A page too narrow for its properties beside it. */
+const NARROW_PAGE = "@container page (max-width: 759px)"
+
 const styles = stylex.create({
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	// the page is the container its narrow layout answers to, whatever the frame around it
+	page: {
+		display: "flex",
+		flexDirection: "column",
+		minHeight: 0,
+		height: "100%",
+		containerType: "inline-size",
+		containerName: "page",
+	},
 	layout: {
 		position: "relative",
 		display: "grid",
-		gridTemplateColumns: "minmax(0, 1fr) 300px",
+		// narrow, the properties go under the page's content
+		gridTemplateColumns: { default: "minmax(0, 1fr) 300px", [NARROW_PAGE]: "minmax(0, 1fr)" },
 		flexGrow: 1,
 		minHeight: 0,
 		overflow: "auto",
@@ -110,9 +138,15 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	main: { paddingBlock: "56px 64px", paddingInline: 56 },
+	main: {
+		paddingBlock: { default: "56px 64px", [NARROW_PAGE]: "64px 24px" },
+		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
+	},
 	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
-	side: { paddingBlockStart: 56, paddingInline: "8px 24px" },
+	side: {
+		paddingBlock: { default: "56px 0", [NARROW_PAGE]: "0 32px" },
+		paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 },
+	},
 	sideLabel: {
 		margin: 0,
 		marginBlockEnd: 8,
@@ -163,6 +197,41 @@ const styles = stylex.create({
 		justifyContent: "space-between",
 		fontSize: text.base,
 	},
+	openList: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	openTask: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 30,
+		paddingInline: 6,
+		marginInline: -6,
+		borderRadius: 6,
+		color: color.fg,
+		textDecoration: "none",
+		fontSize: text.base,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+	},
+	openKey: { color: color.muted, flexShrink: 0 },
+	openTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	latestEmpty: { margin: 0, color: color.muted, fontSize: text.base },
+	latestSaid: {
+		margin: 0,
+		marginBlockStart: 6,
+		fontSize: text.base,
+		lineHeight: 1.5,
+		whiteSpace: "pre-wrap",
+		display: "-webkit-box",
+		WebkitLineClamp: 4,
+		WebkitBoxOrient: "vertical",
+		overflow: "hidden",
+	},
 	progressTitle: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
 	progressLink: {
 		color: { default: color.muted, ":hover": color.fg },
@@ -188,85 +257,31 @@ const fillWidth = stylex.create({
 const newRequest = () => `edit_${crypto.randomUUID()}`
 
 type Detail = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{
-		readonly project: ProjectDetails | null
-		readonly activity: ReadonlyArray<ProjectActivityEntry>
-	}>,
+	{
+		readonly project: DetailedProject
+		readonly history: ReadonlyArray<Change>
+		readonly links: ReadonlyArray<LinkShown>
+	},
 	unknown
 >
 
-const detailOf = (detail: Detail) => Option.flatMap(AsyncResult.value(detail), ({ state }) => state)
+const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
+	Option.map(AsyncResult.value(detail), ({ project }) => project)
 
-const projectOf = (detail: Detail, texts: Texts): Option.Option<DetailedProject> =>
-	Option.flatMap(detailOf(detail), (d) =>
-		Option.map(Option.fromNullishOr(d.project), (details) => detailedProject(texts, details)),
-	)
+const activityOf = (detail: Detail): ReadonlyArray<Change> =>
+	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
-const activityOf = (detail: Detail): ReadonlyArray<ProjectActivityEntry> =>
-	Option.match(detailOf(detail), { onNone: () => [], onSome: (d) => d.activity })
+const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
+	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
 
-const decodeStatus = Schema.decodeUnknownOption(ProjectStatus)
-
-const plain = (texts: Texts, value: ProjectActivityEntry["to"]) =>
-	value === null ? null : typeof value === "object" ? textOf(texts, value) : value
-
-const decodePriority = Schema.decodeUnknownOption(Priority)
-
-/** What happened to the project, in words. */
-const happened = (
-	texts: Texts,
-	people: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<ProjectActivityEntry>,
-): ReadonlyArray<Happened> =>
-	activity.map((entry) => {
-		const to = plain(texts, entry.to)
-		const said = (() => {
-			switch (entry.kind) {
-				case "created":
-					return "created the project"
-				case "title":
-					return `renamed the project to “${String(to ?? "")}”`
-				case "status": {
-					const status = decodeStatus(to)
-					return `set the status to ${status._tag === "Some" ? projectStatusLabel[status.value] : String(to)}`
-				}
-				case "priority": {
-					const priority = decodePriority(to)
-					return priority._tag === "None"
-						? `set the priority to ${String(to)}`
-						: priority.value === "none"
-							? "removed the priority"
-							: `set the priority to ${priorityLabel[priority.value]}`
-				}
-				case "lead":
-					return to === null
-						? "removed the lead"
-						: to === entry.by
-							? "made themselves the lead"
-							: `made ${nameOf(people, String(to))} the lead`
-				case "start":
-					return to === null
-						? "removed the start date"
-						: `set the start date to ${dayLabel(Number(to))}`
-				case "target":
-					return to === null
-						? "removed the target date"
-						: `set the target date to ${dayLabel(Number(to))}`
-				case "archived":
-					return "archived the project"
-				case "restored":
-					return "restored the project"
-			}
-		})()
-		const status = entry.kind === "status" ? decodeStatus(to) : Option.none()
-		return {
-			seq: entry.seq,
-			by: entry.by,
-			at: entry.at,
-			said,
-			glyph: status._tag === "Some" ? projectRing(status.value) : undefined,
-		}
-	})
+/** A project's fields, as its activity words them. */
+export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+	projectStatusField,
+	priorityField,
+	leadField(people),
+	{ key: "start", label: "Start date", kind: "date" },
+	{ key: "target", label: "Target date", kind: "date" },
+]
 
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
@@ -280,52 +295,36 @@ export const ProjectPage = Html.component({
 			description: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
+		/** the change GoBack is being asked about, while its dialog is open */
+		goingBack: Schema.NullOr(Schema.Int),
 	}),
 	message: ProjectPageMessage,
 	queries: {
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		detail: {
-			query: Kira.ProjectDetail,
-			args: ({ props }) => ({ key: ProjectId.make(props.id) }),
+		projects: { query: Projects, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
+		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
+		open: {
+			query: Tasks,
+			args: ({ props }) => ({
+				filter: { project: props.id, statuses: OPEN },
+				order: "board" as const,
+			}),
 		},
 		// How many of the project's tasks have each status: its progress, without its tasks.
-		counts: {
-			query: Kira.TaskCounts,
-			args: ({ props }) => ({ input: { project: ProjectId.make(props.id) } }),
-		},
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
-		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...projectCardsOf(queries.projects).map((card) => card.title),
-					...namesOf(queries.directory, queries.agents),
-					...Option.match(detailOf(queries.detail), {
-						onNone: () => [],
-						onSome: ({ project, activity }) => [
-							...(project === null ? [] : [project.title, project.description]),
-							...activity.flatMap(({ from, to }) =>
-								[from, to].filter(
-									(value): value is Exclude<typeof value, string | number | null> =>
-										value !== null && typeof value === "object",
-								),
-							),
-						],
-					}),
-				]),
-		},
+		counts: { query: TaskCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
+		people: { query: People, args: () => ({}) },
+		agents: { query: Agents, args: () => ({}) },
 	},
 })
 	.make({
-		init: () => ({ picker: closedProjectPicker, typing: {}, error: null }),
+		init: () => ({ picker: closedProjectPicker, typing: {}, error: null, goingBack: null }),
 		update: ($, message) => {
-			const shown = () =>
-				Option.getOrUndefined(projectOf($.queries.detail, textsOf($.queries.texts)))
+			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 			const save = (change: ProjectChange) => {
 				const project = shown()
 				if (project === undefined) {
-					return $.evolve({ error: wordsFor("NotFound") })
+					return $.evolve({ error: REFUSALS.NotFound })
 				}
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedProjectPicker, error: null }).run(
@@ -357,7 +356,7 @@ export const ProjectPage = Html.component({
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				ClickedArchive: ({ archived }) => {
-					const projectId = ProjectId.make($.props.id)
+					const projectId = $.props.id
 					return $.evolve({ error: null }).run(
 						archived
 							? restoreProject(newRequest(), projectId)
@@ -370,17 +369,22 @@ export const ProjectPage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				ClickedGoBack: ({ seq }) => $.evolve({ goingBack: seq }),
+				ClosedGoBack: () => $.evolve({ goingBack: null }),
+				ClickedUndo: ({ seq }) =>
+					$.evolve({ error: null }).run(
+						undoChange(seq).pipe(
+							Command.map(({ reason }) => ProjectPageMessage.UndoSettled({ reason })),
+						),
+					),
+				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 			})
 		},
 		head: ({ queries }) => [
-			Head.title(
-				Option.getOrUndefined(projectOf(queries.detail, textsOf(queries.texts)))?.title ??
-					"Project",
-			),
+			Head.title(Option.getOrUndefined(projectOf(queries.detail))?.title ?? "Project"),
 		],
 		view: (h, model) => {
-			const texts = textsOf(h.queries.texts)
-			const project = projectOf(h.queries.detail, texts)
+			const project = projectOf(h.queries.detail)
 			const byStatus = countsOf(h.queries.counts) ?? {}
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
@@ -397,28 +401,28 @@ export const ProjectPage = Html.component({
 				ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
 				Option.match(project, {
 					onNone: () =>
-						h.p
-							.attrs(sx(styles.muted))
-							.children(
-								readFailed(h.queries.detail)
-									? NOT_LOADED
-									: AsyncResult.isSuccess(h.queries.detail)
-										? "There's no such project."
-										: "Loading…",
-							),
+						readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+							? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
+							: h.p
+									.attrs(sx(styles.muted))
+									.children(
+										refusedAs(h.queries.detail, "NotFound")
+											? "There's no such project."
+											: "Loading…",
+									),
 					onSome: (loaded) =>
 						projectView(
 							h,
 							loaded,
 							model,
-							peopleOf(h.queries.directory, texts),
-							actorsOf(h.queries.directory, h.queries.agents, texts),
-							happened(
-								texts,
-								actorsOf(h.queries.directory, h.queries.agents, texts),
-								activityOf(h.queries.detail),
-							),
+							peopleOf(h.queries.people),
+							actorsOf(h.queries.people, h.queries.agents),
+							activityOf(h.queries.detail),
+							linksOf(h.queries.detail),
+							prefixShown(h.queries.me),
 							byStatus,
+							Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
+							loadedTasks(h.queries.open),
 						),
 				}),
 			)
@@ -436,6 +440,70 @@ const iconButton = (
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
 		.on("click", message)
 		.children(FrameIcon(h, icon, 15))
+
+/** The project's latest update on its Overview, or where to post the first. */
+const latestView = (
+	h: Html.H<ProjectPageMessage>,
+	projectId: string,
+	latest: Update | undefined,
+	actors: ReadonlyArray<Actor>,
+) =>
+	h.section
+		.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) })
+		.children(
+			h.div
+				.attrs(sx(styles.progressHead))
+				.children(
+					h.h2
+						.attrs({ id: "latest-heading", ...sx(styles.progressTitle) })
+						.children("Latest update"),
+					h.a
+						.attrs({ href: projectUpdatesHref(projectId), ...sx(styles.progressLink) })
+						.children(latest === undefined ? "Post an update →" : "All updates →"),
+				),
+			latest === undefined
+				? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
+				: h.div.children(
+						updateLine(h, latest, actors),
+						h.p.attrs(sx(styles.latestSaid)).children(latest.description),
+					),
+		)
+
+/** The tasks still to do in the project, the first few, each linked. */
+const openView = (
+	h: Html.H<ProjectPageMessage>,
+	projectId: string,
+	open: ReadonlyArray<TaskListed>,
+	prefix: string,
+) =>
+	h.section.attrs({ "aria-labelledby": "open-heading", ...sx(styles.progress) }).children(
+		h.div
+			.attrs(sx(styles.progressHead))
+			.children(
+				h.h2.attrs({ id: "open-heading", ...sx(styles.progressTitle) }).children("Open tasks"),
+				h.a
+					.attrs({ href: projectTasksHref(projectId), ...sx(styles.progressLink) })
+					.children("All tasks →"),
+			),
+		open.length === 0
+			? h.p.attrs(sx(styles.latestEmpty)).children("Nothing open.")
+			: h.ul.attrs(sx(styles.openList)).children(
+					...open.slice(0, OPEN_SHOWN).map((task) => {
+						const glyph = statusField.options?.find((option) => option.value === task.status)?.glyph
+						return h.li
+							.key(task.id)
+							.children(
+								h.a
+									.attrs({ href: taskHref(prefix, task), ...sx(styles.openTask) })
+									.children(
+										glyph === undefined ? null : GlyphView(h, glyph, 14),
+										h.span.attrs(sx(styles.openKey)).children(taskKey(prefix, task)),
+										h.span.attrs(sx(styles.openTitle)).children(task.title),
+									),
+							)
+					}),
+				),
+	)
 
 const progressView = (
 	h: Html.H<ProjectPageMessage>,
@@ -487,6 +555,7 @@ const projectView = (
 	model: {
 		readonly picker: ProjectPickerState
 		readonly error: string | null
+		readonly goingBack: number | null
 		readonly typing: {
 			readonly title?: string | undefined
 			readonly description?: string | undefined
@@ -494,14 +563,23 @@ const projectView = (
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<Happened>,
+	activity: ReadonlyArray<Change>,
+	links: ReadonlyArray<LinkShown>,
+	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
+	latest: Update | undefined,
+	open: ReadonlyArray<TaskListed>,
 ) =>
 	h.div
 		.key(project.id)
 		.attrs(sx(styles.layout))
 		.children(
 			h.div.attrs({ role: "toolbar", "aria-label": "Project", ...sx(styles.toolbar) }).children(
+				StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
+				FollowButton(h, {
+					key: `follow:${project.id}`,
+					props: { type: "project", id: project.id },
+				}),
 				iconButton(
 					h,
 					"link",
@@ -543,8 +621,36 @@ const projectView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					FilesOn(h, {
+						key: `files:${project.id}`,
+						props: { homeType: "project", home: project.id },
+					}),
+					AttachmentsOn(h, {
+						key: `attachments:${project.id}`,
+						props: { homeType: "project", home: project.id },
+					}),
+					latestView(h, project.id, latest, actors),
 					progressView(h, project, byStatus),
-					Feed(h, activity, actors),
+					openView(h, project.id, open, prefix),
+					ThreadPanel(h, {
+						key: `thread:${project.id}`,
+						props: { homeType: "project", home: project.id, archived: project.archived },
+					}),
+					ActivityFeed(h, {
+						activity,
+						actors,
+						record: { what: "project", fields: projectFields(people) },
+						links,
+						prefix,
+						undo: (seq) => ProjectPageMessage.ClickedUndo({ seq }),
+						goBack: (seq) => ProjectPageMessage.ClickedGoBack({ seq }),
+					}),
+					model.goingBack !== null &&
+						GoBackDialog(h, {
+							key: `go-back:${project.id}:${model.goingBack}`,
+							props: { type: "project", id: project.id, seq: model.goingBack },
+							onEmit: () => ProjectPageMessage.ClosedGoBack(),
+						}),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(

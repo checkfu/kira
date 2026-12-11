@@ -1,0 +1,218 @@
+import type { Html } from "effect/ui/html"
+import { Menu } from "effect/ui/kit"
+import * as stylex from "@stylexjs/stylex"
+import type { LinkShown, NewLink } from "@kira/board/Links"
+import type { TaskRef } from "@kira/board/Tasks"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { text } from "./text.stylex.ts"
+import type { Project } from "./Project.ts"
+import { projectHref, taskHref } from "./routes.ts"
+import { taskKey } from "./Task.ts"
+import type { PickerMessages, PickerState } from "./TaskPickers.ts"
+
+/** What a link is, read from this task: the three ways to add one. */
+export type LinkWay = "blocks" | "blocked_by" | "relates"
+
+const WAYS: ReadonlyArray<{ readonly way: LinkWay; readonly label: string }> = [
+	{ way: "blocked_by", label: "Blocked by" },
+	{ way: "blocks", label: "Blocks" },
+	{ way: "relates", label: "Related" },
+]
+
+const wayOf = (link: LinkShown): LinkWay =>
+	link.kind === "refs" ? "relates" : link.direction === "out" ? "blocks" : "blocked_by"
+
+/**
+ * The link a choice makes from this task. A choice is "task:<id>" or
+ * "project:<id>"; only Related takes a project.
+ */
+export const linkFrom = (task: string, way: LinkWay, choice: string): NewLink | undefined => {
+	const [type, ...rest] = choice.split(":")
+	const id = rest.join(":")
+	if (
+		(type !== "task" && type !== "project") ||
+		id === "" ||
+		(type === "project" && way !== "relates")
+	) {
+		return undefined
+	}
+	const here = { type: "task" as const, id: task }
+	const other = { type: type === "project" ? ("project" as const) : ("task" as const), id }
+	const [source, target] = way === "blocked_by" ? [other, here] : [here, other]
+	return {
+		sourceType: source.type,
+		source: source.id,
+		kind: way === "relates" ? "refs" : "blocks",
+		targetType: target.type,
+		target: target.id,
+	}
+}
+
+/** The link as stored, from the link this task shows. */
+export const linkOf = (task: string, link: LinkShown): NewLink =>
+	link.direction === "out"
+		? {
+				sourceType: "task",
+				source: task,
+				kind: link.kind,
+				targetType: link.other.type,
+				target: link.other.id,
+			}
+		: {
+				sourceType: link.other.type,
+				source: link.other.id,
+				kind: link.kind,
+				targetType: "task",
+				target: task,
+			}
+
+const styles = stylex.create({
+	section: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
+	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	group: { display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" },
+	way: { color: color.muted, minWidth: 80 },
+	row: { display: "inline-flex", alignItems: "center", gap: 2 },
+	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
+	gone: { color: color.muted, textDecoration: "line-through" },
+	add: { display: "flex", gap: 4 },
+	positioner: { zIndex: 50 },
+})
+
+/**
+ * A task's links: what blocks it, what it blocks, and what it relates to,
+ * each taken off with ×, and the three ways to add one through a search.
+ */
+export const LinksPanel = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly prefix: string
+		readonly task: { readonly id: string; readonly archived: boolean }
+		readonly links: ReadonlyArray<LinkShown>
+		/** Tasks the search found, and the projects Related may point at. */
+		readonly candidates: ReadonlyArray<TaskRef>
+		readonly projects: ReadonlyArray<Project>
+		readonly state: PickerState
+		readonly messages: PickerMessages<M>
+		readonly unlink: (link: LinkShown) => M
+	},
+) => {
+	const { prefix, task, state, messages } = options
+	const on = options.links.filter((link) => link.on)
+	const adding = WAYS.find((each) => each.way === state?.key)
+	const query = (state?.query ?? "").trim().toLowerCase()
+	const linked = new Set(on.map((link) => `${link.other.type}:${link.other.id}`))
+	const items =
+		adding === undefined
+			? []
+			: [
+					...options.candidates.map((other) => ({
+						value: `task:${other.id}`,
+						label: `${taskKey(prefix, other)} ${other.title}`,
+					})),
+					...(adding.way === "relates"
+						? options.projects
+								.filter(
+									(project) => !project.archived && project.title.toLowerCase().includes(query),
+								)
+								.map((project) => ({ value: `project:${project.id}`, label: project.title }))
+						: []),
+				].filter((item) => !linked.has(item.value))
+	const triggerId = h.id("link-picker")
+	const otherView = (link: LinkShown) =>
+		h.a
+			.attrs({
+				href:
+					link.other.number === null
+						? projectHref(link.other.id)
+						: taskHref(prefix, { number: link.other.number, title: link.other.title }),
+				...sx(styles.link, link.other.archived && styles.gone),
+			})
+			.children(
+				link.other.number === null
+					? link.other.title
+					: `${taskKey(prefix, { number: link.other.number })} ${link.other.title}`,
+			)
+	return Menu(h, {
+		key: "links-menu",
+		props: {
+			open: adding !== undefined,
+			triggerId: adding === undefined ? null : triggerId,
+			items,
+			query: state?.query ?? "",
+			autoHighlight: "always",
+			side: "bottom",
+			align: "start",
+			sideOffset: 4,
+		},
+		onEmit: only({
+			RequestedClose: () => messages.closed,
+			RequestedQuery: ({ query: typed }) => messages.typed(typed),
+			Picked: ({ value }) => messages.picked(value),
+		}),
+		view: (menu) =>
+			h.section.attrs({ "aria-label": "Links", ...sx(styles.section) }).children(
+				h.h2.attrs(sx(styles.head)).children("Links"),
+				...WAYS.flatMap(({ way, label }) => {
+					const these = on.filter((link) => wayOf(link) === way)
+					return these.length === 0
+						? []
+						: [
+								h.div.attrs(sx(styles.group)).children(
+									h.span.attrs(sx(styles.way)).children(label),
+									...these.map((link) =>
+										h.span
+											.key(link.id)
+											.attrs(sx(styles.row))
+											.children(
+												otherView(link),
+												!task.archived &&
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.attrs({
+															"aria-label": `Take off: ${label.toLowerCase()} ${link.other.title}`,
+														})
+														.on("click", options.unlink(link))
+														.children("×"),
+											),
+									),
+								),
+							]
+				}),
+				!task.archived &&
+					h.div.attrs(sx(styles.add)).children(
+						...WAYS.map(({ way, label }) => {
+							const button = Button(h, { size: "sm", emphasis: "ghost" }).attrs({
+								"aria-haspopup": "menu",
+								id: state?.key === way ? triggerId : undefined,
+							})
+							return (
+								state?.key === way
+									? menu.trigger({ element: button })
+									: button.on("click", messages.opened(way))
+							).children(`${label}…`)
+						}),
+					),
+				menu
+					.positioner(h.div)
+					.attrs(sx(styles.positioner))
+					.children(
+						menu
+							.popup(h.div)
+							.attrs(sx(choicePickerStyle.popup))
+							.children(
+								...ChoicePicker(h, menu, {
+									label: adding?.label ?? "",
+									placeholder:
+										adding?.way === "relates" ? "Find a task or project…" : "Find a task…",
+									items,
+									none: ":none",
+									empty: "No matches",
+								}),
+							),
+					),
+			),
+	})
+}

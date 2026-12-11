@@ -7,14 +7,9 @@
 		"build": "vite build"
 	},
 	"dependencies": {
-		"@alchemy.run/domain": "catalog:",
 		"@fontsource-variable/inter": "5.3.1",
-		"@kira/code": "workspace:*",
-		"@kira/core": "workspace:*",
-		"@kira/domain": "workspace:*",
+		"@kira/board": "workspace:*",
 		"@kira/door": "workspace:*",
-		"@kira/kit": "workspace:*",
-		"@kira/tasks": "workspace:*",
 		"@stylexjs/stylex": "0.19.2",
 		"effect": "catalog:"
 	},

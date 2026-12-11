@@ -26,5 +26,3 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run check
-      - name: Count the stories that pass
-        run: bun run --cwd packages/domain stories | tee -a "$GITHUB_STEP_SUMMARY"

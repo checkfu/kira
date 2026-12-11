@@ -15,7 +15,7 @@ export type Edit = typeof Edit.Type
 export const ItemAction = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
-	/** a mark before the label on its button, as Linear's "⌘ Actions" */
+	/** a mark before the label on its button, as in "⌘ Actions" */
 	hint: Schema.optional(Schema.String),
 	tone: Schema.optional(Schema.Literals(["neutral", "accent", "danger"])),
 	/** destructive or irreversible: an agent must name the items it applies to, and a person confirms */
@@ -361,7 +361,7 @@ export const choicesOf = (property: Property): ReadonlyArray<PropertyOption> =>
 				value: String(n),
 				label: n === 0 ? "No rating" : `${"★".repeat(n)}${"☆".repeat(ratingMax(property) - n)}`,
 			}))
-		: (property.options ?? [])
+		: (property.options ?? []).filter((option) => option.offered !== false)
 
 /** A menu's picked value as the field's value: a rating's number, or the choice itself. */
 export const choiceValue = (property: Property, choice: string): Value =>

@@ -22,3 +22,9 @@ export const tableLead = stylex.defineVars({
 	/** its width when rows open their record */
 	openable: { default: "76px", "@media (pointer: coarse)": "133px" },
 })
+
+/**
+ * A record list's rows, as one: while the keyboard has a row (focus is visible inside), the
+ * pointer's hover band stays off the others, so one row reads as current. @internal
+ */
+export const listRows = stylex.defineMarker()

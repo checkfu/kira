@@ -1,0 +1,783 @@
+import { Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
+import { Agent, AgentChoice, AgentId } from "./Agents.ts"
+import { Approval } from "./Approvals.ts"
+import {
+	CodeSession,
+	CodeSessionField,
+	CodeSessionFilter,
+	CodeSessionListed,
+	CodeTerminal as CodeTerminalReach,
+	NewCodeSession,
+	NewMachineSession,
+} from "./CodeSessions.ts"
+import { LinkShown, NewLink } from "./Links.ts"
+import { Import, PeopleMatches } from "./Imports.ts"
+import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
+import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
+import { Contact, SeenContact } from "./Contacts.ts"
+import { EmojiMark } from "./Emoji.ts"
+import { File, FileHome } from "./Files.ts"
+import { GoBackLine } from "./GoBack.ts"
+import { Machine, MachineId, MachineName } from "./Machines.ts"
+import { Starred, StarType } from "./Stars.ts"
+import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
+import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
+import {
+	HomeType,
+	ImportedMessage,
+	Message,
+	MessageField,
+	MessageFound,
+	NewMessage,
+} from "./Messages.ts"
+import { Person } from "./People.ts"
+import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
+import { RefusalNoted } from "./Refusals.ts"
+import { Refused } from "./Refused.ts"
+import { Value } from "./Sql.ts"
+import {
+	ImportedTask,
+	NewTask,
+	Task,
+	TaskField,
+	TaskFilter,
+	Subtask,
+	TaskListed,
+	TaskRef,
+} from "./Tasks.ts"
+import { Change, Id } from "./Values.ts"
+import { Backup } from "./Backup.ts"
+
+/**
+ * What the screens ask the server, and what it answers. The server answers
+ * each of these from the board; the screens call them through one typed
+ * client. A command carries a `key` the caller makes up: sent again with the
+ * same key, it runs once.
+ */
+
+const Key = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+const Take = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
+const page = <S extends Schema.Top>(entry: S) =>
+	Schema.Struct({ entries: Schema.Array(entry), cursor: Schema.NullOr(Schema.String) })
+
+export class Me extends Rpc.make("Me", {
+	success: Schema.Struct({
+		email: Schema.String,
+		/** Null for someone signed in who has not joined yet. */
+		name: Schema.NullOr(Schema.String),
+		/** The letters before a task's number. */
+		prefix: Schema.String,
+		/** Whether they may join: false for someone signed in who hasn't been invited. */
+		mayJoin: Schema.Boolean,
+		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */
+		claiming: Schema.Boolean,
+	}),
+}) {}
+
+export class Join extends Rpc.make("Join", {
+	payload: {
+		name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+		/** The task prefix, chosen once by whoever claims the workspace: one to five capitals. */
+		prefix: Schema.optional(Schema.String),
+	},
+	error: Refused,
+}) {}
+
+export class People extends Rpc.make("People", {
+	success: Schema.Array(Person),
+	error: Refused,
+}) {}
+
+/** The apps the caller connected, newest first. */
+export class Agents extends Rpc.make("Agents", {
+	success: Schema.Array(Agent),
+	error: Refused,
+}) {}
+
+/** Ends an app's access. Only its person, on a screen. */
+export class AgentDisconnect extends Rpc.make("AgentDisconnect", {
+	payload: { id: AgentId },
+	success: Agent,
+	error: Refused,
+}) {}
+
+/** The last change's number. A screen holding an older one reads its lists again. */
+export class Pulse extends Rpc.make("Pulse", { success: Schema.Int, error: Refused }) {}
+
+export class TaskList extends Rpc.make("TaskList", {
+	payload: {
+		filter: TaskFilter,
+		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
+		after: Schema.optional(Schema.String),
+		take: Take,
+	},
+	success: page(TaskListed),
+	error: Refused,
+}) {}
+
+export class TaskCounts extends Rpc.make("TaskCounts", {
+	payload: { filter: TaskFilter },
+	success: Schema.Record(Schema.String, Schema.Int),
+	error: Refused,
+}) {}
+
+export class TaskGet extends Rpc.make("TaskGet", {
+	payload: { number: Schema.Int },
+	success: Schema.Struct({
+		task: Task,
+		history: Schema.Array(Change),
+		/** The fields whose current words an untrusted agent wrote; "created" is what it was filed with. */
+		outside: Schema.Array(Schema.String),
+		/** what this task duplicates, and what duplicates it */
+		original: Schema.NullOr(TaskRef),
+		duplicates: Schema.Array(TaskRef),
+		/** what this task is a subtask of, and its own subtasks */
+		parent: Schema.NullOr(TaskRef),
+		subtasks: Schema.Array(Subtask),
+		/** the links it is an end of, on and off: history names the other end through them */
+		links: Schema.Array(LinkShown),
+	}),
+	error: Refused,
+}) {}
+
+export class TaskFile extends Rpc.make("TaskFile", {
+	payload: { task: NewTask, key: Key },
+	success: Task,
+	error: Refused,
+}) {}
+
+export class TaskImport extends Rpc.make("TaskImport", {
+	payload: { task: ImportedTask, key: Key },
+	success: Schema.Struct({ task: Task, added: Schema.Boolean }),
+	error: Refused,
+}) {}
+
+/** Changes one field. `was` is what the screen showed: refused as Changed if it has moved on. */
+export class TaskEdit extends Rpc.make("TaskEdit", {
+	payload: { id: Id, field: TaskField, was: Value, to: Value, key: Key },
+	success: Task,
+	error: Refused,
+}) {}
+
+export class ProjectList extends Rpc.make("ProjectList", {
+	payload: { filter: ProjectFilter, after: Schema.optional(Schema.String), take: Take },
+	success: page(ProjectListed),
+	error: Refused,
+}) {}
+
+export class ProjectGet extends Rpc.make("ProjectGet", {
+	payload: { id: Id },
+	success: Schema.Struct({
+		project: Project,
+		history: Schema.Array(Change),
+		/** The fields whose current words an untrusted agent wrote. */
+		outside: Schema.Array(Schema.String),
+		links: Schema.Array(LinkShown),
+	}),
+	error: Refused,
+}) {}
+
+export class ProjectCreate extends Rpc.make("ProjectCreate", {
+	payload: { project: NewProject, key: Key },
+	success: Project,
+	error: Refused,
+}) {}
+
+export class ProjectEdit extends Rpc.make("ProjectEdit", {
+	payload: { id: Id, field: ProjectField, was: Value, to: Value, key: Key },
+	success: Project,
+	error: Refused,
+}) {}
+
+export class TaskPurge extends Rpc.make("TaskPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
+export class ProjectPurge extends Rpc.make("ProjectPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
+/** Coding sessions, newest first: the caller's own, or everyone's with `filter.everyone`. */
+export class CodeList extends Rpc.make("CodeList", {
+	payload: { filter: CodeSessionFilter, after: Schema.optional(Schema.String), take: Take },
+	success: page(CodeSessionListed),
+	error: Refused,
+}) {}
+
+/** A session, with its history. Everyone in the workspace may read one; only its owner changes it. */
+export class CodeGet extends Rpc.make("CodeGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ session: CodeSession, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+/**
+ * Starts a session for the caller's person. The server then asks Checkfu for
+ * its run, keyed by the session's id, and records what Checkfu answered.
+ */
+export class CodeStart extends Rpc.make("CodeStart", {
+	payload: { session: NewCodeSession, key: Key },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/**
+ * Starts a session in a terminal on one of the caller's own machines. A
+ * person's to do, never an agent's. The machine then starts its terminal.
+ */
+export class CodeOpen extends Rpc.make("CodeOpen", {
+	payload: { session: NewMachineSession, key: Key },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/**
+ * How to reach a session's terminal: anyone in the workspace may watch, and
+ * `steer` says whether the caller may type. The only way to a terminal.
+ */
+export class CodeTerminal extends Rpc.make("CodeTerminal", {
+	payload: { id: Id },
+	success: CodeTerminalReach,
+	error: Refused,
+}) {}
+
+/**
+ * Starts a session's run again after Checkfu did not start it. The server
+ * starts the run after it answers, as after CodeStart.
+ */
+export class CodeRetry extends Rpc.make("CodeRetry", {
+	payload: { id: Id },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/** Renames, moves, archives or restores one of the caller's sessions. */
+export class CodeEdit extends Rpc.make("CodeEdit", {
+	payload: { id: Id, field: CodeSessionField, was: Value, to: Value, key: Key },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/** Puts back one change, by its number in a record's history. */
+/**
+ * Puts back a group of changes that still stand, the newest first: what one
+ * caller made in a window (through one door, if given), or what an earlier
+ * group undo put back. People only.
+ */
+export class GroupUndo extends Rpc.make("GroupUndo", {
+	payload: { group: UndoGroup, key: Key },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** Every import, the latest first: its state, progress and what it offered. People only. */
+export class ImportList extends Rpc.make("ImportList", {
+	success: Schema.Array(Import),
+	error: Refused,
+}) {}
+
+/** Matches the source's people and ticks in private parts; then the import runs. People only. */
+export class ImportConfirm extends Rpc.make("ImportConfirm", {
+	payload: { id: Id, people: PeopleMatches, ticked: Schema.Array(Schema.String) },
+	success: Import,
+	error: Refused,
+}) {}
+
+/** Stops an import at its next step; what it brought in stays. People only. */
+export class ImportStop extends Rpc.make("ImportStop", {
+	payload: { id: Id },
+	success: Import,
+	error: Refused,
+}) {}
+
+/** The lines a group undo would take, oldest first, each with its home. People only. */
+export class GroupChanges extends Rpc.make("GroupChanges", {
+	payload: { group: UndoGroup },
+	success: Schema.Array(SessionLine),
+	error: Refused,
+}) {}
+
+/** What a group undo would do, line by line, without doing it. People only. */
+export class GroupUndoPlan extends Rpc.make("GroupUndoPlan", {
+	payload: { group: UndoGroup },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+const RecordType = Schema.Literals(["task", "project"])
+
+/** Sets a task or a project back to how it was just after one of its changes. People only. */
+export class GoBack extends Rpc.make("GoBack", {
+	payload: { type: RecordType, id: Id, seq: Schema.Int, key: Key },
+	success: Schema.Array(GoBackLine),
+	error: Refused,
+}) {}
+
+/** What going back would do, field by field, without doing it. People only. */
+export class GoBackPlan extends Rpc.make("GoBackPlan", {
+	payload: { type: RecordType, id: Id, seq: Schema.Int },
+	success: Schema.Array(GoBackLine),
+	error: Refused,
+}) {}
+
+export class Undo extends Rpc.make("Undo", {
+	payload: { seq: Schema.Int, key: Key },
+	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	error: Refused,
+}) {}
+
+/**
+ * Ctrl+Z: puts back the person's own latest change, made on a screen since
+ * `since` (when the page opened), that nothing has put back yet. People only.
+ */
+export class UndoLast extends Rpc.make("UndoLast", {
+	payload: { since: Schema.Int, key: Key },
+	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	error: Refused,
+}) {}
+
+/** Everything the workspace holds, as one value to keep somewhere safe. Only a person may take it. */
+export class BackupTake extends Rpc.make("BackupTake", { success: Backup, error: Refused }) {}
+
+/**
+ * Puts a backup into a workspace that holds nothing yet: how a workspace is
+ * moved, and how one is brought back. Refused once anything is here.
+ */
+export class BackupRestore extends Rpc.make("BackupRestore", {
+	payload: { backup: Backup },
+	error: Refused,
+}) {}
+
+/**
+ * One search over tasks, projects and messages, at most `take` of each. A
+ * task's number ("KIR-12") finds that task only.
+ */
+/** What one search found: at most `take` of each kind. */
+export const Found = Schema.Struct({
+	tasks: Schema.Array(TaskListed),
+	projects: Schema.Array(ProjectListed),
+	messages: Schema.Array(MessageFound),
+})
+export type Found = typeof Found.Type
+
+export class Search extends Rpc.make("Search", {
+	payload: {
+		text: Schema.String.check(Schema.isMaxLength(200)),
+		take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+	},
+	success: Found,
+	error: Refused,
+}) {}
+
+/** The newest refused commands: who sent each, which command, and why. Never what it was sent with. */
+export class Refusals extends Rpc.make("Refusals", {
+	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })) },
+	success: Schema.Array(RefusalNoted),
+	error: Refused,
+}) {}
+
+/** Agents' sessions, the latest first: what each connected agent changed in one day. */
+export class Sessions extends Rpc.make("Sessions", {
+	payload: { take: Take },
+	success: Schema.Array(Session),
+	error: Refused,
+}) {}
+
+/** What one session changed, in the order it did. */
+export class SessionChanges extends Rpc.make("SessionChanges", {
+	payload: { agent: AgentId, day: Day },
+	success: Schema.Array(SessionLine),
+	error: Refused,
+}) {}
+
+/** Puts back everything a session changed that still stands. People only. */
+export class SessionUndo extends Rpc.make("SessionUndo", {
+	payload: { agent: AgentId, day: Day, key: Key },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** What undoing a session would do, line by line, without doing it. People only. */
+export class SessionUndoPlan extends Rpc.make("SessionUndoPlan", {
+	payload: { agent: AgentId, day: Day },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** Marks an agent's session looked over, or takes the mark off. People only. */
+export class SessionReview extends Rpc.make("SessionReview", {
+	payload: { agent: AgentId, day: Day, on: Schema.Boolean },
+	error: Refused,
+}) {}
+
+/** Invites an address: its person becomes a member when they first sign in, within 7 days. */
+export class PersonInvite extends Rpc.make("PersonInvite", {
+	payload: { email: Schema.String },
+	success: Person,
+	error: Refused,
+}) {}
+
+/** Takes an invitation back before its person has signed in. */
+export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
+	payload: { email: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Removes a member: their agents are disconnected and their work is unassigned. Not the last member. */
+export class PersonRemove extends Rpc.make("PersonRemove", {
+	payload: { email: Schema.String, key: Key },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Changes one of the choices a person has about their own agent: paused, may write, trusted. */
+export class AgentSet extends Rpc.make("AgentSet", {
+	payload: { id: AgentId, choice: AgentChoice, to: Schema.Boolean },
+	success: Agent,
+	error: Refused,
+}) {}
+
+/** The held commands waiting for a person's yes or no, oldest first. Every member sees them. */
+export class Approvals extends Rpc.make("Approvals", {
+	success: Schema.Array(Approval),
+	error: Refused,
+}) {}
+
+/** The latest approvals, whatever became of them. */
+export class ApprovalsPast extends Rpc.make("ApprovalsPast", {
+	payload: { take: Take },
+	success: Schema.Array(Approval),
+	error: Refused,
+}) {}
+
+/** A person's yes or no to a held command. On a yes it runs once, as the agent that sent it. */
+export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
+	payload: { id: Id, yes: Schema.Boolean },
+	success: Approval,
+	error: Refused,
+}) {}
+
+/** Every machine in the workspace, the newest first. A person's to read, never an agent's. */
+export class Machines extends Rpc.make("Machines", {
+	success: Schema.Array(Machine),
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's machines. Personal state: no history. */
+export class MachineRename extends Rpc.make("MachineRename", {
+	payload: { id: MachineId, name: MachineName },
+	success: Machine,
+	error: Refused,
+}) {}
+
+/** Revokes one of the caller's machines: it may not connect again. */
+export class MachineRevoke extends Rpc.make("MachineRevoke", {
+	payload: { id: MachineId },
+	success: Machine,
+	error: Refused,
+}) {}
+
+/** What the caller starred, in the order they starred it. */
+export class Stars extends Rpc.make("Stars", {
+	success: Schema.Array(Starred),
+	error: Refused,
+}) {}
+
+/** Stars a record for the caller, or takes the star off. Personal state: no history. */
+export class StarSet extends Rpc.make("StarSet", {
+	payload: { type: StarType, id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** The caller's inbox: their notices, newest first, and how many are unread. */
+/** How the caller hears of things. */
+export class NotificationsGet extends Rpc.make("NotificationsGet", {
+	success: NotifySettings,
+	error: Refused,
+}) {}
+
+/** Changes how the caller hears of things. A person's own. */
+export class NotificationsSet extends Rpc.make("NotificationsSet", {
+	payload: NotifySettings.fields,
+	success: NotifySettings,
+	error: Refused,
+}) {}
+
+export class InboxRead extends Rpc.make("InboxRead", {
+	success: Inbox,
+	error: Refused,
+}) {}
+
+/** Marks one of the caller's notices read, unread or done. Personal state: no history. */
+export class NoticeMark extends Rpc.make("NoticeMark", {
+	payload: { id: Schema.Int, state: NoticeState },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Whether the caller follows a task's or project's thread. */
+export class Following extends Rpc.make("Following", {
+	payload: { type: SubjectType, id: Id },
+	success: Schema.Boolean,
+	error: Refused,
+}) {}
+
+/** Follows a thread for the caller, or stops. Personal state: no history. */
+export class FollowSet extends Rpc.make("FollowSet", {
+	payload: { type: SubjectType, id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Joins two records; linking them the same way again turns that link back on. */
+export class LinkSet extends Rpc.make("LinkSet", {
+	payload: { link: NewLink, key: Key },
+	success: Schema.String,
+	error: Refused,
+}) {}
+
+/** Turns a link off. */
+export class Unlink extends Rpc.make("Unlink", {
+	payload: { link: NewLink, key: Key },
+	success: Schema.String,
+	error: Refused,
+}) {}
+
+/** A task's or project's thread, oldest first. */
+export class Thread extends Rpc.make("Thread", {
+	payload: { homeType: HomeType, home: Id },
+	success: Schema.Array(
+		Schema.Struct({
+			...Message.fields,
+			/** Its words were written by an agent its person doesn't trust. */
+			outside: Schema.Boolean,
+			/** The files it carries; their bytes are at /api/files/:id. */
+			files: Schema.Array(File),
+			/** The emoji on it, each with the members who put it there. */
+			emoji: Schema.Array(
+				Schema.Struct({ emoji: EmojiMark, members: Schema.Array(Schema.String) }),
+			),
+		}),
+	),
+	error: Refused,
+}) {}
+
+/**
+ * Brings in a project update from elsewhere, with its author (a member or a
+ * contact) and its time. The id comes from the source, so a second run adds
+ * nothing. Nobody is told. People only.
+ */
+export class UpdateImport extends Rpc.make("UpdateImport", {
+	payload: { update: ImportedUpdate, key: Key },
+	success: Schema.Struct({ update: Update, added: Schema.Boolean }),
+	error: Refused,
+}) {}
+
+/**
+ * Brings in a message from elsewhere, with its author (a member or a
+ * contact) and its time. The id comes from the source, so a second run adds
+ * nothing. Nobody is told. People only.
+ */
+export class MessageImport extends Rpc.make("MessageImport", {
+	payload: { message: ImportedMessage, key: Key },
+	success: Schema.Struct({ message: Message, added: Schema.Boolean }),
+	error: Refused,
+}) {}
+
+/** Puts the caller's emoji on a message, or takes it off. A person's own. */
+export class EmojiSet extends Rpc.make("EmojiSet", {
+	payload: { message: Id, emoji: EmojiMark, on: Schema.Boolean },
+	error: Refused,
+}) {}
+
+export class MessagePost extends Rpc.make("MessagePost", {
+	payload: { message: NewMessage, key: Key },
+	success: Message,
+	error: Refused,
+}) {}
+
+export class MessageEdit extends Rpc.make("MessageEdit", {
+	payload: { id: Id, field: MessageField, was: Value, to: Value, key: Key },
+	success: Message,
+	error: Refused,
+}) {}
+
+/** What is attached to a task or a project from other apps, oldest first. */
+export class Attachments extends Rpc.make("Attachments", {
+	payload: { homeType: AttachmentHome, home: Id },
+	success: Schema.Array(Attachment),
+	error: Refused,
+}) {}
+
+/** Attaches a web address to a task or a project: once per address. */
+export class AttachmentAttach extends Rpc.make("AttachmentAttach", {
+	payload: { attachment: NewAttachment, key: Key },
+	success: Attachment,
+	error: Refused,
+}) {}
+
+/** Detaches an attachment, or puts it back. */
+export class AttachmentEdit extends Rpc.make("AttachmentEdit", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: Attachment,
+	error: Refused,
+}) {}
+
+/** People outside the team, by name. */
+export class Contacts extends Rpc.make("Contacts", {
+	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })) },
+	success: Schema.Array(Contact),
+	error: Refused,
+}) {}
+
+/** Records someone from outside as an import met them: once, however often they are seen. People only. */
+export class ContactMirror extends Rpc.make("ContactMirror", {
+	payload: { contact: SeenContact, key: Key },
+	success: Contact,
+	error: Refused,
+}) {}
+
+/** Archives or restores a contact. */
+export class ContactEdit extends Rpc.make("ContactEdit", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: Contact,
+	error: Refused,
+}) {}
+
+/** Erases an archived contact for good. People only. */
+export class ContactPurge extends Rpc.make("ContactPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
+/** The files on a task, a project or a message, oldest first. Their bytes are at /api/files/:id. */
+export class Files extends Rpc.make("Files", {
+	payload: { homeType: FileHome, home: Id },
+	success: Schema.Array(File),
+	error: Refused,
+}) {}
+
+/** Attaches bytes the caller uploaded within the hour to a task, a project or a message. */
+export class FileAttach extends Rpc.make("FileAttach", {
+	payload: { id: Id, homeType: FileHome, home: Id, key: Key },
+	success: File,
+	error: Refused,
+}) {}
+
+/** Archives or restores a file: the one change a file takes. */
+export class FileEdit extends Rpc.make("FileEdit", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: File,
+	error: Refused,
+}) {}
+
+/** A project's updates, newest first. */
+export class Updates extends Rpc.make("Updates", {
+	payload: { project: Id },
+	success: Schema.Array(Update),
+	error: Refused,
+}) {}
+
+export class UpdatePost extends Rpc.make("UpdatePost", {
+	payload: { update: NewUpdate, key: Key },
+	success: Update,
+	error: Refused,
+}) {}
+
+/** Archives or restores an update: the one change an update takes. */
+export class UpdateEdit extends Rpc.make("UpdateEdit", {
+	payload: { id: Id, field: UpdateField, was: Value, to: Value, key: Key },
+	success: Update,
+	error: Refused,
+}) {}
+
+export const Api = RpcGroup.make(
+	Me,
+	Join,
+	People,
+	Agents,
+	AgentDisconnect,
+	Pulse,
+	TaskList,
+	TaskCounts,
+	TaskGet,
+	TaskFile,
+	TaskImport,
+	TaskEdit,
+	ProjectList,
+	ProjectGet,
+	ProjectCreate,
+	ProjectEdit,
+	ProjectPurge,
+	TaskPurge,
+	CodeList,
+	CodeGet,
+	CodeStart,
+	CodeOpen,
+	CodeTerminal,
+	CodeRetry,
+	CodeEdit,
+	Search,
+	LinkSet,
+	Unlink,
+	PersonInvite,
+	PersonWithdraw,
+	PersonRemove,
+	AgentSet,
+	Approvals,
+	ApprovalsPast,
+	ApprovalAnswer,
+	Refusals,
+	Sessions,
+	SessionChanges,
+	SessionUndo,
+	SessionUndoPlan,
+	SessionReview,
+	Stars,
+	StarSet,
+	Machines,
+	MachineRename,
+	MachineRevoke,
+	InboxRead,
+	NotificationsGet,
+	NotificationsSet,
+	NoticeMark,
+	Following,
+	FollowSet,
+	Attachments,
+	AttachmentAttach,
+	AttachmentEdit,
+	Contacts,
+	ContactMirror,
+	ContactEdit,
+	ContactPurge,
+	Files,
+	FileAttach,
+	FileEdit,
+	Updates,
+	UpdatePost,
+	UpdateEdit,
+	Thread,
+	UpdateImport,
+	MessageImport,
+	EmojiSet,
+	MessagePost,
+	MessageEdit,
+	Undo,
+	GoBack,
+	GoBackPlan,
+	GroupUndo,
+	GroupUndoPlan,
+	GroupChanges,
+	ImportList,
+	ImportConfirm,
+	ImportStop,
+	UndoLast,
+	BackupTake,
+	BackupRestore,
+)

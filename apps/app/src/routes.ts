@@ -1,5 +1,3 @@
-import { TASK_ROUTE, PROJECT_ROUTE } from "@kira/core/Address"
-import type { TaskPrefix } from "@kira/core/Workspace"
 import { Route } from "effect/ui"
 import { Schema } from "effect"
 import type { Task } from "./Task.ts"
@@ -7,17 +5,35 @@ import { taskKey } from "./Task.ts"
 
 export const AppRoute = Route.union({
 	Tasks: Route.make("/"),
+	MyTasks: Route.make("/my-tasks"),
+	Inbox: Route.make("/inbox"),
+	InboxFilter: Route.make("/inbox/:filter", {
+		params: { filter: Schema.Literals(["mentions", "assigned"]) },
+	}),
+	InboxNotice: Route.make("/inbox/:filter/:notice", {
+		params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
+	}),
+	Triage: Route.make("/triage"),
 	Task: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	TaskByKey: Route.make(TASK_ROUTE, { params: { key: Schema.String } }),
+	TaskByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
 	// links from before tasks had their name, with and without the title after the key
 	OldTask: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
 	OldTaskByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
 	Projects: Route.make("/projects"),
-	Project: Route.make(PROJECT_ROUTE, { params: { id: Schema.String } }),
+	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
 	ProjectTasks: Route.make("/project/:id/tasks", { params: { id: Schema.String } }),
+	ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
 	Code: Route.make("/code"),
 	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 	CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
+	Agents: Route.make("/agents"),
+	AgentSession: Route.make("/agents/session/:agent/:day", {
+		params: { agent: Schema.String, day: Schema.String },
+	}),
+	AgentsChanges: Route.make("/agents/changes/:by/:from", {
+		params: { by: Schema.String, from: Schema.FiniteFromString },
+	}),
+	AgentsRefused: Route.make("/agents/refused"),
 	NotFound: Route.make("/*"),
 })
 
@@ -30,18 +46,21 @@ const slugOf = (title: string) =>
 		.replace(/-+$/u, "")
 
 /** Where a task opens: its key, then its title, so a link reads as what it names. */
-export const taskRoute = (prefix: TaskPrefix, task: Pick<Task, "number" | "title">) =>
+export const taskRoute = (prefix: string, task: Pick<Task, "number" | "title">) =>
 	AppRoute.Task({ params: { key: taskKey(prefix, task), slug: slugOf(task.title) || "task" } })
 
-export const taskHref = (prefix: TaskPrefix, task: Pick<Task, "number" | "title">) =>
+export const taskHref = (prefix: string, task: Pick<Task, "number" | "title">) =>
 	AppRoute.print(taskRoute(prefix, task))
 
-export { numberOfKey } from "@kira/core/Workspace"
+export { numberOfKey } from "./Task.ts"
 
 export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))
 
 export const projectTasksHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectTasks({ params: { id } }))
+
+export const projectUpdatesHref = (id: string) =>
+	AppRoute.print(AppRoute.ProjectUpdates({ params: { id } }))
 
 export const codeHref = () => AppRoute.print(AppRoute.Code())
 
@@ -50,3 +69,24 @@ export const codeSessionHref = (id: string) =>
 
 export const codeInProjectHref = (project: string) =>
 	AppRoute.print(AppRoute.CodeInProject({ params: { project } }))
+
+/** Which rows the inbox shows: all of them, or one reason's. */
+export type InboxShows = "all" | "mentions" | "assigned"
+
+/** The inbox showing these rows. */
+export const inboxHref = (shows: InboxShows) =>
+	AppRoute.print(
+		shows === "all" ? AppRoute.Inbox() : AppRoute.InboxFilter({ params: { filter: shows } }),
+	)
+
+/** A notice open beside the inbox, which keeps showing the same rows. */
+export const noticeHref = (shows: InboxShows, notice: string) =>
+	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
+
+/** Everything one person or agent changed since a moment, that still stands. */
+export const changesSinceHref = (by: string, from: number) =>
+	AppRoute.print(AppRoute.AgentsChanges({ params: { by, from } }))
+
+/** One agent's session: what it changed in a day. */
+export const agentSessionHref = (agent: string, day: string) =>
+	AppRoute.print(AppRoute.AgentSession({ params: { agent, day } }))

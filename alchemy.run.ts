@@ -10,6 +10,9 @@ import * as Layer from "effect/Layer"
 export default Alchemy.Stack(
 	"Kira",
 	{
+		// The Domain providers stay registered for one release: a deployment made before the
+		// board moved into the workspace object still lists Domain resources, and a deploy
+		// needs their provider to take them away.
 		providers: Layer.mergeAll(Cloudflare.providers(), DomainCloudflare.providers()),
 		state: Layer.unwrap(
 			Effect.gen(function* () {
@@ -20,6 +23,12 @@ export default Alchemy.Stack(
 	},
 	Effect.gen(function* () {
 		const owner = yield* Config.String("KIRA_OWNER_EMAIL")
+		// The two databases the board lived in before it moved into the workspace object.
+		// Nothing reads or writes them now. They stay declared, so a deploy keeps them and
+		// what they hold, until the move has been checked on every deployment; then these
+		// two lines and the two folders of table files go.
+		yield* Cloudflare.D1.Database("Text", { migrations: "apps/server/migrations" })
+		yield* Cloudflare.D1.Database("History", { migrations: "apps/server/history" })
 		const server = yield* KiraServer
 		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
 		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
@@ -29,7 +38,8 @@ export default Alchemy.Stack(
 			env: { KIRA: server, OAUTH_KV: oauth },
 			access: { policies: [{ decision: "allow", include: [{ email: owner }] }] },
 			dev: { access: { identity: { email: owner } } },
-			assets: { runWorkerFirst: ["/api", "/api/*", "/connect"] },
+			// every answer passes the worker, which marks it never to be framed
+			assets: { runWorkerFirst: true },
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
 		// Named after the app, so the app's settings can show where the door is.

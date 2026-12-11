@@ -24,9 +24,9 @@ import { motionStyles } from "./Motion.ts"
 import { ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, density, font, icon, motion, space, stroke, weight } from "./tokens.stylex.ts"
-import { collectionTouch } from "./collection.stylex.ts"
+import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
-import { RestoreCollectionFocus } from "./CollectionFocus.ts"
+import { RestoreCollectionFocus, RestoreCollectionFocusWithPageKeys } from "./CollectionFocus.ts"
 import { Peek } from "./Peek.ts"
 import { SelectionBar } from "./SelectionBar.ts"
 import { ChoicePicker, type ChoicePickerItem, choicePickerStyle, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.ts"
@@ -501,6 +501,19 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
 		// no fade: the highlight keeps up with the arrow keys
 	},
+	// while the keyboard has a row, the pointer doesn't band another: one row reads as current
+	rowKeyed: {
+		backgroundColor: {
+			default: "transparent",
+			":hover": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": {
+					default: color.hover,
+					[stylex.when.ancestor(":has(:focus-visible)", listRows)]: "transparent",
+				},
+			},
+		},
+	},
 	rowSelected: { backgroundColor: { default: tint.accentWash, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.accentSoft } } },
 	rowPeeked: { boxShadow: `inset 2px 0 0 ${color.accent}` },
 	rowMenuOpen: { backgroundColor: color.hover },
@@ -511,7 +524,7 @@ const styles = stylex.create({
 	},
 	// a finger resting on a row picks it up rather than selecting its text
 	rowMovable: { userSelect: { default: null, "@media (pointer: coarse)": "none" }, WebkitTouchCallout: "none" },
-	// Linear's measures: the chevron, the group's mark and its label 10px apart; each row's first
+	// The measures: the chevron, the group's mark and its label 10px apart; each row's first
 	// mark under the group's, and its id where the group's label starts
 	group: {
 		display: "flex",
@@ -618,7 +631,7 @@ const styles = stylex.create({
 		// under the cells, so the link inside reaches the whole row
 		position: "static",
 		zIndex: "auto",
-		// Linear's 10px from the status mark to the title
+		// 10px from the status mark to the title
 		paddingInlineStart: { default: 0, [NARROW]: null },
 		flexGrow: 1,
 		flexShrink: 0,
@@ -640,7 +653,7 @@ const styles = stylex.create({
 	reserve4: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
 	lineTwo: { order: { default: 0, [NARROW]: 1 } },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
-	// Linear's: the checkbox sits in the row's start gutter, out of sight until the row is hovered or
+	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
 	// focused, and stays once anything is selected
 	gutterHit: {
 		position: "absolute",
@@ -921,8 +934,10 @@ const contentWidth = (column: RecordListColumn, property: Property, records: Rea
 	const chars = LABELLED.has(property.kind) ? widestChip(records, property, locale) : records.some((item) => !isEmpty(item.values[property.key])) ? -1 : 0
 	if (chars === 0) return styles.sized("28px")
 	if (chars < 0) return null
-	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's dot
-	return styles.fits(`clamp(48px, calc(${chars} * .85ch + 28px), 200px)`)
+	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's
+	// dot, or an option's glyph and its gap where the field's options carry one
+	const mark = property.options?.some((option) => option.glyph !== undefined) === true ? 40 : 28
+	return styles.fits(`clamp(48px, calc(${chars} * .85ch + ${mark}px), 200px)`)
 }
 
 /** A chip's width by its field's kind, so a list's columns line up from row to row. */
@@ -1149,6 +1164,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			const view = viewOf(props.view, "list")
 			const groupBy = layout.grouped?.key
 			const into = group ?? (groupBy === undefined ? null : groupValue(shownValue(model, props, item, groupBy)))
+			// a group no picker offers (a value that comes with another change) takes no drops
+			const closed = props.fields.find((f) => f.key === groupBy)?.options?.some((o) => o.value === into && o.offered === false) === true
+			if (closed && into !== groupValue(shownValue(model, props, item, groupBy ?? ""))) return $.evolve({ dragging: null })
 			const shown: Item = { ...item, values: { ...item.values, ...Object.fromEntries(view.sort.map((s) => [s.key, shownValue(model, props, item, s.key)])) } }
 			const others = layout.entries.flatMap((e) => (e._tag === "Row" && e.item.id !== itemId && (into === null || e.group === into) ? [e.item] : []))
 			const values: Record<string, Value> = {
@@ -1618,7 +1636,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const peeked = model.peek === null ? undefined : layout.byId.get(model.peek)
 		const peekIndex = peeked === undefined ? -1 : layout.rows.indexOf(peeked.id)
 
-		const root = h.div.attrs({ "data-uicontext-collection": "", ...sx(styles.root) }).onMount(RestoreCollectionFocus())
+		const root = h.div
+			.attrs({ "data-uicontext-collection": "", ...sx(styles.root) })
+			.onMount(props.pageKeys === true ? RestoreCollectionFocusWithPageKeys() : RestoreCollectionFocus())
 		return root.children(
 			actionBar,
 			live,
@@ -1860,6 +1880,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const rowStyle: ReadonlyArray<Style> = [
 							stylex.defaultMarker(),
 							styles.row,
+							styles.rowKeyed,
 							motionStyles.hoverFade,
 							isSelected && styles.rowSelected,
 							item.attention === true && !isSelected && styles.rowAttention,
@@ -1954,7 +1975,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							view: (virtualList) =>
 								virtualList
 									.viewport(h.div)
-									.attrs(sx(styles.viewport))
+									// the grid inside is the one Tab stop and scrolls by keys: the viewport needn't be another
+									.attrs({ tabindex: "-1", ...sx(styles.viewport) })
 									.children(
 										virtualList
 											.table(h.div)
@@ -1969,7 +1991,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											.children(
 												virtualList
 													.list(h.div)
-													.attrs({ role: "rowgroup", ...dragSortAttrs.list, ...sx(styles.rows) })
+													.attrs({ role: "rowgroup", ...dragSortAttrs.list, ...sx(styles.rows, listRows) })
 													.children(
 														...virtualList.items.map((index) => {
 															const entry = layout.entries[index]!

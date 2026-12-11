@@ -1,4 +1,5 @@
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
+import { isMember } from "./Members.ts"
 import type { Task, TaskChange, Person } from "./Task.ts"
 import {
 	taskKey,
@@ -9,14 +10,12 @@ import {
 	STATUSES,
 	statusLabel,
 } from "./Task.ts"
-import { DateTime, Schema } from "effect"
-import { Email } from "@kira/core/Email"
-import type { TaskPrefix } from "@kira/core/Workspace"
+import { Schema } from "effect"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskHref } from "./routes.ts"
+import type { AgentChoice } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
-import { ProjectId } from "@kira/core/Project/Project.id"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]
@@ -58,10 +57,13 @@ export const statusField: Property = {
 	key: "status",
 	label: "Status",
 	kind: "select",
+	required: true,
 	options: STATUSES.map((status) => ({
 		value: status,
 		label: statusLabel[status],
 		glyph: ring(status),
+		// a duplicate names its original: "Duplicate of" in the properties gives the status
+		...(status === "duplicate" ? { offered: false } : {}),
 	})),
 }
 
@@ -85,15 +87,38 @@ export const priorityField: Property = {
 
 export const taskFields: ReadonlyArray<Property> = [statusField, priorityField]
 
-const filedOn = (at: DateTime.Utc, now = new Date()) => {
-	const date = DateTime.toDateUtc(at)
+const HEALTHS = [
+	{ value: "on_track", label: "On track", color: color.success },
+	{ value: "at_risk", label: "At risk", color: color.warning },
+	{ value: "off_track", label: "Off track", color: color.danger },
+] as const
+
+/** How a project is going, from its latest update: a coloured dot and its words. */
+export const healthField: Property = {
+	key: "health",
+	label: "Health",
+	kind: "select",
+	required: true,
+	options: HEALTHS.map((health) => ({
+		value: health.value,
+		label: health.label,
+		glyph: { _tag: "Swatch" as const, color: health.color, label: health.label },
+	})),
+}
+
+/** A health's option: its label and dot. */
+export const healthOption = (health: string | null) =>
+	healthField.options?.find((option) => option.value === health)
+
+const filedOn = (at: number, now = new Date()) => {
+	const date = new Date(at)
 	return date.getFullYear() === now.getFullYear()
 		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
 		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
 }
 
 export const toItem =
-	(prefix: TaskPrefix) =>
+	(prefix: string) =>
 	(task: Task): Item => ({
 		id: task.id,
 		title: task.title,
@@ -102,9 +127,11 @@ export const toItem =
 		values: {
 			status: task.status,
 			priority: task.priority === "none" ? null : task.priority,
-			created: filedOn(task.filedAt),
+			created: filedOn(task.createdAt),
 			assignee: task.assignee,
+			delegate: task.delegate,
 			project: task.project,
+			subtasks: task.subtasks === 0 ? null : task.subtasksDone / task.subtasks,
 		},
 	})
 
@@ -124,10 +151,13 @@ export const changeOf = (key: string, value: Value): TaskChange | undefined => {
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (key === "assignee" && (value === null || typeof value === "string")) {
-		return { assignee: value === null || value === "" ? null : Email.make(value) }
+		return { assignee: value === null || value === "" ? null : value }
 	}
 	if (key === "project" && (value === null || typeof value === "string")) {
-		return { project: value === null || value === "" ? null : ProjectId.make(value) }
+		return { project: value === null || value === "" ? null : value }
+	}
+	if (key === "delegate" && (value === null || typeof value === "string")) {
+		return { delegate: value === null || value === "" ? null : value }
 	}
 	return undefined
 }
@@ -145,6 +175,22 @@ export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 	})),
 })
 
+/** A field that names another task, picked from the tasks a search finds. */
+const taskField =
+	(key: string, label: string, empty: string) =>
+	(candidates: ReadonlyArray<{ readonly id: string; readonly label: string }>): Property => ({
+		key,
+		label,
+		kind: "select",
+		empty,
+		options: candidates.map((task) => ({ value: task.id, label: task.label })),
+	})
+
+/** The task a duplicate points at. */
+export const originalField = taskField("original", "Duplicate of", "Not a duplicate")
+/** The task a subtask is under. */
+export const parentField = taskField("parent", "Parent", "No parent")
+
 export const personGlyph = (person: Person) => ({
 	_tag: "Person" as const,
 	id: person.email,
@@ -158,19 +204,73 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 	kind: "person",
 	empty: "No assignee",
 	emptyAs: "ring",
+	// someone invited or removed still names the tasks they hold; no picker offers them
 	options: people.map((person) => ({
 		value: person.email,
 		label: person.name,
 		glyph: personGlyph(person),
+		offered: isMember(person),
 	})),
+})
+
+/**
+ * The delegate field. A picker offers the agents that can be given work, and
+ * keeps the one named now (`current`) even if it was disconnected, so its name
+ * still shows; a list shows every agent ever named (`current: "all"`).
+ */
+export const delegateField = (
+	agents: ReadonlyArray<AgentChoice>,
+	current: string | null | "all" = null,
+): Property => ({
+	key: "delegate",
+	label: "Delegate",
+	kind: "person",
+	empty: "No agent",
+	emptyAs: "dash",
+	options: agents.flatMap((agent) =>
+		current === "all" || agent.connected || agent.id === current
+			? [
+					{
+						value: agent.id,
+						label: agent.client,
+						glyph: { _tag: "Person" as const, id: agent.id, name: agent.client, agent: true },
+					},
+				]
+			: [],
+	),
 })
 
 export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
+	agents: ReadonlyArray<AgentChoice> = [],
 ): ReadonlyArray<Property> => [
 	...taskFields,
 	assigneeField(people),
+	delegateField(agents, "all"),
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
+	{
+		key: "subtasks",
+		label: "Subtasks done",
+		kind: "number",
+		format: { style: "percent" },
+		empty: "",
+		readOnly: "Worked out from its subtasks",
+	},
 ]
+
+/**
+ * The keys that open a task's field, the same in the list, on the task's own
+ * page and in the actions palette.
+ */
+export const TASK_KEYS = [
+	{ key: "s", field: "status" },
+	{ key: "p", field: "priority" },
+	{ key: "a", field: "assignee" },
+	{ key: "m", field: "project" },
+] as const
+
+/** The key for a task's field, as the palette shows it. */
+export const taskKeyFor = (field: (typeof TASK_KEYS)[number]["field"]) =>
+	TASK_KEYS.find((entry) => entry.field === field)?.key

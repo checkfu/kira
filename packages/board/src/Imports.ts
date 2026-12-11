@@ -1,0 +1,252 @@
+import { Schema } from "effect"
+import { personOnly } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// An import from another tool: a small part with its own states. It is started and its
+// people confirmed by a person on Kira's own screens; the job behind it reports progress
+// and finishes it. What it writes goes through the import door, each change keyed
+// `import:<id>:...`, so one group undo takes the whole import back. The key that lets the
+// job read the source is never kept here, nor anywhere History or a backup can see it.
+
+/** Where an import comes from: lower-case letters, digits and dashes. */
+export const ImportSource = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
+
+export const ImportState = Schema.Literals(["uploaded", "running", "done", "failed", "stopped"])
+export type ImportState = typeof ImportState.Type
+
+/** Someone the source names, for the person importing to match to a member or keep as a contact. */
+export const OfferedPerson = Schema.Struct({
+	id: Id,
+	name: Schema.String,
+	/** Their address there, which a screen matches to a member's by default. */
+	email: Schema.NullOr(Schema.String),
+})
+
+/** A part that was private where it came from: imported only if ticked in. */
+export const OfferedPrivate = Schema.Struct({
+	id: Id,
+	name: Schema.String,
+	/** Who could see it there, when the source says. */
+	seenBy: Schema.NullOr(Schema.Array(Schema.String)),
+})
+
+export const Offered = Schema.Struct({
+	people: Schema.Array(OfferedPerson),
+	private: Schema.Array(OfferedPrivate),
+})
+export type Offered = typeof Offered.Type
+
+/** How many of each kind of record an import brought in. */
+export const ImportCounts = Schema.Record(Schema.String, Schema.Int)
+
+/** Each outside person's member address, or null to keep them a contact. */
+export const PeopleMatches = Schema.Record(Schema.String, Schema.NullOr(Schema.String))
+
+export const Import = Schema.Struct({
+	id: Id,
+	source: ImportSource,
+	/** The person who started it. */
+	by: Schema.String,
+	state: ImportState,
+	done: Schema.Int,
+	total: Schema.Int,
+	offered: Offered,
+	people: PeopleMatches,
+	ticked: Schema.Array(Schema.String),
+	counts: ImportCounts,
+	/** Why it failed, in plain words. */
+	why: Schema.NullOr(Schema.String),
+	startedAt: Schema.Int,
+	endedAt: Schema.NullOr(Schema.Int),
+})
+export type Import = typeof Import.Type
+
+const Row = Schema.Struct({
+	...Import.fields,
+	offered: Schema.fromJsonString(Offered),
+	people: Schema.fromJsonString(PeopleMatches),
+	ticked: Schema.fromJsonString(Schema.Array(Schema.String)),
+	counts: Schema.fromJsonString(ImportCounts),
+})
+const COLUMNS =
+	"id, source, by, state, done, total, offered, people, ticked, counts, why, started_at AS startedAt, ended_at AS endedAt"
+
+/** The first and the first-after keys of an import's changes: a range the unique key index reads. */
+export const importKeys = (id: string) => [`import:${id}:`, `import:${id};`] as const
+
+/** Which states each state may move to. */
+const NEXT: ReadonlyMap<ImportState, ReadonlyArray<ImportState>> = new Map([
+	["uploaded", ["running", "stopped"]],
+	["running", ["done", "failed", "stopped"]],
+])
+
+export const makeImports = (sql: Sql) => {
+	const get = (id: string): Import | undefined =>
+		rows(sql, Row, `SELECT ${COLUMNS} FROM imports WHERE id = ?`, id)[0]
+	const existing = (id: string): Import => {
+		const found = get(id)
+		if (found === undefined) {
+			throw refusal("NotFound", "There is no such import.")
+		}
+		return found
+	}
+	/** Moves an import on, if its states allow; refused otherwise. */
+	const move = (
+		id: string,
+		to: ImportState,
+		at: number,
+		set = "",
+		...binds: ReadonlyArray<string | number | null>
+	) => {
+		const now = existing(id)
+		if (!(NEXT.get(now.state) ?? []).includes(to)) {
+			throw refusal("NotAllowedHere", `The import is ${now.state}: it can't become ${to}.`)
+		}
+		const ends = to === "done" || to === "failed" || to === "stopped"
+		sql.run(
+			`UPDATE imports SET state = ?, ended_at = ?${set} WHERE id = ?`,
+			to,
+			ends ? at : null,
+			...binds,
+			id,
+		)
+	}
+	return {
+		get,
+		existing,
+		/** Every import, the latest first. */
+		list: (): ReadonlyArray<Import> =>
+			rows(sql, Row, `SELECT ${COLUMNS} FROM imports ORDER BY started_at DESC, id`),
+
+		/** A person starts an import. Starting the same one again changes nothing. */
+		start: (id: string, source: string, actor: Actor): Import => {
+			personOnly("Import", actor)
+			if (!Schema.is(Id)(id) || !Schema.is(ImportSource)(source)) {
+				throw refusal("BadInput")
+			}
+			const before = get(id)
+			if (before !== undefined) {
+				if (before.by !== actor.by || before.source !== source) {
+					throw refusal("IdTaken")
+				}
+				return before
+			}
+			sql.run(
+				"INSERT INTO imports (id, source, by, state, started_at) VALUES (?, ?, ?, 'uploaded', ?)",
+				id,
+				source,
+				actor.by,
+				actor.at,
+			)
+			return existing(id)
+		},
+
+		/** The job says who and what in the source needs a person's say, before anything runs. */
+		offer: (id: string, offered: Offered): void => {
+			if (existing(id).state !== "uploaded") {
+				throw refusal("NotAllowedHere", "The import has already started.")
+			}
+			sql.run(
+				"UPDATE imports SET offered = ? WHERE id = ?",
+				JSON.stringify(Schema.decodeSync(Offered)(offered)),
+				id,
+			)
+		},
+
+		/**
+		 * The importing person matches the source's people to members (or keeps
+		 * them as contacts) and ticks in private parts; then the import runs.
+		 * Each match must be someone in the workspace now.
+		 */
+		confirm: (
+			id: string,
+			people: typeof PeopleMatches.Type,
+			ticked: ReadonlyArray<string>,
+			actor: Actor,
+		): Import => {
+			personOnly("Import", actor)
+			const now = existing(id)
+			const offeredPrivate = new Set(now.offered.private.map((part) => part.id))
+			if (ticked.some((part) => !offeredPrivate.has(part))) {
+				throw refusal("BadInput", "Only a private part the import offered can be ticked in.")
+			}
+			for (const member of Object.values(people)) {
+				if (
+					member !== null &&
+					rows(
+						sql,
+						Schema.Struct({ email: Schema.String }),
+						"SELECT email FROM people WHERE email = ? AND state = 'active'",
+						member,
+					).length === 0
+				) {
+					throw refusal("BadInput", `${member} isn't a member here.`)
+				}
+			}
+			move(
+				id,
+				"running",
+				actor.at,
+				", people = ?, ticked = ?",
+				JSON.stringify(people),
+				JSON.stringify(ticked),
+			)
+			return existing(id)
+		},
+
+		/** The job's progress: it only grows. */
+		progress: (id: string, done: number, total: number): void => {
+			const now = existing(id)
+			if (now.state !== "running") {
+				throw refusal("NotAllowedHere", `The import is ${now.state}.`)
+			}
+			sql.run(
+				"UPDATE imports SET done = MAX(done, ?), total = MAX(total, ?) WHERE id = ?",
+				done,
+				total,
+				id,
+			)
+		},
+
+		/**
+		 * The job is done, or gave up. A finished import moves every member's
+		 * read mark on each thread it brought messages to up to its newest one,
+		 * so a year of history doesn't arrive as unread.
+		 */
+		finish: (
+			id: string,
+			outcome: { readonly counts: typeof ImportCounts.Type } | { readonly why: string },
+			at: number,
+		): void =>
+			sql.atomically(() => {
+				if ("why" in outcome) {
+					move(id, "failed", at, ", why = ?", outcome.why)
+					return
+				}
+				move(id, "done", at, ", counts = ?", JSON.stringify(outcome.counts))
+				const [from, until] = importKeys(id)
+				sql.run(
+					`INSERT INTO read_marks (person, subject_type, subject, at)
+					SELECT p.email, m.home_type, m.home, MAX(m.created_at) FROM people AS p, messages AS m
+					WHERE p.state = 'active' AND m.id IN (
+						SELECT record FROM changes WHERE type = 'message' AND key >= ? AND key < ?)
+					GROUP BY p.email, m.home_type, m.home
+					ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)`,
+					from,
+					until,
+				)
+			}),
+
+		/** A person stops it. What it brought in stays; undoing that is its own step. */
+		stop: (id: string, actor: Actor): Import => {
+			personOnly("Import", actor)
+			move(id, "stopped", actor.at)
+			return existing(id)
+		},
+	}
+}
+export type Imports = ReturnType<typeof makeImports>

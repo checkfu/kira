@@ -4,8 +4,7 @@ import {
 	OAuthAuthorizationServer,
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
-import { APP_URL_HEADER } from "@kira/core/Address"
-import { ACTOR_HEADER, AGENT_HEADER } from "@kira/core/Session.middleware"
+import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER } from "@kira/board/Handlers"
 import {
 	CONSENT_PATH,
 	newWaitingId,
@@ -138,7 +137,12 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 		new Request("https://kira.internal/door/connect", {
 			method: "POST",
 			headers: { [ACTOR_HEADER]: person, "Content-Type": "application/json" },
-			body: JSON.stringify({ agent, client: waiting.client.name }),
+			body: JSON.stringify({
+				agent,
+				client: waiting.client.name,
+				mayWrite: waiting.answer.mayWrite ?? true,
+				trusted: waiting.answer.trusted ?? false,
+			}),
 		}),
 	)
 	if (!connected.ok) {

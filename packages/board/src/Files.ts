@@ -1,0 +1,277 @@
+import { Schema } from "effect"
+import type { Records, RecordType } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { any, Flag, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+const MB = 1024 * 1024
+/** How long uploaded bytes wait to be attached before they are deleted. */
+export const UPLOAD_LASTS = 3_600_000
+/** How many files one message, task or project may carry. */
+const FILES_A_HOME = { message: 10, task: 100, project: 100 } as const
+
+/** What a file may be attached to. */
+export const FileHome = Schema.Literals(["task", "project", "message"])
+export type FileHome = typeof FileHome.Type
+
+const IMAGES = new Set([
+	"image/png",
+	"image/jpeg",
+	"image/webp",
+	"image/gif",
+	"image/svg+xml",
+	"image/avif",
+])
+const FONTS = new Set(["font/woff", "font/woff2", "font/ttf", "font/otf"])
+/** The most bytes a file of this kind may have: images 20 MB, fonts 10 MB, anything else 100 MB. */
+export const limitOf = (kind: string): number =>
+	IMAGES.has(kind) ? 20 * MB : FONTS.has(kind) ? 10 * MB : 100 * MB
+
+/** A file's kind as browsers name it: "image/png". */
+const Kind = Schema.String.check(Schema.isPattern(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/u))
+/** SHA-256 of the bytes, in hex. */
+const Digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
+const FileName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255))
+
+/** What a caller says about bytes it is about to upload. */
+export const NewFile = Schema.Struct({
+	id: Id,
+	name: FileName,
+	kind: Kind,
+	size: Schema.Int.check(Schema.isGreaterThan(0)),
+	digest: Digest,
+})
+export type NewFile = typeof NewFile.Type
+
+/**
+ * A file: a record with bytes behind it in the blob store, under a key
+ * nobody can guess. It is uploaded first, then attached to a task, a
+ * project or a message by whoever uploaded it; until then it has no home.
+ */
+export const File = Schema.Struct({
+	id: Id,
+	name: FileName,
+	kind: Kind,
+	size: Schema.Int,
+	digest: Digest,
+	/** Who uploaded it: a person, or the agent acting for them. */
+	uploader: Schema.String,
+	uploadedAt: Schema.Int,
+	homeType: Schema.NullOr(FileHome),
+	home: Schema.NullOr(Id),
+	archived: Schema.Boolean,
+})
+export type File = typeof File.Type
+
+const FileRow = Schema.Struct({ ...File.fields, archived: Flag, blob: Schema.String })
+const COLUMNS =
+	"id, name, kind, size, digest, uploader, uploaded_at AS uploadedAt, home_type AS homeType, home, archived, blob"
+const HOME_TABLE = { task: "tasks", project: "projects", message: "messages" } as const
+const Blob = Schema.Struct({ blob: Schema.String })
+
+export const fileType = (sql: Sql): RecordType => ({
+	name: "file",
+	table: "files",
+	// a file never changes: only whether it is archived
+	fields: {},
+	// what it is on goes: so does the file. A task's or project's messages carry files too.
+	belongingTo: (typeName, id) =>
+		typeName === "task" || typeName === "project" || typeName === "message"
+			? rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					`SELECT id FROM files WHERE (home_type = ? AND home = ?)
+						OR (home_type = 'message' AND home IN (SELECT id FROM messages WHERE home_type = ? AND home = ?))`,
+					typeName,
+					id,
+					typeName,
+					id,
+				).map((row) => row.id)
+			: [],
+})
+
+const shown = (row: typeof FileRow.Type): File => {
+	const { blob: _blob, ...file } = row
+	return { ...file, archived: row.archived === 1 }
+}
+
+export const makeFiles = (sql: Sql, records: Records) => {
+	const read = (id: string) =>
+		rows(sql, FileRow, `SELECT ${COLUMNS} FROM files WHERE id = ?`, id)[0]
+	const existing = (id: string) => {
+		const row = read(id)
+		if (row === undefined) {
+			throw refusal("NotFound")
+		}
+		return row
+	}
+
+	return {
+		get: (id: string): File | undefined => {
+			const row = read(id)
+			return row === undefined ? undefined : shown(row)
+		},
+
+		/**
+		 * Makes room for bytes about to be uploaded: checks their kind and
+		 * size, and answers the key to store them under. The key is random and
+		 * belongs to this one file. `blob` comes from the server, never a caller.
+		 */
+		begin: (file: NewFile, blob: string, actor: Actor): string => {
+			if (!Schema.is(NewFile)(file)) {
+				throw refusal("BadInput", "A file needs a name, a kind, a size and its SHA-256.")
+			}
+			if (file.size > limitOf(file.kind)) {
+				throw refusal(
+					"BadInput",
+					`That is too big: ${file.kind} files can be up to ${limitOf(file.kind) / MB} MB.`,
+				)
+			}
+			if (read(file.id) !== undefined) {
+				throw refusal("IdTaken")
+			}
+			sql.run(
+				`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_at, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				file.id,
+				blob,
+				file.name,
+				file.kind,
+				file.size,
+				file.digest,
+				actor.by,
+				actor.at,
+				actor.at,
+				actor.at,
+			)
+			return blob
+		},
+
+		/** Forgets an upload whose bytes never arrived or didn't match. */
+		abandon: (id: string): void => {
+			sql.run("DELETE FROM files WHERE id = ? AND home IS NULL", id)
+		},
+
+		/**
+		 * Attaches uploaded bytes to a task, a project or a message: only by
+		 * whoever uploaded them, within the hour, and to something that is
+		 * there and not archived. From then on the file is a record with history.
+		 */
+		attach: (id: string, homeType: FileHome, home: string, actor: Actor, key: string): File =>
+			shown(
+				existing(
+					records.once(key, () => {
+						const file = existing(id)
+						if (file.home !== null) {
+							throw refusal("IdTaken", "That file is already attached.")
+						}
+						if (file.uploader !== actor.by) {
+							throw refusal("NotYours", "Only whoever uploaded a file can attach it.")
+						}
+						if (actor.at - file.uploadedAt > UPLOAD_LASTS) {
+							throw refusal("NotFound", "That upload is more than an hour old. Upload it again.")
+						}
+						if (
+							!Schema.is(FileHome)(homeType) ||
+							!any(sql, `SELECT 1 FROM ${HOME_TABLE[homeType]} WHERE id = ? AND archived = 0`, home)
+						) {
+							throw refusal("NotFound", `There is no ${homeType} like that to attach it to.`)
+						}
+						const count =
+							rows(
+								sql,
+								Schema.Struct({ count: Schema.Int }),
+								"SELECT COUNT(*) AS count FROM files WHERE home_type = ? AND home = ? AND archived = 0",
+								homeType,
+								home,
+							)[0]?.count ?? 0
+						if (count >= FILES_A_HOME[homeType]) {
+							throw refusal(
+								"BadInput",
+								`A ${homeType} carries at most ${FILES_A_HOME[homeType]} files.`,
+							)
+						}
+						sql.run(
+							"UPDATE files SET home_type = ?, home = ?, updated_at = ? WHERE id = ?",
+							homeType,
+							home,
+							actor.at,
+							id,
+						)
+						records.created(
+							"file",
+							id,
+							{ name: file.name, kind: file.kind, size: file.size, homeType, home },
+							actor,
+							key,
+						)
+						return id
+					}),
+				),
+			),
+
+		/** Archives or restores a file: undo of attaching it archives it. */
+		edit: (id: string, was: boolean, to: boolean, actor: Actor, key: string): File =>
+			shown(
+				existing(
+					records.once(key, () => {
+						records.edit("file", id, "archived", was, to, actor, key)
+						return id
+					}),
+				),
+			),
+
+		/** The files on a task, a project or a message, oldest first; archived ones left out. */
+		of: (homeType: FileHome, home: string): ReadonlyArray<File> =>
+			rows(
+				sql,
+				FileRow,
+				`SELECT ${COLUMNS} FROM files WHERE home_type = ? AND home = ? AND archived = 0 ORDER BY uploaded_at, id`,
+				homeType,
+				home,
+			).map(shown),
+
+		/** The files on the messages of a task's or project's thread, in one read; archived ones left out. */
+		inThread: (homeType: "task" | "project", home: string): ReadonlyArray<File> =>
+			rows(
+				sql,
+				FileRow,
+				`SELECT ${COLUMNS} FROM files WHERE home_type = 'message' AND archived = 0
+					AND home IN (SELECT id FROM messages WHERE home_type = ? AND home = ?)
+					ORDER BY uploaded_at, id`,
+				homeType,
+				home,
+			).map(shown),
+
+		/**
+		 * Where a file's bytes are, for the server to send them: attached and
+		 * not archived, or still its uploader's own upload.
+		 */
+		bytesOf: (id: string, actor: Actor) => {
+			const row = read(id)
+			if (
+				row === undefined ||
+				row.archived === 1 ||
+				(row.home === null && row.uploader !== actor.by)
+			) {
+				throw refusal("NotFound")
+			}
+			return { file: shown(row), blob: row.blob }
+		},
+
+		/**
+		 * The keys of bytes nothing points at any more, for the server to
+		 * delete: uploads nobody attached within the hour, and the bytes of
+		 * files that were purged. Each key is answered once.
+		 */
+		sweep: (at: number): ReadonlyArray<string> => {
+			sql.run("DELETE FROM files WHERE home IS NULL AND uploaded_at <= ?", at - UPLOAD_LASTS)
+			const gone = rows(sql, Blob, "SELECT blob FROM blobs_gone").map((row) => row.blob)
+			sql.run("DELETE FROM blobs_gone")
+			return gone
+		},
+	}
+}
+export type Files = ReturnType<typeof makeFiles>

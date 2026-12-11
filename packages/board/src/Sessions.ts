@@ -1,0 +1,338 @@
+import { Schema } from "effect"
+import { AgentId } from "./Agents.ts"
+import { personOnly } from "./People.ts"
+import type { Records } from "./Records.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import { any, rows, tryOut } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Change, Door as DoorName, Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+const DAY = 86_400_000
+
+/** A day, as "2026-12-11", in UTC. */
+export const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u))
+
+/** The day a moment falls on, in UTC. */
+export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
+
+/** When a day starts, or nothing if it isn't a day. */
+const startOf = (day: string): number => {
+	const start = Date.parse(`${day}T00:00:00.000Z`)
+	if (!Schema.is(Day)(day) || Number.isNaN(start)) {
+		throw refusal("BadInput", "A day reads like 2026-12-11.")
+	}
+	return start
+}
+
+/**
+ * The task or project a change is on, as a person finds it: a message's,
+ * an update's or a link's is the record it sits on. Null once it's erased.
+ */
+export const Home = Schema.Struct({
+	type: Schema.Literals(["task", "project"]),
+	id: Schema.String,
+	/** the task's number, as in KIR-12; null for a project */
+	number: Schema.NullOr(Schema.Int),
+	title: Schema.String,
+})
+export type Home = typeof Home.Type
+
+/** A line of a session, with the task or project it is on. */
+export const SessionLine = Schema.Struct({
+	...Change.fields,
+	home: Schema.NullOr(Home),
+	/** whether it still stands: not put back by anyone, and not itself an undo, so Undo can still take it */
+	standing: Schema.Boolean,
+})
+export type SessionLine = typeof SessionLine.Type
+
+const Placed = Schema.Struct({
+	kind: Schema.String,
+	id: Schema.String,
+	type: Schema.String,
+	home: Schema.String,
+})
+
+/**
+ * An agent's session: everything one connected agent changed in one day
+ * (UTC). Nothing is stored for it. A session is its lines of history, so a
+ * call after midnight is in a new one and an ended one can take nothing more.
+ */
+export const Session = Schema.Struct({
+	agent: AgentId,
+	/** What the agent's app is called ("Claude"), whoever connected it. */
+	client: Schema.NullOr(Schema.String),
+	day: Day,
+	/** The person the agent acted for. */
+	for: Schema.NullOr(Schema.String),
+	/** How many changes it made, its own undos among them. */
+	changes: Schema.Int,
+	/** How many of them still stand: not put back, and not themselves an undo. */
+	standing: Schema.Int,
+	first: Schema.Int,
+	last: Schema.Int,
+	/** A person has looked it over, and it has changed nothing since. */
+	reviewed: Schema.Boolean,
+})
+export type Session = typeof Session.Type
+
+const SessionRow = Schema.Struct({ ...Session.fields, day: Schema.Int, reviewed: Schema.Int })
+
+/** How one line of an undo ended, or would. */
+export const UndoLine = Schema.Struct({
+	seq: Schema.Int,
+	/** reverted: put back. conflict: the field has changed since. cannot: nothing can put it back. */
+	outcome: Schema.Literals(["reverted", "conflict", "cannot"]),
+	/** Why not, in the board's words; null when reverted. */
+	why: Schema.NullOr(Schema.String),
+})
+export type UndoLine = typeof UndoLine.Type
+
+/** An undo of many changes: how many were put back, how many left, and each line's end. */
+export const UndoRun = Schema.Struct({
+	undone: Schema.Int,
+	left: Schema.Int,
+	lines: Schema.Array(UndoLine),
+})
+export type UndoRun = typeof UndoRun.Type
+
+/** Puts back each of these lines on its own, in the order given, and says how each ended. */
+export const undoLines = (
+	records: Records,
+	standing: ReadonlyArray<Change>,
+	actor: Actor,
+	key: string,
+): UndoRun => {
+	const lines = standing.map((line): UndoLine => {
+		try {
+			records.undo(line.seq, actor, `${key}:${line.seq}`)
+			return { seq: line.seq, outcome: "reverted", why: null }
+		} catch (error) {
+			if (!isRefused(error)) {
+				throw error
+			}
+			return {
+				seq: line.seq,
+				outcome: error.tag === "Changed" ? "conflict" : "cannot",
+				why: error.message,
+			}
+		}
+	})
+	const undone = lines.filter((line) => line.outcome === "reverted").length
+	return { undone, left: lines.length - undone, lines }
+}
+
+/**
+ * A set of changes undone together: what one caller (a member, an agent)
+ * made in a window, through one door if given (an import's), or what an
+ * earlier group undo put back, named by that undo's key.
+ */
+export const UndoGroup = Schema.Union([
+	Schema.Struct({
+		by: Schema.optional(Schema.String),
+		door: Schema.optional(DoorName),
+		from: Schema.Int,
+		until: Schema.Int,
+	}),
+	Schema.Struct({ undo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
+	/** everything one import brought in that still stands */
+	Schema.Struct({ import: Id }),
+])
+export type UndoGroup = typeof UndoGroup.Type
+
+/** Group undo: planned first, then run; both answer the same lines. Only a person may. */
+/**
+ * Change lines with the task or project each is on. Homes are read a set at a
+ * time: one read for the messages, updates and links the lines name, and one
+ * for their tasks and projects, however many lines there are.
+ */
+const linesWithHomes = (
+	sql: Sql,
+	lines: ReadonlyArray<Change>,
+	stands: (seq: number) => boolean,
+): ReadonlyArray<SessionLine> => {
+	const idsOf = (types: ReadonlyArray<string>) =>
+		JSON.stringify([
+			...new Set(lines.flatMap((line) => (types.includes(line.type) ? [line.record] : []))),
+		])
+	// a message's, an update's and a link's place: the task or project it sits on
+	const placed = new Map(
+		rows(
+			sql,
+			Placed,
+			`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
+			UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
+			UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
+			idsOf(["message"]),
+			idsOf(["update"]),
+			idsOf(["link"]),
+		).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
+	)
+	const placeOf = (type: string, id: string) =>
+		type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
+	const places = lines.flatMap((line) => {
+		const place = placeOf(line.type, line.record)
+		return place === undefined ? [] : [place]
+	})
+	const wanted = (type: string) =>
+		JSON.stringify([...new Set(places.flatMap((place) => (place.type === type ? [place.id] : [])))])
+	const homes = new Map<string, Home>(
+		rows(
+			sql,
+			Home,
+			`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
+			UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
+			wanted("task"),
+			wanted("project"),
+		).map((home) => [`${home.type}:${home.id}`, home] as const),
+	)
+	return lines.map((line) => {
+		const place = placeOf(line.type, line.record)
+		return {
+			...line,
+			home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
+			standing: stands(line.seq),
+		}
+	})
+}
+
+export const makeUndoGroups = (sql: Sql, records: Records) => {
+	const standing = (group: UndoGroup) => {
+		if ("import" in group && !any(sql, "SELECT 1 FROM imports WHERE id = ?", group.import)) {
+			throw refusal("NotFound", "There is no such import.")
+		}
+		return records.standingIn(group)
+	}
+	const run = (group: UndoGroup, actor: Actor, key: string) =>
+		undoLines(records, standing(group), actor, key)
+	return {
+		run: (group: UndoGroup, actor: Actor, key: string): UndoRun => {
+			personOnly("UndoGroup", actor)
+			return run(group, actor, key)
+		},
+		plan: (group: UndoGroup, actor: Actor): UndoRun => {
+			personOnly("UndoGroup", actor)
+			return tryOut(sql, () => run(group, actor, `plan:group:${actor.at}`))
+		},
+		/**
+		 * What a group undo would take, oldest first: the same lines its plan
+		 * and run go through, each with its home. All of them still stand.
+		 */
+		changes: (group: UndoGroup, actor: Actor): ReadonlyArray<SessionLine> => {
+			personOnly("UndoGroup", actor)
+			return linesWithHomes(sql, standing(group).toReversed(), () => true)
+		},
+	}
+}
+
+export const makeSessions = (sql: Sql, records: Records) => {
+	/** Puts back each standing line, the newest first, and says how each ended. */
+	const run = (agent: string, day: string, actor: Actor, key: string): UndoRun => {
+		const start = startOf(day)
+		return undoLines(records, records.standingBy(agent, start, start + DAY), actor, key)
+	}
+	return {
+		/** Agents' sessions, the latest first. */
+		list: (take: number): ReadonlyArray<Session> =>
+			rows(
+				sql,
+				SessionRow,
+				`SELECT c.by AS agent, (SELECT client FROM agents WHERE agents.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
+				SUM(c.undoes IS NULL AND c.field != 'purged'
+					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
+				MIN(c.at) AS first, MAX(c.at) AS last,
+				COALESCE((SELECT r.through FROM session_reviews AS r
+					WHERE r.agent = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed
+			FROM changes AS c WHERE c.kind = 'agent'
+			GROUP BY c.by, c.at / ${DAY} ORDER BY day DESC, last DESC LIMIT ?`,
+				take,
+			).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
+
+		/**
+		 * How many tasks and projects an agent made or archived in a day: what
+		 * the board counts before it holds the next one for a person's yes.
+		 */
+		madeOrArchived: (agent: string, day: string): number => {
+			const start = startOf(day)
+			return (
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					`SELECT COUNT(*) AS count FROM changes
+				WHERE by = ? AND at >= ? AND at < ? AND type IN ('task', 'project')
+					AND (field = 'created' OR (field = 'archived' AND now = 'true'))`,
+					agent,
+					start,
+					start + DAY,
+				)[0]?.count ?? 0
+			)
+		},
+
+		/**
+		 * What a session changed, in the order it did, each line with the task or
+		 * project it is on, and whether it still stands.
+		 */
+		changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
+			const start = startOf(day)
+			const lines = records.madeBy(agent, start, start + DAY)
+			const standing = new Set(
+				records.standingBy(agent, start, start + DAY).map((line) => line.seq),
+			)
+			return linesWithHomes(sql, lines, (seq) => standing.has(seq))
+		},
+
+		/**
+		 * Marks a session looked over, as far as its last change now, or takes
+		 * the mark off. Only a person may; it is a note, not history.
+		 */
+		review: (agent: string, day: string, on: boolean, actor: Actor): void => {
+			personOnly("ReviewSession", actor)
+			const start = startOf(day)
+			const [last] = rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT MAX(at) AS at FROM changes WHERE kind = 'agent' AND by = ? AND at >= ? AND at < ?",
+				agent,
+				start,
+				start + DAY,
+			)
+			if (last === undefined || last.at === null) {
+				throw refusal("NotFound")
+			}
+			if (!on) {
+				sql.run("DELETE FROM session_reviews WHERE agent = ? AND day = ?", agent, start / DAY)
+				return
+			}
+			sql.run(
+				`INSERT INTO session_reviews (agent, day, through, by, at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT DO UPDATE SET through = excluded.through, by = excluded.by, at = excluded.at`,
+				agent,
+				start / DAY,
+				last.at,
+				actor.for ?? actor.by,
+				actor.at,
+			)
+		},
+
+		/**
+		 * Puts back everything a session changed that still stands, the newest
+		 * first. Each change is put back on its own: one that can't be (the field
+		 * has moved on since) is left, and its line says why. Only a person may.
+		 */
+		undo: (agent: string, day: string, actor: Actor, key: string): UndoRun => {
+			personOnly("UndoSession", actor)
+			return run(agent, day, actor, key)
+		},
+
+		/**
+		 * What undoing a session would do, line by line, without doing it: the
+		 * undo itself is run and then taken back whole, so the plan is what the
+		 * run would be if nothing changes in between. Only a person may.
+		 */
+		plan: (agent: string, day: string, actor: Actor): UndoRun => {
+			personOnly("UndoSession", actor)
+			return tryOut(sql, () => run(agent, day, actor, `plan:${agent}:${day}:${actor.at}`))
+		},
+	}
+}

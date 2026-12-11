@@ -15,15 +15,39 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Email } from "@kira/core/Email"
 import type { TaskChange, Person, Priority, Status } from "./Task.ts"
-import { assigneeField, taskFields, projectField } from "./fields.ts"
+import type { AgentChoice } from "./Kira.ts"
+import {
+	assigneeField,
+	delegateField,
+	originalField,
+	parentField,
+	taskFields,
+	projectField,
+} from "./fields.ts"
 import type { Project } from "./Project.ts"
-import { ProjectId } from "@kira/core/Project/Project.id"
 
 const NONE = ":none"
 
-export const PickerKey = Schema.Literals(["status", "priority", "assignee", "project"])
+export const PickerKey = Schema.Literals([
+	"status",
+	"priority",
+	"assignee",
+	"delegate",
+	"project",
+	"original",
+	"parent",
+	// a link to add: what the other task is to this one
+	"blocks",
+	"blocked_by",
+	"relates",
+])
+/** The pickers that add a link rather than set a field. */
+export const linking = (key: PickerKey | undefined) =>
+	key === "blocks" || key === "blocked_by" || key === "relates"
+/** The pickers that name another task, found by a search as one types. */
+export const pickingTask = (key: PickerKey | undefined) =>
+	key === "original" || key === "parent" || linking(key)
 export type PickerKey = typeof PickerKey.Type
 
 export const PickerState = Schema.NullOr(Schema.Struct({ key: PickerKey, query: Schema.String }))
@@ -64,10 +88,19 @@ export const pickedChange = (picking: PickerKey | null, value: string): TaskChan
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (picking === "assignee") {
-		return { assignee: value === NONE ? null : Email.make(value) }
+		return { assignee: value === NONE ? null : value }
+	}
+	if (picking === "delegate") {
+		return { delegate: value === NONE ? null : value }
 	}
 	if (picking === "project") {
-		return { project: value === NONE ? null : ProjectId.make(value) }
+		return { project: value === NONE ? null : value }
+	}
+	if (picking === "original") {
+		return { original: value === NONE ? null : value }
+	}
+	if (picking === "parent") {
+		return { parent: value === NONE ? null : value }
 	}
 	return undefined
 }
@@ -118,6 +151,12 @@ const styles = stylex.create({
 	popup: { outline: { default: "none", ":focus": "none", ":focus-visible": "none" } },
 })
 
+/** A task a picker offers: its id, and its key and title as shown. */
+export interface TaskChoice {
+	readonly id: string
+	readonly label: string
+}
+
 export const TaskPickers = <M>(
 	h: Html.H<M>,
 	options: {
@@ -125,6 +164,23 @@ export const TaskPickers = <M>(
 		readonly priority: Priority
 		readonly assignee: string | null
 		readonly project: string | null
+		/**
+		 * Where the page offers an agent to do the task: the agents that can
+		 * be given work, and the one doing it now.
+		 */
+		readonly delegation?: {
+			readonly delegate: string | null
+			readonly agents: ReadonlyArray<AgentChoice>
+		}
+		/**
+		 * Where the page offers "Parent" and "Duplicate of": the tasks named
+		 * now, and the tasks the picker's search found.
+		 */
+		readonly related?: {
+			readonly parent: TaskChoice | null
+			readonly original: TaskChoice | null
+			readonly candidates: ReadonlyArray<TaskChoice>
+		}
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
 		readonly state: PickerState
@@ -134,7 +190,24 @@ export const TaskPickers = <M>(
 	},
 ) => {
 	const { state, messages, look } = options
-	const fields = [...taskFields, assigneeField(options.people), projectField(options.projects)]
+	const related = options.related
+	// the task named now stays a choice while the search looks elsewhere
+	const choices = (named: TaskChoice | null | undefined) => [
+		...(named === null ||
+		named === undefined ||
+		related?.candidates.some((c) => c.id === named.id) === true
+			? []
+			: [named]),
+		...(related?.candidates ?? []),
+	]
+	const fields = [
+		...taskFields,
+		assigneeField(options.people),
+		delegateField(options.delegation?.agents ?? [], options.delegation?.delegate ?? null),
+		projectField(options.projects),
+		parentField(choices(related?.parent)),
+		originalField(choices(related?.original)),
+	]
 	const field = (key: PickerKey) => fields.find((f) => f.key === key)
 	const picking = state === null ? undefined : field(state.key)
 	const current =
@@ -142,15 +215,22 @@ export const TaskPickers = <M>(
 			? options.status
 			: state?.key === "assignee"
 				? options.assignee
-				: state?.key === "project"
-					? options.project
-					: options.priority === "none"
-						? null
-						: options.priority
+				: state?.key === "delegate"
+					? (options.delegation?.delegate ?? null)
+					: state?.key === "project"
+						? options.project
+						: state?.key === "original"
+							? (related?.original?.id ?? null)
+							: state?.key === "parent"
+								? (related?.parent?.id ?? null)
+								: options.priority === "none"
+									? null
+									: options.priority
 	const items = picking === undefined ? [] : choiceItems(picking, current, NONE)
 	const triggerId = h.id("picker")
 
 	return Menu(h, {
+		key: "pickers-menu",
 		props: {
 			open: picking !== undefined,
 			triggerId: picking === undefined ? null : triggerId,
@@ -199,7 +279,17 @@ export const TaskPickers = <M>(
 				trigger("status", options.status, "Status"),
 				trigger("priority", options.priority, "Priority"),
 				trigger("assignee", options.assignee ?? "", "Assign"),
+				options.delegation !== undefined &&
+					trigger("delegate", options.delegation.delegate ?? "", "Delegate to an agent"),
 				trigger("project", options.project ?? "", "Project"),
+				related !== undefined && trigger("parent", related.parent?.id ?? "", "No parent"),
+				related !== undefined &&
+					trigger(
+						"original",
+						related.original?.id ?? "",
+						// a duplicate kept from before, with no original: say what's missing, not "Not a duplicate"
+						options.status === "duplicate" ? "Duplicate of an unknown task" : "Not a duplicate",
+					),
 				menu
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

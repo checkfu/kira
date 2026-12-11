@@ -1,6 +1,6 @@
 # Kira
 
-Open source alternative to Linear that runs in your Cloudflare account.
+An open source task tracker, with agents, that runs in your Cloudflare account.
 
 ## Run it
 
@@ -20,7 +20,10 @@ Once a board holds real work, deploy it one way only: the `deploy` workflow, sta
 ```sh
 gh workflow run deploy              # main
 gh workflow run deploy -f ref=<sha> # one commit
+gh workflow run deploy -f ref=<branch> -f rehearsal=try1 # a separate stage, rehearsal_try1
 ```
+
+A rehearsal is a second, empty board with its own workers, database and bucket: for trying a build, or a restore, without touching the board people use. Remove it with `bun run destroy --stage rehearsal_try1` when done.
 
 It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`, `CHECKFU_URL` and `CHECKFU_API_KEY`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
 
@@ -35,6 +38,20 @@ claude mcp add --transport http kira <door URL>/mcp
 ```
 
 The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own agent: whatever it does is recorded as that agent, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The agent gets five tools: `whoami`, `search`, `get`, `describe` and `act`.
+
+## How it is built
+
+- `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: tasks, projects, people, agents, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what an agent can ask and do.
+- `apps/server`: one Durable Object, `Workspace`, holds that database and answers the contract, the MCP door, the live socket and Code. The worker in front of it is only the way in.
+- `apps/app`: the screens, and the worker that lets a signed-in person through.
+- `apps/door`: the worker agents sign in through.
+- `alchemy.run.ts`: the deployment.
+
+A change to a record is one row in `changes` and one field in the record, written together. Add a table or a column as a new entry at the end of `MIGRATIONS` in `packages/board/src/Tables.ts`; never edit an entry a deployment has already run.
+
+## Back up and restore
+
+Settings can download a backup: every table as one JSON file. It lists uploaded files but does not carry their bytes: those stay in the workspace's bucket. A workspace that holds nothing yet can be restored from one, on the screen you see before joining. That is also how a board moves to another deployment.
 
 ## Check
 
