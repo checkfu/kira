@@ -12,9 +12,9 @@ import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeHome, CodeSession } from "./CodePage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
-import { IssuePage } from "./IssuePage.ts"
-import { LiveIssues } from "./LiveIssues.ts"
-import { IssuesPage } from "./IssuesPage.ts"
+import { TaskPage } from "./TaskPage.ts"
+import { LiveTasks } from "./LiveTasks.ts"
+import { TasksPage } from "./TasksPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { Search } from "./Search.ts"
@@ -119,10 +119,10 @@ const homeIcon = <M>(h: Html.H<M>) =>
 		)
 
 type NeedsOf<V> = V extends View.Input<infer _M, infer R> ? R : never
-type PageNeeds = NeedsOf<ReturnType<typeof IssuePage>>
+type PageNeeds = NeedsOf<ReturnType<typeof TaskPage>>
 
-const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
-	IssuePage(h, { key: `issue:${key}`, props: { number: numberOfKey(key) ?? null } })
+const taskPage = <M>(h: Parameters<typeof TaskPage>[0] & Html.H<M>, key: string) =>
+	TaskPage(h, { key: `task:${key}`, props: { number: numberOfKey(key) ?? null } })
 
 export const app = createApp({
 	name: "Kira",
@@ -135,20 +135,22 @@ export const app = createApp({
 	}),
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
-			case "Issues":
-				return IssuesPage(h, { key: "issues", props: { project: null } })
+			case "Tasks":
+				return TasksPage(h, { key: "tasks", props: { project: null } })
 			case "Projects":
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
 				return ProjectPage(h, { key: `project:${route.params.id}`, props: { id: route.params.id } })
-			case "ProjectIssues":
-				return IssuesPage(h, {
-					key: `project-issues:${route.params.id}`,
+			case "ProjectTasks":
+				return TasksPage(h, {
+					key: `project-tasks:${route.params.id}`,
 					props: { project: route.params.id },
 				})
-			case "Issue":
-			case "IssueByKey":
-				return issuePage(h, route.params.key)
+			case "Task":
+			case "TaskByKey":
+			case "OldTask":
+			case "OldTaskByKey":
+				return taskPage(h, route.params.key)
 			case "Code":
 				return CodeHome(h, { key: "code", props: { project: null } })
 			case "CodeInProject":
@@ -163,13 +165,13 @@ export const app = createApp({
 		}
 	},
 	shell: (h, { page, route }) => {
-		const home = AppRoute.print(AppRoute.Issues())
+		const home = AppRoute.print(AppRoute.Tasks())
 		const projects = AppRoute.print(AppRoute.Projects())
 		const onCode =
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
-		const onIssues = route._tag === "Issues"
+		const onTasks = route._tag === "Tasks"
 		const onProjects =
-			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectIssues"
+			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectTasks"
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
@@ -193,7 +195,7 @@ export const app = createApp({
 							})
 							.children(FrameIcon(h, "terminal", 16)),
 						Search(h, { key: "search" }),
-						LiveIssues(h, { key: "live-issues" }),
+						LiveTasks(h, { key: "live-tasks" }),
 						Settings(h, { key: "settings" }),
 					),
 					onCode
@@ -211,10 +213,10 @@ export const app = createApp({
 								h.a
 									.attrs({
 										href: home,
-										"aria-current": onIssues ? "page" : undefined,
-										...sx(styles.link, onIssues && styles.current),
+										"aria-current": onTasks ? "page" : undefined,
+										...sx(styles.link, onTasks && styles.current),
 									})
-									.children(FrameIcon(h, "issues"), "Issues"),
+									.children(FrameIcon(h, "issues"), "Tasks"),
 								h.a
 									.attrs({
 										href: projects,

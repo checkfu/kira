@@ -5,18 +5,18 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/issues/Project.id"
-import type { ProjectDetails } from "@kira/issues/ProjectCard"
-import type { IssueProjectActivityEntry } from "@kira/issues/IssueProjectDetail.view"
-import { Day } from "@kira/issues/Project.values"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import type { ProjectDetails } from "@kira/core/Project/ProjectCard"
+import type { ProjectActivityEntry } from "@kira/core/Project/ProjectDetail.view"
+import { Day } from "@kira/core/Project/Project.values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
-import type { Actor, Person } from "./Issue.ts"
-import { Priority, priorityLabel } from "./Issue.ts"
+import type { Actor, Person } from "./Task.ts"
+import { Priority, priorityLabel } from "./Task.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import {
 	dayLabel,
@@ -37,7 +37,7 @@ import {
 import type { Happened } from "./ActivityFeed.ts"
 import { Feed, nameOf } from "./ActivityFeed.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
-import { AppRoute, projectHref, projectIssuesHref } from "./routes.ts"
+import { AppRoute, projectHref, projectTasksHref } from "./routes.ts"
 import {
 	actorsOf,
 	archiveProject,
@@ -186,7 +186,7 @@ const newRequest = () => `edit_${crypto.randomUUID()}`
 type Detail = AsyncResult.AsyncResult<
 	DomainEffectUI.Snapshot<{
 		readonly project: ProjectDetails | null
-		readonly activity: ReadonlyArray<IssueProjectActivityEntry>
+		readonly activity: ReadonlyArray<ProjectActivityEntry>
 	}>,
 	unknown
 >
@@ -198,12 +198,12 @@ const projectOf = (detail: Detail, texts: Texts): Option.Option<DetailedProject>
 		Option.map(Option.fromNullishOr(d.project), (details) => detailedProject(texts, details)),
 	)
 
-const activityOf = (detail: Detail): ReadonlyArray<IssueProjectActivityEntry> =>
+const activityOf = (detail: Detail): ReadonlyArray<ProjectActivityEntry> =>
 	Option.match(detailOf(detail), { onNone: () => [], onSome: (d) => d.activity })
 
 const decodeStatus = Schema.decodeUnknownOption(ProjectStatus)
 
-const plain = (texts: Texts, value: IssueProjectActivityEntry["to"]) =>
+const plain = (texts: Texts, value: ProjectActivityEntry["to"]) =>
 	value === null ? null : typeof value === "object" ? textOf(texts, value) : value
 
 const decodePriority = Schema.decodeUnknownOption(Priority)
@@ -212,7 +212,7 @@ const decodePriority = Schema.decodeUnknownOption(Priority)
 const happened = (
 	texts: Texts,
 	people: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<IssueProjectActivityEntry>,
+	activity: ReadonlyArray<ProjectActivityEntry>,
 ): ReadonlyArray<Happened> =>
 	activity.map((entry) => {
 		const to = plain(texts, entry.to)
@@ -277,14 +277,14 @@ export const ProjectPage = Html.component({
 	}),
 	message: ProjectPageMessage,
 	queries: {
-		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
+		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
 		detail: {
-			query: Kira.IssueProjectDetail,
+			query: Kira.ProjectDetail,
 			args: ({ props }) => ({ key: ProjectId.make(props.id) }),
 		},
-		// How many of the project's issues have each status: its progress, without its issues.
+		// How many of the project's tasks have each status: its progress, without its tasks.
 		counts: {
-			query: Kira.IssueCounts,
+			query: Kira.TaskCounts,
 			args: ({ props }) => ({ input: { project: ProjectId.make(props.id) } }),
 		},
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
@@ -443,8 +443,8 @@ const progressView = (
 				.children(
 					h.h2.attrs({ id: "progress-heading", ...sx(styles.progressTitle) }).children("Progress"),
 					h.a
-						.attrs({ href: projectIssuesHref(project.id), ...sx(styles.progressLink) })
-						.children(`View issues →`),
+						.attrs({ href: projectTasksHref(project.id), ...sx(styles.progressLink) })
+						.children(`View tasks →`),
 				),
 			h.div
 				.attrs({

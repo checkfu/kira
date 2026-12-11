@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema"
 import { Email } from "@kira/core/Email"
 import { Membership } from "@kira/core/Person/Membership.middleware"
 import { Session } from "@kira/core/Session.middleware"
-import { ProjectId } from "@kira/issues/Project.id"
+import { ProjectId } from "@kira/core/Project/Project.id"
 import { Stamp } from "@kira/kit/Stamp"
 import { CodeSessionId } from "./CodeSession.id.ts"
 import {

@@ -1,19 +1,19 @@
 /**
- * Fills a local stage with issues and projects, to measure lists at size.
+ * Fills a local stage with tasks and projects, to measure lists at size.
  *
  *   bun apps/server/bench/seed.ts http://localhost:1338 5000 20
  *
  * Run it from the repo root, so .env is read: local dev signs every request
  * in as KIRA_OWNER_EMAIL. It refuses any address that is not local, because
- * it files real issues.
+ * it files real tasks.
  */
 import { Email } from "@kira/core/Email"
 import { PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
-import { IssueId } from "@kira/issues/Issue.id"
-import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { ProjectId } from "@kira/issues/Project.id"
-import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
+import { TaskId } from "@kira/tasks/Task.id"
+import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
 import { Clock, Effect } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { args, isLocal, owner } from "./local.ts"
@@ -39,7 +39,7 @@ const seed = Effect.gen(function* () {
 	yield* Effect.forEach(
 		projectIds,
 		(projectId, i) =>
-			api.IssueProjectCreate({
+			api.ProjectCreate({
 				projectId,
 				title: ProjectTitle.plain(projectId, `Bench project ${i + 1}`),
 				description: ProjectDescription.plain(projectId, ""),
@@ -55,11 +55,11 @@ const seed = Effect.gen(function* () {
 	yield* Effect.forEach(
 		Array.from({ length: Number(count) }, (_, i) => i),
 		Effect.fn(function* (i) {
-			const issueId = IssueId.make(`issue_${id()}`)
-			yield* api.IssueFile({
-				issueId,
-				title: IssueTitle.plain(issueId, `Bench issue ${i + 1}: ${id().slice(0, 12)}`),
-				description: IssueDescription.plain(issueId, `Filed by the bench, number ${i + 1}.`),
+			const taskId = TaskId.make(`task_${id()}`)
+			yield* api.TaskFile({
+				taskId,
+				title: TaskTitle.plain(taskId, `Bench task ${i + 1}: ${id().slice(0, 12)}`),
+				description: TaskDescription.plain(taskId, `Filed by the bench, number ${i + 1}.`),
 				status: STATUSES[i % STATUSES.length] ?? "backlog",
 				priority: PRIORITIES[i % PRIORITIES.length] ?? "none",
 				assignee: null,

@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
 import { expect, it } from "@effect/vitest"
-import { Counter, ISSUES, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
+import { Counter, TASKS, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
 import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { NotActive } from "@kira/core/Person/NotActive.rejection"
@@ -11,47 +11,47 @@ import { WORKSPACE } from "@kira/core/Workspace"
 import { Archived } from "@kira/kit/Archived.rejection"
 import { Changed } from "@kira/kit/Changed.rejection"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
-import { Issue } from "@kira/issues/Issue.aggregate"
-import { IssueId } from "@kira/issues/Issue.id"
-import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { IssueSearch } from "@kira/issues/IssueSearch.query"
-import { IssueDetail } from "@kira/issues/IssueDetail.view"
-import { IssueFile, IssueFiled } from "@kira/issues/IssueFile.command"
-import { IssueProjectSet, IssueSetProject } from "@kira/issues/IssueSetProject.command"
-import { IssueProject } from "@kira/issues/IssueProject.aggregate"
-import { IssueProjectCreate, IssueProjectCreated } from "@kira/issues/IssueProjectCreate.command"
+import { Task } from "@kira/tasks/Task.aggregate"
+import { TaskId } from "@kira/tasks/Task.id"
+import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
+import { TaskSearch } from "@kira/tasks/TaskSearch.query"
+import { TaskDetail } from "@kira/tasks/TaskDetail.view"
+import { TaskFile, TaskFiled } from "@kira/tasks/TaskFile.command"
+import { TaskProjectSet, TaskSetProject } from "@kira/tasks/TaskSetProject.command"
+import { Project } from "@kira/core/Project/Project.aggregate"
+import { ProjectCreate, ProjectCreated } from "@kira/core/Project/ProjectCreate.command"
 import {
-	IssueProjectArchive,
-	IssueProjectArchived,
-	IssueProjectLeadSet,
-	IssueProjectSetLead,
-	IssueProjectSetStart,
-	IssueProjectSetStatus,
-	IssueProjectSetTarget,
-	IssueProjectStartSet,
-	IssueProjectStatusSet,
-	IssueProjectTargetSet,
-} from "@kira/issues/IssueProjectEdit.command"
-import { IssueProjectDetail } from "@kira/issues/IssueProjectDetail.view"
+	ProjectArchive,
+	ProjectArchived,
+	ProjectLeadSet,
+	ProjectSetLead,
+	ProjectSetStart,
+	ProjectSetStatus,
+	ProjectSetTarget,
+	ProjectStartSet,
+	ProjectStatusSet,
+	ProjectTargetSet,
+} from "@kira/core/Project/ProjectEdit.command"
+import { ProjectDetail } from "@kira/core/Project/ProjectDetail.view"
 import {
-	IssueProjectAlreadyCreated,
-	IssueProjectIsArchived,
-	IssueProjectNotCreated,
-	IssueTargetBeforeStart,
-} from "@kira/issues/IssueProjectRejections"
-import { IssueProjects } from "@kira/issues/IssueProjects.view"
-import { ProjectId } from "@kira/issues/Project.id"
-import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
-import type { Day } from "@kira/issues/Project.values"
+	ProjectAlreadyCreated,
+	ProjectIsArchived,
+	ProjectNotCreated,
+	TaskTargetBeforeStart,
+} from "@kira/core/Project/ProjectRejections"
+import { Projects } from "@kira/core/Project/Projects.view"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
+import type { Day } from "@kira/core/Project/Project.values"
 import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 
 const story = Story.make(Kira, { layer: KiraInMemory.pipe(Layer.provideMerge(Domain.VaultTest)) })
 
 const ada = Email.make("ada@example.com")
 const grace = Email.make("grace@example.com")
-const counter = Counter.ref(ISSUES)
-const launch = IssueProject.ref(ProjectId.make("project-1"))
-const first = Issue.ref(IssueId.make("issue-1"))
+const counter = Counter.ref(TASKS)
+const launch = Project.ref(ProjectId.make("project-1"))
+const first = Task.ref(TaskId.make("task-1"))
 
 const as = (email: Email) => Story.provide(CurrentStamp, personOnScreen(email))
 const joined = (email: Email, name: string) =>
@@ -67,7 +67,7 @@ const create = (
 		readonly target?: Day | null
 	} = {},
 ) =>
-	new IssueProjectCreate({
+	new ProjectCreate({
 		projectId: launch.id,
 		title: ProjectTitle.plain(launch.id, "Launch"),
 		description: ProjectDescription.plain(launch.id, ""),
@@ -85,7 +85,7 @@ const created = (
 		readonly target?: Day | null
 	} = {},
 ) =>
-	new IssueProjectCreated({
+	new ProjectCreated({
 		title: Domain.sealedInTest(ProjectTitle, launch.id, "Launch"),
 		description: Domain.sealedInTest(ProjectDescription, launch.id, ""),
 		status: "planned",
@@ -97,21 +97,21 @@ const created = (
 	})
 
 const file = (project: ProjectId | null) =>
-	new IssueFile({
-		issueId: first.id,
-		title: IssueTitle.plain(first.id, "Write the launch post"),
-		description: IssueDescription.plain(first.id, ""),
+	new TaskFile({
+		taskId: first.id,
+		title: TaskTitle.plain(first.id, "Write the launch post"),
+		description: TaskDescription.plain(first.id, ""),
 		status: "backlog",
 		priority: "none",
 		assignee: null,
 		project,
 	})
 
-const filed = new IssueFiled({
-	counter: ISSUES,
+const filed = new TaskFiled({
+	counter: TASKS,
 	number: 1,
-	title: Domain.sealedInTest(IssueTitle, first.id, "Write the launch post"),
-	description: Domain.sealedInTest(IssueDescription, first.id, ""),
+	title: Domain.sealedInTest(TaskTitle, first.id, "Write the launch post"),
+	description: Domain.sealedInTest(TaskDescription, first.id, ""),
 	status: "backlog",
 	priority: "none",
 	assignee: null,
@@ -126,9 +126,9 @@ it.effect("a project is created once, and lists show it", () =>
 		Story.when(create()),
 		Story.then(launch, created()),
 		Story.when(create()),
-		Story.rejected(new IssueProjectAlreadyCreated()),
+		Story.rejected(new ProjectAlreadyCreated()),
 		Story.view(
-			IssueProjects,
+			Projects,
 			WORKSPACE,
 			(list) =>
 				list.projects[launch.id]?.status === "planned" &&
@@ -145,12 +145,9 @@ it.effect("a project's lead is a person who has joined", () =>
 		Story.given(Person.ref(grace), joined(grace, "Grace")),
 		Story.when(create({ lead: grace })),
 		Story.then(launch, created({ lead: grace })),
-		Story.when(new IssueProjectSetLead({ projectId: launch.id, was: grace, lead: null })),
-		Story.then(
-			launch,
-			new IssueProjectLeadSet({ from: grace, to: null, stamp: personOnScreen(ada) }),
-		),
-		Story.when(new IssueProjectSetLead({ projectId: launch.id, was: grace, lead: null })),
+		Story.when(new ProjectSetLead({ projectId: launch.id, was: grace, lead: null })),
+		Story.then(launch, new ProjectLeadSet({ from: grace, to: null, stamp: personOnScreen(ada) })),
+		Story.when(new ProjectSetLead({ projectId: launch.id, was: grace, lead: null })),
 		Story.rejected(new Changed({ found: null })),
 	),
 )
@@ -159,27 +156,23 @@ it.effect("a project never ends before it starts", () =>
 	story(
 		as(ada),
 		Story.when(create({ start: 20_270_301, target: 20_270_201 })),
-		Story.rejected(new IssueTargetBeforeStart()),
+		Story.rejected(new TaskTargetBeforeStart()),
 		Story.when(create({ start: 20_270_101, target: 20_270_201 })),
 		Story.then(launch, created({ start: 20_270_101, target: 20_270_201 })),
-		Story.when(
-			new IssueProjectSetStart({ projectId: launch.id, was: 20_270_101, start: 20_270_315 }),
-		),
+		Story.when(new ProjectSetStart({ projectId: launch.id, was: 20_270_101, start: 20_270_315 })),
 		Story.then(
 			launch,
 			Story.inOrder(
-				new IssueProjectStartSet({ from: 20_270_101, to: 20_270_315, stamp: personOnScreen(ada) }),
-				new IssueProjectTargetSet({ from: 20_270_201, to: 20_270_315, stamp: personOnScreen(ada) }),
+				new ProjectStartSet({ from: 20_270_101, to: 20_270_315, stamp: personOnScreen(ada) }),
+				new ProjectTargetSet({ from: 20_270_201, to: 20_270_315, stamp: personOnScreen(ada) }),
 			),
 		),
-		Story.when(
-			new IssueProjectSetTarget({ projectId: launch.id, was: 20_270_315, target: 20_270_310 }),
-		),
+		Story.when(new ProjectSetTarget({ projectId: launch.id, was: 20_270_315, target: 20_270_310 })),
 		Story.then(
 			launch,
 			Story.inOrder(
-				new IssueProjectTargetSet({ from: 20_270_315, to: 20_270_310, stamp: personOnScreen(ada) }),
-				new IssueProjectStartSet({ from: 20_270_315, to: 20_270_310, stamp: personOnScreen(ada) }),
+				new ProjectTargetSet({ from: 20_270_315, to: 20_270_310, stamp: personOnScreen(ada) }),
+				new ProjectStartSet({ from: 20_270_315, to: 20_270_310, stamp: personOnScreen(ada) }),
 			),
 		),
 	),
@@ -189,15 +182,13 @@ it.effect("completing a project archives nothing", () =>
 	story(
 		Story.given(launch, created()),
 		as(ada),
-		Story.when(
-			new IssueProjectSetStatus({ projectId: launch.id, was: "planned", status: "completed" }),
-		),
+		Story.when(new ProjectSetStatus({ projectId: launch.id, was: "planned", status: "completed" })),
 		Story.then(
 			launch,
-			new IssueProjectStatusSet({ from: "planned", to: "completed", stamp: personOnScreen(ada) }),
+			new ProjectStatusSet({ from: "planned", to: "completed", stamp: personOnScreen(ada) }),
 		),
 		Story.view(
-			IssueProjectDetail,
+			ProjectDetail,
 			launch,
 			(detail) =>
 				detail.project?.status === "completed" &&
@@ -207,11 +198,11 @@ it.effect("completing a project archives nothing", () =>
 	),
 )
 
-it.effect("an issue is filed into a project, and moves out of it", () =>
+it.effect("a task is filed into a project, and moves out of it", () =>
 	story(
 		as(ada),
 		Story.when(file(launch.id)),
-		Story.rejected(new IssueProjectNotCreated()),
+		Story.rejected(new ProjectNotCreated()),
 		Story.given(launch, created()),
 		Story.when(file(launch.id)),
 		Story.replied({ number: 1 }),
@@ -220,47 +211,45 @@ it.effect("an issue is filed into a project, and moves out of it", () =>
 			first,
 			Story.inOrder(
 				filed,
-				new IssueProjectSet({ from: null, to: launch.id, stamp: personOnScreen(ada) }),
+				new TaskProjectSet({ from: null, to: launch.id, stamp: personOnScreen(ada) }),
 			),
 		),
-		Story.when(new IssueSetProject({ issueId: first.id, was: launch.id, project: null })),
+		Story.when(new TaskSetProject({ taskId: first.id, was: launch.id, project: null })),
 		Story.then(
 			first,
-			new IssueProjectSet({ from: launch.id, to: null, stamp: personOnScreen(ada) }),
+			new TaskProjectSet({ from: launch.id, to: null, stamp: personOnScreen(ada) }),
 		),
-		Story.query(IssueSearch, {}, (page) => {
-			expect(page.entries.find((issue) => issue.id === first.id)?.project).toBeNull()
+		Story.query(TaskSearch, {}, (page) => {
+			expect(page.entries.find((task) => task.id === first.id)?.project).toBeNull()
 		}),
 		Story.view(
-			IssueDetail,
+			TaskDetail,
 			first,
 			(detail) => detail.activity.map((line) => line.kind).join() === "filed,project,project",
 		),
 	),
 )
 
-it.effect("an issue only joins a project that exists and isn't archived", () =>
+it.effect("a task only joins a project that exists and isn't archived", () =>
 	story(
 		Story.given(counter, took),
 		Story.given(first, filed),
 		as(ada),
-		Story.when(new IssueSetProject({ issueId: first.id, was: null, project: launch.id })),
-		Story.rejected(new IssueProjectNotCreated()),
-		Story.given(launch, created(), new IssueProjectArchived({ stamp: personOnScreen(ada) })),
-		Story.when(new IssueSetProject({ issueId: first.id, was: null, project: launch.id })),
-		Story.rejected(new IssueProjectIsArchived()),
+		Story.when(new TaskSetProject({ taskId: first.id, was: null, project: launch.id })),
+		Story.rejected(new ProjectNotCreated()),
+		Story.given(launch, created(), new ProjectArchived({ stamp: personOnScreen(ada) })),
+		Story.when(new TaskSetProject({ taskId: first.id, was: null, project: launch.id })),
+		Story.rejected(new ProjectIsArchived()),
 	),
 )
 
 it.effect("an archived project takes no edits until it is restored", () =>
 	story(
-		Story.given(launch, created(), new IssueProjectArchived({ stamp: personOnScreen(ada) })),
+		Story.given(launch, created(), new ProjectArchived({ stamp: personOnScreen(ada) })),
 		as(ada),
-		Story.when(
-			new IssueProjectSetStatus({ projectId: launch.id, was: "planned", status: "started" }),
-		),
+		Story.when(new ProjectSetStatus({ projectId: launch.id, was: "planned", status: "started" })),
 		Story.rejected(new Archived()),
-		Story.when(new IssueProjectArchive({ projectId: launch.id })),
+		Story.when(new ProjectArchive({ projectId: launch.id })),
 		Story.then(launch),
 	),
 )

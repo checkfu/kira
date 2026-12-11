@@ -1,30 +1,23 @@
 import { AgentClient } from "@kira/core/Agent/AgentConnect.command"
 import { AgentId } from "@kira/core/Agent/Agent.id"
 import { Email } from "@kira/core/Email"
-import { APP_URL_HEADER, issuePath, projectPath } from "@kira/core/Address"
+import { APP_URL_HEADER, taskPath, projectPath } from "@kira/core/Address"
 import { actorText } from "@kira/core/Agent/Actor"
 import { AGENT_HEADER, ACTOR_HEADER } from "@kira/core/Session.middleware"
-import { ISSUE_PREFIX, WORKSPACE } from "@kira/core/Workspace"
+import { TASK_PREFIX, WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
-import { IssueId } from "@kira/issues/Issue.id"
-import {
-	IssueDescription,
-	IssueTitle,
-	OPEN,
-	Priority,
-	Status,
-	Title,
-} from "@kira/issues/Issue.values"
-import { issueKey } from "@kira/issues/IssueCard"
-import type { IssueCard, IssueDetails } from "@kira/issues/IssueCard"
-import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
-import { ProjectId } from "@kira/issues/Project.id"
-import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/issues/Project.values"
-import type { Day } from "@kira/issues/Project.values"
-import type { IssueCardFilter } from "@kira/issues/IssueCards.projection"
-import type { ProjectWithProgress } from "@kira/issues/IssueProjectSearch.query"
+import { TaskId } from "@kira/tasks/Task.id"
+import { TaskDescription, TaskTitle, OPEN, Priority, Status, Title } from "@kira/tasks/Task.values"
+import { taskKey } from "@kira/tasks/TaskCard"
+import type { TaskCard, TaskDetails } from "@kira/tasks/TaskCard"
+import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
+import type { Day } from "@kira/core/Project/Project.values"
+import type { TaskCardFilter } from "@kira/tasks/TaskCards.projection"
+import type { ProjectWithProgress } from "@kira/tasks/TaskProjectSearch.query"
 import type { AtLeast } from "@alchemy.run/domain/Query"
-import type { IssueProjectActivityEntry } from "@kira/issues/IssueProjectDetail.view"
+import type { ProjectActivityEntry } from "@kira/core/Project/ProjectDetail.view"
 import type * as Domain from "@alchemy.run/domain"
 import { operationsOf } from "@alchemy.run/domain/ReadRpcs"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
@@ -41,7 +34,7 @@ import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 
 /**
- * The MCP door: the tools a guest agent gets (spec section 9). A fixed set,
+ * The MCP door: the tools a external agent gets (spec section 9). A fixed set,
  * so the list stays the same as apps add commands: whoami, search, get,
  * describe and act. Every call runs through WorkspaceApi in process, with
  * the request's headers, so the gate (Session, then Membership) checks the
@@ -54,9 +47,9 @@ import * as Schema from "effect/Schema"
 
 const decodeEmail = Schema.decodeUnknownOption(Email)
 
-const Key = Schema.String.annotate({ description: `An issue's key, such as ${ISSUE_PREFIX}-12` })
+const Key = Schema.String.annotate({ description: `A task's key, such as ${TASK_PREFIX}-12` })
 
-const IssueSummary = Schema.Struct({
+const TaskSummary = Schema.Struct({
 	key: Schema.String,
 	title: Schema.String,
 	status: Status,
@@ -65,9 +58,9 @@ const IssueSummary = Schema.Struct({
 	project: Schema.NullOr(Schema.String),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
-	url: Schema.String.annotate({ description: "Where a person opens the issue in the app" }),
+	url: Schema.String.annotate({ description: "Where a person opens the task in the app" }),
 })
-type IssueSummary = typeof IssueSummary.Type
+type TaskSummary = typeof TaskSummary.Type
 
 const ActivityLine = Schema.Struct({
 	by: Schema.String.annotate({
@@ -79,13 +72,13 @@ const ActivityLine = Schema.Struct({
 	at: Schema.String,
 })
 
-const IssueInFull = Schema.Struct({
-	...IssueSummary.fields,
+const TaskInFull = Schema.Struct({
+	...TaskSummary.fields,
 	description: Schema.String,
 	filedAt: Schema.String,
 	activity: Schema.Array(ActivityLine),
 })
-type IssueInFull = typeof IssueInFull.Type
+type TaskInFull = typeof TaskInFull.Type
 
 const ProjectName = Schema.String.annotate({ description: "A project's name, as search shows it" })
 
@@ -118,7 +111,7 @@ type ProjectSummary = typeof ProjectSummary.Type
 const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
 	description: Schema.String,
-	issues: Schema.Array(IssueSummary),
+	tasks: Schema.Array(TaskSummary),
 	activity: Schema.Array(ActivityLine),
 })
 type ProjectInFull = typeof ProjectInFull.Type
@@ -150,6 +143,7 @@ const NOT_FOR_AGENTS = [
 	"CodeSessionMove",
 	"CodeSessionArchive",
 	"CodeSessionRestore",
+	"TaskImport",
 ] as const
 
 type Command = Exclude<
@@ -164,8 +158,8 @@ interface Act {
 
 /** What each command an agent may run takes, in plain words and keys. */
 const Acts = {
-	IssueFile: {
-		does: "File a new issue. Answers with the issue, including its key.",
+	TaskFile: {
+		does: "File a new task. Answers with the task, including its key.",
 		input: Schema.Struct({
 			title: Title,
 			description: Schema.optional(Schema.String),
@@ -175,51 +169,51 @@ const Acts = {
 			project: Schema.optional(ProjectName),
 		}),
 	},
-	IssueRename: {
-		does: "Change an issue's title. `was` is the title you saw; left out, the current one.",
-		input: Schema.Struct({ issue: Key, title: Title, was: Schema.optional(Schema.String) }),
+	TaskRename: {
+		does: "Change a task's title. `was` is the title you saw; left out, the current one.",
+		input: Schema.Struct({ task: Key, title: Title, was: Schema.optional(Schema.String) }),
 	},
-	IssueDescribe: {
-		does: "Replace an issue's description. `was` is the description you saw; left out, the current one.",
+	TaskDescribe: {
+		does: "Replace a task's description. `was` is the description you saw; left out, the current one.",
 		input: Schema.Struct({
-			issue: Key,
+			task: Key,
 			description: Schema.String,
 			was: Schema.optional(Schema.String),
 		}),
 	},
-	IssueSetStatus: {
-		does: "Set an issue's status.",
-		input: Schema.Struct({ issue: Key, status: Status, was: Schema.optional(Status) }),
+	TaskSetStatus: {
+		does: "Set a task's status.",
+		input: Schema.Struct({ task: Key, status: Status, was: Schema.optional(Status) }),
 	},
-	IssueSetPriority: {
-		does: "Set an issue's priority.",
-		input: Schema.Struct({ issue: Key, priority: Priority, was: Schema.optional(Priority) }),
+	TaskSetPriority: {
+		does: "Set a task's priority.",
+		input: Schema.Struct({ task: Key, priority: Priority, was: Schema.optional(Priority) }),
 	},
-	IssueAssign: {
-		does: 'Assign an issue to a person: "me", their email, or null to unassign.',
+	TaskAssign: {
+		does: 'Assign a task to a person: "me", their email, or null to unassign.',
 		input: Schema.Struct({
-			issue: Key,
+			task: Key,
 			assignee: Assignee,
 			was: Schema.optional(Assignee),
 		}),
 	},
-	IssueArchive: {
-		does: "Put an issue away. Its number is never reused. Undone by IssueRestore.",
-		input: Schema.Struct({ issue: Key }),
+	TaskArchive: {
+		does: "Put a task away. Its number is never reused. Undone by TaskRestore.",
+		input: Schema.Struct({ task: Key }),
 	},
-	IssueRestore: {
-		does: "Bring an archived issue back.",
-		input: Schema.Struct({ issue: Key }),
+	TaskRestore: {
+		does: "Bring an archived task back.",
+		input: Schema.Struct({ task: Key }),
 	},
-	IssueSetProject: {
-		does: "Put an issue in a project, by the project's name, or take it out with null.",
+	TaskSetProject: {
+		does: "Put a task in a project, by the project's name, or take it out with null.",
 		input: Schema.Struct({
-			issue: Key,
+			task: Key,
 			project: Schema.NullOr(ProjectName),
 			was: Schema.optional(Schema.NullOr(ProjectName)),
 		}),
 	},
-	IssueProjectCreate: {
+	ProjectCreate: {
 		does: "Start a project. Its lead is a person; dates are days such as 2027-03-31. Answers with the project.",
 		input: Schema.Struct({
 			name: Title,
@@ -231,11 +225,11 @@ const Acts = {
 			target: Schema.optional(Schema.NullOr(DayText)),
 		}),
 	},
-	IssueProjectRename: {
+	ProjectRename: {
 		does: "Rename a project.",
 		input: Schema.Struct({ project: ProjectName, name: Title }),
 	},
-	IssueProjectDescribe: {
+	ProjectDescribe: {
 		does: "Replace a project's description. `was` is the description you saw; left out, the current one.",
 		input: Schema.Struct({
 			project: ProjectName,
@@ -243,7 +237,7 @@ const Acts = {
 			was: Schema.optional(Schema.String),
 		}),
 	},
-	IssueProjectSetStatus: {
+	ProjectSetStatus: {
 		does: "Set a project's status. Completing or canceling one archives nothing.",
 		input: Schema.Struct({
 			project: ProjectName,
@@ -251,7 +245,7 @@ const Acts = {
 			was: Schema.optional(ProjectStatus),
 		}),
 	},
-	IssueProjectSetPriority: {
+	ProjectSetPriority: {
 		does: "Set a project's priority.",
 		input: Schema.Struct({
 			project: ProjectName,
@@ -259,23 +253,23 @@ const Acts = {
 			was: Schema.optional(Priority),
 		}),
 	},
-	IssueProjectSetLead: {
+	ProjectSetLead: {
 		does: 'Name the person who leads a project: "me", their email, or null for no one.',
 		input: Schema.Struct({ project: ProjectName, lead: Assignee, was: Schema.optional(Assignee) }),
 	},
-	IssueProjectSetStart: {
+	ProjectSetStart: {
 		does: "Set the day a project starts, or null. A start after the target moves the target too.",
 		input: Schema.Struct({ project: ProjectName, start: Schema.NullOr(DayText) }),
 	},
-	IssueProjectSetTarget: {
+	ProjectSetTarget: {
 		does: "Set the day a project should be done, or null. A target before the start moves the start too.",
 		input: Schema.Struct({ project: ProjectName, target: Schema.NullOr(DayText) }),
 	},
-	IssueProjectArchive: {
-		does: "Put a project away. Its issues stay where they are. Undone by IssueProjectRestore.",
+	ProjectArchive: {
+		does: "Put a project away. Its tasks stay where they are. Undone by ProjectRestore.",
 		input: Schema.Struct({ project: ProjectName }),
 	},
-	IssueProjectRestore: {
+	ProjectRestore: {
 		does: "Bring an archived project back.",
 		input: Schema.Struct({ project: ProjectName }),
 	},
@@ -308,22 +302,22 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or by key (${ISSUE_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every issue the filters allow, and every project. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find tasks by words in the title or by key (${TASK_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every task the filters allow, and every project. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
 			Schema.Union([Status, Schema.Literal("open")]).annotate({
-				description: 'One status, or "open" for every issue not done, canceled or a duplicate',
+				description: 'One status, or "open" for every task not done, canceled or a duplicate',
 			}),
 		),
 		project: Schema.optional(
-			ProjectName.annotate({ description: 'Only issues in this project, or "none"' }),
+			ProjectName.annotate({ description: 'Only tasks in this project, or "none"' }),
 		),
 		assignee: Schema.optional(
 			Schema.String.annotate({ description: '"me", a person\'s email or name, or "none"' }),
 		),
 		archived: Schema.optional(
-			Schema.Boolean.annotate({ description: "Include archived issues. Default false." }),
+			Schema.Boolean.annotate({ description: "Include archived tasks. Default false." }),
 		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
 		after: Schema.optional(
@@ -333,7 +327,7 @@ const Search = Tool.make("search", {
 		),
 	}),
 	success: Schema.Struct({
-		issues: Schema.Array(IssueSummary),
+		tasks: Schema.Array(TaskSummary),
 		more: Schema.Boolean,
 		cursor: Schema.NullOr(Schema.String).annotate({
 			description: "Pass as after for the next page; null on the last",
@@ -349,13 +343,13 @@ const Search = Tool.make("search", {
 
 const Get = Tool.make("get", {
 	description:
-		"Read one issue in full by its key, or one project by its name: description, fields, activity, and a project's issues.",
+		"Read one task in full by its key, or one project by its name: description, fields, activity, and a project's tasks.",
 	parameters: Schema.Struct({
 		key: Schema.optional(Key),
 		project: Schema.optional(ProjectName),
 	}),
 	success: Schema.Struct({
-		issue: Schema.optional(IssueInFull),
+		task: Schema.optional(TaskInFull),
 		project: Schema.optional(ProjectInFull),
 	}),
 	failure: Refused,
@@ -381,7 +375,7 @@ const Describe = Tool.make("describe", {
 
 const Act = Tool.make("act", {
 	description:
-		"Run one command (see describe). Answers with a summary of the issue or project as it is now: its fields, without the description, activity or a project's issues (get reads those). Send the same `key` again and the command runs once.",
+		"Run one command (see describe). Answers with a summary of the task or project as it is now: its fields, without the description, activity or a project's tasks (get reads those). Send the same `key` again and the command runs once.",
 	parameters: Schema.Struct({
 		command: Schema.Literals(COMMANDS),
 		input: Schema.Record(Schema.String, Schema.Unknown),
@@ -391,7 +385,7 @@ const Act = Tool.make("act", {
 	}),
 	success: Schema.Struct({
 		done: Schema.String,
-		issue: Schema.optional(IssueSummary),
+		task: Schema.optional(TaskSummary),
 		project: Schema.optional(ProjectSummary),
 	}),
 	failure: Refused,
@@ -403,7 +397,7 @@ const Act = Tool.make("act", {
 
 export const DoorTools = Toolkit.make(Whoami, Search, Get, Describe, Act)
 
-const keyOf = issueKey
+const keyOf = taskKey
 
 const numberOfKey = (key: string) => {
 	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
@@ -411,7 +405,7 @@ const numberOfKey = (key: string) => {
 }
 
 const said: Record<ActivityEntry["kind"], string> = {
-	filed: "filed the issue",
+	filed: "filed the task",
 	title: "renamed it",
 	status: "set the status",
 	priority: "set the priority",
@@ -421,7 +415,7 @@ const said: Record<ActivityEntry["kind"], string> = {
 	restored: "restored it",
 }
 
-const saidOfProject: Record<IssueProjectActivityEntry["kind"], string> = {
+const saidOfProject: Record<ProjectActivityEntry["kind"], string> = {
 	created: "created the project",
 	title: "renamed it",
 	status: "set the status",
@@ -462,16 +456,16 @@ const reasonOf = (error: unknown): Refused => {
 		case "Changed":
 			return refused(tag, "Someone changed this since you read it. Read it again with get.")
 		case "Archived":
-			return refused(tag, "The issue is archived. Restore it first with IssueRestore.")
+			return refused(tag, "The task is archived. Restore it first with TaskRestore.")
 		case "NotActive":
 			return refused(tag, "That person hasn't joined the workspace.")
-		case "IssueNotFiled":
-			return refused(tag, "There's no such issue.")
-		case "IssueProjectNotCreated":
+		case "TaskNotFiled":
+			return refused(tag, "There's no such task.")
+		case "ProjectNotCreated":
 			return refused(tag, "There's no such project.")
-		case "IssueProjectIsArchived":
-			return refused(tag, "That project is archived. Restore it first with IssueProjectRestore.")
-		case "IssueTargetBeforeStart":
+		case "ProjectIsArchived":
+			return refused(tag, "That project is archived. Restore it first with ProjectRestore.")
+		case "TaskTargetBeforeStart":
 			return refused(tag, "The target is before the start. Pick a target on or after the start.")
 		case "CommandIdReused":
 			return refused(tag, "This key was used for a different command. Use a new key.")
@@ -494,9 +488,9 @@ const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
 
 const isRefused = Schema.is(Refused)
 
-/** The issue or project an act's input names. */
+/** The task or project an act's input names. */
 const decodeNamed = Schema.decodeUnknownOption(
-	Schema.Struct({ issue: Schema.optional(Schema.String), project: Schema.optional(Schema.String) }),
+	Schema.Struct({ task: Schema.optional(Schema.String), project: Schema.optional(Schema.String) }),
 )
 
 const isWrite = (value: unknown): value is AtLeast =>
@@ -533,11 +527,11 @@ const refusing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 type Link = (path: string) => string
 
 const summaryOf = (
-	card: IssueCard,
+	card: TaskCard,
 	texts: Readonly<Record<string, string>>,
 	nameOf: (id: string | null) => string | null,
 	at: Link,
-): IssueSummary => ({
+): TaskSummary => ({
 	key: keyOf(card),
 	title: textOf(texts, card.title),
 	status: card.status,
@@ -546,7 +540,7 @@ const summaryOf = (
 	project: nameOf(card.project),
 	archived: card.archived,
 	updatedAt: DateTime.formatIso(card.updatedAt),
-	url: at(issuePath(card.number)),
+	url: at(taskPath(card.number)),
 })
 
 const projectSummaryOf = (
@@ -597,15 +591,15 @@ export const DoorHandlers = DoorTools.toLayer(
 			Option.isSome(ref) ? Ref.get(ref.value) : Effect.succeed<ReadonlyArray<AtLeast>>([]),
 		)
 
-		/** One page of issues, newest first, including this call's own writes. */
-		const issuePage = (
-			filter: IssueCardFilter,
+		/** One page of tasks, newest first, including this call's own writes. */
+		const taskPage = (
+			filter: TaskCardFilter,
 			page: { readonly after?: string | undefined; readonly take: number },
 		) =>
 			Effect.gen(function* () {
 				const h = yield* headers
 				const atLeast = yield* sent
-				return yield* client.IssueSearch(filter, {
+				return yield* client.TaskSearch(filter, {
 					headers: h,
 					take: page.take,
 					...(page.after === undefined ? {} : { after: page.after }),
@@ -613,13 +607,13 @@ export const DoorHandlers = DoorTools.toLayer(
 				})
 			})
 
-		/** Every issue a filter wants, a page at a time. */
-		const allIssues = (filter: IssueCardFilter) =>
+		/** Every task a filter wants, a page at a time. */
+		const allTasks = (filter: TaskCardFilter) =>
 			Effect.gen(function* () {
-				const cards: Array<IssueCard> = []
+				const cards: Array<TaskCard> = []
 				let after: string | undefined
 				for (let pages = 0; pages < MAX_PAGES; pages++) {
-					const page = yield* issuePage(filter, { after, take: 200 })
+					const page = yield* taskPage(filter, { after, take: 200 })
 					cards.push(...page.entries)
 					if (page.cursor === null) {
 						break
@@ -636,7 +630,7 @@ export const DoorHandlers = DoorTools.toLayer(
 			const projects: Array<ProjectWithProgress> = []
 			let after: string | undefined
 			for (let pages = 0; pages < MAX_PAGES; pages++) {
-				const page = yield* client.IssueProjectSearch(
+				const page = yield* client.TaskProjectSearch(
 					{ archived: true },
 					{
 						headers: h,
@@ -681,13 +675,13 @@ export const DoorHandlers = DoorTools.toLayer(
 				const page =
 					number === undefined
 						? undefined
-						: yield* issuePage({ number, archived: true }, { take: 1 })
+						: yield* taskPage({ number, archived: true }, { take: 1 })
 				const card = page?.entries[0]
 				return card === undefined
 					? yield* Effect.fail(
 							refused(
-								"IssueNotFiled",
-								`There's no issue ${key}. Keys look like ${ISSUE_PREFIX}-12: search lists them.`,
+								"TaskNotFiled",
+								`There's no task ${key}. Keys look like ${TASK_PREFIX}-12: search lists them.`,
 							),
 						)
 					: card
@@ -707,7 +701,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				if (only === undefined) {
 					return yield* Effect.fail(
 						refused(
-							"IssueProjectNotCreated",
+							"ProjectNotCreated",
 							`There's no project named ${name}. Search lists the projects.`,
 						),
 					)
@@ -773,7 +767,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				if (taken) {
 					return yield* Effect.fail(
 						refused(
-							"IssueProjectNameTaken",
+							"ProjectNameTaken",
 							`There's already a project named ${name}. Use it, or pick another name.`,
 						),
 					)
@@ -785,17 +779,17 @@ export const DoorHandlers = DoorTools.toLayer(
 				? Effect.succeed(null)
 				: Effect.map(findProject(name), (project) => project.id)
 
-		const inFull = (card: IssueCard) =>
+		const inFull = (card: TaskCard) =>
 			Effect.gen(function* () {
 				const h = yield* headers
 				const at = yield* link
 				const { texts: names, nameOf } = yield* projectsNamed
 				const titles = { ...names, ...(yield* open([card.title])) }
-				const detail = yield* client.IssueDetail.get(card.id, { headers: h })
-				const issue: IssueDetails | undefined = detail?.issue ?? undefined
+				const detail = yield* client.TaskDetail.get(card.id, { headers: h })
+				const task: TaskDetails | undefined = detail?.task ?? undefined
 				const activity: ReadonlyArray<ActivityEntry> = detail?.activity ?? []
 				const sealed = [
-					...(issue === undefined ? [] : [issue.description]),
+					...(task === undefined ? [] : [task.description]),
 					...activity.flatMap(({ from, to }) => [from, to].filter(isSealed)),
 				]
 				const texts = { ...titles, ...(yield* open(sealed)) }
@@ -808,9 +802,9 @@ export const DoorHandlers = DoorTools.toLayer(
 								? (nameOf(value) ?? value)
 								: value
 				const who = yield* actors
-				const full: IssueInFull = {
+				const full: TaskInFull = {
 					...summaryOf(card, texts, nameOf, at),
-					description: issue === undefined ? "" : textOf(texts, issue.description),
+					description: task === undefined ? "" : textOf(texts, task.description),
 					filedAt: DateTime.formatIso(card.filedAt),
 					activity: activity.map((line) => ({
 						by: who(line.by),
@@ -852,10 +846,10 @@ export const DoorHandlers = DoorTools.toLayer(
 		})
 
 		/**
-		 * An issue's fields, as an act answers. An agent filing a batch reads this
+		 * A task's fields, as an act answers. An agent filing a batch reads this
 		 * after every command, so it leaves out what get is for.
 		 */
-		const inBrief = (card: IssueCard) =>
+		const inBrief = (card: TaskCard) =>
 			Effect.gen(function* () {
 				const at = yield* link
 				const { texts: names, nameOf } = yield* projectsNamed
@@ -874,10 +868,10 @@ export const DoorHandlers = DoorTools.toLayer(
 				const h = yield* headers
 				const at = yield* link
 				const { texts: names, nameOf } = yield* projectsNamed
-				const cards = yield* allIssues({ project: project.id })
+				const cards = yield* allTasks({ project: project.id })
 				const titles = { ...names, ...(yield* open(cards.map((card) => card.title))) }
-				const detail = yield* client.IssueProjectDetail.get(project.id, { headers: h })
-				const activity: ReadonlyArray<IssueProjectActivityEntry> = detail?.activity ?? []
+				const detail = yield* client.ProjectDetail.get(project.id, { headers: h })
+				const activity: ReadonlyArray<ProjectActivityEntry> = detail?.activity ?? []
 				const description = detail?.project?.description
 				const texts = {
 					...titles,
@@ -900,7 +894,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				const full: ProjectInFull = {
 					...projectSummaryOf(project, texts, at),
 					description: description === undefined ? "" : textOf(texts, description),
-					issues: cards.map((card) => summaryOf(card, texts, nameOf, at)),
+					tasks: cards.map((card) => summaryOf(card, texts, nameOf, at)),
 					activity: activity.map((line) => ({
 						by: who(line.by),
 						did: saidOfProject[line.kind],
@@ -971,18 +965,18 @@ export const DoorHandlers = DoorTools.toLayer(
 			Effect.gen(function* () {
 				const { person } = yield* who
 				switch (command) {
-					case "IssueFile": {
-						const given = yield* decode(Acts.IssueFile.input, input)
+					case "TaskFile": {
+						const given = yield* decode(Acts.TaskFile.input, input)
 						const assignee = yield* assigneeOf(given.assignee, person)
-						const issueId = IssueId.make(`issue_${yield* newId(key)}`)
+						const taskId = TaskId.make(`task_${yield* newId(key)}`)
 						const project = yield* projectIdOf(given.project)
 						const { reply } = yield* run(
 							(options) =>
-								client.IssueFile(
+								client.TaskFile(
 									{
-										issueId,
-										title: IssueTitle.plain(issueId, given.title),
-										description: IssueDescription.plain(issueId, given.description ?? ""),
+										taskId,
+										title: TaskTitle.plain(taskId, given.title),
+										description: TaskDescription.plain(taskId, given.description ?? ""),
 										status: given.status ?? "backlog",
 										priority: given.priority ?? "none",
 										assignee,
@@ -992,69 +986,69 @@ export const DoorHandlers = DoorTools.toLayer(
 								),
 							key,
 						)
-						return { done: `Filed ${ISSUE_PREFIX}-${reply.number}`, issue: `${reply.number}` }
+						return { done: `Filed ${TASK_PREFIX}-${reply.number}`, task: `${reply.number}` }
 					}
-					case "IssueRename": {
-						const given = yield* decode(Acts.IssueRename.input, input)
-						const card = yield* findCard(given.issue)
+					case "TaskRename": {
+						const given = yield* decode(Acts.TaskRename.input, input)
+						const card = yield* findCard(given.task)
 						const was = yield* wasText(card.title, given.was)
 						yield* run(
 							(options) =>
-								client.IssueRename(
-									{ issueId: card.id, was, title: IssueTitle.plain(card.id, given.title) },
+								client.TaskRename(
+									{ taskId: card.id, was, title: TaskTitle.plain(card.id, given.title) },
 									options,
 								),
 							key,
 						)
-						return { done: `Renamed ${keyOf(card)}`, issue: given.issue }
+						return { done: `Renamed ${keyOf(card)}`, task: given.task }
 					}
-					case "IssueDescribe": {
-						const given = yield* decode(Acts.IssueDescribe.input, input)
-						const card = yield* findCard(given.issue)
+					case "TaskDescribe": {
+						const given = yield* decode(Acts.TaskDescribe.input, input)
+						const card = yield* findCard(given.task)
 						const h = yield* headers
-						const detail = yield* client.IssueDetail.get(card.id, { headers: h }).pipe(
+						const detail = yield* client.TaskDetail.get(card.id, { headers: h }).pipe(
 							Effect.mapError(reasonOf),
 						)
-						const description = detail?.issue?.description
+						const description = detail?.task?.description
 						if (description === undefined) {
-							return yield* Effect.fail(refused("IssueNotFiled", "There's no such issue."))
+							return yield* Effect.fail(refused("TaskNotFiled", "There's no such task."))
 						}
 						const was = yield* wasText(description, given.was)
 						yield* run(
 							(options) =>
-								client.IssueDescribe(
+								client.TaskDescribe(
 									{
-										issueId: card.id,
+										taskId: card.id,
 										was,
-										description: IssueDescription.plain(card.id, given.description),
+										description: TaskDescription.plain(card.id, given.description),
 									},
 									options,
 								),
 							key,
 						)
-						return { done: `Described ${keyOf(card)}`, issue: given.issue }
+						return { done: `Described ${keyOf(card)}`, task: given.task }
 					}
-					case "IssueSetStatus": {
-						const given = yield* decode(Acts.IssueSetStatus.input, input)
-						const card = yield* findCard(given.issue)
+					case "TaskSetStatus": {
+						const given = yield* decode(Acts.TaskSetStatus.input, input)
+						const card = yield* findCard(given.task)
 						yield* run(
 							(options) =>
-								client.IssueSetStatus(
-									{ issueId: card.id, was: given.was ?? card.status, status: given.status },
+								client.TaskSetStatus(
+									{ taskId: card.id, was: given.was ?? card.status, status: given.status },
 									options,
 								),
 							key,
 						)
-						return { done: `Set the status of ${keyOf(card)}`, issue: given.issue }
+						return { done: `Set the status of ${keyOf(card)}`, task: given.task }
 					}
-					case "IssueSetPriority": {
-						const given = yield* decode(Acts.IssueSetPriority.input, input)
-						const card = yield* findCard(given.issue)
+					case "TaskSetPriority": {
+						const given = yield* decode(Acts.TaskSetPriority.input, input)
+						const card = yield* findCard(given.task)
 						yield* run(
 							(options) =>
-								client.IssueSetPriority(
+								client.TaskSetPriority(
 									{
-										issueId: card.id,
+										taskId: card.id,
 										was: given.was ?? card.priority,
 										priority: given.priority,
 									},
@@ -1062,19 +1056,19 @@ export const DoorHandlers = DoorTools.toLayer(
 								),
 							key,
 						)
-						return { done: `Set the priority of ${keyOf(card)}`, issue: given.issue }
+						return { done: `Set the priority of ${keyOf(card)}`, task: given.task }
 					}
-					case "IssueAssign": {
-						const given = yield* decode(Acts.IssueAssign.input, input)
+					case "TaskAssign": {
+						const given = yield* decode(Acts.TaskAssign.input, input)
 						const assignee = yield* assigneeOf(given.assignee, person)
-						const card = yield* findCard(given.issue)
+						const card = yield* findCard(given.task)
 						const was =
 							given.was === undefined ? card.assignee : yield* assigneeOf(given.was, person)
 						yield* run(
 							(options) =>
-								client.IssueAssign(
+								client.TaskAssign(
 									{
-										issueId: card.id,
+										taskId: card.id,
 										was,
 										assignee,
 									},
@@ -1087,30 +1081,30 @@ export const DoorHandlers = DoorTools.toLayer(
 								assignee === null
 									? `Unassigned ${keyOf(card)}`
 									: `Assigned ${keyOf(card)} to ${assignee}`,
-							issue: given.issue,
+							task: given.task,
 						}
 					}
-					case "IssueArchive": {
-						const given = yield* decode(Acts.IssueArchive.input, input)
-						const card = yield* findCard(given.issue)
-						yield* run((options) => client.IssueArchive({ issueId: card.id }, options), key)
-						return { done: `Archived ${keyOf(card)}`, issue: given.issue }
+					case "TaskArchive": {
+						const given = yield* decode(Acts.TaskArchive.input, input)
+						const card = yield* findCard(given.task)
+						yield* run((options) => client.TaskArchive({ taskId: card.id }, options), key)
+						return { done: `Archived ${keyOf(card)}`, task: given.task }
 					}
-					case "IssueRestore": {
-						const given = yield* decode(Acts.IssueRestore.input, input)
-						const card = yield* findCard(given.issue)
-						yield* run((options) => client.IssueRestore({ issueId: card.id }, options), key)
-						return { done: `Restored ${keyOf(card)}`, issue: given.issue }
+					case "TaskRestore": {
+						const given = yield* decode(Acts.TaskRestore.input, input)
+						const card = yield* findCard(given.task)
+						yield* run((options) => client.TaskRestore({ taskId: card.id }, options), key)
+						return { done: `Restored ${keyOf(card)}`, task: given.task }
 					}
-					case "IssueSetProject": {
-						const given = yield* decode(Acts.IssueSetProject.input, input)
-						const card = yield* findCard(given.issue)
+					case "TaskSetProject": {
+						const given = yield* decode(Acts.TaskSetProject.input, input)
+						const card = yield* findCard(given.task)
 						const project = yield* projectIdOf(given.project)
 						const was = given.was === undefined ? card.project : yield* projectIdOf(given.was)
 						yield* run(
 							(options) =>
-								client.IssueSetProject(
-									{ issueId: card.id, was: was === null ? null : ProjectId.make(was), project },
+								client.TaskSetProject(
+									{ taskId: card.id, was: was === null ? null : ProjectId.make(was), project },
 									options,
 								),
 							key,
@@ -1120,11 +1114,11 @@ export const DoorHandlers = DoorTools.toLayer(
 								project === null
 									? `Took ${keyOf(card)} out of its project`
 									: `Moved ${keyOf(card)} to ${given.project}`,
-							issue: given.issue,
+							task: given.task,
 						}
 					}
-					case "IssueProjectCreate": {
-						const given = yield* decode(Acts.IssueProjectCreate.input, input)
+					case "ProjectCreate": {
+						const given = yield* decode(Acts.ProjectCreate.input, input)
 						const lead = yield* assigneeOf(given.lead, person)
 						const projectId = ProjectId.make(`project_${yield* newId(key)}`)
 						if ((yield* allProjects).some((project) => project.id === projectId)) {
@@ -1133,7 +1127,7 @@ export const DoorHandlers = DoorTools.toLayer(
 						yield* nameIsFree(given.name, undefined)
 						yield* run(
 							(options) =>
-								client.IssueProjectCreate(
+								client.ProjectCreate(
 									{
 										projectId,
 										title: ProjectTitle.plain(projectId, given.name),
@@ -1150,13 +1144,13 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						return { done: `Created the project ${given.name}`, project: projectId }
 					}
-					case "IssueProjectRename": {
-						const given = yield* decode(Acts.IssueProjectRename.input, input)
+					case "ProjectRename": {
+						const given = yield* decode(Acts.ProjectRename.input, input)
 						const project = yield* findProject(given.project)
 						yield* nameIsFree(given.name, project.id)
 						yield* run(
 							(options) =>
-								client.IssueProjectRename(
+								client.ProjectRename(
 									{
 										projectId: project.id,
 										was: project.title.box,
@@ -1168,23 +1162,21 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						return { done: `Renamed ${given.project} to ${given.name}`, project: project.id }
 					}
-					case "IssueProjectDescribe": {
-						const given = yield* decode(Acts.IssueProjectDescribe.input, input)
+					case "ProjectDescribe": {
+						const given = yield* decode(Acts.ProjectDescribe.input, input)
 						const project = yield* findProject(given.project)
 						const h = yield* headers
-						const detail = yield* client.IssueProjectDetail.get(project.id, { headers: h }).pipe(
+						const detail = yield* client.ProjectDetail.get(project.id, { headers: h }).pipe(
 							Effect.mapError(reasonOf),
 						)
 						const description = detail?.project?.description
 						if (description === undefined) {
-							return yield* Effect.fail(
-								refused("IssueProjectNotCreated", "There's no such project."),
-							)
+							return yield* Effect.fail(refused("ProjectNotCreated", "There's no such project."))
 						}
 						const was = yield* wasText(description, given.was)
 						yield* run(
 							(options) =>
-								client.IssueProjectDescribe(
+								client.ProjectDescribe(
 									{
 										projectId: project.id,
 										was,
@@ -1196,12 +1188,12 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						return { done: `Described ${given.project}`, project: project.id }
 					}
-					case "IssueProjectSetStatus": {
-						const given = yield* decode(Acts.IssueProjectSetStatus.input, input)
+					case "ProjectSetStatus": {
+						const given = yield* decode(Acts.ProjectSetStatus.input, input)
 						const project = yield* findProject(given.project)
 						yield* run(
 							(options) =>
-								client.IssueProjectSetStatus(
+								client.ProjectSetStatus(
 									{
 										projectId: project.id,
 										was: given.was ?? project.status,
@@ -1213,12 +1205,12 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						return { done: `Set the status of ${given.project}`, project: project.id }
 					}
-					case "IssueProjectSetPriority": {
-						const given = yield* decode(Acts.IssueProjectSetPriority.input, input)
+					case "ProjectSetPriority": {
+						const given = yield* decode(Acts.ProjectSetPriority.input, input)
 						const project = yield* findProject(given.project)
 						yield* run(
 							(options) =>
-								client.IssueProjectSetPriority(
+								client.ProjectSetPriority(
 									{
 										projectId: project.id,
 										was: given.was ?? project.priority,
@@ -1230,25 +1222,24 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						return { done: `Set the priority of ${given.project}`, project: project.id }
 					}
-					case "IssueProjectSetLead": {
-						const given = yield* decode(Acts.IssueProjectSetLead.input, input)
+					case "ProjectSetLead": {
+						const given = yield* decode(Acts.ProjectSetLead.input, input)
 						const lead = yield* assigneeOf(given.lead, person)
 						const project = yield* findProject(given.project)
 						const was =
 							given.was === undefined ? project.lead : yield* assigneeOf(given.was, person)
 						yield* run(
-							(options) =>
-								client.IssueProjectSetLead({ projectId: project.id, was, lead }, options),
+							(options) => client.ProjectSetLead({ projectId: project.id, was, lead }, options),
 							key,
 						)
 						return { done: `Set the lead of ${given.project}`, project: project.id }
 					}
-					case "IssueProjectSetStart": {
-						const given = yield* decode(Acts.IssueProjectSetStart.input, input)
+					case "ProjectSetStart": {
+						const given = yield* decode(Acts.ProjectSetStart.input, input)
 						const project = yield* findProject(given.project)
 						yield* run(
 							(options) =>
-								client.IssueProjectSetStart(
+								client.ProjectSetStart(
 									{ projectId: project.id, was: project.start, start: dayOf(given.start) },
 									options,
 								),
@@ -1263,12 +1254,12 @@ export const DoorHandlers = DoorTools.toLayer(
 							project: project.id,
 						}
 					}
-					case "IssueProjectSetTarget": {
-						const given = yield* decode(Acts.IssueProjectSetTarget.input, input)
+					case "ProjectSetTarget": {
+						const given = yield* decode(Acts.ProjectSetTarget.input, input)
 						const project = yield* findProject(given.project)
 						yield* run(
 							(options) =>
-								client.IssueProjectSetTarget(
+								client.ProjectSetTarget(
 									{ projectId: project.id, was: project.target, target: dayOf(given.target) },
 									options,
 								),
@@ -1283,22 +1274,16 @@ export const DoorHandlers = DoorTools.toLayer(
 							project: project.id,
 						}
 					}
-					case "IssueProjectArchive": {
-						const given = yield* decode(Acts.IssueProjectArchive.input, input)
+					case "ProjectArchive": {
+						const given = yield* decode(Acts.ProjectArchive.input, input)
 						const project = yield* findProject(given.project)
-						yield* run(
-							(options) => client.IssueProjectArchive({ projectId: project.id }, options),
-							key,
-						)
+						yield* run((options) => client.ProjectArchive({ projectId: project.id }, options), key)
 						return { done: `Archived ${given.project}`, project: project.id }
 					}
-					case "IssueProjectRestore": {
-						const given = yield* decode(Acts.IssueProjectRestore.input, input)
+					case "ProjectRestore": {
+						const given = yield* decode(Acts.ProjectRestore.input, input)
 						const project = yield* findProject(given.project)
-						yield* run(
-							(options) => client.IssueProjectRestore({ projectId: project.id }, options),
-							key,
-						)
+						yield* run((options) => client.ProjectRestore({ projectId: project.id }, options), key)
 						return { done: `Restored ${given.project}`, project: project.id }
 					}
 					default: {
@@ -1317,13 +1302,13 @@ export const DoorHandlers = DoorTools.toLayer(
 		 */
 		const ranBefore = (input: unknown) =>
 			Effect.gen(function* () {
-				const { issue, project } = Option.getOrElse(decodeNamed(input), () => ({
-					issue: undefined,
+				const { task, project } = Option.getOrElse(decodeNamed(input), () => ({
+					task: undefined,
 					project: undefined,
 				}))
 				const done = "This key ran before, so nothing new ran. This is how it is now."
-				if (issue !== undefined) {
-					return { done, issue }
+				if (task !== undefined) {
+					return { done, task }
 				}
 				if (project !== undefined) {
 					return { done, project: (yield* findProject(project)).id }
@@ -1337,7 +1322,7 @@ export const DoorHandlers = DoorTools.toLayer(
 			Effect.flatMap(allProjects, (projects) => {
 				const project = projects.find((p) => p.id === id)
 				return project === undefined
-					? Effect.fail(refused("IssueProjectNotCreated", "There's no such project."))
+					? Effect.fail(refused("ProjectNotCreated", "There's no such project."))
 					: Effect.succeed(project)
 			})
 
@@ -1382,7 +1367,7 @@ export const DoorHandlers = DoorTools.toLayer(
 							)
 						}
 						const max = limit ?? 50
-						const filter: IssueCardFilter = {
+						const filter: TaskCardFilter = {
 							...(status === undefined ? {} : { statuses: status === "open" ? OPEN : [status] }),
 							...(project === undefined
 								? {}
@@ -1393,13 +1378,13 @@ export const DoorHandlers = DoorTools.toLayer(
 							...(archived === true ? { archived: true } : {}),
 							...(byNumber === undefined ? {} : { number: byNumber }),
 						}
-						const found: Array<IssueSummary> = []
+						const found: Array<TaskSummary> = []
 						const matchesAll = words === "" || byNumber !== undefined
-						// The number of the last issue read: the cursor of the next page.
+						// The number of the last task read: the cursor of the next page.
 						let cursor: string | null = null
 						let from = after
 						reading: for (let pages = 0; pages < MAX_PAGES; pages++) {
-							const page = yield* issuePage(filter, { after: from, take: matchesAll ? max : 200 })
+							const page = yield* taskPage(filter, { after: from, take: matchesAll ? max : 200 })
 							const texts = { ...names, ...(yield* open(page.entries.map((card) => card.title))) }
 							for (const card of page.entries) {
 								if (found.length === max) {
@@ -1417,11 +1402,11 @@ export const DoorHandlers = DoorTools.toLayer(
 							from = page.cursor
 						}
 						return {
-							issues: found,
+							tasks: found,
 							more: cursor !== null,
 							cursor,
 							// Projects come with a first page that asks only for words: a filter by
-							// status, project or assignee is a question about issues.
+							// status, project or assignee is a question about tasks.
 							projects:
 								after !== undefined ||
 								status !== undefined ||
@@ -1440,13 +1425,13 @@ export const DoorHandlers = DoorTools.toLayer(
 				refusing(
 					Effect.gen(function* () {
 						if (key !== undefined) {
-							return { issue: yield* inFull(yield* findCard(key)) }
+							return { task: yield* inFull(yield* findCard(key)) }
 						}
 						if (project !== undefined) {
 							return { project: yield* projectInFull(yield* findProject(project)) }
 						}
 						return yield* Effect.fail(
-							refused("BadInput", "Give an issue's key, or a project's name."),
+							refused("BadInput", "Give a task's key, or a project's name."),
 						)
 					}),
 				),
@@ -1476,9 +1461,9 @@ export const DoorHandlers = DoorTools.toLayer(
 						}
 						return {
 							done: result.done,
-							...(result.issue === undefined
+							...(result.task === undefined
 								? {}
-								: { issue: yield* inBrief(yield* findCard(result.issue)) }),
+								: { task: yield* inBrief(yield* findCard(result.task)) }),
 						}
 					}).pipe(Effect.provideServiceEffect(Sent, Ref.make<ReadonlyArray<AtLeast>>([]))),
 				),
@@ -1494,7 +1479,7 @@ export const DoorMcp = McpServer.toolkit(DoorTools).pipe(
 		McpServer.layerHttpRequestScoped({
 			name: "kira",
 			version: "0.1.0",
-			instructions: `Kira is the team's issue tracker. Issues have keys like ${ISSUE_PREFIX}-12 and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things. Every change is recorded as made by this agent for its person, and can be undone.`,
+			instructions: `Kira is the team's task tracker. Tasks have keys like ${TASK_PREFIX}-12 and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things. Every change is recorded as made by this agent for its person, and can be undone.`,
 			path: "/mcp",
 			protocols: [McpProtocol.v2026_07_28],
 		}),

@@ -32,8 +32,8 @@
         "@kira/core": "workspace:*",
         "@kira/domain": "workspace:*",
         "@kira/door": "workspace:*",
-        "@kira/issues": "workspace:*",
         "@kira/kit": "workspace:*",
+        "@kira/tasks": "workspace:*",
         "@stylexjs/stylex": "0.19.2",
         "effect": "catalog:",
       },
@@ -63,8 +63,8 @@
         "@kira/code": "workspace:*",
         "@kira/core": "workspace:*",
         "@kira/domain": "workspace:*",
-        "@kira/issues": "workspace:*",
         "@kira/kit": "workspace:*",
+        "@kira/tasks": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",
       },
@@ -78,8 +78,8 @@
       "dependencies": {
         "@alchemy.run/domain": "catalog:",
         "@kira/core": "workspace:*",
-        "@kira/issues": "workspace:*",
         "@kira/kit": "workspace:*",
+        "@kira/tasks": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -97,23 +97,14 @@
         "@alchemy.run/domain": "catalog:",
         "@kira/code": "workspace:*",
         "@kira/core": "workspace:*",
-        "@kira/issues": "workspace:*",
         "@kira/kit": "workspace:*",
+        "@kira/tasks": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-node": "catalog:",
         "@effect/vitest": "catalog:",
         "vitest": "catalog:",
-      },
-    },
-    "packages/issues": {
-      "name": "@kira/issues",
-      "dependencies": {
-        "@alchemy.run/domain": "catalog:",
-        "@kira/core": "workspace:*",
-        "@kira/kit": "workspace:*",
-        "effect": "catalog:",
       },
     },
     "packages/kit": {
@@ -125,6 +116,15 @@
       "devDependencies": {
         "@effect/vitest": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/tasks": {
+      "name": "@kira/tasks",
+      "dependencies": {
+        "@alchemy.run/domain": "catalog:",
+        "@kira/core": "workspace:*",
+        "@kira/kit": "workspace:*",
+        "effect": "catalog:",
       },
     },
   },
@@ -431,11 +431,11 @@
 
     "@kira/door": ["@kira/door@workspace:apps/door"],
 
-    "@kira/issues": ["@kira/issues@workspace:packages/issues"],
-
     "@kira/kit": ["@kira/kit@workspace:packages/kit"],
 
     "@kira/server": ["@kira/server@workspace:apps/server"],
+
+    "@kira/tasks": ["@kira/tasks@workspace:packages/tasks"],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2" } }, "sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw=="],
 

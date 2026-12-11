@@ -19,7 +19,7 @@ export const AgentState = Schema.Union([
 ])
 export type AgentState = typeof AgentState.Type
 
-/** A guest agent: an app a person connected over MCP. Kira does not run it. */
+/** An external agent: an app a person connected over MCP. Kira does not run it. */
 export class Agent extends Domain.Aggregate("Agent", {
 	id: AgentId,
 	state: AgentState,
