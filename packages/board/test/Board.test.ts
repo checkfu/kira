@@ -305,6 +305,8 @@ describe("purging a task", () => {
 		assert.isTrue(history("task", "t").some((line) => line.field === "purged"))
 		// a retry with the same key does nothing more
 		tasks.purge("t", ada(), "k7")
+		// its number is never given out again
+		assert.strictEqual(tasks.file({ id: "next", title: "Next" }, ada(), "k8").number, 2)
 	})
 
 	it("is refused while subtasks or duplicates point at it", () => {
