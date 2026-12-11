@@ -29,6 +29,8 @@ export type ApprovalState = typeof ApprovalState.Type
 export const Approval = Schema.Struct({
 	id: Schema.String,
 	agent: Schema.String,
+	/** What the agent's app is called ("Claude"), whoever connected it. */
+	client: Schema.NullOr(Schema.String),
 	/** The person the agent acts for. */
 	for: Schema.String,
 	/** The agent's day (UTC) the command was sent in. */
@@ -57,7 +59,7 @@ export interface Held {
 	readonly key: string
 }
 
-const COLUMNS = `id, agent, "for", day, command, why, shown, state, asked_at AS askedAt,
+const COLUMNS = `id, agent, (SELECT client FROM agents WHERE agents.id = approvals.agent) AS client, "for", day, command, why, shown, state, asked_at AS askedAt,
 	answered_by AS answeredBy, answered_at AS answeredAt, result`
 
 /** Characters a reader can't see: written out, so the card shows exactly what will run. */
