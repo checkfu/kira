@@ -7,9 +7,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Task.ts"
-import { Priority, priorityLabel, Status, statusLabel } from "./Task.ts"
-import { Option, Schema } from "effect"
-import { taskFields } from "./fields.ts"
+import type { Property } from "./ui/uicontext/components/domain/Record.ts"
+import { dayLabel } from "./Project.ts"
 import { text } from "./text.stylex.ts"
 
 export const ago = (at: number, now = Date.now()) => {
@@ -40,32 +39,79 @@ export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 		? "no one"
 		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
 
-/** An agent by its app's name: "Claude". Another person's agent isn't listed, so it is "an agent". */
-const agentOf = (actors: ReadonlyArray<Actor>, id: string | null) =>
-	actors.find((actor) => actor.email === id)?.via ?? "an agent"
-
-const decodeStatus = Schema.decodeUnknownOption(Status)
-const decodePriority = Schema.decodeUnknownOption(Priority)
-/** A history line's value as text: what a field held. */
-const textOf = (value: ActivityLine["now"]): string | null =>
-	value === null ? null : typeof value === "string" ? value : JSON.stringify(value)
-
-const statusOf = (value: string | null) =>
-	Option.match(decodeStatus(value), { onNone: () => value ?? "", onSome: (s) => statusLabel[s] })
-const priorityOf = (value: string | null) =>
-	Option.match(decodePriority(value), {
-		onNone: () => value ?? "",
-		onSome: (p) => priorityLabel[p],
-	})
-
-/** A project as activity names it. */
-export interface Named {
-	readonly id: string
-	readonly title: string
+/**
+ * A field's value as a sentence names it: its option's label ("In Progress",
+ * "Launch", "Ada"), a day for a date, or the value itself. Null when it held nothing.
+ */
+const valueText = (
+	field: Property | undefined,
+	value: ActivityLine["now"],
+	actors: ReadonlyArray<Actor>,
+): string | null => {
+	if (value === null || value === "" || value === "none") {
+		return null
+	}
+	const plain = typeof value === "string" ? value : JSON.stringify(value)
+	if (field?.kind === "person") {
+		return field.options?.find((each) => each.value === plain)?.label ?? nameOf(actors, plain)
+	}
+	// a field with choices names a value only through them: one it no longer
+	// offers (an archived project, an earlier parent) is left out of the sentence
+	if (field?.options !== undefined) {
+		return field.options.find((each) => each.value === plain)?.label ?? ""
+	}
+	if (field?.kind === "date" && typeof value === "number") {
+		return dayLabel(value)
+	}
+	return plain
 }
 
-const projectName = (projects: ReadonlyArray<Named>, id: string | null) =>
-	projects.find((project) => project.id === id)?.title ?? "a project"
+/**
+ * What a line says, worded from the record's own field descriptions: the
+ * same for a task, a project or any record that describes its fields.
+ */
+export const saidOf = (
+	line: ActivityLine,
+	record: Described,
+	actors: ReadonlyArray<Actor>,
+): string => {
+	const { what } = record
+	switch (line.field) {
+		case "created":
+			return `created the ${what}`
+		case "purged":
+			return `erased the ${what}`
+		case "archived":
+			return line.now === true ? `archived the ${what}` : `restored the ${what}`
+		case "title":
+			return `renamed the ${what} to “${typeof line.now === "string" ? line.now : ""}”`
+		case "description":
+			return "changed the description"
+	}
+	const field = record.fields.find((each) => each.key === line.field)
+	const label = (field?.label ?? line.field).toLowerCase()
+	const from = valueText(field, line.was, actors)
+	const to = valueText(field, line.now, actors)
+	if (to === null) {
+		return from === null || from === "" ? `removed the ${label}` : `removed ${from} as the ${label}`
+	}
+	if (field?.kind === "person") {
+		return line.now === line.for ? `made themselves the ${label}` : `made ${to} the ${label}`
+	}
+	if (to === "") {
+		return `changed the ${label}`
+	}
+	return from === null || from === ""
+		? `set the ${label} to ${to}`
+		: `changed the ${label} from ${from} to ${to}`
+}
+
+/** A record as its activity needs it: what to call it, and its fields. */
+export interface Described {
+	/** "task", "project" */
+	readonly what: string
+	readonly fields: ReadonlyArray<Property>
+}
 
 /** What a link reads as from one of its ends: "blocks KIR-5", "blocked by KIR-3", "relates to Launch". */
 export const linkPhrase = (link: LinkShown, prefix: string) => {
@@ -91,56 +137,6 @@ export const linkSaid = (
 	return line.field === "archived" && line.now === true
 		? `unlinked: ${phrase}`
 		: `linked: ${phrase}`
-}
-
-const said = (
-	event: ActivityLine,
-	people: ReadonlyArray<Actor>,
-	projects: ReadonlyArray<Named>,
-	what: string,
-) => {
-	const from = textOf(event.was)
-	const to = textOf(event.now)
-	switch (event.field) {
-		case "created":
-			return `created the ${what}`
-		case "purged":
-			return `erased the ${what}`
-		case "title":
-			return `changed the title to “${to ?? ""}”`
-		case "description":
-			return "changed the description"
-		case "status":
-			return `moved from ${statusOf(from)} to ${statusOf(to)}`
-		case "priority":
-			return to === "none" ? "removed the priority" : `set the priority to ${priorityOf(to)}`
-		case "assignee":
-			return to === null
-				? `unassigned ${nameOf(people, from)}`
-				: to === event.for
-					? `self-assigned the ${what}`
-					: `assigned the ${what} to ${nameOf(people, to)}`
-		case "delegate":
-			return to === null
-				? `took ${agentOf(people, from)} off the ${what}`
-				: `delegated the ${what} to ${agentOf(people, to)}`
-		case "lead":
-			return to === null ? "removed the lead" : `made ${nameOf(people, to)} the lead`
-		case "project":
-			return to === null
-				? `removed the ${what} from ${projectName(projects, from)}`
-				: `moved the ${what} to ${projectName(projects, to)}`
-		case "parent":
-			return to === null
-				? `moved the ${what} to the top, keeping the project it showed`
-				: `made the ${what} a subtask, showing its top task's project`
-		case "original":
-			return to === null ? `unmarked the ${what} as a duplicate` : `marked the ${what} a duplicate`
-		case "archived":
-			return event.now === true ? `archived the ${what}` : `restored the ${what}`
-		default:
-			return `changed the ${event.field}`
-	}
 }
 
 const styles = stylex.create({
@@ -191,8 +187,11 @@ export interface Happened {
 	readonly glyph?: Glyph | undefined
 }
 
-const statusGlyph = (value: string | null) =>
-	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === value)?.glyph
+/** The mark a line shows: the glyph of the option the field now holds, such as a status ring. */
+const glyphOf = (line: ActivityLine, record: Described) =>
+	record.fields
+		.find((field) => field.key === line.field)
+		?.options?.find((option) => option.value === line.now)?.glyph
 
 /**
  * Who a line names: the person, or the agent when the page knows it (it
@@ -201,37 +200,41 @@ const statusGlyph = (value: string | null) =>
 const byOf = (event: ActivityLine, people: ReadonlyArray<Actor>) =>
 	people.some((p) => p.email === event.by) ? event.by : (event.for ?? event.by)
 
-/** A record's history, in words: "task" or "project" names it. */
+/**
+ * A record's history in words, for any record: its own changes and its
+ * links', each with Undo. Nothing in it is about one type: the record's
+ * field descriptions word every line.
+ */
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
-	activity: ReadonlyArray<ActivityLine>,
-	people: ReadonlyArray<Actor>,
-	projects: ReadonlyArray<Named> = [],
-	what = "task",
-	undo?: (seq: number) => M,
-	linked: { readonly links: ReadonlyArray<LinkShown>; readonly prefix: string } = {
-		links: [],
-		prefix: "",
+	options: {
+		readonly activity: ReadonlyArray<ActivityLine>
+		readonly actors: ReadonlyArray<Actor>
+		readonly record: Described
+		/** The links the record is an end of, which name the other end of a link's line. */
+		readonly links?: ReadonlyArray<LinkShown> | undefined
+		readonly prefix?: string | undefined
+		readonly undo?: ((seq: number) => M) | undefined
 	},
 ) =>
 	Feed(
 		h,
-		activity.map((event) => {
-			const text =
-				event.type === "link"
-					? linkSaid(event, linked.links, linked.prefix)
-					: said(event, people, projects, what)
+		options.activity.map((line) => {
+			const said =
+				line.type === "link"
+					? linkSaid(line, options.links ?? [], options.prefix ?? "")
+					: saidOf(line, options.record, options.actors)
 			return {
-				seq: event.seq,
-				undoable: event.field !== "purged",
-				by: byOf(event, people),
-				at: event.at,
-				said: event.undoes === null ? text : `${text}, undoing an earlier change`,
-				glyph: event.field === "status" ? statusGlyph(textOf(event.now)) : undefined,
+				seq: line.seq,
+				undoable: line.field !== "purged",
+				by: byOf(line, options.actors),
+				at: line.at,
+				said: line.undoes === null ? said : `${said}, undoing an earlier change`,
+				glyph: line.type === "link" ? undefined : glyphOf(line, options.record),
 			}
 		}),
-		people,
-		undo,
+		options.actors,
+		options.undo,
 	)
 
 /** A list of what happened to a record, oldest first. With `undo`, each line can be put back. */

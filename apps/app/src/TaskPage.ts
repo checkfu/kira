@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { TASK_KEYS, taskFields } from "./fields.ts"
+import { listFields, originalField, parentField, TASK_KEYS, taskFields } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -659,15 +659,21 @@ const taskView = (
 						key: `thread:${task.id}`,
 						props: { homeType: "task", home: task.id, archived: task.archived },
 					}),
-					ActivityFeed(
-						h,
+					ActivityFeed(h, {
 						activity,
 						actors,
-						projects,
-						"task",
-						(seq) => TaskPageMessage.ClickedUndo({ seq }),
-						{ links: links.links, prefix },
-					),
+						record: {
+							what: "task",
+							fields: [
+								...listFields(people, projects, agents),
+								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
+								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
+							],
+						},
+						links: links.links,
+						prefix,
+						undo: (seq) => TaskPageMessage.ClickedUndo({ seq }),
+					}),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
