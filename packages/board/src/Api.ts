@@ -14,6 +14,7 @@ import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { File, FileHome } from "./Files.ts"
+import { GoBackLine } from "./GoBack.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -223,6 +224,22 @@ export class CodeEdit extends Rpc.make("CodeEdit", {
 }) {}
 
 /** Puts back one change, by its number in a record's history. */
+const RecordType = Schema.Literals(["task", "project"])
+
+/** Sets a task or a project back to how it was just after one of its changes. People only. */
+export class GoBack extends Rpc.make("GoBack", {
+	payload: { type: RecordType, id: Id, seq: Schema.Int, key: Key },
+	success: Schema.Array(GoBackLine),
+	error: Refused,
+}) {}
+
+/** What going back would do, field by field, without doing it. People only. */
+export class GoBackPlan extends Rpc.make("GoBackPlan", {
+	payload: { type: RecordType, id: Id, seq: Schema.Int },
+	success: Schema.Array(GoBackLine),
+	error: Refused,
+}) {}
+
 export class Undo extends Rpc.make("Undo", {
 	payload: { seq: Schema.Int, key: Key },
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
@@ -609,6 +626,8 @@ export const Api = RpcGroup.make(
 	MessagePost,
 	MessageEdit,
 	Undo,
+	GoBack,
+	GoBackPlan,
 	UndoLast,
 	BackupTake,
 	BackupRestore,

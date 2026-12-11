@@ -1294,6 +1294,38 @@ describe("an agent's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
+	it("a task goes back to an earlier version: each differing field set back, each undoable", () => {
+		const made = board()
+		const { tasks, goBack } = made
+		tasks.file({ id: "a", title: "One", priority: "low" }, ada(1), "k1")
+		tasks.edit("a", "title", "One", "Two", ada(2), "k2")
+		const version = made.history("task", "a").at(-1)?.seq ?? 0
+		tasks.edit("a", "title", "Two", "Three", ada(3), "k3")
+		tasks.edit("a", "priority", "low", "high", ada(4), "k4")
+		tasks.edit("a", "status", "backlog", "todo", ada(5), "k5")
+		tasks.edit("a", "status", "todo", "backlog", ada(6), "k6")
+		refused("PeopleOnly", () => goBack.plan("task", "a", version, agent(7)))
+		refused("NotFound", () => goBack.plan("task", "a", 999_999, ada(7)))
+		const pulse = made.pulse()
+		const plan = goBack.plan("task", "a", version, ada(7))
+		// status ended where it was then, so it isn't listed
+		assert.deepStrictEqual(
+			plan.map((line) => [line.field, line.outcome]),
+			[
+				["title", "reverted"],
+				["priority", "reverted"],
+			],
+		)
+		assert.strictEqual(made.pulse(), pulse)
+		assert.strictEqual(tasks.get("a")?.title, "Three")
+		assert.deepStrictEqual(goBack.run("task", "a", version, ada(8), "g"), plan)
+		assert.deepStrictEqual([tasks.get("a")?.title, tasks.get("a")?.priority], ["Two", "low"])
+		// going back is itself in history: undo its title line and the title is Three again
+		const line = made.history("task", "a").find((each) => each.field === "title" && each.at === 8)
+		made.undo(line?.seq ?? 0, ada(9), "u")
+		assert.strictEqual(tasks.get("a")?.title, "Three")
+	})
+
 	it("tasks are filtered by whose subtask they are, and by holding words from outside", () => {
 		const { tasks } = board()
 		const ids = (filter: Parameters<typeof tasks.list>[0]) =>
