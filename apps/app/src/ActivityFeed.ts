@@ -95,6 +95,8 @@ const said = (
 			return to === null
 				? `removed the ${what} from ${projectName(projects, from)}`
 				: `moved the ${what} to ${projectName(projects, to)}`
+		case "parent":
+			return to === null ? `moved the ${what} to the top` : `made the ${what} a subtask`
 		case "original":
 			return to === null ? `unmarked the ${what} as a duplicate` : `marked the ${what} a duplicate`
 		case "archived":

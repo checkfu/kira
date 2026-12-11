@@ -70,3 +70,6 @@ export interface Page<A> {
 	readonly entries: ReadonlyArray<A>
 	readonly cursor: string | null
 }
+
+/** The letters before a task's number until the workspace picks its own. */
+export const FIRST_PREFIX = "KIR"

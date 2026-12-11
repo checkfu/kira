@@ -86,4 +86,6 @@ export interface TaskChange {
 	readonly project?: string | null
 	/** the task this one duplicates; null unmarks it */
 	readonly original?: string | null
+	/** the task this one is a subtask of; null makes it a top task */
+	readonly parent?: string | null
 }

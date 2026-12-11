@@ -3,7 +3,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { Description, Email, Id, Priority, Title } from "./Values.ts"
+import { Description, Email, FIRST_PREFIX, Id, Priority, Title } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
 export const Status = Schema.Literals([
@@ -29,6 +29,8 @@ export const TaskFields = {
 	project: Schema.NullOr(Id),
 	/** The task this one duplicates, or null. Marking one keeps its status for when it is unmarked. */
 	original: Schema.NullOr(Id),
+	/** The task this one is a subtask of, or null. A subtask shows its top task's project. */
+	parent: Schema.NullOr(Id),
 }
 
 export const TaskField = Schema.Literals([
@@ -39,6 +41,7 @@ export const TaskField = Schema.Literals([
 	"assignee",
 	"project",
 	"original",
+	"parent",
 	"archived",
 ])
 
@@ -55,6 +58,10 @@ export type Task = typeof Task.Type
 /** A task named by a link: its key's number and its title. */
 export const TaskRef = Schema.Struct({ id: Id, number: Schema.Int, title: Schema.String })
 export type TaskRef = typeof TaskRef.Type
+
+/** A subtask as its parent lists it. */
+export const Subtask = Schema.Struct({ ...TaskRef.fields, status: Status })
+export type Subtask = typeof Subtask.Type
 
 /** A task as lists show it: no description, and its project's name. */
 export const TaskListed = Schema.Struct({
@@ -83,6 +90,8 @@ export const NewTask = Schema.Struct({
 	priority: Schema.optional(Priority),
 	assignee: Schema.optional(Schema.NullOr(Email)),
 	project: Schema.optional(Schema.NullOr(Id)),
+	/** Files it as a subtask of this task; it then shows that task's top's project. */
+	parent: Schema.optional(Schema.NullOr(Id)),
 })
 export type NewTask = typeof NewTask.Type
 
@@ -102,7 +111,7 @@ const Ranked = Schema.Struct({
 	priorityRank: Schema.Int,
 })
 const LISTED =
-	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, original, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
+	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, original, parent, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 const numberIn = (text: string): number | undefined => {
@@ -163,6 +172,69 @@ const whereOf = (filter: TaskFilter) => {
 	return { where, binds }
 }
 
+/** How deep subtasks go: a task and four levels below it. */
+export const LEVELS = 5
+
+const Level = Schema.Struct({ id: Schema.String, level: Schema.Int })
+/** The task and every task above it, nearest first, with how far up each is. */
+const above = (sql: Sql, id: string) =>
+	rows(
+		sql,
+		Level,
+		`WITH RECURSIVE up (id, parent, level) AS (
+			SELECT id, parent, 0 FROM tasks WHERE id = ?
+			UNION ALL SELECT tasks.id, tasks.parent, up.level + 1 FROM tasks JOIN up ON tasks.id = up.parent
+		) SELECT id, level FROM up ORDER BY level`,
+		id,
+	)
+/** The ids of a task (bound to ?) and every task below it, for `id IN (...)`. */
+const BELOW = `WITH RECURSIVE down (id) AS (
+	SELECT id FROM tasks WHERE id = ?
+	UNION ALL SELECT tasks.id FROM tasks JOIN down ON tasks.parent = down.id
+) SELECT id FROM down`
+
+/** The task and every task below it, with how far down each is. */
+const below = (sql: Sql, id: string) =>
+	rows(
+		sql,
+		Level,
+		`WITH RECURSIVE down (id, level) AS (
+			SELECT id, 0 FROM tasks WHERE id = ?
+			UNION ALL SELECT tasks.id, down.level + 1 FROM tasks JOIN down ON tasks.parent = down.id
+		) SELECT id, level FROM down`,
+		id,
+	)
+/** A task's key, as people read it: KIR-12. */
+const keyOf = (sql: Sql, number: number) =>
+	`${rows(sql, Schema.Struct({ value: Schema.String }), "SELECT value FROM settings WHERE name = 'prefix'")[0]?.value ?? FIRST_PREFIX}-${number}`
+
+const TopRow = Schema.Struct({ number: Schema.Int, project: Schema.NullOr(Schema.String) })
+const topOf = (sql: Sql, id: string) => {
+	const top = above(sql, id).at(-1)?.id ?? id
+	return rows(sql, TopRow, "SELECT number, project FROM tasks WHERE id = ?", top)[0]
+}
+
+/**
+ * Whether `child` (and what is below it) may go under `parent`: the parent is
+ * here and not archived, isn't the child or below it, and the levels fit.
+ */
+export const checkParent = (sql: Sql, child: string | null, parent: string) => {
+	if (!any(sql, "SELECT 1 FROM tasks WHERE id = ? AND archived = 0", parent)) {
+		throw refusal("NotFound", "There is no task like that to put this under.")
+	}
+	const inside = child === null ? [] : below(sql, child)
+	if (inside.some((task) => task.id === parent)) {
+		throw refusal("BadInput", "A task can't go inside itself or its own subtasks.")
+	}
+	const depth = above(sql, parent).length + 1 + Math.max(0, ...inside.map((task) => task.level))
+	if (depth > LEVELS) {
+		throw refusal("BadInput", `Subtasks go ${LEVELS} levels deep at most.`)
+	}
+}
+
+/** The project a task under `parent` shows: its top task's. */
+export const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.project ?? null
+
 export const taskType = (sql: Sql): RecordType => ({
 	name: "task",
 	table: "tasks",
@@ -188,6 +260,19 @@ export const taskType = (sql: Sql): RecordType => ({
 		const id = String(task["id"])
 		if (field === "status" && task["original"] !== null) {
 			throw refusal("IsDuplicate")
+		}
+		if (field === "project" && task["parent"] !== null) {
+			const top = topOf(sql, id)
+			throw refusal(
+				"NotAllowedHere",
+				`A subtask shows its top task's project. Change the project of ${top === undefined ? "its top task" : keyOf(sql, top.number)}.`,
+			)
+		}
+		if (field === "parent" && to !== null) {
+			checkParent(sql, id, String(to))
+		}
+		if (field === "archived" && to === false && task["archived_with"] !== null) {
+			throw refusal("Archived", "The task above this one is archived. Restore that one.")
 		}
 		if (field !== "original") {
 			return
@@ -222,6 +307,36 @@ export const taskType = (sql: Sql): RecordType => ({
 		}
 	},
 	follow: (task, field, to) => {
+		const id = String(task["id"])
+		if (field === "parent" && to !== null) {
+			// it and what's below it show their new top's project; moved to the top, it keeps the one it showed
+			sql.run(
+				`UPDATE tasks SET project = ? WHERE id IN (${BELOW})`,
+				projectUnder(sql, String(to)),
+				id,
+			)
+			return
+		}
+		if (field === "project") {
+			sql.run(
+				`UPDATE tasks SET project = ? WHERE id IN (${BELOW}) AND id != ?`,
+				to === null ? null : String(to),
+				id,
+				id,
+			)
+			return
+		}
+		if (field === "archived") {
+			sql.run(
+				to === true
+					? `UPDATE tasks SET archived = 1, archived_with = ? WHERE archived = 0 AND id IN (${BELOW}) AND id != ?`
+					: `UPDATE tasks SET archived = 0, archived_with = NULL WHERE archived_with = ? AND id IN (${BELOW})`,
+				id,
+				id,
+				...(to === true ? [id] : []),
+			)
+			return
+		}
 		if (field !== "original") {
 			return
 		}
@@ -237,7 +352,8 @@ export const taskType = (sql: Sql): RecordType => ({
 			)
 		}
 	},
-	hasChildren: (id) => any(sql, "SELECT 1 FROM tasks WHERE original = ? LIMIT 1", id),
+	hasChildren: (id) =>
+		any(sql, "SELECT 1 FROM tasks WHERE original = ? OR parent = ? LIMIT 1", id, id),
 })
 
 export const makeTasks = (sql: Sql, records: Records) => {
@@ -246,7 +362,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, archived, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, archived, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -267,9 +383,20 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			priority: task.priority ?? "none",
 			assignee: task.assignee ?? null,
 			project: task.project ?? null,
+			parent: task.parent ?? null,
 		}
 		if (!Schema.is(NewTask)(task)) {
 			throw refusal("BadInput")
+		}
+		if (fields.parent !== null) {
+			if (fields.project !== null) {
+				throw refusal(
+					"NotAllowedHere",
+					"A subtask shows its top task's project: leave the project out.",
+				)
+			}
+			checkParent(sql, null, fields.parent)
+			fields.project = projectUnder(sql, fields.parent)
 		}
 		type.check?.("project", fields.project)
 		type.check?.("assignee", fields.assignee)
@@ -277,8 +404,8 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			throw refusal("IdTaken")
 		}
 		sql.run(
-			`INSERT INTO tasks (id, number, title, description, status, priority, assignee, project, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO tasks (id, number, title, description, status, priority, assignee, project, parent, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			fields.id,
 			number,
 			fields.title,
@@ -287,6 +414,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			fields.priority,
 			fields.assignee,
 			fields.project,
+			fields.parent,
 			at,
 			at,
 		)
@@ -357,6 +485,14 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			),
 
 		get: (id: string) => read(id),
+		/** The task's own subtasks, archived ones left out, in the order they were filed. */
+		subtasksOf: (id: string): ReadonlyArray<Subtask> =>
+			rows(
+				sql,
+				Subtask,
+				"SELECT id, number, title, status FROM tasks WHERE parent = ? AND archived = 0 ORDER BY number",
+				id,
+			),
 		/** The tasks marked duplicates of this one, oldest first. */
 		duplicatesOf: (id: string): ReadonlyArray<TaskRef> =>
 			rows(
