@@ -123,8 +123,36 @@ describe("the server's answers", () => {
 					name: null,
 					prefix: "KIR",
 					mayJoin: true,
+					claiming: true,
 				})
 			}),
+	)
+
+	it.effect("whoever claims the workspace picks its prefix; nobody else may", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const api = yield* clientOf(board)
+			const bad = yield* Effect.flip(api.Join({ name: "Ada", prefix: "kira" }, ADA))
+			assert.strictEqual(bad.tag, "BadInput")
+			// a refused join leaves the prefix as it was
+			const blank = yield* Effect.flip(api.Join({ name: " ", prefix: "ACME" }, ADA))
+			assert.strictEqual(blank.tag, "BadInput")
+			assert.strictEqual(board.settings.prefix(), "KIR")
+			assert.isTrue((yield* api.Me(undefined, ADA)).claiming)
+			yield* api.Join({ name: "Ada", prefix: "ACME" }, ADA)
+			const me = yield* api.Me(undefined, ADA)
+			assert.strictEqual(me.prefix, "ACME")
+			assert.isFalse(me.claiming)
+			board.people.invite("ben@example.com", person("ada@example.com", 3))
+			const late = yield* Effect.flip(
+				api.Join(
+					{ name: "Ben", prefix: "BEN" },
+					{ headers: { [ACTOR_HEADER]: "ben@example.com" } },
+				),
+			)
+			assert.strictEqual(late.tag, "BadInput")
+			assert.strictEqual(board.settings.prefix(), "ACME")
+		}),
 	)
 
 	it.effect("a person joins, files a task, an agent edits it, and history says who", () =>
@@ -135,6 +163,7 @@ describe("the server's answers", () => {
 				name: "Ada",
 				prefix: "KIR",
 				mayJoin: true,
+				claiming: false,
 			})
 			const filed = yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)

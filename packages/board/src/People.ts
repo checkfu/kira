@@ -95,6 +95,9 @@ export const makePeople = (sql: Sql) => {
 		 * member, an invitation not yet run out, or the first to sign in to a
 		 * workspace nobody has joined. Reads only.
 		 */
+		/** Nobody has joined: the next to join claims the workspace. Reads only. */
+		claiming: (): boolean => !any(sql, "SELECT 1 FROM people WHERE state = 'active'"),
+
 		mayJoin: (email: string, at: number): boolean => {
 			const before = get(emailOf(email))
 			if (before?.state === "active") {

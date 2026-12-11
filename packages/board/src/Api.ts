@@ -59,11 +59,17 @@ export class Me extends Rpc.make("Me", {
 		prefix: Schema.String,
 		/** Whether they may join: false for someone signed in who hasn't been invited. */
 		mayJoin: Schema.Boolean,
+		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */
+		claiming: Schema.Boolean,
 	}),
 }) {}
 
 export class Join extends Rpc.make("Join", {
-	payload: { name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)) },
+	payload: {
+		name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+		/** The task prefix, chosen once by whoever claims the workspace: one to five capitals. */
+		prefix: Schema.optional(Schema.String),
+	},
 	error: Refused,
 }) {}
 

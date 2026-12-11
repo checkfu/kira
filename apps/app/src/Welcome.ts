@@ -20,6 +20,7 @@ import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 
 const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedName: { name: Schema.String },
+	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
 	PickedBackup: { file: Schema.instanceOf(File) },
 	Settled: { error: Schema.NullOr(Schema.String) },
@@ -46,6 +47,9 @@ const styles = stylex.create({
 	hint: { margin: 0, fontSize: font.sm, color: color.muted },
 	row: { display: "flex", gap: space.md },
 	grow: { flexGrow: 1 },
+	field: { display: "flex", flexDirection: "column", gap: space.xs },
+	label: { fontSize: font.sm, color: color.fg },
+	prefix: { width: "96px", textTransform: "uppercase" },
 	section: { display: "flex", flexDirection: "column", gap: space.md },
 	subheading: { margin: 0, fontSize: font.base, color: color.fg },
 })
@@ -57,28 +61,34 @@ export const Welcome = Html.component({
 	model: Schema.Struct({
 		/** what the person typed; null until they type, so their address's name shows */
 		name: Schema.NullOr(Schema.String),
+		/** the task prefix the claimer picks; null until they type, so KIR shows */
+		prefix: Schema.NullOr(Schema.String),
 		busy: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: WelcomeMessage,
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
 }).make({
-	init: () => ({ name: null, busy: false, error: null }),
+	init: () => ({ name: null, prefix: null, busy: false, error: null }),
 	update: ($, message) => {
 		const settle = Command.map(({ error }: { readonly error: string | null }) =>
 			WelcomeMessage.Settled({ error }),
 		)
 		return WelcomeMessage.match(message, {
 			TypedName: ({ name }) => $.evolve({ name }),
+			// capitals only, as the board takes them
+			TypedPrefix: ({ prefix }) =>
+				$.evolve({ prefix: prefix.toUpperCase().replaceAll(/[^A-Z]/gu, "") }),
 			ClickedJoin: () => {
-				const suggested = Option.match(AsyncResult.value($.queries.whoami), {
-					onNone: () => "",
-					onSome: ({ email }) => email.split("@")[0] ?? "",
-				})
-				const name = ($.model.name ?? suggested).trim()
-				return $.model.busy || name === ""
+				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
+				const name = ($.model.name ?? me?.email.split("@")[0] ?? "").trim()
+				// only the claimer sends one: the board refuses a prefix from anyone else
+				const prefix = me?.claiming === true ? ($.model.prefix ?? me.prefix) : undefined
+				return $.model.busy || name === "" || prefix === ""
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(JoinWorkspace.make({ name }).pipe(settle))
+					: $.evolve({ busy: true, error: null }).run(
+							JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(settle),
+						)
 			},
 			PickedBackup: ({ file }) =>
 				$.model.busy
@@ -117,7 +127,30 @@ export const Welcome = Html.component({
 					h.h1.attrs(sx(styles.heading)).children("Welcome to Kira"),
 					h.p
 						.attrs(sx(styles.hint))
-						.children(`You're signed in as ${me.email}. Pick the name others will see.`),
+						.children(
+							me.claiming
+								? `You're signed in as ${me.email}, and the first here: you start this workspace. Pick the name others will see, and the letters before each task's number.`
+								: `You're signed in as ${me.email}. Pick the name others will see.`,
+						),
+					me.claiming &&
+						h.label.attrs(sx(styles.field)).children(
+							h.span.attrs(sx(styles.label)).children("Task prefix"),
+							Input(h, { style: styles.prefix })
+								.attrs({
+									name: "prefix",
+									maxlength: "5",
+									autocomplete: "off",
+									spellcheck: "false",
+									readonly: model.busy ? "" : undefined,
+								})
+								.value(model.prefix ?? me.prefix)
+								.on("input", ({ value }) => WelcomeMessage.TypedPrefix({ prefix: value })),
+							h.span
+								.attrs(sx(styles.hint))
+								.children(
+									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. It can't change later.`,
+								),
+						),
 					h.div.attrs(sx(styles.row)).children(
 						Input(h, { style: styles.grow })
 							.attrs({
