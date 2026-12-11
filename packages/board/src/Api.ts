@@ -421,6 +421,8 @@ export class Thread extends Rpc.make("Thread", {
 			...Message.fields,
 			/** Its words were written by an agent its person doesn't trust. */
 			outside: Schema.Boolean,
+			/** The files it carries; their bytes are at /api/files/:id. */
+			files: Schema.Array(File),
 		}),
 	),
 	error: Refused,

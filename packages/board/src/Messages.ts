@@ -19,6 +19,8 @@ export const HomeType = Schema.Literals(["task", "project"])
 export type HomeType = typeof HomeType.Type
 
 /** What may change on a message, one field at a time. */
+/** A message's words as stored: empty only when it was posted with a file. */
+const MessageWords = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(100_000))
 export const MessageFields = { body: MessageBody }
 export const MessageField = Schema.Literals(["body", "archived"])
 export type MessageField = typeof MessageField.Type
@@ -33,7 +35,7 @@ export const Message = Schema.Struct({
 	author: Email,
 	/** Who wrote it: the author, or the agent acting for them. */
 	by: Schema.String,
-	body: MessageBody,
+	body: MessageWords,
 	/** Retracted: the thread keeps its place, and restoring it brings it back. */
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
@@ -46,7 +48,10 @@ export const NewMessage = Schema.Struct({
 	homeType: HomeType,
 	home: Id,
 	parent: Schema.optional(Schema.NullOr(Id)),
-	body: MessageBody,
+	/** Its words. May be empty when it carries a file. */
+	body: MessageWords,
+	/** Files the caller uploaded, to attach to it: ten at most. */
+	files: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(10))),
 })
 export type NewMessage = typeof NewMessage.Type
 
@@ -134,8 +139,14 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		post: (message: NewMessage, actor: Actor, key: string): Message =>
 			existing(
 				records.once(key, () => {
-					if (!Schema.is(NewMessage)(message)) {
-						throw refusal("BadInput", "A message needs some words.")
+					if (
+						!Schema.is(NewMessage)(message) ||
+						(message.body === "" && (message.files ?? []).length === 0)
+					) {
+						throw refusal(
+							"BadInput",
+							"A message needs some words or a file, and ten files at most.",
+						)
 					}
 					if (read(message.id) !== undefined) {
 						throw refusal("IdTaken")

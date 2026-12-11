@@ -9,6 +9,7 @@ import { makeSessions } from "./Sessions.ts"
 import { makeStars } from "./Stars.ts"
 import { makeNotices } from "./Notices.ts"
 import { makeMessages, messageType } from "./Messages.ts"
+import type { Message, NewMessage } from "./Messages.ts"
 import { makeUpdates, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
@@ -168,6 +169,16 @@ export const makeBoard = (sql: Sql) => {
 			[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
 				(a, b) => a.seq - b.seq,
 			),
+		/** Posts a message and attaches the files it names, or does neither. */
+		postMessage: (message: NewMessage, actor: Actor, key: string): Message =>
+			sql.atomically(() => {
+				const posted = messages.post(message, actor, key)
+				for (const [index, file] of (message.files ?? []).entries()) {
+					files.attach(file, "message", posted.id, actor, `${key}:file:${index}`)
+				}
+				return posted
+			}),
+
 		/**
 		 * Removes a member, and what follows from it, together: their agents
 		 * are disconnected (and the questions those left open withdrawn), the

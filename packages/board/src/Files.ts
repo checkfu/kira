@@ -233,6 +233,18 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				home,
 			).map(shown),
 
+		/** The files on the messages of a task's or project's thread, in one read; archived ones left out. */
+		inThread: (homeType: "task" | "project", home: string): ReadonlyArray<File> =>
+			rows(
+				sql,
+				FileRow,
+				`SELECT ${COLUMNS} FROM files WHERE home_type = 'message' AND archived = 0
+					AND home IN (SELECT id FROM messages WHERE home_type = ? AND home = ?)
+					ORDER BY uploaded_at, id`,
+				homeType,
+				home,
+			).map(shown),
+
 		/**
 		 * Where a file's bytes are, for the server to send them: attached and
 		 * not archived, or still its uploader's own upload.
