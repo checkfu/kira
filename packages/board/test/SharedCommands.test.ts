@@ -129,7 +129,7 @@ const REACH = {
 	FileAttach: { notYet: "the door takes no bytes yet, so an agent has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no agent use yet" },
-	UpdateEdit: { notYet: "archiving an update through the door: no command yet" },
+	UpdateEdit: { act: ["UpdateRetract", "UpdateRestore"] },
 } satisfies { readonly [rpc: string]: Reach }
 
 describe("screens and agents share commands", () => {
