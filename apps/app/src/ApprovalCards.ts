@@ -30,9 +30,9 @@ const CHOICES = [
 	{ id: "no", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
 
-/** Who asks, as history says it: "Ada via Claude", or "Ada via an agent" for an agent that isn't yours. */
+/** Who asks: "Ada via Claude", or "Ada via an agent" when the app gave no name. */
 const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
-	`${nameOf(actors, approval.for)} via ${actors.find((actor) => actor.email === approval.agent)?.via ?? "an agent"}`
+	`${nameOf(actors, approval.for)} via ${approval.client ?? "an agent"}`
 
 /** What a settled approval tells the person who answered. */
 const settledText = (approval: HeldCommand) =>

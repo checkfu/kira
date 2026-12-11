@@ -1,4 +1,8 @@
-import type { Message } from "@kira/board/Messages"
+import { OutsideMark } from "./Outside.ts"
+import type { Message as Stored } from "@kira/board/Messages"
+
+/** A message as the Thread read gives it: whether its words are from outside comes with it. */
+type Message = Stored & { readonly outside?: boolean }
 import { HomeType } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -268,7 +272,11 @@ const messageView = (
 ) => {
 	const mine = me !== undefined && message.by === me
 	const author = nameOf(actors, message.author)
-	const via = message.by === message.author ? null : nameOf(actors, message.by)
+	// an agent is named by its app ("Ada via Claude"); one that isn't yours, as "an agent"
+	const via =
+		message.by === message.author
+			? null
+			: (actors.find((actor) => actor.email === message.by)?.via ?? "an agent")
 	const ghost = { size: "sm", emphasis: "ghost" } as const
 	return h.article
 		.attrs({ "aria-label": `${author}'s message`, ...sx(styles.message, isReply && styles.reply) })
@@ -286,6 +294,7 @@ const messageView = (
 							.children(
 								`${ago(message.createdAt)}${message.updatedAt !== message.createdAt && !message.archived ? " · edited" : ""}`,
 							),
+						message.outside === true && OutsideMark(h),
 					),
 				message.archived
 					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was retracted.")
