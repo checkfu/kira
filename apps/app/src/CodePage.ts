@@ -172,6 +172,7 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	starting: {
 		display: "flex",
 		alignItems: "center",
@@ -490,6 +491,14 @@ export const CodeHome = Html.component({
 							}),
 						},
 					}),
+					// said before the first word is typed: a session is the team's to read
+					h.p
+						.attrs(sx(styles.note, styles.shared))
+						.children(
+							model.machine === null
+								? "Everyone in this workspace can read a session, what you ask here included."
+								: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
+						),
 				),
 				recent.length > 0 &&
 					h.div.attrs(sx(styles.homeComposer, styles.recent)).children(

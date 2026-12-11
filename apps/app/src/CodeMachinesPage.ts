@@ -156,7 +156,8 @@ export const CodeMachinesPage = Html.component({
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
 			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))?.url ?? null
-			const connect = `kira-connector connect ${door ?? "<the door address in Settings>"}`
+			// run from a checkout of Kira until the connector has a release of its own
+			const connect = `bun apps/connector/src/main.ts connect ${door ?? "<the door address in Settings>"}`
 			const now = Date.now()
 			return h.div.attrs(sx(styles.page)).children(
 				h.header
@@ -227,7 +228,7 @@ export const CodeMachinesPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"On the computer that should run your sessions, install herdr-core, which keeps the terminals, then run the Kira connector and say yes in the browser. Your coding tools stay signed in there; Kira is given none of those sign-ins. Everyone in this workspace can watch the sessions on a connected machine; only you can type in yours.",
+								"On the computer that should run your sessions, install herdr-core, which keeps the terminals, then run the Kira connector from a checkout of Kira and say yes in the browser. Your coding tools stay signed in there; Kira is given none of those sign-ins. Everyone in this workspace can watch the sessions on a connected machine; only you can type in yours.",
 							),
 						h.div.attrs(sx(styles.command)).children(
 							h.span.attrs(sx(styles.grow)).children(INSTALL_CORE),
