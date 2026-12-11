@@ -7,11 +7,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import { AgentId } from "@kira/board/Agents"
-import type { Agent } from "@kira/board/Agents"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
-import { changesSinceHref } from "./routes.ts"
+import { AppRoute, changesSinceHref } from "./routes.ts"
 
 const DAY = 86_400_000
 import { ConfirmDialog, Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -28,14 +26,11 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
 import {
 	failureText,
-	Agents,
-	DisconnectAgent,
 	DownloadBackup,
 	GetMe,
 	People,
 	peopleOf,
 	prefixShown,
-	SetAgent,
 	InvitePerson,
 	AskNotifyPermission,
 	NotifySettingsOf,
@@ -118,15 +113,6 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	PickedScheme: { scheme: SchemeChoice },
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
-	ClickedDisconnect: { agentId: Schema.String },
-	CanceledDisconnect: {},
-	ConfirmedDisconnect: {},
-	Disconnected: { reason: Schema.NullOr(Schema.String) },
-	ClickedAgentChoice: {
-		agentId: Schema.String,
-		choice: Schema.Literals(["paused", "mayWrite", "trusted"]),
-		to: Schema.Boolean,
-	},
 	ToggledBrowserNotify: { on: Schema.Boolean },
 	Permitted: { state: Schema.String },
 	NotifySaved: { reason: Schema.NullOr(Schema.String) },
@@ -146,6 +132,7 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 const NARROW = "@media (max-width: 639px)"
 
 const styles = stylex.create({
+	inlineLink: { color: color.fg, textDecoration: "underline" },
 	sections: { display: "flex", flexDirection: "column", gap: 24 },
 	// its parts sit in the rail as its own items do
 	foot: { display: "contents" },
@@ -310,14 +297,6 @@ const styles = stylex.create({
 const WORKSPACE_NAME = "Kira"
 
 type DirectoryQuery = Parameters<typeof peopleOf>[0]
-type AgentsQuery = AsyncResult.AsyncResult<ReadonlyArray<Agent>, unknown>
-
-const agentsOf = (agents: AgentsQuery): ReadonlyArray<readonly [string, Agent]> =>
-	Option.match(AsyncResult.value(agents), {
-		onNone: () => [],
-		onSome: (all) => all.map((agent) => [agent.id, agent] as const),
-	})
-
 const mcpUrlOf = (door: AsyncResult.AsyncResult<{ readonly url: string | null }, unknown>) =>
 	Option.match(AsyncResult.value(door), {
 		onNone: () => null,
@@ -360,8 +339,6 @@ export const Settings = Html.component({
 		invite: Schema.String,
 		/** the member a confirmation asks to remove */
 		removing: Schema.NullOr(Schema.String),
-		/** the agent Disconnect was pressed for, until it is confirmed */
-		disconnecting: Schema.NullOr(Schema.String),
 		/** what this browser allows for notices: granted, denied, default or unsupported */
 		permission: Schema.String,
 	}),
@@ -371,7 +348,6 @@ export const Settings = Html.component({
 		// Settings sits in the shell on every screen: it reads these only while it is open.
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
 		directory: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
-		agents: { query: Agents, args: ({ model }) => (model.open ? {} : undefined) },
 		notify: {
 			query: NotifySettingsOf,
 			args: ({ model }) => (model.open && model.section === "notifications" ? {} : undefined),
@@ -386,7 +362,6 @@ export const Settings = Html.component({
 			error: null,
 			invite: "",
 			removing: null,
-			disconnecting: null,
 			permission: notifyPermission(),
 		}),
 		update: ($, message) =>
@@ -404,21 +379,6 @@ export const Settings = Html.component({
 						ToastProvider,
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
-				ClickedDisconnect: ({ agentId }) => $.evolve({ disconnecting: agentId, error: null }),
-				CanceledDisconnect: () => $.evolve({ disconnecting: null }),
-				ConfirmedDisconnect: () =>
-					$.model.disconnecting === null
-						? $.model
-						: $.evolve({ disconnecting: null }).run(
-								DisconnectAgent.make({ id: $.model.disconnecting }).pipe(
-									Command.match({
-										onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
-										onFailure: (failure) =>
-											SettingsMessage.Disconnected({ reason: failureText(failure) }),
-									}),
-								),
-							),
-				Disconnected: ({ reason }) => $.evolve({ error: reason }),
 				// turning it on asks the browser first: the switch says on only once it may show them
 				ToggledBrowserNotify: ({ on }) =>
 					on
@@ -495,16 +455,6 @@ export const Settings = Html.component({
 							),
 				PeopleChanged: ({ reason, invited }) =>
 					$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
-				ClickedAgentChoice: ({ agentId, choice, to }) =>
-					$.evolve({ error: null }).run(
-						SetAgent.make({ id: AgentId.make(agentId), choice, to }).pipe(
-							Command.match({
-								onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
-								onFailure: (failure) =>
-									SettingsMessage.Disconnected({ reason: failureText(failure) }),
-							}),
-						),
-					),
 				ClickedBackup: () =>
 					$.evolve({ error: null }).run(
 						DownloadBackup.make({}).pipe(
@@ -519,12 +469,10 @@ export const Settings = Html.component({
 				me: Option.getOrUndefined(AsyncResult.value(h.queries.me)),
 				prefix: prefixShown(h.queries.me),
 				directory: h.queries.directory,
-				agents: h.queries.agents,
 				error: model.error,
 				mcp: mcpUrlOf(h.queries.door),
 				invite: model.invite,
 				removing: model.removing,
-				disconnecting: model.disconnecting,
 				notify: Option.getOrUndefined(AsyncResult.value(h.queries.notify))?.browser,
 				permission: model.permission,
 			})
@@ -603,32 +551,14 @@ export const Settings = Html.component({
 	})
 	.pipe(Component.provide(CopyText.layer))
 
-/** A switch for one of a person's choices about their agent: it takes effect at once. */
-const choiceSwitch = (
-	h: H,
-	agentId: string,
-	choice: "paused" | "mayWrite" | "trusted",
-	checked: boolean,
-	label: string,
-) =>
-	Switch(h, {
-		key: `${agentId}:${choice}`,
-		size: "sm",
-		checked,
-		label,
-		onToggle: (to) => SettingsMessage.ClickedAgentChoice({ agentId, choice, to }),
-	})
-
 interface PageData {
 	readonly me: { readonly email: string; readonly name: string } | undefined
 	readonly prefix: string
 	readonly directory: DirectoryQuery
-	readonly agents: AgentsQuery
 	readonly error: string | null
 	readonly mcp: string | null
 	readonly invite: string
 	readonly removing: string | null
-	readonly disconnecting: string | null
 	/** whether the person wants browser notices; undefined while it loads */
 	readonly notify: boolean | undefined
 	readonly permission: string
@@ -899,9 +829,6 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			]
 		}
 		case "mcp": {
-			const people = peopleOf(data.directory)
-			const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
-			const agents = agentsOf(data.agents).filter(([, agent]) => agent.connected)
 			const command = data.mcp === null ? null : `claude mcp add --transport http kira ${data.mcp}`
 			return [
 				...header(
@@ -934,58 +861,14 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 											),
 								],
 					),
-				h.h3.attrs(sx(styles.heading)).children("Connected agents"),
-				h.div.attrs(sx(styles.card, styles.cardAfterHeading)).children(
-					agents.length === 0
-						? h.p
-								.attrs(sx(styles.empty))
-								.children(
-									"No agents yet. Add the server to your agent; its first call opens a page to sign in and allow it.",
-								)
-						: agents.map(([id, agent]) => {
-								const client = agent.client
-								return h.div
-									.key(id)
-									.attrs({ role: "group", "aria-label": client, ...sx(styles.agent) })
-									.children(
-										h.div.attrs(sx(styles.agentHead)).children(
-											Avatar(h, { id, name: client, agent: true }, 24),
-											h.div
-												.attrs(sx(styles.rowText))
-												.children(
-													h.span.attrs(sx(styles.label)).children(client),
-													h.span
-														.attrs(sx(styles.hint))
-														.children(
-															agent.paused
-																? `Acts for ${nameOf(agent.owner)} · paused: its calls are refused`
-																: `Acts for ${nameOf(agent.owner)}`,
-														),
-												),
-											Button(h, { size: "sm", emphasis: "outline" })
-												.on("click", SettingsMessage.ClickedDisconnect({ agentId: id }))
-												.children("Disconnect"),
-										),
-										h.div
-											.attrs(sx(styles.switches))
-											.children(
-												choiceSwitch(h, id, "paused", agent.paused, "Pause"),
-												choiceSwitch(h, id, "mayWrite", agent.mayWrite, "Let it change things"),
-												choiceSwitch(h, id, "trusted", agent.trusted, "Trust"),
-											),
-									)
-							}),
+				h.p.attrs(sx(styles.lede)).children(
+					"The agents you've connected, with pause, trust and disconnect for each, are under ",
+					h.a
+						.attrs({ href: AppRoute.print(AppRoute.AgentsConnected()), ...sx(styles.inlineLink) })
+						.on("click", SettingsMessage.ChangedOpen({ open: false }))
+						.children("Agents → Connected"),
+					".",
 				),
-				ConfirmDialog(h, {
-					key: "disconnect-agent",
-					open: data.disconnecting !== null,
-					title: `Disconnect ${agents.find(([id]) => id === data.disconnecting)?.[1].client ?? "this agent"}?`,
-					description:
-						"It can't call Kira again until it is connected anew, and the tasks delegated to it are left without a delegate. Each change can be put back from history.",
-					confirmLabel: "Disconnect",
-					onCancel: SettingsMessage.CanceledDisconnect(),
-					onConfirm: SettingsMessage.ConfirmedDisconnect(),
-				}),
 			]
 		}
 	}

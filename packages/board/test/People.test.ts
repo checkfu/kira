@@ -148,6 +148,20 @@ describe("agents", () => {
 		assert.strictEqual(agents.admit(ADA, CLAUDE, "mcp", 15).by, CLAUDE)
 	})
 
+	it("an agent whose person was removed is resumed by no one", () => {
+		const { agents, people } = board()
+		people.invite(BOB, person(ADA, 2))
+		people.join(BOB, "Bob", person(BOB, 3))
+		agents.connect(CODEX, "Codex", person(BOB, 10))
+		agents.set(CODEX, "paused", true, person(BOB, 11))
+		people.remove(BOB, person(ADA, 12))
+		// not by another member, and its own person is no longer let in to do it
+		refused("NotYours", () => agents.set(CODEX, "paused", false, person(ADA, 13)))
+		refused("NotAMember", () => agents.admit(BOB, null, "screen", 14))
+		refused("NotAMember", () => agents.admit(BOB, CODEX, "mcp", 14))
+		assert.isTrue(agents.get(CODEX)?.paused)
+	})
+
 	it("keeps the consent page's choices: may it write, and is it trusted", () => {
 		const { agents } = board()
 		const chosen = agents.connect(CLAUDE, "Claude", person(ADA, 10), {
