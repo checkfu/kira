@@ -4,7 +4,7 @@ import { refusal } from "./Refused.ts"
 import { containing } from "./Tasks.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Email, Id } from "./Values.ts"
+import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a message says: never empty. */
@@ -31,8 +31,8 @@ export const Message = Schema.Struct({
 	home: Id,
 	/** The message this one replies to, or null. */
 	parent: Schema.NullOr(Id),
-	/** The person it is from. */
-	author: Email,
+	/** Who it is from: a member's address, or the id of a contact an import brought in. */
+	author: Schema.String,
 	/** Who wrote it: the author, or the agent acting for them. */
 	by: Schema.String,
 	body: MessageWords,
@@ -54,6 +54,19 @@ export const NewMessage = Schema.Struct({
 	files: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(10))),
 })
 export type NewMessage = typeof NewMessage.Type
+
+/** A message as an import brings it: with who wrote it there, and when. */
+export const ImportedMessage = Schema.Struct({
+	id: Id,
+	homeType: HomeType,
+	home: Id,
+	parent: Schema.optional(Schema.NullOr(Id)),
+	body: MessageBody,
+	/** A member's address, or a contact's id (see Contacts). */
+	author: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(320)),
+	postedAt: Schema.Int,
+})
+export type ImportedMessage = typeof ImportedMessage.Type
 
 /** A message a search found, with the record its thread hangs on. */
 export const MessageFound = Schema.Struct({
@@ -202,6 +215,66 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					return message.id
 				}),
 			),
+
+		/**
+		 * Brings in a message from elsewhere, as its author wrote it and when.
+		 * Its id comes from the source, so a second run adds nothing. The
+		 * author is someone the workspace knows: a member, or a contact. The
+		 * caller makes the actor the import's, so nobody is told.
+		 */
+		import: (message: ImportedMessage, actor: Actor, key: string) => {
+			if (!Schema.is(ImportedMessage)(message)) {
+				throw refusal("BadInput", "An imported message needs its words, its author and its time.")
+			}
+			if (read(message.id) !== undefined) {
+				return { message: existing(message.id), added: false }
+			}
+			return sql.atomically(() => {
+				if (!any(sql, `SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ?`, message.home)) {
+					throw refusal("NotFound", `There is no ${message.homeType} like that to import into.`)
+				}
+				const parent = message.parent ?? null
+				if (parent !== null) {
+					const above = read(parent)
+					if (above === undefined || above.home !== message.home || above.parent !== null) {
+						throw refusal("NotFound", "There is no first message like that to reply to here.")
+					}
+				}
+				if (
+					!any(
+						sql,
+						"SELECT 1 FROM people WHERE email = ?1 UNION ALL SELECT 1 FROM contacts WHERE id = ?1",
+						message.author,
+					)
+				) {
+					throw refusal(
+						"NotFound",
+						"Its author is neither a member nor a contact. Mirror the contact first.",
+					)
+				}
+				sql.run(
+					`INSERT INTO messages (id, home_type, home, parent, author, by, body, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					message.id,
+					message.homeType,
+					message.home,
+					parent,
+					message.author,
+					message.author,
+					message.body,
+					message.postedAt,
+					message.postedAt,
+				)
+				records.created(
+					"message",
+					message.id,
+					{ homeType: message.homeType, home: message.home, parent, body: message.body },
+					{ ...actor, at: message.postedAt },
+					key,
+				)
+				return { message: existing(message.id), added: true }
+			})
+		},
 
 		/** Changes a message's words, or retracts (archives) or restores it. */
 		edit: (
