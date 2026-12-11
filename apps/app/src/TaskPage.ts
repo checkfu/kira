@@ -6,6 +6,8 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { TASK_KEYS } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -168,6 +170,16 @@ export const TaskPage = Html.component({
 })
 	.make({
 		init: () => ({ picker: closedPicker, typing: {}, error: null }),
+		// the task's field keys, as in the list; not while a picker is open
+		subscriptions: ($) => [
+			$.model.picker === null &&
+				pageKeys(
+					TASK_KEYS.map(({ key, field }) => ({
+						key,
+						message: TaskPageMessage.OpenedPicker({ key: field }),
+					})),
+				),
+		],
 		update: ($, message) => {
 			const save = (_id: string, change: TaskChange) => {
 				const shown = Option.getOrUndefined(taskOf($.queries.detail))

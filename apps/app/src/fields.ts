@@ -172,3 +172,18 @@ export const listFields = (
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
 ]
+
+/**
+ * The keys that open a task's field, the same in the list, on the task's own
+ * page and in the actions palette.
+ */
+export const TASK_KEYS = [
+	{ key: "s", field: "status" },
+	{ key: "p", field: "priority" },
+	{ key: "a", field: "assignee" },
+	{ key: "m", field: "project" },
+] as const
+
+/** The key for a task's field, as the palette shows it. */
+export const taskKeyFor = (field: (typeof TASK_KEYS)[number]["field"]) =>
+	TASK_KEYS.find((entry) => entry.field === field)?.key
