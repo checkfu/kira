@@ -1,0 +1,230 @@
+import { Schema } from "effect"
+import type { RecordType, Records } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { any, Flag, rows } from "./Sql.ts"
+import type { Bind, Sql, Value } from "./Sql.ts"
+import { containing } from "./Tasks.ts"
+import { Day, Description, Email, Id, Priority, Title } from "./Values.ts"
+import type { Actor, Page } from "./Values.ts"
+
+export const ProjectStatus = Schema.Literals([
+	"backlog",
+	"planned",
+	"started",
+	"paused",
+	"completed",
+	"canceled",
+])
+export type ProjectStatus = typeof ProjectStatus.Type
+
+export const ProjectFields = {
+	title: Title,
+	description: Description,
+	status: ProjectStatus,
+	priority: Priority,
+	lead: Schema.NullOr(Email),
+	start: Schema.NullOr(Day),
+	target: Schema.NullOr(Day),
+}
+
+export const Project = Schema.Struct({
+	id: Id,
+	...ProjectFields,
+	archived: Schema.Boolean,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+export type Project = typeof Project.Type
+
+/** A project as lists show it, with how far along its tasks are. */
+export const ProjectListed = Schema.Struct({
+	...Project.mapFields(({ description: _, ...fields }) => fields).fields,
+	tasks: Schema.Int,
+	done: Schema.Int,
+})
+export type ProjectListed = typeof ProjectListed.Type
+
+export const ProjectFilter = Schema.Struct({
+	/** Archived projects too. */
+	archived: Schema.optional(Schema.Boolean),
+	/** The whole name, whatever its case, or the id. */
+	name: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	/** Words of the name. */
+	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	ids: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(200))),
+})
+export type ProjectFilter = typeof ProjectFilter.Type
+
+export const NewProject = Schema.Struct({
+	id: Id,
+	title: Title,
+	description: Schema.optional(Description),
+	status: Schema.optional(ProjectStatus),
+	priority: Schema.optional(Priority),
+	lead: Schema.optional(Schema.NullOr(Email)),
+	start: Schema.optional(Schema.NullOr(Day)),
+	target: Schema.optional(Schema.NullOr(Day)),
+})
+export type NewProject = typeof NewProject.Type
+
+const Row = Schema.Struct({ ...Project.fields, archived: Flag })
+const ListedRow = Schema.Struct({ ...ProjectListed.fields, archived: Flag })
+
+export const projectType = (sql: Sql): RecordType => ({
+	name: "project",
+	table: "projects",
+	fields: ProjectFields,
+	check: (field, value) => {
+		if (
+			field === "lead" &&
+			typeof value === "string" &&
+			!any(sql, "SELECT 1 FROM people WHERE email = ?", value)
+		) {
+			throw refusal("NotFound", "Nobody here has that email.")
+		}
+	},
+	hasChildren: (id) => any(sql, "SELECT 1 FROM tasks WHERE project = ? LIMIT 1", id),
+})
+
+export const makeProjects = (sql: Sql, records: Records) => {
+	const type = projectType(sql)
+	const read = (id: string): Project | undefined => {
+		const [row] = rows(
+			sql,
+			Row,
+			"SELECT id, title, description, status, priority, lead, start, target, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			id,
+		)
+		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
+	}
+	const existing = (id: string): Project => {
+		const project = read(id)
+		if (project === undefined) {
+			throw refusal("NotFound")
+		}
+		return project
+	}
+
+	return {
+		create: (project: NewProject, actor: Actor, key: string): Project =>
+			existing(
+				records.once(key, () => {
+					if (!Schema.is(NewProject)(project)) {
+						throw refusal("BadInput")
+					}
+					const fields = {
+						id: project.id,
+						title: project.title,
+						description: project.description ?? "",
+						status: project.status ?? "backlog",
+						priority: project.priority ?? "none",
+						lead: project.lead ?? null,
+						start: project.start ?? null,
+						target: project.target ?? null,
+					}
+					type.check?.("lead", fields.lead)
+					if (read(project.id) !== undefined) {
+						throw refusal("IdTaken")
+					}
+					sql.run(
+						`INSERT INTO projects (id, title, description, status, priority, lead, start, target, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						fields.id,
+						fields.title,
+						fields.description,
+						fields.status,
+						fields.priority,
+						fields.lead,
+						fields.start,
+						fields.target,
+						actor.at,
+						actor.at,
+					)
+					records.created("project", project.id, fields, actor, key)
+					return project.id
+				}),
+			),
+
+		/** Changes one field; see `Records.edit`. */
+		edit: (
+			id: string,
+			field: keyof typeof ProjectFields | "archived",
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): Project =>
+			existing(
+				records.once(key, () => {
+					records.edit("project", id, field, was, to, actor, key)
+					return id
+				}),
+			),
+
+		/** Erases an archived project that no task is in. Only a person may. */
+		purge: (id: string, actor: Actor, key: string): void => {
+			if (actor.kind !== "person") {
+				throw refusal("PeopleOnly")
+			}
+			records.once(key, () => {
+				records.purge("project", id, actor, key)
+				return id
+			})
+		},
+
+		get: (id: string) => read(id),
+
+		/** A page of projects, newest first, each with its tasks counted. */
+		list: (
+			filter: ProjectFilter,
+			page: { readonly after?: string; readonly take: number },
+		): Page<ProjectListed> => {
+			const where: Array<string> = []
+			const binds: Array<Bind> = []
+			if (filter.archived !== true) {
+				where.push("projects.archived = 0")
+			}
+			if (filter.name !== undefined) {
+				where.push("(projects.id = ? OR projects.name = ?)")
+				binds.push(filter.name, filter.name.trim().toLowerCase())
+			}
+			if (filter.ids !== undefined) {
+				where.push("projects.id IN (SELECT value FROM json_each(?))")
+				binds.push(JSON.stringify(filter.ids))
+			}
+			const found = containing(
+				filter.text ?? "",
+				"project_words",
+				"projects.title",
+				"projects.rowid",
+			)
+			where.push(...found.where)
+			binds.push(...found.binds)
+			if (page.after !== undefined) {
+				const [at, ...id] = page.after.split(":")
+				where.push("(projects.created_at, projects.id) < (?, ?)")
+				binds.push(Number(at), id.join(":"))
+			}
+			const listed = rows(
+				sql,
+				ListedRow,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target,
+					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
+					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS tasks,
+					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
+				FROM projects ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
+				ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
+				...binds,
+				page.take + 1,
+			)
+			const held = listed.slice(0, page.take)
+			const last = held.at(-1)
+			return {
+				entries: held.map((row) => ({ ...row, archived: row.archived === 1 })),
+				cursor:
+					listed.length > page.take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
+			}
+		},
+	}
+}
+export type Projects = ReturnType<typeof makeProjects>

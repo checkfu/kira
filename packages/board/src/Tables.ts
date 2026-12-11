@@ -1,0 +1,94 @@
+/**
+ * The workspace's tables. Each entry runs once, in order (see `migrate`).
+ * Never edit one that has shipped: add another.
+ */
+export const MIGRATIONS: ReadonlyArray<string> = [
+	`
+CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- The last number handed out, by what is numbered. A number is never used twice.
+CREATE TABLE counters (name TEXT PRIMARY KEY, last INTEGER NOT NULL);
+CREATE TABLE people (
+	email TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	joined_at INTEGER NOT NULL
+);
+
+-- Every change anyone made: a record's history, who did it, and what undo puts back.
+CREATE TABLE changes (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	key TEXT NOT NULL UNIQUE,
+	type TEXT NOT NULL,
+	record TEXT NOT NULL,
+	field TEXT NOT NULL,
+	was TEXT,
+	now TEXT,
+	by TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	on_behalf TEXT,
+	door TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	undoes INTEGER
+);
+CREATE INDEX changes_record ON changes (type, record, seq);
+
+CREATE TABLE projects (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL,
+	priority TEXT NOT NULL,
+	lead TEXT,
+	start INTEGER,
+	target INTEGER,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	name TEXT GENERATED ALWAYS AS (lower(trim(title))) STORED
+);
+CREATE INDEX projects_listed ON projects (archived, created_at DESC, id);
+CREATE INDEX projects_name ON projects (name);
+
+CREATE TABLE tasks (
+	id TEXT PRIMARY KEY,
+	number INTEGER NOT NULL UNIQUE,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL,
+	priority TEXT NOT NULL,
+	assignee TEXT,
+	project TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	-- Where a status and a priority sit on the board, so the board's order is an index's order.
+	status_rank INTEGER GENERATED ALWAYS AS (CASE status WHEN 'in_progress' THEN 0 WHEN 'in_review' THEN 1 WHEN 'todo' THEN 2 WHEN 'backlog' THEN 3 WHEN 'triage' THEN 4 WHEN 'done' THEN 5 WHEN 'canceled' THEN 6 ELSE 7 END) STORED,
+	priority_rank INTEGER GENERATED ALWAYS AS (CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) STORED
+);
+CREATE INDEX tasks_board ON tasks (archived, status_rank, priority_rank, number DESC);
+CREATE INDEX tasks_project ON tasks (project, archived, status_rank, priority_rank, number DESC);
+CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
+CREATE INDEX tasks_counts ON tasks (archived, status);
+
+-- Search. The database keeps the words in step with the titles, and drops them with the row.
+CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN
+	INSERT INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title);
+END;
+CREATE TRIGGER task_words_renamed AFTER UPDATE OF title ON tasks BEGIN
+	INSERT OR REPLACE INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title);
+END;
+CREATE TRIGGER task_words_removed AFTER DELETE ON tasks BEGIN
+	DELETE FROM task_words WHERE rowid = old.number;
+END;
+CREATE VIRTUAL TABLE project_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER project_words_added AFTER INSERT ON projects BEGIN
+	INSERT INTO project_words (rowid, words) VALUES (new.rowid, new.title);
+END;
+CREATE TRIGGER project_words_renamed AFTER UPDATE OF title ON projects BEGIN
+	INSERT OR REPLACE INTO project_words (rowid, words) VALUES (new.rowid, new.title);
+END;
+CREATE TRIGGER project_words_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM project_words WHERE rowid = old.rowid;
+END;
+`,
+]

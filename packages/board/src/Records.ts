@@ -1,0 +1,218 @@
+import { Schema } from "effect"
+import { refusal } from "./Refused.ts"
+import { rows, stored, Value } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Change } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+/**
+ * What every record type shares: a row in its own table, fields changed one
+ * at a time, and one line in `changes` for each change. History, undo, safe
+ * retries and purge are written here once, for tasks, projects and whatever
+ * comes next.
+ *
+ * A record's table has at least: id, archived, created_at, updated_at, and
+ * one column per field, named as the field.
+ */
+export interface RecordType {
+	/** The type's name in `changes`: "task". */
+	readonly name: string
+	readonly table: string
+	/** The fields a caller may change, each with what it accepts. */
+	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
+	/** A check that needs other rows (the project exists). Throws Refused. */
+	readonly check?: (field: string, value: Value) => void
+	/** Whether anything still points at the record: a purge is refused while it does. */
+	readonly hasChildren?: (id: string) => boolean
+}
+
+const Row = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null]))
+type Row = typeof Row.Type
+
+const JsonText = Schema.fromJsonString(Schema.Json)
+const ChangeRow = Schema.Struct({
+	...Change.fields,
+	was: Schema.NullOr(JsonText),
+	now: Schema.NullOr(JsonText),
+})
+const CHANGE =
+	"seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes FROM changes"
+const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
+
+export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
+	const typeOf = (name: string): RecordType => {
+		const type = types.find((candidate) => candidate.name === name)
+		if (type === undefined) {
+			throw refusal("NotFound")
+		}
+		return type
+	}
+	const existing = (type: RecordType, id: string): Row => {
+		const [found] = rows(sql, Row, `SELECT * FROM ${type.table} WHERE id = ?`, id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		return found
+	}
+	const accepted = (type: RecordType, field: string, value: Value) => {
+		const schema = field === "archived" ? Schema.Boolean : type.fields[field]
+		if (schema === undefined || !Schema.is(schema)(value)) {
+			throw refusal("BadInput", `That can't be the ${field} of a ${type.name}.`)
+		}
+		type.check?.(field, value)
+	}
+	const record = (
+		key: string,
+		type: RecordType,
+		id: string,
+		field: string,
+		was: Schema.Json,
+		now: Schema.Json,
+		actor: Actor,
+		undoes: number | null,
+	) =>
+		sql.run(
+			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			key,
+			type.name,
+			id,
+			field,
+			JSON.stringify(was),
+			JSON.stringify(now),
+			actor.by,
+			actor.kind,
+			actor.for,
+			actor.door,
+			actor.at,
+			undoes,
+		)
+	/** Checks a change may be made, makes it, and writes its line of history. */
+	const change = (
+		type: RecordType,
+		id: string,
+		field: string,
+		was: Value,
+		to: Value,
+		actor: Actor,
+		key: string,
+		undoes: number | null,
+	) => {
+		accepted(type, field, to)
+		const before = existing(type, id)
+		if (before["archived"] === 1 && field !== "archived") {
+			throw refusal("Archived")
+		}
+		if (before[field] !== stored(was)) {
+			throw refusal("Changed")
+		}
+		sql.run(
+			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+			stored(to),
+			actor.at,
+			id,
+		)
+		record(key, type, id, field, was, to, actor, undoes)
+	}
+	const ranBefore = (key: string) =>
+		rows(sql, Touched, "SELECT type, record FROM changes WHERE key = ?", key)[0]
+
+	return {
+		/**
+		 * Runs a command once. Sent again with the same key (a retry after a
+		 * timeout), it does nothing and answers with the record the first one
+		 * touched. Everything `work` writes is written together or not at all.
+		 */
+		once: (key: string, work: () => string): string =>
+			sql.atomically(() => ranBefore(key)?.record ?? work()),
+
+		/** Writes the first line of a record whose row the caller has just inserted. */
+		created: (typeName: string, id: string, shown: Schema.Json, actor: Actor, key: string) =>
+			record(key, typeOf(typeName), id, "created", null, shown, actor, null),
+
+		/**
+		 * Changes one field. `was` is what the caller saw: if the field has
+		 * changed since, the edit is refused and nothing is overwritten.
+		 * Archiving is a change of the field `archived`, so it is undone the same way.
+		 */
+		edit: (
+			typeName: string,
+			id: string,
+			field: string,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		) => change(typeOf(typeName), id, field, was, to, actor, key, null),
+
+		/**
+		 * Puts back what one change changed, as a new change, so an undo can be
+		 * undone. Refused if the field has moved on since. A record's creation
+		 * is undone by archiving it.
+		 */
+		undo: (seq: number, actor: Actor, key: string) =>
+			sql.atomically(() => {
+				const before = ranBefore(key)
+				if (before !== undefined) {
+					return before
+				}
+				const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
+				if (line === undefined) {
+					throw refusal("NotFound")
+				}
+				const type = typeOf(line.type)
+				if (line.field === "created") {
+					change(type, line.record, "archived", false, true, actor, key, seq)
+				} else if (
+					Schema.is(Value)(line.was) &&
+					Schema.is(Value)(line.now) &&
+					line.field !== "purged"
+				) {
+					change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+				} else {
+					throw refusal("CannotUndo")
+				}
+				return { type: line.type, record: line.record }
+			}),
+
+		/** A record's history, oldest first. */
+		history: (typeName: string, id: string) =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} WHERE type = ? AND record = ? ORDER BY seq`,
+				typeName,
+				id,
+			),
+
+		/**
+		 * Erases an archived record: its row, and what its history lines held.
+		 * The lines stay, saying who changed which field and when, with no values.
+		 */
+		purge: (typeName: string, id: string, actor: Actor, key: string) => {
+			const type = typeOf(typeName)
+			if (existing(type, id)["archived"] !== 1) {
+				throw refusal("NotArchived")
+			}
+			if (type.hasChildren?.(id) === true) {
+				throw refusal("HasChildren")
+			}
+			sql.run(`DELETE FROM ${type.table} WHERE id = ?`, id)
+			record(key, type, id, "purged", null, null, actor, null)
+			sql.run(
+				"UPDATE changes SET was = NULL, now = NULL WHERE type = ? AND record = ?",
+				type.name,
+				id,
+			)
+		},
+
+		/** The last change's number. A screen holding an older one reads again. */
+		pulse: (): number =>
+			rows(
+				sql,
+				Schema.Struct({ seq: Schema.NullOr(Schema.Int) }),
+				"SELECT MAX(seq) AS seq FROM changes",
+			)[0]?.seq ?? 0,
+	}
+}
+export type Records = ReturnType<typeof makeRecords>

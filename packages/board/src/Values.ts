@@ -1,0 +1,72 @@
+import { Schema } from "effect"
+
+/** The values every record type shares. Screens, the door and the store all read these. */
+
+export const Email = Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/u))
+export type Email = typeof Email.Type
+
+export const Title = Schema.String.check(
+	Schema.isTrimmed(),
+	Schema.isMinLength(1),
+	Schema.isMaxLength(256),
+)
+export const Description = Schema.String.check(Schema.isMaxLength(100_000))
+
+export const Priority = Schema.Literals(["urgent", "high", "medium", "low", "none"])
+export type Priority = typeof Priority.Type
+
+/** A calendar day as a number: 20261211. */
+export const Day = Schema.Int.check(Schema.isBetween({ minimum: 19_700_101, maximum: 29_991_231 }))
+export type Day = typeof Day.Type
+
+/** An id a caller chooses, so sending a command again makes nothing twice. */
+export const Id = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+export const Kind = Schema.Literals(["person", "agent", "system"])
+export const Door = Schema.Literals(["screen", "mcp", "import", "system"])
+
+/**
+ * Who makes a change. An agent acts `for` a person, and history reads
+ * "Ada via Claude". `at` is the server's time, in milliseconds.
+ */
+export const Actor = Schema.Struct({
+	by: Schema.String,
+	kind: Kind,
+	for: Schema.NullOr(Schema.String),
+	door: Door,
+	at: Schema.Int,
+})
+export type Actor = typeof Actor.Type
+
+export const person = (email: string, at: number, door: Actor["door"] = "screen"): Actor => ({
+	by: email,
+	kind: "person",
+	for: email,
+	door,
+	at,
+})
+
+/** One line of a record's history. `was` and `now` are null once the record is purged. */
+export const Change = Schema.Struct({
+	seq: Schema.Int,
+	type: Schema.String,
+	record: Schema.String,
+	/** A field's name, or "created" or "purged". */
+	field: Schema.String,
+	was: Schema.NullOr(Schema.Json),
+	now: Schema.NullOr(Schema.Json),
+	by: Schema.String,
+	kind: Kind,
+	for: Schema.NullOr(Schema.String),
+	door: Door,
+	at: Schema.Int,
+	/** The change this one put back, if it is an undo. */
+	undoes: Schema.NullOr(Schema.Int),
+})
+export type Change = typeof Change.Type
+
+/** A page of a list. `cursor` is null on the last page; pass it back as `after` for the next. */
+export interface Page<A> {
+	readonly entries: ReadonlyArray<A>
+	readonly cursor: string | null
+}

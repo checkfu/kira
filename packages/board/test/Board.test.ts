@@ -1,0 +1,257 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const ada = (at = 1000): Actor => person(ADA, at)
+const claude: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 2000 }
+
+const timed = (work: () => void) => {
+	const started = performance.now()
+	work()
+	return performance.now() - started
+}
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", 1)
+	return made
+}
+const refused = (tag: RefusalTag, work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+
+describe("tasks", () => {
+	it("files tasks with numbers that count up and are never used twice", () => {
+		const { tasks } = board()
+		const first = tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		const second = tasks.file({ id: "b", title: "Second" }, ada(), "k2")
+		assert.deepStrictEqual([first.number, second.number], [1, 2])
+		assert.strictEqual(first.status, "backlog")
+		tasks.edit("b", "archived", false, true, ada(), "k3")
+		assert.strictEqual(tasks.file({ id: "c", title: "Third" }, ada(), "k4").number, 3)
+	})
+
+	it("a command sent twice runs once", () => {
+		const { tasks, pulse } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		const again = tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		assert.strictEqual(again.number, 1)
+		tasks.edit("a", "status", "backlog", "todo", ada(), "k2")
+		tasks.edit("a", "status", "backlog", "todo", ada(), "k2")
+		assert.strictEqual(pulse(), 2)
+	})
+
+	it("refuses an edit made on a value someone has since changed", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		tasks.edit("a", "status", "backlog", "todo", ada(), "k2")
+		refused("Changed", () => tasks.edit("a", "status", "backlog", "done", claude, "k3"))
+		assert.strictEqual(tasks.get("a")?.status, "todo")
+	})
+
+	it("refuses what a field can't hold, and what isn't here", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		refused("BadInput", () => tasks.edit("a", "status", "backlog", "nope", ada(), "k2"))
+		refused("BadInput", () => tasks.edit("a", "title", "First", "  ", ada(), "k3"))
+		refused("NotFound", () => tasks.edit("zz", "status", "backlog", "todo", ada(), "k5"))
+		refused("NotFound", () => tasks.edit("a", "assignee", null, "bob@example.com", ada(), "k6"))
+		refused("NotFound", () => tasks.edit("a", "project", null, "nowhere", ada(), "k7"))
+		refused("IdTaken", () => tasks.file({ id: "a", title: "Again" }, ada(), "k8"))
+	})
+
+	it("an archived task is frozen until it is restored", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		tasks.edit("a", "archived", false, true, ada(), "k2")
+		refused("Archived", () => tasks.edit("a", "status", "backlog", "todo", ada(), "k3"))
+		tasks.edit("a", "archived", true, false, ada(), "k4")
+		assert.strictEqual(tasks.edit("a", "status", "backlog", "todo", ada(), "k5").status, "todo")
+	})
+
+	it("lists in the board's order, a page at a time, and counts by status", () => {
+		const { tasks } = board()
+		const statuses = ["backlog", "in_progress", "todo", "done", "in_progress"] as const
+		statuses.forEach((status, index) =>
+			tasks.file({ id: `t${index}`, title: `Task ${index}`, status }, ada(), `k${index}`),
+		)
+		const first = tasks.list({}, { order: "board", take: 3 })
+		assert.deepStrictEqual(
+			first.entries.map((task) => task.number),
+			[5, 2, 3],
+		)
+		assert.isNotNull(first.cursor)
+		const rest = tasks.list({}, { order: "board", take: 3, after: first.cursor ?? "" })
+		assert.deepStrictEqual(
+			rest.entries.map((task) => task.number),
+			[1, 4],
+		)
+		assert.isNull(rest.cursor)
+		assert.deepStrictEqual(tasks.counts({}), { backlog: 1, in_progress: 2, todo: 1, done: 1 })
+		assert.deepStrictEqual(tasks.counts({ statuses: ["done"] }), { done: 1 })
+	})
+
+	it("finds tasks by words of the title, short words, and any key", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "Fix the login page" }, ada(), "k1")
+		tasks.file({ id: "b", title: "Write the UI docs" }, ada(), "k2")
+		const found = (text: string) => tasks.list({ text }, { take: 10 }).entries.map((t) => t.id)
+		assert.deepStrictEqual(found("login"), ["a"])
+		assert.deepStrictEqual(found("the docs"), ["b"])
+		assert.deepStrictEqual(found("UI"), ["b"])
+		assert.deepStrictEqual(found("100%"), [])
+		assert.deepStrictEqual(found("KIR-2"), ["b"])
+		assert.deepStrictEqual(found("old-1"), ["a"])
+		tasks.edit("a", "title", "Fix the login page", "Fix sign-in", ada(), "k3")
+		assert.deepStrictEqual(found("login"), [])
+		assert.deepStrictEqual(found("sign-in"), ["a"])
+	})
+
+	it("imports keep their numbers, add nothing twice, and one bad row costs the others nothing", () => {
+		const { tasks } = board()
+		const imported = (id: string, number: number) =>
+			tasks.import({ id, number, title: `Old ${number}`, filedAt: 5 }, ada(), `import-${id}`)
+		assert.isTrue(imported("x12", 12).added)
+		assert.isFalse(imported("x12", 12).added)
+		refused("IdTaken", () => imported("y12", 12))
+		assert.strictEqual(imported("x7", 7).task.number, 7)
+		assert.strictEqual(tasks.get("x7")?.createdAt, 5)
+		assert.strictEqual(tasks.file({ id: "new", title: "New" }, ada(), "k1").number, 13)
+	})
+
+	it("holds a hundred thousand tasks and still reads a page fast", () => {
+		const sql = memory()
+		const { tasks } = makeBoard(sql)
+		sql.atomically(() => {
+			for (let index = 0; index < 100_000; index++) {
+				sql.run(
+					"INSERT INTO tasks (id, number, title, status, priority, created_at, updated_at) VALUES (?, ?, ?, ?, 'none', 0, 0)",
+					`t${index}`,
+					index + 1,
+					`Task about thing ${index}`,
+					index % 3 === 0 ? "done" : "todo",
+				)
+			}
+		})
+		assert.isBelow(
+			timed(() => tasks.list({}, { order: "board", take: 100 })),
+			50,
+		)
+		assert.isBelow(
+			timed(() => tasks.counts({})),
+			100,
+		)
+		assert.isBelow(
+			timed(() => tasks.list({ text: "thing 99999" }, { take: 10 })),
+			200,
+		)
+	})
+})
+
+describe("projects", () => {
+	it("lists projects with their tasks counted, found by name, words and ids", () => {
+		const { tasks, projects } = board()
+		projects.create({ id: "p1", title: "Launch Site" }, ada(1), "k1")
+		projects.create({ id: "p2", title: "Billing" }, ada(2), "k2")
+		tasks.file({ id: "a", title: "One", project: "p1", status: "done" }, ada(), "k3")
+		tasks.file({ id: "b", title: "Two", project: "p1" }, ada(), "k4")
+		tasks.file({ id: "c", title: "Three", project: "p1", status: "canceled" }, ada(), "k5")
+		const all = projects.list({}, { take: 10 }).entries
+		assert.deepStrictEqual(
+			all.map(({ id, tasks: total, done }) => ({ id, total, done })),
+			[
+				{ id: "p2", total: 0, done: 0 },
+				{ id: "p1", total: 2, done: 1 },
+			],
+		)
+		const ids = (filter: Parameters<typeof projects.list>[0]) =>
+			projects.list(filter, { take: 10 }).entries.map((project) => project.id)
+		assert.deepStrictEqual(ids({ name: " launch site " }), ["p1"])
+		assert.deepStrictEqual(ids({ name: "p2" }), ["p2"])
+		assert.deepStrictEqual(ids({ text: "bill" }), ["p2"])
+		assert.deepStrictEqual(ids({ ids: ["p1", "nope"] }), ["p1"])
+		assert.strictEqual(
+			tasks.list({ project: "p1" }, { take: 1 }).entries[0]?.projectTitle,
+			"Launch Site",
+		)
+		const page = projects.list({}, { take: 1 })
+		assert.deepStrictEqual(
+			projects.list({}, { take: 1, after: page.cursor ?? "" }).entries.map((p) => p.id),
+			["p1"],
+		)
+	})
+
+	it("purges only an archived project that holds no task, and only for a person", () => {
+		const { tasks, projects, history } = board()
+		projects.create({ id: "p1", title: "Secret plan", description: "Do not tell" }, ada(), "k1")
+		tasks.file({ id: "a", title: "One", project: "p1" }, ada(), "k2")
+		refused("NotArchived", () => projects.purge("p1", ada(), "k3"))
+		projects.edit("p1", "archived", false, true, ada(), "k4")
+		refused("HasChildren", () => projects.purge("p1", ada(), "k5"))
+		tasks.edit("a", "project", "p1", null, ada(), "k6")
+		refused("PeopleOnly", () => projects.purge("p1", claude, "k7"))
+		projects.purge("p1", ada(), "k8")
+		assert.isUndefined(projects.get("p1"))
+		assert.deepStrictEqual(
+			projects.list({ archived: true, text: "Secret" }, { take: 5 }).entries,
+			[],
+		)
+		const lines = history("project", "p1")
+		assert.deepStrictEqual(
+			lines.map((line) => line.field),
+			["created", "archived", "purged"],
+		)
+		assert.notInclude(JSON.stringify(lines), "Secret")
+		assert.notInclude(JSON.stringify(history("task", "a")), "Secret")
+	})
+})
+
+describe("history and undo", () => {
+	it("keeps who changed what, and for whom", () => {
+		const { tasks, history } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		tasks.edit("a", "status", "backlog", "todo", claude, "k2")
+		assert.deepStrictEqual(
+			history("task", "a").map((line) => [line.field, line.was, line.by, line.kind, line.for]),
+			[
+				["created", null, ADA, "person", ADA],
+				["status", "backlog", "agent_claude", "agent", ADA],
+			],
+		)
+	})
+
+	it("undoes a change, undoes the undo, and never overwrites a newer change", () => {
+		const { tasks, undo, history } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		tasks.edit("a", "status", "backlog", "todo", ada(), "k2")
+		undo(2, ada(), "k3")
+		assert.strictEqual(tasks.get("a")?.status, "backlog")
+		assert.strictEqual(history("task", "a").at(-1)?.undoes, 2)
+		undo(3, ada(), "k4")
+		assert.strictEqual(tasks.get("a")?.status, "todo")
+		tasks.edit("a", "status", "todo", "done", claude, "k5")
+		refused("Changed", () => undo(4, ada(), "k6"))
+		assert.strictEqual(tasks.get("a")?.status, "done")
+		assert.deepStrictEqual(undo(5, ada(), "k7"), undo(5, ada(), "k7"))
+	})
+
+	it("undoes a filing by archiving, and an archive by restoring", () => {
+		const { tasks, undo } = board()
+		tasks.file({ id: "a", title: "First" }, ada(), "k1")
+		undo(1, ada(), "k2")
+		assert.isTrue(tasks.get("a")?.archived)
+		undo(2, ada(), "k3")
+		assert.isFalse(tasks.get("a")?.archived)
+		refused("NotFound", () => undo(99, ada(), "k4"))
+	})
+})

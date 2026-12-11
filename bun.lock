@@ -73,6 +73,15 @@
         "vitest": "catalog:",
       },
     },
+    "packages/board": {
+      "name": "@kira/board",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "vitest": "catalog:",
+      },
+    },
     "packages/code": {
       "name": "@kira/code",
       "dependencies": {
@@ -421,6 +430,8 @@
     "@keyv/serialize": ["@keyv/serialize@1.1.1", "", {}, "sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA=="],
 
     "@kira/app": ["@kira/app@workspace:apps/app"],
+
+    "@kira/board": ["@kira/board@workspace:packages/board"],
 
     "@kira/code": ["@kira/code@workspace:packages/code"],
 
