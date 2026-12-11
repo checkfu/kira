@@ -16,6 +16,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -127,6 +128,9 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	Noop: {},
 })
 
+/** A phone's width: the dialog sits in the top layer, so this asks the viewport. */
+const NARROW = "@media (max-width: 639px)"
+
 const styles = stylex.create({
 	railButton: {
 		display: "grid",
@@ -147,19 +151,27 @@ const styles = stylex.create({
 		maxBlockSize: "min(85vh, 620px)",
 		overflow: "hidden",
 	},
-	layout: { display: "grid", gridTemplateColumns: "210px minmax(0, 1fr)", height: "100%" },
+	// a phone: the sections become one row that scrolls above the page, so the page keeps the width
+	layout: {
+		display: "grid",
+		gridTemplateColumns: { default: "210px minmax(0, 1fr)", [NARROW]: "minmax(0, 1fr)" },
+		gridTemplateRows: { default: null, [NARROW]: "auto minmax(0, 1fr)" },
+		height: "100%",
+	},
 	nav: {
 		display: "flex",
-		flexDirection: "column",
-		gap: 1,
-		padding: 12,
-		paddingBlockStart: 16,
-		borderInlineEndWidth: 1,
-		borderInlineEndStyle: "solid",
-		borderInlineEndColor: color.line,
+		flexDirection: { default: "column", [NARROW]: "row" },
+		gap: { default: 1, [NARROW]: 4 },
+		padding: { default: 12, [NARROW]: 8 },
+		paddingBlockStart: { default: 16, [NARROW]: 8 },
+		borderInlineEndWidth: { default: 1, [NARROW]: 0 },
+		borderBlockEndWidth: { default: 0, [NARROW]: 1 },
+		borderStyle: "solid",
+		borderColor: color.line,
 		overflow: "auto",
 	},
 	group: {
+		display: { default: null, [NARROW]: "none" },
 		margin: 0,
 		paddingInline: 8,
 		paddingBlock: "14px 6px",
@@ -184,10 +196,16 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		cursor: "pointer",
+		flexShrink: 0,
+		whiteSpace: "nowrap",
 	},
 	itemCurrent: { backgroundColor: color.hover },
 	itemIcon: { display: "grid", color: color.muted },
-	content: { overflow: "auto", paddingBlock: "56px 48px", paddingInline: 64 },
+	content: {
+		overflow: "auto",
+		paddingBlock: { default: "56px 48px", [NARROW]: "20px 32px" },
+		paddingInline: { default: 64, [NARROW]: 16 },
+	},
 	column: { maxWidth: 560, marginInline: "auto", display: "flex", flexDirection: "column" },
 	title: {
 		margin: 0,
@@ -231,6 +249,20 @@ const styles = stylex.create({
 		borderBlockStartStyle: "solid",
 		borderBlockStartColor: color.line,
 	},
+	// an agent: who it is on top, its three switches under it, wrapping on a narrow frame
+	agent: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 10,
+		boxSizing: "border-box",
+		paddingBlock: 12,
+		paddingInline: 14,
+		borderBlockStartWidth: { default: 1, ":first-child": 0 },
+		borderBlockStartStyle: "solid",
+		borderBlockStartColor: color.line,
+	},
+	agentHead: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
+	switches: { display: "flex", flexWrap: "wrap", columnGap: 24, rowGap: 6, paddingInlineStart: 36 },
 	rowText: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
 	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
 	hint: {
@@ -462,17 +494,21 @@ export const Settings = Html.component({
 	})
 	.pipe(Component.provide(CopyText.layer))
 
-/** A button that flips one of a person's choices about their agent. */
-const choiceButton = (
+/** A switch for one of a person's choices about their agent: it takes effect at once. */
+const choiceSwitch = (
 	h: H,
 	agentId: string,
 	choice: "paused" | "mayWrite" | "trusted",
-	to: boolean,
+	checked: boolean,
 	label: string,
 ) =>
-	Button(h, { size: "sm", emphasis: "outline" })
-		.on("click", SettingsMessage.ClickedAgentChoice({ agentId, choice, to }))
-		.children(label)
+	Switch(h, {
+		key: `${agentId}:${choice}`,
+		size: "sm",
+		checked,
+		label,
+		onToggle: (to) => SettingsMessage.ClickedAgentChoice({ agentId, choice, to }),
+	})
 
 interface PageData {
 	readonly me: { readonly email: string; readonly name: string } | undefined
@@ -772,44 +808,33 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 								const client = agent.client
 								return h.div
 									.key(id)
-									.attrs(sx(styles.row))
+									.attrs({ role: "group", "aria-label": client, ...sx(styles.agent) })
 									.children(
-										Avatar(h, { id, name: client, agent: true }, 24),
+										h.div.attrs(sx(styles.agentHead)).children(
+											Avatar(h, { id, name: client, agent: true }, 24),
+											h.div
+												.attrs(sx(styles.rowText))
+												.children(
+													h.span.attrs(sx(styles.label)).children(client),
+													h.span
+														.attrs(sx(styles.hint))
+														.children(
+															agent.paused
+																? `Acts for ${nameOf(agent.owner)} · paused: its calls are refused`
+																: `Acts for ${nameOf(agent.owner)}`,
+														),
+												),
+											Button(h, { size: "sm", emphasis: "outline" })
+												.on("click", SettingsMessage.ClickedDisconnect({ agentId: id }))
+												.children("Disconnect"),
+										),
 										h.div
-											.attrs(sx(styles.rowText))
+											.attrs(sx(styles.switches))
 											.children(
-												h.span.attrs(sx(styles.label)).children(client),
-												h.span
-													.attrs(sx(styles.hint))
-													.children(
-														[
-															`Acts for ${nameOf(agent.owner)}`,
-															agent.paused ? "paused" : null,
-															agent.mayWrite ? null : "read only",
-															agent.trusted ? "trusted" : "not trusted",
-														]
-															.filter((part) => part !== null)
-															.join(" · "),
-													),
+												choiceSwitch(h, id, "paused", agent.paused, "Pause"),
+												choiceSwitch(h, id, "mayWrite", agent.mayWrite, "Let it change things"),
+												choiceSwitch(h, id, "trusted", agent.trusted, "Trust"),
 											),
-										choiceButton(
-											h,
-											id,
-											"trusted",
-											!agent.trusted,
-											agent.trusted ? "Untrust" : "Trust",
-										),
-										choiceButton(
-											h,
-											id,
-											"mayWrite",
-											!agent.mayWrite,
-											agent.mayWrite ? "Read only" : "Allow changes",
-										),
-										choiceButton(h, id, "paused", !agent.paused, agent.paused ? "Resume" : "Pause"),
-										Button(h, { size: "sm", emphasis: "outline" })
-											.on("click", SettingsMessage.ClickedDisconnect({ agentId: id }))
-											.children("Disconnect"),
 									)
 							}),
 				),
