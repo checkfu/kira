@@ -202,5 +202,18 @@ END;
 CREATE TRIGGER stars_project_removed AFTER DELETE ON projects BEGIN
 	DELETE FROM stars WHERE record_type = 'project' AND record = old.id;
 END;
+
+-- The gate log: a refused command leaves a line saying who, which command and why,
+-- never what it was sent with. Not history, and not in a backup.
+CREATE TABLE refusals (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	at INTEGER NOT NULL,
+	by TEXT,
+	kind TEXT,
+	"for" TEXT,
+	door TEXT,
+	command TEXT NOT NULL,
+	refused TEXT NOT NULL
+);
 `,
 ]

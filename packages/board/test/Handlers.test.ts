@@ -318,4 +318,39 @@ describe("the server's answers", () => {
 			}
 		}),
 	)
+
+	it.effect(
+		"a refused command leaves a line in the gate log: who, which command, why, and none of its words",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const api = yield* clientOf(board)
+				const secret = "hunter2 is the password"
+				const edit = { id: "missing", field: "title", was: "", to: secret, key: "k1" } as const
+				assert.strictEqual(yield* refusedTag(api.TaskEdit(edit, ADA)), "NotFound")
+				assert.strictEqual(
+					yield* refusedTag(api.TaskEdit({ ...edit, key: "k2" }, CLAUDE)),
+					"NotFound",
+				)
+				// a command that runs leaves nothing
+				yield* api.TaskFile({ task: { id: "t", title: "Ship" }, key: "k3" }, ADA)
+				const noted = yield* api.Refusals({ take: 10 }, ADA)
+				assert.deepStrictEqual(
+					noted.map((line) => [
+						line.command,
+						line.refused,
+						line.by,
+						line.kind,
+						line.for,
+						line.door,
+					]),
+					[
+						["TaskEdit", "NotFound", AGENT, "agent", "ada@example.com", "mcp"],
+						["TaskEdit", "NotFound", "ada@example.com", "person", "ada@example.com", "screen"],
+					],
+				)
+				assert.isFalse(JSON.stringify(noted).includes("hunter2"))
+				assert.isFalse(JSON.stringify(board.backup()).includes("refusals"))
+			}),
+	)
 })

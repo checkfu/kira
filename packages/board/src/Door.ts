@@ -874,6 +874,17 @@ export const makeDoor = (board: Board) => {
 		done: `${done} ${keyOf(number)}`,
 		task: number,
 	})
+	/** Runs a command; a refusal leaves its line in the gate log, then goes on to the caller. */
+	const noting = <A>(command: Command, call: DoorCall, work: () => A): A => {
+		try {
+			return work()
+		} catch (error) {
+			if (isRefused(error)) {
+				board.refusals.note(command, error.tag, call.actor)
+			}
+			throw error
+		}
+	}
 	const run = (command: Command, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
 			case "TaskFile": {
@@ -1302,7 +1313,7 @@ export const makeDoor = (board: Board) => {
 			const ran = board.ran(key)
 			const result: Done =
 				ran === undefined
-					? run(given.command, given.input, call, key)
+					? noting(given.command, call, () => run(given.command, given.input, call, key))
 					: again(whereItIs(ran.type, ran.record))
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }

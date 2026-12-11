@@ -14,6 +14,7 @@ import { NewUpdate, Update, UpdateField } from "./Updates.ts"
 import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
+import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
 import {
@@ -259,6 +260,13 @@ export class Search extends Rpc.make("Search", {
 	error: Refused,
 }) {}
 
+/** The newest refused commands: who sent each, which command, and why. Never what it was sent with. */
+export class Refusals extends Rpc.make("Refusals", {
+	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })) },
+	success: Schema.Array(RefusalNoted),
+	error: Refused,
+}) {}
+
 /** What the caller starred, in the order they starred it. */
 export class Stars extends Rpc.make("Stars", {
 	success: Schema.Array(Starred),
@@ -352,6 +360,7 @@ export const Api = RpcGroup.make(
 	Search,
 	LinkSet,
 	Unlink,
+	Refusals,
 	Stars,
 	StarSet,
 	Updates,
