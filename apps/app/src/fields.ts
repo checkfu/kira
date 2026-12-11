@@ -13,6 +13,9 @@ import { DateTime, Schema } from "effect"
 import { Email } from "@kira/core/Email"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
+import type { Project } from "./Project.ts"
+import { projectRing } from "./Project.ts"
+import { ProjectId } from "@kira/issues/Project.id"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]
@@ -50,35 +53,36 @@ const ring = (status: Status) => {
 
 const bars: Record<Exclude<Priority, "none">, number> = { urgent: 3, high: 3, medium: 2, low: 1 }
 
-export const issueFields: ReadonlyArray<Property> = [
-	{
-		key: "status",
-		label: "Status",
-		kind: "select",
-		options: STATUSES.map((status) => ({
-			value: status,
-			label: statusLabel[status],
-			glyph: ring(status),
-		})),
-	},
-	{
-		key: "priority",
-		label: "Priority",
-		kind: "select",
-		empty: "No priority",
-		emptyAs: "dash",
-		options: PRIORITIES.filter((p) => p !== "none").map((priority) => ({
-			value: priority,
+export const statusField: Property = {
+	key: "status",
+	label: "Status",
+	kind: "select",
+	options: STATUSES.map((status) => ({
+		value: status,
+		label: statusLabel[status],
+		glyph: ring(status),
+	})),
+}
+
+export const priorityField: Property = {
+	key: "priority",
+	label: "Priority",
+	kind: "select",
+	empty: "No priority",
+	emptyAs: "dash",
+	options: PRIORITIES.filter((p) => p !== "none").map((priority) => ({
+		value: priority,
+		label: priorityLabel[priority],
+		glyph: {
+			_tag: "Bars" as const,
+			level: bars[priority],
+			...(priority === "urgent" ? { alert: true } : {}),
 			label: priorityLabel[priority],
-			glyph: {
-				_tag: "Bars" as const,
-				level: bars[priority],
-				...(priority === "urgent" ? { alert: true } : {}),
-				label: priorityLabel[priority],
-			},
-		})),
-	},
-]
+		},
+	})),
+}
+
+export const issueFields: ReadonlyArray<Property> = [statusField, priorityField]
 
 const filedOn = (at: DateTime.Utc, now = new Date()) => {
 	const date = DateTime.toDateUtc(at)
@@ -97,6 +101,7 @@ export const toItem = (issue: Issue): Item => ({
 		priority: issue.priority === "none" ? null : issue.priority,
 		created: filedOn(issue.filedAt),
 		assignee: issue.assignee,
+		project: issue.project,
 	},
 })
 
@@ -118,8 +123,24 @@ export const changeOf = (key: string, value: Value): IssueChange | undefined => 
 	if (key === "assignee" && (value === null || typeof value === "string")) {
 		return { assignee: value === null || value === "" ? null : Email.make(value) }
 	}
+	if (key === "project" && (value === null || typeof value === "string")) {
+		return { project: value === null || value === "" ? null : ProjectId.make(value) }
+	}
 	return undefined
 }
+
+/** The project field: the projects an issue can join, each with its status ring. */
+export const projectField = (projects: ReadonlyArray<Project>): Property => ({
+	key: "project",
+	label: "Project",
+	kind: "select",
+	empty: "No project",
+	options: projects.map((project) => ({
+		value: project.id,
+		label: project.title,
+		glyph: projectRing(project.status),
+	})),
+})
 
 export const personGlyph = (person: Person) => ({
 	_tag: "Person" as const,
@@ -141,8 +162,12 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 	})),
 })
 
-export const listFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+export const listFields = (
+	people: ReadonlyArray<Person>,
+	projects: ReadonlyArray<Project>,
+): ReadonlyArray<Property> => [
 	...issueFields,
 	assigneeField(people),
+	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 ]

@@ -14,6 +14,8 @@ import { IssueSetPriority } from "./IssueSetPriority.command.ts"
 import type { IssuePrioritySet } from "./IssueSetPriority.command.ts"
 import { IssueSetStatus } from "./IssueSetStatus.command.ts"
 import type { IssueStatusSet } from "./IssueSetStatus.command.ts"
+import { IssueSetProject } from "./IssueSetProject.command.ts"
+import type { IssueProjectSet } from "./IssueSetProject.command.ts"
 
 /** Each issue event and what undoes it. A value goes back by the same command, from what it became to what was there. */
 export const IssueOpposites = {
@@ -50,6 +52,10 @@ export const IssueOpposites = {
 		(event: IssueAssigned, issue) =>
 			new IssueAssign({ issueId: IssueId.make(issue), was: event.to, assignee: event.from }),
 	),
+	IssueProjectSet: undoneBy(
+		(event: IssueProjectSet, issue) =>
+			new IssueSetProject({ issueId: IssueId.make(issue), was: event.to, project: event.from }),
+	),
 } satisfies Opposites<
 	| IssueFiled
 	| IssueArchived
@@ -59,4 +65,5 @@ export const IssueOpposites = {
 	| IssueStatusSet
 	| IssuePrioritySet
 	| IssueAssigned
+	| IssueProjectSet
 >

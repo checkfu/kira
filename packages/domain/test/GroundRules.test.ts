@@ -18,6 +18,22 @@ import { IssueFiled } from "@kira/issues/IssueFile.command"
 import { IssueRenamed } from "@kira/issues/IssueRename.command"
 import { IssuePrioritySet } from "@kira/issues/IssueSetPriority.command"
 import { IssueStatusSet } from "@kira/issues/IssueSetStatus.command"
+import { IssueProjectSet } from "@kira/issues/IssueSetProject.command"
+import { IssueProject } from "@kira/issues/IssueProject.aggregate"
+import { IssueProjectCreated } from "@kira/issues/IssueProjectCreate.command"
+import {
+	IssueProjectArchived,
+	IssueProjectDescribed,
+	IssueProjectLeadSet,
+	IssueProjectPrioritySet,
+	IssueProjectRenamed,
+	IssueProjectRestored,
+	IssueProjectStartSet,
+	IssueProjectStatusSet,
+	IssueProjectTargetSet,
+} from "@kira/issues/IssueProjectEdit.command"
+import { ProjectId } from "@kira/issues/Project.id"
+import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
 import type { Opposite } from "@kira/kit/Opposite"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import type * as SchemaAST from "effect/SchemaAST"
@@ -25,6 +41,7 @@ import * as Schema from "effect/Schema"
 import { Identifier, isIdentifier } from "@kira/kit/Identifier"
 import { IssueOpposites } from "@kira/issues/Issue.opposites"
 import { CoreOpposites } from "@kira/core/Core.opposites"
+import { IssueProjectOpposites } from "@kira/issues/IssueProject.opposites"
 import { Kira, KiraHandlers } from "../src/Kira.model.ts"
 
 /**
@@ -118,7 +135,9 @@ describe("ground rule 11: a record's state holds no lists", () => {
 })
 
 describe("ground rule 6: every event names its opposite", () => {
-	const named = new Set(Object.keys({ ...CoreOpposites, ...IssueOpposites }))
+	const named = new Set(
+		Object.keys({ ...CoreOpposites, ...IssueOpposites, ...IssueProjectOpposites }),
+	)
 	const tags = new Set(events.map((event) => event.tag))
 
 	it("every event of the model has an entry", () => {
@@ -280,5 +299,160 @@ describe("NamesCarryTheirApp", () => {
 		const names = (await Promise.all(["core", ...Object.keys(APPS)].map(namesIn))).flat()
 		expect(names.filter((name) => name.length > 64)).toEqual([])
 		expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([])
+	})
+})
+
+describe("ground rule 6: an undo puts back what a project event changed", () => {
+	const story = Story.make(Kira, {
+		layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)),
+	})
+	const ada = Email.make("ada@example.com")
+	const grace = Email.make("grace@example.com")
+	const project = IssueProject.ref(ProjectId.make("project-1"))
+	const issue = Issue.ref(IssueId.make("issue-1"))
+	const stamp = personOnScreen(ada)
+	const title = (text: string) => Domain.sealedInTest(ProjectTitle, project.id, text)
+	const description = (text: string) => Domain.sealedInTest(ProjectDescription, project.id, text)
+	const created = new IssueProjectCreated({
+		title: title("Launch"),
+		description: description(""),
+		status: "planned",
+		priority: "none",
+		lead: null,
+		start: null,
+		target: null,
+		stamp,
+	})
+
+	type ProjectEvent =
+		| IssueProjectCreated
+		| IssueProjectArchived
+		| IssueProjectRestored
+		| IssueProjectRenamed
+		| IssueProjectDescribed
+		| IssueProjectStatusSet
+		| IssueProjectPrioritySet
+		| IssueProjectStartSet
+		| IssueProjectTargetSet
+		| IssueProjectLeadSet
+
+	/** Given the project created and then `after`, the undo of `event` records `opposite`. */
+	const undoes = <E extends ProjectEvent>(
+		entry: Opposite<E>,
+		event: E,
+		opposite: ProjectEvent,
+		after: ReadonlyArray<ProjectEvent> = [event],
+	) =>
+		entry._tag === "UndoneBy"
+			? story(
+					Story.given(
+						Person.ref(grace),
+						new PersonJoined({ name: Domain.sealedInTest(PersonName, grace, "Grace"), stamp }),
+					),
+					Story.given(project, created, ...after),
+					Story.provide(CurrentStamp, stamp),
+					Story.when(entry.undo(event, project.id)),
+					Story.then(project, opposite),
+				)
+			: Effect.die(`${event._tag} has no undo`)
+
+	it.effect("a creation", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectCreated,
+			created,
+			new IssueProjectArchived({ stamp }),
+			[],
+		),
+	)
+	it.effect("an archive", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectArchived,
+			new IssueProjectArchived({ stamp }),
+			new IssueProjectRestored({ stamp }),
+		),
+	)
+	it.effect("a restore", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectRestored,
+			new IssueProjectRestored({ stamp }),
+			new IssueProjectArchived({ stamp }),
+			[new IssueProjectArchived({ stamp }), new IssueProjectRestored({ stamp })],
+		),
+	)
+	it.effect("a rename", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectRenamed,
+			new IssueProjectRenamed({ from: title("Launch"), to: title("Ship"), stamp }),
+			new IssueProjectRenamed({ from: title("Ship"), to: title("Launch"), stamp }),
+		),
+	)
+	it.effect("a description", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectDescribed,
+			new IssueProjectDescribed({ from: description(""), to: description("Out by March."), stamp }),
+			new IssueProjectDescribed({ from: description("Out by March."), to: description(""), stamp }),
+		),
+	)
+	it.effect("a status", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectStatusSet,
+			new IssueProjectStatusSet({ from: "planned", to: "completed", stamp }),
+			new IssueProjectStatusSet({ from: "completed", to: "planned", stamp }),
+		),
+	)
+	it.effect("a priority", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectPrioritySet,
+			new IssueProjectPrioritySet({ from: "none", to: "high", stamp }),
+			new IssueProjectPrioritySet({ from: "high", to: "none", stamp }),
+		),
+	)
+	it.effect("a start", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectStartSet,
+			new IssueProjectStartSet({ from: null, to: 20_270_101, stamp }),
+			new IssueProjectStartSet({ from: 20_270_101, to: null, stamp }),
+		),
+	)
+	it.effect("a target", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectTargetSet,
+			new IssueProjectTargetSet({ from: null, to: 20_270_331, stamp }),
+			new IssueProjectTargetSet({ from: 20_270_331, to: null, stamp }),
+		),
+	)
+	it.effect("a lead", () =>
+		undoes(
+			IssueProjectOpposites.IssueProjectLeadSet,
+			new IssueProjectLeadSet({ from: null, to: grace, stamp }),
+			new IssueProjectLeadSet({ from: grace, to: null, stamp }),
+		),
+	)
+	it.effect("an issue moved into a project", () => {
+		const entry = IssueOpposites.IssueProjectSet
+		const moved = new IssueProjectSet({ from: null, to: project.id, stamp })
+		return entry._tag === "UndoneBy"
+			? story(
+					Story.given(Counter.ref(ISSUES), new NumberTaken({ from: 0, to: 1, stamp })),
+					Story.given(project, created),
+					Story.given(
+						issue,
+						new IssueFiled({
+							counter: ISSUES,
+							number: 1,
+							title: Domain.sealedInTest(IssueTitle, issue.id, "Write the post"),
+							description: Domain.sealedInTest(IssueDescription, issue.id, ""),
+							status: "backlog",
+							priority: "none",
+							assignee: null,
+							stamp,
+						}),
+						moved,
+					),
+					Story.provide(CurrentStamp, stamp),
+					Story.when(entry.undo(moved, issue.id)),
+					Story.then(issue, new IssueProjectSet({ from: project.id, to: null, stamp })),
+				)
+			: Effect.die("IssueProjectSet has no undo")
 	})
 })

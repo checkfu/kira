@@ -1,0 +1,206 @@
+import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import { Email } from "@kira/core/Email"
+import { Day, ProjectStatus } from "@kira/issues/Project.values"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
+import { Dialog } from "./ui/uicontext/components/Dialog.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
+import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import type { Person } from "./Issue.ts"
+import { Priority } from "./Issue.ts"
+import type { ProjectPickerKey } from "./ProjectPickers.ts"
+import {
+	closedProjectPicker,
+	pickedProjectChange,
+	ProjectPickers,
+	ProjectPickerState,
+} from "./ProjectPickers.ts"
+
+const Form = {
+	title: Schema.String,
+	description: Schema.String,
+	status: ProjectStatus,
+	priority: Priority,
+	lead: Schema.NullOr(Email),
+	start: Schema.NullOr(Day),
+	target: Schema.NullOr(Day),
+}
+
+export const ProjectDraftSchema = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Writing", {
+		...Form,
+		picker: ProjectPickerState,
+		error: Schema.NullOr(Schema.String),
+	}),
+	Schema.TaggedStruct("Saving", Form),
+])
+export type ProjectDraft = typeof ProjectDraftSchema.Type
+export type ProjectWriting = Extract<ProjectDraft, { readonly _tag: "Writing" }>
+
+export const closedProjectDraft: ProjectDraft = { _tag: "Closed" }
+
+export const writingProject = (status: ProjectStatus = "backlog"): ProjectWriting => ({
+	_tag: "Writing",
+	title: "",
+	description: "",
+	status,
+	priority: "none",
+	lead: null,
+	start: null,
+	target: null,
+	picker: closedProjectPicker,
+	error: null,
+})
+
+export const pickProject = (draft: ProjectWriting, value: string): ProjectWriting => {
+	const change = pickedProjectChange(draft.picker?.key ?? null, value)
+	return {
+		...draft,
+		status: change?.status ?? draft.status,
+		priority: change?.priority ?? draft.priority,
+		lead: change?.lead === undefined ? draft.lead : change.lead,
+		picker: closedProjectPicker,
+	}
+}
+
+/** A start after the target moves the target with it, as the project itself does. */
+export const dateProject = (
+	draft: ProjectWriting,
+	key: "start" | "target",
+	day: Day | null,
+): ProjectWriting =>
+	key === "start"
+		? {
+				...draft,
+				start: day,
+				target: day !== null && draft.target !== null && day > draft.target ? day : draft.target,
+			}
+		: {
+				...draft,
+				target: day,
+				start: day !== null && draft.start !== null && day < draft.start ? day : draft.start,
+			}
+
+export interface ProjectDraftMessages<M> {
+	readonly opened: (open: boolean) => M
+	readonly typedTitle: (title: string) => M
+	readonly typedDescription: (description: string) => M
+	readonly openedPicker: (key: ProjectPickerKey) => M
+	readonly closedPicker: M
+	readonly typedQuery: (query: string) => M
+	readonly picked: (value: string) => M
+	readonly dated: (key: "start" | "target", day: Day | null) => M
+	readonly submitted: M
+}
+
+const styles = stylex.create({
+	body: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		paddingBlock: "18px 14px",
+		paddingInline: 18,
+	},
+	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
+	error: { margin: 0, fontSize: text.base, color: color.danger },
+	footer: { display: "flex", alignItems: "flex-end", gap: space.sm, paddingBlockStart: space.md },
+	create: { marginInlineStart: "auto", flexShrink: 0 },
+	title: {
+		borderWidth: 0,
+		borderStyle: "none",
+		outline: "none",
+		boxShadow: "none",
+		backgroundColor: "transparent",
+		color: color.fg,
+		fontSize: text.headline,
+		fontWeight: 500,
+		padding: 0,
+	},
+	description: {
+		borderWidth: 0,
+		borderStyle: "none",
+		outline: "none",
+		boxShadow: "none",
+		backgroundColor: "transparent",
+		color: color.fg,
+		font: "inherit",
+		fontSize: text.body,
+		minHeight: 96,
+		resize: "none",
+		padding: 0,
+	},
+})
+
+export const NewProjectDialog = <M>(
+	h: Html.H<M>,
+	draft: ProjectDraft,
+	people: ReadonlyArray<Person>,
+	messages: ProjectDraftMessages<M>,
+	trigger: NonNullable<DialogOptions<M, []>["trigger"]>,
+) => {
+	const form = draft._tag === "Closed" ? writingProject() : draft
+	const saving = draft._tag === "Saving"
+	return Dialog(h, {
+		key: "new-project",
+		open: draft._tag !== "Closed",
+		onOpenChange: messages.opened,
+		title: "New project",
+		hideTitle: true,
+		size: "lg",
+		style: styles.dialog,
+		trigger,
+		onSubmit: messages.submitted,
+		children: h.div.attrs(sx(styles.body)).children(
+			h.input
+				.attrs({
+					name: "title",
+					placeholder: "Project name",
+					"aria-label": "Project name",
+					autofocus: "",
+					...sx(styles.title),
+				})
+				.attrs({ readonly: saving ? "" : undefined })
+				.value(form.title)
+				.on("input", ({ value }) => messages.typedTitle(value)),
+			h.textarea
+				.attrs({
+					name: "description",
+					placeholder: "Write a description, a project brief, or collect ideas…",
+					"aria-label": "Description",
+					...sx(styles.description),
+				})
+				.attrs({ readonly: saving ? "" : undefined })
+				.value(form.description)
+				.on("input", ({ value }) => messages.typedDescription(value)),
+			h.div.attrs(sx(styles.footer)).children(
+				ProjectPickers(h, {
+					status: form.status,
+					priority: form.priority,
+					lead: form.lead,
+					start: form.start,
+					target: form.target,
+					people,
+					state: form._tag === "Writing" ? form.picker : closedProjectPicker,
+					messages: {
+						opened: messages.openedPicker,
+						closed: messages.closedPicker,
+						typed: messages.typedQuery,
+						picked: messages.picked,
+						dated: messages.dated,
+					},
+					look: "chips",
+				}),
+				Button(h, { tone: "primary", type: "submit", style: styles.create })
+					.disabled(saving || form.title.trim() === "")
+					.children(saving ? "Creating…" : "Create project"),
+			),
+			form._tag === "Writing" &&
+				form.error !== null &&
+				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(form.error),
+		),
+	})
+}
