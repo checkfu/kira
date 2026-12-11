@@ -1,5 +1,6 @@
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
+import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -91,6 +92,8 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 	Left: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUndo: { seq: Schema.Int },
+	ClickedGoBack: { seq: Schema.Int },
+	ClosedGoBack: {},
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 	ClickedUnlink: { id: Schema.String },
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
@@ -309,6 +312,8 @@ export const TaskPage = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** asking whether to erase the archived task for good */
 		purging: Schema.Boolean,
+		/** the change GoBack is being asked about, while its dialog is open */
+		goingBack: Schema.NullOr(Schema.Int),
 		/** the title being typed for a new subtask */
 		subtask: Schema.String,
 	}),
@@ -342,7 +347,14 @@ export const TaskPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ picker: closedPicker, typing: {}, error: null, subtask: "", purging: false }),
+		init: () => ({
+			picker: closedPicker,
+			typing: {},
+			error: null,
+			subtask: "",
+			purging: false,
+			goingBack: null,
+		}),
 		// the task's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
 			$.model.picker === null &&
@@ -443,6 +455,8 @@ export const TaskPage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				ClickedGoBack: ({ seq }) => $.evolve({ goingBack: seq }),
+				ClosedGoBack: () => $.evolve({ goingBack: null }),
 				ClickedUndo: ({ seq }) =>
 					$.evolve({ error: null }).run(
 						undoChange(seq).pipe(
@@ -565,6 +579,7 @@ const taskView = (
 		readonly error: string | null
 		readonly subtask: string
 		readonly purging: boolean
+		readonly goingBack: number | null
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -703,7 +718,14 @@ const taskView = (
 						links: links.links,
 						prefix,
 						undo: (seq) => TaskPageMessage.ClickedUndo({ seq }),
+						goBack: (seq) => TaskPageMessage.ClickedGoBack({ seq }),
 					}),
+					model.goingBack !== null &&
+						GoBackDialog(h, {
+							key: `go-back:${task.id}:${model.goingBack}`,
+							props: { type: "task", id: task.id, seq: model.goingBack },
+							onEmit: () => TaskPageMessage.ClosedGoBack(),
+						}),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(

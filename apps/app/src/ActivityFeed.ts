@@ -229,6 +229,8 @@ export const ActivityFeed = <M>(
 		readonly links?: ReadonlyArray<LinkShown> | undefined
 		readonly prefix?: string | undefined
 		readonly undo?: ((seq: number) => M) | undefined
+		/** Sets the record back to how it was just after a line; offered on every line but the newest. */
+		readonly goBack?: ((seq: number) => M) | undefined
 	},
 ) =>
 	Feed(
@@ -250,6 +252,7 @@ export const ActivityFeed = <M>(
 		}),
 		options.actors,
 		options.undo,
+		options.goBack,
 	)
 
 /** A list of what happened to a record, oldest first. With `undo`, each line can be put back. */
@@ -258,6 +261,7 @@ export const Feed = <M>(
 	activity: ReadonlyArray<Happened>,
 	people: ReadonlyArray<Actor>,
 	undo?: (seq: number) => M,
+	goBack?: (seq: number) => M,
 ) =>
 	h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
 		h.h2.attrs({ id: "activity-heading", ...sx(styles.heading) }).children("Activity"),
@@ -296,6 +300,16 @@ export const Feed = <M>(
 								.attrs({ "aria-label": `Undo: ${event.said}`, title: "Undo this change" })
 								.on("click", undo(event.seq))
 								.children("Undo"),
+						goBack !== undefined &&
+							index < activity.length - 1 &&
+							event.undoable === true &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({
+									"aria-label": `Go back to just after: ${event.said}`,
+									title: "Set it back to how it was just after this change",
+								})
+								.on("click", goBack(event.seq))
+								.children("Go back here"),
 					),
 			),
 		),

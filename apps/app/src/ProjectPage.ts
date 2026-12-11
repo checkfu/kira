@@ -1,5 +1,6 @@
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
+import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -87,6 +88,8 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ClickedUndo: { seq: Schema.Int },
+	ClickedGoBack: { seq: Schema.Int },
+	ClosedGoBack: {},
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
@@ -292,6 +295,8 @@ export const ProjectPage = Html.component({
 			description: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
+		/** the change GoBack is being asked about, while its dialog is open */
+		goingBack: Schema.NullOr(Schema.Int),
 	}),
 	message: ProjectPageMessage,
 	queries: {
@@ -313,7 +318,7 @@ export const ProjectPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ picker: closedProjectPicker, typing: {}, error: null }),
+		init: () => ({ picker: closedProjectPicker, typing: {}, error: null, goingBack: null }),
 		update: ($, message) => {
 			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 			const save = (change: ProjectChange) => {
@@ -364,6 +369,8 @@ export const ProjectPage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				ClickedGoBack: ({ seq }) => $.evolve({ goingBack: seq }),
+				ClosedGoBack: () => $.evolve({ goingBack: null }),
 				ClickedUndo: ({ seq }) =>
 					$.evolve({ error: null }).run(
 						undoChange(seq).pipe(
@@ -548,6 +555,7 @@ const projectView = (
 	model: {
 		readonly picker: ProjectPickerState
 		readonly error: string | null
+		readonly goingBack: number | null
 		readonly typing: {
 			readonly title?: string | undefined
 			readonly description?: string | undefined
@@ -635,7 +643,14 @@ const projectView = (
 						links,
 						prefix,
 						undo: (seq) => ProjectPageMessage.ClickedUndo({ seq }),
+						goBack: (seq) => ProjectPageMessage.ClickedGoBack({ seq }),
 					}),
+					model.goingBack !== null &&
+						GoBackDialog(h, {
+							key: `go-back:${project.id}:${model.goingBack}`,
+							props: { type: "project", id: project.id, seq: model.goingBack },
+							onEmit: () => ProjectPageMessage.ClosedGoBack(),
+						}),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
