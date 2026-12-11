@@ -1,12 +1,9 @@
-import { wordsFor } from "@kira/domain/Refusals"
+import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
-import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { TaskId } from "@kira/tasks/Task.id"
-import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -34,15 +31,15 @@ import {
 	loadedTasks,
 	totalOf,
 	liveProjectsOf,
-	projectCardsOf,
 	projectsOf,
 	failureText,
+	FileTask,
 	GetMe,
-	Kira,
-	namesOf,
+	People,
 	peopleOf,
-	textsOf,
-	textsToOpen,
+	Projects,
+	TaskCounts,
+	Tasks,
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
@@ -60,7 +57,7 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	SubmittedNewTask: {},
-	CreatedTask: { id: TaskId },
+	CreatedTask: { id: Schema.String },
 	FailedCreateTask: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
@@ -73,12 +70,12 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 })
 
 const fileTask = (draft: Writing) => {
-	const taskId = TaskId.make(Id.picked("task"))
-	return Kira.TaskFile.make({
-		input: {
-			taskId,
-			title: TaskTitle.plain(taskId, draft.title.trim()),
-			description: TaskDescription.plain(taskId, draft.description),
+	const taskId = `task_${crypto.randomUUID().replaceAll("-", "")}`
+	return FileTask.make({
+		task: {
+			id: taskId,
+			title: draft.title.trim(),
+			description: draft.description,
 			status: draft.status,
 			priority: draft.priority,
 			assignee: draft.assignee,
@@ -166,12 +163,12 @@ export const TasksPage = Html.component({
 	queries: {
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		tasks: {
-			query: Kira.TaskSearch,
+			query: Tasks,
 			args: ({ props, model }) => {
 				const statuses = statusesOf(model.tab)
 				return {
-					input: {
-						order: "board" as const,
+					order: "board" as const,
+					filter: {
 						...within(props.project),
 						...(statuses === undefined ? {} : { statuses }),
 					},
@@ -179,19 +176,10 @@ export const TasksPage = Html.component({
 			},
 		},
 		// What each group's header says: the list holds only its first pages.
-		counts: { query: Kira.TaskCounts, args: ({ props }) => ({ input: within(props.project) }) },
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
+		counts: { query: TaskCounts, args: ({ props }) => ({ filter: within(props.project) }) },
+		projects: { query: Projects, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...projectCardsOf(queries.projects).map((card) => card.title),
-					...namesOf(queries.directory),
-				]),
-		},
 	},
 }).make({
 	init: () => ({
@@ -204,7 +192,7 @@ export const TasksPage = Html.component({
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
 		const loaded = () => loadedTasks($.queries.tasks)
-		const people = () => peopleOf($.queries.directory, textsOf($.queries.texts))
+		const people = () => peopleOf($.queries.people)
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedTasks = (items: ReadonlyArray<string>) =>
 			loaded().filter((task) => items.includes(task.id))
@@ -272,7 +260,7 @@ export const TasksPage = Html.component({
 					selectedTasks(open.items),
 					people(),
 					me(),
-					liveProjectsOf($.queries.projects, textsOf($.queries.texts)),
+					liveProjectsOf($.queries.projects),
 				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model
@@ -299,7 +287,7 @@ export const TasksPage = Html.component({
 				const shown = loaded().find((task) => task.id === item)
 				if (shown === undefined) {
 					return $.evolve({
-						outcomes: (o) => [...o, refused(request, wordsFor("NotFound"))],
+						outcomes: (o) => [...o, refused(request, REFUSALS.NotFound)],
 					})
 				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
@@ -325,17 +313,16 @@ export const TasksPage = Html.component({
 		Head.title(
 			props.project === null
 				? "Tasks"
-				: `${projectsOf(queries.projects, textsOf(queries.texts)).find((p) => p.id === props.project)?.title ?? "Project"} · Tasks`,
+				: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Tasks`,
 		),
 	],
 	view: (h, model) => {
-		const texts = textsOf(h.queries.texts)
 		const inProject = projectOf(h.props.project)
 		const project =
 			inProject === null
 				? undefined
-				: projectsOf(h.queries.projects, texts).find((p) => p.id === inProject)
-		const projects = liveProjectsOf(h.queries.projects, texts)
+				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
+		const projects = liveProjectsOf(h.queries.projects)
 		const tasks = loadedTasks(h.queries.tasks)
 		return h.div.attrs(sx(styles.page)).children(
 			PageBar(h, {
@@ -350,7 +337,7 @@ export const TasksPage = Html.component({
 				actions: NewTaskDialog(
 					h,
 					model.draft,
-					peopleOf(h.queries.directory, texts),
+					peopleOf(h.queries.people),
 					projects,
 					{
 						opened: (open) => TasksPageMessage.ChangedComposer({ open }),
@@ -388,16 +375,13 @@ export const TasksPage = Html.component({
 				RecordList(h, {
 					props: {
 						label: "Tasks",
-						records: tasks.map(toItem(prefixShown(h.queries.workspace))),
+						records: tasks.map(toItem(prefixShown(h.queries.me))),
 						more: hasMoreTasks(h.queries.tasks),
 						...(countsOf(h.queries.counts) === undefined
 							? {}
 							: { totals: countsOf(h.queries.counts) }),
 						loading: AsyncResult.isInitial(h.queries.tasks),
-						fields: listFields(
-							peopleOf(h.queries.directory, texts),
-							projectsOf(h.queries.projects, texts),
-						),
+						fields: listFields(peopleOf(h.queries.people), projectsOf(h.queries.projects)),
 						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
 						columns: [
 							{ key: "priority", at: "start", iconOnly: true },
@@ -445,7 +429,7 @@ export const TasksPage = Html.component({
 						paletteEntries(
 							model.palette,
 							tasks.filter((task) => model.palette?.items.includes(task.id)),
-							peopleOf(h.queries.directory, texts),
+							peopleOf(h.queries.people),
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
 							projects,
 						),

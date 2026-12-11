@@ -6,12 +6,12 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { ActivityLine, Actor } from "./Task.ts"
 import { Priority, priorityLabel, Status, statusLabel } from "./Task.ts"
-import { DateTime, Option, Schema } from "effect"
+import { Option, Schema } from "effect"
 import { taskFields } from "./fields.ts"
 import { text } from "./text.stylex.ts"
 
-export const ago = (at: DateTime.Utc, now = Date.now()) => {
-	const seconds = Math.max(0, (now - DateTime.toEpochMillis(at)) / 1000)
+export const ago = (at: number, now = Date.now()) => {
+	const seconds = Math.max(0, (now - at) / 1000)
 	const steps: ReadonlyArray<[number, string]> = [
 		[60 * 60 * 24 * 365, "y"],
 		[60 * 60 * 24 * 30, "mo"],
@@ -40,6 +40,10 @@ export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
+/** A history line's value as text: what a field held. */
+const textOf = (value: ActivityLine["now"]): string | null =>
+	value === null ? null : typeof value === "string" ? value : JSON.stringify(value)
+
 const statusOf = (value: string | null) =>
 	Option.match(decodeStatus(value), { onNone: () => value ?? "", onSome: (s) => statusLabel[s] })
 const priorityOf = (value: string | null) =>
@@ -61,32 +65,39 @@ const said = (
 	event: ActivityLine,
 	people: ReadonlyArray<Actor>,
 	projects: ReadonlyArray<Named>,
+	what: string,
 ) => {
-	switch (event.kind) {
-		case "filed":
-			return "created the task"
+	const from = textOf(event.was)
+	const to = textOf(event.now)
+	switch (event.field) {
+		case "created":
+			return `created the ${what}`
+		case "purged":
+			return `erased the ${what}`
 		case "title":
-			return `changed the title to “${event.to ?? ""}”`
+			return `changed the title to “${to ?? ""}”`
+		case "description":
+			return "changed the description"
 		case "status":
-			return `moved from ${statusOf(event.from)} to ${statusOf(event.to)}`
+			return `moved from ${statusOf(from)} to ${statusOf(to)}`
 		case "priority":
-			return event.to === "none"
-				? "removed the priority"
-				: `set the priority to ${priorityOf(event.to)}`
+			return to === "none" ? "removed the priority" : `set the priority to ${priorityOf(to)}`
 		case "assignee":
-			return event.to === null
-				? `unassigned ${nameOf(people, event.from)}`
-				: event.to === event.by
-					? "self-assigned the task"
-					: `assigned the task to ${nameOf(people, event.to)}`
+			return to === null
+				? `unassigned ${nameOf(people, from)}`
+				: to === event.for
+					? `self-assigned the ${what}`
+					: `assigned the ${what} to ${nameOf(people, to)}`
+		case "lead":
+			return to === null ? "removed the lead" : `made ${nameOf(people, to)} the lead`
 		case "project":
-			return event.to === null
-				? `removed the task from ${projectName(projects, event.from)}`
-				: `moved the task to ${projectName(projects, event.to)}`
+			return to === null
+				? `removed the ${what} from ${projectName(projects, from)}`
+				: `moved the ${what} to ${projectName(projects, to)}`
 		case "archived":
-			return "archived the task"
-		case "restored":
-			return "restored the task"
+			return event.now === true ? `archived the ${what}` : `restored the ${what}`
+		default:
+			return `changed the ${event.field}`
 	}
 }
 
@@ -130,7 +141,7 @@ const styles = stylex.create({
 export interface Happened {
 	readonly seq: number
 	readonly by: string
-	readonly at: DateTime.Utc
+	readonly at: number
 	readonly said: string
 	readonly glyph?: Glyph | undefined
 }
@@ -138,21 +149,29 @@ export interface Happened {
 const statusGlyph = (value: string | null) =>
 	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === value)?.glyph
 
-/** A task's activity, in words. */
+/**
+ * Who a line names: the person, or the agent when the page knows it (it
+ * reads as the person via the agent). Someone else's agent shows as its person.
+ */
+const byOf = (event: ActivityLine, people: ReadonlyArray<Actor>) =>
+	people.some((p) => p.email === event.by) ? event.by : (event.for ?? event.by)
+
+/** A record's history, in words: "task" or "project" names it. */
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
 	activity: ReadonlyArray<ActivityLine>,
 	people: ReadonlyArray<Actor>,
 	projects: ReadonlyArray<Named> = [],
+	what = "task",
 ) =>
 	Feed(
 		h,
 		activity.map((event) => ({
 			seq: event.seq,
-			by: event.by,
+			by: byOf(event, people),
 			at: event.at,
-			said: said(event, people, projects),
-			glyph: event.kind === "status" ? statusGlyph(event.to) : undefined,
+			said: said(event, people, projects, what),
+			glyph: event.field === "status" ? statusGlyph(textOf(event.now)) : undefined,
 		})),
 		people,
 	)
@@ -187,8 +206,8 @@ export const Feed = <M>(
 							` ${event.said} · `,
 							h.time
 								.attrs({
-									datetime: DateTime.formatIso(event.at),
-									title: DateTime.toDateUtc(event.at).toLocaleString(),
+									datetime: new Date(event.at).toISOString(),
+									title: new Date(event.at).toLocaleString(),
 								})
 								.children(ago(event.at)),
 						),

@@ -6,7 +6,7 @@ import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
 import { Change, Id } from "@kira/board/Values"
-import { Context, Effect, Layer, Option, Schema } from "effect"
+import { Cause, Context, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { RpcClient, RpcSerialization } from "effect/rpc"
@@ -519,6 +519,14 @@ export const NOT_LOADED = "This couldn't be loaded. Check your connection, then 
 export const readFailed = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
 	AsyncResult.isFailure(result)
 
+/** Whether a read failed because the board refused it with this tag: NotFound, NotYours. */
+export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag: string) =>
+	AsyncResult.isFailure(result) &&
+	Option.match(Cause.findErrorOption(result.cause), {
+		onNone: () => false,
+		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
+	})
+
 /** Why a change failed, in the same words the door gives an agent for the same refusal. */
 export const failureText = (failure: typeof Failure.Type) =>
 	failure._tag === "Refused"
@@ -573,7 +581,7 @@ export const restoreTask = (
 /** One field of a task, from what the screen showed to what the person chose. */
 export const editTask = (
 	request: string,
-	shown: TaskListed,
+	shown: Omit<TaskListed, "projectTitle">,
 	change: Omit<TaskChange, "description">,
 ) => {
 	const [field, to] = (Object.entries(change)[0] ?? ["assignee", null]) as [
@@ -602,7 +610,7 @@ export const restoreProject = (request: string, id: string) =>
 /** One field of a project, from what the screen showed to what the person chose. */
 export const editProject = (
 	request: string,
-	shown: ShownProject,
+	shown: Omit<ShownProject, "tasks" | "done">,
 	change: Omit<ProjectChange, "description">,
 ) => {
 	const [field, to] = (Object.entries(change)[0] ?? ["lead", null]) as [
