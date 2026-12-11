@@ -100,6 +100,8 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	barFields: Schema.optional(Schema.Boolean),
 	/** rows have no peek button: the row's link opens the record */
 	noPeekButton: Schema.optional(Schema.Boolean),
+	/** the page's main list: with nothing focused, j, k, ↓ and ↑ move focus into it */
+	pageKeys: Schema.optional(Schema.Boolean),
 	/**
 	 * how many start columns come before the record's id: priority, id, status. The id then
 	 * leaves the title and sits between them, as wide as the longest, so the columns after it line up

@@ -26,7 +26,7 @@ import { tint } from "./tints.stylex.ts"
 import { color, corner, density, font, icon, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
-import { RestoreCollectionFocus } from "./CollectionFocus.ts"
+import { RestoreCollectionFocus, RestoreCollectionFocusWithPageKeys } from "./CollectionFocus.ts"
 import { Peek } from "./Peek.ts"
 import { SelectionBar } from "./SelectionBar.ts"
 import { ChoicePicker, type ChoicePickerItem, choicePickerStyle, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.ts"
@@ -1636,7 +1636,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const peeked = model.peek === null ? undefined : layout.byId.get(model.peek)
 		const peekIndex = peeked === undefined ? -1 : layout.rows.indexOf(peeked.id)
 
-		const root = h.div.attrs({ "data-uicontext-collection": "", ...sx(styles.root) }).onMount(RestoreCollectionFocus())
+		const root = h.div
+			.attrs({ "data-uicontext-collection": "", ...sx(styles.root) })
+			.onMount(props.pageKeys === true ? RestoreCollectionFocusWithPageKeys() : RestoreCollectionFocus())
 		return root.children(
 			actionBar,
 			live,
@@ -1973,7 +1975,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							view: (virtualList) =>
 								virtualList
 									.viewport(h.div)
-									.attrs(sx(styles.viewport))
+									// the grid inside is the one Tab stop and scrolls by keys: the viewport needn't be another
+									.attrs({ tabindex: "-1", ...sx(styles.viewport) })
 									.children(
 										virtualList
 											.table(h.div)
