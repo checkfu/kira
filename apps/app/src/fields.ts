@@ -103,6 +103,7 @@ export const toItem =
 			created: filedOn(task.createdAt),
 			assignee: task.assignee,
 			project: task.project,
+			subtasks: task.subtasks === 0 ? null : task.subtasksDone / task.subtasks,
 		},
 	})
 
@@ -187,6 +188,14 @@ export const listFields = (
 	assigneeField(people),
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
+	{
+		key: "subtasks",
+		label: "Subtasks done",
+		kind: "number",
+		format: { style: "percent" },
+		empty: "",
+		readOnly: "Worked out from its subtasks",
+	},
 ]
 
 /**

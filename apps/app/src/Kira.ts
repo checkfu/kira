@@ -743,7 +743,7 @@ const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"
 /** One field of a task, from what the screen showed to what the person chose. */
 export const editTask = (
 	request: string,
-	shown: Omit<TaskListed, "projectTitle">,
+	shown: Omit<TaskListed, "projectTitle" | "subtasks" | "subtasksDone">,
 	change: Omit<TaskChange, "description">,
 ) => {
 	// One field at a time: the first the change names. Clearing the assignee names none.
