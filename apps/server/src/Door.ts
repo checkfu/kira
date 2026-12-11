@@ -82,7 +82,16 @@ type IssueInFull = typeof IssueInFull.Type
 
 const ProjectName = Schema.String.annotate({ description: "A project's name, as search shows it" })
 
-const DayText = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).annotate({
+/** A day the calendar has: 2027-02-30 is refused, not rolled over into March. */
+const isCalendarDay = (text: string) => {
+	const date = new Date(`${text}T00:00:00Z`)
+	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
+}
+
+const DayText = Schema.String.check(
+	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+	Schema.makeFilter((text) => isCalendarDay(text) || "Expected a day the calendar has"),
+).annotate({
 	description: "A day, such as 2027-03-31",
 })
 
@@ -112,8 +121,8 @@ type Refused = typeof Refused.Type
 
 const refused = (refused: string, reason: string): Refused => ({ refused, reason })
 
-const Assignee = Schema.NullOr(Schema.Union([Schema.Literal("me"), Email])).annotate({
-	description: '"me", a person\'s email, or null for nobody',
+const Assignee = Schema.NullOr(Schema.String).annotate({
+	description: '"me", a person\'s email or name, or null for nobody',
 })
 
 /** What each command an agent may run takes, in plain words and keys. */
@@ -267,10 +276,13 @@ const Whoami = Tool.make("whoami", {
 	}),
 	failure: Refused,
 	failureMode: "return",
-}).annotate(Tool.Readonly, true)
+})
+	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Idempotent, true)
+	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or by key (${ISSUE_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every issue the filters allow. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find issues by words in the title or by key (${ISSUE_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every issue the filters allow, and every project. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -281,7 +293,9 @@ const Search = Tool.make("search", {
 		project: Schema.optional(
 			ProjectName.annotate({ description: 'Only issues in this project, or "none"' }),
 		),
-		assignee: Schema.optional(Schema.String.annotate({ description: '"me", an email, or "none"' })),
+		assignee: Schema.optional(
+			Schema.String.annotate({ description: '"me", a person\'s email or name, or "none"' }),
+		),
 		archived: Schema.optional(
 			Schema.Boolean.annotate({ description: "Include archived issues. Default false." }),
 		),
@@ -302,7 +316,10 @@ const Search = Tool.make("search", {
 	}),
 	failure: Refused,
 	failureMode: "return",
-}).annotate(Tool.Readonly, true)
+})
+	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Idempotent, true)
+	.annotate(Tool.OpenWorld, false)
 
 const Get = Tool.make("get", {
 	description:
@@ -317,7 +334,10 @@ const Get = Tool.make("get", {
 	}),
 	failure: Refused,
 	failureMode: "return",
-}).annotate(Tool.Readonly, true)
+})
+	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Idempotent, true)
+	.annotate(Tool.OpenWorld, false)
 
 const Describe = Tool.make("describe", {
 	description: "List the commands act can run, with what each takes.",
@@ -328,7 +348,10 @@ const Describe = Tool.make("describe", {
 	}),
 	failure: Refused,
 	failureMode: "return",
-}).annotate(Tool.Readonly, true)
+})
+	.annotate(Tool.Readonly, true)
+	.annotate(Tool.Idempotent, true)
+	.annotate(Tool.OpenWorld, false)
 
 const Act = Tool.make("act", {
 	description:
@@ -347,7 +370,10 @@ const Act = Tool.make("act", {
 	}),
 	failure: Refused,
 	failureMode: "return",
-}).annotate(Tool.Destructive, true)
+})
+	// Nothing an act does destroys anything: every change can be undone, and archive is restored.
+	.annotate(Tool.Destructive, false)
+	.annotate(Tool.OpenWorld, false)
 
 export const DoorTools = Toolkit.make(Whoami, Search, Get, Describe, Act)
 
@@ -421,25 +447,31 @@ const reasonOf = (error: unknown): Refused => {
 			return refused(tag, "That project is archived. Restore it first with IssueProjectRestore.")
 		case "IssueTargetBeforeStart":
 			return refused(tag, "The target is before the start. Pick a target on or after the start.")
+		case "CommandIdReused":
+			return refused(tag, "This key was used for a different command. Use a new key.")
 		default:
-			return refused(tag, "The command was refused.")
+			return refused(tag, `The command was refused (${tag}).`)
 	}
 }
 
 const textOf = (texts: Readonly<Record<string, string>>, sealed: Sealed) => texts[sealed.box] ?? ""
 
-const assigneeOf = (value: "me" | Email | null | undefined, me: Email): Email | null =>
-	value === "me" ? me : (value ?? null)
-
 const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	schema: S,
 	input: unknown,
 ) =>
-	Schema.decodeUnknownEffect(schema)(input).pipe(
-		Effect.mapError((error) => refused("BadInput", error.message)),
+	Schema.decodeUnknownEffect(schema)(input, { onExcessProperty: "error" }).pipe(
+		Effect.mapError((error) =>
+			refused("BadInput", `${error.message}\n(describe lists what each command takes)`),
+		),
 	)
 
 const isRefused = Schema.is(Refused)
+
+/** The issue or project an act's input names. */
+const decodeNamed = Schema.decodeUnknownOption(
+	Schema.Struct({ issue: Schema.optional(Schema.String), project: Schema.optional(Schema.String) }),
+)
 
 const isWrite = (value: unknown): value is AtLeast =>
 	typeof value === "object" &&
@@ -615,7 +647,12 @@ export const DoorHandlers = DoorTools.toLayer(
 						: yield* issuePage({ number, archived: true }, { take: 1 })
 				const card = page?.entries[0]
 				return card === undefined
-					? yield* Effect.fail(refused("IssueNotFiled", `There's no issue ${key}.`))
+					? yield* Effect.fail(
+							refused(
+								"IssueNotFiled",
+								`There's no issue ${key}. Keys look like ${ISSUE_PREFIX}-12: search lists them.`,
+							),
+						)
 					: card
 			})
 
@@ -632,7 +669,10 @@ export const DoorHandlers = DoorTools.toLayer(
 				const [only] = live.length === 1 ? live : found
 				if (only === undefined) {
 					return yield* Effect.fail(
-						refused("IssueProjectNotCreated", `There's no project named ${name}.`),
+						refused(
+							"IssueProjectNotCreated",
+							`There's no project named ${name}. Search lists the projects.`,
+						),
 					)
 				}
 				if (found.length > 1 && live.length !== 1) {
@@ -641,6 +681,66 @@ export const DoorHandlers = DoorTools.toLayer(
 					)
 				}
 				return only
+			})
+
+		/**
+		 * The person an agent names: "me", or a member's email or name, any case.
+		 * Anyone else is refused with who there is, so the agent can ask again.
+		 */
+		const personNamed = (value: string, me: Email) =>
+			Effect.gen(function* () {
+				if (value === "me") {
+					return me
+				}
+				const directory = yield* client.Directory.get(WORKSPACE, { headers: yield* headers })
+				const people = Object.values(directory?.people ?? {})
+				const texts = yield* open(people.map((entry) => entry.name))
+				const wanted = value.trim().toLowerCase()
+				const named = people.filter(
+					(entry) =>
+						entry.email.toLowerCase() === wanted ||
+						textOf(texts, entry.name).trim().toLowerCase() === wanted,
+				)
+				const [only, ...others] = named
+				if (only !== undefined && others.length === 0) {
+					return only.email
+				}
+				const everyone = people.map((entry) => `${textOf(texts, entry.name)} <${entry.email}>`)
+				return yield* Effect.fail(
+					refused(
+						only === undefined ? "NotAMember" : "Ambiguous",
+						only === undefined
+							? `No one in the workspace is ${value}. The people here: ${everyone.join(", ")}.`
+							: `More than one person is ${value}. Give an email: ${everyone.join(", ")}.`,
+					),
+				)
+			})
+
+		const assigneeOf = (value: string | null | undefined, me: Email) =>
+			value === null || value === undefined ? Effect.succeed(null) : personNamed(value, me)
+
+		/**
+		 * Agents name projects, so no two live projects share a name: a second
+		 * one would make every command that names it ambiguous.
+		 */
+		const nameIsFree = (name: string, except: ProjectId | undefined) =>
+			Effect.gen(function* () {
+				const { projects, texts } = yield* projectsNamed
+				const wanted = name.trim().toLowerCase()
+				const taken = projects.some(
+					(project) =>
+						!project.archived &&
+						project.id !== except &&
+						textOf(texts, project.title).trim().toLowerCase() === wanted,
+				)
+				if (taken) {
+					return yield* Effect.fail(
+						refused(
+							"IssueProjectNameTaken",
+							`There's already a project named ${name}. Use it, or pick another name.`,
+						),
+					)
+				}
 			})
 
 		const projectIdOf = (name: string | null | undefined) =>
@@ -786,8 +886,8 @@ export const DoorHandlers = DoorTools.toLayer(
 				switch (command) {
 					case "IssueFile": {
 						const given = yield* decode(Acts.IssueFile.input, input)
-						const uuid = yield* random.uuidV4()
-						const issueId = IssueId.make(`issue_${uuid.replaceAll("-", "")}`)
+						const assignee = yield* assigneeOf(given.assignee, person)
+						const issueId = IssueId.make(`issue_${yield* newId(key)}`)
 						const project = yield* projectIdOf(given.project)
 						const { reply } = yield* run(
 							(options) =>
@@ -798,7 +898,7 @@ export const DoorHandlers = DoorTools.toLayer(
 										description: IssueDescription.plain(issueId, given.description ?? ""),
 										status: given.status ?? "backlog",
 										priority: given.priority ?? "none",
-										assignee: assigneeOf(given.assignee, person),
+										assignee,
 										project,
 									},
 									options,
@@ -879,21 +979,29 @@ export const DoorHandlers = DoorTools.toLayer(
 					}
 					case "IssueAssign": {
 						const given = yield* decode(Acts.IssueAssign.input, input)
+						const assignee = yield* assigneeOf(given.assignee, person)
 						const card = yield* findCard(given.issue)
-						const was = given.was === undefined ? card.assignee : assigneeOf(given.was, person)
+						const was =
+							given.was === undefined ? card.assignee : yield* assigneeOf(given.was, person)
 						yield* run(
 							(options) =>
 								client.IssueAssign(
 									{
 										issueId: card.id,
 										was,
-										assignee: assigneeOf(given.assignee, person),
+										assignee,
 									},
 									options,
 								),
 							key,
 						)
-						return { done: `Assigned ${keyOf(card)}`, issue: given.issue }
+						return {
+							done:
+								assignee === null
+									? `Unassigned ${keyOf(card)}`
+									: `Assigned ${keyOf(card)} to ${assignee}`,
+							issue: given.issue,
+						}
 					}
 					case "IssueArchive": {
 						const given = yield* decode(Acts.IssueArchive.input, input)
@@ -930,7 +1038,12 @@ export const DoorHandlers = DoorTools.toLayer(
 					}
 					case "IssueProjectCreate": {
 						const given = yield* decode(Acts.IssueProjectCreate.input, input)
+						const lead = yield* assigneeOf(given.lead, person)
 						const projectId = ProjectId.make(`project_${yield* newId(key)}`)
+						if ((yield* allProjects).some((project) => project.id === projectId)) {
+							return { done: `Created the project ${given.name}`, project: projectId }
+						}
+						yield* nameIsFree(given.name, undefined)
 						yield* run(
 							(options) =>
 								client.IssueProjectCreate(
@@ -940,7 +1053,7 @@ export const DoorHandlers = DoorTools.toLayer(
 										description: ProjectDescription.plain(projectId, given.description ?? ""),
 										status: given.status ?? "backlog",
 										priority: given.priority ?? "none",
-										lead: assigneeOf(given.lead, person),
+										lead,
 										start: dayOf(given.start),
 										target: dayOf(given.target),
 									},
@@ -953,6 +1066,7 @@ export const DoorHandlers = DoorTools.toLayer(
 					case "IssueProjectRename": {
 						const given = yield* decode(Acts.IssueProjectRename.input, input)
 						const project = yield* findProject(given.project)
+						yield* nameIsFree(given.name, project.id)
 						yield* run(
 							(options) =>
 								client.IssueProjectRename(
@@ -1031,14 +1145,13 @@ export const DoorHandlers = DoorTools.toLayer(
 					}
 					case "IssueProjectSetLead": {
 						const given = yield* decode(Acts.IssueProjectSetLead.input, input)
+						const lead = yield* assigneeOf(given.lead, person)
 						const project = yield* findProject(given.project)
-						const was = given.was === undefined ? project.lead : assigneeOf(given.was, person)
+						const was =
+							given.was === undefined ? project.lead : yield* assigneeOf(given.was, person)
 						yield* run(
 							(options) =>
-								client.IssueProjectSetLead(
-									{ projectId: project.id, was, lead: assigneeOf(given.lead, person) },
-									options,
-								),
+								client.IssueProjectSetLead({ projectId: project.id, was, lead }, options),
 							key,
 						)
 						return { done: `Set the lead of ${given.project}`, project: project.id }
@@ -1054,7 +1167,14 @@ export const DoorHandlers = DoorTools.toLayer(
 								),
 							key,
 						)
-						return { done: `Set the start of ${given.project}`, project: project.id }
+						const start = dayOf(given.start)
+						return {
+							done:
+								start !== null && project.target !== null && start > project.target
+									? `Set the start of ${given.project}, and moved its target to the same day`
+									: `Set the start of ${given.project}`,
+							project: project.id,
+						}
 					}
 					case "IssueProjectSetTarget": {
 						const given = yield* decode(Acts.IssueProjectSetTarget.input, input)
@@ -1067,7 +1187,14 @@ export const DoorHandlers = DoorTools.toLayer(
 								),
 							key,
 						)
-						return { done: `Set the target of ${given.project}`, project: project.id }
+						const target = dayOf(given.target)
+						return {
+							done:
+								target !== null && project.start !== null && target < project.start
+									? `Set the target of ${given.project}, and moved its start to the same day`
+									: `Set the target of ${given.project}`,
+							project: project.id,
+						}
 					}
 					case "IssueProjectArchive": {
 						const given = yield* decode(Acts.IssueProjectArchive.input, input)
@@ -1088,6 +1215,30 @@ export const DoorHandlers = DoorTools.toLayer(
 						return { done: `Restored ${given.project}`, project: project.id }
 					}
 				}
+			})
+
+		/**
+		 * A keyed act sent again. The door fills in what the agent last saw
+		 * (`was`) from the record, which the first run changed, so the second
+		 * send is not the same command and runs nothing. It answers with the
+		 * record as it is now.
+		 */
+		const ranBefore = (input: unknown) =>
+			Effect.gen(function* () {
+				const { issue, project } = Option.getOrElse(decodeNamed(input), () => ({
+					issue: undefined,
+					project: undefined,
+				}))
+				const done = "This key ran before, so nothing new ran. This is how it is now."
+				if (issue !== undefined) {
+					return { done, issue }
+				}
+				if (project !== undefined) {
+					return { done, project: (yield* findProject(project)).id }
+				}
+				return yield* Effect.fail(
+					refused("CommandIdReused", "This key was used for a different command. Use a new key."),
+				)
 			})
 
 		const projectById = (id: ProjectId) =>
@@ -1123,6 +1274,20 @@ export const DoorHandlers = DoorTools.toLayer(
 						const { projects, texts: names, nameOf } = yield* projectsNamed
 						const words = (text ?? "").trim().toLowerCase()
 						const byNumber = numberOfKey(words)
+						// Every word somewhere in the title, in any order: "safari sign in" finds "Sign in does nothing on Safari".
+						const each = words.split(/\s+/u).filter((word) => word !== "")
+						const matches = (title: string) => {
+							const lower = title.toLowerCase()
+							return each.every((word) => lower.includes(word))
+						}
+						if (after !== undefined && !/^\d+$/u.test(after)) {
+							return yield* Effect.fail(
+								refused(
+									"BadInput",
+									"That cursor isn't one search gave. Leave after out to start over.",
+								),
+							)
+						}
 						const max = limit ?? 50
 						const filter: IssueCardFilter = {
 							...(status === undefined ? {} : { statuses: status === "open" ? OPEN : [status] }),
@@ -1131,14 +1296,7 @@ export const DoorHandlers = DoorTools.toLayer(
 								: { project: project === "none" ? null : (yield* findProject(project)).id }),
 							...(assignee === undefined
 								? {}
-								: {
-										assignee:
-											assignee === "none"
-												? null
-												: assignee === "me"
-													? person
-													: Email.make(assignee),
-									}),
+								: { assignee: assignee === "none" ? null : yield* personNamed(assignee, person) }),
 							...(archived === true ? { archived: true } : {}),
 							...(byNumber === undefined ? {} : { number: byNumber }),
 						}
@@ -1155,7 +1313,7 @@ export const DoorHandlers = DoorTools.toLayer(
 									break reading
 								}
 								cursor = String(card.number)
-								if (matchesAll || textOf(texts, card.title).toLowerCase().includes(words)) {
+								if (matchesAll || matches(textOf(texts, card.title))) {
 									found.push(summaryOf(card, texts, nameOf))
 								}
 							}
@@ -1169,14 +1327,18 @@ export const DoorHandlers = DoorTools.toLayer(
 							issues: found,
 							more: cursor !== null,
 							cursor,
+							// Projects come with a first page that asks only for words: a filter by
+							// status, project or assignee is a question about issues.
 							projects:
-								after !== undefined
+								after !== undefined ||
+								status !== undefined ||
+								project !== undefined ||
+								assignee !== undefined ||
+								byNumber !== undefined
 									? []
 									: projects
 											.filter((p) => archived === true || !p.archived)
-											.filter(
-												(p) => words === "" || textOf(names, p.title).toLowerCase().includes(words),
-											)
+											.filter((p) => matches(textOf(names, p.title)))
 											.map((p) => projectSummaryOf(p, names)),
 						}
 					}),
@@ -1206,7 +1368,13 @@ export const DoorHandlers = DoorTools.toLayer(
 			act: ({ command, input, key }) =>
 				refusing(
 					Effect.gen(function* () {
-						const result = yield* act(command, input, key)
+						const result = yield* act(command, input, key).pipe(
+							Effect.catchIf(
+								(error) =>
+									key !== undefined && isRefused(error) && error.refused === "CommandIdReused",
+								() => ranBefore(input),
+							),
+						)
 						if (result.project !== undefined) {
 							return {
 								done: result.done,
