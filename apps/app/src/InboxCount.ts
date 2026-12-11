@@ -78,10 +78,16 @@ const InboxDotMessage = UiSchema.TaggedEnum({
 	Newest: { id: Schema.Int, at: Schema.Int },
 })
 
-/** The newest unread notice, by when its latest cause came. */
+/**
+ * The newest unread notice a browser notice may be about, by when its latest
+ * cause came: only a mention or an assignment, never a reply or an update.
+ */
 const newestOf = (inbox: Inbox | undefined) =>
 	(inbox?.entries ?? [])
-		.filter((entry) => entry.state === "unread")
+		.filter(
+			(entry) =>
+				entry.state === "unread" && (entry.reason === "mention" || entry.reason === "assigned"),
+		)
 		.reduce<Inbox["entries"][number] | undefined>(
 			(newest, entry) => (newest === undefined || entry.at > newest.at ? entry : newest),
 			undefined,
@@ -141,10 +147,8 @@ export const InboxDot = Html.component({
 				return $.evolve({ heard }).run(
 					ShowBrowserNotice.make({
 						title: key,
-						body:
-							notice.excerpt === null
-								? whatHappened(notice, who)
-								: `${whatHappened(notice, who)}: ${notice.excerpt}`,
+						// who did what, never the words themselves: those stay in Kira
+						body: whatHappened(notice, who),
 						href: noticeHref("all", String(notice.id)),
 						tag: `kira-notice-${notice.id}`,
 					}).pipe(Command.as(InboxDotMessage.Refreshed())),
