@@ -28,7 +28,8 @@ const onlyFrom = (allowed: ReadonlyArray<string>, contracts = false) => [
 export default defineConfig({
 	...cloudflare,
 	extends: [effectStrict],
-	ignorePatterns: ["apps/app/src/ui/uicontext/**"],
+	// spike/: a comparison on a branch, held to its own tests and not to these rules
+	ignorePatterns: ["apps/app/src/ui/uicontext/**", "spike/**"],
 	rules: {
 		...cloudflare.rules,
 
