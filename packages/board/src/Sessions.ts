@@ -42,7 +42,12 @@ export type Home = typeof Home.Type
 export const SessionLine = Schema.Struct({ ...Change.fields, home: Schema.NullOr(Home) })
 export type SessionLine = typeof SessionLine.Type
 
-const Where = Schema.Struct({ type: Schema.String, id: Schema.String })
+const Placed = Schema.Struct({
+	kind: Schema.String,
+	id: Schema.String,
+	type: Schema.String,
+	home: Schema.String,
+})
 
 /**
  * An agent's session: everything one connected agent changed in one day
@@ -102,61 +107,59 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 		)
 	},
 
-	/** What a session changed, in the order it did, each line with the task or project it is on. */
+	/**
+	 * What a session changed, in the order it did, each line with the task or
+	 * project it is on. Homes are read a set at a time: one read for the
+	 * messages, updates and links the lines name, one for their tasks and
+	 * projects, however long the session.
+	 */
 	changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
 		const start = startOf(day)
-		const homes = new Map<string, Home | null>()
-		const homeOf = (type: string, id: string): Home | null => {
-			const known = homes.get(`${type}:${id}`)
-			if (known !== undefined) {
-				return known
+		const lines = records.madeBy(agent, start, start + DAY)
+		const idsOf = (types: ReadonlyArray<string>) =>
+			JSON.stringify([
+				...new Set(lines.filter((line) => types.includes(line.type)).map((line) => line.record)),
+			])
+		// a message's, an update's and a link's place: the task or project it sits on
+		const placed = new Map(
+			rows(
+				sql,
+				Placed,
+				`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
+				UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
+				UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
+				idsOf(["message"]),
+				idsOf(["update"]),
+				idsOf(["link"]),
+			).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
+		)
+		const placeOf = (type: string, id: string) =>
+			type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
+		const places = lines.flatMap((line) => {
+			const place = placeOf(line.type, line.record)
+			return place === undefined ? [] : [place]
+		})
+		const wanted = (type: string) =>
+			JSON.stringify([
+				...new Set(places.filter((place) => place.type === type).map((place) => place.id)),
+			])
+		const homes = new Map<string, Home>(
+			rows(
+				sql,
+				Home,
+				`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
+				UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
+				wanted("task"),
+				wanted("project"),
+			).map((home) => [`${home.type}:${home.id}`, home] as const),
+		)
+		return lines.map((line) => {
+			const place = placeOf(line.type, line.record)
+			return {
+				...line,
+				home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
 			}
-			const found = findHome(type, id)
-			homes.set(`${type}:${id}`, found)
-			return found
-		}
-		const findHome = (type: string, id: string): Home | null => {
-			switch (type) {
-				case "task":
-					return (
-						rows(
-							sql,
-							Home,
-							`SELECT 'task' AS type, id, number, title FROM tasks WHERE id = ?`,
-							id,
-						)[0] ?? null
-					)
-				case "project":
-					return (
-						rows(
-							sql,
-							Home,
-							`SELECT 'project' AS type, id, NULL AS number, title FROM projects WHERE id = ?`,
-							id,
-						)[0] ?? null
-					)
-				case "message":
-				case "update":
-				case "link": {
-					const [where] = rows(
-						sql,
-						Where,
-						type === "message"
-							? `SELECT home_type AS type, home AS id FROM messages WHERE id = ?`
-							: type === "update"
-								? `SELECT 'project' AS type, project AS id FROM updates WHERE id = ?`
-								: `SELECT source_type AS type, source AS id FROM links WHERE id = ?`,
-						id,
-					)
-					return where === undefined ? null : homeOf(where.type, where.id)
-				}
-				default:
-					return null
-			}
-		}
-		return records
-			.madeBy(agent, start, start + DAY)
-			.map((line) => ({ ...line, home: homeOf(line.type, line.record) }))
+		})
 	},
 
 	/**
