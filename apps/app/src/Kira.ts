@@ -1,3 +1,4 @@
+import { Backup } from "@kira/board/Backup"
 import { Api } from "@kira/board/Api"
 import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
@@ -7,7 +8,7 @@ import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
 import type { Change } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
-import { Cause, Context, Effect, Layer, Option, Schema } from "effect"
+import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { RpcClient, RpcSerialization } from "effect/rpc"
@@ -64,8 +65,9 @@ export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: u
 ) {}
 
 /**
- * The person signed in, and the workspace's prefix. Someone the gate let in
- * who hasn't joined yet joins here, named by their address until they change it.
+ * The person signed in, and the workspace's prefix, once they have joined.
+ * Someone the gate let in who hasn't joined yet is SignedOut here: the
+ * welcome screen (Welcome.ts) asks them to join, or to restore a backup first.
  */
 export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 	success: Schema.Struct({ email: Schema.String, name: Schema.String, prefix: Schema.String }),
@@ -75,15 +77,113 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) => () =>
-				Effect.gen(function* () {
-					const me = yield* client.Me()
-					if (me.name !== null) {
-						return { email: me.email, name: me.name, prefix: me.prefix }
-					}
-					const name = me.email.split("@")[0] ?? me.email
-					yield* client.Join({ name })
-					return { email: me.email, name, prefix: me.prefix }
-				}).pipe(Effect.mapError(() => new SignedOut())),
+				client.Me().pipe(
+					Effect.mapError(() => new SignedOut()),
+					Effect.flatMap(({ email, name, prefix }) =>
+						name === null ? Effect.fail(new SignedOut()) : Effect.succeed({ email, name, prefix }),
+					),
+				),
+		),
+	)
+}
+
+/** Who the gate let in, joined or not: what the welcome screen needs. */
+export class Whoami extends UiRpc.QueryService<Whoami>()("kira/Whoami", {
+	group: Api,
+	client: KiraClient,
+	tag: "Me",
+	staleTime: "1 hour",
+}) {}
+
+const Settled = Schema.Struct({ error: Schema.NullOr(Schema.String) })
+const reload = Effect.sync(() => location.reload())
+const settledBy = <E>(
+	effect: Effect.Effect<void, E>,
+	words: (error: E) => string,
+): Effect.Effect<typeof Settled.Type> =>
+	effect.pipe(
+		Effect.as({ error: null }),
+		Effect.catch((error: E) => Effect.succeed({ error: words(error) })),
+	)
+const refusalWords = (error: unknown, otherwise: string) =>
+	Schema.is(Refused)(error) ? error.message : otherwise
+
+/** Joins the workspace under a name, then opens it afresh: every screen reads as a member. */
+export class JoinWorkspace extends Command.Service<JoinWorkspace>()("kira/JoinWorkspace", {
+	args: { name: Schema.String },
+	success: Settled,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ name }) =>
+					settledBy(client.Join({ name }).pipe(Effect.andThen(reload)), (error) =>
+						refusalWords(error, "Couldn't reach the workspace. Try again."),
+					),
+		),
+	)
+}
+
+/**
+ * Puts a backup file into a workspace that holds nothing yet, then opens it
+ * afresh. Refused once anything is here, so it is offered before joining.
+ */
+export class RestoreBackup extends Command.Service<RestoreBackup>()("kira/RestoreBackup", {
+	args: { file: Schema.instanceOf(File) },
+	success: Settled,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ file }) =>
+					settledBy(
+						Effect.tryPromise({
+							try: () => file.text(),
+							catch: () => "Couldn't read the file.",
+						}).pipe(
+							Effect.flatMap((text) =>
+								Effect.mapError(
+									Schema.decodeEffect(Schema.fromJsonString(Backup))(text),
+									() => "This isn't a Kira backup file.",
+								),
+							),
+							Effect.flatMap((backup) => client.BackupRestore({ backup })),
+							Effect.andThen(reload),
+						),
+						(error) =>
+							typeof error === "string"
+								? error
+								: refusalWords(error, "Couldn't reach the workspace. Try again."),
+					),
+		),
+	)
+}
+
+/** Everything the workspace holds, saved as a JSON file. Only a person may take it. */
+export class DownloadBackup extends Command.Service<DownloadBackup>()("kira/DownloadBackup", {
+	args: {},
+	success: Settled,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				settledBy(
+					Effect.all([client.BackupTake(), DateTime.now]).pipe(
+						Effect.flatMap(([backup, now]) =>
+							Effect.sync(() => {
+								const url = URL.createObjectURL(
+									new Blob([JSON.stringify(backup)], { type: "application/json" }),
+								)
+								const link = document.createElement("a")
+								link.href = url
+								link.download = `kira-backup-${DateTime.formatIsoDateUtc(now)}.json`
+								link.click()
+								URL.revokeObjectURL(url)
+							}),
+						),
+					),
+					(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
+				),
 		),
 	)
 }
@@ -349,13 +449,6 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	)
 }
 
-export class Join extends UiRpc.CommandService<Join>()("kira/Join", {
-	group: Api,
-	client: KiraClient,
-	tag: "Join",
-	invalidates: () => [GetMe, People],
-}) {}
-
 /**
  * Reads every list again: the pages a screen holds, the counts, the projects
  * and the open records. Run when the pulse says someone changed something.
@@ -385,6 +478,10 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 /** Everything the screens' data needs, given an HTTP client. */
 export const KiraLayer = Layer.mergeAll(
 	GetMe.layer,
+	Whoami.layer,
+	JoinWorkspace.layer,
+	RestoreBackup.layer,
+	DownloadBackup.layer,
 	People.layer,
 	Agents.layer,
 	TaskCounts.layer,
@@ -401,7 +498,6 @@ export const KiraLayer = Layer.mergeAll(
 	DisconnectAgent.layer,
 	EditCode.layer,
 	UndoChange.layer,
-	Join.layer,
 	RefreshAll.layer,
 ).pipe(Layer.provideMerge(KiraClient.layer), Layer.provide(SecureRandom.layerWebCrypto))
 
