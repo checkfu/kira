@@ -31,6 +31,7 @@ const refused = (tag: RefusalTag, work: () => void) => {
 const board = () => {
 	const made = makeBoard(memory())
 	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BOB, person("ada@example.com", 1))
 	made.people.join(BOB, "Bob", person(BOB, 1))
 	return made
 }

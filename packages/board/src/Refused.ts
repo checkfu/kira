@@ -26,6 +26,8 @@ export const RefusalTag = Schema.Literals([
 	"Unavailable",
 	"NeedsApproval",
 	"Paused",
+	"NotInvited",
+	"LastPerson",
 	"ReadOnlyAgent",
 ])
 export type RefusalTag = typeof RefusalTag.Type
@@ -51,6 +53,8 @@ export const REFUSALS = {
 	BlockingBothWays: "The other task already blocks this one: two tasks can't block each other.",
 	Unavailable: "This couldn't be read just now. Try again in a moment.",
 	NeedsApproval: "This waits for a person's yes.",
+	NotInvited: "You haven't been invited to this workspace. Ask a member to invite this address.",
+	LastPerson: "This is the workspace's last member, so they can't be removed.",
 	Paused: "This agent is paused. Its person can resume it in Kira; signing in again won't.",
 	ReadOnlyAgent:
 		"This agent may read and post messages, not change things. Its person can allow it in Kira.",

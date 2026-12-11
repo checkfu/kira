@@ -256,6 +256,7 @@ describe("the server's answers", () => {
 	it.effect("a person starts a coding session and sees only their own", () =>
 		Effect.gen(function* () {
 			const board = joined()
+			board.people.invite("bob@example.com", person("ada@example.com", 3))
 			board.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
 			const BOB = { headers: { [ACTOR_HEADER]: "bob@example.com" } }
 			const api = yield* clientOf(board)
@@ -316,6 +317,7 @@ describe("the server's answers", () => {
 				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
 				AnswerApproval: refusedTag(api.ApprovalAnswer({ id: "none", yes: true }, CLAUDE)),
 				ChangeAgent: refusedTag(api.AgentSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
+				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
 				UndoSession: refusedTag(
 					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),

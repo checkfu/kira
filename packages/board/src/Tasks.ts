@@ -295,7 +295,10 @@ export const taskType = (sql: Sql): RecordType => ({
 		) {
 			throw refusal("NotFound", "There is no project like that to put this in.")
 		}
-		if (field === "assignee" && !any(sql, "SELECT 1 FROM people WHERE email = ?", value)) {
+		if (
+			field === "assignee" &&
+			!any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", value)
+		) {
 			throw refusal("NotFound", "Nobody here has that email.")
 		}
 		// clearing a delegate always works; naming one needs an agent that is connected now

@@ -18,7 +18,9 @@ const adasClaude: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "
 const board = (sql = memory()) => {
 	const made = makeBoard(sql)
 	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BEN, person("ada@example.com", 1))
 	made.people.join(BEN, "Ben", person(BEN, 1))
+	made.people.invite(CY, person("ada@example.com", 1))
 	made.people.join(CY, "Cy", person(CY, 1))
 	return made
 }
@@ -291,6 +293,10 @@ describe("notices", () => {
 		const sql = memory()
 		const made = makeBoard(sql)
 		for (let index = 0; index < 51; index++) {
+			// the first starts the workspace; they invite the rest
+			if (index > 0) {
+				made.people.invite(`p${index}@example.com`, person("p0@example.com", 1))
+			}
 			made.people.join(`p${index}@example.com`, `P${index}`, person(`p${index}@example.com`, 1))
 		}
 		const filing = timed(() => {

@@ -31,7 +31,14 @@ describe("people", () => {
 	it("a person joins once, as themselves, whatever the case of their address", () => {
 		const { people } = board()
 		const again = people.join("Ada@Example.com", "Someone else", person("ADA@example.com", 5))
-		assert.deepStrictEqual(again, { email: ADA, name: "Ada", joinedAt: 1 })
+		assert.deepStrictEqual(again, {
+			email: ADA,
+			name: "Ada",
+			joinedAt: 1,
+			state: "active",
+			invitedBy: null,
+			invitedAt: null,
+		})
 		assert.deepStrictEqual(
 			people.list().map((each) => each.email),
 			[ADA],
@@ -79,6 +86,7 @@ describe("agents", () => {
 
 	it("only its person connects or disconnects it, and never through an agent", () => {
 		const { agents, people } = board()
+		people.invite(BOB, person("ada@example.com", 2))
 		people.join(BOB, "Bob", person(BOB, 2))
 		agents.connect(CLAUDE, "Claude", person(ADA, 10))
 		refused("NotYours", () => agents.connect(CLAUDE, "Claude", person(BOB, 11)))
@@ -100,6 +108,7 @@ describe("agents", () => {
 
 	it("the gate lets in members, and agents only for their own person", () => {
 		const { agents, people } = board()
+		people.invite(BOB, person("ada@example.com", 2))
 		people.join(BOB, "Bob", person(BOB, 2))
 		agents.connect(CLAUDE, "Claude", person(ADA, 10))
 		assert.deepStrictEqual(agents.admit("Ada@example.com", null, "screen", 5), person(ADA, 5))
@@ -120,6 +129,7 @@ describe("agents", () => {
 
 	it("its person pauses and resumes it: paused, every call is refused, and it stays signed in", () => {
 		const { agents, people } = board()
+		people.invite(BOB, person("ada@example.com", 2))
 		people.join(BOB, "Bob", person(BOB, 2))
 		agents.connect(CLAUDE, "Claude", person(ADA, 10))
 		refused("PeopleOnly", () =>
@@ -141,5 +151,61 @@ describe("agents", () => {
 		})
 		assert.deepStrictEqual([chosen.mayWrite, chosen.trusted], [false, true])
 		assert.isTrue(agents.set(CLAUDE, "mayWrite", true, person(ADA, 11)).mayWrite)
+	})
+})
+
+describe("members", () => {
+	const DAY = 86_400_000
+	it("the first to sign in starts the workspace; after that only the invited join, within 7 days", () => {
+		const { people } = board()
+		refused("NotInvited", () => people.join(BOB, "Bob", person(BOB, 2)))
+		refused("NotAMember", () => people.invite("cy@example.com", person(BOB, 2)))
+		refused("BadInput", () => people.invite("not an address", person(ADA, 2)))
+		const invited = people.invite("Bob@Example.com", person(ADA, 3))
+		assert.deepStrictEqual([invited.email, invited.state, invited.invitedBy], [BOB, "invited", ADA])
+		// invited is not yet a member: nothing is assigned to them, and they aren't listed as one
+		assert.isFalse(people.has(BOB))
+		assert.deepStrictEqual(
+			people.list().map((each) => each.email),
+			[ADA],
+		)
+		assert.strictEqual(people.join(BOB, "Bob", person(BOB, 4)).state, "active")
+		refused("NameTaken", () => people.invite(BOB, person(ADA, 5)))
+		// an invitation nobody takes up is over after 7 days, and can be sent again
+		people.invite("cy@example.com", person(ADA, 10))
+		refused("NotInvited", () =>
+			people.join("cy@example.com", "Cy", person("cy@example.com", 10 + 7 * DAY)),
+		)
+		people.invite("cy@example.com", person(ADA, 20 + 7 * DAY))
+		people.withdraw("cy@example.com", person(BOB, 21 + 7 * DAY))
+		refused("NotInvited", () =>
+			people.join("cy@example.com", "Cy", person("cy@example.com", 22 + 7 * DAY)),
+		)
+	})
+
+	it("removing a member disconnects their agents and unassigns their work, and each can be put back", () => {
+		const made = board()
+		const { people, agents, tasks, projects } = made
+		refused("LastPerson", () => made.removePerson(ADA, person(ADA, 2), "r0"))
+		people.invite(BOB, person(ADA, 2))
+		people.join(BOB, "Bob", person(BOB, 3))
+		agents.connect(CODEX, "Codex", person(BOB, 4))
+		tasks.file({ id: "t", title: "Bob's", assignee: BOB }, person(ADA, 5), "k1")
+		tasks.edit("t", "delegate", null, CODEX, person(BOB, 6), "k2")
+		projects.create({ id: "p", title: "Bob leads", lead: BOB }, person(ADA, 7), "k3")
+		refused("PeopleOnly", () => made.removePerson(BOB, agents.admit(BOB, CODEX, "mcp", 8), "r1"))
+		made.removePerson(BOB, person(ADA, 9), "r2")
+		assert.isFalse(people.has(BOB))
+		refused("NotAMember", () => agents.admit(BOB, null, "screen", 10))
+		assert.isFalse(agents.get(CODEX)?.connected)
+		assert.deepStrictEqual([tasks.get("t")?.assignee, tasks.get("t")?.delegate], [null, null])
+		assert.strictEqual(projects.get("p")?.lead, null)
+		// history still names them, and says who unassigned the work
+		assert.strictEqual(people.everyone(11).find((each) => each.email === BOB)?.name, "Bob")
+		assert.strictEqual(made.activity("task", "t").at(-1)?.by, ADA)
+		// nothing new is assigned to someone removed; invited again, they come back as themselves
+		refused("NotFound", () => tasks.edit("t", "assignee", null, BOB, person(ADA, 12), "k4"))
+		people.invite(BOB, person(ADA, 13))
+		assert.strictEqual(people.join(BOB, "Bob", person(BOB, 14)).state, "active")
 	})
 })

@@ -10,7 +10,12 @@ CREATE TABLE counters (name TEXT PRIMARY KEY, last INTEGER NOT NULL);
 CREATE TABLE people (
 	email TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
-	joined_at INTEGER NOT NULL
+	joined_at INTEGER NOT NULL,
+	-- active, invited (until they sign in, for 7 days) or removed
+	state TEXT NOT NULL DEFAULT 'active',
+	invited_by TEXT,
+	invited_at INTEGER,
+	removed_at INTEGER
 );
 -- Apps a person connected over MCP. An agent acts for its owner while connected.
 CREATE TABLE agents (

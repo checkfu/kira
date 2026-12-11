@@ -93,7 +93,7 @@ export const projectType = (sql: Sql): RecordType => ({
 		if (
 			field === "lead" &&
 			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM people WHERE email = ?", value)
+			!any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", value)
 		) {
 			throw refusal("NotFound", "Nobody here has that email.")
 		}

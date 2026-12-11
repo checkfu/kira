@@ -295,6 +295,27 @@ export class SessionUndo extends Rpc.make("SessionUndo", {
 	error: Refused,
 }) {}
 
+/** Invites an address: its person becomes a member when they first sign in, within 7 days. */
+export class PersonInvite extends Rpc.make("PersonInvite", {
+	payload: { email: Schema.String },
+	success: Person,
+	error: Refused,
+}) {}
+
+/** Takes an invitation back before its person has signed in. */
+export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
+	payload: { email: Schema.String },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Removes a member: their agents are disconnected and their work is unassigned. Not the last member. */
+export class PersonRemove extends Rpc.make("PersonRemove", {
+	payload: { email: Schema.String, key: Key },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Changes one of the choices a person has about their own agent: paused, may write, trusted. */
 export class AgentSet extends Rpc.make("AgentSet", {
 	payload: { id: AgentId, choice: AgentChoice, to: Schema.Boolean },
@@ -448,6 +469,9 @@ export const Api = RpcGroup.make(
 	Search,
 	LinkSet,
 	Unlink,
+	PersonInvite,
+	PersonWithdraw,
+	PersonRemove,
 	AgentSet,
 	Approvals,
 	ApprovalsPast,

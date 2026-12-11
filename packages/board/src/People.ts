@@ -12,10 +12,24 @@ export const PersonName = Schema.String.check(
 	Schema.isMaxLength(100),
 )
 
+/**
+ * Where a person is: a member, invited and yet to sign in, or removed. A
+ * removed person keeps their name in history and can be invited again.
+ */
+export const PersonState = Schema.Literals(["active", "invited", "removed"])
+export type PersonState = typeof PersonState.Type
+
+/** How long an invitation waits for its person to sign in. */
+export const INVITE_LASTS = 7 * 86_400_000
+
 export const Person = Schema.Struct({
 	email: Email,
 	name: PersonName,
 	joinedAt: Schema.Int,
+	state: PersonState,
+	/** Who invited them and when, while they are invited. */
+	invitedBy: Schema.NullOr(Email),
+	invitedAt: Schema.NullOr(Schema.Int),
 })
 export type Person = typeof Person.Type
 
@@ -41,6 +55,7 @@ export const PERSON_ONLY = [
 	"UndoSession",
 	"AnswerApproval",
 	"ChangeAgent",
+	"ManagePeople",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 
@@ -51,11 +66,22 @@ export const personOnly = (operation: PersonOnly, actor: Actor): void => {
 	}
 }
 
-const SELECT = "SELECT email, name, joined_at AS joinedAt FROM people"
+const SELECT =
+	"SELECT email, name, joined_at AS joinedAt, state, invited_by AS invitedBy, invited_at AS invitedAt FROM people"
 
 export const makePeople = (sql: Sql) => {
 	const get = (email: string): Person | undefined =>
 		rows(sql, Person, `${SELECT} WHERE email = ?`, emailOf(email))[0]
+	const active = (email: string): boolean =>
+		any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", emailOf(email))
+	/** An invitation nobody took up in 7 days is over. */
+	const expire = (at: number) =>
+		sql.run(
+			`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
+			WHERE state = 'invited' AND invited_at <= ?`,
+			at,
+			at - INVITE_LASTS,
+		)
 
 	return {
 		/**
@@ -71,12 +97,30 @@ export const makePeople = (sql: Sql) => {
 			if (!Schema.is(Email)(address) || !Schema.is(PersonName)(name)) {
 				throw refusal("BadInput")
 			}
-			sql.run(
-				"INSERT INTO people (email, name, joined_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING",
-				address,
-				name,
-				actor.at,
-			)
+			expire(actor.at)
+			const before = get(address)
+			if (before?.state === "active") {
+				return before
+			}
+			if (before?.state === "invited") {
+				// accepting the invitation: they are a member from now
+				sql.run(
+					"UPDATE people SET state = 'active', name = ?, joined_at = ?, invited_by = NULL, invited_at = NULL WHERE email = ?",
+					name,
+					actor.at,
+					address,
+				)
+			} else if (before === undefined && !any(sql, "SELECT 1 FROM people WHERE state = 'active'")) {
+				// nobody is here yet: the first to sign in starts the workspace
+				sql.run(
+					"INSERT INTO people (email, name, joined_at) VALUES (?, ?, ?)",
+					address,
+					name,
+					actor.at,
+				)
+			} else {
+				throw refusal("NotInvited")
+			}
 			const joined = get(address)
 			if (joined === undefined) {
 				throw refusal("NotFound")
@@ -84,11 +128,94 @@ export const makePeople = (sql: Sql) => {
 			return joined
 		},
 
+		/**
+		 * Invites an address: its person becomes a member when they first sign
+		 * in, within 7 days. Inviting someone removed brings them back the same
+		 * way. Only a member, and only a person.
+		 */
+		invite: (email: string, actor: Actor): Person => {
+			personOnly("ManagePeople", actor)
+			const address = emailOf(email)
+			if (!Schema.is(Email)(address)) {
+				throw refusal("BadInput", "That isn't an email address.")
+			}
+			if (!active(actor.by)) {
+				throw refusal("NotAMember")
+			}
+			expire(actor.at)
+			if (active(address)) {
+				throw refusal("NameTaken", "They are already a member.")
+			}
+			sql.run(
+				`INSERT INTO people (email, name, joined_at, state, invited_by, invited_at) VALUES (?, ?, ?, 'invited', ?, ?)
+				ON CONFLICT (email) DO UPDATE SET state = 'invited', invited_by = excluded.invited_by,
+					invited_at = excluded.invited_at, removed_at = NULL`,
+				address,
+				address,
+				actor.at,
+				emailOf(actor.by),
+				actor.at,
+			)
+			const invited = get(address)
+			if (invited === undefined) {
+				throw refusal("NotFound")
+			}
+			return invited
+		},
+
+		/** Takes an invitation back before its person has signed in. */
+		withdraw: (email: string, actor: Actor): void => {
+			personOnly("ManagePeople", actor)
+			if (!active(actor.by)) {
+				throw refusal("NotAMember")
+			}
+			if (get(email)?.state !== "invited") {
+				throw refusal("NotFound", "There is no open invitation for that address.")
+			}
+			sql.run(
+				"UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL WHERE email = ?",
+				actor.at,
+				emailOf(email),
+			)
+		},
+
+		/**
+		 * Marks a member removed: they can no longer sign in to this workspace.
+		 * Refused for the last member. What follows from it (their work, their
+		 * agents) is the board's `removePerson`.
+		 */
+		remove: (email: string, actor: Actor): void => {
+			personOnly("ManagePeople", actor)
+			if (!active(actor.by)) {
+				throw refusal("NotAMember")
+			}
+			if (!active(email)) {
+				throw refusal("NotFound", "They aren't a member.")
+			}
+			if (!any(sql, "SELECT 1 FROM people WHERE state = 'active' AND email != ?", emailOf(email))) {
+				throw refusal("LastPerson")
+			}
+			sql.run(
+				"UPDATE people SET state = 'removed', removed_at = ? WHERE email = ?",
+				actor.at,
+				emailOf(email),
+			)
+		},
+
 		get,
-		has: (email: string): boolean =>
-			any(sql, "SELECT 1 FROM people WHERE email = ?", emailOf(email)),
-		/** Everyone in the workspace, by name. */
-		list: (): ReadonlyArray<Person> => rows(sql, Person, `${SELECT} ORDER BY name, email`),
+		/** Whether this address is a member now: not invited, not removed. */
+		has: active,
+		/** The members, by name. */
+		list: (): ReadonlyArray<Person> =>
+			rows(sql, Person, `${SELECT} WHERE state = 'active' ORDER BY name, email`),
+		/**
+		 * Everyone the workspace knows: members, the invited, and the removed,
+		 * whose names history still shows.
+		 */
+		everyone: (at: number): ReadonlyArray<Person> => {
+			expire(at)
+			return rows(sql, Person, `${SELECT} ORDER BY name, email`)
+		},
 	}
 }
 export type People = ReturnType<typeof makePeople>

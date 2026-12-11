@@ -29,6 +29,7 @@ const memory = (): Sql => {
 const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEN, person("ada@example.com", 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
 	board.code.start(
 		{ id: SESSION, title: "Go", prompt: "Build it", project: null, harness: "pi", model: "m" },
