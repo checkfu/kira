@@ -51,6 +51,7 @@ import {
 	agentsOf,
 } from "./Kira.ts"
 import type { AgentChoice } from "./Kira.ts"
+import type { LinkShown } from "@kira/board/Links"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
@@ -482,6 +483,7 @@ type Detail = AsyncResult.AsyncResult<
 		readonly duplicates: ReadonlyArray<TaskRef>
 		readonly parent: TaskRef | null
 		readonly subtasks: ReadonlyArray<Subtask>
+		readonly links: ReadonlyArray<LinkShown>
 	},
 	{ readonly _tag: string }
 >
@@ -491,8 +493,10 @@ interface Links {
 	readonly duplicates: ReadonlyArray<TaskRef>
 	readonly parent: TaskRef | null
 	readonly subtasks: ReadonlyArray<Subtask>
+	/** what it blocks, is blocked by, and relates to, on and off */
+	readonly links: ReadonlyArray<LinkShown>
 }
-const NO_LINKS: Links = { original: null, duplicates: [], parent: null, subtasks: [] }
+const NO_LINKS: Links = { original: null, duplicates: [], parent: null, subtasks: [], links: [] }
 const linksOf = (detail: Detail) =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
@@ -613,8 +617,14 @@ const taskView = (
 						key: `thread:${task.id}`,
 						props: { homeType: "task", home: task.id, archived: task.archived },
 					}),
-					ActivityFeed(h, activity, actors, projects, "task", (seq) =>
-						TaskPageMessage.ClickedUndo({ seq }),
+					ActivityFeed(
+						h,
+						activity,
+						actors,
+						projects,
+						"task",
+						(seq) => TaskPageMessage.ClickedUndo({ seq }),
+						{ links: links.links, prefix },
 					),
 				),
 			),

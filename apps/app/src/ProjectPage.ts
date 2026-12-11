@@ -32,7 +32,8 @@ import {
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
 import type { Happened } from "./ActivityFeed.ts"
-import { Feed, nameOf } from "./ActivityFeed.ts"
+import { Feed, linkSaid, nameOf } from "./ActivityFeed.ts"
+import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectHref, projectTasksHref } from "./routes.ts"
 import {
@@ -54,6 +55,8 @@ import {
 	Projects,
 	refusedAs,
 	TaskCounts,
+	GetMe,
+	prefixShown,
 } from "./Kira.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -187,7 +190,11 @@ const fillWidth = stylex.create({
 const newRequest = () => `edit_${crypto.randomUUID()}`
 
 type Detail = AsyncResult.AsyncResult<
-	{ readonly project: DetailedProject; readonly history: ReadonlyArray<Change> },
+	{
+		readonly project: DetailedProject
+		readonly history: ReadonlyArray<Change>
+		readonly links: ReadonlyArray<LinkShown>
+	},
 	unknown
 >
 
@@ -213,10 +220,14 @@ const decodePriority = Schema.decodeUnknownOption(Priority)
 const happened = (
 	people: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<Change>,
+	linked: { readonly links: ReadonlyArray<LinkShown>; readonly prefix: string },
 ): ReadonlyArray<Happened> =>
 	activity.map((entry) => {
 		const to = plain(entry.now)
 		const said = (() => {
+			if (entry.type === "link") {
+				return linkSaid(entry, linked.links, linked.prefix)
+			}
 			switch (entry.field) {
 				case "created":
 					return "created the project"
@@ -285,6 +296,7 @@ export const ProjectPage = Html.component({
 	message: ProjectPageMessage,
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		// How many of the project's tasks have each status: its progress, without its tasks.
 		counts: { query: TaskCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
@@ -390,7 +402,13 @@ export const ProjectPage = Html.component({
 							model,
 							peopleOf(h.queries.people),
 							actorsOf(h.queries.people, h.queries.agents),
-							happened(actorsOf(h.queries.people, h.queries.agents), activityOf(h.queries.detail)),
+							happened(actorsOf(h.queries.people, h.queries.agents), activityOf(h.queries.detail), {
+								links: Option.match(AsyncResult.value(h.queries.detail), {
+									onNone: () => [],
+									onSome: (detail) => detail.links,
+								}),
+								prefix: prefixShown(h.queries.me),
+							}),
 							byStatus,
 						),
 				}),

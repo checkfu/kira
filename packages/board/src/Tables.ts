@@ -125,6 +125,21 @@ CREATE TABLE messages (
 );
 CREATE INDEX messages_home ON messages (home_type, home, created_at, id);
 
+-- A link joins two records: neither changes. Its id says what it joins; archived means off.
+CREATE TABLE links (
+	id TEXT PRIMARY KEY,
+	source_type TEXT NOT NULL,
+	source TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	target_type TEXT NOT NULL,
+	target TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX links_source ON links (source_type, source);
+CREATE INDEX links_target ON links (target_type, target);
+
 -- Search. The database keeps the words in step with the records, and drops them with the row.
 CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
 CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN

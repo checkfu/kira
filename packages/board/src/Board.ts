@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
+import { linkType, makeLinks } from "./Links.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import { makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
@@ -36,6 +37,7 @@ export const makeBoard = (sql: Sql) => {
 		projectType(sql),
 		codeSessionType(sql),
 		messageType(sql),
+		linkType(sql),
 	])
 	const setting = (name: string): string | undefined =>
 		rows(
@@ -49,6 +51,7 @@ export const makeBoard = (sql: Sql) => {
 	const projects = makeProjects(sql, records)
 	const code = makeCodeSessions(sql, records)
 	const messages = makeMessages(sql, records)
+	const links = makeLinks(sql, records)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
@@ -83,6 +86,7 @@ export const makeBoard = (sql: Sql) => {
 		projects,
 		code,
 		messages,
+		links,
 
 		people,
 		agents,
@@ -125,6 +129,14 @@ export const makeBoard = (sql: Sql) => {
 
 		/** A record's history, oldest first. */
 		history: records.history,
+		/**
+		 * What a task or project shows as its activity: its own lines, and those
+		 * of the links it is an end of, in the order they were made.
+		 */
+		activity: (type: "task" | "project", id: string) =>
+			[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
+				(a, b) => a.seq - b.seq,
+			),
 		/** Puts back one change; see `Records.undo`. */
 		undo: records.undo,
 		/**

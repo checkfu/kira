@@ -129,7 +129,7 @@ export const handlers = (
 				const parent = task.parent === null ? undefined : board.tasks.get(task.parent)
 				return {
 					task,
-					history: board.history("task", task.id),
+					history: board.activity("task", task.id),
 					original:
 						original === undefined
 							? null
@@ -140,6 +140,7 @@ export const handlers = (
 							? null
 							: { id: parent.id, number: parent.number, title: parent.title },
 					subtasks: board.tasks.subtasksOf(task.id),
+					links: board.links.of("task", task.id),
 				}
 			}),
 		TaskFile: ({ task, key }, { headers }) =>
@@ -159,7 +160,8 @@ export const handlers = (
 		ProjectGet: ({ id }, { headers }) =>
 			change(headers, () => ({
 				project: found(board.projects.get(id)),
-				history: board.history("project", id),
+				history: board.activity("project", id),
+				links: board.links.of("project", id),
 			})),
 		ProjectCreate: ({ project, key }, { headers }) =>
 			change(headers, (actor) => board.projects.create(project, actor, key)),
@@ -216,6 +218,10 @@ export const handlers = (
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
 		Search: ({ text, take }, { headers }) => read(headers, () => board.search(text, take)),
+		LinkSet: ({ link, key }, { headers }) =>
+			change(headers, (actor) => board.links.link(link, actor, key)),
+		Unlink: ({ link, key }, { headers }) =>
+			change(headers, (actor) => board.links.unlink(link, actor, key)),
 		Thread: ({ homeType, home }, { headers }) =>
 			read(headers, () => board.messages.thread(homeType, home)),
 		MessagePost: ({ message, key }, { headers }) =>
