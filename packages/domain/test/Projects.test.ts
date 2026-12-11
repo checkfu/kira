@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
-import { it } from "@effect/vitest"
+import { expect, it } from "@effect/vitest"
 import { Counter, ISSUES, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
 import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
@@ -14,7 +14,7 @@ import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Issue } from "@kira/issues/Issue.aggregate"
 import { IssueId } from "@kira/issues/Issue.id"
 import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { IssueBoard } from "@kira/issues/IssueBoard.view"
+import { IssueSearch } from "@kira/issues/IssueSearch.query"
 import { IssueDetail } from "@kira/issues/IssueDetail.view"
 import { IssueFile, IssueFiled } from "@kira/issues/IssueFile.command"
 import { IssueProjectSet, IssueSetProject } from "@kira/issues/IssueSetProject.command"
@@ -228,7 +228,9 @@ it.effect("an issue is filed into a project, and moves out of it", () =>
 			first,
 			new IssueProjectSet({ from: launch.id, to: null, stamp: personOnScreen(ada) }),
 		),
-		Story.view(IssueBoard, WORKSPACE, (board) => board.issues[first.id]?.project === null),
+		Story.query(IssueSearch, {}, (page) => {
+			expect(page.entries.find((issue) => issue.id === first.id)?.project).toBeNull()
+		}),
 		Story.view(
 			IssueDetail,
 			first,

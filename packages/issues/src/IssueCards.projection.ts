@@ -3,13 +3,15 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import type { Email } from "@kira/core/Email"
 import { IssueArchived, IssueRestored } from "./IssueArchive.command.ts"
 import { IssueAssigned } from "./IssueAssign.command.ts"
 import { Issue } from "./Issue.aggregate.ts"
 import type { IssueId } from "./Issue.id.ts"
-import type { Status } from "./Issue.values.ts"
-import type { IssueCard } from "./IssueCard.ts"
+import { Priority, Status } from "./Issue.values.ts"
+import { issueKey } from "./IssueCard.ts"
+import type { IssueCard, IssueListed } from "./IssueCard.ts"
 import { foldRow } from "./StoredRow.ts"
 import type { StoredRow } from "./StoredRow.ts"
 import { foldCard } from "./IssueCard.fold.ts"
@@ -41,13 +43,50 @@ export interface IssueCardFilter {
 	/** Include archived issues. */
 	readonly archived?: boolean | undefined
 	readonly number?: number | undefined
+	/** These words, in any order, somewhere in the title or the key. */
+	readonly text?: string | undefined
+	/** `newest` (the default): by number, newest first. `board`: by status, then priority, then newest. */
+	readonly order?: IssueOrder | undefined
 }
 
-/** A page of cards, newest number first. `cursor` is null on the last page. */
+export type IssueOrder = "newest" | "board"
+
+/** A page of cards in the order asked for. `cursor` is null on the last page. */
 export interface CardPage {
-	readonly entries: ReadonlyArray<IssueCard>
+	readonly entries: ReadonlyArray<IssueListed>
 	readonly cursor: string | null
 }
+
+/** How many issues a filter finds, by status. */
+export type StatusCounts = Readonly<Partial<Record<Status, number>>>
+
+/** Where a status and a priority sit on the board: the order their schemas list them. */
+export const statusRank = (status: Status) => Status.literals.indexOf(status)
+export const priorityRank = (priority: Priority) => Priority.literals.indexOf(priority)
+
+/** Where a card sits in an order, as a cursor: the next page starts after it. */
+export const cursorOf = (card: IssueCard, order: IssueOrder) =>
+	order === "board"
+		? `${statusRank(card.status)}.${priorityRank(card.priority)}.${card.number}`
+		: String(card.number)
+
+/** A cursor's parts: status rank, priority rank, number. Undefined for one this order never made. */
+export const boardCursor = (cursor: string) => {
+	const [status, priority, number] = cursor.split(".").map(Number)
+	return status === undefined ||
+		priority === undefined ||
+		number === undefined ||
+		[status, priority, number].some((part) => !Number.isInteger(part))
+		? undefined
+		: { status, priority, number }
+}
+
+/** The words of a search, lowercased. */
+export const wordsOf = (text: string) =>
+	text
+		.toLowerCase()
+		.split(/\s+/u)
+		.filter((word) => word !== "")
 
 /** How far a project is: done issues out of those that count. */
 export interface Progress {
@@ -70,6 +109,8 @@ export class IssueCardStore extends Context.Service<
 			filter: IssueCardFilter,
 			page: { readonly after: string | undefined; readonly take: number },
 		) => Effect.Effect<CardPage>
+		/** How many issues the filter finds, by status. Its `order` changes nothing. */
+		readonly counts: (filter: IssueCardFilter) => Effect.Effect<StatusCounts>
 		readonly progress: (
 			projects: ReadonlyArray<ProjectId>,
 		) => Effect.Effect<ReadonlyMap<ProjectId, Progress>>
@@ -118,29 +159,72 @@ export const IssueCardsLive = IssueCards.toLayer(
 	{ version: ISSUE_CARDS_VERSION },
 )
 
-const matches = (card: IssueCard, filter: IssueCardFilter) =>
+const matches = (card: IssueListed, filter: IssueCardFilter) =>
 	(filter.archived === true || !card.archived) &&
 	(filter.statuses === undefined || filter.statuses.includes(card.status)) &&
 	(filter.project === undefined || card.project === filter.project) &&
 	(filter.assignee === undefined || card.assignee === filter.assignee) &&
-	(filter.number === undefined || card.number === filter.number)
+	(filter.number === undefined || card.number === filter.number) &&
+	(filter.text === undefined ||
+		wordsOf(filter.text).every((word) =>
+			`${issueKey(card)} ${card.titleText}`.toLowerCase().includes(word),
+		))
 
-/** The cards a filter wants, newest number first, from any list of cards. */
+/** Sorts cards into an order. */
+const compare = (order: IssueOrder) => (a: IssueCard, b: IssueCard) =>
+	order === "board"
+		? statusRank(a.status) - statusRank(b.status) ||
+			priorityRank(a.priority) - priorityRank(b.priority) ||
+			b.number - a.number
+		: b.number - a.number
+
+/** Whether a card comes after a cursor in an order. */
+const isAfter = (card: IssueCard, order: IssueOrder, after: string | undefined) => {
+	if (after === undefined) {
+		return true
+	}
+	if (order === "newest") {
+		return card.number < Number(after)
+	}
+	const cursor = boardCursor(after)
+	if (cursor === undefined) {
+		return true
+	}
+	const [status, priority] = [statusRank(card.status), priorityRank(card.priority)]
+	return (
+		status > cursor.status ||
+		(status === cursor.status &&
+			(priority > cursor.priority || (priority === cursor.priority && card.number < cursor.number)))
+	)
+}
+
+/** The cards a filter wants, in its order, from any list of cards. */
 export const pageOf = (
-	cards: Iterable<IssueCard>,
+	cards: Iterable<IssueListed>,
 	filter: IssueCardFilter,
 	page: { readonly after: string | undefined; readonly take: number },
 ): CardPage => {
-	const below = page.after === undefined ? Number.POSITIVE_INFINITY : Number(page.after)
+	const order = filter.order ?? "newest"
 	const found = [...cards]
-		.filter((card) => card.number < below && matches(card, filter))
-		.toSorted((a, b) => b.number - a.number)
+		.filter((card) => isAfter(card, order, page.after) && matches(card, filter))
+		.toSorted(compare(order))
 	const entries = found.slice(0, page.take)
 	const last = entries.at(-1)
 	return {
 		entries,
-		cursor: found.length > page.take && last !== undefined ? String(last.number) : null,
+		cursor: found.length > page.take && last !== undefined ? cursorOf(last, order) : null,
 	}
+}
+
+/** How many cards a filter finds, by status, from any list of cards. */
+export const countsOf = (cards: Iterable<IssueListed>, filter: IssueCardFilter): StatusCounts => {
+	const counts: Partial<Record<Status, number>> = {}
+	for (const card of cards) {
+		if (matches(card, filter)) {
+			counts[card.status] = (counts[card.status] ?? 0) + 1
+		}
+	}
+	return counts
 }
 
 /** How far each project is, from any list of cards. */
@@ -164,17 +248,41 @@ export const progressOf = (
 	return counts
 }
 
-/** The store in memory, for stories and local tools. */
-export const IssueCardStoreInMemory = Layer.sync(IssueCardStore, () => {
-	const rows = new Map<IssueId, StoredCard>()
-	const cards = () => [...rows.values()].map((row) => row.card)
-	return {
-		read: (id) => Effect.sync(() => Option.fromUndefinedOr(rows.get(id))),
-		write: (row) =>
-			Effect.sync(() => {
-				rows.set(row.card.id, row)
-			}),
-		find: (filter, page) => Effect.sync(() => pageOf(cards(), filter, page)),
-		progress: (projects) => Effect.sync(() => progressOf(cards(), projects)),
-	}
-})
+const AnyText = Domain.Sealed(Schema.String)
+
+/**
+ * The store in memory, for stories and local tools. Titles are opened through
+ * the vault the stories run with; without one they read as empty.
+ */
+export const IssueCardStoreInMemory = Layer.effect(
+	IssueCardStore,
+	Effect.gen(function* () {
+		const vault = yield* Effect.serviceOption(Domain.Vault)
+		const titleOf = (card: IssueCard) =>
+			Option.match(vault, {
+				onNone: () => Effect.succeed(""),
+				onSome: (open) =>
+					open.open(AnyText, card.title).pipe(
+						Effect.map(Option.getOrElse(() => "")),
+						Effect.orElseSucceed(() => ""),
+					),
+			})
+		const rows = new Map<IssueId, StoredCard>()
+		const cards = () => [...rows.values()].map((row) => row.card)
+		const listed = Effect.suspend(() =>
+			Effect.forEach(cards(), (card) =>
+				titleOf(card).pipe(Effect.map((titleText) => ({ ...card, titleText }))),
+			),
+		)
+		return {
+			read: (id) => Effect.sync(() => Option.fromUndefinedOr(rows.get(id))),
+			write: (row) =>
+				Effect.sync(() => {
+					rows.set(row.card.id, row)
+				}),
+			find: (filter, page) => Effect.map(listed, (found) => pageOf(found, filter, page)),
+			counts: (filter) => Effect.map(listed, (found) => countsOf(found, filter)),
+			progress: (projects) => Effect.sync(() => progressOf(cards(), projects)),
+		}
+	}),
+)

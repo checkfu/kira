@@ -9,6 +9,10 @@ import * as Option from "effect/Option"
 
 export const TextDatabase = Cloudflare.D1.Database("Text")
 
+/** Where texts are kept. The card tables read titles from it, so they make it too. */
+export const TEXT_TABLE =
+	"CREATE TABLE IF NOT EXISTS text (record TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (record, digest))"
+
 /** D1 binds at most 100 values a statement; a text is named by two. */
 const TEXTS_A_STATEMENT = 50
 /** D1 statements in flight at once for one list of texts. */
@@ -28,9 +32,7 @@ export const TextStoreD1 = Layer.effect(
 			created
 				? Effect.void
 				: db
-						.prepare(
-							"CREATE TABLE IF NOT EXISTS text (record TEXT NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (record, digest))",
-						)
+						.prepare(TEXT_TABLE)
 						.run()
 						.pipe(
 							Effect.andThen(

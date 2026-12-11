@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
-import { it } from "@effect/vitest"
+import { expect, it } from "@effect/vitest"
 import { Counter, ISSUES, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
 import { Directory } from "@kira/core/Person/Directory.view"
@@ -27,7 +27,7 @@ import {
 	IssueRestored,
 } from "@kira/issues/IssueArchive.command"
 import { IssueAssign, IssueAssigned } from "@kira/issues/IssueAssign.command"
-import { IssueBoard } from "@kira/issues/IssueBoard.view"
+import { IssueSearch } from "@kira/issues/IssueSearch.query"
 import { IssueDescribe, IssueDescribed } from "@kira/issues/IssueDescribe.command"
 import { IssueDetail } from "@kira/issues/IssueDetail.view"
 import { IssueFile, IssueFiled } from "@kira/issues/IssueFile.command"
@@ -120,16 +120,10 @@ it.effect("each issue a team files takes its next number", () =>
 		Story.replied({ number: 2 }),
 		Story.then(counter, took(2)),
 		Story.then(second, filed(2, "Fix the sidebar")),
-		Story.view(
-			IssueBoard,
-			WORKSPACE,
-			(board) =>
-				Object.values(board.issues)
-					.map((issue) => issue.number)
-					.toSorted((a, b) => a - b)
-					.join() === "1,2" &&
-				Object.values(board.issues).every((issue) => !Object.hasOwn(issue, "description")),
-		),
+		Story.query(IssueSearch, {}, (page) => {
+			expect(page.entries.map((issue) => issue.number)).toEqual([2, 1])
+			expect(page.entries.every((issue) => !Object.hasOwn(issue, "description"))).toBe(true)
+		}),
 	),
 )
 
@@ -304,7 +298,9 @@ it.effect("an archived issue keeps its number and takes no edit until it is rest
 		Story.rejected(new Archived()),
 		Story.when(new IssueAssign({ issueId: first.id, was: null, assignee: ada })),
 		Story.rejected(new Archived()),
-		Story.view(IssueBoard, WORKSPACE, (board) => board.issues[first.id]?.archived === true),
+		Story.query(IssueSearch, { archived: true }, (page) => {
+			expect(page.entries.find((issue) => issue.id === first.id)?.archived).toBe(true)
+		}),
 		Story.when(file(second.id, "Fix the sidebar")),
 		Story.then(counter, took(2)),
 		Story.then(second, filed(2, "Fix the sidebar")),

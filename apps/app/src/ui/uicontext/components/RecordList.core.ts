@@ -57,6 +57,13 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	completion: Schema.optional(Completion),
 	/** today in the reader's time zone, an ISO day, for the finished window; the device's by default */
 	today: Schema.optional(Schema.String),
+	/**
+	 * the app holds only the first of the records and has more to give: the list emits `RequestedMore`
+	 * when the reader nears its end. The app gives records in the order the view sorts and groups them
+	 */
+	more: Schema.optional(Schema.Boolean),
+	/** how many records each top group has in all, by its value, while the list holds only some: the header says this number */
+	totals: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
 	/** show placeholder rows while the records load */
 	loading: Schema.optional(Schema.Boolean),
 	/** the empty state; `create` adds a button that emits `RequestedCreate` */
@@ -119,6 +126,8 @@ export type Entry =
 			readonly depth: 1 | 2
 			/** while the filter hides some of the group's records: how many it has in all ("2 / 3") */
 			readonly total?: number
+			/** how many records the app says the group has in all, loaded or not: the header says this alone */
+			readonly whole?: number
 		}
 	| {
 			readonly _tag: "Row"
@@ -190,7 +199,7 @@ const placeIn = (items: ReadonlyArray<Item>, item: string, before: string | null
 /** The rows and group headers a list draws for its props and collapsed groups, in order. */
 export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string>, moves: Moves = noMoves): Layout => {
 	const moving = moves.values.length > 0 || moves.placed.length > 0
-	const cacheKey = JSON.stringify([props.view, props.columns, collapsed, props.locale, props.completion, props.today, ...(moving ? [moves.values, moves.placed] : [])])
+	const cacheKey = JSON.stringify([props.view, props.columns, collapsed, props.locale, props.completion, props.today, props.totals, ...(moving ? [moves.values, moves.placed] : [])])
 	const cached = layouts.get(props.records)
 	if (cached !== undefined && cached.key === cacheKey && cached.fields === props.fields) {
 		return cached.layout
@@ -265,7 +274,8 @@ export const layoutOf = (props: RecordListProps, collapsed: ReadonlyArray<string
 		const groups = groupItems(sorted, grouped, { locale: props.locale, all: view.emptyGroups === true }).filter((g) => g.value !== "" || g.items.length > 0)
 		for (const group of groups) {
 			const closed = collapsed.includes(group.value)
-			entries.push({ _tag: "Group", group, collapsed: closed, depth: 1, ...totalOf(group.value, group.items.length) })
+			const whole = props.totals?.[group.value]
+			entries.push({ _tag: "Group", group, collapsed: closed, depth: 1, ...totalOf(group.value, group.items.length), ...(whole === undefined ? {} : { whole }) })
 			if (subGrouped === undefined) {
 				rowsOf(group.items, group.value, !closed)
 				continue

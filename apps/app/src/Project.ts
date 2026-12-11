@@ -1,9 +1,7 @@
 import type { Email } from "@kira/core/Email"
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import type { ProjectCard } from "@kira/issues/ProjectCard"
-import type { ProjectId } from "@kira/issues/Project.id"
 import type { Day, ProjectDescription, ProjectStatus } from "@kira/issues/Project.values"
-import type { IssueCard } from "@kira/issues/IssueCard"
 import type { Priority, Title } from "@kira/issues/Issue.values"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -86,19 +84,16 @@ export interface Progress {
 }
 
 /**
- * How far along a project is, worked out from the issues that point at it: done issues out of
- * every live one, leaving out canceled issues and duplicates.
+ * How far along a project is, worked out from how many of its issues have each status: done
+ * issues out of every live one, leaving out canceled issues and duplicates.
  */
-export const progressOf = (project: ProjectId, cards: ReadonlyArray<IssueCard>): Progress => {
-	const counted = cards.filter(
-		(card) =>
-			card.project === project &&
-			!card.archived &&
-			card.status !== "canceled" &&
-			card.status !== "duplicate",
-	)
-	return { done: counted.filter((card) => card.status === "done").length, total: counted.length }
-}
+export const progressOf = (byStatus: Readonly<Record<string, number>>): Progress => ({
+	done: byStatus["done"] ?? 0,
+	total: Object.entries(byStatus).reduce(
+		(sum, [status, count]) => (status === "canceled" || status === "duplicate" ? sum : sum + count),
+		0,
+	),
+})
 
 export const percentOf = ({ done, total }: Progress) =>
 	total === 0 ? 0 : Math.round((done / total) * 100)

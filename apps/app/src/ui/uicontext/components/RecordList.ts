@@ -144,6 +144,7 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedSelectionField: { field: Schema.String },
 	ClickedAction: { action: Schema.String },
 	ToggledGroup: { group: Schema.String },
+	NearedEnd: {},
 	ActivatedRow: { item: Schema.String },
 	CommittedEdit: { item: Schema.String, key: Schema.String, value: Value },
 	UpdatedDraft: { text: Schema.String },
@@ -181,6 +182,9 @@ export type RecordListMessage = typeof RecordListMessage.Type
 
 /** The record views' shared events. A list changes its own view only to clear its filter (`RequestedView`). */
 const NONE = ":none"
+
+/** How many rows from the end the reader is when the list asks the app for more. */
+const MORE_WITHIN = 40
 
 /** The action a single key runs, if one claims it. */
 const actionFor = (actions: ReadonlyArray<ItemAction> | undefined, key: string) =>
@@ -1367,7 +1371,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					collapsed: model.collapsed.includes(group)
 						? model.collapsed.filter((g) => g !== group)
 						: [...model.collapsed, group],
-				}),
+				// a folded group can leave the list too short to scroll: ask for more now
+				}).emit(...(props.more === true ? [RecordListEvents.RequestedMore()] : [])),
+			NearedEnd: () => (props.more === true ? $.emit(RecordListEvents.RequestedMore()) : $.model),
 			ActivatedRow: ({ item }) => (layout.byId.has(item) ? $.emit(RecordListEvents.RequestedOpen({ item })) : $.model),
 			CommittedEdit: ({ item, key, value }) => commitMany(key, [item], () => value, false),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
@@ -1912,7 +1918,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											.children(h.svg.attrs({ width: "10", height: "10", viewBox: "0 0 10 10", fill: "currentColor" }).children(h.path.attr("d", "M1.5 3h7L5 7.5z"))),
 										entry.group.glyph !== undefined && GlyphView(h, entry.group.glyph),
 										h.span.attrs(sx(styles.groupLabel)).children(entry.group.label),
-										entry.total === undefined
+										entry.whole !== undefined
+											? h.span.attrs(sx(styles.count)).children(formatNumber(entry.whole, localeOf(h, props.locale)))
+											: entry.total === undefined
 											? h.span.attrs(sx(styles.count)).children(formatNumber(entry.group.items.length, localeOf(h, props.locale)))
 											: h.span
 													.attrs({ "aria-label": t(h, "recordList.shownOfTotal", { shown: formatNumber(entry.group.items.length, localeOf(h, props.locale)), total: formatNumber(entry.total, localeOf(h, props.locale)) }), ...sx(styles.count) })
@@ -1938,6 +1946,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					const body = h.div.attrs(sx(styles.body))
 					const rows = (area: ContextMenuArea | undefined) => VirtualList(h, {
 							props: virtualProps,
+							// the app holds more records: ask for them before the reader reaches the last row
+							onEmit: only({
+								Scrolled: ({ last, atEnd }) =>
+									props.more === true && (atEnd || last >= layout.keys.length - MORE_WITHIN) ? RecordListMessage.NearedEnd() : undefined,
+							}),
 							view: (virtualList) =>
 								virtualList
 									.viewport(h.div)

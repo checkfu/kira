@@ -17,8 +17,9 @@ import { IssueProject } from "@kira/issues/IssueProject.aggregate"
 import { IssueProjectCreated } from "@kira/issues/IssueProjectCreate.command"
 import { IssueProjectArchived } from "@kira/issues/IssueProjectEdit.command"
 import { IssueProjectSearch } from "@kira/issues/IssueProjectSearch.query"
-import { IssueSearch } from "@kira/issues/IssueSearch.query"
+import { IssueCounts, IssueSearch } from "@kira/issues/IssueSearch.query"
 import { IssueProjectSet } from "@kira/issues/IssueSetProject.command"
+import { IssuePrioritySet } from "@kira/issues/IssueSetPriority.command"
 import { IssueStatusSet } from "@kira/issues/IssueSetStatus.command"
 import { ProjectId } from "@kira/issues/Project.id"
 import { foldRow } from "@kira/issues/StoredRow"
@@ -121,6 +122,60 @@ it.effect(
 			Story.query(IssueSearch, { number: 4 }, []),
 			Story.query(IssueSearch, { number: 4, archived: true }, [{ number: 4, archived: true }]),
 		),
+)
+
+it.effect("a list in board order goes by status, then priority, then newest, across pages", () =>
+	story(
+		joined,
+		Story.given(issue(1), filed(1), new IssueStatusSet({ from: "backlog", to: "todo", stamp })),
+		Story.given(issue(2), filed(2)),
+		Story.given(issue(3), filed(3), new IssuePrioritySet({ from: "none", to: "urgent", stamp })),
+		Story.given(issue(4), filed(4)),
+		as(ada),
+		Story.query(IssueSearch, { order: "board" }, [{ number: 3 }, { number: 4 }], { take: 2 }),
+		Story.query(
+			IssueSearch,
+			{ order: "board" },
+			(page) => {
+				expect(page.cursor).toBe("0.4.4")
+			},
+			{ take: 2 },
+		),
+		Story.query(IssueSearch, { order: "board" }, [{ number: 2 }, { number: 1 }], {
+			take: 2,
+			after: "0.4.4",
+		}),
+	),
+)
+
+it.effect("a list comes with its titles opened, and finds issues by their words or key", () =>
+	story(
+		joined,
+		Story.given(issue(1), filed(1)),
+		Story.given(issue(12), filed(12)),
+		as(ada),
+		Story.query(IssueSearch, {}, [
+			{ number: 12, titleText: "Issue 12" },
+			{ number: 1, titleText: "Issue 1" },
+		]),
+		Story.query(IssueSearch, { text: "issue 12" }, [{ number: 12 }]),
+		Story.query(IssueSearch, { text: "KIR-1" }, [{ number: 12 }, { number: 1 }]),
+		Story.query(IssueSearch, { text: "nothing" }, []),
+	),
+)
+
+it.effect("a list's counts say how many issues each status has", () =>
+	story(
+		joined,
+		Story.given(issue(1), filed(1), new IssueStatusSet({ from: "backlog", to: "done", stamp })),
+		Story.given(issue(2), filed(2)),
+		Story.given(issue(3), filed(3), new IssueProjectSet({ from: null, to: launch.id, stamp })),
+		Story.given(issue(4), filed(4), new IssueArchived({ stamp })),
+		as(ada),
+		Story.query(IssueCounts, {}, { byStatus: { backlog: 2, done: 1 } }),
+		Story.query(IssueCounts, { project: launch.id }, { byStatus: { backlog: 1 } }),
+		Story.query(IssueCounts, { statuses: ["done"] }, { byStatus: { done: 1 } }),
+	),
 )
 
 it.effect("a list reads the card the board shows", () =>
