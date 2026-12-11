@@ -1,0 +1,205 @@
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Markdown, MarkdownParser } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option } from "effect"
+import { type Style, sx } from "./Sx.ts"
+import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+
+// Prose: Markdown from people and agents, rendered as elements (never as HTML). Text the parser
+// doesn't accept (raw HTML, unknown syntax) shows as plain text, so nothing an agent writes can
+// inject markup.
+
+const styles = stylex.create({
+	prose: { color: color.fg, fontSize: font.base, lineHeight: 1.6, overflowWrap: "anywhere" },
+	plain: { whiteSpace: "pre-wrap" },
+	// the rhythm between blocks is a gap, not margins, so a page's own margin reset can't erase it
+	flow: { display: "flex", flexDirection: "column", gap: "0.7em" },
+	// a comfortable line: about 65 characters, however wide the column
+	p: { margin: 0, maxInlineSize: "65ch" },
+	heading: {
+		margin: 0,
+		paddingTop: { default: "0.5em", ":first-child": 0 },
+		fontSize: font.lg,
+		fontWeight: 600,
+		letterSpacing: "-0.01em",
+		lineHeight: 1.35,
+	},
+	// inline code: a quiet gray chip, no border
+	code: {
+		fontFamily: font.mono,
+		fontVariantLigatures: "none",
+		fontSize: "0.875em",
+		paddingBlock: 1,
+		paddingInline: space.xs,
+		borderRadius: corner.tag,
+		backgroundColor: color.selected,
+	},
+	// code blocks: a well
+	pre: {
+		margin: 0,
+		paddingBlock: space.lg,
+		paddingInline: space.xl,
+		overflowX: "auto",
+		borderRadius: corner.control,
+		backgroundColor: color.raised,
+		boxShadow: `inset 0 0 0 1px ${color.line}`,
+		fontFamily: font.mono,
+		fontVariantLigatures: "none",
+		fontSize: font.sm,
+		lineHeight: 1.6,
+	},
+	link: {
+		color: color.fg,
+		fontWeight: 500,
+		textDecoration: "underline",
+		textDecorationColor: { default: color.lineStrong, ":hover": color.fg },
+		textDecorationThickness: 1,
+		textUnderlineOffset: 3,
+		transitionProperty: "text-decoration-color",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.ease,
+	},
+	// a top-level heading reads a step larger; deeper ones stay at the reading size
+	heading1: { fontSize: "1.3em" },
+	heading2: { fontSize: "1.15em" },
+	heading4: { fontSize: "1em" },
+	list: { margin: 0, paddingInlineStart: space.xxl, display: "flex", flexDirection: "column", gap: "0.25em" },
+	listItem: { paddingInlineStart: space.xxs, "::marker": { color: color.faint } },
+	rule: { width: "100%", margin: 0, borderWidth: 0, borderTopWidth: 1, borderTopStyle: "solid", borderTopColor: color.line },
+	image: { display: "block", maxWidth: "100%", height: "auto", borderRadius: corner.control, boxShadow: `0 0 0 1px ${color.line}` },
+	// a wide table scrolls inside its own frame instead of widening the page
+	tableFrame: { maxWidth: "100%", overflowX: "auto", borderRadius: corner.control, boxShadow: `inset 0 0 0 1px ${color.line}` },
+	table: { width: "100%", borderCollapse: "collapse", fontSize: "0.93em", fontVariantNumeric: "tabular-nums", overflowWrap: "normal" },
+	cell: {
+		paddingBlock: space.sm,
+		paddingInline: space.lg,
+		borderBottomWidth: 1,
+		borderBottomStyle: "solid",
+		borderBottomColor: color.line,
+		textAlign: "start",
+		verticalAlign: "top",
+		minWidth: 80,
+	},
+	headCell: { backgroundColor: color.raised, color: color.muted, fontWeight: 600, whiteSpace: "nowrap" },
+	alignLeft: { textAlign: "start" },
+	alignCenter: { textAlign: "center" },
+	alignRight: { textAlign: "end" },
+	quote: {
+		margin: 0,
+		display: "flex",
+		flexDirection: "column",
+		gap: "0.5em",
+		paddingInlineStart: space.lg,
+		borderInlineStartWidth: 2,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.lineStrong,
+		color: color.muted,
+	},
+})
+
+export interface ProseOptions<M> {
+	/**
+	 * Views for more Markdown nodes, or in place of Prose's own, merged over them: CitedProse turns
+	 * `[n]` markers in `Text` into chips this way. Everything not replaced keeps Prose's elements and
+	 * styles.
+	 */
+	readonly views?: Partial<Markdown.Views<M>>
+	/** what text the parser doesn't accept shows as, in place of the text itself */
+	readonly plain?: (text: string) => View.Content<M> | string
+	/** styles laid over Prose's own, such as a larger reading size in a conversation */
+	readonly style?: Style
+}
+
+/** Prose's own views, which `options.views` are merged over. */
+// Text from people and agents can be in any language: each block takes the direction of its own first
+// letters (`dir="auto"`), so a Hebrew reply reads right to left inside an English page and back.
+export const proseViews = <M>(): Partial<Markdown.Views<M>> => ({
+	Paragraph: (h, _p, content) => h.p.attrs({ dir: "auto", ...sx(styles.p) }).children(...content),
+	// every level is an h3, so text from people and agents never outranks the page's own headings
+	Heading: (h, heading, content) =>
+		h.h3
+			.attrs({ dir: "auto", ...sx(styles.heading, heading.level === 1 && styles.heading1, heading.level === 2 && styles.heading2, heading.level >= 4 && styles.heading4) })
+			.children(...content),
+	InlineCode: (h, code) => h.code.attrs(sx(styles.code)).children(code.value),
+	CodeBlock: (h, block) =>
+		h.pre
+			// it scrolls sideways, so it takes focus for the arrow keys, named for what it holds
+			.attrs({ dir: "ltr", tabindex: "0", role: "region", "aria-label": Option.match(block.language, { onNone: () => "Code", onSome: (language) => `${language} code` }), ...sx(styles.pre) })
+			.children(h.code.attrs({ "data-language": Option.getOrUndefined(block.language) }).children(block.value)),
+	Link: (h, link, content) =>
+		h.a
+			.attrs({ href: link.url, target: "_blank", rel: "noopener noreferrer", ...sx(styles.link) })
+			.children(...content),
+	// an ordered list keeps the number it starts from: "3. Deploy" stays 3
+	List: (h, list, items) =>
+		list.isOrdered
+			? h.ol.attrs({ start: Option.getOrUndefined(Option.map(list.startNumber, String)), ...sx(styles.list) }).children(...items)
+			: h.ul.attrs(sx(styles.list)).children(...items),
+	ListItem: (h, _item, blocks) => h.li.attrs({ dir: "auto", ...sx(styles.listItem) }).children(...blocks),
+	Blockquote: (h, _q, content) => h.blockquote.attrs({ dir: "auto", ...sx(styles.quote) }).children(...content),
+	ThematicBreak: (h) => h.hr.attrs(sx(styles.rule)),
+	Image: (h, image) =>
+		h.img.attrs({
+			src: image.url,
+			alt: image.alt,
+			title: Option.getOrUndefined(image.title),
+			loading: "lazy",
+			decoding: "async",
+			...sx(styles.image),
+		}),
+	Table: (h, _table, head, rows) =>
+		h.div
+			.attrs({ role: "region", "aria-label": "Table", tabindex: "0", ...sx(styles.tableFrame) })
+			.children(h.table.attrs(sx(styles.table)).children(h.thead.children(head), h.tbody.children(...rows))),
+	TableCell: (h, _cell, content, alignment, isHeader) =>
+		(isHeader ? h.th.attrs({ scope: "col" }) : h.td).attrs(
+			sx(
+				styles.cell,
+				isHeader && styles.headCell,
+				alignment === "Left" && styles.alignLeft,
+				alignment === "Center" && styles.alignCenter,
+				alignment === "Right" && styles.alignRight,
+			),
+		).children(...content),
+})
+
+// A long conversation renders every message on each streamed token, so parsed documents are kept by
+// their text: an unchanged message costs a lookup, not a parse. The oldest go first past the limit.
+const parsed = new Map<string, ReturnType<typeof MarkdownParser.parseMarkdown> | null>()
+const PARSED_LIMIT = 400
+
+const attempt = (text: string) => {
+	const known = parsed.get(text)
+	if (known !== undefined) return known
+	let document: ReturnType<typeof MarkdownParser.parseMarkdown> | null
+	try {
+		document = MarkdownParser.parseMarkdown(text)
+	} catch {
+		document = null
+	}
+	if (parsed.size >= PARSED_LIMIT) parsed.delete(parsed.keys().next().value!)
+	parsed.set(text, document)
+	return document
+}
+
+/** A link or image to a scheme Markdown refuses (`javascript:`, `data:`), with its words. */
+const REFUSED_LINK = /!?\[([^\]]*)\]\(\s*<?(?!(?:https?|mailto|tel):)[a-z][a-z0-9+.-]*:(?:[^()\s>]|\([^()\s]*\))*>?(?:\s+"[^"]*")?\s*\)/giu
+
+/**
+ * One link to a refused scheme would turn the whole text plain; keep just its words instead, so the
+ * rest still reads as Markdown.
+ */
+const parse = (text: string) => attempt(text) ?? attempt(text.replaceAll(REFUSED_LINK, "$1"))
+
+export const Prose = <M>(h: Html.H<M>, text: string, options: ProseOptions<M> = {}) => {
+	const document = parse(text)
+	if (document === null) {
+		return h.div
+			.attrs(sx(styles.prose, styles.plain, options.style))
+			.children(options.plain === undefined ? text : options.plain(text))
+	}
+	return h.div
+		.attrs(sx(styles.prose, styles.flow, options.style))
+		.children(...Markdown.viewBlocks(h, document, { views: { ...proseViews<M>(), ...options.views } }))
+}

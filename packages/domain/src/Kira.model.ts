@@ -35,9 +35,11 @@ import { OpenTexts, OpenTextsLive } from "../../core/src/OpenTexts.query.ts"
 import { Agents, AgentsLive } from "../../core/src/Agent/Agents.view.ts"
 import { Directory, DirectoryLive } from "../../core/src/Person/Directory.view.ts"
 import { Person } from "../../core/src/Person/Person.aggregate.ts"
+import { CodeSession } from "../../code/src/CodeSession.aggregate.ts"
+import { CodeSessions, CodeSessionsLive } from "../../code/src/CodeSessions.view.ts"
 
 export class Kira extends Domain.Model("Kira", {
-	aggregates: [Counter, Person, Agent, Issue, IssueProject],
+	aggregates: [Counter, Person, Agent, Issue, IssueProject, CodeSession],
 	decisions: [
 		IssueFiling,
 		IssueAssignment,
@@ -45,7 +47,15 @@ export class Kira extends Domain.Model("Kira", {
 		IssueProjectCreation,
 		IssueProjectLeading,
 	],
-	views: [IssueBoard, IssueDetail, IssueProjects, IssueProjectDetail, Directory, Agents],
+	views: [
+		IssueBoard,
+		IssueDetail,
+		IssueProjects,
+		IssueProjectDetail,
+		Directory,
+		Agents,
+		CodeSessions,
+	],
 	projections: [IssueCards, IssueProjectCards],
 	queries: [OpenTexts, IssueSearch, IssueProjectSearch],
 	relations: {
@@ -82,6 +92,12 @@ export class Kira extends Domain.Model("Kira", {
 			),
 		AProjectIsArchived: (kira) =>
 			kira.IssueProject.some((project) => project.state._tag === "Archived"),
+		ACodeSessionIsInAProject: (kira) =>
+			kira.CodeSession.some(
+				(session) => session.state._tag === "Open" && session.state.project !== null,
+			),
+		ACodeSessionIsArchived: (kira) =>
+			kira.CodeSession.some((session) => session.state._tag === "Archived"),
 	},
 }) {}
 
@@ -101,6 +117,7 @@ export const KiraHandlers = Layer.mergeAll(
 	IssueProjectDetailLive,
 	DirectoryLive,
 	AgentsLive,
+	CodeSessionsLive,
 	OpenTextsLive,
 )
 

@@ -26,6 +26,11 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"IssueProjectSetTarget",
 		"IssueProjectArchive",
 		"IssueProjectRestore",
+		"CodeSessionStart",
+		"CodeSessionRename",
+		"CodeSessionMove",
+		"CodeSessionArchive",
+		"CodeSessionRestore",
 	],
 	views: [
 		"IssueBoard",
@@ -34,6 +39,7 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"IssueProjectDetail",
 		"Directory",
 		"Agents",
+		"CodeSessions",
 	],
 	queries: ["OpenTexts", "IssueSearch", "IssueProjectSearch"],
 }) {}

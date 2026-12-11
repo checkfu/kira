@@ -133,8 +133,22 @@ const Assignee = Schema.NullOr(Schema.String).annotate({
 	description: '"me", a person\'s email or name, or null for nobody',
 })
 
-/** Joining the workspace and connecting an agent: a person does these, never an agent. */
-const NOT_FOR_AGENTS = ["JoinWorkspace", "AgentConnect", "AgentDisconnect"] as const
+/**
+ * Joining the workspace and connecting an agent: a person does these, never an
+ * agent. Code sessions too: the server's Code routes start one together with
+ * the run that does the work, so the door alone could only record a session
+ * nothing runs.
+ */
+const NOT_FOR_AGENTS = [
+	"JoinWorkspace",
+	"AgentConnect",
+	"AgentDisconnect",
+	"CodeSessionStart",
+	"CodeSessionRename",
+	"CodeSessionMove",
+	"CodeSessionArchive",
+	"CodeSessionRestore",
+] as const
 
 type Command = Exclude<
 	Domain.Api.CommandsOf<typeof WorkspaceApi>["tag"],

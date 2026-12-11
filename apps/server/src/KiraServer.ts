@@ -10,6 +10,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import { makeCode } from "./Code.ts"
 import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
 import { CardStoresD1 } from "./CardDatabase.ts"
@@ -26,11 +27,17 @@ const KiraLive = Layer.mergeAll(SessionLive, MembershipLive).pipe(
 
 export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 	"KiraServer",
-	{ main: import.meta.url, workersDev: false },
+	{
+		main: import.meta.url,
+		workersDev: false,
+		// Checkfu runs on workers.dev in the same account: a plain fetch needs this flag to reach it.
+		compatibility: { flags: ["global_fetch_strictly_public"] },
+	},
 	Effect.gen(function* () {
 		const api = yield* WorkspaceApi
 		const connect = yield* connectAgent
 		const door = yield* HttpRouter.toHttpEffect(DoorMcp).pipe(Effect.orDie)
+		const code = yield* makeCode
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
@@ -46,6 +53,10 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 				}
 				if (path === "/mcp") {
 					return yield* Effect.scoped(door)
+				}
+				const coded = code(path, request.method)
+				if (Option.isSome(coded)) {
+					return yield* coded.value
 				}
 				if (path.startsWith("/api")) {
 					return yield* api.fetch

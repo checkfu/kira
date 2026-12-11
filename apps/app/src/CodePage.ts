@@ -1,0 +1,579 @@
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Option, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { CodeSessionId } from "@kira/code/CodeSession.id"
+import { WORKSPACE } from "@kira/core/Workspace"
+import {
+	CodeEvent,
+	CodeFeed,
+	CodeHarness,
+	codeSessionsOf,
+	CodeModels,
+	HARNESSES,
+	harnessLabel,
+	modelLabel,
+	isWorking,
+	SendCode,
+	StartCode,
+	turnsOf,
+} from "./Code.ts"
+import type { Turn } from "./Code.ts"
+import { GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
+import { AppRoute, projectHref } from "./routes.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Composer } from "./ui/uicontext/components/Composer.ts"
+import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
+import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { Prose } from "./ui/uicontext/components/Prose.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
+import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
+import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// Code: a coding agent you talk to. The home asks what to build, in a project or on its own; a
+// session shows each message you sent and what the agent did with it, live, with a composer under it.
+
+const styles = stylex.create({
+	home: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: space.xl,
+		height: "100%",
+		paddingInline: space.xl,
+		paddingBlockEnd: "12vh",
+	},
+	headline: {
+		margin: 0,
+		fontSize: font.xl,
+		fontWeight: 600,
+		color: color.fg,
+		letterSpacing: "-0.01em",
+	},
+	homeComposer: { width: "100%", maxInlineSize: 720 },
+	tools: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
+	session: {
+		display: "grid",
+		gridTemplateRows: "auto minmax(0, 1fr) auto",
+		height: "100%",
+		minHeight: 0,
+	},
+	header: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.md,
+		height: 44,
+		paddingInline: space.xl,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+		minWidth: 0,
+	},
+	title: {
+		margin: 0,
+		fontSize: font.sm,
+		fontWeight: 500,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		minWidth: 0,
+	},
+	chip: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		paddingInline: space.sm,
+		height: 22,
+		borderRadius: corner.tag,
+		fontSize: font.meta,
+		color: color.muted,
+		backgroundColor: color.raised,
+		textDecoration: "none",
+	},
+	grow: { flexGrow: 1 },
+	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
+	transcript: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xxl,
+		maxInlineSize: 760,
+		marginInline: "auto",
+		inlineSize: "100%",
+		paddingInline: space.xl,
+		paddingBlock: space.xxl,
+		boxSizing: "border-box",
+	},
+	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
+	prompt: {
+		alignSelf: "flex-end",
+		maxInlineSize: "min(85%, 560px)",
+		paddingInline: space.lg,
+		paddingBlock: space.md,
+		borderRadius: corner.card,
+		backgroundColor: color.raised,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		fontSize: font.base,
+		lineHeight: 1.5,
+		color: color.fg,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
+	dock: {
+		maxInlineSize: 760,
+		marginInline: "auto",
+		inlineSize: "100%",
+		paddingInline: space.xl,
+		paddingBlockEnd: space.lg,
+		boxSizing: "border-box",
+	},
+	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	error: { margin: 0, fontSize: font.sm, color: color.danger },
+})
+
+const OTHERS = ":others"
+
+const modelsOf = (result: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
+	Option.getOrElse(AsyncResult.value(result), (): ReadonlyArray<string> => [])
+
+/** The model a session starts on: the one picked, if the harness can run it, or the harness's first. */
+const modelOf = (
+	result: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+	picked: string | null,
+) => {
+	const models = modelsOf(result)
+	return picked !== null && models.includes(picked) ? picked : (models[0] ?? null)
+}
+
+/** The project and agent pickers that sit in a composer's tools. */
+const pickers = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>
+		readonly project: string | null
+		readonly harness: CodeHarness
+		readonly models: ReadonlyArray<string>
+		readonly model: string | null
+		/** the list is still on its way */
+		readonly loadingModels: boolean
+		readonly pickedModel: (model: string) => M
+		readonly pickedProject: (project: string | null) => M
+		readonly pickedHarness: (harness: CodeHarness) => M
+	},
+) => {
+	const projectTitle =
+		options.project === null
+			? "No project"
+			: (options.projects.find((p) => p.id === options.project)?.title ?? "Project")
+	return h.span.attrs(sx(styles.tools)).children(
+		Menu(h, {
+			key: "project",
+			props: {
+				label: projectTitle,
+				emphasis: "ghost",
+				closeOnPick: true,
+				size: "sm",
+				entries: [
+					{
+						_tag: "Radio",
+						group: "project",
+						value: options.project ?? OTHERS,
+						options: [
+							{ value: OTHERS, label: "No project", description: "A session on its own" },
+							...options.projects.map((p) => ({ value: p.id, label: p.title })),
+						],
+					},
+				],
+				...(options.projects.length > 6
+					? { search: { placeholder: "Find a project…", empty: "No project matches" } }
+					: {}),
+			},
+			onEmit: only({
+				RequestedPickRadio: ({ value }) => options.pickedProject(value === OTHERS ? null : value),
+			}),
+		}),
+		Menu(h, {
+			key: "harness",
+			props: {
+				label: harnessLabel(options.harness),
+				emphasis: "ghost",
+				closeOnPick: true,
+				size: "sm",
+				entries: [
+					{
+						_tag: "Radio",
+						group: "harness",
+						label: "Harness",
+						value: options.harness,
+						options: HARNESSES.map((h) => ({ value: h.id, label: h.label })),
+					},
+				],
+			},
+			onEmit: only({
+				RequestedPickRadio: ({ value }) => {
+					const harness = HARNESSES.find((h) => h.id === value)?.id
+					return harness === undefined ? undefined : options.pickedHarness(harness)
+				},
+			}),
+		}),
+		Menu(h, {
+			key: `model:${options.harness}`,
+			props: {
+				label:
+					options.model !== null
+						? modelLabel(options.model)
+						: options.loadingModels
+							? "Models…"
+							: "No model",
+				emphasis: "ghost",
+				closeOnPick: true,
+				size: "sm",
+				disabled: options.models.length === 0,
+				entries: [
+					{
+						_tag: "Radio",
+						group: "model",
+						label: "Model",
+						value: options.model,
+						options: options.models.map((id) => ({ value: id, label: modelLabel(id) })),
+					},
+				],
+			},
+			onEmit: only({ RequestedPickRadio: ({ value }) => options.pickedModel(value) }),
+		}),
+	)
+}
+
+const CodeHomeMessage = UiSchema.TaggedEnum({
+	PickedProject: { project: Schema.NullOr(Schema.String) },
+	PickedHarness: { harness: CodeHarness },
+	PickedModel: { model: Schema.String },
+	Sent: { text: Schema.String, request: Schema.String },
+	CodeStarted: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	Navigated: {},
+})
+
+/** Where a session starts: what to build, in which project, by which agent. */
+export const CodeHome = Html.component({
+	name: "CodeHome",
+	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({
+		project: Schema.NullOr(Schema.String),
+		harness: CodeHarness,
+		/** the model picked; null takes the harness's first */
+		model: Schema.NullOr(Schema.String),
+		outcome: Schema.NullOr(Outcome),
+	}),
+	message: CodeHomeMessage,
+	queries: {
+		models: { query: CodeModels, args: ({ model }) => ({ harness: model.harness }) },
+		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) =>
+				textsToOpen(
+					Option.match(AsyncResult.value(queries.projects), {
+						onNone: () => [],
+						onSome: ({ state }) =>
+							Option.match(state, {
+								onNone: () => [],
+								onSome: ({ projects }) => Object.values(projects).map((p) => p.title),
+							}),
+					}),
+				),
+		},
+	},
+})
+	.make({
+		init: ($) => ({ project: $.props.project, harness: "pi" as const, model: null, outcome: null }),
+		update: ($, message) =>
+			CodeHomeMessage.match(message, {
+				PickedProject: ({ project }) => $.evolve({ project }),
+				PickedHarness: ({ harness }) => $.evolve({ harness, model: null }),
+				PickedModel: ({ model }) => $.evolve({ model }),
+				Sent: ({ text, request }) => {
+					const model = modelOf($.queries.models, $.model.model)
+					if (model === null) {
+						return $.evolve({
+							outcome: refused(
+								request,
+								`No model can run ${harnessLabel($.model.harness)} yet. Add a provider key in Checkfu.`,
+							),
+						})
+					}
+					return $.evolve({ outcome: pending(request) }).run(
+						StartCode.make({
+							prompt: text,
+							project: $.model.project,
+							harness: $.model.harness,
+							model,
+						}),
+					)
+				},
+				CodeStarted: ({ id, error }) => {
+					const request = $.model.outcome?.request ?? ""
+					if (id === null) {
+						return $.evolve({ outcome: refused(request, error ?? "Couldn't start the session.") })
+					}
+					return $.evolve({ outcome: accepted(request) }).run(
+						Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
+							Command.as(CodeHomeMessage.Navigated()),
+						),
+					)
+				},
+				Navigated: () => $.model,
+			}),
+		head: () => [Head.title("Code")],
+		view: (h, model) => {
+			const texts = textsOf(h.queries.texts)
+			const projects = liveProjectsOf(h.queries.projects, texts)
+			const project = projects.find((p) => p.id === model.project)
+			return h.div.attrs(sx(styles.home)).children(
+				h.h1
+					.attrs(sx(styles.headline))
+					.children(
+						project === undefined
+							? "What should we build?"
+							: `What should we build in ${project.title}?`,
+					),
+				h.div.attrs(sx(styles.homeComposer)).children(
+					Composer(h, {
+						key: "start",
+						props: {
+							label: "Start a session",
+							agentId: "code-start",
+							placeholder: "Describe a task, a bug, or a question about the code…",
+							outcome: model.outcome,
+							hints: false,
+						},
+						onEmit: (event) =>
+							event._tag === "Sent" && event.text.trim() !== ""
+								? CodeHomeMessage.Sent({
+										text: event.text,
+										request: event.request ?? crypto.randomUUID(),
+									})
+								: undefined,
+						slots: {
+							tools: pickers(h, {
+								projects,
+								project: model.project,
+								harness: model.harness,
+								models: modelsOf(h.queries.models),
+								model: modelOf(h.queries.models, model.model),
+								loadingModels: AsyncResult.isInitial(h.queries.models),
+								pickedModel: (picked) => CodeHomeMessage.PickedModel({ model: picked }),
+								pickedProject: (project) => CodeHomeMessage.PickedProject({ project }),
+								pickedHarness: (harness) => CodeHomeMessage.PickedHarness({ harness }),
+							}),
+						},
+					}),
+				),
+			)
+		},
+	})
+	.pipe(Component.provide(StartCode.layer))
+
+const CodeSessionMessage = UiSchema.TaggedEnum({
+	GotEvent: { event: CodeEvent },
+	GotPreview: { id: Schema.String, text: Schema.String },
+	LostFeed: { reason: Schema.String },
+	SentMessage: { text: Schema.String },
+	RequestedStop: {},
+	CodeSent: { error: Schema.NullOr(Schema.String) },
+})
+
+/** One session: what you asked and what the agent did, live, and a composer to keep going. */
+export const CodeSession = Html.component({
+	name: "CodeSession",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({
+		events: Schema.Array(CodeEvent),
+		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+		lost: Schema.NullOr(Schema.String),
+		error: Schema.NullOr(Schema.String),
+		latest: Schema.String,
+	}),
+	message: CodeSessionMessage,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
+		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) =>
+				textsToOpen([
+					...codeSessionsOf(queries.sessions, null, true).map((s) => s.title),
+					...Option.match(AsyncResult.value(queries.projects), {
+						onNone: () => [],
+						onSome: ({ state }) =>
+							Option.match(state, {
+								onNone: () => [],
+								onSome: ({ projects }) => Object.values(projects).map((p) => p.title),
+							}),
+					}),
+				]),
+		},
+	},
+})
+	.make({
+		init: () => ({ events: [], preview: null, lost: null, error: null, latest: "" }),
+		subscriptions: ($) => [
+			Subscription.make("code-feed", $.props.id, (id) =>
+				Stream.unwrap(
+					Effect.map(Effect.service(CodeFeed), (feed) =>
+						feed.follow(id).pipe(
+							Stream.map((item) =>
+								item._tag === "Event"
+									? CodeSessionMessage.GotEvent({ event: item.event })
+									: item._tag === "Preview"
+										? CodeSessionMessage.GotPreview({ id: item.id, text: item.text })
+										: CodeSessionMessage.LostFeed({
+												reason: "Lost the connection to this session. Reload to try again.",
+											}),
+							),
+						),
+					),
+				),
+			),
+		],
+		update: ($, message) =>
+			CodeSessionMessage.match(message, {
+				GotEvent: ({ event }) =>
+					$.model.events.some((e) => e.seq === event.seq)
+						? $.model
+						: $.evolve({
+								events: (events) => [...events, event],
+								preview: (preview) => (preview?.id === event.id ? null : preview),
+								lost: null,
+							}),
+				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
+				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
+				SentMessage: ({ text }) =>
+					$.evolve({ error: null, latest: crypto.randomUUID() }).run(
+						SendCode.make({ id: $.props.id, text }),
+					),
+				RequestedStop: () =>
+					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null })),
+				CodeSent: ({ error }) => $.evolve({ error }),
+			}),
+		head: ($) => {
+			const card = codeSessionsOf($.queries.sessions, null, true).find((s) => s.id === $.props.id)
+			const title = card === undefined ? "Code" : textOf(textsOf($.queries.texts), card.title)
+			return [Head.title(title === "" ? "Code" : title)]
+		},
+		view: (h, model) => {
+			const texts = textsOf(h.queries.texts)
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+			const card = codeSessionsOf(h.queries.sessions, me?.email ?? null).find(
+				(s) => s.id === CodeSessionId.make(h.props.id),
+			)
+			const project =
+				card?.project === null || card === undefined
+					? undefined
+					: liveProjectsOf(h.queries.projects, texts).find((p) => p.id === card.project)
+			const turns = turnsOf(model.events, model.preview)
+			const working = isWorking(turns)
+			const label =
+				card === undefined ? "" : `${harnessLabel(card.harness)} · ${modelLabel(card.model)}`
+			return h.div.attrs(sx(styles.session)).children(
+				h.header
+					.attrs(sx(styles.header))
+					.children(
+						h.h1
+							.attrs(sx(styles.title))
+							.children(card === undefined ? "Session" : textOf(texts, card.title)),
+						project !== undefined &&
+							h.a
+								.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
+								.children(FrameIcon(h, "target", 12), project.title),
+						h.span.attrs(sx(styles.grow)),
+						label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
+					),
+				h.div.attrs(sx(styles.viewport)).children(
+					ConversationViewport(h, {
+						key: h.props.id,
+						props: {
+							label: "Conversation with the agent",
+							...(model.latest === "" ? {} : { latest: model.latest }),
+						},
+						slots: {
+							content: h.div.attrs(sx(styles.transcript)).children(
+								turns.length === 0 &&
+									h.p.attrs(sx(styles.note)).children(model.lost ?? "Starting the session…"),
+								turns.map((turn, index) =>
+									turnView(h, h.props.id, turn, label, index === turns.length - 1),
+								),
+								model.lost !== null &&
+									turns.length > 0 &&
+									h.p.attrs(sx(styles.error)).children(model.lost),
+							),
+						},
+					}),
+				),
+				h.div.attrs(sx(styles.dock)).children(
+					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+					Composer(h, {
+						key: h.props.id,
+						props: {
+							label: "Message the agent",
+							agentId: `code-composer:${h.props.id}`,
+							placeholder: working ? "Queue another message…" : "Tell the agent what to do next…",
+							busy: working,
+							running: working,
+							disabledReason: card?.archived === true ? "This session is archived." : null,
+							hints: false,
+						},
+						onEmit: (event) =>
+							event._tag === "Sent"
+								? CodeSessionMessage.SentMessage({ text: event.text })
+								: event._tag === "RequestedStop"
+									? CodeSessionMessage.RequestedStop()
+									: undefined,
+					}),
+				),
+			)
+		},
+	})
+	.pipe(Component.provide(SendCode.layer), Component.provide(CodeFeed.layer))
+
+const turnView = <M>(h: Html.H<M>, session: string, turn: Turn, model: string, last: boolean) => {
+	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
+	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
+	return h.article
+		.key(turn.id)
+		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
+		.children(
+			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+			turn.items.map((item) =>
+				item._tag === "Text"
+					? h.div.key(item.id).attrs(sx(styles.text)).children(Prose(h, item.body))
+					: ToolCallGroup(h, {
+							key: `${turn.id}:${item.id}`,
+							props: {
+								id: `${session}:${turn.id}:${item.id}`,
+								calls: item.calls,
+								agentId: `code-calls:${session}:${turn.id}:${item.id}`,
+							},
+						}),
+			),
+			(turn.state !== "running" || last) &&
+				TurnFooter(h, {
+					key: `${session}:${turn.id}`,
+					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
+					at: turn.endedAt ?? undefined,
+					state: turn.state,
+					model,
+					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
+					copy: answer?._tag === "Text" ? answer.body : undefined,
+				}),
+		)
+}
