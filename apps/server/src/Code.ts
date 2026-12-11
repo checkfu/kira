@@ -1,4 +1,5 @@
 import { CodeSessionId } from "@kira/code/CodeSession.id"
+import * as Id from "@kira/kit/Id"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import type { CodeSessionCard } from "@kira/code/CodeSessions.view"
 import { CodeHarness, CodeModel, CodePrompt, CodeTitle } from "@kira/code/CodeSession.values"
@@ -185,7 +186,7 @@ export const makeCode = Effect.gen(function* () {
 		yield* personOf(headers)
 		const body = yield* bodyOf(StartRequest, "Send a prompt, a project or null, and an agent")
 		const project = body.project === null ? null : ProjectId.make(body.project)
-		const sessionId = CodeSessionId.make(`code_${(yield* random.uuidV4()).replaceAll("-", "")}`)
+		const sessionId = CodeSessionId.make(Id.picked("code"))
 		yield* client.CodeSessionStart(
 			{
 				sessionId,
