@@ -1,11 +1,24 @@
-import { Command, UiSchema } from "effect/ui"
+import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Approval } from "@kira/board/Approvals"
 import type { Inbox } from "@kira/board/Notices"
-import { ApprovalsOf, InboxOf, RefreshInbox } from "./Kira.ts"
+import { nameOf } from "./ActivityFeed.ts"
+import { whatHappened } from "./InboxPage.ts"
+import {
+	ApprovalsOf,
+	GetMe,
+	InboxOf,
+	NotifySettingsOf,
+	People,
+	peopleOf,
+	prefixShown,
+	RefreshInbox,
+	ShowBrowserNotice,
+} from "./Kira.ts"
+import { noticeHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
@@ -58,7 +71,21 @@ export const InboxCount = Html.component({
 	},
 })
 
-const InboxDotMessage = UiSchema.TaggedEnum({ Shown: { visible: Schema.Boolean }, Refreshed: {} })
+const InboxDotMessage = UiSchema.TaggedEnum({
+	Shown: { visible: Schema.Boolean },
+	Refreshed: {},
+	/** the newest unread notice, each time a newer one comes in */
+	Newest: { id: Schema.Int, at: Schema.Int },
+})
+
+/** The newest unread notice, by when its latest cause came. */
+const newestOf = (inbox: Inbox | undefined) =>
+	(inbox?.entries ?? [])
+		.filter((entry) => entry.state === "unread")
+		.reduce<Inbox["entries"][number] | undefined>(
+			(newest, entry) => (newest === undefined || entry.at > newest.at ? entry : newest),
+			undefined,
+		)
 
 /**
  * A blue dot on the rail's Inbox while anything in the inbox is unread or a
@@ -67,25 +94,73 @@ const InboxDotMessage = UiSchema.TaggedEnum({ Shown: { visible: Schema.Boolean }
  */
 export const InboxDot = Html.component({
 	name: "InboxDot",
-	model: Schema.Struct({}),
+	model: Schema.Struct({
+		visible: Schema.Boolean,
+		/** when the newest notice this tab has heard of came; null until the inbox first loads */
+		heard: Schema.NullOr(Schema.Int),
+	}),
 	message: InboxDotMessage,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
 		approvals: { query: ApprovalsOf, args: () => ({}) },
+		notify: { query: NotifySettingsOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({}),
+	init: () => ({ visible: true, heard: null }),
 	update: ($, message) =>
 		InboxDotMessage.match(message, {
 			Shown: ({ visible }) =>
 				visible
-					? $.run(RefreshInbox.make({}).pipe(Command.as(InboxDotMessage.Refreshed())))
-					: $.model,
+					? $.evolve({ visible }).run(
+							RefreshInbox.make({}).pipe(Command.as(InboxDotMessage.Refreshed())),
+						)
+					: $.evolve({ visible }),
 			Refreshed: () => $.model,
+			Newest: ({ id, at }) => {
+				const first = $.model.heard === null
+				const heard = Math.max(at, $.model.heard ?? 0)
+				const notice = newestOf(Option.getOrUndefined(AsyncResult.value($.queries.inbox)))
+				const browser = Option.getOrUndefined(AsyncResult.value($.queries.notify))?.browser === true
+				// what was already here when the tab opened, or what comes while it's in front, the dot says enough
+				if (
+					first ||
+					at <= ($.model.heard ?? 0) ||
+					$.model.visible ||
+					!browser ||
+					notice?.id !== id
+				) {
+					return $.evolve({ heard })
+				}
+				const who = nameOf(peopleOf($.queries.people), notice.by)
+				const key =
+					notice.number === null
+						? notice.title
+						: `${prefixShown($.queries.me)}-${notice.number} ${notice.title}`
+				return $.evolve({ heard }).run(
+					ShowBrowserNotice.make({
+						title: key,
+						body:
+							notice.excerpt === null
+								? whatHappened(notice, who)
+								: `${whatHappened(notice, who)}: ${notice.excerpt}`,
+						href: noticeHref("all", String(notice.id)),
+						tag: `kira-notice-${notice.id}`,
+					}).pipe(Command.as(InboxDotMessage.Refreshed())),
+				)
+			},
 		}),
-	subscriptions: () => [
-		HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
-	],
+	subscriptions: ($) => {
+		const newest = newestOf(Option.getOrUndefined(AsyncResult.value($.queries.inbox)))
+		return [
+			HtmlSubscription.onVisibility((visible: boolean) => InboxDotMessage.Shown({ visible })),
+			newest !== undefined &&
+				Subscription.make("newest-notice", [newest.id, newest.at], (deps: ReadonlyArray<unknown>) =>
+					Stream.make(InboxDotMessage.Newest({ id: Number(deps[0]), at: Number(deps[1]) })),
+				),
+		]
+	},
 	view: (h) =>
 		unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox))) +
 			waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals))) ===

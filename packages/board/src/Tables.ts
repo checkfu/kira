@@ -241,6 +241,12 @@ CREATE TABLE follows (
 );
 CREATE INDEX follows_subject ON follows (subject_type, subject, following);
 -- The time of the last message a person saw in a thread. It only moves forward.
+-- A person's own choices about how they hear of things. No row means every default: on.
+CREATE TABLE person_settings (
+	person TEXT PRIMARY KEY,
+	-- show a notice from the browser while Kira is open in a tab that isn't in front
+	notify_browser INTEGER NOT NULL DEFAULT 1
+);
 CREATE TABLE read_marks (
 	person TEXT NOT NULL,
 	subject_type TEXT NOT NULL,

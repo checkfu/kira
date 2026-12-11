@@ -13,7 +13,7 @@ import { LinkShown, NewLink } from "./Links.ts"
 import { Day, Session, SessionLine } from "./Sessions.ts"
 import { File, FileHome } from "./Files.ts"
 import { Starred, StarType } from "./Stars.ts"
-import { Inbox, NoticeState, SubjectType } from "./Notices.ts"
+import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
 import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
@@ -360,6 +360,19 @@ export class StarSet extends Rpc.make("StarSet", {
 }) {}
 
 /** The caller's inbox: their notices, newest first, and how many are unread. */
+/** How the caller hears of things. */
+export class NotificationsGet extends Rpc.make("NotificationsGet", {
+	success: NotifySettings,
+	error: Refused,
+}) {}
+
+/** Changes how the caller hears of things. A person's own. */
+export class NotificationsSet extends Rpc.make("NotificationsSet", {
+	payload: NotifySettings.fields,
+	success: NotifySettings,
+	error: Refused,
+}) {}
+
 export class InboxRead extends Rpc.make("InboxRead", {
 	success: Inbox,
 	error: Refused,
@@ -507,6 +520,8 @@ export const Api = RpcGroup.make(
 	Stars,
 	StarSet,
 	InboxRead,
+	NotificationsGet,
+	NotificationsSet,
 	NoticeMark,
 	Following,
 	FollowSet,
