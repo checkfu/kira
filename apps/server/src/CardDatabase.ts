@@ -354,6 +354,14 @@ export const ProjectCardStoreD1 = Layer.effect(
 						]),
 					)
 				}),
+			remove: (id: ProjectId) =>
+				// The card and the name search finds it by go together.
+				run(
+					db.batch([
+						db.prepare("DELETE FROM project_cards WHERE id = ?").bind(id),
+						db.prepare("DELETE FROM project_search WHERE id = ?").bind(id),
+					]),
+				).pipe(Effect.asVoid),
 			find: (filter, page) => {
 				const where: Array<string> = []
 				const binds: Array<unknown> = []

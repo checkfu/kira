@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { describe, expect, it } from "@effect/vitest"
+import { ProjectState } from "@kira/core/Project/Project.aggregate"
 import { PROJECT_CARDS_VERSION } from "@kira/core/Project/ProjectCards.projection"
 import { ProjectCard } from "@kira/core/Project/ProjectCard"
+import { TaskState } from "@kira/tasks/Task.aggregate"
 import { TaskCard } from "@kira/tasks/TaskCard"
 import { TASK_CARDS_VERSION } from "@kira/tasks/TaskCards.projection"
 import type * as JsonSchema from "effect/JsonSchema"
@@ -418,4 +420,29 @@ describe("EventsOnlyGrow", () => {
 			"Gone was removed",
 		])
 	})
+})
+
+it("a project and a task kept from before records had a type, a home and a version still read", () => {
+	const project = Schema.decodeSync(ProjectState)({
+		_tag: "Archived",
+		title: "text.a",
+		description: "text.b",
+		status: "planned",
+		priority: "none",
+		lead: null,
+		start: null,
+		target: null,
+	})
+	expect(project).toMatchObject({ _tag: "Archived", type: "Project", home: null, changedAt: 0 })
+	const task = Schema.decodeSync(TaskState)({
+		_tag: "Live",
+		counter: "task",
+		number: 3,
+		title: "text.a",
+		description: "text.b",
+		status: "backlog",
+		priority: "none",
+		assignee: null,
+	})
+	expect(task).toMatchObject({ _tag: "Live", type: "Task", home: null, changedAt: 0 })
 })

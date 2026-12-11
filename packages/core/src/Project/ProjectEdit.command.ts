@@ -4,7 +4,7 @@ import { Email } from "../Email.ts"
 import { Membership } from "../Person/Membership.middleware.ts"
 import { NotActive } from "../Person/NotActive.rejection.ts"
 import { Session } from "../Session.middleware.ts"
-import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
+import { Archived, Changed, NotAllowedHere, NotFound } from "@kira/kit/Refusal"
 import { Stamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { Priority } from "../Values.ts"
@@ -111,18 +111,37 @@ export class ProjectArchived extends Domain.Event("ProjectArchived", { stamp: St
 
 export class ProjectRestored extends Domain.Event("ProjectRestored", { stamp: Stamp }) {}
 
+export class ProjectPurged extends Domain.Event("ProjectPurged", { stamp: Stamp }) {}
+
+/**
+ * A version of the project's stream: the command writes nothing if the project
+ * changed after it (UnlessChangedSinceGuards). Left out, it is not held to one.
+ */
+const unlessChangedSince = Schema.optionalKey(Schema.Int)
+
 /** Put a project away. Its tasks stay where they are. Sent again, it changes nothing. */
 export class ProjectArchive extends Domain.Command("ProjectArchive", {
 	middleware: [Session, Membership],
-	input: { projectId: ProjectId },
+	input: { projectId: ProjectId, unlessChangedSince },
 	events: [ProjectArchived],
-	rejects: [NotFound],
+	rejects: [NotFound, Archived, Changed],
 }) {}
 
 /** Bring an archived project back. Sent again, it changes nothing. */
 export class ProjectRestore extends Domain.Command("ProjectRestore", {
 	middleware: [Session, Membership],
-	input: { projectId: ProjectId },
+	input: { projectId: ProjectId, unlessChangedSince },
 	events: [ProjectRestored],
-	rejects: [NotFound],
+	rejects: [NotFound, Archived, Changed],
+}) {}
+
+/**
+ * Erase an archived project: only that it was there is kept, and it cannot
+ * come back. A live project is archived first. Sent again, it changes nothing.
+ */
+export class ProjectPurge extends Domain.Command("ProjectPurge", {
+	middleware: [Session, Membership],
+	input: { projectId: ProjectId },
+	events: [ProjectPurged],
+	rejects: [NotFound, NotAllowedHere],
 }) {}

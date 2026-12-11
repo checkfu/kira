@@ -20,6 +20,10 @@ const STANDING = {
 	"Task.ArchivedIsFrozen": "proved",
 	"Task.WasGuardsTheWrite": "proved",
 	"Task.TheNumberNeverChanges": "proved",
+	"Task.TopsHaveNoHome": "proved",
+	"Task.TypeNeverChanges": "proved",
+	"Task.UnlessChangedSinceGuards": "proved",
+	"Task.FromIsWhatWasThere": "proved",
 	"TaskFile.AFiledTaskTakesTheNextNumber": "proved",
 	"TaskFile.OnlyANewTaskIsFiled": "proved",
 	"TaskImport.AnImportedTaskTakesTheNextNumber": "proved",
@@ -33,6 +37,10 @@ const STANDING = {
 	"Project.ArchivedIsFrozen": "proved",
 	"Project.FinishingArchivesNothing": "proved",
 	"Project.WasGuardsTheWrite": "proved",
+	"Project.TopsHaveNoHome": "proved",
+	"Project.TypeNeverChanges": "proved",
+	"Project.UnlessChangedSinceGuards": "proved",
+	"Project.FromIsWhatWasThere": "proved",
 	"ProjectCreate.OnlyANewProjectIsCreated": "proved",
 	"ProjectSetLead.WasGuardsTheWrite": "proved",
 	"CodeSession.NothingIsLost": "proved",
@@ -49,6 +57,7 @@ const STANDING = {
 	"Kira.ATaskIsInAProject": "reached",
 	"Kira.AProjectIsLed": "reached",
 	"Kira.AProjectIsArchived": "reached",
+	"Kira.AProjectIsPurged": "reached",
 	"Kira.AnAgentIsDisconnected": "reached",
 	"Kira.ACodeSessionIsInAProject": "reached",
 	"Kira.ACodeSessionIsArchived": "reached",
@@ -68,6 +77,9 @@ it.effect(
 				lock: "./Kira.lock.json",
 				// importing a task is one more way to take a number: every pair of commands still fits
 				budget: 400_000,
+				// a purge comes three commands deep (create, archive, purge), and archiving and restoring
+				// may name a version most picks refuse: more walks still reach every stage
+				walks: { count: 400 },
 				require: { proved: PROVED },
 			})
 			expect(Object.fromEntries(report.rules.map((rule) => [rule.name, rule.standing]))).toEqual(

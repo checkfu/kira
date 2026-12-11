@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import type { Project } from "./Project.aggregate.ts"
 import { Archived, NotFound } from "@kira/kit/Refusal"
 
-/** Refuses unless every project read is live: a task only joins a project that exists and isn't archived. */
+/** Refuses unless every project read is live: a task only joins a project that exists and is neither archived nor purged. */
 export const liveProject = Effect.fn(function* (
 	projects: ReadonlyArray<Domain.Decision.Read<typeof Project>>,
 ) {
@@ -11,7 +11,7 @@ export const liveProject = Effect.fn(function* (
 		if (project.state._tag === "Absent") {
 			return yield* new NotFound()
 		}
-		if (project.state._tag === "Archived") {
+		if (project.state._tag !== "Live") {
 			return yield* new Archived()
 		}
 	}

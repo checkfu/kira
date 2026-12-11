@@ -42,6 +42,11 @@ export class Projects extends Domain.View("Projects", {
 		ProjectLeadSet: fold,
 		ProjectArchived: fold,
 		ProjectRestored: fold,
+		ProjectPurged: (list, _, { source }) => ({
+			projects: Object.fromEntries(
+				Object.entries(list.projects).filter(([id]) => id !== source.id),
+			),
+		}),
 	},
 }) {}
 
