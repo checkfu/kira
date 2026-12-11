@@ -43,10 +43,16 @@ export class Join extends Rpc.make("Join", {
 	error: Refused,
 }) {}
 
-export class People extends Rpc.make("People", { success: Schema.Array(Person) }) {}
+export class People extends Rpc.make("People", {
+	success: Schema.Array(Person),
+	error: Refused,
+}) {}
 
 /** The apps the caller connected, newest first. */
-export class Agents extends Rpc.make("Agents", { success: Schema.Array(Agent) }) {}
+export class Agents extends Rpc.make("Agents", {
+	success: Schema.Array(Agent),
+	error: Refused,
+}) {}
 
 /** Ends an app's access. Only its person, on a screen. */
 export class AgentDisconnect extends Rpc.make("AgentDisconnect", {
@@ -56,7 +62,7 @@ export class AgentDisconnect extends Rpc.make("AgentDisconnect", {
 }) {}
 
 /** The last change's number. A screen holding an older one reads its lists again. */
-export class Pulse extends Rpc.make("Pulse", { success: Schema.Int }) {}
+export class Pulse extends Rpc.make("Pulse", { success: Schema.Int, error: Refused }) {}
 
 export class TaskList extends Rpc.make("TaskList", {
 	payload: {
@@ -66,11 +72,13 @@ export class TaskList extends Rpc.make("TaskList", {
 		take: Take,
 	},
 	success: page(TaskListed),
+	error: Refused,
 }) {}
 
 export class TaskCounts extends Rpc.make("TaskCounts", {
 	payload: { filter: TaskFilter },
 	success: Schema.Record(Schema.String, Schema.Int),
+	error: Refused,
 }) {}
 
 export class TaskGet extends Rpc.make("TaskGet", {
@@ -107,6 +115,7 @@ export class TaskEdit extends Rpc.make("TaskEdit", {
 export class ProjectList extends Rpc.make("ProjectList", {
 	payload: { filter: ProjectFilter, after: Schema.optional(Schema.String), take: Take },
 	success: page(ProjectListed),
+	error: Refused,
 }) {}
 
 export class ProjectGet extends Rpc.make("ProjectGet", {
@@ -136,6 +145,7 @@ export class ProjectPurge extends Rpc.make("ProjectPurge", {
 export class CodeList extends Rpc.make("CodeList", {
 	payload: { filter: CodeSessionFilter, after: Schema.optional(Schema.String), take: Take },
 	success: page(CodeSessionListed),
+	error: Refused,
 }) {}
 
 /** One of the caller's sessions, with its history. Someone else's is NotYours. */

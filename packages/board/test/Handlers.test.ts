@@ -32,6 +32,24 @@ const clientOf = (board: Board) =>
 	)
 
 describe("the server's answers", () => {
+	it.effect(
+		"someone signed in who hasn't joined is refused a read, and Me still answers beside it",
+		() =>
+			Effect.gen(function* () {
+				const api = yield* clientOf(makeBoard(memory()))
+				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
+				const [list, me] = yield* Effect.all(
+					[
+						Effect.flip(api.TaskList({ filter: {}, order: "board", take: 10 }, stranger)),
+						api.Me(undefined, stranger),
+					],
+					{ concurrency: "unbounded" },
+				)
+				assert.strictEqual(list._tag === "Refused" ? list.tag : list._tag, "NotAMember")
+				assert.deepStrictEqual(me, { email: "new@example.com", name: null, prefix: "KIR" })
+			}),
+	)
+
 	it.effect("a person joins, files a task, an agent edits it, and history says who", () =>
 		Effect.gen(function* () {
 			const api = yield* clientOf(joined())
