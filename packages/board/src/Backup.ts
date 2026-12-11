@@ -26,6 +26,7 @@ const TABLES = [
 	"files",
 	"follows",
 	"person_settings",
+	"session_reviews",
 	"read_marks",
 	"notices",
 	"notice_causes",

@@ -1294,6 +1294,23 @@ describe("an agent's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
+	it("is marked reviewed by a person, until the agent changes something more that day", () => {
+		const { tasks, sessions } = board()
+		const day = "2026-12-10"
+		const reviewed = () => sessions.list(10).map((session) => session.reviewed)
+		assert.throws(() => sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 1)), /isn.t here/iu)
+		tasks.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
+		assert.deepStrictEqual(reviewed(), [false])
+		assert.throws(() => sessions.review(CLAUDE_ID, day, true, agent(D1 + 11)), /person|people/iu)
+		sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 12))
+		assert.deepStrictEqual(reviewed(), [true])
+		tasks.edit("a", "title", "First", "First!", agent(D1 + 20), "k2")
+		assert.deepStrictEqual(reviewed(), [false])
+		sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 30))
+		sessions.review(CLAUDE_ID, day, false, person(ADA, D1 + 31))
+		assert.deepStrictEqual(reviewed(), [false])
+	})
+
 	it("is what one agent changed in one day: a call after midnight is in the next", () => {
 		const { tasks, sessions } = board()
 		tasks.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")

@@ -72,10 +72,12 @@ export const Session = Schema.Struct({
 	standing: Schema.Int,
 	first: Schema.Int,
 	last: Schema.Int,
+	/** A person has looked it over, and it has changed nothing since. */
+	reviewed: Schema.Boolean,
 })
 export type Session = typeof Session.Type
 
-const SessionRow = Schema.Struct({ ...Session.fields, day: Schema.Int })
+const SessionRow = Schema.Struct({ ...Session.fields, day: Schema.Int, reviewed: Schema.Int })
 
 export const makeSessions = (sql: Sql, records: Records) => ({
 	/** Agents' sessions, the latest first. */
@@ -86,11 +88,13 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 			`SELECT c.by AS agent, (SELECT client FROM agents WHERE agents.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
 				SUM(c.undoes IS NULL AND c.field != 'purged'
 					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
-				MIN(c.at) AS first, MAX(c.at) AS last
+				MIN(c.at) AS first, MAX(c.at) AS last,
+				COALESCE((SELECT r.through FROM session_reviews AS r
+					WHERE r.agent = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed
 			FROM changes AS c WHERE c.kind = 'agent'
 			GROUP BY c.by, c.at / ${DAY} ORDER BY day DESC, last DESC LIMIT ?`,
 			take,
-		).map((row) => ({ ...row, day: dayOf(row.day * DAY) })),
+		).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
 
 	/**
 	 * How many tasks and projects an agent made or archived in a day: what
@@ -167,6 +171,39 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 				standing: standing.has(line.seq),
 			}
 		})
+	},
+
+	/**
+	 * Marks a session looked over, as far as its last change now, or takes
+	 * the mark off. Only a person may; it is a note, not history.
+	 */
+	review: (agent: string, day: string, on: boolean, actor: Actor): void => {
+		personOnly("ReviewSession", actor)
+		const start = startOf(day)
+		const [last] = rows(
+			sql,
+			Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+			"SELECT MAX(at) AS at FROM changes WHERE kind = 'agent' AND by = ? AND at >= ? AND at < ?",
+			agent,
+			start,
+			start + DAY,
+		)
+		if (last === undefined || last.at === null) {
+			throw refusal("NotFound")
+		}
+		if (!on) {
+			sql.run("DELETE FROM session_reviews WHERE agent = ? AND day = ?", agent, start / DAY)
+			return
+		}
+		sql.run(
+			`INSERT INTO session_reviews (agent, day, through, by, at) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT DO UPDATE SET through = excluded.through, by = excluded.by, at = excluded.at`,
+			agent,
+			start / DAY,
+			last.at,
+			actor.for ?? actor.by,
+			actor.at,
+		)
 	},
 
 	/**

@@ -326,6 +326,9 @@ describe("the server's answers", () => {
 				ChangeAgent: refusedTag(api.AgentSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
 				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
 				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
+				ReviewSession: refusedTag(
+					api.SessionReview({ agent: AGENT, day: "2026-12-11", on: true }, CLAUDE),
+				),
 				UndoSession: refusedTag(
 					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),
