@@ -10,7 +10,6 @@
 		"@alchemy.run/domain": "catalog:",
 		"@kira/core": "workspace:*",
 		"@kira/kit": "workspace:*",
-		"@kira/tasks": "workspace:*",
 		"effect": "catalog:"
 	}
 }
