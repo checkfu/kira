@@ -25,6 +25,7 @@ export const AppRoute = Route.union({
 	ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
 	Code: Route.make("/code"),
 	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
+	CodeMachines: Route.make("/code/machines"),
 	CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
 	Agents: Route.make("/agents"),
 	AgentSession: Route.make("/agents/session/:agent/:day", {
@@ -64,6 +65,11 @@ export const projectUpdatesHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectUpdates({ params: { id } }))
 
 export const codeHref = () => AppRoute.print(AppRoute.Code())
+
+export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
+
+/** A machine on the machines page: an address to link and to talk about. */
+export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
 export const codeSessionHref = (id: string) =>
 	AppRoute.print(AppRoute.CodeSession({ params: { id } }))

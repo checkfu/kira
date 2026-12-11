@@ -12,6 +12,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeHome, CodeSession } from "./CodePage.ts"
+import { CodeMachinesPage } from "./CodeMachinesPage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { TaskPage } from "./TaskPage.ts"
 import { LiveTasks } from "./LiveTasks.ts"
@@ -181,6 +182,8 @@ export const app = createApp({
 					key: `code:${route.params.project}`,
 					props: { project: route.params.project },
 				})
+			case "CodeMachines":
+				return CodeMachinesPage(h, { key: "code-machines", props: {} })
 			case "CodeSession":
 				return CodeSession(h, { key: `code:${route.params.id}`, props: { id: route.params.id } })
 			case "Agents":
@@ -214,7 +217,10 @@ export const app = createApp({
 		const home = AppRoute.print(AppRoute.Tasks())
 		const projects = AppRoute.print(AppRoute.Projects())
 		const onCode =
-			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
+			route._tag === "Code" ||
+			route._tag === "CodeInProject" ||
+			route._tag === "CodeSession" ||
+			route._tag === "CodeMachines"
 		const onAgents =
 			route._tag === "Agents" ||
 			route._tag === "AgentSession" ||
@@ -336,7 +342,8 @@ export const app = createApp({
 										key: "code-sidebar",
 										props: {
 											current: route._tag === "CodeSession" ? route.params.id : null,
-											home: route._tag !== "CodeSession",
+											home: route._tag === "Code" || route._tag === "CodeInProject",
+											machines: route._tag === "CodeMachines",
 										},
 									}),
 								)

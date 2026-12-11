@@ -1,0 +1,194 @@
+import type { CodeSession } from "@kira/board/CodeSessions"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { harnessLabel, MachinesOnline } from "./Code.ts"
+import { CodeGet, GetMe, liveProjectsOf, Machines, People, Projects } from "./Kira.ts"
+import { projectHref } from "./routes.ts"
+import { LineState, TerminalView } from "./Terminal.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A Code session on a person's machine: its terminal, as it is there. Its owner types in it;
+// everyone else in the workspace watches.
+
+const styles = stylex.create({
+	page: {
+		display: "grid",
+		gridTemplateRows: "auto minmax(0, 1fr)",
+		height: "100%",
+		minHeight: 0,
+	},
+	header: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.md,
+		height: 44,
+		paddingInline: space.xl,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+		minWidth: 0,
+	},
+	title: {
+		margin: 0,
+		fontSize: font.sm,
+		fontWeight: 500,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		minWidth: 0,
+	},
+	chip: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		paddingInline: space.sm,
+		height: 22,
+		borderRadius: corner.tag,
+		fontSize: font.meta,
+		color: color.muted,
+		backgroundColor: color.raised,
+		textDecoration: "none",
+	},
+	grow: { flexGrow: 1 },
+	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
+	person: { color: color.fg, fontWeight: 500 },
+	dot: {
+		inlineSize: 7,
+		blockSize: 7,
+		borderRadius: "50%",
+		flexShrink: 0,
+		backgroundColor: color.muted,
+	},
+	dotLive: { backgroundColor: color.success },
+	body: { minHeight: 0, display: "flex", flexDirection: "column", backgroundColor: "#111113" },
+	terminal: { flexGrow: 1, minHeight: 0, paddingInline: space.md, paddingBlock: space.sm },
+	wait: {
+		margin: "auto",
+		maxInlineSize: 440,
+		paddingInline: space.xl,
+		textAlign: "center",
+		fontSize: font.sm,
+		lineHeight: 1.5,
+		color: "#b4b4bf",
+	},
+})
+
+const TerminalPageMessage = UiSchema.TaggedEnum({
+	LineChanged: { line: LineState },
+})
+
+/** What to say of the line, in a few words. */
+const lineWords = (line: LineState | null, mine: boolean, machine: string) => {
+	if (line === null) {
+		return "connecting"
+	}
+	if (line.ended !== null) {
+		return "ended"
+	}
+	if (!line.online) {
+		return `${machine} is offline`
+	}
+	return mine && line.steer ? "live, yours to type in" : "live, watching"
+}
+
+export const CodeTerminalPage = Html.component({
+	name: "CodeTerminalPage",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ line: Schema.NullOr(LineState) }),
+	message: TerminalPageMessage,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		machines: { query: Machines, args: () => ({}) },
+		online: { query: MachinesOnline, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ line: null }),
+	update: ($, message) =>
+		TerminalPageMessage.match(message, {
+			LineChanged: ({ line }) => $.evolve({ line }),
+		}),
+	head: ($) => {
+		const title = Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.title ?? ""
+		return [Head.title(title === "" ? "Code" : title)]
+	},
+	view: (h, model) => {
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const card: CodeSession | undefined = Option.getOrUndefined(
+			AsyncResult.value(h.queries.detail),
+		)?.session
+		const machine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+			(each) => each.id === card?.machine,
+		)
+		const online = Option.getOrElse(
+			AsyncResult.value(h.queries.online),
+			(): ReadonlyArray<string> => [],
+		)
+		const owner = Option.getOrElse(AsyncResult.value(h.queries.people), () => []).find(
+			(each) => each.email === card?.owner,
+		)
+		const project =
+			card?.project === null || card === undefined
+				? undefined
+				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
+		const mine = card !== undefined && card.owner === me?.email
+		const machineName = machine?.name ?? "its machine"
+		const up = model.line?.online ?? (machine !== undefined && online.includes(machine.id))
+		const person =
+			card === undefined ? "" : mine ? (me?.name ?? "You") : (owner?.name ?? card.owner)
+		return h.div.attrs(sx(styles.page)).children(
+			h.header
+				.attrs(sx(styles.header))
+				.children(
+					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+					project !== undefined &&
+						h.a
+							.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
+							.children(FrameIcon(h, "target", 12), project.title),
+					h.span.attrs(sx(styles.grow)),
+					card !== undefined &&
+						h.span
+							.attrs(sx(styles.byline))
+							.children(
+								h.span.attrs(sx(styles.person)).children(person),
+								` on ${machineName}, ${lineWords(model.line, mine, machineName)}`,
+							),
+					card !== undefined &&
+						h.span
+							.attrs(sx(styles.chip))
+							.children(
+								h.span.attrs(sx(styles.dot, up && styles.dotLive)),
+								harnessLabel(card.harness),
+							),
+				),
+			h.div.attrs(sx(styles.body)).children(
+				card !== undefined && card.terminal === null
+					? h.p
+							.attrs({ role: "status", ...sx(styles.wait) })
+							.children(
+								up
+									? `Starting ${harnessLabel(card.harness)} on ${machineName}…`
+									: `${machineName} is offline. This session starts when it is back: run the Kira connector there.`,
+							)
+					: card !== undefined &&
+							TerminalView(h)
+								.key(card.id)
+								.attrs({
+									"aria-label": `Terminal of ${card.title}`,
+									...sx(styles.terminal),
+								})
+								.session(card.id)
+								.on("line", (line) => TerminalPageMessage.LineChanged({ line })),
+			),
+		)
+	},
+})

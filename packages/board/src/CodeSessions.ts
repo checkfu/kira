@@ -51,7 +51,7 @@ export type CodeSessionField = typeof CodeSessionField.Type
 /**
  * A coding session. Kira holds what it is for and whose it is. It runs on
  * Checkfu, or in a terminal on its owner's machine: then `machine` is set,
- * and there is no prompt, model or Checkfu run.
+ * and there is no model or Checkfu run. Its prompt, if it has one, is what its agent is asked first.
  */
 export const CodeSession = Schema.Struct({
 	id: Id,
@@ -97,6 +97,8 @@ export const NewMachineSession = Schema.Struct({
 	project: Schema.optional(Schema.NullOr(Id)),
 	machine: MachineId,
 	harness: MachineHarness,
+	/** What to ask its coding agent first, when the person wrote it in Kira. Left out, the terminal opens bare. */
+	prompt: Schema.optional(CodePrompt),
 })
 export type NewMachineSession = typeof NewMachineSession.Type
 
@@ -257,13 +259,15 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 						return before.id
 					}
 					const project = session.project ?? null
+					const prompt = session.prompt ?? null
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, project, harness, machine, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						actor.by,
 						session.title,
+						prompt,
 						project,
 						session.harness,
 						session.machine,
@@ -329,11 +333,11 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 		 * The live sessions on a machine, oldest first, for the machine's own line:
 		 * the terminals it is to start, and the ones it may show.
 		 */
-		onMachine: (machine: string): ReadonlyArray<CodeSessionListed> =>
+		onMachine: (machine: string): ReadonlyArray<CodeSession> =>
 			rows(
 				sql,
-				ListedRow,
-				`SELECT ${COLUMNS} FROM code_sessions WHERE machine = ? AND archived = 0
+				Row,
+				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND archived = 0
 				ORDER BY created_at, id`,
 				machine,
 			).map((row) => ({ ...row, archived: false })),

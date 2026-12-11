@@ -245,6 +245,14 @@ export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
 	staleTime: "30 seconds",
 }) {}
 
+/** Every machine people connected to run Code sessions on: everyone sees them all. */
+export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
+	group: Api,
+	client: KiraClient,
+	tag: "Machines",
+	staleTime: "1 minute",
+}) {}
+
 const TaskPage = Schema.Struct({
 	entries: Schema.Array(TaskListed),
 	cursor: Schema.NullOr(Schema.String),
@@ -332,6 +340,26 @@ export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessio
 				allPages((after) =>
 					client.CodeList({
 						filter: { archived: true },
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+		),
+	)
+}
+
+/** Everyone's coding sessions, the caller's among them, newest first. */
+export class TeamCodeSessions extends Query.Service<TeamCodeSessions>()("kira/TeamCodeSessions", {
+	success: Schema.Array(CodeSessionListed),
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				allPages((after) =>
+					client.CodeList({
+						filter: { everyone: true },
 						take: ALL_A_PAGE,
 						...(after === undefined ? {} : { after }),
 					}),
@@ -1313,6 +1341,8 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					TaskGet.invalidate(),
 					ProjectGet.invalidate(),
 					CodeSessions.invalidate(),
+					TeamCodeSessions.invalidate(),
+					Machines.invalidate(),
 					People.invalidate(),
 					Agents.invalidate(),
 					Thread.invalidate(),
@@ -1392,9 +1422,11 @@ export const KiraLayer = Layer.mergeAll(
 	TaskGet.layer,
 	ProjectGet.layer,
 	CodeGet.layer,
+	Machines.layer,
 	Tasks.layer,
 	Projects.layer,
 	CodeSessions.layer,
+	TeamCodeSessions.layer,
 	FileTask.layer,
 	EditTask.layer,
 	PurgeTask.layer,
