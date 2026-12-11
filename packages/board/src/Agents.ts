@@ -106,6 +106,13 @@ export const makeAgents = (sql: Sql, people: People) => {
 			}
 			if (agent.connected) {
 				sql.run("UPDATE agents SET connected = 0, disconnected_at = ? WHERE id = ?", actor.at, id)
+				// it asks nothing more: the questions it left open are withdrawn, their commands erased
+				sql.run(
+					`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
+					WHERE agent = ? AND state = 'asked'`,
+					actor.at,
+					id,
+				)
 			}
 			return get(id) ?? agent
 		},

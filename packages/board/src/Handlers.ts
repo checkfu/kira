@@ -4,6 +4,7 @@ import { actorOf } from "./Agents.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessions.ts"
+import { makeDoor } from "./Door.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
@@ -79,6 +80,8 @@ export const handlers = (
 	/** Starts a code session's run, after the command that asked for it has answered. */
 	startRun: (session: CodeSession, actor: Actor) => Effect.Effect<void> = () => Effect.void,
 ) => {
+	// a person's yes runs the held command through the door it came in by
+	const door = makeDoor(board)
 	const signedIn = (headers: Headers.Headers) =>
 		Effect.mapError(Effect.fromOption(Headers.get(headers, names.actor)), () =>
 			refusal("SignedOut"),
@@ -242,6 +245,12 @@ export const handlers = (
 		Search: ({ text, take }, { headers }) =>
 			read("Search", headers, () => board.search(text, take)),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
+		Approvals: (_, { headers }) =>
+			read("Approvals", headers, (actor) => board.approvals.open(actor.at)),
+		ApprovalsPast: ({ take }, { headers }) =>
+			read("ApprovalsPast", headers, (actor) => board.approvals.list(actor.at, take)),
+		ApprovalAnswer: ({ id, yes }, { headers }) =>
+			change("ApprovalAnswer", headers, (actor) => door.answer(id, yes, actor)),
 		Sessions: ({ take }, { headers }) => read("Sessions", headers, () => board.sessions.list(take)),
 		SessionChanges: ({ agent, day }, { headers }) =>
 			read("SessionChanges", headers, () => board.sessions.changes(agent, day)),

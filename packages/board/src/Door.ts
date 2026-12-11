@@ -1,12 +1,16 @@
 import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
 import { AgentId } from "./Agents.ts"
+import { shownOf } from "./Approvals.ts"
+import type { Approval } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import { personOnly } from "./People.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { ProjectListed } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
+import { dayOf as utcDayOf } from "./Sessions.ts"
 import { OPEN, SettableStatus, Status } from "./Tasks.ts"
 import type { TaskListed } from "./Tasks.ts"
 import { Priority, Title } from "./Values.ts"
@@ -203,6 +207,8 @@ const NEXT_STEP = new Map(
 	Object.entries({
 		Archived: "Restore it first with TaskRestore or ProjectRestore.",
 		Changed: "Read it again with get.",
+		NeedsApproval:
+			"Don't send it again: it runs by itself once a person approves it in Kira's inbox, and is dropped if they say no or a day passes.",
 		SignedOut: "Ask its person to connect the agent again.",
 	}),
 )
@@ -476,7 +482,7 @@ export interface DoorCall {
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** A new record's id. */
-	readonly newId: (type: "task" | "project" | "message" | "update") => string
+	readonly newId: (type: "task" | "project" | "message" | "update" | "approval") => string
 }
 
 const TASKS_IN_A_PROJECT = 100
@@ -517,6 +523,30 @@ const again = (where: WhereItIs): Done =>
 	where.task === undefined && where.project === undefined
 		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
+
+/** What a held batch is called on its card. */
+const MANY_HELD = "act_many"
+/** One command of a batch, as it is sent and as it is held. */
+interface OneOfMany {
+	readonly command: Command
+	readonly input: unknown
+	readonly key?: string | undefined
+}
+const HeldOne = Schema.Struct({
+	command: Schema.Literals(COMMANDS),
+	input: Schema.Unknown,
+	key: Schema.optional(Schema.String),
+})
+
+/** How many tasks and projects an agent makes or archives in a day before the next waits for a yes. */
+const ALLOWANCE = 20
+/** The commands that make or archive a task or a project: the ones that can be held. */
+const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
+	"TaskFile",
+	"TaskArchive",
+	"ProjectCreate",
+	"ProjectArchive",
+])
 
 export const makeDoor = (board: Board) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
@@ -874,6 +904,100 @@ export const makeDoor = (board: Board) => {
 		done: `${done} ${keyOf(number)}`,
 		task: number,
 	})
+	/**
+	 * Too big waits: once an agent has made or archived 20 tasks and projects
+	 * in a day, the next such command is held for a person's yes. Each yes
+	 * that ran allows 20 more. A person's own command is never held.
+	 */
+	const hold = (command: Command, input: unknown, call: DoorCall, key: string): void => {
+		const { actor } = call
+		if (actor.kind !== "agent" || actor.for === null || !MAKES_OR_ARCHIVES.has(command)) {
+			return
+		}
+		const day = utcDayOf(actor.at)
+		const allowed = ALLOWANCE * (1 + board.approvals.used(actor.by, day))
+		if (board.sessions.madeOrArchived(actor.by, day) < allowed) {
+			return
+		}
+		// decoded first, so what waits is a command that could run
+		decode(Acts[command].input, input)
+		const approval = board.approvals.ask(
+			{
+				id: call.newId("approval"),
+				agent: actor.by,
+				for: actor.for,
+				day,
+				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${allowed} tasks and projects today. More than that waits for a yes.`,
+				held: { command, input: JSON.stringify(input), key },
+				shown: shownOf(command, input),
+			},
+			actor.at,
+		)
+		throw refusal(
+			"NeedsApproval",
+			`This waits for a person's yes: you have made or archived ${allowed} tasks and projects today (approval ${approval.id}, ${call.link("/inbox")}).`,
+		)
+	}
+	/**
+	 * The same for a batch: if its makes and archives would pass the day's
+	 * allowance, the whole call waits as one question, so a person answers
+	 * once for all of it.
+	 */
+	const holdMany = (commands: ReadonlyArray<OneOfMany>, call: DoorCall): void => {
+		const { actor } = call
+		if (actor.kind !== "agent" || actor.for === null) {
+			return
+		}
+		const more = commands.filter(
+			(one) =>
+				MAKES_OR_ARCHIVES.has(one.command) &&
+				(one.key === undefined || board.ran(`${actor.by}:${one.key}`) === undefined),
+		).length
+		const day = utcDayOf(actor.at)
+		const allowed = ALLOWANCE * (1 + board.approvals.used(actor.by, day))
+		const made = board.sessions.madeOrArchived(actor.by, day)
+		if (more === 0 || made + more <= allowed) {
+			return
+		}
+		const approval = board.approvals.ask(
+			{
+				id: call.newId("approval"),
+				agent: actor.by,
+				for: actor.for,
+				day,
+				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${made} tasks and projects today, and this would make or archive ${more} more. More than ${allowed} in a day waits for a yes.`,
+				held: { command: MANY_HELD, input: JSON.stringify(commands), key: "" },
+				shown: commands.map((one) => shownOf(one.command, one.input)).join("\n\n"),
+			},
+			actor.at,
+		)
+		throw refusal(
+			"NeedsApproval",
+			`These wait for a person's yes, all together: they would take you past ${allowed} tasks and projects made or archived today (approval ${approval.id}, ${call.link("/inbox")}).`,
+		)
+	}
+	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
+	const runHeldMany = (id: string, input: string, call: DoorCall): string => {
+		const commands = Schema.decodeUnknownSync(Schema.Array(HeldOne))(JSON.parse(input))
+		let ran = 0
+		commands.forEach((one, index) => {
+			const key = `${call.actor.by}:${one.key ?? `${id}_${index}`}`
+			if (board.ran(key) !== undefined) {
+				ran += 1
+				return
+			}
+			try {
+				run(one.command, one.input, { ...call, newId: (type) => `${type}_for_${id}_${index}` }, key)
+				ran += 1
+			} catch (error) {
+				if (!isRefused(error)) {
+					throw error
+				}
+				board.refusals.note(one.command, error.tag, call.actor)
+			}
+		})
+		return `Ran ${ran} of ${commands.length} commands.`
+	}
 	/** Runs a command; a refusal leaves its line in the gate log, then goes on to the caller. */
 	const noting = <A>(command: Command, call: DoorCall, work: () => A): A => {
 		try {
@@ -1300,6 +1424,61 @@ export const makeDoor = (board: Board) => {
 		}),
 
 		/** Runs one command. Sent again with the same key, it runs once and answers with how things are now. */
+		/**
+		 * A person's yes or no to a held command. On a yes the command runs
+		 * once, as the agent that sent it and with the key it came with; what
+		 * it held is erased either way. Any member may answer; an agent never.
+		 */
+		answer: (id: string, yes: boolean, actor: Actor): Approval => {
+			personOnly("AnswerApproval", actor)
+			const held = board.approvals.held(id, actor.at)
+			const approval = board.approvals.get(id)
+			if (approval === undefined) {
+				throw refusal("NotFound")
+			}
+			if (!yes) {
+				board.approvals.settle(id, "denied", actor.by, actor.at, null)
+			} else if (board.agents.get(approval.agent)?.connected !== true) {
+				board.approvals.settle(
+					id,
+					"withdrawn",
+					actor.by,
+					actor.at,
+					"The agent is no longer connected.",
+				)
+			} else {
+				const call: DoorCall = {
+					actor: {
+						by: approval.agent,
+						kind: "agent",
+						for: approval.for,
+						door: "mcp",
+						at: actor.at,
+					},
+					link: (path) => path,
+					newId: (type) => `${type}_for_${id}`,
+				}
+				try {
+					const done =
+						held.command === MANY_HELD
+							? runHeldMany(id, held.input, call)
+							: run(
+									Schema.decodeUnknownSync(Schema.Literals(COMMANDS))(held.command),
+									JSON.parse(held.input),
+									call,
+									held.key,
+								).done
+					board.approvals.settle(id, "used", actor.by, actor.at, done)
+				} catch (error) {
+					if (!isRefused(error)) {
+						throw error
+					}
+					board.approvals.settle(id, "failed", actor.by, actor.at, error.message)
+				}
+			}
+			return board.approvals.get(id) ?? approval
+		},
+
 		act: (
 			given: {
 				readonly command: Command
@@ -1313,7 +1492,10 @@ export const makeDoor = (board: Board) => {
 			const ran = board.ran(key)
 			const result: Done =
 				ran === undefined
-					? noting(given.command, call, () => run(given.command, given.input, call, key))
+					? noting(given.command, call, () => {
+							hold(given.command, given.input, call, key)
+							return run(given.command, given.input, call, key)
+						})
 					: again(whereItIs(ran.type, ran.record))
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }
@@ -1381,6 +1563,7 @@ export const makeDoor = (board: Board) => {
 			if (given.commands.length > MANY) {
 				throw refusal("BadInput", `At most ${MANY} commands in one call; send the rest in another.`)
 			}
+			holdMany(given.commands, call)
 			return given.commands.map((one, index) => {
 				// every command makes its own ids: the call's seed, then its place. Unique while a
 				// command makes at most one record of a type, as every command does today.

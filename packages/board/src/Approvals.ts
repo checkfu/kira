@@ -1,0 +1,226 @@
+import { Schema } from "effect"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+
+/** How long a question waits for its answer. */
+export const APPROVAL_LASTS = 86_400_000
+
+/**
+ * Where an approval is. Asked waits for a person. Used: a person said yes
+ * and the command ran. Failed: they said yes and the board refused the
+ * command (what it named had changed). The rest ran nothing.
+ */
+export const ApprovalState = Schema.Literals([
+	"asked",
+	"used",
+	"failed",
+	"denied",
+	"expired",
+	"withdrawn",
+])
+export type ApprovalState = typeof ApprovalState.Type
+
+/**
+ * A person's yes or no to one exact command an agent sent, which the board
+ * held instead of running. The command waits here, word for word, and is
+ * erased once the approval is settled.
+ */
+export const Approval = Schema.Struct({
+	id: Schema.String,
+	agent: Schema.String,
+	/** The person the agent acts for. */
+	for: Schema.String,
+	/** The agent's day (UTC) the command was sent in. */
+	day: Schema.String,
+	command: Schema.String,
+	/** Why it was held, in a sentence. */
+	why: Schema.String,
+	/**
+	 * The command as it will run, a line per field; characters that can't be
+	 * seen are written out. Once settled, only the command's name is left.
+	 */
+	shown: Schema.String,
+	state: ApprovalState,
+	askedAt: Schema.Int,
+	answeredBy: Schema.NullOr(Schema.String),
+	answeredAt: Schema.NullOr(Schema.Int),
+	/** What became of it, once settled: what ran, or why the board refused it. */
+	result: Schema.NullOr(Schema.String),
+})
+export type Approval = typeof Approval.Type
+
+/** A held command, as the door runs it after the yes. */
+export interface Held {
+	readonly command: string
+	readonly input: string
+	readonly key: string
+}
+
+const COLUMNS = `id, agent, "for", day, command, why, shown, state, asked_at AS askedAt,
+	answered_by AS answeredBy, answered_at AS answeredAt, result`
+
+/** Characters a reader can't see: written out, so the card shows exactly what will run. */
+const UNSEEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+const written = (text: string) =>
+	text.replaceAll(
+		UNSEEN,
+		(found) => `⟨U+${found.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}⟩`,
+	)
+
+/** A held command as a card shows it: its name, then a line per field. */
+export const shownOf = (command: string, input: unknown): string => {
+	const fields =
+		typeof input === "object" && input !== null
+			? Object.entries(input).map(
+					([name, value]) =>
+						`${written(name)}: ${written(typeof value === "string" ? value : JSON.stringify(value))}`,
+				)
+			: []
+	return [command, ...fields].join("\n")
+}
+
+export const makeApprovals = (sql: Sql) => {
+	/** Questions nobody answered in time are over, and their held commands erased. */
+	const expire = (at: number) =>
+		sql.run(
+			`UPDATE approvals SET state = 'expired', input = NULL, shown = command, answered_at = ?
+			WHERE state = 'asked' AND asked_at <= ?`,
+			at,
+			at - APPROVAL_LASTS,
+		)
+	const read = (id: string): Approval | undefined =>
+		rows(sql, Approval, `SELECT ${COLUMNS} FROM approvals WHERE id = ?`, id)[0]
+
+	return {
+		get: read,
+
+		/**
+		 * Asks for a yes to one held command. Asking again for the same
+		 * command while the question is open gives back the same approval.
+		 */
+		ask: (
+			asked: {
+				readonly id: string
+				readonly agent: string
+				readonly for: string
+				readonly day: string
+				readonly why: string
+				readonly held: Held
+				readonly shown: string
+			},
+			at: number,
+		): Approval => {
+			expire(at)
+			const [open] = rows(
+				sql,
+				Approval,
+				`SELECT ${COLUMNS} FROM approvals
+				WHERE agent = ? AND day = ? AND command = ? AND input = ? AND state = 'asked'`,
+				asked.agent,
+				asked.day,
+				asked.held.command,
+				asked.held.input,
+			)
+			if (open !== undefined) {
+				return open
+			}
+			sql.run(
+				`INSERT INTO approvals (id, agent, "for", day, command, input, key, why, shown, state, asked_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
+				asked.id,
+				asked.agent,
+				asked.for,
+				asked.day,
+				asked.held.command,
+				asked.held.input,
+				asked.held.key,
+				asked.why,
+				asked.shown,
+				at,
+			)
+			const made = read(asked.id)
+			if (made === undefined) {
+				throw refusal("NotFound")
+			}
+			return made
+		},
+
+		/** The questions waiting for an answer, oldest first: every member sees them. */
+		open: (at: number): ReadonlyArray<Approval> => {
+			expire(at)
+			return rows(
+				sql,
+				Approval,
+				`SELECT ${COLUMNS} FROM approvals WHERE state = 'asked' ORDER BY asked_at, id`,
+			)
+		},
+
+		/** The latest approvals, whatever became of them. */
+		list: (at: number, take: number): ReadonlyArray<Approval> => {
+			expire(at)
+			return rows(
+				sql,
+				Approval,
+				`SELECT ${COLUMNS} FROM approvals ORDER BY asked_at DESC, id LIMIT ?`,
+				take,
+			)
+		},
+
+		/** The command an open approval holds; refused once it is settled. */
+		held: (id: string, at: number): Held => {
+			expire(at)
+			const [row] = rows(
+				sql,
+				Schema.Struct({
+					command: Schema.String,
+					input: Schema.NullOr(Schema.String),
+					key: Schema.String,
+					state: ApprovalState,
+				}),
+				"SELECT command, input, key, state FROM approvals WHERE id = ?",
+				id,
+			)
+			if (row === undefined) {
+				throw refusal("NotFound")
+			}
+			if (row.state !== "asked" || row.input === null) {
+				throw refusal(
+					"Changed",
+					`This was already ${row.state === "asked" ? "answered" : row.state}.`,
+				)
+			}
+			return { command: row.command, input: row.input, key: row.key }
+		},
+
+		/** Settles an open approval and erases the command it held. */
+		settle: (
+			id: string,
+			state: Exclude<ApprovalState, "asked">,
+			by: string | null,
+			at: number,
+			result: string | null,
+		): void => {
+			sql.run(
+				`UPDATE approvals SET state = ?, input = NULL, shown = command, answered_by = ?, answered_at = ?, result = ?
+				WHERE id = ? AND state = 'asked'`,
+				state,
+				by,
+				at,
+				result,
+				id,
+			)
+		},
+
+		/** How many held commands of this agent's day a person approved and that ran. */
+		used: (agent: string, day: string): number =>
+			rows(
+				sql,
+				Schema.Struct({ used: Schema.Int }),
+				"SELECT COUNT(*) AS used FROM approvals WHERE agent = ? AND day = ? AND state = 'used'",
+				agent,
+				day,
+			)[0]?.used ?? 0,
+	}
+}
+export type Approvals = ReturnType<typeof makeApprovals>

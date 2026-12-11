@@ -249,7 +249,7 @@ export const doorMcp = (board: Board, names: CallerHeaders) => {
 			McpServer.layerHttpRequestScoped({
 				name: "kira",
 				version: "0.1.0",
-				instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things (act_many runs a list of them in one call). Every change is recorded as made by this agent for its person, and can be undone. A call that can't be done answers {refused, reason}: the reason says why and what to do next, and describe lists them all. Unavailable means the workspace couldn't read it just now: try the same call again.`,
+				instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things (act_many runs a list of them in one call). Every change is recorded as made by this agent for its person, and can be undone. A call that can't be done answers {refused, reason}: the reason says why and what to do next, and describe lists them all. Unavailable means the workspace couldn't read it just now: try the same call again. Making or archiving more than 20 tasks and projects in one day waits for a person's yes: the call answers NeedsApproval, and the held command (or the whole act_many call) runs by itself once a person approves it in Kira, so don't send it again.`,
 				path: "/mcp",
 				protocols: [McpProtocol.v2026_07_28],
 			}),
