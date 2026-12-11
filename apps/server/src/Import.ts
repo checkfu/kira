@@ -1,8 +1,10 @@
 import { Email } from "@kira/core/Email"
+import { Session, Unauthorized } from "@kira/core/Session.middleware"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
 import { Priority } from "@kira/core/Values"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
+import { CurrentStamp, importedBy } from "@kira/kit/Stamp"
 import { TaskId } from "@kira/tasks/Task.id"
 import { Status, TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
 import * as DateTime from "effect/DateTime"
@@ -10,13 +12,15 @@ import * as Effect from "effect/Effect"
 import type * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { actorOf, agentOf } from "./Session.ts"
 
 /**
  * The import door (spec §5 Import, The gate): brings in another Kira's projects and tasks, as the
- * person who sends it, through the same commands as the screens. Projects come with their
- * ordinary create command and keep their ids; tasks come with TaskImport, oldest first, so they
+ * person who sends it, through the same commands as the screens, stamped with the import door.
+ * Projects come with their ordinary create command and keep their ids; tasks come with TaskImport, oldest first, so they
  * keep their numbers, authors and times. Sent again, it adds nothing: every id comes from the
  * source.
  *
@@ -82,8 +86,22 @@ const outcomeOf = <E>(effect: Effect.Effect<unknown, E>) =>
 		Effect.catchDefect(() => Effect.succeed<Outcome>({ failed: "Defect" })),
 	)
 
+/** Who an import is by: the person the app worker signed in, never an agent. */
+export const importStampOf = (headers: Headers.Headers) =>
+	Option.isSome(agentOf(headers))
+		? Effect.fail(new Unauthorized())
+		: Option.match(actorOf(headers), {
+				onNone: () => Effect.fail(new Unauthorized()),
+				onSome: (person) => Effect.succeed(importedBy(person)),
+			})
+
+/** The gate for the import door: everything an import sends is stamped with the import door. */
+const ImportSession = Layer.succeed(Session, (effect, { headers }) =>
+	Effect.provideServiceEffect(effect, CurrentStamp, importStampOf(headers)),
+)
+
 export const makeImport = Effect.gen(function* () {
-	const client = yield* WorkspaceApi.clientInProcess
+	const client = yield* WorkspaceApi.clientInProcess.pipe(Effect.provide(ImportSession))
 
 	const project = (headers: Headers.Headers, given: typeof ProjectIn.Type) => {
 		const projectId = ProjectId.make(given.id)
