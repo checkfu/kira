@@ -49,6 +49,7 @@ describe("the door", () => {
 				priority: "high",
 				assignee: ADA,
 				project: "Launch",
+				duplicateOf: null,
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/task/KIR-1",
@@ -184,6 +185,24 @@ describe("the door", () => {
 		)
 	})
 
+	it("marks a duplicate by keys, and unmarking brings its status back", () => {
+		const { call, act, get } = door()
+		act({ command: "TaskFile", input: { title: "Original" }, key: "a" }, call)
+		act({ command: "TaskFile", input: { title: "Copy", status: "todo" }, key: "b" }, call)
+		const marked = act(
+			{ command: "TaskMarkDuplicate", input: { task: "KIR-2", of: "KIR-1" }, key: "c" },
+			call,
+		)
+		assert.deepStrictEqual([marked.task?.status, marked.task?.duplicateOf], ["duplicate", "KIR-1"])
+		const line = get({ key: "KIR-2" }, call).task?.activity.at(-1)
+		assert.deepStrictEqual([line?.did, line?.to], ["marked it a duplicate", "KIR-1"])
+		const unmarked = act(
+			{ command: "TaskUnmarkDuplicate", input: { task: "KIR-2" }, key: "d" },
+			call,
+		)
+		assert.deepStrictEqual([unmarked.task?.status, unmarked.task?.duplicateOf], ["todo", null])
+	})
+
 	it("searches tasks and projects, and reads a task in full with its activity", () => {
 		const { board, call, act, search, get, whoami, describe } = door()
 		board.projects.create({ id: "p1", title: "Login rework" }, person(ADA, 1), "k0")
@@ -222,6 +241,6 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 20)
+		assert.strictEqual(describe().commands.length, 22)
 	})
 })

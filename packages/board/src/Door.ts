@@ -56,6 +56,9 @@ export const TaskSummary = Schema.Struct({
 	priority: Priority,
 	assignee: Schema.NullOr(Schema.String),
 	project: Schema.NullOr(Schema.String),
+	duplicateOf: Schema.NullOr(Schema.String).annotate({
+		description: "The key of the task this one duplicates, or null",
+	}),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens the task in the app" }),
@@ -164,6 +167,14 @@ export const Acts = {
 		does: "Bring an archived task back.",
 		input: Schema.Struct({ task: Key }),
 	},
+	TaskMarkDuplicate: {
+		does: "Mark a task a duplicate of another, by key. Its status shows as duplicate until it is unmarked, which brings its status back.",
+		input: Schema.Struct({ task: Key, of: Key }),
+	},
+	TaskUnmarkDuplicate: {
+		does: "Unmark a duplicate: it gets back the status it had.",
+		input: Schema.Struct({ task: Key }),
+	},
 	TaskSetProject: {
 		does: "Put a task in a project, by the project's name, or take it out with null.",
 		input: Schema.Struct({
@@ -248,6 +259,8 @@ export const COMMANDS = [
 	"TaskArchive",
 	"TaskRestore",
 	"TaskSetProject",
+	"TaskMarkDuplicate",
+	"TaskUnmarkDuplicate",
 	"ProjectCreate",
 	"ProjectRename",
 	"ProjectDescribe",
@@ -269,6 +282,7 @@ const SAID = new Map(
 		priority: "set the priority",
 		assignee: "assigned it",
 		project: "moved it to a project",
+		original: "marked it a duplicate",
 		lead: "set the lead",
 		start: "set the start",
 		target: "set the target",
@@ -323,10 +337,16 @@ export const makeDoor = (board: Board) => {
 		priority: task.priority,
 		assignee: task.assignee,
 		project: task.projectTitle,
+		duplicateOf: keyOfTask(task.original),
 		archived: task.archived,
 		updatedAt: new Date(task.updatedAt).toISOString(),
 		url: call.link(`/task/${keyOf(task.number)}`),
 	})
+	/** A task's key from its id: how agents name tasks. */
+	const keyOfTask = (id: string | null) => {
+		const number = id === null ? undefined : board.tasks.get(id)?.number
+		return number === undefined ? null : keyOf(number)
+	}
 
 	const findTask = (key: string): TaskListed => {
 		const number = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
@@ -405,6 +425,9 @@ export const makeDoor = (board: Board) => {
 			if ((field === "start" || field === "target") && typeof value === "number") {
 				return dayText(value)
 			}
+			if (field === "original" && typeof value === "string") {
+				return keyOfTask(value) ?? value
+			}
 			return String(value)
 		}
 		const said = (line: Change): string =>
@@ -432,7 +455,15 @@ export const makeDoor = (board: Board) => {
 	/** Changes one field of a task the agent names by key. `was` left out is the field as it is now. */
 	const editTask = (
 		key: string,
-		field: "title" | "description" | "status" | "priority" | "assignee" | "project" | "archived",
+		field:
+			| "title"
+			| "description"
+			| "status"
+			| "priority"
+			| "assignee"
+			| "project"
+			| "original"
+			| "archived",
 		to: Value,
 		was: Value | undefined,
 		call: DoorCall,
@@ -557,6 +588,18 @@ export const makeDoor = (board: Board) => {
 					editTask(given.task, "project", projectOrNone(given.project), was, call, key),
 					given.project === null ? "Took out of its project" : `Moved to ${given.project}:`,
 				)
+			}
+			case "TaskMarkDuplicate": {
+				const given = decode(Acts.TaskMarkDuplicate.input, input)
+				const original = findTask(given.of)
+				return task(
+					editTask(given.task, "original", original.id, undefined, call, key),
+					`Marked as a duplicate of ${keyOf(original.number)}:`,
+				)
+			}
+			case "TaskUnmarkDuplicate": {
+				const given = decode(Acts.TaskUnmarkDuplicate.input, input)
+				return task(editTask(given.task, "original", null, undefined, call, key), "Unmarked")
 			}
 			case "ProjectCreate": {
 				const given = decode(Acts.ProjectCreate.input, input)

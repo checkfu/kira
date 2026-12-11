@@ -27,6 +27,8 @@ export const TaskFields = {
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
 	project: Schema.NullOr(Id),
+	/** The task this one duplicates, or null. Marking one keeps its status for when it is unmarked. */
+	original: Schema.NullOr(Id),
 }
 
 export const TaskField = Schema.Literals([
@@ -36,6 +38,7 @@ export const TaskField = Schema.Literals([
 	"priority",
 	"assignee",
 	"project",
+	"original",
 	"archived",
 ])
 
@@ -48,6 +51,10 @@ export const Task = Schema.Struct({
 	updatedAt: Schema.Int,
 })
 export type Task = typeof Task.Type
+
+/** A task named by a link: its key's number and its title. */
+export const TaskRef = Schema.Struct({ id: Id, number: Schema.Int, title: Schema.String })
+export type TaskRef = typeof TaskRef.Type
 
 /** A task as lists show it: no description, and its project's name. */
 export const TaskListed = Schema.Struct({
@@ -95,7 +102,7 @@ const Ranked = Schema.Struct({
 	priorityRank: Schema.Int,
 })
 const LISTED =
-	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
+	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, original, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 const numberIn = (text: string): number | undefined => {
@@ -177,6 +184,60 @@ export const taskType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound", "Nobody here has that email.")
 		}
 	},
+	checkChange: (task, field, to) => {
+		const id = String(task["id"])
+		if (field === "status" && task["original"] !== null) {
+			throw refusal("IsDuplicate")
+		}
+		if (field !== "original") {
+			return
+		}
+		if (to === null) {
+			// unmarking: the original must be there to come back from
+			if (any(sql, "SELECT 1 FROM tasks WHERE id = ? AND archived = 1", String(task["original"]))) {
+				throw refusal("Archived", "The task this duplicates is archived. Restore it first.")
+			}
+			return
+		}
+		if (to === id) {
+			throw refusal("BadInput", "A task can't be a duplicate of itself.")
+		}
+		const [original] = rows(
+			sql,
+			Schema.Struct({ original: Schema.NullOr(Schema.String), archived: Schema.Int }),
+			"SELECT original, archived FROM tasks WHERE id = ?",
+			String(to),
+		)
+		if (original === undefined || original.archived === 1) {
+			throw refusal("NotFound", "There is no task like that to be a duplicate of.")
+		}
+		if (original.original !== null) {
+			throw refusal(
+				"BadInput",
+				"That task is a duplicate itself. Mark this one a duplicate of its original.",
+			)
+		}
+		if (any(sql, "SELECT 1 FROM tasks WHERE original = ?", id)) {
+			throw refusal("IsOriginal")
+		}
+	},
+	follow: (task, field, to) => {
+		if (field !== "original") {
+			return
+		}
+		if (to === null) {
+			sql.run(
+				"UPDATE tasks SET status = COALESCE(status_before, 'backlog'), status_before = NULL WHERE id = ?",
+				String(task["id"]),
+			)
+		} else if (task["original"] === null) {
+			sql.run(
+				"UPDATE tasks SET status_before = status, status = 'duplicate' WHERE id = ?",
+				String(task["id"]),
+			)
+		}
+	},
+	hasChildren: (id) => any(sql, "SELECT 1 FROM tasks WHERE original = ? LIMIT 1", id),
 })
 
 export const makeTasks = (sql: Sql, records: Records) => {
@@ -185,7 +246,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, archived, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, archived, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -296,6 +357,14 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			),
 
 		get: (id: string) => read(id),
+		/** The tasks marked duplicates of this one, oldest first. */
+		duplicatesOf: (id: string): ReadonlyArray<TaskRef> =>
+			rows(
+				sql,
+				TaskRef,
+				"SELECT id, number, title FROM tasks WHERE original = ? ORDER BY number",
+				id,
+			),
 		byNumber: (number: number): Task | undefined => {
 			const [row] = rows(
 				sql,

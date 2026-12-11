@@ -16,12 +16,12 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { TaskChange, Person, Priority, Status } from "./Task.ts"
-import { assigneeField, taskFields, projectField } from "./fields.ts"
+import { assigneeField, originalField, taskFields, projectField } from "./fields.ts"
 import type { Project } from "./Project.ts"
 
 const NONE = ":none"
 
-export const PickerKey = Schema.Literals(["status", "priority", "assignee", "project"])
+export const PickerKey = Schema.Literals(["status", "priority", "assignee", "project", "original"])
 export type PickerKey = typeof PickerKey.Type
 
 export const PickerState = Schema.NullOr(Schema.Struct({ key: PickerKey, query: Schema.String }))
@@ -66,6 +66,9 @@ export const pickedChange = (picking: PickerKey | null, value: string): TaskChan
 	}
 	if (picking === "project") {
 		return { project: value === NONE ? null : value }
+	}
+	if (picking === "original") {
+		return { original: value === NONE ? null : value }
 	}
 	return undefined
 }
@@ -123,6 +126,15 @@ export const TaskPickers = <M>(
 		readonly priority: Priority
 		readonly assignee: string | null
 		readonly project: string | null
+		/**
+		 * Where the page offers "Duplicate of": the task this one duplicates,
+		 * and the tasks the picker's search found.
+		 */
+		readonly duplicate?: {
+			readonly original: string | null
+			readonly originalLabel: string | null
+			readonly candidates: ReadonlyArray<{ readonly id: string; readonly label: string }>
+		}
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
 		readonly state: PickerState
@@ -132,7 +144,21 @@ export const TaskPickers = <M>(
 	},
 ) => {
 	const { state, messages, look } = options
-	const fields = [...taskFields, assigneeField(options.people), projectField(options.projects)]
+	const duplicate = options.duplicate
+	const fields = [
+		...taskFields,
+		assigneeField(options.people),
+		projectField(options.projects),
+		originalField([
+			// what it duplicates now stays named while the search looks elsewhere
+			...(duplicate?.original === null ||
+			duplicate?.original === undefined ||
+			duplicate.candidates.some((c) => c.id === duplicate.original)
+				? []
+				: [{ id: duplicate.original, label: duplicate.originalLabel ?? "A task" }]),
+			...(duplicate?.candidates ?? []),
+		]),
+	]
 	const field = (key: PickerKey) => fields.find((f) => f.key === key)
 	const picking = state === null ? undefined : field(state.key)
 	const current =
@@ -142,9 +168,11 @@ export const TaskPickers = <M>(
 				? options.assignee
 				: state?.key === "project"
 					? options.project
-					: options.priority === "none"
-						? null
-						: options.priority
+					: state?.key === "original"
+						? (duplicate?.original ?? null)
+						: options.priority === "none"
+							? null
+							: options.priority
 	const items = picking === undefined ? [] : choiceItems(picking, current, NONE)
 	const triggerId = h.id("picker")
 
@@ -198,6 +226,7 @@ export const TaskPickers = <M>(
 				trigger("priority", options.priority, "Priority"),
 				trigger("assignee", options.assignee ?? "", "Assign"),
 				trigger("project", options.project ?? "", "Project"),
+				duplicate !== undefined && trigger("original", duplicate.original ?? "", "Not a duplicate"),
 				menu
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

@@ -67,6 +67,9 @@ CREATE TABLE tasks (
 	priority TEXT NOT NULL,
 	assignee TEXT,
 	project TEXT,
+	-- The task this one duplicates; while set, its status is 'duplicate' and the one it had waits in status_before.
+	original TEXT,
+	status_before TEXT,
 	archived INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
@@ -78,6 +81,7 @@ CREATE INDEX tasks_board ON tasks (archived, status_rank, priority_rank, number 
 CREATE INDEX tasks_project ON tasks (project, archived, status_rank, priority_rank, number DESC);
 CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
 CREATE INDEX tasks_counts ON tasks (archived, status);
+CREATE INDEX tasks_original ON tasks (original) WHERE original IS NOT NULL;
 
 -- Coding sessions: Kira holds what each is for and whose it is; Checkfu runs it.
 CREATE TABLE code_sessions (

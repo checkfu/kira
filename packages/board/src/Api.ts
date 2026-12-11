@@ -12,7 +12,7 @@ import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
-import { ImportedTask, NewTask, Task, TaskField, TaskFilter, TaskListed } from "./Tasks.ts"
+import { ImportedTask, NewTask, Task, TaskField, TaskFilter, TaskListed, TaskRef } from "./Tasks.ts"
 import { Change, Id } from "./Values.ts"
 import { Backup } from "./Backup.ts"
 
@@ -75,7 +75,13 @@ export class TaskCounts extends Rpc.make("TaskCounts", {
 
 export class TaskGet extends Rpc.make("TaskGet", {
 	payload: { number: Schema.Int },
-	success: Schema.Struct({ task: Task, history: Schema.Array(Change) }),
+	success: Schema.Struct({
+		task: Task,
+		history: Schema.Array(Change),
+		/** what this task duplicates, and what duplicates it */
+		original: Schema.NullOr(TaskRef),
+		duplicates: Schema.Array(TaskRef),
+	}),
 	error: Refused,
 }) {}
 
