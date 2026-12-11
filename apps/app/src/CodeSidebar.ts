@@ -23,15 +23,15 @@ import {
 } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
-// Code's sidebar: a New session link, then your sessions by project, the ones in no project last.
+// Code's sidebar: a New session link, then your sessions: the ones in no project first, then by project.
 // Each row says where its run stands: starting, didn't start, or ready for you.
 
 const OTHERS = ":others"
 
 /** The rows show what the run is doing, its model and when it last changed. */
-const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
+export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
-const statusOf = (
+export const statusOf = (
 	card: Parameters<typeof runStateOf>[0],
 ): Pick<WorkspaceRow, "status" | "activity"> => {
 	switch (runStateOf(card)) {
@@ -177,9 +177,9 @@ export const CodeSidebar = Html.component({
 				collapsed: model.collapsed.includes(project.id),
 			}))
 			.filter((group) => group.workspaces.length > 0)
-		groups.push({
+		groups.unshift({
 			id: OTHERS,
-			name: "Others",
+			name: "No project",
 			workspaces: sessions
 				.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
 				.map(rowOf),
