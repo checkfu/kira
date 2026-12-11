@@ -13,8 +13,8 @@ export class CodeSessionAlreadyStarted extends Domain.Rejection(
 ) {}
 
 /** Sessions are private: only the person who started one changes it. */
-export class NotYourSession extends Domain.Rejection(
-	"NotYourSession",
+export class CodeSessionNotYours extends Domain.Rejection(
+	"CodeSessionNotYours",
 	{},
 	{ httpApiStatus: 403 },
 ) {}

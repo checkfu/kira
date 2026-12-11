@@ -9,9 +9,9 @@ import { Stamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { CodeSessionId } from "./CodeSession.id.ts"
 import { CodeTitle } from "./CodeSession.values.ts"
-import { CodeSessionNotStarted, NotYourSession } from "./CodeSessionRejections.ts"
+import { CodeSessionNotStarted, CodeSessionNotYours } from "./CodeSessionRejections.ts"
 
-const edits = [CodeSessionNotStarted, NotYourSession, Archived, Changed] as const
+const edits = [CodeSessionNotStarted, CodeSessionNotYours, Archived, Changed] as const
 
 export class CodeSessionRenamed extends Domain.Event("CodeSessionRenamed", {
 	from: CodeTitle,
@@ -50,7 +50,7 @@ export class CodeSessionArchive extends Domain.Command("CodeSessionArchive", {
 	middleware: [Session, Membership],
 	input: { sessionId: CodeSessionId },
 	events: [CodeSessionArchived],
-	rejects: [CodeSessionNotStarted, NotYourSession],
+	rejects: [CodeSessionNotStarted, CodeSessionNotYours],
 }) {}
 
 export class CodeSessionRestored extends Domain.Event("CodeSessionRestored", { stamp: Stamp }) {}
@@ -59,5 +59,5 @@ export class CodeSessionRestore extends Domain.Command("CodeSessionRestore", {
 	middleware: [Session, Membership],
 	input: { sessionId: CodeSessionId },
 	events: [CodeSessionRestored],
-	rejects: [CodeSessionNotStarted, NotYourSession],
+	rejects: [CodeSessionNotStarted, CodeSessionNotYours],
 }) {}

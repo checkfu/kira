@@ -291,7 +291,7 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 })
 
 /** Each app's prefix. Core is not an app: its names carry none (ground rule 1). */
-const APPS = { tasks: "Task" } as const
+const APPS = { tasks: "Task", code: "Code" } as const
 const KINDS = new Set(["Aggregate", "Command", "Event", "Rejection", "Decision", "View", "Query"])
 
 interface Named {
@@ -320,19 +320,41 @@ const namesIn = async (pkg: string) => {
 	]
 }
 
+/** The names that break NamesCarryTheirApp: one without its app's prefix, one over 64 characters, one used twice. */
+export const badNames = (names: ReadonlyArray<string>, prefix: string | undefined) => [
+	...(prefix === undefined ? [] : names.filter((name) => !name.startsWith(prefix))),
+	...names.filter((name) => name.length > 64),
+	...names.filter((name, index) => names.indexOf(name) !== index),
+]
+
 describe("NamesCarryTheirApp", () => {
+	it("every app has a prefix", () => {
+		const packages = readdirSync(new URL("../../", import.meta.url), { withFileTypes: true })
+			.filter((entry) => entry.isDirectory() && !["core", "kit", "domain"].includes(entry.name))
+			.map((entry) => entry.name)
+		expect(packages.filter((pkg) => !Object.hasOwn(APPS, pkg))).toEqual([])
+	})
+
 	it("every name in an app starts with its prefix", async () => {
 		for (const [pkg, prefix] of Object.entries(APPS)) {
 			const names = await namesIn(pkg)
 			expect(names.length).toBeGreaterThan(0)
-			expect(names.filter((name) => !name.startsWith(prefix))).toEqual([])
+			expect(badNames(names, prefix)).toEqual([])
 		}
 	})
 
 	it("every name fits in 64 characters and no two are the same", async () => {
 		const names = (await Promise.all(["core", ...Object.keys(APPS)].map(namesIn))).flat()
-		expect(names.filter((name) => name.length > 64)).toEqual([])
-		expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([])
+		expect(badNames(names, undefined)).toEqual([])
+	})
+
+	it("finds a planted name without its prefix, too long, or used twice", () => {
+		const long = `Task${"x".repeat(61)}`
+		expect(badNames(["TaskFiled", "Filed", long, "TaskFiled"], "Task")).toEqual([
+			"Filed",
+			long,
+			"TaskFiled",
+		])
 	})
 })
 

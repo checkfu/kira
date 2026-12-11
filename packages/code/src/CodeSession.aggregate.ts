@@ -23,7 +23,7 @@ import {
 import {
 	CodeSessionAlreadyStarted,
 	CodeSessionNotStarted,
-	NotYourSession,
+	CodeSessionNotYours,
 } from "./CodeSessionRejections.ts"
 import {
 	CodeSessionAttach,
@@ -70,11 +70,11 @@ const personOf = (stamp: Stamp) => stamp.for ?? stamp.by
 const openFor = (
 	session: CodeSessionState,
 	stamp: Stamp,
-): Open | CodeSessionNotStarted | NotYourSession | Archived =>
+): Open | CodeSessionNotStarted | CodeSessionNotYours | Archived =>
 	session._tag === "Absent"
 		? new CodeSessionNotStarted()
 		: session.owner !== personOf(stamp)
-			? new NotYourSession()
+			? new CodeSessionNotYours()
 			: session._tag === "Archived"
 				? new Archived()
 				: session
@@ -122,7 +122,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 			const owner = Email.make(personOf(stamp))
 			if (session._tag !== "Absent") {
 				if (session.owner !== owner) {
-					return yield* new NotYourSession()
+					return yield* new CodeSessionNotYours()
 				}
 				return []
 			}
@@ -200,7 +200,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 				return yield* new CodeSessionNotStarted()
 			}
 			if (session.owner !== personOf(stamp)) {
-				return yield* new NotYourSession()
+				return yield* new CodeSessionNotYours()
 			}
 			return session._tag === "Archived" ? [] : [new CodeSessionArchived({ stamp })]
 		}),
@@ -210,7 +210,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 				return yield* new CodeSessionNotStarted()
 			}
 			if (session.owner !== personOf(stamp)) {
-				return yield* new NotYourSession()
+				return yield* new CodeSessionNotYours()
 			}
 			return session._tag === "Open" ? [] : [new CodeSessionRestored({ stamp })]
 		}),
