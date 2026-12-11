@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { AgentId } from "./Agents.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -32,6 +33,8 @@ export const TaskFields = {
 	original: Schema.NullOr(Id),
 	/** The task this one is a subtask of, or null. A subtask shows its top task's project. */
 	parent: Schema.NullOr(Id),
+	/** The agent doing the work for the assignee, or null. Only a connected agent can be named. */
+	delegate: Schema.NullOr(AgentId),
 }
 
 export const TaskField = Schema.Literals([
@@ -43,6 +46,7 @@ export const TaskField = Schema.Literals([
 	"project",
 	"original",
 	"parent",
+	"delegate",
 	"archived",
 ])
 
@@ -80,6 +84,8 @@ export const TaskFilter = Schema.Struct({
 	/** A project's id, or null for tasks in no project. */
 	project: Schema.optional(Schema.NullOr(Id)),
 	assignee: Schema.optional(Schema.NullOr(Email)),
+	/** An agent's id, or null for tasks no agent is doing. */
+	delegate: Schema.optional(Schema.NullOr(AgentId)),
 	/** Archived tasks too. */
 	archived: Schema.optional(Schema.Boolean),
 	/** Words of the title, or a key like KIR-12. */
@@ -120,7 +126,7 @@ const Ranked = Schema.Struct({
 	priorityRank: Schema.Int,
 })
 const LISTED =
-	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, original, parent, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
+	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, original, parent, delegate, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 const numberIn = (text: string): number | undefined => {
@@ -163,7 +169,7 @@ const whereOf = (filter: TaskFilter) => {
 		where.push("tasks.priority IN (SELECT value FROM json_each(?))")
 		binds.push(JSON.stringify(filter.priorities))
 	}
-	for (const field of ["project", "assignee"] as const) {
+	for (const field of ["project", "assignee", "delegate"] as const) {
 		const value = filter[field]
 		if (value === null) {
 			where.push(`${field} IS NULL`)
@@ -267,6 +273,13 @@ export const taskType = (sql: Sql): RecordType => ({
 		}
 		if (field === "assignee" && !any(sql, "SELECT 1 FROM people WHERE email = ?", value)) {
 			throw refusal("NotFound", "Nobody here has that email.")
+		}
+		// clearing a delegate always works; naming one needs an agent that is connected now
+		if (
+			field === "delegate" &&
+			!any(sql, "SELECT 1 FROM agents WHERE id = ? AND connected = 1", value)
+		) {
+			throw refusal("NotFound", "No connected agent by that name.")
 		}
 	},
 	checkChange: (task, field, to) => {
@@ -375,7 +388,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, archived, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, archived, created_at AS createdAt, updated_at AS updatedAt FROM tasks WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -492,6 +505,19 @@ export const makeTasks = (sql: Sql, records: Records) => {
 		): Task =>
 			existing(
 				records.once(key, () => {
+					// Delegating a task nobody is assigned: whoever delegates takes it on, as a
+					// change of its own first, so undoing the delegation leaves them responsible.
+					if (field === "delegate" && to !== null && existing(id).assignee === null) {
+						records.edit(
+							"task",
+							id,
+							"assignee",
+							null,
+							actor.for ?? actor.by,
+							actor,
+							`${key}:assignee`,
+						)
+					}
 					records.edit("task", id, field, was, to, actor, key)
 					return id
 				}),

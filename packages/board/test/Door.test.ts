@@ -51,6 +51,7 @@ describe("the door", () => {
 				project: "Launch",
 				duplicateOf: null,
 				parent: null,
+				delegate: null,
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/task/KIR-1",
@@ -293,7 +294,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 25)
+		assert.strictEqual(describe().commands.length, 26)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -345,5 +346,44 @@ describe("the door", () => {
 			),
 			"BadInput",
 		)
+	})
+
+	it('an agent takes a task as "me", finds its work, and a name two agents share asks which', () => {
+		const { act, board, call, search } = door()
+		act({ command: "TaskFile", input: { title: "Write the docs" }, key: "f1" }, call)
+		act({ command: "TaskFile", input: { title: "Other" }, key: "f2" }, call)
+		const taken = act(
+			{ command: "TaskDelegate", input: { task: "KIR-1", agent: "me" }, key: "d1" },
+			call,
+		)
+		assert.include(taken.task, { delegate: "Claude", assignee: ADA })
+		const mine = search({ delegate: "me" }, call)
+		assert.deepStrictEqual(
+			mine.tasks.map((task) => task.key),
+			["KIR-1"],
+		)
+		assert.deepStrictEqual(
+			search({ delegate: "none" }, call).tasks.map((task) => task.key),
+			["KIR-2"],
+		)
+		// by name, while only one connected agent goes by it
+		act({ command: "TaskDelegate", input: { task: "KIR-2", agent: "claude" }, key: "d2" }, call)
+		const second = `agent_${"d".repeat(32)}`
+		board.agents.connect(second, "Claude", person(ADA, 3))
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{ command: "TaskDelegate", input: { task: "KIR-2", agent: "Claude" }, key: "d3" },
+					call,
+				),
+			),
+			"Ambiguous",
+		)
+		// and taken off again
+		const off = act(
+			{ command: "TaskDelegate", input: { task: "KIR-1", agent: null }, key: "d4" },
+			call,
+		)
+		assert.strictEqual(off.task?.delegate, null)
 	})
 })

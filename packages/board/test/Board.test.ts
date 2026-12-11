@@ -280,6 +280,56 @@ describe("history and undo", () => {
 	})
 })
 
+/** A board with Claude connected for Ada, and one task. */
+const withAgent = () => {
+	const made = board()
+	made.agents.connect(CLAUDE_ID, "Claude", ada())
+	made.tasks.file({ id: "t", title: "Write the docs" }, ada(), "k0")
+	return made
+}
+
+describe("delegating", () => {
+	it("an unassigned task delegated is assigned to who delegated, and undo leaves them on it", () => {
+		const { tasks, history, undo } = withAgent()
+		tasks.edit("t", "delegate", null, CLAUDE_ID, ada(), "d1")
+		assert.include(tasks.get("t"), { assignee: ADA, delegate: CLAUDE_ID })
+		// a retry with the same key writes nothing more
+		const lines = history("task", "t").length
+		tasks.edit("t", "delegate", null, CLAUDE_ID, ada(), "d1")
+		assert.strictEqual(history("task", "t").length, lines)
+		// undo puts back only the delegate
+		const last = history("task", "t").at(-1)
+		assert.strictEqual(last?.field, "delegate")
+		undo(last?.seq ?? 0, ada(), "u1")
+		assert.include(tasks.get("t"), { assignee: ADA, delegate: null })
+	})
+
+	it("an agent can't be assigned, and only a connected agent can be named", () => {
+		const { tasks, agents } = withAgent()
+		// an agent's id isn't an email: the assignee is always a person
+		refused("BadInput", () => tasks.edit("t", "assignee", null, CLAUDE_ID, ada(), "a1"))
+		refused("NotFound", () =>
+			tasks.edit("t", "delegate", null, `agent_${"e".repeat(32)}`, ada(), "a2"),
+		)
+		tasks.edit("t", "delegate", null, CLAUDE_ID, ada(), "a3")
+		agents.disconnect(CLAUDE_ID, ada())
+		// the delegation stays, and can still be cleared, though not set again
+		assert.strictEqual(tasks.get("t")?.delegate, CLAUDE_ID)
+		tasks.edit("t", "delegate", CLAUDE_ID, null, ada(), "a4")
+		refused("NotFound", () => tasks.edit("t", "delegate", null, CLAUDE_ID, ada(), "a5"))
+	})
+
+	it("lists what an agent is doing, and what no agent is", () => {
+		const { tasks } = withAgent()
+		tasks.file({ id: "u", title: "Other" }, ada(), "k1")
+		tasks.edit("t", "delegate", null, CLAUDE_ID, ada(), "d1")
+		const ids = (delegate: string | null) =>
+			tasks.list({ delegate }, { take: 10 }).entries.map((task) => task.id)
+		assert.deepStrictEqual(ids(CLAUDE_ID), ["t"])
+		assert.deepStrictEqual(ids(null), ["u"])
+	})
+})
+
 describe("purging a task", () => {
 	it("erases its words from the row, search, history and its thread", () => {
 		const { tasks, messages, history, backup } = board()
@@ -715,7 +765,14 @@ describe("backup", () => {
 			tables: {
 				...tables,
 				tasks: (taken.tables["tasks"] ?? []).map(
-					({ original: _o, status_before: _s, parent: _p, archived_with: _a, ...row }) => row,
+					({
+						original: _o,
+						status_before: _s,
+						parent: _p,
+						archived_with: _a,
+						delegate: _d,
+						...row
+					}) => row,
 				),
 			},
 		}

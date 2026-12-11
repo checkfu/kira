@@ -59,6 +59,12 @@ const Search = Tool.make("search", {
 		assignee: Schema.optional(
 			Schema.String.annotate({ description: '"me", a person\'s email or name, or "none"' }),
 		),
+		delegate: Schema.optional(
+			Schema.String.annotate({
+				description:
+					'Only tasks an agent is doing: "me" (this agent), an agent\'s id or name, or "none" for tasks no agent is doing',
+			}),
+		),
 		archived: Schema.optional(
 			Schema.Boolean.annotate({ description: "Include archived tasks. Default false." }),
 		),
