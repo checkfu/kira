@@ -40,7 +40,8 @@ import {
 	WorkspaceProfileLive,
 } from "../../core/src/Workspace/WorkspaceProfile.view.ts"
 import { CodeSessions, CodeSessionsLive } from "../../code/src/CodeSessions.view.ts"
-import { HistoryStoreInMemory } from "../../core/src/History/HistoryStore.ts"
+import { HistoryInMemory } from "../../core/src/History/HistoryStore.ts"
+import { Events, Pulse, RecordCard, RecordCount, Records, ReadsLive, Trace } from "./Reads.query.ts"
 import { History, HistoryLive } from "./History.projection.ts"
 import { KiraAggregates } from "./Kira.apps.ts"
 
@@ -65,7 +66,18 @@ export class Kira extends Domain.Model("Kira", {
 		CodeSessions,
 	],
 	projections: [TaskCards, ProjectCards, History],
-	queries: [OpenTexts, TaskSearch, TaskCounts, TaskProjectSearch],
+	queries: [
+		OpenTexts,
+		TaskSearch,
+		TaskCounts,
+		TaskProjectSearch,
+		RecordCard,
+		Records,
+		RecordCount,
+		Events,
+		Trace,
+		Pulse,
+	],
 	relations: {
 		ATasksNumberWasGivenOut: Domain.Relation({
 			over: { counter: Counter, task: Task },
@@ -126,13 +138,14 @@ export const KiraHandlers = Layer.mergeAll(
 	AgentsLive,
 	CodeSessionsLive,
 	OpenTextsLive,
+	ReadsLive,
 )
 
 /** The stores the projections write, in memory: for stories and local tools. */
 export const KiraStoresInMemory = Layer.mergeAll(
 	TaskCardStoreInMemory,
 	ProjectCardStoreInMemory,
-	HistoryStoreInMemory,
+	HistoryInMemory,
 )
 
 /** Every handler with its stores in memory. */

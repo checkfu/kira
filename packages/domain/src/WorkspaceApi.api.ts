@@ -46,5 +46,16 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"Agents",
 		"CodeSessions",
 	],
-	queries: ["OpenTexts", "TaskSearch", "TaskCounts", "TaskProjectSearch"],
+	queries: [
+		"OpenTexts",
+		"TaskSearch",
+		"TaskCounts",
+		"TaskProjectSearch",
+		"RecordCard",
+		"Records",
+		"RecordCount",
+		"Events",
+		"Trace",
+		"Pulse",
+	],
 }) {}

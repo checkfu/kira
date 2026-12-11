@@ -8,7 +8,7 @@ import { CodeSessionStarted } from "@kira/code/CodeSessionStart.command"
 import { Counter, TASKS, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
 import { projectFieldOf } from "@kira/core/History/HistoryRow"
-import { HistoryStore, makeHistoryInMemory } from "@kira/core/History/HistoryStore"
+import { historyLayerOf, makeHistoryInMemory } from "@kira/core/History/HistoryStore"
 import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { Person } from "@kira/core/Person/Person.aggregate"
 import { ProjectCardStoreInMemory } from "@kira/core/Project/ProjectCards.projection"
@@ -60,11 +60,7 @@ describe("History is written for every event", () => {
 		const story = Story.make(Kira, {
 			layer: KiraHandlers.pipe(
 				Layer.provide(
-					Layer.mergeAll(
-						TaskCardStoreInMemory,
-						ProjectCardStoreInMemory,
-						Layer.succeed(HistoryStore, history.store),
-					),
+					Layer.mergeAll(TaskCardStoreInMemory, ProjectCardStoreInMemory, historyLayerOf(history)),
 				),
 				Layer.provideMerge(Domain.VaultTest),
 			),
