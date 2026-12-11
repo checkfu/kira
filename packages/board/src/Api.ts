@@ -103,6 +103,8 @@ export class TaskGet extends Rpc.make("TaskGet", {
 	success: Schema.Struct({
 		task: Task,
 		history: Schema.Array(Change),
+		/** The fields whose current words an untrusted agent wrote; "created" is what it was filed with. */
+		outside: Schema.Array(Schema.String),
 		/** what this task duplicates, and what duplicates it */
 		original: Schema.NullOr(TaskRef),
 		duplicates: Schema.Array(TaskRef),
@@ -145,6 +147,8 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 	success: Schema.Struct({
 		project: Project,
 		history: Schema.Array(Change),
+		/** The fields whose current words an untrusted agent wrote. */
+		outside: Schema.Array(Schema.String),
 		links: Schema.Array(LinkShown),
 	}),
 	error: Refused,
@@ -375,7 +379,13 @@ export class Unlink extends Rpc.make("Unlink", {
 /** A task's or project's thread, oldest first. */
 export class Thread extends Rpc.make("Thread", {
 	payload: { homeType: HomeType, home: Id },
-	success: Schema.Array(Message),
+	success: Schema.Array(
+		Schema.Struct({
+			...Message.fields,
+			/** Its words were written by an agent its person doesn't trust. */
+			outside: Schema.Boolean,
+		}),
+	),
 	error: Refused,
 }) {}
 

@@ -360,4 +360,26 @@ describe("the server's answers", () => {
 				assert.isFalse(JSON.stringify(board.backup()).includes("refusals"))
 			}),
 	)
+
+	it.effect("the screens' reads say which words are from outside", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			// Claude isn't trusted: what it files and says is marked
+			yield* api.TaskFile({ task: { id: "t", title: "From the agent" }, key: "k1" }, CLAUDE)
+			yield* api.MessagePost(
+				{ message: { id: "m1", homeType: "task", home: "t", body: "Agent's words" }, key: "k2" },
+				CLAUDE,
+			)
+			yield* api.MessagePost(
+				{ message: { id: "m2", homeType: "task", home: "t", body: "Ada's words" }, key: "k3" },
+				ADA,
+			)
+			assert.deepStrictEqual((yield* api.TaskGet({ number: 1 }, ADA)).outside, ["created"])
+			assert.deepStrictEqual(
+				(yield* api.Thread({ homeType: "task", home: "t" }, ADA)).map((message) => message.outside),
+				[true, false],
+			)
+		}),
+	)
 })

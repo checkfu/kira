@@ -264,6 +264,25 @@ export const makeRecords = (
 				id,
 			).map((row) => row.field),
 
+		/**
+		 * Which of these records hold words from outside: one of their fields'
+		 * latest change was written by an untrusted agent. One read for a
+		 * whole thread.
+		 */
+		outsideAmong: (typeName: string, ids: ReadonlyArray<string>): ReadonlySet<string> =>
+			new Set(
+				rows(
+					sql,
+					Schema.Struct({ record: Schema.String }),
+					`SELECT DISTINCT c.record FROM changes AS c
+					 WHERE c.type = ? AND c.record IN (SELECT value FROM json_each(?))
+					   AND c.outside = 1 AND c.field != 'archived'
+					   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)`,
+					typeName,
+					JSON.stringify(ids),
+				).map((row) => row.record),
+			),
+
 		/** Every change one caller made from a moment until another, in order. */
 		madeBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
 			rows(

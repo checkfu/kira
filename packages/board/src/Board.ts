@@ -166,6 +166,8 @@ export const makeBoard = (sql: Sql) => {
 			),
 		/** The fields of a record whose current words an untrusted agent wrote; see `Records.outside`. */
 		outside: records.outside,
+		/** Which of these records hold words from outside; see `Records.outsideAmong`. */
+		outsideAmong: records.outsideAmong,
 		/** Puts back one change; see `Records.undo`. */
 		undo: records.undo,
 		/**
