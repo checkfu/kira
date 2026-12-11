@@ -279,6 +279,11 @@ export const handlers = (
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
 			),
+		Machines: (_, { headers }) => read("Machines", headers, (actor) => board.machines.all(actor)),
+		MachineRename: ({ id, name }, { headers }) =>
+			change("MachineRename", headers, (actor) => board.machines.rename(id, name, actor)),
+		MachineRevoke: ({ id }, { headers }) =>
+			change("MachineRevoke", headers, (actor) => board.machines.revoke(id, actor)),
 		NotificationsGet: (_, { headers }) =>
 			read("NotificationsGet", headers, (actor) => board.notices.settings(actor.for ?? actor.by)),
 		NotificationsSet: ({ browser }, { headers }) =>

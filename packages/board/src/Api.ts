@@ -15,6 +15,7 @@ import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
+import { Machine, MachineId, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -396,6 +397,26 @@ export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
 	error: Refused,
 }) {}
 
+/** Every machine in the workspace, the newest first. A person's to read, never an agent's. */
+export class Machines extends Rpc.make("Machines", {
+	success: Schema.Array(Machine),
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's machines. Personal state: no history. */
+export class MachineRename extends Rpc.make("MachineRename", {
+	payload: { id: MachineId, name: MachineName },
+	success: Machine,
+	error: Refused,
+}) {}
+
+/** Revokes one of the caller's machines: it may not connect again. */
+export class MachineRevoke extends Rpc.make("MachineRevoke", {
+	payload: { id: MachineId },
+	success: Machine,
+	error: Refused,
+}) {}
+
 /** What the caller starred, in the order they starred it. */
 export class Stars extends Rpc.make("Stars", {
 	success: Schema.Array(Starred),
@@ -621,6 +642,9 @@ export const Api = RpcGroup.make(
 	SessionReview,
 	Stars,
 	StarSet,
+	Machines,
+	MachineRename,
+	MachineRevoke,
 	InboxRead,
 	NotificationsGet,
 	NotificationsSet,

@@ -103,6 +103,18 @@ CREATE INDEX tasks_counts ON tasks (archived, status);
 CREATE INDEX tasks_original ON tasks (original) WHERE original IS NOT NULL;
 CREATE INDEX tasks_parent ON tasks (parent, number) WHERE parent IS NOT NULL;
 
+-- Computers people connected to run coding sessions on, with their own tools and logins.
+-- Whether one is reachable now is not kept here. Nothing typed or shown in a terminal is kept at all.
+CREATE TABLE machines (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL REFERENCES people (email),
+	name TEXT NOT NULL,
+	connected_at INTEGER NOT NULL,
+	last_seen_at INTEGER,
+	revoked_at INTEGER
+);
+CREATE INDEX machines_owner ON machines (owner, connected_at DESC, id);
+
 -- Coding sessions: Kira holds what each is for and whose it is; Checkfu runs it.
 CREATE TABLE code_sessions (
 	id TEXT PRIMARY KEY,
