@@ -17,7 +17,7 @@ export const TextDatabase = Cloudflare.D1.Database("Text", {
 })
 
 /** Run a statement inside the model's runtime: the database is bound there, and nowhere else. */
-const run = <A>(effect: Effect.Effect<A, never, RuntimeContext>) =>
+export const run = <A>(effect: Effect.Effect<A, never, RuntimeContext>) =>
 	Effect.serviceOption(RuntimeContext).pipe(
 		Effect.flatMap(
 			Option.match({

@@ -27,22 +27,21 @@ import { TaskDetail, TaskDetailLive } from "../../tasks/src/TaskDetail.view.ts"
 import { TaskFiling } from "../../tasks/src/TaskFiling.decision.ts"
 import { TaskImporting } from "../../tasks/src/TaskImporting.decision.ts"
 import { TaskProjecting } from "../../tasks/src/TaskProjecting.decision.ts"
-import { Project } from "../../core/src/Project/Project.aggregate.ts"
 import { ProjectCreation } from "../../core/src/Project/ProjectCreation.decision.ts"
 import { ProjectDetail, ProjectDetailLive } from "../../core/src/Project/ProjectDetail.view.ts"
 import { ProjectLeading } from "../../core/src/Project/ProjectLeading.decision.ts"
 import { Projects, ProjectsLive } from "../../core/src/Project/Projects.view.ts"
-import { Agent } from "../../core/src/Agent/Agent.aggregate.ts"
 import { Counter } from "../../core/src/Counter/Counter.aggregate.ts"
 import { OpenTexts, OpenTextsLive } from "../../core/src/OpenTexts.query.ts"
 import { Agents, AgentsLive } from "../../core/src/Agent/Agents.view.ts"
 import { Directory, DirectoryLive } from "../../core/src/Person/Directory.view.ts"
-import { Person } from "../../core/src/Person/Person.aggregate.ts"
-import { CodeSession } from "../../code/src/CodeSession.aggregate.ts"
 import { CodeSessions, CodeSessionsLive } from "../../code/src/CodeSessions.view.ts"
+import { HistoryStoreInMemory } from "../../core/src/History/HistoryStore.ts"
+import { History, HistoryLive } from "./History.projection.ts"
+import { KiraAggregates } from "./Kira.apps.ts"
 
 export class Kira extends Domain.Model("Kira", {
-	aggregates: [Counter, Person, Agent, Task, Project, CodeSession],
+	aggregates: KiraAggregates,
 	decisions: [
 		TaskFiling,
 		TaskImporting,
@@ -52,7 +51,7 @@ export class Kira extends Domain.Model("Kira", {
 		ProjectLeading,
 	],
 	views: [TaskPulse, TaskDetail, Projects, ProjectDetail, Directory, Agents, CodeSessions],
-	projections: [TaskCards, ProjectCards],
+	projections: [TaskCards, ProjectCards, History],
 	queries: [OpenTexts, TaskSearch, TaskCounts, TaskProjectSearch],
 	relations: {
 		ATasksNumberWasGivenOut: Domain.Relation({
@@ -100,6 +99,7 @@ export class Kira extends Domain.Model("Kira", {
 export const KiraHandlers = Layer.mergeAll(
 	TaskCardsLive,
 	ProjectCardsLive,
+	HistoryLive,
 	TaskSearchLive,
 	TaskCountsLive,
 	TaskPulseLive,
@@ -114,7 +114,11 @@ export const KiraHandlers = Layer.mergeAll(
 )
 
 /** The stores the projections write, in memory: for stories and local tools. */
-export const KiraStoresInMemory = Layer.mergeAll(TaskCardStoreInMemory, ProjectCardStoreInMemory)
+export const KiraStoresInMemory = Layer.mergeAll(
+	TaskCardStoreInMemory,
+	ProjectCardStoreInMemory,
+	HistoryStoreInMemory,
+)
 
 /** Every handler with its stores in memory. */
 export const KiraInMemory = KiraHandlers.pipe(Layer.provide(KiraStoresInMemory))

@@ -15,6 +15,7 @@ import { makeImport } from "./Import.ts"
 import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
 import { CardStoresD1 } from "./CardDatabase.ts"
+import { HistoryStoreD1 } from "./HistoryDatabase.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
 
 /**
@@ -28,7 +29,7 @@ const Traces = Cloudflare.Telemetry()
 const KiraLive = Layer.mergeAll(SessionLive, MembershipLive, Traces).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provideMerge(TextVault),
-	Layer.provide(Layer.mergeAll(TextStoreD1, CardStoresD1)),
+	Layer.provide(Layer.mergeAll(TextStoreD1, CardStoresD1, HistoryStoreD1)),
 	Layer.provide(
 		Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding),
 	),

@@ -6,7 +6,8 @@
 export type Opposite<E> =
 	| {
 			readonly _tag: "UndoneBy"
-			readonly undo: (event: E, record: string) => { readonly _tag: string }
+			/** A method, so an event's opposite is also an opposite of any event: History looks it up by the event's tag. */
+			undo(event: E, record: string): { readonly _tag: string }
 	  }
 	| { readonly _tag: "CannotBeUndone"; readonly why: string }
 
