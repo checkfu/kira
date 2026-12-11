@@ -7,7 +7,9 @@ import { AgentId } from "@kira/core/Agent/Agent.id"
 import { Email } from "@kira/core/Email"
 import { JoinWorkspace, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { MembershipLive } from "@kira/core/Person/Membership.live"
+import { Directory } from "@kira/core/Person/Directory.view"
 import { Person } from "@kira/core/Person/Person.aggregate"
+import { WORKSPACE } from "@kira/core/Workspace"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/core/Session.middleware"
 import { Kira, KiraInMemory } from "@kira/domain/Kira.model"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
@@ -43,9 +45,11 @@ const KiraTest = Layer.mergeAll(SessionLive, MembershipLive).pipe(
 
 /** Ada joins and connects her agent, as she would in the app. */
 const adaAndHerAgent = Effect.gen(function* () {
-	yield* (yield* Person)
+	const joined = yield* (yield* Person)
 		.send(new JoinWorkspace({ email: ada, name: PersonName.plain(ada, "Ada Lovelace") }))
 		.pipe(Effect.provideService(CurrentStamp, personOnScreen(ada)))
+	// The directory is a view: wait until it has her, as a page that just joined would.
+	yield* (yield* Directory).get(WORKSPACE, { atLeast: joined })
 	yield* (yield* Agent)
 		.send(
 			new AgentConnect({ agentId: agent, owner: ada, client: AgentClient.plain(agent, "Claude") }),
