@@ -36,6 +36,7 @@ export const AppRoute = Route.union({
 	}),
 	AgentsImport: Route.make("/agents/import/:id", { params: { id: Schema.String } }),
 	AgentsRefused: Route.make("/agents/refused"),
+	AgentsConnected: Route.make("/agents/connected"),
 	NotFound: Route.make("/*"),
 })
 

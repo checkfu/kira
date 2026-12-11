@@ -204,6 +204,8 @@ export const app = createApp({
 						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
 					},
 				})
+			case "AgentsConnected":
+				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Connected" } } })
 			case "AgentsImport":
 				return AgentsPage(h, {
 					key: "agents",
@@ -226,9 +228,10 @@ export const app = createApp({
 			route._tag === "AgentSession" ||
 			route._tag === "AgentsRefused" ||
 			route._tag === "AgentsChanges" ||
+			route._tag === "AgentsConnected" ||
 			route._tag === "AgentsImport"
 		const agentsLink = (
-			to: "Agents" | "AgentsRefused",
+			to: "Agents" | "AgentsRefused" | "AgentsConnected",
 			label: string,
 			icon: Parameters<typeof FrameIcon>[1],
 		) => {
@@ -238,7 +241,13 @@ export const app = createApp({
 					: route._tag === to
 			return h.a
 				.attrs({
-					href: AppRoute.print(to === "Agents" ? AppRoute.Agents() : AppRoute.AgentsRefused()),
+					href: AppRoute.print(
+						to === "Agents"
+							? AppRoute.Agents()
+							: to === "AgentsRefused"
+								? AppRoute.AgentsRefused()
+								: AppRoute.AgentsConnected(),
+					),
 					"aria-current": current ? "page" : undefined,
 					...sx(styles.link, current && styles.current),
 				})
@@ -354,6 +363,7 @@ export const app = createApp({
 											h.h2.attrs(sx(styles.heading)).children("Agents"),
 											agentsLink("Agents", "Sessions", "clock"),
 											agentsLink("AgentsRefused", "Refused", "alert"),
+											agentsLink("AgentsConnected", "Connected", "plug"),
 										)
 								: onInbox
 									? h.div
