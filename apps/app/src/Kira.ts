@@ -4,6 +4,7 @@ import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
+import { GoBackLine } from "@kira/board/GoBack"
 import { UndoRun } from "@kira/board/Sessions"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
@@ -1002,6 +1003,30 @@ export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 	)
 }
 
+/** What going back to just after one of a record's changes would set, field by field. */
+export class GoBackPlanOf extends UiRpc.QueryService<GoBackPlanOf>()("kira/GoBackPlan", {
+	group: Api,
+	client: KiraClient,
+	tag: "GoBackPlan",
+	staleTime: "0 seconds",
+}) {}
+
+/** Sets a record back to how it was just after one of its changes: each field its own undoable change. */
+export class GoBackTo extends Command.Service<GoBackTo>()("kira/GoBackTo", {
+	args: { type: Schema.Literals(["task", "project"]), id: Id, seq: Schema.Int },
+	success: Schema.Array(GoBackLine),
+	error: Failure,
+	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, GoBackPlanOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ type, id, seq }) =>
+					UiRpc.wrap(keyed((key) => client.GoBack({ type, id, seq, key }))),
+		),
+	)
+}
+
 export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange", {
 	args: { seq: Schema.Int },
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
@@ -1193,6 +1218,8 @@ export const KiraLayer = Layer.mergeAll(
 	SessionChangesOf.layer,
 	ReviewSession.layer,
 	UndoSession.layer,
+	GoBackPlanOf.layer,
+	GoBackTo.layer,
 	PlanSessionUndo.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
