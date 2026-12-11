@@ -145,7 +145,7 @@ export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 					"x-content-type-options": "nosniff",
 					"content-security-policy": "default-src 'none'; sandbox",
 					"content-disposition": `${shown ? "inline" : "attachment"}; filename*=UTF-8''${headerName(file.name)}`,
-					"cache-control": "private, max-age=3600",
+					"cache-control": "private, no-store",
 				},
 			})
 		})
