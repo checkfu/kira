@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { backup, restore } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -253,5 +254,30 @@ describe("history and undo", () => {
 		undo(2, ada(), "k3")
 		assert.isFalse(tasks.get("a")?.archived)
 		refused("NotFound", () => undo(99, ada(), "k4"))
+	})
+})
+
+describe("backup", () => {
+	it("a backup restored into an empty workspace is the same workspace", () => {
+		const first = memory()
+		const made = makeBoard(first)
+		made.people.join(ADA, "Ada", 1)
+		made.projects.create({ id: "p1", title: "Launch" }, ada(), "k1")
+		made.tasks.file({ id: "a", title: "Fix the login page", project: "p1" }, ada(), "k2")
+		made.tasks.edit("a", "status", "backlog", "todo", claude, "k3")
+		const taken = backup(first)
+
+		const second = memory()
+		const copy = makeBoard(second)
+		restore(second, taken)
+		assert.deepStrictEqual(backup(second), taken)
+		assert.deepStrictEqual(copy.tasks.get("a"), made.tasks.get("a"))
+		assert.deepStrictEqual(copy.history("task", "a"), made.history("task", "a"))
+		assert.deepStrictEqual(
+			copy.tasks.list({ text: "login" }, { take: 5 }).entries.map((task) => task.id),
+			["a"],
+		)
+		assert.strictEqual(copy.tasks.file({ id: "b", title: "Next" }, ada(), "k4").number, 2)
+		refused("IdTaken", () => restore(second, taken))
 	})
 })

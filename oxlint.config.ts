@@ -28,7 +28,8 @@ const onlyFrom = (allowed: ReadonlyArray<string>, contracts = false) => [
 export default defineConfig({
 	...cloudflare,
 	extends: [effectStrict],
-	ignorePatterns: ["apps/app/src/ui/uicontext/**"],
+	// tools/from-domain: run once at the switch from the old storage, then deleted.
+	ignorePatterns: ["apps/app/src/ui/uicontext/**", "tools/from-domain/**"],
 	rules: {
 		...cloudflare.rules,
 
