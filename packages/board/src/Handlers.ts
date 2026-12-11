@@ -245,6 +245,8 @@ export const handlers = (
 		Search: ({ text, take }, { headers }) =>
 			read("Search", headers, () => board.search(text, take)),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
+		AgentSet: ({ id, choice, to }, { headers }) =>
+			change("AgentSet", headers, (actor) => board.agents.set(id, choice, to, actor)),
 		Approvals: (_, { headers }) =>
 			read("Approvals", headers, (actor) => board.approvals.open(actor.at)),
 		ApprovalsPast: ({ take }, { headers }) =>

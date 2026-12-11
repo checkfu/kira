@@ -25,7 +25,13 @@ export const MCP_PATH = "/mcp"
 export const CONNECT_PATH = "/door/connect"
 export const LIVE_PATH = "/api/live"
 
-const ConnectRequest = Schema.Struct({ agent: Schema.String, client: Schema.String })
+const ConnectRequest = Schema.Struct({
+	agent: Schema.String,
+	client: Schema.String,
+	/** The person's choices on the consent page; left out, it may write and isn't trusted. */
+	mayWrite: Schema.optional(Schema.Boolean),
+	trusted: Schema.optional(Schema.Boolean),
+})
 
 /** A request's path. The RPC client asks for its address with a slash on the end. */
 export const pathOf = (url: string) =>
@@ -147,7 +153,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					const at = yield* Clock.currentTimeMillis
 					const connected = yield* Effect.fromResult(
 						answering(() =>
-							board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at)),
+							board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at), {
+								...(body.mayWrite === undefined ? {} : { mayWrite: body.mayWrite }),
+								...(body.trusted === undefined ? {} : { trusted: body.trusted }),
+							}),
 						),
 					)
 					return HttpServerResponse.jsonUnsafe({ agent: connected.id })

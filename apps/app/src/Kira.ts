@@ -637,6 +637,14 @@ export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
 	},
 ) {}
 
+/** Changes one of a person's choices about their own agent: paused, may write, trusted. */
+export class SetAgent extends UiRpc.CommandService<SetAgent>()("kira/SetAgent", {
+	group: Api,
+	client: KiraClient,
+	tag: "AgentSet",
+	invalidates: () => [Agents],
+}) {}
+
 export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 	args: { id: Id, field: CodeSessionField, was: Value, to: Value },
 	success: CodeSession,
@@ -781,6 +789,7 @@ export const KiraLayer = Layer.mergeAll(
 	People.layer,
 	Agents.layer,
 	RefusalsOf.layer,
+	SetAgent.layer,
 	SessionsOf.layer,
 	UndoSession.layer,
 	TaskCounts.layer,

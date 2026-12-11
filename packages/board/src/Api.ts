@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Agent, AgentId } from "./Agents.ts"
+import { Agent, AgentChoice, AgentId } from "./Agents.ts"
 import { Approval } from "./Approvals.ts"
 import {
 	CodeSession,
@@ -291,6 +291,13 @@ export class SessionUndo extends Rpc.make("SessionUndo", {
 	error: Refused,
 }) {}
 
+/** Changes one of the choices a person has about their own agent: paused, may write, trusted. */
+export class AgentSet extends Rpc.make("AgentSet", {
+	payload: { id: AgentId, choice: AgentChoice, to: Schema.Boolean },
+	success: Agent,
+	error: Refused,
+}) {}
+
 /** The held commands waiting for a person's yes or no, oldest first. Every member sees them. */
 export class Approvals extends Rpc.make("Approvals", {
 	success: Schema.Array(Approval),
@@ -431,6 +438,7 @@ export const Api = RpcGroup.make(
 	Search,
 	LinkSet,
 	Unlink,
+	AgentSet,
 	Approvals,
 	ApprovalsPast,
 	ApprovalAnswer,

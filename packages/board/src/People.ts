@@ -40,6 +40,7 @@ export const PERSON_ONLY = [
 	"Follow",
 	"UndoSession",
 	"AnswerApproval",
+	"ChangeAgent",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

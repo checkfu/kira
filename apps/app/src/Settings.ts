@@ -33,6 +33,7 @@ import {
 	prefixShown,
 	RefusalsOf,
 	SessionsOf,
+	SetAgent,
 	UndoSession,
 } from "./Kira.ts"
 import { ago } from "./ActivityFeed.ts"
@@ -114,6 +115,11 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedDisconnect: { agentId: Schema.String },
 	Disconnected: { reason: Schema.NullOr(Schema.String) },
+	ClickedAgentChoice: {
+		agentId: Schema.String,
+		choice: Schema.Literals(["paused", "mayWrite", "trusted"]),
+		to: Schema.Boolean,
+	},
 	ClickedUndoSession: { agent: Schema.String, day: Schema.String },
 	UndidSession: { undone: Schema.Int, left: Schema.Int },
 	ClickedBackup: {},
@@ -349,6 +355,16 @@ export const Settings = Html.component({
 						),
 					),
 				Disconnected: ({ reason }) => $.evolve({ error: reason }),
+				ClickedAgentChoice: ({ agentId, choice, to }) =>
+					$.evolve({ error: null }).run(
+						SetAgent.make({ id: AgentId.make(agentId), choice, to }).pipe(
+							Command.match({
+								onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
+								onFailure: (failure) =>
+									SettingsMessage.Disconnected({ reason: failureText(failure) }),
+							}),
+						),
+					),
 				ClickedUndoSession: ({ agent, day }) =>
 					$.evolve({ error: null }).run(
 						UndoSession.make({ agent: AgentId.make(agent), day }).pipe(
@@ -445,6 +461,18 @@ export const Settings = Html.component({
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))
+
+/** A button that flips one of a person's choices about their agent. */
+const choiceButton = (
+	h: H,
+	agentId: string,
+	choice: "paused" | "mayWrite" | "trusted",
+	to: boolean,
+	label: string,
+) =>
+	Button(h, { size: "sm", emphasis: "outline" })
+		.on("click", SettingsMessage.ClickedAgentChoice({ agentId, choice, to }))
+		.children(label)
 
 interface PageData {
 	readonly me: { readonly email: string; readonly name: string } | undefined
@@ -751,8 +779,34 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 											.attrs(sx(styles.rowText))
 											.children(
 												h.span.attrs(sx(styles.label)).children(client),
-												h.span.attrs(sx(styles.hint)).children(`Acts for ${nameOf(agent.owner)}`),
+												h.span
+													.attrs(sx(styles.hint))
+													.children(
+														[
+															`Acts for ${nameOf(agent.owner)}`,
+															agent.paused ? "paused" : null,
+															agent.mayWrite ? null : "read only",
+															agent.trusted ? "trusted" : "not trusted",
+														]
+															.filter((part) => part !== null)
+															.join(" · "),
+													),
 											),
+										choiceButton(
+											h,
+											id,
+											"trusted",
+											!agent.trusted,
+											agent.trusted ? "Untrust" : "Trust",
+										),
+										choiceButton(
+											h,
+											id,
+											"mayWrite",
+											!agent.mayWrite,
+											agent.mayWrite ? "Read only" : "Allow changes",
+										),
+										choiceButton(h, id, "paused", !agent.paused, agent.paused ? "Resume" : "Pause"),
 										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", SettingsMessage.ClickedDisconnect({ agentId: id }))
 											.children("Disconnect"),

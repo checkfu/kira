@@ -28,12 +28,36 @@ export const Agent = Schema.Struct({
 	connected: Schema.Boolean,
 	connectedAt: Schema.Int,
 	disconnectedAt: Schema.NullOr(Schema.Int),
+	/** Paused by its person: every call is refused until they resume it. It stays signed in. */
+	paused: Schema.Boolean,
+	/** Whether it may change things. A read-only agent reads everything and may still post messages. */
+	mayWrite: Schema.Boolean,
+	/** Whether its person trusts this sign-in: what an untrusted agent writes is marked as from outside. */
+	trusted: Schema.Boolean,
 })
 export type Agent = typeof Agent.Type
 
-const Row = Schema.Struct({ ...Agent.fields, connected: Flag })
+/** What a person chooses about their agent, on the consent page and after. */
+export const AgentChoice = Schema.Literals(["paused", "mayWrite", "trusted"])
+export type AgentChoice = typeof AgentChoice.Type
+const CHOICE_COLUMN = { paused: "paused", mayWrite: "may_write", trusted: "trusted" } as const
+
+const Row = Schema.Struct({
+	...Agent.fields,
+	connected: Flag,
+	paused: Flag,
+	mayWrite: Flag,
+	trusted: Flag,
+})
+const shown = (row: typeof Row.Type): Agent => ({
+	...row,
+	connected: row.connected === 1,
+	paused: row.paused === 1,
+	mayWrite: row.mayWrite === 1,
+	trusted: row.trusted === 1,
+})
 const SELECT =
-	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt FROM agents"
+	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted FROM agents"
 
 /**
  * Who is calling, as every change records it: a person, or an agent acting
@@ -53,7 +77,18 @@ export const actorOf = (
 export const makeAgents = (sql: Sql, people: People) => {
 	const get = (id: string): Agent | undefined => {
 		const [row] = rows(sql, Row, `${SELECT} WHERE id = ?`, id)
-		return row === undefined ? undefined : { ...row, connected: row.connected === 1 }
+		return row === undefined ? undefined : shown(row)
+	}
+	/** An agent its person may change: theirs, and only by them, on a screen. */
+	const own = (id: string, actor: Actor): Agent => {
+		const agent = get(id)
+		if (agent === undefined) {
+			throw refusal("NotFound")
+		}
+		if (agent.owner !== emailOf(actor.by)) {
+			throw refusal("NotYours")
+		}
+		return agent
 	}
 
 	return {
@@ -62,7 +97,13 @@ export const makeAgents = (sql: Sql, people: People) => {
 		 * screen; connecting again changes nothing. An id is used once: a
 		 * disconnected agent stays disconnected, and the app signs in anew.
 		 */
-		connect: (id: string, client: string, actor: Actor): Agent => {
+		connect: (
+			id: string,
+			client: string,
+			actor: Actor,
+			/** What the person chose on the consent page: by default it may write and isn't trusted. */
+			choices: { readonly mayWrite?: boolean; readonly trusted?: boolean } = {},
+		): Agent => {
 			personOnly("ConnectAgent", actor)
 			if (!Schema.is(AgentId)(id) || !Schema.is(ClientName)(client)) {
 				throw refusal("BadInput")
@@ -81,11 +122,13 @@ export const makeAgents = (sql: Sql, people: People) => {
 				throw refusal("NotAMember")
 			}
 			sql.run(
-				"INSERT INTO agents (id, client, owner, connected, connected_at) VALUES (?, ?, ?, 1, ?)",
+				"INSERT INTO agents (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, ?)",
 				id,
 				client,
 				emailOf(actor.by),
 				actor.at,
+				choices.mayWrite === false ? 0 : 1,
+				choices.trusted === true ? 1 : 0,
 			)
 			const connected = get(id)
 			if (connected === undefined) {
@@ -97,13 +140,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 		/** Ends an agent's access. Only its person; disconnecting again changes nothing. */
 		disconnect: (id: string, actor: Actor): Agent => {
 			personOnly("DisconnectAgent", actor)
-			const agent = get(id)
-			if (agent === undefined) {
-				throw refusal("NotFound")
-			}
-			if (agent.owner !== emailOf(actor.by)) {
-				throw refusal("NotYours")
-			}
+			const agent = own(id, actor)
 			if (agent.connected) {
 				sql.run("UPDATE agents SET connected = 0, disconnected_at = ? WHERE id = ?", actor.at, id)
 				// it asks nothing more: the questions it left open are withdrawn, their commands erased
@@ -117,6 +154,18 @@ export const makeAgents = (sql: Sql, people: People) => {
 			return get(id) ?? agent
 		},
 
+		/**
+		 * Changes one of its person's choices: pause or resume it, let it write
+		 * or only read, trust it or not. Only its person; it applies from the
+		 * agent's next call.
+		 */
+		set: (id: string, choice: AgentChoice, to: boolean, actor: Actor): Agent => {
+			personOnly("ChangeAgent", actor)
+			const agent = own(id, actor)
+			sql.run(`UPDATE agents SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, to ? 1 : 0, id)
+			return get(id) ?? agent
+		},
+
 		get,
 		/** The connected agents an app calls by this name ("Claude"), whatever the case. */
 		connectedNamed: (client: string): ReadonlyArray<Agent> =>
@@ -125,7 +174,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 				Row,
 				`${SELECT} WHERE connected = 1 AND lower(client) = lower(?) ORDER BY connected_at DESC, id`,
 				client.trim(),
-			).map((row) => ({ ...row, connected: true })),
+			).map(shown),
 		/** A person's agents, newest first. */
 		of: (owner: string): ReadonlyArray<Agent> =>
 			rows(
@@ -133,7 +182,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 				Row,
 				`${SELECT} WHERE owner = ? ORDER BY connected_at DESC, id`,
 				emailOf(owner),
-			).map((row) => ({ ...row, connected: row.connected === 1 })),
+			).map(shown),
 
 		/**
 		 * The gate's check on every call, reads included: the person is a
@@ -149,6 +198,10 @@ export const makeAgents = (sql: Sql, people: People) => {
 				const found = get(agent)
 				if (found === undefined || !found.connected || found.owner !== emailOf(member)) {
 					throw refusal("SignedOut", "This app's sign-in has ended. Connect it again.")
+				}
+				// paused is not signed out: the app keeps its sign-in and is told to wait
+				if (found.paused) {
+					throw refusal("Paused")
 				}
 			}
 			return actorOf(member, agent, door, at)
