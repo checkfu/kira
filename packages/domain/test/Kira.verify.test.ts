@@ -36,6 +36,7 @@ const STANDING = {
 	"CodeSession.NothingIsLost": "proved",
 	"CodeSession.TheOwnerNeverChanges": "proved",
 	"CodeSession.ItsCheckfuSessionNeverChanges": "proved",
+	"CodeSession.AnAttachedRunHasNoFailure": "proved",
 	"CodeSession.ArchivedIsFrozen": "proved",
 	"CodeSession.WasGuardsTheWrite": "proved",
 	"Kira.AnIssuesNumberWasGivenOut": "proved",

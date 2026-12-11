@@ -1,4 +1,4 @@
-import { undoneBy } from "@kira/kit/Opposite"
+import { cannotBeUndone, undoneBy } from "@kira/kit/Opposite"
 import type { Opposites } from "@kira/kit/Opposite"
 import { CodeSessionId } from "./CodeSession.id.ts"
 import {
@@ -13,13 +13,23 @@ import type {
 	CodeSessionRenamed,
 	CodeSessionRestored,
 } from "./CodeSessionEdit.command.ts"
-import type { CodeSessionStarted } from "./CodeSessionStart.command.ts"
+import type { CodeSessionAttached, CodeSessionFailedToStart } from "./CodeSessionRun.command.ts"
+import type { CodeSessionPrompted, CodeSessionStarted } from "./CodeSessionStart.command.ts"
 
 /** Each session event and what undoes it. */
 export const CodeSessionOpposites = {
 	CodeSessionStarted: undoneBy(
 		(_: CodeSessionStarted, session) =>
 			new CodeSessionArchive({ sessionId: CodeSessionId.make(session) }),
+	),
+	CodeSessionPrompted: cannotBeUndone<CodeSessionPrompted>(
+		"A session's prompt is what it started from; archiving the session undoes the start.",
+	),
+	CodeSessionAttached: cannotBeUndone<CodeSessionAttached>(
+		"A run that started on Checkfu cannot be unstarted; stop it from the session.",
+	),
+	CodeSessionFailedToStart: cannotBeUndone<CodeSessionFailedToStart>(
+		"A failed start is a fact; trying again attaches a run and clears it.",
 	),
 	CodeSessionArchived: undoneBy(
 		(_: CodeSessionArchived, session) =>
@@ -47,6 +57,9 @@ export const CodeSessionOpposites = {
 	),
 } satisfies Opposites<
 	| CodeSessionStarted
+	| CodeSessionPrompted
+	| CodeSessionAttached
+	| CodeSessionFailedToStart
 	| CodeSessionRenamed
 	| CodeSessionMoved
 	| CodeSessionArchived

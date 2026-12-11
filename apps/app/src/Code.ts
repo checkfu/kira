@@ -163,6 +163,53 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
 	)
 }
 
+export const CodeRetried = Schema.TaggedStruct("CodeRetried", {
+	error: Schema.NullOr(Schema.String),
+})
+
+/** Start a session's run again after a failed start. */
+export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
+	args: { id: Schema.String },
+	success: CodeRetried,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					http.execute(HttpClientRequest.post(`/api/code/sessions/${id}/retry`)).pipe(
+						Effect.flatMap((response) =>
+							response.status < 300
+								? Effect.succeed(CodeRetried.make({ error: null }))
+								: Effect.map(
+										Effect.orElseSucceed(
+											Effect.map(
+												HttpClientResponse.schemaBodyJson(Problem)(response),
+												(p) => p.error,
+											),
+											() => `The server answered ${response.status}.`,
+										),
+										(error) => CodeRetried.make({ error }),
+									),
+						),
+						Effect.orElseSucceed(() => CodeRetried.make({ error: "Couldn't reach the server." })),
+					),
+		),
+	)
+}
+
+/** Where a session's run stands before it has any events: starting, failed, or running. */
+export const runStateOf = (card: {
+	readonly checkfu: string | null
+	readonly failure: "refused" | "unreachable" | null
+}) => (card.checkfu !== null ? "running" : card.failure === null ? "starting" : "failed")
+
+/** Why a start failed, in the person's words. */
+export const failureWords = (failure: "refused" | "unreachable") =>
+	failure === "refused"
+		? "The agent host wouldn't start this run. The model may not be available to your keys."
+		: "Couldn't reach the agent host to start this run."
+
 /** What the screen hears from a session: the feed's items, or that it can't reach the session. */
 export type CodeFeedNews = CodeFeedItem | { readonly _tag: "Lost" }
 
