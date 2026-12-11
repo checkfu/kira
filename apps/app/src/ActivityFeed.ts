@@ -27,6 +27,12 @@ export const ago = (at: DateTime.Utc, now = Date.now()) => {
 	return "just now"
 }
 
+/** The agent someone did a thing through, if they used one, once both names are open. */
+const viaOf = (people: ReadonlyArray<Actor>, email: string) => {
+	const actor = people.find((p) => p.email === email)
+	return actor?.via === undefined || actor.via === "" || actor.name === "" ? undefined : actor.via
+}
+
 export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 	email === null
 		? "no one"
@@ -117,6 +123,7 @@ const styles = stylex.create({
 	},
 	mark: { display: "grid", placeItems: "center", width: 16, height: 16, flexShrink: 0 },
 	actor: { color: color.fg, fontWeight: 500 },
+	via: { color: color.muted },
 })
 
 /** One thing that happened, in words: who did it, what they did, and a mark that shows it. */
@@ -175,6 +182,8 @@ export const Feed = <M>(
 							),
 						h.span.children(
 							h.span.attrs(sx(styles.actor)).children(nameOf(people, event.by)),
+							viaOf(people, event.by) !== undefined &&
+								h.span.attrs(sx(styles.via)).children(` via ${viaOf(people, event.by)}`),
 							` ${event.said} · `,
 							h.time
 								.attrs({

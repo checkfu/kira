@@ -267,7 +267,7 @@ export const namesOf = (directory: DirectoryResult, agents?: AgentsResult) => [
 
 /**
  * Everyone who can appear in an issue's activity: people, and the agents
- * they connected, named for what they are and whom they act for.
+ * they connected, as the person they act for via the agent.
  */
 export const actorsOf = (
 	directory: DirectoryResult,
@@ -280,7 +280,8 @@ export const actorsOf = (
 		...people,
 		...agentsOf(agents).map(([id, agent]) => ({
 			email: id,
-			name: `${textOf(texts, agent.client)} for ${nameOf(agent.owner)}`,
+			name: nameOf(agent.owner),
+			via: textOf(texts, agent.client),
 		})),
 	]
 }

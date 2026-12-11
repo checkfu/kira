@@ -2,6 +2,7 @@ import { AgentClient } from "@kira/core/Agent/AgentConnect.command"
 import { AgentId } from "@kira/core/Agent/Agent.id"
 import { Email } from "@kira/core/Email"
 import { APP_URL_HEADER, issuePath, projectPath } from "@kira/core/Address"
+import { actorText } from "@kira/core/Agent/Actor"
 import { AGENT_HEADER, ACTOR_HEADER } from "@kira/core/Session.middleware"
 import { ISSUE_PREFIX, WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
@@ -70,7 +71,7 @@ type IssueSummary = typeof IssueSummary.Type
 
 const ActivityLine = Schema.Struct({
 	by: Schema.String.annotate({
-		description: 'A person\'s name, or an agent and whom it acts for: "Claude for Ada"',
+		description: 'Who did it: a person\'s name, or "Ada via Claude" for an agent acting for Ada',
 	}),
 	did: Schema.String,
 	from: Schema.NullOr(Schema.String),
@@ -807,8 +808,8 @@ export const DoorHandlers = DoorTools.toLayer(
 			})
 
 		/**
-		 * Who did something, as the app names them: a person by name, an agent
-		 * as what it calls itself and whom it acts for ("Claude for Ada").
+		 * Who did something, as the app names them: a person by name, and an
+		 * agent's work as its person's, via the agent ("Ada via Claude").
 		 */
 		const actors = Effect.gen(function* () {
 			const h = yield* headers
@@ -826,9 +827,11 @@ export const DoorHandlers = DoorTools.toLayer(
 			}
 			return (by: string) => {
 				const agent = connected.find(([id]) => id === by)?.[1]
-				return agent === undefined
-					? personName(by)
-					: `${textOf(texts, agent.client)} for ${personName(agent.owner)}`
+				return actorText(
+					agent === undefined
+						? { name: personName(by) }
+						: { name: personName(agent.owner), via: textOf(texts, agent.client) },
+				)
 			}
 		})
 

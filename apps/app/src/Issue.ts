@@ -1,3 +1,4 @@
+import type { ActorName } from "@kira/core/Agent/Actor"
 import type { Email } from "@kira/core/Email"
 import type { IssueCard } from "@kira/issues/IssueCard"
 import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
@@ -13,10 +14,9 @@ export interface Person {
 	readonly name: string
 }
 
-/** Whoever appears in activity: a person (by email) or an agent (by id). */
-export interface Actor {
+/** Whoever appears in activity: a person (by email), or an agent (by id) as its person via it. */
+export interface Actor extends ActorName {
 	readonly email: string
-	readonly name: string
 }
 
 export interface ActivityLine extends Omit<ActivityEntry, "from" | "to"> {
