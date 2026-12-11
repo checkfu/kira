@@ -125,6 +125,21 @@ CREATE TABLE messages (
 );
 CREATE INDEX messages_home ON messages (home_type, home, created_at, id);
 
+-- An update reports on a project: a health and its words. It never changes;
+-- a project's health is its latest live update's, worked out when read.
+CREATE TABLE updates (
+	id TEXT PRIMARY KEY,
+	project TEXT NOT NULL,
+	author TEXT NOT NULL,
+	by TEXT NOT NULL,
+	health TEXT NOT NULL,
+	description TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX updates_project ON updates (project, created_at, id);
+
 -- A link joins two records: neither changes. Its id says what it joins; archived means off.
 CREATE TABLE links (
 	id TEXT PRIMARY KEY,

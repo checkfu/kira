@@ -10,6 +10,7 @@ import {
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Starred, StarType } from "./Stars.ts"
+import { NewUpdate, Update, UpdateField } from "./Updates.ts"
 import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
@@ -304,6 +305,26 @@ export class MessageEdit extends Rpc.make("MessageEdit", {
 	error: Refused,
 }) {}
 
+/** A project's updates, newest first. */
+export class Updates extends Rpc.make("Updates", {
+	payload: { project: Id },
+	success: Schema.Array(Update),
+	error: Refused,
+}) {}
+
+export class UpdatePost extends Rpc.make("UpdatePost", {
+	payload: { update: NewUpdate, key: Key },
+	success: Update,
+	error: Refused,
+}) {}
+
+/** Archives or restores an update: the one change an update takes. */
+export class UpdateEdit extends Rpc.make("UpdateEdit", {
+	payload: { id: Id, field: UpdateField, was: Value, to: Value, key: Key },
+	success: Update,
+	error: Refused,
+}) {}
+
 export const Api = RpcGroup.make(
 	Me,
 	Join,
@@ -333,6 +354,9 @@ export const Api = RpcGroup.make(
 	Unlink,
 	Stars,
 	StarSet,
+	Updates,
+	UpdatePost,
+	UpdateEdit,
 	Thread,
 	MessagePost,
 	MessageEdit,

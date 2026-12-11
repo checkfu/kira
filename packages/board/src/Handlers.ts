@@ -228,6 +228,11 @@ export const handlers = (
 			change(headers, (actor) => board.links.link(link, actor, key)),
 		Unlink: ({ link, key }, { headers }) =>
 			change(headers, (actor) => board.links.unlink(link, actor, key)),
+		Updates: ({ project }, { headers }) => read(headers, () => board.updates.of(project)),
+		UpdatePost: ({ update, key }, { headers }) =>
+			change(headers, (actor) => board.updates.post(update, actor, key)),
+		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
+			change(headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
 		Thread: ({ homeType, home }, { headers }) =>
 			read(headers, () => board.messages.thread(homeType, home)),
 		MessagePost: ({ message, key }, { headers }) =>
