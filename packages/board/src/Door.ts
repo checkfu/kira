@@ -59,6 +59,9 @@ export const TaskSummary = Schema.Struct({
 	duplicateOf: Schema.NullOr(Schema.String).annotate({
 		description: "The key of the task this one duplicates, or null",
 	}),
+	parent: Schema.NullOr(Schema.String).annotate({
+		description: "The key of the task this one is a subtask of, or null",
+	}),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens the task in the app" }),
@@ -133,6 +136,10 @@ export const Acts = {
 			priority: Schema.optional(Priority),
 			assignee: Schema.optional(Assignee),
 			project: Schema.optional(ProjectName),
+			parent: Schema.optional(Key).annotate({
+				description:
+					"File it as a subtask of this task, by key. It then shows its top task's project.",
+			}),
 		}),
 	},
 	TaskRename: {
@@ -166,6 +173,10 @@ export const Acts = {
 	TaskRestore: {
 		does: "Bring an archived task back.",
 		input: Schema.Struct({ task: Key }),
+	},
+	TaskSetParent: {
+		does: "Make a task a subtask of another, by key, or a top task again with null. A top task again keeps the project it showed.",
+		input: Schema.Struct({ task: Key, parent: Schema.NullOr(Key) }),
 	},
 	TaskMarkDuplicate: {
 		does: "Mark a task a duplicate of another, by key. Its status shows as duplicate until it is unmarked, which brings its status back.",
@@ -259,6 +270,7 @@ export const COMMANDS = [
 	"TaskArchive",
 	"TaskRestore",
 	"TaskSetProject",
+	"TaskSetParent",
 	"TaskMarkDuplicate",
 	"TaskUnmarkDuplicate",
 	"ProjectCreate",
@@ -283,6 +295,7 @@ const SAID = new Map(
 		assignee: "assigned it",
 		project: "moved it to a project",
 		original: "marked it a duplicate",
+		parent: "moved it under a task",
 		lead: "set the lead",
 		start: "set the start",
 		target: "set the target",
@@ -338,6 +351,7 @@ export const makeDoor = (board: Board) => {
 		assignee: task.assignee,
 		project: task.projectTitle,
 		duplicateOf: keyOfTask(task.original),
+		parent: keyOfTask(task.parent),
 		archived: task.archived,
 		updatedAt: new Date(task.updatedAt).toISOString(),
 		url: call.link(`/task/${keyOf(task.number)}`),
@@ -425,7 +439,7 @@ export const makeDoor = (board: Board) => {
 			if ((field === "start" || field === "target") && typeof value === "number") {
 				return dayText(value)
 			}
-			if (field === "original" && typeof value === "string") {
+			if ((field === "original" || field === "parent") && typeof value === "string") {
 				return keyOfTask(value) ?? value
 			}
 			return String(value)
@@ -463,6 +477,7 @@ export const makeDoor = (board: Board) => {
 			| "assignee"
 			| "project"
 			| "original"
+			| "parent"
 			| "archived",
 		to: Value,
 		was: Value | undefined,
@@ -533,7 +548,9 @@ export const makeDoor = (board: Board) => {
 						...(given.status === undefined ? {} : { status: given.status }),
 						...(given.priority === undefined ? {} : { priority: given.priority }),
 						assignee: personOrNone(given.assignee, call),
-						project: projectOrNone(given.project),
+						...(given.parent === undefined
+							? { project: projectOrNone(given.project) }
+							: { parent: findTask(given.parent).id }),
 					},
 					call.actor,
 					key,
@@ -587,6 +604,14 @@ export const makeDoor = (board: Board) => {
 				return task(
 					editTask(given.task, "project", projectOrNone(given.project), was, call, key),
 					given.project === null ? "Took out of its project" : `Moved to ${given.project}:`,
+				)
+			}
+			case "TaskSetParent": {
+				const given = decode(Acts.TaskSetParent.input, input)
+				const parent = given.parent === null ? null : findTask(given.parent)
+				return task(
+					editTask(given.task, "parent", parent?.id ?? null, undefined, call, key),
+					parent === null ? "Moved to the top:" : `Made a subtask of ${keyOf(parent.number)}:`,
 				)
 			}
 			case "TaskMarkDuplicate": {

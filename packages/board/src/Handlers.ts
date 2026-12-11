@@ -127,6 +127,7 @@ export const handlers = (
 			change(headers, () => {
 				const task = found(board.tasks.byNumber(number))
 				const original = task.original === null ? undefined : board.tasks.get(task.original)
+				const parent = task.parent === null ? undefined : board.tasks.get(task.parent)
 				return {
 					task,
 					history: board.history("task", task.id),
@@ -135,6 +136,11 @@ export const handlers = (
 							? null
 							: { id: original.id, number: original.number, title: original.title },
 					duplicates: board.tasks.duplicatesOf(task.id),
+					parent:
+						parent === undefined
+							? null
+							: { id: parent.id, number: parent.number, title: parent.title },
+					subtasks: board.tasks.subtasksOf(task.id),
 				}
 			}),
 		TaskFile: ({ task, key }, { headers }) =>

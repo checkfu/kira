@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { TASK_KEYS } from "./fields.ts"
+import { TASK_KEYS, taskFields } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -21,6 +21,7 @@ import {
 	PickerKey,
 	PickerState,
 	pickedChange,
+	pickingTask,
 } from "./TaskPickers.ts"
 import {
 	editTask,
@@ -38,6 +39,8 @@ import {
 	projectsOf,
 	TaskGet,
 	Tasks,
+	FileTask,
+	failureText,
 	loadedTasks,
 	NOT_LOADED,
 	readFailed,
@@ -45,7 +48,9 @@ import {
 	refusedAs,
 } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import type { TaskRef } from "@kira/board/Tasks"
+import type { Subtask, TaskRef } from "@kira/board/Tasks"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, taskHref } from "./routes.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -56,6 +61,9 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	ChangedDescription: { id: Schema.String, description: Schema.String },
 	OpenedPicker: { key: PickerKey },
+	TypedSubtask: { title: Schema.String },
+	AddedSubtask: { parent: Schema.String },
+	SubtaskSettled: { reason: Schema.NullOr(Schema.String) },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { id: Schema.String, value: Schema.String },
@@ -129,6 +137,18 @@ const styles = stylex.create({
 	archived: { margin: 0, fontSize: text.base, color: color.muted },
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
+	subtasks: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
+	subtasksHead: {
+		display: "flex",
+		gap: 8,
+		alignItems: "baseline",
+		margin: 0,
+		fontSize: text.base,
+		fontWeight: 500,
+	},
+	progress: { color: color.muted, fontWeight: 400 },
+	subtask: { display: "flex", alignItems: "center", gap: 8 },
+	grow: { flexGrow: 1 },
 	related: {
 		display: "flex",
 		flexDirection: "column",
@@ -149,10 +169,66 @@ const iconButton = (
 		.on("click", message)
 		.children(FrameIcon(h, icon, 15))
 
+/** A task's subtasks, how many are done, and a field to add one. */
+const Subtasks = (
+	h: Html.H<TaskPageMessage>,
+	prefix: string,
+	task: DetailedTask,
+	subtasks: ReadonlyArray<Subtask>,
+	typing: string,
+) => {
+	const done = subtasks.filter((sub) => sub.status === "done").length
+	return h.section.attrs({ "aria-label": "Subtasks", ...sx(styles.subtasks) }).children(
+		h.h2
+			.attrs(sx(styles.subtasksHead))
+			.children(
+				"Subtasks",
+				subtasks.length > 0 &&
+					h.span.attrs(sx(styles.progress)).children(`${done} of ${subtasks.length} done`),
+			),
+		...subtasks.map((sub) => {
+			const glyph = statusGlyph(sub.status)
+			return h.div
+				.attrs(sx(styles.subtask))
+				.children(glyph === undefined ? null : GlyphView(h, glyph, 14), refLink(h, prefix, sub))
+		}),
+		!task.archived &&
+			h.form
+				.attrs(sx(styles.subtask))
+				.on("submit", () => TaskPageMessage.AddedSubtask({ parent: task.id }), {
+					preventDefault: true,
+				})
+				.children(
+					Input(h, { style: styles.grow })
+						.attrs({ name: "subtask", "aria-label": "New subtask", placeholder: "Add subtask…" })
+						.value(typing)
+						.on("input", ({ value }) => TaskPageMessage.TypedSubtask({ title: value })),
+				),
+	)
+}
+
+const choiceOf = (prefix: string, task: TaskRef) => ({
+	id: task.id,
+	label: `${taskKey(prefix, task)} ${task.title}`,
+})
+
 const refLink = (h: Html.H<TaskPageMessage>, prefix: string, task: TaskRef, inset = false) =>
 	h.a
 		.attrs({ href: taskHref(prefix, task), ...sx(styles.link, inset && styles.inset) })
 		.children(`${taskKey(prefix, task)} ${task.title}`)
+
+const fileSubtask = (parent: string, title: string) =>
+	FileTask.make({
+		task: { id: `task_${crypto.randomUUID().replaceAll("-", "")}`, title, parent },
+	}).pipe(
+		Command.match({
+			onSuccess: () => TaskPageMessage.SubtaskSettled({ reason: null }),
+			onFailure: (failure) => TaskPageMessage.SubtaskSettled({ reason: failureText(failure) }),
+		}),
+	)
+
+const statusGlyph = (status: string) =>
+	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
 
 const newRequest = () => `edit_${crypto.randomUUID()}`
 
@@ -171,6 +247,8 @@ export const TaskPage = Html.component({
 			}),
 		),
 		error: Schema.NullOr(Schema.String),
+		/** the title being typed for a new subtask */
+		subtask: Schema.String,
 	}),
 	message: TaskPageMessage,
 	queries: {
@@ -183,18 +261,18 @@ export const TaskPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
-		// what "Duplicate of" offers: tasks whose title or key holds what was typed
+		// what "Parent" and "Duplicate of" offer: tasks whose title or key holds what was typed
 		candidates: {
 			query: Tasks,
 			args: ({ model }) =>
-				model.picker?.key === "original"
+				model.picker !== null && pickingTask(model.picker.key)
 					? { filter: { text: model.picker.query }, order: "newest" as const }
 					: undefined,
 		},
 	},
 })
 	.make({
-		init: () => ({ picker: closedPicker, typing: {}, error: null }),
+		init: () => ({ picker: closedPicker, typing: {}, error: null, subtask: "" }),
 		// the task's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
 			$.model.picker === null &&
@@ -268,6 +346,14 @@ export const TaskPage = Html.component({
 						),
 					),
 				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
+				TypedSubtask: ({ title }) => $.evolve({ subtask: title }),
+				AddedSubtask: ({ parent }) =>
+					$.model.subtask.trim() === ""
+						? $.model
+						: $.evolve({ subtask: "", error: null }).run(
+								fileSubtask(parent, $.model.subtask.trim()),
+							),
+				SubtaskSettled: ({ reason }) => $.evolve({ error: reason }),
 			})
 		},
 		head: ({ props, queries }) => [
@@ -330,11 +416,19 @@ type Detail = AsyncResult.AsyncResult<
 		readonly history: ReadonlyArray<ActivityLine>
 		readonly original: TaskRef | null
 		readonly duplicates: ReadonlyArray<TaskRef>
+		readonly parent: TaskRef | null
+		readonly subtasks: ReadonlyArray<Subtask>
 	},
 	{ readonly _tag: string }
 >
 
-const NO_LINKS = { original: null, duplicates: [] }
+interface Links {
+	readonly original: TaskRef | null
+	readonly duplicates: ReadonlyArray<TaskRef>
+	readonly parent: TaskRef | null
+	readonly subtasks: ReadonlyArray<Subtask>
+}
+const NO_LINKS: Links = { original: null, duplicates: [], parent: null, subtasks: [] }
 const linksOf = (detail: Detail) =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
@@ -351,6 +445,7 @@ const taskView = (
 	model: {
 		readonly picker: PickerState
 		readonly error: string | null
+		readonly subtask: string
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -362,7 +457,7 @@ const taskView = (
 	actors: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<ActivityLine>,
 	projects: ReadonlyArray<Project>,
-	links: { readonly original: TaskRef | null; readonly duplicates: ReadonlyArray<TaskRef> },
+	links: Links,
 	candidates: ReadonlyArray<TaskRef>,
 ) =>
 	h.div
@@ -401,6 +496,10 @@ const taskView = (
 						h.p
 							.attrs({ role: "status", ...sx(styles.archived) })
 							.children("This task is archived. Restore it to change it."),
+					links.parent !== null &&
+						h.p
+							.attrs(sx(styles.archived))
+							.children("Subtask of ", refLink(h, prefix, links.parent)),
 					links.original !== null &&
 						h.p
 							.attrs(sx(styles.archived))
@@ -425,6 +524,7 @@ const taskView = (
 						.on("change", ({ value }) =>
 							TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
 						),
+					Subtasks(h, prefix, task, links.subtasks, model.subtask),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					ActivityFeed(h, activity, actors, projects, "task", (seq) =>
@@ -439,16 +539,10 @@ const taskView = (
 					priority: task.priority,
 					assignee: task.assignee,
 					project: task.project,
-					duplicate: {
-						original: task.original,
-						originalLabel:
-							links.original === null
-								? null
-								: `${taskKey(prefix, links.original)} ${links.original.title}`,
-						candidates: candidates.map((other) => ({
-							id: other.id,
-							label: `${taskKey(prefix, other)} ${other.title}`,
-						})),
+					related: {
+						parent: links.parent === null ? null : choiceOf(prefix, links.parent),
+						original: links.original === null ? null : choiceOf(prefix, links.original),
+						candidates: candidates.map((other) => choiceOf(prefix, other)),
 					},
 					people,
 					projects: projects.filter((project) => !project.archived || project.id === task.project),

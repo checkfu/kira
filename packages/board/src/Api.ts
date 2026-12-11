@@ -12,7 +12,16 @@ import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
-import { ImportedTask, NewTask, Task, TaskField, TaskFilter, TaskListed, TaskRef } from "./Tasks.ts"
+import {
+	ImportedTask,
+	NewTask,
+	Task,
+	TaskField,
+	TaskFilter,
+	Subtask,
+	TaskListed,
+	TaskRef,
+} from "./Tasks.ts"
 import { Change, Id } from "./Values.ts"
 import { Backup } from "./Backup.ts"
 
@@ -89,6 +98,9 @@ export class TaskGet extends Rpc.make("TaskGet", {
 		/** what this task duplicates, and what duplicates it */
 		original: Schema.NullOr(TaskRef),
 		duplicates: Schema.Array(TaskRef),
+		/** what this task is a subtask of, and its own subtasks */
+		parent: Schema.NullOr(TaskRef),
+		subtasks: Schema.Array(Subtask),
 	}),
 	error: Refused,
 }) {}

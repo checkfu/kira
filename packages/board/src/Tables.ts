@@ -70,6 +70,10 @@ CREATE TABLE tasks (
 	-- The task this one duplicates; while set, its status is 'duplicate' and the one it had waits in status_before.
 	original TEXT,
 	status_before TEXT,
+	-- The task this one is a subtask of. A subtask's project is kept the same as its top task's.
+	parent TEXT,
+	-- The task whose archiving hid this one; restoring that task brings this one back.
+	archived_with TEXT,
 	archived INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
@@ -82,6 +86,7 @@ CREATE INDEX tasks_project ON tasks (project, archived, status_rank, priority_ra
 CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
 CREATE INDEX tasks_counts ON tasks (archived, status);
 CREATE INDEX tasks_original ON tasks (original) WHERE original IS NOT NULL;
+CREATE INDEX tasks_parent ON tasks (parent, number) WHERE parent IS NOT NULL;
 
 -- Coding sessions: Kira holds what each is for and whose it is; Checkfu runs it.
 CREATE TABLE code_sessions (

@@ -14,7 +14,8 @@ import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
 import { makeTasks, taskType } from "./Tasks.ts"
 
-export const FIRST_PREFIX = "KIR"
+export { FIRST_PREFIX } from "./Values.ts"
+import { FIRST_PREFIX } from "./Values.ts"
 
 /**
  * A workspace: everything it holds, in one SQLite database.

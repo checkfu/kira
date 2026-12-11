@@ -280,6 +280,73 @@ describe("history and undo", () => {
 	})
 })
 
+describe("subtasks", () => {
+	it("a subtask shows its top's project, which only the top can change", () => {
+		const { tasks, projects } = board()
+		projects.create({ id: "p", title: "Launch" }, ada(), "k0")
+		projects.create({ id: "q", title: "Later" }, ada(), "k0b")
+		tasks.file({ id: "top", title: "Top", project: "p" }, ada(), "k1")
+		tasks.file({ id: "sub", title: "Sub", parent: "top" }, ada(), "k2")
+		tasks.file({ id: "subsub", title: "Sub sub", parent: "sub" }, ada(), "k3")
+		assert.deepStrictEqual([tasks.get("sub")?.project, tasks.get("subsub")?.project], ["p", "p"])
+		refused("NotAllowedHere", () => tasks.edit("sub", "project", "p", "q", ada(), "k4"))
+		refused("NotAllowedHere", () =>
+			tasks.file({ id: "x", title: "X", parent: "top", project: "q" }, ada(), "k5"),
+		)
+		tasks.edit("top", "project", "p", "q", ada(), "k6")
+		assert.deepStrictEqual([tasks.get("sub")?.project, tasks.get("subsub")?.project], ["q", "q"])
+	})
+
+	it("moved to the top, a subtask keeps the project it showed; undo puts it back under", () => {
+		const { tasks, projects, history, undo } = board()
+		projects.create({ id: "p", title: "Launch" }, ada(), "k0")
+		tasks.file({ id: "top", title: "Top", project: "p" }, ada(), "k1")
+		tasks.file({ id: "sub", title: "Sub", parent: "top" }, ada(), "k2")
+		tasks.edit("sub", "parent", "top", null, ada(), "k3")
+		assert.deepStrictEqual([tasks.get("sub")?.parent, tasks.get("sub")?.project], [null, "p"])
+		tasks.edit("sub", "project", "p", null, ada(), "k4")
+		undo(history("task", "sub").at(-1)?.seq ?? 0, ada(), "k5")
+		undo(history("task", "sub").find((line) => line.field === "parent")?.seq ?? 0, ada(), "k6")
+		assert.deepStrictEqual([tasks.get("sub")?.parent, tasks.get("sub")?.project], ["top", "p"])
+	})
+
+	it("never inside itself, and five levels at most", () => {
+		const { tasks } = board()
+		tasks.file({ id: "t1", title: "1" }, ada(), "k1")
+		for (const n of [2, 3, 4, 5]) {
+			tasks.file({ id: `t${n}`, title: `${n}`, parent: `t${n - 1}` }, ada(), `k${n}`)
+		}
+		refused("BadInput", () => tasks.file({ id: "t6", title: "6", parent: "t5" }, ada(), "k6"))
+		refused("BadInput", () => tasks.edit("t1", "parent", null, "t3", ada(), "k7"))
+		refused("BadInput", () => tasks.edit("t1", "parent", null, "t1", ada(), "k8"))
+		tasks.file({ id: "other", title: "Other" }, ada(), "k9")
+		tasks.file({ id: "inner", title: "Inner", parent: "other" }, ada(), "k9b")
+		// t2 brings four levels with it: under inner they would be six
+		refused("BadInput", () => tasks.edit("t2", "parent", "t1", "inner", ada(), "k10"))
+		tasks.edit("t2", "parent", "t1", "other", ada(), "k11")
+		tasks.edit("t4", "parent", "t3", "other", ada(), "k12")
+		assert.strictEqual(tasks.get("t5")?.parent, "t4")
+	})
+
+	it("archiving a parent hides its subtasks, and restoring it brings back only those", () => {
+		const { tasks } = board()
+		tasks.file({ id: "top", title: "Top" }, ada(), "k1")
+		tasks.file({ id: "a", title: "A", parent: "top" }, ada(), "k2")
+		tasks.file({ id: "b", title: "B", parent: "top" }, ada(), "k3")
+		tasks.edit("b", "archived", false, true, ada(), "k4")
+		tasks.edit("top", "archived", false, true, ada(), "k5")
+		assert.strictEqual(tasks.get("a")?.archived, true)
+		refused("Archived", () => tasks.edit("a", "archived", true, false, ada(), "k6"))
+		refused("NotFound", () => tasks.file({ id: "c", title: "C", parent: "top" }, ada(), "k7"))
+		tasks.edit("top", "archived", true, false, ada(), "k8")
+		assert.deepStrictEqual([tasks.get("a")?.archived, tasks.get("b")?.archived], [false, true])
+		assert.deepStrictEqual(
+			tasks.subtasksOf("top").map((t) => t.id),
+			["a"],
+		)
+	})
+})
+
 describe("duplicates", () => {
 	it("marking a duplicate keeps its status for when it is unmarked, and undo does the same", () => {
 		const { tasks, history, undo } = board()
@@ -439,7 +506,7 @@ describe("backup", () => {
 			tables: {
 				...taken.tables,
 				tasks: (taken.tables["tasks"] ?? []).map(
-					({ original: _o, status_before: _s, ...row }) => row,
+					({ original: _o, status_before: _s, parent: _p, archived_with: _a, ...row }) => row,
 				),
 			},
 		}

@@ -50,6 +50,7 @@ describe("the door", () => {
 				assignee: ADA,
 				project: "Launch",
 				duplicateOf: null,
+				parent: null,
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/task/KIR-1",
@@ -185,6 +186,21 @@ describe("the door", () => {
 		)
 	})
 
+	it("files a subtask by its parent's key, and moves it back to the top", () => {
+		const { call, act } = door()
+		act({ command: "TaskFile", input: { title: "Top" }, key: "a" }, call)
+		const sub = act(
+			{ command: "TaskFile", input: { title: "Sub", parent: "KIR-1" }, key: "b" },
+			call,
+		)
+		assert.strictEqual(sub.task?.parent, "KIR-1")
+		const moved = act(
+			{ command: "TaskSetParent", input: { task: "KIR-2", parent: null }, key: "c" },
+			call,
+		)
+		assert.strictEqual(moved.task?.parent, null)
+	})
+
 	it("marks a duplicate by keys, and unmarking brings its status back", () => {
 		const { call, act, get } = door()
 		act({ command: "TaskFile", input: { title: "Original" }, key: "a" }, call)
@@ -241,6 +257,6 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 22)
+		assert.strictEqual(describe().commands.length, 23)
 	})
 })
