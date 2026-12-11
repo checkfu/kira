@@ -24,7 +24,7 @@ import { motionStyles } from "./Motion.ts"
 import { ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, density, font, icon, motion, space, stroke, weight } from "./tokens.stylex.ts"
-import { collectionTouch } from "./collection.stylex.ts"
+import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
 import { Peek } from "./Peek.ts"
@@ -500,6 +500,19 @@ const styles = stylex.create({
 		paddingBlock: { default: 0, [NARROW]: space.xs },
 		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
 		// no fade: the highlight keeps up with the arrow keys
+	},
+	// while the keyboard has a row, the pointer doesn't band another: one row reads as current
+	rowKeyed: {
+		backgroundColor: {
+			default: "transparent",
+			":hover": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": {
+					default: color.hover,
+					[stylex.when.ancestor(":has(:focus-visible)", listRows)]: "transparent",
+				},
+			},
+		},
 	},
 	rowSelected: { backgroundColor: { default: tint.accentWash, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": tint.accentSoft } } },
 	rowPeeked: { boxShadow: `inset 2px 0 0 ${color.accent}` },
@@ -1862,6 +1875,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const rowStyle: ReadonlyArray<Style> = [
 							stylex.defaultMarker(),
 							styles.row,
+							styles.rowKeyed,
 							motionStyles.hoverFade,
 							isSelected && styles.rowSelected,
 							item.attention === true && !isSelected && styles.rowAttention,
@@ -1971,7 +1985,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											.children(
 												virtualList
 													.list(h.div)
-													.attrs({ role: "rowgroup", ...dragSortAttrs.list, ...sx(styles.rows) })
+													.attrs({ role: "rowgroup", ...dragSortAttrs.list, ...sx(styles.rows, listRows) })
 													.children(
 														...virtualList.items.map((index) => {
 															const entry = layout.entries[index]!
