@@ -26,6 +26,11 @@ export const AppRoute = Route.union({
 	Code: Route.make("/code"),
 	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 	CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
+	Agents: Route.make("/agents"),
+	AgentSession: Route.make("/agents/session/:agent/:day", {
+		params: { agent: Schema.String, day: Schema.String },
+	}),
+	AgentsRefused: Route.make("/agents/refused"),
 	NotFound: Route.make("/*"),
 })
 
@@ -74,3 +79,7 @@ export const inboxHref = (shows: InboxShows) =>
 /** A notice open beside the inbox, which keeps showing the same rows. */
 export const noticeHref = (shows: InboxShows, notice: string) =>
 	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
+
+/** One agent's session: what it changed in a day. */
+export const agentSessionHref = (agent: string, day: string) =>
+	AppRoute.print(AppRoute.AgentSession({ params: { agent, day } }))

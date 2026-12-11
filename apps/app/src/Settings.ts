@@ -8,9 +8,6 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { AgentId } from "@kira/board/Agents"
 import type { Agent } from "@kira/board/Agents"
-import type { Session } from "@kira/board/Sessions"
-import type { RefusalNoted } from "@kira/board/Refusals"
-import { REFUSALS } from "@kira/board/Refused"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog, Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -18,6 +15,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { ago } from "./ActivityFeed.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -33,15 +31,11 @@ import {
 	People,
 	peopleOf,
 	prefixShown,
-	RefusalsOf,
-	SessionsOf,
 	SetAgent,
 	InvitePerson,
 	WithdrawInvite,
 	RemovePerson,
-	UndoSession,
 } from "./Kira.ts"
-import { ago } from "./ActivityFeed.ts"
 import { taskKey } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -73,8 +67,6 @@ const Section = Schema.Literals([
 	"import",
 	"backup",
 	"mcp",
-	"refused",
-	"sessions",
 ])
 type Section = typeof Section.Type
 
@@ -104,11 +96,7 @@ const groups: ReadonlyArray<{
 	},
 	{
 		label: "Agents",
-		items: [
-			{ id: "mcp", label: "MCP server", icon: "plug" },
-			{ id: "sessions", label: "Sessions", icon: "clock" },
-			{ id: "refused", label: "Refused commands", icon: "alert" },
-		],
+		items: [{ id: "mcp", label: "MCP server", icon: "plug" }],
 	},
 ]
 
@@ -125,8 +113,6 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 		choice: Schema.Literals(["paused", "mayWrite", "trusted"]),
 		to: Schema.Boolean,
 	},
-	ClickedUndoSession: { agent: Schema.String, day: Schema.String },
-	UndidSession: { undone: Schema.Int, left: Schema.Int },
 	TypedInvite: { email: Schema.String },
 	SubmittedInvite: {},
 	ClickedWithdraw: { email: Schema.String },
@@ -360,15 +346,6 @@ export const Settings = Html.component({
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
 		directory: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		agents: { query: Agents, args: ({ model }) => (model.open ? {} : undefined) },
-		sessions: {
-			query: SessionsOf,
-			args: ({ model }) => (model.open && model.section === "sessions" ? { take: 100 } : undefined),
-		},
-		// read only while its page shows
-		refusals: {
-			query: RefusalsOf,
-			args: ({ model }) => (model.open && model.section === "refused" ? { take: 100 } : undefined),
-		},
 	},
 })
 	.make({
@@ -461,23 +438,6 @@ export const Settings = Html.component({
 							}),
 						),
 					),
-				ClickedUndoSession: ({ agent, day }) =>
-					$.evolve({ error: null }).run(
-						UndoSession.make({ agent: AgentId.make(agent), day }).pipe(
-							Command.match({
-								onSuccess: (done) => SettingsMessage.UndidSession(done),
-								onFailure: (failure) =>
-									SettingsMessage.Disconnected({ reason: failureText(failure) }),
-							}),
-						),
-					),
-				UndidSession: ({ undone, left }) =>
-					$.evolve({
-						error:
-							left === 0
-								? null
-								: `${undone} put back. ${left} couldn't be: they have changed since.`,
-					}),
 				ClickedBackup: () =>
 					$.evolve({ error: null }).run(
 						DownloadBackup.make({}).pipe(
@@ -493,8 +453,6 @@ export const Settings = Html.component({
 				prefix: prefixShown(h.queries.me),
 				directory: h.queries.directory,
 				agents: h.queries.agents,
-				refusals: h.queries.refusals,
-				sessions: h.queries.sessions,
 				error: model.error,
 				mcp: mcpUrlOf(h.queries.door),
 				invite: model.invite,
@@ -581,8 +539,6 @@ interface PageData {
 	readonly prefix: string
 	readonly directory: DirectoryQuery
 	readonly agents: AgentsQuery
-	readonly refusals: AsyncResult.AsyncResult<ReadonlyArray<RefusalNoted>, unknown>
-	readonly sessions: AsyncResult.AsyncResult<ReadonlyArray<Session>, unknown>
 	readonly error: string | null
 	readonly mcp: string | null
 	readonly invite: string
@@ -801,105 +757,6 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 					onCancel: SettingsMessage.CanceledRemove(),
 					onConfirm: SettingsMessage.ConfirmedRemove(),
 				}),
-			]
-		}
-		case "sessions": {
-			const people = peopleOf(data.directory)
-			const agents = new Map(agentsOf(data.agents))
-			const nameOf = (email: string | null) =>
-				email === null ? "someone" : (people.find((p) => p.email === email)?.name ?? email)
-			const sessions = Option.getOrUndefined(AsyncResult.value(data.sessions))
-			return [
-				...header(
-					"Sessions",
-					"What each connected agent changed, a day at a time. Undo puts back everything from that day that still stands; a change someone has since changed again is left as it is.",
-				),
-				data.error === null ? null : h.p.attrs(sx(styles.empty)).children(data.error),
-				h.div.attrs(sx(styles.card)).children(
-					sessions === undefined
-						? h.p
-								.attrs(sx(styles.empty))
-								.children(
-									AsyncResult.isFailure(data.sessions) ? "Couldn't load these." : "Loading…",
-								)
-						: sessions.length === 0
-							? h.p.attrs(sx(styles.empty)).children("No agent has changed anything yet.")
-							: sessions.map((session) => {
-									const client = agents.get(session.agent)?.client ?? "An agent"
-									return h.div
-										.key(`${session.agent}:${session.day}`)
-										.attrs(sx(styles.row))
-										.children(
-											Avatar(h, { id: session.agent, name: client, agent: true }, 24),
-											h.div
-												.attrs(sx(styles.rowText))
-												.children(
-													h.span
-														.attrs(sx(styles.label))
-														.children(`${client} for ${nameOf(session.for)} · ${session.day}`),
-													h.span
-														.attrs(sx(styles.hint))
-														.children(
-															`${session.changes} ${session.changes === 1 ? "change" : "changes"}, ${session.standing} still standing`,
-														),
-												),
-											session.standing === 0
-												? null
-												: Button(h, { size: "sm", emphasis: "outline" })
-														.on(
-															"click",
-															SettingsMessage.ClickedUndoSession({
-																agent: session.agent,
-																day: session.day,
-															}),
-														)
-														.children("Undo"),
-										)
-								}),
-				),
-			]
-		}
-		case "refused": {
-			const people = peopleOf(data.directory)
-			const agents = new Map(agentsOf(data.agents))
-			const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
-			// "Ada", or "Ada via Claude" when an agent sent it for her
-			const whoOf = (line: RefusalNoted) => {
-				const person = nameOf(line.for ?? line.by ?? "Someone signed out")
-				const agent = line.kind === "agent" && line.by !== null ? agents.get(line.by) : undefined
-				return agent === undefined ? person : `${person} via ${agent.client}`
-			}
-			const lines = Option.getOrUndefined(AsyncResult.value(data.refusals))
-			return [
-				...header(
-					"Refused commands",
-					"Commands that did nothing, newest first: who sent each one and why it was refused. What a command was sent with is never kept.",
-				),
-				h.div.attrs(sx(styles.card)).children(
-					lines === undefined
-						? h.p
-								.attrs(sx(styles.empty))
-								.children(
-									AsyncResult.isFailure(data.refusals) ? "Couldn't load these." : "Loading…",
-								)
-						: lines.length === 0
-							? h.p.attrs(sx(styles.empty)).children("Nothing has been refused.")
-							: lines.map((line) =>
-									h.div
-										.key(String(line.seq))
-										.attrs(sx(styles.row))
-										.children(
-											h.div
-												.attrs(sx(styles.rowText))
-												.children(
-													h.span.attrs(sx(styles.label)).children(REFUSALS[line.refused]),
-													h.span
-														.attrs(sx(styles.hint))
-														.children(`${whoOf(line)} · ${line.command} · ${ago(line.at)}`),
-												),
-										),
-								),
-				),
 			]
 		}
 		case "mcp": {

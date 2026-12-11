@@ -1334,6 +1334,12 @@ describe("an agent's session", () => {
 				["message", { type: "task", id: "a", number: 1, title: "First" }],
 			],
 		)
+		// put back by Ada: the line stays in the session, no longer standing
+		made.undo(made.sessions.changes(CLAUDE_ID, "2026-12-10")[2]?.seq ?? 0, ada(D1 + 4), "u1")
+		assert.deepStrictEqual(
+			made.sessions.changes(CLAUDE_ID, "2026-12-10").map((line) => line.standing),
+			[true, true, false],
+		)
 	})
 
 	it("is undone as a group by a person: what moved on since is left, and a retry undoes nothing twice", () => {
