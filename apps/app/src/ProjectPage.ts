@@ -1,3 +1,4 @@
+import { FilesOn } from "./FilesOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -611,6 +612,10 @@ const projectView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					FilesOn(h, {
+						key: `files:${project.id}`,
+						props: { homeType: "project", home: project.id },
+					}),
 					latestView(h, project.id, latest, actors),
 					progressView(h, project, byStatus),
 					openView(h, project.id, open, prefix),

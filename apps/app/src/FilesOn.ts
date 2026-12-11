@@ -1,0 +1,106 @@
+import type { File } from "@kira/board/Files"
+import { Option, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AsyncResult } from "effect/reactivity"
+import { ArchiveFile, AttachFiles, failureText, FilesOf } from "./Kira.ts"
+import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { RecordFiles } from "./ui/uicontext/components/RecordFiles.ts"
+
+/** The most a file may weigh, whatever it is: the board holds pictures and fonts to less, and says so. */
+const MAX_BYTES = 100 * 1024 * 1024
+
+const FilesOnMessage = UiSchema.TaggedEnum({
+	Add: {
+		request: Schema.String,
+		files: Schema.Array(
+			Schema.Struct({ name: Schema.String, type: Schema.String, uri: Schema.String }),
+		),
+	},
+	Remove: { request: Schema.String, id: Schema.String },
+	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+})
+
+/** A file as the kit's list shows it: its bytes are where the board serves them. */
+const shownOf = (file: File) => ({
+	id: file.id,
+	name: file.name,
+	type: file.kind,
+	size: file.size,
+	uri: `/api/files/${file.id}`,
+})
+
+/**
+ * The files on a task, a project or a message: each opens, a picture shows
+ * its thumbnail, and Remove takes one off. Add, a drop anywhere on the page
+ * or a pasted screenshot uploads more.
+ */
+export const FilesOn = Html.component({
+	name: "FilesOn",
+	props: Schema.Struct({
+		homeType: Schema.Literals(["task", "project", "message"]),
+		home: Schema.String,
+	}),
+	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
+	message: FilesOnMessage,
+	queries: {
+		files: {
+			query: FilesOf,
+			args: ({ props }) => ({ homeType: props.homeType, home: props.home }),
+		},
+	},
+}).make({
+	init: () => ({ outcome: null }),
+	update: ($, message) => {
+		const settle = (request: string) =>
+			Command.match({
+				onSuccess: () => FilesOnMessage.Settled({ request, reason: null }),
+				onFailure: (failure: Parameters<typeof failureText>[0]) =>
+					FilesOnMessage.Settled({ request, reason: failureText(failure) }),
+			})
+		return FilesOnMessage.match(message, {
+			Add: ({ request, files }) =>
+				$.evolve({ outcome: pending(request) }).run(
+					AttachFiles.make({ homeType: $.props.homeType, home: $.props.home, files }).pipe(
+						settle(request),
+					),
+				),
+			Remove: ({ request, id }) =>
+				$.evolve({ outcome: pending(request) }).run(
+					ArchiveFile.make({
+						id,
+						homeType: $.props.homeType,
+						home: $.props.home,
+						archived: true,
+					}).pipe(settle(request)),
+				),
+			Settled: ({ request, reason }) =>
+				$.evolve({ outcome: reason === null ? accepted(request) : refused(request, reason) }),
+		})
+	},
+	view: (h, model) => {
+		const files = Option.getOrElse(
+			AsyncResult.value(h.queries.files),
+			(): ReadonlyArray<File> => [],
+		)
+		return RecordFiles(h, {
+			key: `files:${h.props.homeType}:${h.props.home}`,
+			props: {
+				id: h.props.home,
+				files: files.filter((file) => !file.archived).map(shownOf),
+				can: ["add", "remove"],
+				outcome: model.outcome,
+				accept: { maxSize: MAX_BYTES },
+			},
+			onEmit: only({
+				RequestedAdd: ({ request, files: added }) =>
+					FilesOnMessage.Add({
+						request,
+						files: added.map((file) => ({ name: file.name, type: file.type, uri: file.uri })),
+					}),
+				RequestedRemove: ({ request, file }) => FilesOnMessage.Remove({ request, id: file }),
+			}),
+		})
+	},
+})
