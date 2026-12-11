@@ -310,6 +310,32 @@ describe("subtasks", () => {
 		assert.deepStrictEqual([tasks.get("sub")?.parent, tasks.get("sub")?.project], ["top", "p"])
 	})
 
+	it("undoing a move under another task leaves the task with the project it showed under it", () => {
+		const { tasks, projects, history, undo } = board()
+		projects.create({ id: "p", title: "P" }, ada(), "k0")
+		projects.create({ id: "q", title: "Q" }, ada(), "k0b")
+		tasks.file({ id: "a", title: "A", project: "q" }, ada(), "k1")
+		tasks.file({ id: "b", title: "B", project: "p" }, ada(), "k2")
+		tasks.edit("b", "parent", null, "a", ada(), "k3")
+		assert.strictEqual(tasks.get("b")?.project, "q")
+		undo(history("task", "b").at(-1)?.seq ?? 0, ada(), "k4")
+		// back at the top, it keeps the project it showed, as any task moved to the top does
+		assert.deepStrictEqual([tasks.get("b")?.parent, tasks.get("b")?.project], [null, "q"])
+	})
+
+	it("archived inside an archived task, subtasks stay with the one that hid them", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "A" }, ada(), "k1")
+		tasks.file({ id: "b", title: "B", parent: "a" }, ada(), "k2")
+		tasks.file({ id: "c", title: "C", parent: "b" }, ada(), "k3")
+		tasks.edit("b", "archived", false, true, ada(), "k4")
+		tasks.edit("a", "archived", false, true, ada(), "k5")
+		tasks.edit("a", "archived", true, false, ada(), "k6")
+		assert.deepStrictEqual([tasks.get("b")?.archived, tasks.get("c")?.archived], [true, true])
+		tasks.edit("b", "archived", true, false, ada(), "k7")
+		assert.deepStrictEqual([tasks.get("b")?.archived, tasks.get("c")?.archived], [false, false])
+	})
+
 	it("never inside itself, and five levels at most", () => {
 		const { tasks } = board()
 		tasks.file({ id: "t1", title: "1" }, ada(), "k1")
