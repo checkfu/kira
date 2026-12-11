@@ -66,6 +66,11 @@ describe("notices", () => {
 			CY,
 			BEN,
 		])
+		// a name inside an email or a longer word is no mention
+		assert.deepStrictEqual(
+			mentionsIn("write to x@ben.example or to @Benjamin, and cc team@cy twombly.org", members),
+			[],
+		)
 	})
 
 	it("an agent's @Name mentions the one member with that name; an edit tells only who it adds", () => {
