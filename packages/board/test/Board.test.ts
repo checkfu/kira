@@ -137,10 +137,12 @@ describe("tasks", () => {
 		sql.atomically(() => {
 			for (let index = 0; index < 100_000; index++) {
 				sql.run(
-					"INSERT INTO tasks (id, number, title, status, priority, created_at, updated_at) VALUES (?, ?, ?, ?, 'none', 0, 0)",
+					"INSERT INTO tasks (id, number, title, description, status, priority, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'none', 0, 0)",
 					`t${index}`,
 					index + 1,
 					`Task about thing ${index}`,
+					// descriptions are searched too, so every row carries one
+					`Open the page, sign in, then press button ${index} and watch what happens.`,
 					index % 3 === 0 ? "done" : "todo",
 				)
 			}
@@ -156,6 +158,11 @@ describe("tasks", () => {
 		assert.isBelow(
 			timed(() => tasks.list({ text: "thing 99999" }, { take: 10 })),
 			200,
+		)
+		// a word in every description: the worst case, all 100,000 match
+		assert.isBelow(
+			timed(() => tasks.list({ text: "button" }, { take: 10 })),
+			400,
 		)
 	})
 })
@@ -355,8 +362,10 @@ describe("searching everything", () => {
 			}
 		}
 		assert.deepStrictEqual(ids("cookie"), { tasks: ["t"], projects: [], messages: [] })
-		// a word shorter than the index's three letters is looked for in the description too
+		// A word shorter than the index's three letters is looked for with LIKE, over
+		// the same text the index holds: a task's title and description, a message's body.
 		assert.deepStrictEqual(ids("at").tasks, ["t"])
+		assert.deepStrictEqual(ids("on").messages, ["m"])
 		assert.deepStrictEqual(ids("KIR-1"), { tasks: ["t"], projects: [], messages: [] })
 		assert.deepStrictEqual(ids("launch").projects, ["p"])
 		assert.deepStrictEqual(ids("safari").messages, ["n", "m"])
