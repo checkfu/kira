@@ -109,6 +109,8 @@ const groups: ReadonlyArray<{
 export const SettingsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	Picked: { section: Section },
+	/** the account at the rail's foot: Settings, open at Profile */
+	ClickedAccount: {},
 	PickedScheme: { scheme: SchemeChoice },
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
@@ -140,6 +142,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 const NARROW = "@media (max-width: 639px)"
 
 const styles = stylex.create({
+	// its parts sit in the rail as its own items do
+	foot: { display: "contents" },
 	railButton: {
 		display: "grid",
 		placeItems: "center",
@@ -384,6 +388,7 @@ export const Settings = Html.component({
 			SettingsMessage.match(message, {
 				ChangedOpen: ({ open }) => $.evolve({ open, error: null, scheme: currentScheme() }),
 				Picked: ({ section }) => $.evolve({ section, error: null }),
+				ClickedAccount: () => $.evolve({ open: true, section: "profile", error: null }),
 				PickedScheme: ({ scheme }) =>
 					$.evolve({ scheme }).run(
 						ChangeScheme.make({ scheme }).pipe(Command.as(SettingsMessage.Noop())),
@@ -518,7 +523,8 @@ export const Settings = Html.component({
 				notify: Option.getOrUndefined(AsyncResult.value(h.queries.notify))?.browser,
 				permission: model.permission,
 			})
-			return Dialog(h, {
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+			const settings = Dialog(h, {
 				key: "settings",
 				open: model.open,
 				onOpenChange: (open) => SettingsMessage.ChangedOpen({ open }),
@@ -574,6 +580,20 @@ export const Settings = Html.component({
 					),
 				],
 			})
+			// Settings, then the account: both open this one dialog
+			return h.div.attrs(sx(styles.foot)).children(
+				settings,
+				me !== undefined &&
+					h.button
+						.attrs({
+							type: "button",
+							"aria-label": `Account: ${me.name ?? me.email}`,
+							title: me.name ?? me.email,
+							...sx(styles.railButton),
+						})
+						.on("click", SettingsMessage.ClickedAccount())
+						.children(Avatar(h, { id: me.email, name: me.name ?? me.email }, 20)),
+			)
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))
