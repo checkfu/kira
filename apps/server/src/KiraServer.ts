@@ -11,6 +11,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { makeCode } from "./Code.ts"
+import { makeImport } from "./Import.ts"
 import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
 import { CardStoresD1 } from "./CardDatabase.ts"
@@ -38,6 +39,7 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 		const connect = yield* connectAgent
 		const door = yield* HttpRouter.toHttpEffect(DoorMcp).pipe(Effect.orDie)
 		const code = yield* makeCode
+		const imports = yield* makeImport
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
@@ -53,6 +55,10 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 				}
 				if (path === "/mcp") {
 					return yield* Effect.scoped(door)
+				}
+				const imported = imports(path, request.method)
+				if (Option.isSome(imported)) {
+					return yield* imported.value
 				}
 				const coded = code(path, request.method)
 				if (Option.isSome(coded)) {

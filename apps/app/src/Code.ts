@@ -77,7 +77,7 @@ export const harnessLabel = (harness: CodeHarness) =>
 const Problem = Schema.Struct({ error: Schema.String })
 
 /** Sends a request; a refusal becomes the server's words for it. */
-const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
+export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	http: HttpClient.HttpClient,
 	request: HttpClientRequest.HttpClientRequest,
 	success: S,

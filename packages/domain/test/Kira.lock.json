@@ -14,59 +14,59 @@
 				"kind": "transition",
 				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag === \"Active\""
 			},
-			"Issue.AnIssueHasANumber": {
+			"Task.ATaskHasANumber": {
 				"kind": "invariant",
-				"source": "(issue) => issue._tag === \"Absent\" || issue.number >= 1"
+				"source": "(task) => task._tag === \"Absent\" || task.number >= 1"
 			},
-			"Issue.NothingIsLost": {
+			"Task.NothingIsLost": {
 				"kind": "transition",
 				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
 			},
-			"Issue.FollowsLifecycle": {
+			"Task.FollowsLifecycle": {
 				"kind": "transition",
-				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"IssueArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"IssueRestore\" && after._tag === \"Live\")"
+				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"TaskArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"TaskRestore\" && after._tag === \"Live\")"
 			},
-			"Issue.ArchivedIsFrozen": {
+			"Task.ArchivedIsFrozen": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"IssueRestore\""
+				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"TaskRestore\""
 			},
-			"Issue.WasGuardsTheWrite": {
+			"Task.WasGuardsTheWrite": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\t((command._tag !== \"IssueRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"IssueDescribe\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"IssueSetStatus\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"IssueSetPriority\" || before.priority === command.was))"
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\t((command._tag !== \"TaskRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"TaskDescribe\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"TaskSetStatus\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"TaskSetPriority\" || before.priority === command.was))"
 			},
-			"Issue.TheNumberNeverChanges": {
+			"Task.TheNumberNeverChanges": {
 				"kind": "transition",
 				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\tafter._tag === \"Absent\" ||\n\t\t\t(after.number === before.number && after.counter === before.counter)"
 			},
-			"IssueFile.AFiledIssueTakesTheNextNumber": {
+			"TaskFile.AFiledTaskTakesTheNextNumber": {
 				"kind": "transition",
-				"source": "({ before, after }) =>\n\t\t\tafter.counter.last === before.counter.last + 1 &&\n\t\t\tafter.issue._tag === \"Live\" &&\n\t\t\tafter.issue.number === after.counter.last"
+				"source": "({ before, after }) =>\n\t\t\tafter.counter.last === before.counter.last + 1 &&\n\t\t\tafter.task._tag === \"Live\" &&\n\t\t\tafter.task.number === after.counter.last"
 			},
-			"IssueFile.OnlyANewIssueIsFiled": {
+			"TaskFile.OnlyANewTaskIsFiled": {
 				"kind": "transition",
-				"source": "({ before }) => before.issue._tag === \"Absent\""
+				"source": "({ before }) => before.task._tag === \"Absent\""
 			},
-			"IssueAssign.WasGuardsTheWrite": {
+			"TaskAssign.WasGuardsTheWrite": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.issue._tag === \"Live\" && before.issue.assignee === command.was)"
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.task._tag === \"Live\" && before.task.assignee === command.was)"
 			},
-			"Kira.AnIssueIsLive": {
+			"Kira.ATaskIsLive": {
 				"kind": "sometimes",
-				"source": "(kira) => kira.Issue.some((issue) => issue.state._tag === \"Live\")"
+				"source": "(kira) => kira.Task.some((task) => task.state._tag === \"Live\")"
 			},
-			"Kira.AnIssueIsArchived": {
+			"Kira.ATaskIsArchived": {
 				"kind": "sometimes",
-				"source": "(kira) => kira.Issue.some((issue) => issue.state._tag === \"Archived\")"
+				"source": "(kira) => kira.Task.some((task) => task.state._tag === \"Archived\")"
 			},
-			"Kira.AnIssueIsAssigned": {
+			"Kira.ATaskIsAssigned": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Issue.some((issue) => issue.state._tag === \"Live\" && issue.state.assignee !== null)"
+				"source": "(kira) =>\n\t\t\tkira.Task.some((task) => task.state._tag === \"Live\" && task.state.assignee !== null)"
 			},
-			"Kira.AnIssuesNumberWasGivenOut": {
+			"Kira.ATasksNumberWasGivenOut": {
 				"kind": "relation",
-				"source": "({ counter, issue }) =>\n\t\t\t\tissue.state._tag === \"Absent\" ||\n\t\t\t\tissue.state.counter !== counter.id ||\n\t\t\t\tissue.state.number <= counter.state.last"
+				"source": "({ counter, task }) =>\n\t\t\t\ttask.state._tag === \"Absent\" ||\n\t\t\t\ttask.state.counter !== counter.id ||\n\t\t\t\ttask.state.number <= counter.state.last"
 			},
-			"Kira.TwoIssuesNeverShareANumber": {
+			"Kira.TwoTasksNeverShareANumber": {
 				"kind": "relation",
 				"source": "({ first, second }) =>\n\t\t\t\tfirst.state._tag === \"Absent\" ||\n\t\t\t\tsecond.state._tag === \"Absent\" ||\n\t\t\t\tfirst.state.counter !== second.state.counter ||\n\t\t\t\tfirst.state.number !== second.state.number"
 			},
@@ -82,57 +82,57 @@
 				"kind": "sometimes",
 				"source": "(kira) =>\n\t\t\tkira.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
 			},
-			"IssueProject.StartsBeforeItsTarget": {
+			"Project.StartsBeforeItsTarget": {
 				"kind": "invariant",
 				"source": "(project) =>\n\t\t\tproject._tag === \"Absent\" ||\n\t\t\tproject.start === null ||\n\t\t\tproject.target === null ||\n\t\t\tproject.start <= project.target"
 			},
-			"IssueProject.NothingIsLost": {
+			"Project.NothingIsLost": {
 				"kind": "transition",
 				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
 			},
-			"IssueProject.FollowsLifecycle": {
+			"Project.FollowsLifecycle": {
 				"kind": "transition",
-				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"IssueProjectArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"IssueProjectRestore\" && after._tag === \"Live\")"
+				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"ProjectArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"ProjectRestore\" && after._tag === \"Live\")"
 			},
-			"IssueProject.ArchivedIsFrozen": {
+			"Project.ArchivedIsFrozen": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"IssueProjectRestore\""
+				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"ProjectRestore\""
 			},
-			"IssueProject.FinishingArchivesNothing": {
+			"Project.FinishingArchivesNothing": {
 				"kind": "transition",
-				"source": "({ before, after, events }) =>\n\t\t\tevents.every((event) => event._tag !== \"IssueProjectStatusSet\") || after._tag === before._tag"
+				"source": "({ before, after, events }) =>\n\t\t\tevents.every((event) => event._tag !== \"ProjectStatusSet\") || after._tag === before._tag"
 			},
-			"IssueProject.WasGuardsTheWrite": {
+			"Project.WasGuardsTheWrite": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\t((command._tag !== \"IssueProjectRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectDescribe\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetStatus\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetPriority\" || before.priority === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetStart\" || before.start === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetTarget\" || before.target === command.was))"
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\t((command._tag !== \"ProjectRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectDescribe\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetStatus\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetPriority\" || before.priority === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetStart\" || before.start === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetTarget\" || before.target === command.was))"
 			},
-			"IssueSetProject.WasGuardsTheWrite": {
+			"TaskSetProject.WasGuardsTheWrite": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.issue._tag === \"Live\" && (before.issue.project ?? null) === command.was)"
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.task._tag === \"Live\" && (before.task.project ?? null) === command.was)"
 			},
-			"IssueSetProject.ProjectIsAProject": {
+			"TaskSetProject.ProjectIsAProject": {
 				"kind": "transition",
 				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tcommand.project === null ||\n\t\t\tbefore.project.every((project) => project._tag === \"Live\")"
 			},
-			"IssueProjectCreate.OnlyANewProjectIsCreated": {
+			"ProjectCreate.OnlyANewProjectIsCreated": {
 				"kind": "transition",
 				"source": "({ before }) => before.project._tag === \"Absent\""
 			},
-			"IssueProjectSetLead.WasGuardsTheWrite": {
+			"ProjectSetLead.WasGuardsTheWrite": {
 				"kind": "transition",
 				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.project._tag === \"Live\" && before.project.lead === command.was)"
 			},
-			"Kira.AnIssueIsInAProject": {
+			"Kira.ATaskIsInAProject": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Issue.some(\n\t\t\t\t(issue) => issue.state._tag === \"Live\" && (issue.state.project ?? null) !== null,\n\t\t\t)"
+				"source": "(kira) =>\n\t\t\tkira.Task.some(\n\t\t\t\t(task) => task.state._tag === \"Live\" && (task.state.project ?? null) !== null,\n\t\t\t)"
 			},
 			"Kira.AProjectIsLed": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.IssueProject.some((project) => project.state._tag === \"Live\" && project.state.lead !== null)"
+				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Live\" && project.state.lead !== null)"
 			},
 			"Kira.AProjectIsArchived": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.IssueProject.some((project) => project.state._tag === \"Archived\")"
+				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Archived\")"
 			},
 			"CodeSession.NothingIsLost": {
 				"kind": "transition",
@@ -165,6 +165,14 @@
 			"CodeSession.AnAttachedRunHasNoFailure": {
 				"kind": "invariant",
 				"source": "(session) =>\n\t\t\tsession._tag === \"Absent\" || session.checkfu === null || session.failure === null"
+			},
+			"TaskImport.AnImportedTaskTakesTheNextNumber": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tafter.counter.last === before.counter.last + 1 &&\n\t\t\tafter.task._tag === \"Live\" &&\n\t\t\tafter.task.number === after.counter.last"
+			},
+			"TaskImport.OnlyANewTaskIsImported": {
+				"kind": "transition",
+				"source": "({ before }) => before.task._tag === \"Absent\""
 			}
 		}
 	}

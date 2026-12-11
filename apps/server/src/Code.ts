@@ -4,9 +4,9 @@ import type { CodeSessionCard } from "@kira/code/CodeSessions.view"
 import { CodeHarness, CodeModel, CodePrompt, CodeTitle } from "@kira/code/CodeSession.values"
 import { Email } from "@kira/core/Email"
 import { ACTOR_HEADER } from "@kira/core/Session.middleware"
-import { ISSUE_PREFIX, WORKSPACE } from "@kira/core/Workspace"
+import { TASK_PREFIX, WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
-import { ProjectId } from "@kira/issues/Project.id"
+import { ProjectId } from "@kira/core/Project/Project.id"
 import * as SecureRandom from "effect/crypto/SecureRandom"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -98,13 +98,13 @@ export const makeCode = Effect.gen(function* () {
 			return card
 		})
 
-	/** What the agent should know about the project it works for: its brief and its issues. */
-	const BRIEF_ISSUES = 200
+	/** What the agent should know about the project it works for: its brief and its tasks. */
+	const BRIEF_TASKS = 200
 	const projectBrief = (headers: Headers.Headers, project: ProjectId) =>
 		Effect.gen(function* () {
-			const detail = yield* client.IssueProjectDetail.get(project, { headers })
-			// The project's first issues, oldest first: enough to say what the work is.
-			const found = yield* client.IssueSearch({ project }, { headers, take: BRIEF_ISSUES })
+			const detail = yield* client.ProjectDetail.get(project, { headers })
+			// The project's first tasks, oldest first: enough to say what the work is.
+			const found = yield* client.TaskSearch({ project }, { headers, take: BRIEF_TASKS })
 			if (detail?.project === undefined || detail.project === null) {
 				return ""
 			}
@@ -115,15 +115,15 @@ export const makeCode = Effect.gen(function* () {
 			}))
 			const texts = yield* client.OpenTexts({ texts: sealed }, { headers })
 			const open = (text: { readonly box: string }) => texts[text.box] ?? ""
-			const issues = cards.map(
-				(card) => `- ${ISSUE_PREFIX}-${card.number} ${card.titleText} (${card.status})`,
+			const tasks = cards.map(
+				(card) => `- ${TASK_PREFIX}-${card.number} ${card.titleText} (${card.status})`,
 			)
 			return [
 				`This session is for the project "${open(detail.project.title)}" in Kira, the team's tracker.`,
 				open(detail.project.description) === ""
 					? ""
 					: `Project description:\n${open(detail.project.description)}`,
-				issues.length === 0 ? "" : `Its issues:\n${issues.join("\n")}`,
+				tasks.length === 0 ? "" : `Its tasks:\n${tasks.join("\n")}`,
 			]
 				.filter((part) => part !== "")
 				.join("\n\n")

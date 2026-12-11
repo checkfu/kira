@@ -59,7 +59,7 @@ const consent = (id: string, waiting: Waiting, person: string) => {
 		`Allow ${waiting.client.name}?`,
 		`<h1>Allow ${name} to use Kira as you?</h1>
 ${origin}
-<p>It will read and change issues for <strong>${escape(person)}</strong>. Everything it does is recorded as this app, acting for you, and can be undone.</p>
+<p>It will read and change tasks for <strong>${escape(person)}</strong>. Everything it does is recorded as this app, acting for you, and can be undone.</p>
 <p>Access goes to <strong>${escape(waiting.client.redirectHost)}</strong>.</p>
 ${local}
 <form method="post" action="${CONSENT_PATH}">

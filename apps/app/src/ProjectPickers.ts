@@ -4,7 +4,7 @@ import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Email } from "@kira/core/Email"
-import type { Day } from "@kira/issues/Project.values"
+import type { Day } from "@kira/core/Project/Project.values"
 import {
 	ChoicePicker,
 	choicePickerStyle,
@@ -19,7 +19,7 @@ import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Person, Priority } from "./Issue.ts"
+import type { Person, Priority } from "./Task.ts"
 import { assigneeField, priorityField } from "./fields.ts"
 import type { ProjectChange, ProjectStatus } from "./Project.ts"
 import {

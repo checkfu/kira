@@ -13,8 +13,8 @@
 		"@alchemy.run/domain": "catalog:",
 		"@kira/code": "workspace:*",
 		"@kira/core": "workspace:*",
-		"@kira/issues": "workspace:*",
 		"@kira/kit": "workspace:*",
+		"@kira/tasks": "workspace:*",
 		"effect": "catalog:"
 	},
 	"devDependencies": {

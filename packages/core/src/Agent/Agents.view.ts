@@ -8,7 +8,7 @@ import { Agent } from "./Agent.aggregate.ts"
 import { AgentId } from "./Agent.id.ts"
 import { AgentClient } from "./AgentConnect.command.ts"
 
-/** A guest agent someone connected: what the app calls itself, and whom it acts for. */
+/** An external agent someone connected: what the app calls itself, and whom it acts for. */
 export const AgentEntry = Schema.Struct({
 	client: AgentClient,
 	owner: Email,

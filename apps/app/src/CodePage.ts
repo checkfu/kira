@@ -250,7 +250,7 @@ export const CodeHome = Html.component({
 	message: CodeHomeMessage,
 	queries: {
 		models: { query: CodeModels, args: ({ model }) => ({ harness: model.harness }) },
-		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
+		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
@@ -393,7 +393,7 @@ export const CodeSession = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
-		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
+		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>

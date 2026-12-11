@@ -39,10 +39,10 @@ export const personOnScreen = (by: string): Stamp => ({
 })
 
 /**
- * A guest agent's call through the MCP door: by the agent, for the person who
+ * An external agent's call through the MCP door: by the agent, for the person who
  * connected it, in that agent's session for the day (UTC).
  */
-export const guestAtDoor = (agent: string, person: string, day: string): Stamp => ({
+export const externalAtDoor = (agent: string, person: string, day: string): Stamp => ({
 	by: agent,
 	kind: "agent",
 	for: person,

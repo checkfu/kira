@@ -80,18 +80,18 @@ const door = Effect.gen(function* () {
 	return yield* McpClient.McpClient.pipe(Effect.provide(client))
 })
 
-const Issue = Schema.Struct({
+const Task = Schema.Struct({
 	key: Schema.String,
 	status: Schema.String,
 	assignee: Schema.NullOr(Schema.String),
 	url: Schema.String,
 })
 const Me = Schema.Struct({ for: Schema.Struct({ email: Schema.String, name: Schema.String }) })
-const Done = Schema.Struct({ done: Schema.String, issue: Issue })
+const Done = Schema.Struct({ done: Schema.String, task: Task })
 const Refused = Schema.Struct({ refused: Schema.String, reason: Schema.String })
-const Found = Schema.Struct({ issues: Schema.Array(Issue) })
+const Found = Schema.Struct({ tasks: Schema.Array(Task) })
 const InFull = Schema.Struct({
-	issue: Schema.Struct({
+	task: Schema.Struct({
 		activity: Schema.Array(Schema.Struct({ by: Schema.String, did: Schema.String })),
 	}),
 })
@@ -121,7 +121,7 @@ const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	})
 
 it.live(
-	"an agent reads, changes and links to issues through the door",
+	"an agent reads, changes and links to tasks through the door",
 	() =>
 		Effect.gen(function* () {
 			const client = yield* door
@@ -139,46 +139,46 @@ it.live(
 			assert.strictEqual(me.for.name, "Ada Lovelace")
 
 			const file = {
-				command: "IssueFile",
+				command: "TaskFile",
 				input: { title: "Sign in does nothing on Safari", assignee: "ada lovelace" },
 				key: "file-1",
 			}
 			const filed = yield* call(client, "act", Done, file)
 			assert.strictEqual(filed.done, "Filed KIR-1")
-			assert.strictEqual(filed.issue.assignee, ada)
-			assert.strictEqual(filed.issue.url, `${APP}/issue/KIR-1`)
+			assert.strictEqual(filed.task.assignee, ada)
+			assert.strictEqual(filed.task.url, `${APP}/task/KIR-1`)
 			const again = yield* call(client, "act", Done, file)
-			assert.strictEqual(again.issue.key, "KIR-1", "a retry with the same key files nothing new")
+			assert.strictEqual(again.task.key, "KIR-1", "a retry with the same key files nothing new")
 
 			const found = yield* call(client, "search", Found, { text: "safari sign in" })
 			assert.deepStrictEqual(
-				found.issues.map((issue) => issue.key),
+				found.tasks.map((task) => task.key),
 				["KIR-1"],
 			)
 
 			yield* call(client, "act", Done, {
-				command: "IssueSetStatus",
-				input: { issue: "kir-1", status: "in_progress" },
+				command: "TaskSetStatus",
+				input: { task: "kir-1", status: "in_progress" },
 			})
 			const open = yield* call(client, "search", Found, { status: "open", assignee: "me" })
 			assert.deepStrictEqual(
-				open.issues.map((issue) => issue.status),
+				open.tasks.map((task) => task.status),
 				["in_progress"],
 			)
 
 			const read = yield* call(client, "get", InFull, { key: "KIR-1" })
 			assert.deepStrictEqual(
-				read.issue.activity.map((line) => line.did),
-				["filed the issue", "set the status"],
+				read.task.activity.map((line) => line.did),
+				["filed the task", "set the status"],
 			)
 			assert.deepStrictEqual(
-				read.issue.activity.map((line) => line.by),
+				read.task.activity.map((line) => line.by),
 				["Ada Lovelace via Claude", "Ada Lovelace via Claude"],
 			)
 
 			const refused = yield* call(client, "act", Refused, {
-				command: "IssueAssign",
-				input: { issue: "KIR-1", assignee: "bob" },
+				command: "TaskAssign",
+				input: { task: "KIR-1", assignee: "bob" },
 			})
 			assert.strictEqual(refused.refused, "NotAMember")
 			assert.include(refused.reason, "Ada Lovelace <ada@example.com>")
@@ -186,7 +186,7 @@ it.live(
 			const commands = yield* call(client, "describe", Commands)
 			assert.include(
 				commands.commands.map((command) => command.name),
-				"IssueProjectSetTarget",
+				"ProjectSetTarget",
 			)
 		}).pipe(Effect.scoped),
 	60_000,

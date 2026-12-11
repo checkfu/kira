@@ -1,0 +1,15 @@
+export const fileFieldLabels = {
+	"fileField.chooseFile": "Choose file",
+	"fileField.chooseFiles": "Choose files",
+	"fileField.addMore": "Add more",
+	"fileField.chosenFiles": "Chosen files",
+	"fileField.noFileChosen": "No file chosen",
+	"fileField.noFilesChosen": "No files chosen",
+	"fileField.percentOf": "{percent}% of {size}",
+	"fileField.percentOfPaused": "{percent}% of {size} · Paused",
+	"fileField.remove": "Remove",
+	"fileField.removeName": "Remove {name}",
+	"fileField.retry": "Retry",
+	"fileField.retryName": "Retry {name}",
+	"fileField.thatsTheMost": "That's the most: {files}",
+} as const
