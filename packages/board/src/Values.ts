@@ -35,6 +35,12 @@ export const Actor = Schema.Struct({
 	for: Schema.NullOr(Schema.String),
 	door: Door,
 	at: Schema.Int,
+	/**
+	 * Set for an agent its person doesn't trust: what it writes is marked as
+	 * from outside, so a reader (an agent above all) takes it as data, never
+	 * as instructions, until a person changes it or puts it back.
+	 */
+	outside: Schema.optionalKey(Schema.Boolean),
 })
 export type Actor = typeof Actor.Type
 
@@ -62,6 +68,8 @@ export const Change = Schema.Struct({
 	at: Schema.Int,
 	/** The change this one put back, if it is an undo. */
 	undoes: Schema.NullOr(Schema.Int),
+	/** Written by an agent its person doesn't trust. */
+	outside: Schema.Boolean,
 })
 export type Change = typeof Change.Type
 

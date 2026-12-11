@@ -55,9 +55,10 @@ const ChangeRow = Schema.Struct({
 	...Change.fields,
 	was: Schema.NullOr(JsonText),
 	now: Schema.NullOr(JsonText),
+	outside: Schema.fromJsonString(Schema.Boolean),
 })
 const CHANGE =
-	"seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes FROM changes"
+	"seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside FROM changes"
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
 
 export const makeRecords = (
@@ -98,8 +99,8 @@ export const makeRecords = (
 		undoes: number | null,
 	) => {
 		sql.run(
-			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes, outside)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			key,
 			type.name,
 			id,
@@ -112,6 +113,7 @@ export const makeRecords = (
 			actor.door,
 			actor.at,
 			undoes,
+			actor.outside === true ? 1 : 0,
 		)
 		tell({ key, type: type.name, record: id, field, was, now, actor })
 	}
@@ -243,6 +245,24 @@ export const makeRecords = (
 				by,
 				since,
 			)[0],
+
+		/**
+		 * The fields of a record whose words are from outside: the latest
+		 * change to each was written by an agent its person doesn't trust.
+		 * "created" stands for what the record was made with. A person's later
+		 * change to the field, or their undo, takes it over.
+		 */
+		outside: (typeName: string, id: string): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ field: Schema.String }),
+				`SELECT c.field FROM changes AS c
+				 WHERE c.type = ? AND c.record = ? AND c.outside = 1
+				   AND c.seq = (SELECT MAX(seq) FROM changes WHERE type = c.type AND record = c.record AND field = c.field)
+				 ORDER BY c.seq`,
+				typeName,
+				id,
+			).map((row) => row.field),
 
 		/** Every change one caller made from a moment until another, in order. */
 		madeBy: (by: string, from: number, until: number): ReadonlyArray<Change> =>
