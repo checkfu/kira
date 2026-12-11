@@ -190,6 +190,22 @@ export const makeAgents = (sql: Sql, people: People) => {
 		 * Answers who the call is by; a non-member is NotAMember, an agent no longer
 		 * signed in for its person is SignedOut.
 		 */
+		/**
+		 * Whether an app's sign-in still stands: its person is in the workspace
+		 * and the agent is connected for them. Paused is still signed in. The
+		 * door asks this before every call: when it is false the app is
+		 * answered 401 and its grant is ended, so it signs in again or stops.
+		 */
+		signedIn: (member: string, agent: string): boolean => {
+			const found = get(agent)
+			return (
+				people.has(member) &&
+				found !== undefined &&
+				found.connected &&
+				found.owner === emailOf(member)
+			)
+		},
+
 		admit: (member: string, agent: string | null, door: Actor["door"], at: number): Actor => {
 			if (!people.has(member)) {
 				throw refusal("NotAMember")

@@ -3,7 +3,13 @@ import { Api } from "@kira/board/Api"
 import { actorOf } from "@kira/board/Agents"
 import { makeBoard } from "@kira/board/Board"
 import { answering } from "@kira/board/Door"
-import { ACTOR_HEADER, AGENT_HEADER, callerHeaders, handlers } from "@kira/board/Handlers"
+import {
+	ACTOR_HEADER,
+	AGENT_HEADER,
+	SIGNED_OUT_HEADER,
+	callerHeaders,
+	handlers,
+} from "@kira/board/Handlers"
 import type { Bind, Sql } from "@kira/board/Sql"
 import * as Alchemy from "alchemy"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
@@ -307,6 +313,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return response
 						}
 						if (path === MCP_PATH) {
+							// The agent is read again on every call, never the token alone. One whose
+							// sign-in has ended is answered 401, not a tool error, so its app signs in
+							// again or stops; the door's worker ends its grant. Paused is not that.
+							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+							const agent = Option.getOrUndefined(Headers.get(request.headers, AGENT_HEADER))
+							if (
+								person === undefined ||
+								agent === undefined ||
+								!board.agents.signedIn(person, agent)
+							) {
+								return HttpServerResponse.text("This app's sign-in has ended.", {
+									status: 401,
+									headers: { [SIGNED_OUT_HEADER]: "agent" },
+								})
+							}
 							return yield* Effect.ensuring(Effect.scoped(door), settle).pipe(
 								Effect.provideService(
 									HttpServerRequest,
