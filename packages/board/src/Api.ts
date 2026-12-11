@@ -10,7 +10,7 @@ import {
 	NewCodeSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
-import { Day, Session } from "./Sessions.ts"
+import { Day, Session, SessionLine } from "./Sessions.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -284,7 +284,7 @@ export class Sessions extends Rpc.make("Sessions", {
 /** What one session changed, in the order it did. */
 export class SessionChanges extends Rpc.make("SessionChanges", {
 	payload: { agent: AgentId, day: Day },
-	success: Schema.Array(Change),
+	success: Schema.Array(SessionLine),
 	error: Refused,
 }) {}
 

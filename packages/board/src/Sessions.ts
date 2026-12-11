@@ -5,6 +5,7 @@ import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { Change } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 const DAY = 86_400_000
@@ -23,6 +24,25 @@ const startOf = (day: string): number => {
 	}
 	return start
 }
+
+/**
+ * The task or project a change is on, as a person finds it: a message's,
+ * an update's or a link's is the record it sits on. Null once it's erased.
+ */
+export const Home = Schema.Struct({
+	type: Schema.Literals(["task", "project"]),
+	id: Schema.String,
+	/** the task's number, as in KIR-12; null for a project */
+	number: Schema.NullOr(Schema.Int),
+	title: Schema.String,
+})
+export type Home = typeof Home.Type
+
+/** A line of a session, with the task or project it is on. */
+export const SessionLine = Schema.Struct({ ...Change.fields, home: Schema.NullOr(Home) })
+export type SessionLine = typeof SessionLine.Type
+
+const Where = Schema.Struct({ type: Schema.String, id: Schema.String })
 
 /**
  * An agent's session: everything one connected agent changed in one day
@@ -82,10 +102,61 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 		)
 	},
 
-	/** What a session changed, in the order it did. */
-	changes: (agent: string, day: string) => {
+	/** What a session changed, in the order it did, each line with the task or project it is on. */
+	changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
 		const start = startOf(day)
-		return records.madeBy(agent, start, start + DAY)
+		const homes = new Map<string, Home | null>()
+		const homeOf = (type: string, id: string): Home | null => {
+			const known = homes.get(`${type}:${id}`)
+			if (known !== undefined) {
+				return known
+			}
+			const found = findHome(type, id)
+			homes.set(`${type}:${id}`, found)
+			return found
+		}
+		const findHome = (type: string, id: string): Home | null => {
+			switch (type) {
+				case "task":
+					return (
+						rows(
+							sql,
+							Home,
+							`SELECT 'task' AS type, id, number, title FROM tasks WHERE id = ?`,
+							id,
+						)[0] ?? null
+					)
+				case "project":
+					return (
+						rows(
+							sql,
+							Home,
+							`SELECT 'project' AS type, id, NULL AS number, title FROM projects WHERE id = ?`,
+							id,
+						)[0] ?? null
+					)
+				case "message":
+				case "update":
+				case "link": {
+					const [where] = rows(
+						sql,
+						Where,
+						type === "message"
+							? `SELECT home_type AS type, home AS id FROM messages WHERE id = ?`
+							: type === "update"
+								? `SELECT 'project' AS type, project AS id FROM updates WHERE id = ?`
+								: `SELECT source_type AS type, source AS id FROM links WHERE id = ?`,
+						id,
+					)
+					return where === undefined ? null : homeOf(where.type, where.id)
+				}
+				default:
+					return null
+			}
+		}
+		return records
+			.madeBy(agent, start, start + DAY)
+			.map((line) => ({ ...line, home: homeOf(line.type, line.record) }))
 	},
 
 	/**
