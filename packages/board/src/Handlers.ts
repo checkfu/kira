@@ -124,21 +124,12 @@ export const handlers = (
 				const email = yield* signedIn(headers)
 				const agent = Option.getOrNull(Headers.get(headers, names.agent))
 				const at = yield* Clock.currentTimeMillis
-				yield* run(() => {
-					if (prefix !== undefined) {
-						// the prefix is chosen once, by whoever claims the workspace; a later
-						// one is refused, so a screen that sends it by mistake shows
-						if (!board.people.claiming()) {
-							throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
-						}
-						board.settings.setPrefix(prefix)
-					}
-					return board.people.join(
-						email,
-						name,
-						actorOf(email, agent, agent === null ? "screen" : "mcp", at),
-					)
-				})
+				const actor = actorOf(email, agent, agent === null ? "screen" : "mcp", at)
+				yield* run(() =>
+					prefix === undefined
+						? board.people.join(email, name, actor)
+						: board.claim(prefix, email, name, actor),
+				)
 			}),
 		// everyone the workspace knows, each with their state: the invited and the removed too,
 		// since history still names them

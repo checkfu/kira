@@ -134,6 +134,11 @@ describe("the server's answers", () => {
 			const api = yield* clientOf(board)
 			const bad = yield* Effect.flip(api.Join({ name: "Ada", prefix: "kira" }, ADA))
 			assert.strictEqual(bad.tag, "BadInput")
+			// a refused join leaves the prefix as it was
+			const blank = yield* Effect.flip(api.Join({ name: " ", prefix: "ACME" }, ADA))
+			assert.strictEqual(blank.tag, "BadInput")
+			assert.strictEqual(board.settings.prefix(), "KIR")
+			assert.isTrue((yield* api.Me(undefined, ADA)).claiming)
 			yield* api.Join({ name: "Ada", prefix: "ACME" }, ADA)
 			const me = yield* api.Me(undefined, ADA)
 			assert.strictEqual(me.prefix, "ACME")

@@ -89,6 +89,15 @@ export const makeBoard = (sql: Sql) => {
 	const sessions = makeSessions(sql, records)
 	const undoGroups = makeUndoGroups(sql, records)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
+	const setPrefix = (to: string) => {
+		if (!/^[A-Z]{1,5}$/u.test(to)) {
+			throw refusal("BadInput", "A prefix is one to five capital letters, like KIR.")
+		}
+		sql.run(
+			"INSERT INTO settings (name, value) VALUES ('prefix', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+			to,
+		)
+	}
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
 	const yourChange = (line: Change) => {
@@ -139,18 +148,24 @@ export const makeBoard = (sql: Sql) => {
 		people,
 		agents,
 
+		/**
+		 * Joins as the workspace's first person and picks its task prefix, as one
+		 * change: a refused join leaves the prefix as it was. The prefix is chosen
+		 * once; from anyone but the claimer it is refused, so a screen bug shows.
+		 */
+		claim: (prefix: string, email: string, name: string, actor: Actor) =>
+			sql.atomically(() => {
+				if (!people.claiming()) {
+					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
+				}
+				setPrefix(prefix)
+				return people.join(email, name, actor)
+			}),
+
 		settings: {
 			/** The letters before a task's number: KIR-12. */
 			prefix,
-			setPrefix: (prefix: string) => {
-				if (!/^[A-Z]{1,5}$/u.test(prefix)) {
-					throw refusal("BadInput", "A prefix is one to five capital letters, like KIR.")
-				}
-				sql.run(
-					"INSERT INTO settings (name, value) VALUES ('prefix', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-					prefix,
-				)
-			},
+			setPrefix,
 		},
 
 		/**
