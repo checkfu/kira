@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema"
 export const Level = Schema.Literals(["proved", "checked", "reached", "tested"])
 export type Level = typeof Level.Type
 
-/** A standing file: every rule of a slice, and the level it stands at. */
+/** A standing file: every rule of a slice (or, in Kira.standing.json, of the whole model), and the level it stands at. */
 export const StandingFile = Schema.fromJsonString(Schema.Record(Schema.String, Level))
 
 const RANK: Readonly<Record<Verify.Rule["standing"] | Level, number>> = {
