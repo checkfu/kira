@@ -1,17 +1,27 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
-import * as Optic from "effect/Optic"
+import type * as DateTime from "effect/DateTime"
 import * as Schema from "effect/Schema"
 import { Session } from "@kira/core/Session.middleware"
 import { Workspace, WORKSPACE } from "@kira/core/Workspace"
 import { Issue } from "./Issue.aggregate.ts"
 import { IssueId } from "./Issue.id.ts"
 import { IssueCard } from "./IssueCard.ts"
+import { foldCard } from "./IssueCard.fold.ts"
+import type { IssueCardEvent } from "./IssueCard.fold.ts"
 
 const BoardState = Schema.Struct({ issues: Schema.Record(IssueId, IssueCard) })
 type BoardState = typeof BoardState.Type
 
-const card = (id: IssueId) => Optic.id<BoardState>().key("issues").at(id)
+/** The board after one of an issue's events: its card folded as every list folds it. */
+const fold = (
+	board: BoardState,
+	event: IssueCardEvent,
+	{ source, at }: { readonly source: { readonly id: IssueId }; readonly at: DateTime.Utc },
+): BoardState => {
+	const card = foldCard(board.issues[source.id], source.id, event, at)
+	return card === undefined ? board : { issues: { ...board.issues, [source.id]: card } }
+}
 
 export class IssueBoard extends Domain.View("IssueBoard", {
 	from: [Issue],
@@ -23,40 +33,15 @@ export class IssueBoard extends Domain.View("IssueBoard", {
 	state: BoardState,
 	initial: { issues: {} },
 	evolve: {
-		IssueFiled: (board, event, { source, at }) => ({
-			issues: {
-				...board.issues,
-				[source.id]: {
-					id: source.id,
-					counter: event.counter,
-					number: event.number,
-					title: event.title,
-					status: event.status,
-					priority: event.priority,
-					assignee: event.assignee,
-					project: null,
-					archived: false,
-					filedAt: at,
-					updatedAt: at,
-				},
-			},
-		}),
-		IssueRenamed: (board, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, title: event.to, updatedAt: at }))(board),
-		IssueDescribed: (board, _, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, updatedAt: at }))(board),
-		IssueStatusSet: (board, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, status: event.to, updatedAt: at }))(board),
-		IssuePrioritySet: (board, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, priority: event.to, updatedAt: at }))(board),
-		IssueAssigned: (board, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, assignee: event.to, updatedAt: at }))(board),
-		IssueProjectSet: (board, event, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, project: event.to, updatedAt: at }))(board),
-		IssueArchived: (board, _, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, archived: true, updatedAt: at }))(board),
-		IssueRestored: (board, _, { source, at }) =>
-			card(source.id).modify((c) => ({ ...c, archived: false, updatedAt: at }))(board),
+		IssueFiled: fold,
+		IssueRenamed: fold,
+		IssueDescribed: fold,
+		IssueStatusSet: fold,
+		IssuePrioritySet: fold,
+		IssueAssigned: fold,
+		IssueProjectSet: fold,
+		IssueArchived: fold,
+		IssueRestored: fold,
 	},
 }) {}
 

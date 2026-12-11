@@ -43,9 +43,9 @@ import { IssueProjects } from "@kira/issues/IssueProjects.view"
 import { ProjectId } from "@kira/issues/Project.id"
 import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
 import type { Day } from "@kira/issues/Project.values"
-import { Kira, KiraHandlers } from "../src/Kira.model.ts"
+import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 
-const story = Story.make(Kira, { layer: KiraHandlers.pipe(Layer.provideMerge(Domain.VaultTest)) })
+const story = Story.make(Kira, { layer: KiraInMemory.pipe(Layer.provideMerge(Domain.VaultTest)) })
 
 const ada = Email.make("ada@example.com")
 const grace = Email.make("grace@example.com")
