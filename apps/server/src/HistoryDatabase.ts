@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { QueryDatabase } from "@alchemy.run/cloudflare/D1/QueryDatabase"
 import { HistoryStore } from "@kira/core/History/HistoryStore"
 import type { HistoryEvent, HistoryRecord, HistoryWrite } from "@kira/core/History/HistoryRow"
+import type { Pulse } from "@kira/core/Pulse"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { run } from "./TextDatabase.ts"
@@ -166,3 +167,21 @@ export const HistoryStoreD1 = Layer.effect(
 		)
 	}),
 )
+
+/**
+ * How far History has come: the newest event row's place. Read in one step
+ * of the table's own key, so its cost stays the same however long History
+ * grows. The same for every member until audiences land (Q13: then counted
+ * per reader, from rows the member may see).
+ */
+const PULSE = "SELECT COALESCE(MAX(rowid), 0) AS history FROM history_events"
+
+/** Reads a member's pulse from History. */
+export const readPulse = Effect.map(
+	Effect.flatMap(HistoryDatabase, (history) => QueryDatabase(history)),
+	(db) =>
+		(_member: string): Effect.Effect<Pulse> =>
+			run(db.prepare(PULSE).first<{ readonly history: number }>()).pipe(
+				Effect.map((row) => ({ history: row?.history ?? 0 })),
+			),
+).pipe(Effect.provide(Cloudflare.D1.QueryDatabaseBinding))
