@@ -1,9 +1,10 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Clock, Effect, Ref, Schema, Stream } from "effect"
+import { pulses } from "@kira/core/Pulse"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { RefreshTasks } from "./Kira.ts"
+import { browserPulseLine } from "./PulseLine.ts"
 
 const LiveTasksMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
 
@@ -46,8 +47,9 @@ const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 /**
  * Keeps every list of tasks fresh. Lists hold a few pages, not the whole
  * workspace, so nothing pushes them a change someone else made. The pulse
- * ticks on every change to any task; a moment after it does, the lists on
- * screen read their pages again, less often while changes keep coming. It shows nothing.
+ * room pushes the member's pulse when History moves (or the page asks for it
+ * while its socket is down); a moment after it moves, the lists on screen
+ * read their pages again, less often while changes keep coming. It shows nothing.
  */
 export const LiveTasks = Html.component({
 	name: "LiveTasks",
@@ -56,16 +58,12 @@ export const LiveTasks = Html.component({
 }).make({
 	init: () => ({}),
 	subscriptions: () => [
-		Subscription.make("task-pulse", WORKSPACE, (key) =>
-			Stream.unwrap(
-				Effect.map(Effect.service(WorkspaceApi.Client), (api) => api.TaskPulse.watch(key)),
-			).pipe(
+		Subscription.make("pulse", WORKSPACE, () =>
+			Stream.unwrap(Effect.map(browserPulseLine, pulses)).pipe(
 				// The first is where the pulse stands now, not a change.
 				Stream.drop(1),
 				paced,
 				Stream.map(() => LiveTasksMessage.Pulsed()),
-				// The connection dropped: the lists refetch when asked for again.
-				Stream.catchCause(() => Stream.empty),
 			),
 		),
 	],

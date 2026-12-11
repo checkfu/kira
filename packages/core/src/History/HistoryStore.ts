@@ -29,9 +29,9 @@ export class HistoryStore extends Context.Service<
 >()("Core/HistoryStore") {}
 
 /**
- * Told after each write which shards of History moved. The pulse room
- * (KIR-63) provides it, to push each open page its member's pulse; until then
- * nobody listens.
+ * Told after each write which shards of History moved. On Cloudflare the
+ * pulse room listens, to push each open page its member's pulse; in memory
+ * nobody does.
  */
 export const HistoryMoved = Context.Reference<{
 	readonly tell: (shards: ReadonlyArray<string>) => Effect.Effect<void>

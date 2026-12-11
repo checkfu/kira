@@ -23,9 +23,9 @@ const Services = Layer.mergeAll(
 	CodeModels.layer,
 	RefreshTasks.layer,
 ).pipe(
-	// Merged, not only provided: the pulse subscription reads the connection too.
-	Layer.provideMerge(Connection),
-	Layer.provide(FetchHttpClient.layer),
+	Layer.provide(Connection),
+	// Merged too: the pulse subscription asks for the pulse while its socket is down.
+	Layer.provideMerge(FetchHttpClient.layer),
 )
 
 const root = document.querySelector("#app")
