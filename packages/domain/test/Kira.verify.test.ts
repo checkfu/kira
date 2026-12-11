@@ -77,8 +77,8 @@ it.effect(
 				lock: "./Kira.lock.json",
 				// importing a task is one more way to take a number: every pair of commands still fits
 				budget: 400_000,
-				// archiving and restoring may name a version, and most picked at random are refused: more walks
-				// still reach the steps three commands deep (a task moved between projects)
+				// a purge comes three commands deep (create, archive, purge), and archiving and restoring
+				// may name a version most picks refuse: more walks still reach every stage
 				walks: { count: 400 },
 				require: { proved: PROVED },
 			})

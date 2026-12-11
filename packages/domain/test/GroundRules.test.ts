@@ -564,11 +564,19 @@ export interface RecordParts {
 }
 
 /**
+ * The archivable records the kit's common part does not build yet: a code
+ * session is open or archived, has no description and is not yet a record of
+ * the common part's kind.
+ */
+const NOT_ON_THE_KIT_YET: ReadonlySet<string> = new Set(["CodeSession"])
+
+/**
  * The common part of a record (ground rule 2), in one place. Each entry says
  * which records it holds for, and the commands, events and rules (invariants
  * and transitions) each of them names, after the record's own name. The kit
- * does not build the common part yet (KIR-56): when it does, it extends this
- * list. Every record also keeps its opposites in one table (checked below).
+ * builds the common part (packages/kit/src/Record.ts), and each record built
+ * on it names its functions. Every record also keeps its opposites in one
+ * table (checked below).
  */
 export const COMMON_PARTS: ReadonlyArray<{
 	readonly holdsFor: string
@@ -583,6 +591,29 @@ export const COMMON_PARTS: ReadonlyArray<{
 		commands: ["Archive", "Restore"],
 		events: ["Archived", "Restored"],
 		rules: ["NothingIsLost", "ArchivedIsFrozen", "WasGuardsTheWrite"],
+	},
+	{
+		holdsFor: "a record on the kit's common part",
+		applies: (record) => record.states.includes("Archived") && !NOT_ON_THE_KIT_YET.has(record.name),
+		commands: ["Rename", "Describe", "Archive", "Restore"],
+		events: ["Renamed", "Described", "Archived", "Restored"],
+		rules: [
+			"TopsHaveNoHome",
+			"NothingIsLost",
+			"TypeNeverChanges",
+			"FollowsLifecycle",
+			"ArchivedIsFrozen",
+			"UnlessChangedSinceGuards",
+			"FromIsWhatWasThere",
+			"WasGuardsTheWrite",
+		],
+	},
+	{
+		holdsFor: "a record that can be purged",
+		applies: (record) => record.states.includes("Purged"),
+		commands: ["Purge"],
+		events: ["Purged"],
+		rules: ["FollowsLifecycle", "ArchivedIsFrozen"],
 	},
 ]
 
@@ -670,7 +701,9 @@ describe("ground rule 2: every record has the common part", () => {
 			events: ["WidgetArchived", "WidgetRestored"],
 			rules: ["NothingIsLost", "WasGuardsTheWrite"],
 		}
-		expect(missingCommonParts(widget)).toEqual([
+		expect(
+			missingCommonParts(widget).filter((line) => line.endsWith("(a record that can be archived)")),
+		).toEqual([
 			"Widget lacks the command WidgetRestore (a record that can be archived)",
 			"Widget lacks the rule ArchivedIsFrozen (a record that can be archived)",
 		])
@@ -684,6 +717,29 @@ describe("ground rule 2: every record has the common part", () => {
 			"Widget's opposites are in A",
 		])
 		expect(missingCommonParts({ ...widget, states: ["Absent", "Live"] })).toEqual([])
+	})
+
+	it("finds a planted record on the kit that can be purged, without its purge or one of the kit's rules", () => {
+		const gadget: RecordParts = {
+			name: "Gadget",
+			states: ["Absent", "Live", "Archived", "Purged"],
+			commands: ["GadgetRename", "GadgetDescribe", "GadgetArchive", "GadgetRestore"],
+			events: ["GadgetRenamed", "GadgetDescribed", "GadgetArchived", "GadgetRestored"],
+			rules: [
+				"TopsHaveNoHome",
+				"NothingIsLost",
+				"FollowsLifecycle",
+				"ArchivedIsFrozen",
+				"UnlessChangedSinceGuards",
+				"FromIsWhatWasThere",
+				"WasGuardsTheWrite",
+			],
+		}
+		expect(missingCommonParts(gadget)).toEqual([
+			"Gadget lacks the rule TypeNeverChanges (a record on the kit's common part)",
+			"Gadget lacks the command GadgetPurge (a record that can be purged)",
+			"Gadget lacks the event GadgetPurged (a record that can be purged)",
+		])
 	})
 })
 
@@ -725,9 +781,15 @@ const snapshot = (state: unknown): Snapshot => ({
 	fields: new Map(typeof state === "object" && state !== null ? Object.entries(state) : []),
 })
 
+/**
+ * What says where a record is rather than what it holds: its stage, and the
+ * version of its stream every event moves (the kit's changedAt).
+ */
+const BOOKKEEPING = new Set(["_tag", "changedAt"])
+
 const changesAField = (before: Snapshot, after: Snapshot) =>
 	[...new Set([...before.fields.keys(), ...after.fields.keys()])].some(
-		(key) => key !== "_tag" && !Object.is(before.fields.get(key), after.fields.get(key)),
+		(key) => !BOOKKEEPING.has(key) && !Object.is(before.fields.get(key), after.fields.get(key)),
 	)
 
 /**

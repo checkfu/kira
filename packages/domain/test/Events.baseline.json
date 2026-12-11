@@ -403,6 +403,25 @@
 			}
 		}
 	},
+	"ProjectPurged": {
+		"fields": {
+			"_tag": "\"ProjectPurged\"",
+			"stamp": {
+				"fields": {
+					"by": "string",
+					"kind": "\"person\" | \"agent\" | \"system\"",
+					"for": "string | null",
+					"session": "string | null",
+					"run": "string | null",
+					"cause": "string | null",
+					"door": "\"screen\" | \"kira\" | \"mcp\" | \"bridge\" | \"import\" | \"system\"",
+					"hops": "integer",
+					"outside": "boolean",
+					"undoes": "string | null"
+				}
+			}
+		}
+	},
 	"ProjectRenamed": {
 		"fields": {
 			"_tag": "\"ProjectRenamed\"",
