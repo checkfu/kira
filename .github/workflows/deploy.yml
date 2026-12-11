@@ -12,7 +12,8 @@ name: deploy
 #
 # Off until the repository has the variable KIRA_STAGE (the stage to deploy,
 # such as live_andrewlee) and the secrets CLOUDFLARE_API_TOKEN,
-# CLOUDFLARE_ACCOUNT_ID and KIRA_OWNER_EMAIL.
+# CLOUDFLARE_ACCOUNT_ID and KIRA_OWNER_EMAIL, plus CHECKFU_URL and
+# CHECKFU_API_KEY for Code's sessions.
 
 on:
   workflow_dispatch:
@@ -54,3 +55,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}
+          CHECKFU_URL: ${{ secrets.CHECKFU_URL }}
+          CHECKFU_API_KEY: ${{ secrets.CHECKFU_API_KEY }}
