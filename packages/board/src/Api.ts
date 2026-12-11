@@ -298,6 +298,12 @@ export class SessionUndo extends Rpc.make("SessionUndo", {
 	error: Refused,
 }) {}
 
+/** Marks an agent's session looked over, or takes the mark off. People only. */
+export class SessionReview extends Rpc.make("SessionReview", {
+	payload: { agent: AgentId, day: Day, on: Schema.Boolean },
+	error: Refused,
+}) {}
+
 /** Invites an address: its person becomes a member when they first sign in, within 7 days. */
 export class PersonInvite extends Rpc.make("PersonInvite", {
 	payload: { email: Schema.String },
@@ -519,6 +525,7 @@ export const Api = RpcGroup.make(
 	Sessions,
 	SessionChanges,
 	SessionUndo,
+	SessionReview,
 	Stars,
 	StarSet,
 	InboxRead,

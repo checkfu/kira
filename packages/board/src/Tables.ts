@@ -340,5 +340,15 @@ CREATE TABLE blobs_gone (blob TEXT PRIMARY KEY);
 CREATE TRIGGER files_removed AFTER DELETE ON files BEGIN
 	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
 END;
+-- A person has looked over an agent's day of work, up to its change at this moment.
+-- A change the agent makes later leaves the day unreviewed again.
+CREATE TABLE session_reviews (
+	agent TEXT NOT NULL,
+	day INTEGER NOT NULL,
+	through INTEGER NOT NULL,
+	by TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (agent, day)
+);
 `,
 ]
