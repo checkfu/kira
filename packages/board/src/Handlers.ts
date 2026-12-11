@@ -348,6 +348,11 @@ export const handlers = (
 					),
 				}))
 			}),
+		MessageImport: ({ message, key }, { headers }) =>
+			change("MessageImport", headers, (actor) => {
+				personOnly("ImportTask", actor)
+				return board.messages.import(message, { ...actor, door: "import" }, key)
+			}),
 		EmojiSet: ({ message, emoji, on }, { headers }) =>
 			change("EmojiSet", headers, (actor) => board.emoji.set(message, emoji, on, actor)),
 		MessagePost: ({ message, key }, { headers }) =>

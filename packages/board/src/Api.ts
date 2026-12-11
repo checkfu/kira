@@ -22,7 +22,14 @@ import { Machine, MachineId, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
-import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
+import {
+	HomeType,
+	ImportedMessage,
+	Message,
+	MessageField,
+	MessageFound,
+	NewMessage,
+} from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { RefusalNoted } from "./Refusals.ts"
@@ -539,6 +546,17 @@ export class Thread extends Rpc.make("Thread", {
 	error: Refused,
 }) {}
 
+/**
+ * Brings in a message from elsewhere, with its author (a member or a
+ * contact) and its time. The id comes from the source, so a second run adds
+ * nothing. Nobody is told. People only.
+ */
+export class MessageImport extends Rpc.make("MessageImport", {
+	payload: { message: ImportedMessage, key: Key },
+	success: Schema.Struct({ message: Message, added: Schema.Boolean }),
+	error: Refused,
+}) {}
+
 /** Puts the caller's emoji on a message, or takes it off. A person's own. */
 export class EmojiSet extends Rpc.make("EmojiSet", {
 	payload: { message: Id, emoji: EmojiMark, on: Schema.Boolean },
@@ -713,6 +731,7 @@ export const Api = RpcGroup.make(
 	UpdatePost,
 	UpdateEdit,
 	Thread,
+	MessageImport,
 	EmojiSet,
 	MessagePost,
 	MessageEdit,

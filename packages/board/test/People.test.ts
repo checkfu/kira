@@ -228,6 +228,36 @@ describe("members", () => {
 })
 
 describe("contacts", () => {
+	it("an import brings in a message as its author wrote it: a contact's, once, and nobody is told", () => {
+		const made = board()
+		const { contacts, messages, tasks } = made
+		const importing = { ...person(ADA, 50), door: "import" as const }
+		tasks.file({ id: "t", title: "Brought over" }, person(ADA, 2), "k")
+		const said = {
+			id: "tracker:c_9",
+			homeType: "task" as const,
+			home: "t",
+			body: "Seen on staging too.",
+			author: "tracker:u_17",
+			postedAt: 1_700_000_000_000,
+		}
+		refused("NotFound", () => messages.import(said, importing, "i0"))
+		contacts.mirror({ source: "tracker", sourceId: "u_17", name: "Dana" }, person(ADA, 3), "c")
+		const first = messages.import(said, importing, "i1")
+		assert.deepStrictEqual(
+			[first.added, first.message.author, first.message.createdAt],
+			[true, "tracker:u_17", 1_700_000_000_000],
+		)
+		// a second run, with another key: the same message, nothing added
+		assert.isFalse(messages.import(said, importing, "i2").added)
+		assert.strictEqual(messages.thread("task", "t").length, 1)
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
+		// it is the contact's, not the importer's: Ada doesn't edit its words
+		refused("NotYours", () =>
+			messages.edit("tracker:c_9", "body", said.body, "Rewritten", person(ADA, 60), "e"),
+		)
+	})
+
 	it("someone outside the team is recorded once, however often an import sees them", () => {
 		const made = board()
 		const { contacts } = made
