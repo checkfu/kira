@@ -1,5 +1,12 @@
 import { assert, describe, it } from "vitest"
-import { FRAME_HEADERS, fromAnotherSite, signInRules } from "../src/ScreensDoor.ts"
+import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER } from "../src/Handlers.ts"
+import {
+	CLAIM_PREFIX,
+	dropClaims,
+	FRAME_HEADERS,
+	fromAnotherSite,
+	signInRules,
+} from "../src/ScreensDoor.ts"
 
 const URL_ = "https://kira.example/api/rpc"
 const ask = (given: Partial<Parameters<typeof fromAnotherSite>[0]>) =>
@@ -45,5 +52,21 @@ describe("the screens door", () => {
 			/neither an address nor a domain/u,
 		)
 		assert.throws(() => signInRules("ada@example.com", "@"), /neither/u)
+	})
+
+	it("no header a caller sends can say who is calling: every claim is dropped, whatever its case", () => {
+		const headers = new Headers({
+			"X-Kira-Actor": "ada@example.com",
+			"x-kira-agent": "agent_x",
+			"x-kira-something-new": "1",
+			accept: "text/html",
+			"x-kiran": "kept",
+		})
+		dropClaims(headers)
+		assert.deepStrictEqual([...headers.keys()].toSorted(), ["accept", "x-kiran"])
+		// the names Kira's workers trust all carry the prefix, so a new one is dropped too
+		for (const name of [ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER]) {
+			assert.isTrue(name.startsWith(CLAIM_PREFIX))
+		}
 	})
 })

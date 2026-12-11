@@ -1,5 +1,5 @@
-import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
-import { FRAME_HEADERS, fromAnotherSite } from "@kira/board/ScreensDoor"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { dropClaims, FRAME_HEADERS, fromAnotherSite } from "@kira/board/ScreensDoor"
 import { CONSENT_PATH } from "@kira/door/Waiting"
 import type { WaitingStore } from "@kira/door/Waiting"
 import { handleConsent } from "./Consent.ts"
@@ -74,8 +74,7 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 		return Response.json({ url: doorOf(request) })
 	}
 	const forwarded = new Request(request)
-	forwarded.headers.delete(ACTOR_HEADER)
-	forwarded.headers.delete(AGENT_HEADER)
+	dropClaims(forwarded.headers)
 	const email = await emailOf(ctx)
 	if (email !== undefined) {
 		forwarded.headers.set(ACTOR_HEADER, email.toLowerCase())

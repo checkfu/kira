@@ -69,3 +69,25 @@ export const signInRules = (
 		...[...domains].map((emailDomain) => ({ emailDomain })),
 	]
 }
+
+/** Every header Kira's own workers use to tell each other who is calling starts with this. */
+export const CLAIM_PREFIX = "x-kira-"
+
+/**
+ * Takes off every header that claims to say who is calling. The two workers
+ * anyone can reach do this to each request before anything else, then set
+ * what their own gate found. It goes by the prefix, not by a list, so a
+ * header added later is never forgotten here.
+ */
+export const dropClaims = (headers: {
+	readonly keys: () => Iterable<string>
+	readonly delete: (name: string) => void
+}): void => {
+	// the names are read first: a list is not changed while it is walked
+	const claims = Array.from(headers.keys()).filter((name) =>
+		name.toLowerCase().startsWith(CLAIM_PREFIX),
+	)
+	for (const name of claims) {
+		headers.delete(name)
+	}
+}

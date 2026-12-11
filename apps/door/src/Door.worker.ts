@@ -5,6 +5,7 @@ import {
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
 import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import { dropClaims } from "@kira/board/ScreensDoor"
 import {
 	MACHINE_HEADER,
 	MACHINE_NAME_HEADER,
@@ -321,11 +322,7 @@ export default {
 		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.
 		const clean = new Request(request)
-		clean.headers.delete(ACTOR_HEADER)
-		clean.headers.delete(AGENT_HEADER)
-		clean.headers.delete(APP_URL_HEADER)
-		clean.headers.delete(MACHINE_HEADER)
-		clean.headers.delete(MACHINE_NAME_HEADER)
+		dropClaims(clean.headers)
 		try {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)
