@@ -7,7 +7,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { record, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, TASK_KEYS, taskFields } from "./fields.ts"
@@ -101,82 +102,9 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 type TaskPageMessage = typeof TaskPageMessage.Type
 
 /** A page too narrow for its properties beside it. */
-const NARROW_PAGE = "@container page (max-width: 759px)"
 
 const styles = stylex.create({
-	// the page is the container its narrow layout answers to, whatever the frame around it
-	page: {
-		display: "flex",
-		flexDirection: "column",
-		minHeight: 0,
-		height: "100%",
-		containerType: "inline-size",
-		containerName: "page",
-	},
-	layout: {
-		position: "relative",
-		display: "grid",
-		// narrow, the properties go under the page's content
-		gridTemplateColumns: { default: "minmax(0, 1fr) 300px", [NARROW_PAGE]: "minmax(0, 1fr)" },
-		flexGrow: 1,
-		minHeight: 0,
-		overflow: "auto",
-	},
-	toolbar: {
-		position: "absolute",
-		insetBlockStart: 12,
-		insetInlineEnd: 16,
-		display: "flex",
-		gap: 6,
-	},
-	iconButton: {
-		display: "grid",
-		placeItems: "center",
-		width: 28,
-		height: 28,
-		padding: 0,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	main: {
-		paddingBlock: { default: "76px 64px", [NARROW_PAGE]: "64px 24px" },
-		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
-	},
-	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
-	side: {
-		paddingBlock: { default: "80px 0", [NARROW_PAGE]: "0 32px" },
-		paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 },
-	},
-	sideLabel: {
-		margin: 0,
-		marginBlockEnd: 8,
-		paddingInline: 8,
-		fontSize: text.base,
-		fontWeight: 500,
-		color: color.muted,
-	},
-	field: {
-		width: "100%",
-		borderWidth: 0,
-		outline: "none",
-		backgroundColor: "transparent",
-		color: color.fg,
-		fontFamily: "inherit",
-		padding: 0,
-		resize: "none",
-		fieldSizing: "content",
-	},
-	title: { fontSize: text.title, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
 	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
-	muted: { color: color.muted, padding: 48 },
-	error: { margin: 0, fontSize: text.base, color: color.danger },
-	archived: { margin: 0, fontSize: text.base, color: color.muted },
 	purge: {
 		padding: 0,
 		borderWidth: 0,
@@ -208,17 +136,6 @@ const styles = stylex.create({
 		fontSize: text.base,
 	},
 })
-
-const iconButton = (
-	h: Html.H<TaskPageMessage>,
-	icon: "link" | "copy" | "archive",
-	label: string,
-	message: TaskPageMessage,
-) =>
-	h.button
-		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
-		.on("click", message)
-		.children(FrameIcon(h, icon, 15))
 
 /** A task's subtasks, how many are done, and a field to add one. */
 const Subtasks = (
@@ -493,8 +410,10 @@ export const TaskPage = Html.component({
 		view: (h, model) => {
 			const task = taskOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
-			return h.div.attrs(sx(styles.page)).children(
-				PageBar(h, {
+			return Page(
+				h,
+				{
+					contained: true,
 					trail: [
 						{ label: "Tasks", href: AppRoute.print(AppRoute.Tasks()) },
 						{
@@ -505,14 +424,14 @@ export const TaskPage = Html.component({
 							}),
 						},
 					],
-				}),
+				},
 				Option.match(task, {
 					onNone: () =>
 						readFailed(h.queries.detail) &&
 						!(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this task", page: true } })
 							: h.p
-									.attrs(sx(styles.muted))
+									.attrs(sx(record.muted))
 									.children(
 										h.props.number === null || refusedAs(h.queries.detail, "NotFound")
 											? "There's no such task."
@@ -596,172 +515,165 @@ const taskView = (
 	messages: number,
 	agents: ReadonlyArray<AgentChoice>,
 ) =>
-	h.div
-		.key(task.id)
-		.attrs(sx(styles.layout))
-		.children(
-			h.div.attrs({ role: "toolbar", "aria-label": "Task", ...sx(styles.toolbar) }).children(
-				StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
-				FollowButton(h, { key: `follow:${task.id}`, props: { type: "task", id: task.id } }),
-				iconButton(
-					h,
-					"link",
-					"Copy task link",
-					TaskPageMessage.ClickedCopy({
-						text: `${location.origin}${taskHref(prefix, task)}`,
-						title: `Copied the link to ${taskKey(prefix, task)}`,
-					}),
-				),
-				iconButton(
-					h,
-					"copy",
-					"Copy task ID",
-					TaskPageMessage.ClickedCopy({
-						text: taskKey(prefix, task),
-						title: `Copied ${taskKey(prefix, task)}`,
-					}),
-				),
-				iconButton(
-					h,
-					"archive",
-					task.archived ? "Restore task" : "Archive task",
-					TaskPageMessage.ClickedArchive({ id: task.id, archived: task.archived }),
-				),
-			),
-			h.div.attrs(sx(styles.main)).children(
-				h.div.attrs(sx(styles.column)).children(
-					task.archived &&
-						h.p.attrs({ role: "status", ...sx(styles.archived) }).children(
-							"This task is archived. Restore it to change it, or ",
-							h.button
-								.attrs({ type: "button", ...sx(styles.purge) })
-								.on("click", TaskPageMessage.ClickedPurge())
-								.children("delete it for good"),
-							".",
-						),
-					ConfirmDialog(h, {
-						key: "purge",
-						open: model.purging,
-						title: `Delete ${taskKey(prefix, task)} for good?`,
-						description:
-							"Its title, description and thread are erased, and its history keeps only who changed what and when. This can't be undone.",
-						confirmLabel: "Delete for good",
-						onCancel: TaskPageMessage.CanceledPurge(),
-						onConfirm: TaskPageMessage.ConfirmedPurge(),
-					}),
-					links.parent !== null &&
-						h.p
-							.attrs(sx(styles.archived))
-							.children("Subtask of ", refLink(h, prefix, links.parent)),
-					links.original !== null &&
-						h.p
-							.attrs(sx(styles.archived))
-							.children("Duplicate of ", refLink(h, prefix, links.original)),
-					h.textarea
-						.attrs({ "aria-label": "Title", rows: "1", ...sx(styles.field, styles.title) })
-						.value(model.typing[task.id]?.title ?? task.title)
-						.on("input", ({ value }) => TaskPageMessage.TypedTitle({ id: task.id, title: value }))
-						.on("change", ({ value }) =>
-							TaskPageMessage.ChangedTitle({ id: task.id, title: value }),
-						),
-					h.textarea
-						.attrs({
-							"aria-label": "Description",
-							placeholder: "Add description…",
-							...sx(styles.field, styles.description),
-						})
-						.value(model.typing[task.id]?.description ?? task.description)
-						.on("input", ({ value }) =>
-							TaskPageMessage.TypedDescription({ id: task.id, description: value }),
-						)
-						.on("change", ({ value }) =>
-							TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
-						),
-					FilesOn(h, { key: `files:${task.id}`, props: { homeType: "task", home: task.id } }),
-					Subtasks(h, prefix, task, links.subtasks, model.subtask),
-					AttachmentsOn(h, {
-						key: `attachments:${task.id}`,
-						props: { homeType: "task", home: task.id },
-					}),
-					LinksPanel(h, {
-						prefix,
-						task,
-						links: links.links,
-						candidates,
-						projects,
-						state: model.picker,
-						messages: {
-							opened: (key) => TaskPageMessage.OpenedPicker({ key }),
-							closed: TaskPageMessage.ClosedPicker(),
-							typed: (query) => TaskPageMessage.TypedQuery({ query }),
-							picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
-						},
-						unlink: (link) => TaskPageMessage.ClickedUnlink({ id: link.id }),
-					}),
-					model.error !== null &&
-						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					ThreadPanel(h, {
-						key: `thread:${task.id}`,
-						props: { homeType: "task", home: task.id, archived: task.archived },
-					}),
-					ActivityFeed(h, {
-						activity,
-						actors,
-						record: {
-							what: "task",
-							fields: [
-								...listFields(people, projects, agents),
-								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
-								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
-							],
-						},
-						links: links.links,
-						prefix,
-						undo: (seq) => TaskPageMessage.ClickedUndo({ seq }),
-						goBack: (seq) => TaskPageMessage.ClickedGoBack({ seq }),
-					}),
-					model.goingBack !== null &&
-						GoBackDialog(h, {
-							key: `go-back:${task.id}:${model.goingBack}`,
-							props: { type: "task", id: task.id, seq: model.goingBack },
-							onEmit: () => TaskPageMessage.ClosedGoBack(),
-						}),
-				),
-			),
-			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
-				h.h2.attrs(sx(styles.sideLabel)).children("Properties"),
-				TaskPickers(h, {
-					status: task.status,
-					priority: task.priority,
-					assignee: task.assignee,
-					project: task.project,
-					delegation: { delegate: task.delegate, agents },
-					related: {
-						parent: links.parent === null ? null : choiceOf(prefix, links.parent),
-						original: links.original === null ? null : choiceOf(prefix, links.original),
-						candidates: candidates.map((other) => choiceOf(prefix, other)),
-					},
-					people,
-					projects: projects.filter((project) => !project.archived || project.id === task.project),
-					state: model.picker,
-					messages: {
-						opened: (key) => TaskPageMessage.OpenedPicker({ key }),
-						closed: TaskPageMessage.ClosedPicker(),
-						typed: (query) => TaskPageMessage.TypedQuery({ query }),
-						picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
-					},
-					look: "rows",
+	RecordLayout(h, {
+		id: task.id,
+		what: "Task",
+		kind: "task",
+		actions: [
+			StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
+			FollowButton(h, { key: `follow:${task.id}`, props: { type: "task", id: task.id } }),
+			recordButton(
+				h,
+				"link",
+				"Copy task link",
+				TaskPageMessage.ClickedCopy({
+					text: `${location.origin}${taskHref(prefix, task)}`,
+					title: `Copied the link to ${taskKey(prefix, task)}`,
 				}),
-				messages > 0 &&
-					h.a
-						.attrs({ href: "#thread", ...sx(styles.link, styles.inset) })
-						.children(`${messages} ${messages === 1 ? "message" : "messages"}`),
-				links.duplicates.length > 0 &&
-					h.div
-						.attrs(sx(styles.related))
-						.children(
-							h.h2.attrs(sx(styles.sideLabel)).children("Duplicates"),
-							...links.duplicates.map((other) => refLink(h, prefix, other, true)),
-						),
 			),
-		)
+			recordButton(
+				h,
+				"copy",
+				"Copy task ID",
+				TaskPageMessage.ClickedCopy({
+					text: taskKey(prefix, task),
+					title: `Copied ${taskKey(prefix, task)}`,
+				}),
+			),
+			recordButton(
+				h,
+				"archive",
+				task.archived ? "Restore task" : "Archive task",
+				TaskPageMessage.ClickedArchive({ id: task.id, archived: task.archived }),
+			),
+		],
+		main: [
+			task.archived &&
+				h.p.attrs({ role: "status", ...sx(record.archived) }).children(
+					"This task is archived. Restore it to change it, or ",
+					h.button
+						.attrs({ type: "button", ...sx(styles.purge) })
+						.on("click", TaskPageMessage.ClickedPurge())
+						.children("delete it for good"),
+					".",
+				),
+			ConfirmDialog(h, {
+				key: "purge",
+				open: model.purging,
+				title: `Delete ${taskKey(prefix, task)} for good?`,
+				description:
+					"Its title, description and thread are erased, and its history keeps only who changed what and when. This can't be undone.",
+				confirmLabel: "Delete for good",
+				onCancel: TaskPageMessage.CanceledPurge(),
+				onConfirm: TaskPageMessage.ConfirmedPurge(),
+			}),
+			links.parent !== null &&
+				h.p.attrs(sx(record.archived)).children("Subtask of ", refLink(h, prefix, links.parent)),
+			links.original !== null &&
+				h.p
+					.attrs(sx(record.archived))
+					.children("Duplicate of ", refLink(h, prefix, links.original)),
+			h.textarea
+				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+				.value(model.typing[task.id]?.title ?? task.title)
+				.on("input", ({ value }) => TaskPageMessage.TypedTitle({ id: task.id, title: value }))
+				.on("change", ({ value }) => TaskPageMessage.ChangedTitle({ id: task.id, title: value })),
+			h.textarea
+				.attrs({
+					"aria-label": "Description",
+					placeholder: "Add description…",
+					...sx(record.field, styles.description),
+				})
+				.value(model.typing[task.id]?.description ?? task.description)
+				.on("input", ({ value }) =>
+					TaskPageMessage.TypedDescription({ id: task.id, description: value }),
+				)
+				.on("change", ({ value }) =>
+					TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
+				),
+			FilesOn(h, { key: `files:${task.id}`, props: { homeType: "task", home: task.id } }),
+			Subtasks(h, prefix, task, links.subtasks, model.subtask),
+			AttachmentsOn(h, {
+				key: `attachments:${task.id}`,
+				props: { homeType: "task", home: task.id },
+			}),
+			LinksPanel(h, {
+				prefix,
+				task,
+				links: links.links,
+				candidates,
+				projects,
+				state: model.picker,
+				messages: {
+					opened: (key) => TaskPageMessage.OpenedPicker({ key }),
+					closed: TaskPageMessage.ClosedPicker(),
+					typed: (query) => TaskPageMessage.TypedQuery({ query }),
+					picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
+				},
+				unlink: (link) => TaskPageMessage.ClickedUnlink({ id: link.id }),
+			}),
+			model.error !== null &&
+				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			ThreadPanel(h, {
+				key: `thread:${task.id}`,
+				props: { homeType: "task", home: task.id, archived: task.archived },
+			}),
+			ActivityFeed(h, {
+				activity,
+				actors,
+				record: {
+					what: "task",
+					fields: [
+						...listFields(people, projects, agents),
+						parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
+						originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
+					],
+				},
+				links: links.links,
+				prefix,
+				undo: (seq) => TaskPageMessage.ClickedUndo({ seq }),
+				goBack: (seq) => TaskPageMessage.ClickedGoBack({ seq }),
+			}),
+			model.goingBack !== null &&
+				GoBackDialog(h, {
+					key: `go-back:${task.id}:${model.goingBack}`,
+					props: { type: "task", id: task.id, seq: model.goingBack },
+					onEmit: () => TaskPageMessage.ClosedGoBack(),
+				}),
+		],
+		side: [
+			TaskPickers(h, {
+				status: task.status,
+				priority: task.priority,
+				assignee: task.assignee,
+				project: task.project,
+				delegation: { delegate: task.delegate, agents },
+				related: {
+					parent: links.parent === null ? null : choiceOf(prefix, links.parent),
+					original: links.original === null ? null : choiceOf(prefix, links.original),
+					candidates: candidates.map((other) => choiceOf(prefix, other)),
+				},
+				people,
+				projects: projects.filter((project) => !project.archived || project.id === task.project),
+				state: model.picker,
+				messages: {
+					opened: (key) => TaskPageMessage.OpenedPicker({ key }),
+					closed: TaskPageMessage.ClosedPicker(),
+					typed: (query) => TaskPageMessage.TypedQuery({ query }),
+					picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
+				},
+				look: "rows",
+			}),
+			messages > 0 &&
+				h.a
+					.attrs({ href: "#thread", ...sx(styles.link, styles.inset) })
+					.children(`${messages} ${messages === 1 ? "message" : "messages"}`),
+			links.duplicates.length > 0 &&
+				h.div
+					.attrs(sx(styles.related))
+					.children(
+						h.h2.attrs(sx(record.sideLabel)).children("Duplicates"),
+						...links.duplicates.map((other) => refLink(h, prefix, other, true)),
+					),
+		],
+	})

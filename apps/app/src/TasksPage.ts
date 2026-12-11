@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { TaskFilter } from "@kira/board/Tasks"
-import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
@@ -182,7 +182,6 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
 	tabs: {
 		display: "flex",
 		alignItems: "center",
@@ -424,8 +423,9 @@ export const TasksPage = Html.component({
 		const projects = liveProjectsOf(h.queries.projects)
 		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
 		const tasks = loadedTasks(h.queries.tasks)
-		return h.div.attrs(sx(styles.page)).children(
-			PageBar(h, {
+		return Page(
+			h,
+			{
 				trail:
 					inProject === null
 						? [{ label: TITLES[h.props.list] }]
@@ -454,7 +454,7 @@ export const TasksPage = Html.component({
 							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newTask }))
 							.children(FrameIcon(h, "plus"), "New task"),
 				),
-			}),
+			},
 			inProject !== null &&
 				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
 			h.div.attrs(sx(styles.filters)).children(

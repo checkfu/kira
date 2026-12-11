@@ -22,14 +22,13 @@ import { ApprovalCards } from "./ApprovalCards.ts"
 import { inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
 import type { Actor } from "./Task.ts"
-import { PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ListPageKeys } from "./ui/uicontext/components/CollectionFocus.ts"
 
 const styles = stylex.create({
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
 	body: {
 		display: "flex",
 		flexDirection: "column",
@@ -141,15 +140,16 @@ export const InboxPage = Html.component({
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
 		const actors = actorsOf(h.queries.people, h.queries.agents)
-		return h.div.attrs(sx(styles.page)).children(
-			PageBar(h, {
+		return Page(
+			h,
+			{
 				trail: [
 					{ label: "Inbox", href: inboxHref("all") },
 					...(h.props.shows === "all"
 						? []
 						: [{ label: h.props.shows === "mentions" ? "Mentions" : "Assigned" }]),
 				],
-			}),
+			},
 			h.div
 				.attrs(sx(styles.body))
 				.onMount(ListPageKeys())

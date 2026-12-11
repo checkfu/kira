@@ -356,23 +356,26 @@ export interface Crumb {
 	readonly href?: string | undefined
 }
 
+/** What a page's header row shows. */
+export interface PageBarOptions<A> {
+	/** the breadcrumbs, ending at this page */
+	readonly trail: ReadonlyArray<Crumb>
+	/** buttons at the end of the row */
+	readonly actions?: A
+	/** the frame's sidebar, when it is a drawer on a phone: its button leads this row instead of a row of its own */
+	readonly sidebarId?: string | undefined
+	/** where this page goes back to on a phone: a link that leads the row in place of the sidebar's button */
+	readonly back?: { readonly href: string; readonly label: string } | undefined
+	/** the last crumb is the page's h1; false when the page draws its own, such as Detail's title */
+	readonly heading?: boolean | undefined
+	/** the page's own title stands right under the bar: on a phone the bar leaves its last crumb out, so the name shows once */
+	readonly titleBelow?: boolean | undefined
+}
+
 /** A page's header row: where you are on the start side, the page's actions on the end side. */
 export const PageBar = <M, const A extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
-	options: {
-		/** the breadcrumbs, ending at this page */
-		readonly trail: ReadonlyArray<Crumb>
-		/** buttons at the end of the row */
-		readonly actions?: A
-		/** the frame's sidebar, when it is a drawer on a phone: its button leads this row instead of a row of its own */
-		readonly sidebarId?: string | undefined
-		/** where this page goes back to on a phone: a link that leads the row in place of the sidebar's button */
-		readonly back?: { readonly href: string; readonly label: string } | undefined
-		/** the last crumb is the page's h1; false when the page draws its own, such as Detail's title */
-		readonly heading?: boolean | undefined
-		/** the page's own title stands right under the bar: on a phone the bar leaves its last crumb out, so the name shows once */
-		readonly titleBelow?: boolean | undefined
-	},
+	options: PageBarOptions<A>,
 ) => {
 	const trail = h.nav.attrs({ "aria-label": t(h, "appFrame.breadcrumb"), ...sx(frame.trail) }).children(
 			options.trail.map((crumb, index) => {
@@ -406,3 +409,48 @@ export const PageBar = <M, const A extends View.Input<M, unknown> = never>(
 		options.actions !== undefined && h.div.attrs(sx(frame.actions)).children(options.actions),
 	)
 }
+
+const page = stylex.create({
+	root: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	// the page is the container its narrow layout answers to, whatever the frame around it
+	contained: { containerType: "inline-size", containerName: "page" },
+	column: { width: "100%", marginInline: "auto", boxSizing: "border-box" },
+	reading: { maxWidth: 820 },
+	narrow: { maxWidth: 720 },
+	scrolls: { overflow: "auto" },
+	fills: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0 },
+})
+
+/**
+ * A page: its bar, then the page's own main pane, which has the height that is left.
+ * A new page writes only that pane.
+ *
+ * @example
+ *   Page(h, { trail: [{ label: "Inbox" }] }, PageColumn(h, {}, rows))
+ */
+export const Page = <M, const A extends View.Input<M, unknown> = never>(
+	h: Html.H<M>,
+	bar: PageBarOptions<A> & {
+		/** the page is a container named "page", for a layout that answers to the page's own width */
+		readonly contained?: boolean | undefined
+	},
+	...main: ReadonlyArray<View.Input<M, unknown>>
+) => h.div.attrs(sx(page.root, bar.contained === true && page.contained)).children(PageBar(h, bar), ...main)
+
+/**
+ * A page's main pane as one centred column: reading width (820) or narrow (720). It scrolls
+ * on its own, or with `fills` it is a column whose parts share the height and scroll themselves.
+ */
+export const PageColumn = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly width?: "reading" | "narrow" | undefined
+		readonly fills?: boolean | undefined
+		/** the page's own padding and gaps */
+		readonly style?: stylex.StyleXStyles | undefined
+	},
+	...children: ReadonlyArray<View.Input<M, unknown>>
+) =>
+	h.div
+		.attrs(sx(page.column, options.width === "narrow" ? page.narrow : page.reading, options.fills === true ? page.fills : page.scrolls, options.style))
+		.children(...children)

@@ -1,0 +1,131 @@
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { text } from "./text.stylex.ts"
+
+// A record's page, shared by every record that has one (a task, a project): what it holds in
+// a reading column, its properties in a panel beside it, and its actions in the corner. The
+// page is a container named "page" (Page's `contained`); narrow, the properties go under the
+// content.
+
+const NARROW_PAGE = "@container page (max-width: 759px)"
+
+const styles = stylex.create({
+	layout: {
+		position: "relative",
+		display: "grid",
+		gridTemplateColumns: { default: "minmax(0, 1fr) 300px", [NARROW_PAGE]: "minmax(0, 1fr)" },
+		flexGrow: 1,
+		minHeight: 0,
+		overflow: "auto",
+	},
+	toolbar: {
+		position: "absolute",
+		insetBlockStart: 12,
+		insetInlineEnd: 16,
+		display: "flex",
+		gap: 6,
+	},
+	iconButton: {
+		display: "grid",
+		placeItems: "center",
+		width: 28,
+		height: 28,
+		padding: 0,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: { default: color.muted, ":hover": color.fg },
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	main: { paddingInline: { default: 56, [NARROW_PAGE]: 16 } },
+	// a task's title sits lower than a project's, under its key
+	mainTask: { paddingBlock: { default: "76px 64px", [NARROW_PAGE]: "64px 24px" } },
+	mainProject: { paddingBlock: { default: "56px 64px", [NARROW_PAGE]: "64px 24px" } },
+	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
+	side: { paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 } },
+	sideTask: { paddingBlock: { default: "80px 0", [NARROW_PAGE]: "0 32px" } },
+	sideProject: { paddingBlock: { default: "56px 0", [NARROW_PAGE]: "0 32px" } },
+})
+
+/** The words a record's page is written in: its fields, title and notes. */
+export const record = stylex.create({
+	sideLabel: {
+		margin: 0,
+		marginBlockEnd: 8,
+		paddingInline: 8,
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.muted,
+	},
+	/** a field typed straight into the page: no box until it is the page's own text */
+	field: {
+		width: "100%",
+		borderWidth: 0,
+		outline: "none",
+		backgroundColor: "transparent",
+		color: color.fg,
+		fontFamily: "inherit",
+		padding: 0,
+		resize: "none",
+		fieldSizing: "content",
+	},
+	title: { fontSize: text.title, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
+	muted: { color: color.muted, padding: 48 },
+	error: { margin: 0, fontSize: text.base, color: color.danger },
+	archived: { margin: 0, fontSize: text.base, color: color.muted },
+})
+
+/** A round button in a record's corner: copy its link, archive it. */
+export const recordButton = <M>(
+	h: Html.H<M>,
+	icon: "link" | "copy" | "archive",
+	label: string,
+	message: M,
+) =>
+	h.button
+		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
+		.on("click", message)
+		.children(FrameIcon(h, icon, 15))
+
+/**
+ * A record's page under its bar: its actions in the corner, its content in a reading
+ * column, and its properties beside it.
+ */
+export const RecordLayout = <M>(
+	h: Html.H<M>,
+	options: {
+		/** the record's id: another record's page is another element */
+		readonly id: string
+		/** what the record is, named for its toolbar: "Task" */
+		readonly what: string
+		readonly kind: "task" | "project"
+		readonly actions: ReadonlyArray<View.Input<M, unknown>>
+		readonly main: ReadonlyArray<View.Input<M, unknown>>
+		/** under the "Properties" heading */
+		readonly side: ReadonlyArray<View.Input<M, unknown>>
+	},
+) =>
+	h.div
+		.key(options.id)
+		.attrs(sx(styles.layout))
+		.children(
+			h.div
+				.attrs({ role: "toolbar", "aria-label": options.what, ...sx(styles.toolbar) })
+				.children(...options.actions),
+			h.div
+				.attrs(sx(styles.main, options.kind === "task" ? styles.mainTask : styles.mainProject))
+				.children(h.div.attrs(sx(styles.column)).children(...options.main)),
+			h.aside
+				.attrs({
+					"aria-label": "Properties",
+					...sx(styles.side, options.kind === "task" ? styles.sideTask : styles.sideProject),
+				})
+				.children(h.h2.attrs(sx(record.sideLabel)).children("Properties"), ...options.side),
+		)
