@@ -1,4 +1,3 @@
-import { QueryDatabase } from "@alchemy.run/cloudflare/D1/QueryDatabase"
 import type { Email } from "@kira/core/Email"
 import { TASK_PREFIX } from "@kira/core/Workspace"
 import { TaskCard } from "@kira/tasks/TaskCard"
@@ -17,12 +16,11 @@ import type { TaskId } from "@kira/tasks/Task.id"
 import { ProjectCardStore, projectCursorOf } from "@kira/core/Project/ProjectCards.projection"
 import type { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectCard } from "@kira/core/Project/ProjectCard"
-import { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { TEXT_TABLE, TextDatabase } from "./TextDatabase.ts"
+import { database } from "./TextDatabase.ts"
 
 /**
  * The card tables the list projections write, in the text database (the
@@ -33,9 +31,13 @@ import { TEXT_TABLE, TextDatabase } from "./TextDatabase.ts"
 const rankOf = (column: string, values: ReadonlyArray<string>) =>
 	`(CASE ${column} ${values.map((value, rank) => `WHEN '${value}' THEN ${rank}`).join(" ")} ELSE ${values.length} END)`
 
-/** Where a row sits on the board. The index and every ORDER BY spell these the same way. */
-const STATUS_RANK = rankOf("status", Status.literals)
-const PRIORITY_RANK = rankOf("json_extract(card, '$.priority')", Priority.literals)
+/**
+ * Where a row sits on the board. Every ORDER BY spells these as the indexes in
+ * migrations/0002_cards.sql do: an index on an expression serves only that
+ * very expression.
+ */
+export const STATUS_RANK = rankOf("status", Status.literals)
+export const PRIORITY_RANK = rankOf("json_extract(card, '$.priority')", Priority.literals)
 
 /**
  * A row's title: the text its card's title names, read from the text table
@@ -48,58 +50,6 @@ const SEARCH_WORDS = `'${TASK_PREFIX}-' || number || ' ' || COALESCE(${TITLE}, '
 
 /** A word of three letters or more is found through the index; a shorter one by reading. */
 const INDEXED_FROM = 3
-
-const SCHEMA = [
-	`CREATE TABLE IF NOT EXISTS task_cards (
-		id TEXT PRIMARY KEY,
-		number INTEGER NOT NULL,
-		status TEXT NOT NULL,
-		assignee TEXT,
-		project TEXT,
-		archived INTEGER NOT NULL,
-		seq INTEGER NOT NULL,
-		version INTEGER NOT NULL,
-		card TEXT NOT NULL,
-		pending TEXT
-	)`,
-	// Every list reads a page in an index's order and counts from an index, so
-	// what a read costs follows the page, not how many tasks there are.
-	"CREATE INDEX IF NOT EXISTS task_cards_newest ON task_cards (archived, number DESC)",
-	`CREATE INDEX IF NOT EXISTS task_cards_board ON task_cards (archived, ${STATUS_RANK}, ${PRIORITY_RANK}, number DESC)`,
-	"CREATE INDEX IF NOT EXISTS task_cards_counts ON task_cards (archived, status)",
-	"CREATE INDEX IF NOT EXISTS task_cards_project_newest ON task_cards (project, archived, number DESC)",
-	`CREATE INDEX IF NOT EXISTS task_cards_project_board ON task_cards (project, archived, ${STATUS_RANK}, ${PRIORITY_RANK}, number DESC)`,
-	"CREATE INDEX IF NOT EXISTS task_cards_project_counts ON task_cards (project, archived, status)",
-	"CREATE INDEX IF NOT EXISTS task_cards_assignee_newest ON task_cards (assignee, archived, number DESC)",
-	// The two the ones above replace.
-	"DROP INDEX IF EXISTS task_cards_number",
-	"DROP INDEX IF EXISTS task_cards_project",
-	// What search reads: each task's key and title, indexed by every three letters in a row,
-	// so a word is found anywhere in a title without reading every title. Its rowid is the
-	// task's number.
-	"CREATE VIRTUAL TABLE IF NOT EXISTS task_search USING fts5(words, tokenize='trigram')",
-	TEXT_TABLE,
-	// A record's texts erased are erased from search too.
-	`CREATE TRIGGER IF NOT EXISTS task_search_erased AFTER DELETE ON text BEGIN
-		DELETE FROM task_search WHERE rowid = (SELECT number FROM task_cards WHERE id = old.record);
-	END`,
-	"CREATE TABLE IF NOT EXISTS card_marks (name TEXT PRIMARY KEY)",
-	// Once: the tasks filed before search had its own table.
-	`INSERT INTO task_search (rowid, words)
-		SELECT number, ${SEARCH_WORDS} FROM task_cards
-		WHERE NOT EXISTS (SELECT 1 FROM card_marks WHERE name = 'task_search')`,
-	"INSERT OR IGNORE INTO card_marks (name) VALUES ('task_search')",
-	`CREATE TABLE IF NOT EXISTS project_cards (
-		id TEXT PRIMARY KEY,
-		cursor TEXT NOT NULL,
-		archived INTEGER NOT NULL,
-		seq INTEGER NOT NULL,
-		version INTEGER NOT NULL,
-		card TEXT NOT NULL,
-		pending TEXT
-	)`,
-	"CREATE INDEX IF NOT EXISTS project_cards_cursor ON project_cards (cursor DESC)",
-]
 
 const TaskCardJson = Schema.fromJsonString(Schema.toCodecJson(TaskCard))
 const encodeTaskCard = Schema.encodeSync(TaskCardJson)
@@ -132,35 +82,6 @@ interface StoredColumns {
 }
 
 const marks = (count: number) => Array.from({ length: count }, () => "?").join(", ")
-
-/** One database, its tables made once per isolate, its calls run inside the model's runtime. */
-const cardDatabase = Effect.gen(function* () {
-	const db = yield* QueryDatabase(yield* TextDatabase)
-	let created = false
-	const ready = Effect.suspend(() =>
-		created
-			? Effect.void
-			: db.batch(SCHEMA.map((statement) => db.prepare(statement))).pipe(
-					Effect.andThen(
-						Effect.sync(() => {
-							created = true
-						}),
-					),
-				),
-	)
-	const run = <A>(effect: Effect.Effect<A, never, RuntimeContext>) =>
-		Effect.serviceOption(RuntimeContext).pipe(
-			Effect.flatMap(
-				Option.match({
-					onNone: () =>
-						Effect.die(new Error("The card store runs only inside the model's runtime")),
-					onSome: (runtime) =>
-						ready.pipe(Effect.andThen(effect), Effect.provideService(RuntimeContext, runtime)),
-				}),
-			),
-		)
-	return { db, run }
-})
 
 /** A LIKE pattern that finds a word anywhere, with LIKE's own wildcards escaped. */
 const containing = (word: string) => `%${word.replaceAll(/[\\%_]/gu, (mark) => `\\${mark}`)}%`
@@ -212,7 +133,7 @@ const whereOf = (filter: TaskCardFilter) => {
 export const TaskCardStoreD1 = Layer.effect(
 	TaskCardStore,
 	Effect.gen(function* () {
-		const { db, run } = yield* cardDatabase
+		const { db, run } = yield* database
 		return {
 			read: (id: TaskId) =>
 				run(
@@ -361,7 +282,7 @@ export const TaskCardStoreD1 = Layer.effect(
 export const ProjectCardStoreD1 = Layer.effect(
 	ProjectCardStore,
 	Effect.gen(function* () {
-		const { db, run } = yield* cardDatabase
+		const { db, run } = yield* database
 		return {
 			read: (id: ProjectId) =>
 				run(
