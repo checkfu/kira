@@ -15,7 +15,7 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { changeOf, listFields, toItem } from "./fields.ts"
+import { changeOf, listFields, TASK_KEYS, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Task.ts"
 import { Status, taskKey } from "./Task.ts"
 import type { Writing } from "./NewTask.ts"
@@ -446,11 +446,7 @@ export const TasksPage = Html.component({
 							{ key: "created" },
 							{ key: "assignee", iconOnly: true },
 						],
-						shortcuts: [
-							{ key: "s", field: "status" },
-							{ key: "p", field: "priority" },
-							{ key: "a", field: "assignee" },
-						],
+						shortcuts: TASK_KEYS,
 						actions: [{ id: "actions", label: "Actions" }],
 						barFields: false,
 						prefixAt: 1,
