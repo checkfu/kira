@@ -546,6 +546,76 @@ export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice",
 	)
 }
 
+/** How the signed-in person hears of things: a browser notice while Kira is in another tab. */
+export class NotifySettingsOf extends UiRpc.QueryService<NotifySettingsOf>()(
+	"kira/NotifySettings",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "NotificationsGet",
+		staleTime: "1 hour",
+	},
+) {}
+
+/** Changes how the signed-in person hears of things. */
+export class SetNotifySettings extends UiRpc.CommandService<SetNotifySettings>()(
+	"kira/SetNotifySettings",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "NotificationsSet",
+		invalidates: () => [NotifySettingsOf],
+	},
+) {}
+
+/** What this browser allows: "granted", "denied", "default", or "unsupported" where it has no notices. */
+export const notifyPermission = (): string =>
+	typeof Notification === "undefined" ? "unsupported" : Notification.permission
+
+/** Asks this browser to allow notices, and answers what it allows now. */
+export class AskNotifyPermission extends Command.Service<AskNotifyPermission>()(
+	"kira/AskNotifyPermission",
+	{
+		args: {},
+		success: Schema.String,
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			typeof Notification === "undefined"
+				? Effect.succeed("unsupported")
+				: Effect.promise(() => Notification.requestPermission()).pipe(
+						Effect.orElseSucceed(() => notifyPermission()),
+					),
+		),
+	)
+}
+
+/** Shows a notice from the browser, if it allows them; pressing it brings Kira forward on `href`. */
+export class ShowBrowserNotice extends Command.Service<ShowBrowserNotice>()(
+	"kira/ShowBrowserNotice",
+	{
+		args: { title: Schema.String, body: Schema.String, href: Schema.String, tag: Schema.String },
+		success: Schema.Void,
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(({ title, body, href, tag }) =>
+			Effect.sync(() => {
+				if (notifyPermission() !== "granted") {
+					return
+				}
+				const shown = new Notification(title, { body, tag })
+				shown.addEventListener("click", () => {
+					window.focus()
+					location.assign(href)
+					shown.close()
+				})
+			}),
+		),
+	)
+}
+
 /** Commands held for a person's yes, oldest first. Every member sees them. */
 export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approvals", {
 	group: Api,
@@ -872,6 +942,10 @@ export const KiraLayer = Layer.mergeAll(
 	MarkNotice.layer,
 	ApprovalsOf.layer,
 	AnswerApproval.layer,
+	NotifySettingsOf.layer,
+	SetNotifySettings.layer,
+	AskNotifyPermission.layer,
+	ShowBrowserNotice.layer,
 	RefreshInbox.layer,
 	FollowingOf.layer,
 	SetFollow.layer,

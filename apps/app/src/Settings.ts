@@ -33,6 +33,10 @@ import {
 	prefixShown,
 	SetAgent,
 	InvitePerson,
+	AskNotifyPermission,
+	NotifySettingsOf,
+	notifyPermission,
+	SetNotifySettings,
 	WithdrawInvite,
 	RemovePerson,
 } from "./Kira.ts"
@@ -62,6 +66,7 @@ export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
 const Section = Schema.Literals([
 	"appearance",
 	"profile",
+	"notifications",
 	"workspace",
 	"members",
 	"import",
@@ -83,6 +88,7 @@ const groups: ReadonlyArray<{
 		items: [
 			{ id: "appearance", label: "Appearance", icon: "sun" },
 			{ id: "profile", label: "Profile", icon: "person" },
+			{ id: "notifications", label: "Notifications", icon: "bell" },
 		],
 	},
 	{
@@ -113,6 +119,9 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 		choice: Schema.Literals(["paused", "mayWrite", "trusted"]),
 		to: Schema.Boolean,
 	},
+	ToggledBrowserNotify: { on: Schema.Boolean },
+	Permitted: { state: Schema.String },
+	NotifySaved: { reason: Schema.NullOr(Schema.String) },
 	TypedInvite: { email: Schema.String },
 	SubmittedInvite: {},
 	ClickedWithdraw: { email: Schema.String },
@@ -271,6 +280,8 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	value: { fontSize: text.base, color: color.muted },
+	// a hint that is a sentence, not a value: it wraps rather than cut off
+	hintWrap: { whiteSpace: "normal", lineHeight: 1.45 },
 	named: { display: "flex", alignItems: "center", gap: 8 },
 	code: {
 		fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -338,6 +349,8 @@ export const Settings = Html.component({
 		invite: Schema.String,
 		/** the member a confirmation asks to remove */
 		removing: Schema.NullOr(Schema.String),
+		/** what this browser allows for notices: granted, denied, default or unsupported */
+		permission: Schema.String,
 	}),
 	message: SettingsMessage,
 	queries: {
@@ -346,6 +359,10 @@ export const Settings = Html.component({
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
 		directory: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		agents: { query: Agents, args: ({ model }) => (model.open ? {} : undefined) },
+		notify: {
+			query: NotifySettingsOf,
+			args: ({ model }) => (model.open && model.section === "notifications" ? {} : undefined),
+		},
 	},
 })
 	.make({
@@ -356,6 +373,7 @@ export const Settings = Html.component({
 			error: null,
 			invite: "",
 			removing: null,
+			permission: notifyPermission(),
 		}),
 		update: ($, message) =>
 			SettingsMessage.match(message, {
@@ -382,6 +400,36 @@ export const Settings = Html.component({
 						),
 					),
 				Disconnected: ({ reason }) => $.evolve({ error: reason }),
+				// turning it on asks the browser first: the switch says on only once it may show them
+				ToggledBrowserNotify: ({ on }) =>
+					on
+						? $.evolve({ error: null }).run(
+								AskNotifyPermission.make({}).pipe(
+									Command.map((state) => SettingsMessage.Permitted({ state })),
+								),
+							)
+						: $.evolve({ error: null }).run(
+								SetNotifySettings.make({ browser: false }).pipe(
+									Command.match({
+										onSuccess: () => SettingsMessage.NotifySaved({ reason: null }),
+										onFailure: (failure) =>
+											SettingsMessage.NotifySaved({ reason: failureText(failure) }),
+									}),
+								),
+							),
+				Permitted: ({ state }) =>
+					state === "granted"
+						? $.evolve({ permission: state }).run(
+								SetNotifySettings.make({ browser: true }).pipe(
+									Command.match({
+										onSuccess: () => SettingsMessage.NotifySaved({ reason: null }),
+										onFailure: (failure) =>
+											SettingsMessage.NotifySaved({ reason: failureText(failure) }),
+									}),
+								),
+							)
+						: $.evolve({ permission: state }),
+				NotifySaved: ({ reason }) => $.evolve({ error: reason }),
 				TypedInvite: ({ email }) => $.evolve({ invite: email }),
 				SubmittedInvite: () =>
 					$.model.invite.trim() === ""
@@ -457,6 +505,8 @@ export const Settings = Html.component({
 				mcp: mcpUrlOf(h.queries.door),
 				invite: model.invite,
 				removing: model.removing,
+				notify: Option.getOrUndefined(AsyncResult.value(h.queries.notify))?.browser,
+				permission: model.permission,
 			})
 			return Dialog(h, {
 				key: "settings",
@@ -543,7 +593,18 @@ interface PageData {
 	readonly mcp: string | null
 	readonly invite: string
 	readonly removing: string | null
+	/** whether the person wants browser notices; undefined while it loads */
+	readonly notify: boolean | undefined
+	readonly permission: string
 }
+
+/** What a browser's answer means for the switch, in a sentence. */
+const permissionHint = (permission: string) =>
+	permission === "denied"
+		? "This browser blocks notices from Kira. Allow them in its site settings, then turn this on."
+		: permission === "unsupported"
+			? "This browser can't show notices."
+			: "Only while Kira is open in a tab that isn't in front. Nothing is sent when every tab is closed."
 
 /** A refused invitation, said for this screen: an address that's already a member reads as that. */
 const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
@@ -609,6 +670,35 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 						),
 						row(h, "Email", null, h.span.attrs(sx(styles.value)).children(me?.email ?? "")),
 					),
+			]
+		}
+		case "notifications": {
+			// on here and allowed by this browser: a browser that blocks them can't show one, whatever is saved
+			const on = data.notify === true && data.permission === "granted"
+			return [
+				...header(
+					"Notifications",
+					"How Kira tells you something needs you while you're elsewhere.",
+				),
+				h.div.attrs(sx(styles.card)).children(
+					row(
+						h,
+						"Browser notices",
+						h.span
+							.attrs(sx(styles.hint, styles.hintWrap))
+							.children(permissionHint(data.permission)),
+						Switch(h, {
+							key: "notify-browser",
+							checked: on,
+							disabled: data.notify === undefined || data.permission === "unsupported",
+							ariaLabel: "Browser notices",
+							onToggle: (to) => SettingsMessage.ToggledBrowserNotify({ on: to }),
+						}),
+					),
+				),
+				data.error === null
+					? null
+					: h.p.attrs({ role: "alert", ...sx(styles.empty) }).children(data.error),
 			]
 		}
 		case "workspace":

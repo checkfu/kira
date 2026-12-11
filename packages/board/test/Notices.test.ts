@@ -49,6 +49,27 @@ const tagOf = (work: () => void) => {
 const inboxOf = (made: ReturnType<typeof board>, who: string) => made.notices.inbox(who)
 
 describe("notices", () => {
+	it("are shown by the browser unless a person turns it off, for themselves only", () => {
+		const from = memory()
+		const made = board(from)
+		assert.deepStrictEqual(made.notices.settings(ADA), { browser: true })
+		assert.deepStrictEqual(made.notices.setSettings({ browser: false }, ada()), { browser: false })
+		assert.deepStrictEqual(made.notices.settings(ADA), { browser: false })
+		assert.deepStrictEqual(made.notices.settings(BEN), { browser: true })
+		let refused = false
+		try {
+			made.notices.setSettings({ browser: true }, adasClaude)
+		} catch (error) {
+			refused = isRefused(error)
+		}
+		assert.isTrue(refused)
+		// a backup carries the choice
+		const into = memory()
+		const copy = makeBoard(into)
+		restore(into, backup(from))
+		assert.deepStrictEqual(copy.notices.settings(ADA), { browser: false })
+	})
+
 	it("reads mentions as member emails, or a name exactly one member has, each once", () => {
 		const members = [
 			{ email: BEN, name: "Ben" },

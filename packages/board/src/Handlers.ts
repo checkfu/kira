@@ -275,6 +275,10 @@ export const handlers = (
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
 			),
+		NotificationsGet: (_, { headers }) =>
+			read("NotificationsGet", headers, (actor) => board.notices.settings(actor.for ?? actor.by)),
+		NotificationsSet: ({ browser }, { headers }) =>
+			change("NotificationsSet", headers, (actor) => board.notices.setSettings({ browser }, actor)),
 		InboxRead: (_, { headers }) =>
 			read("InboxRead", headers, (actor) => board.notices.inbox(actor.for ?? actor.by)),
 		NoticeMark: ({ id, state }, { headers }) =>

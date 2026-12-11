@@ -51,6 +51,15 @@ export const InboxNotice = Schema.Struct({
 })
 export type InboxNotice = typeof InboxNotice.Type
 
+/** How a person hears of what needs them. */
+export const NotifySettings = Schema.Struct({
+	/** a notice from the browser while Kira is open in a tab that isn't in front */
+	browser: Schema.Boolean,
+})
+export type NotifySettings = typeof NotifySettings.Type
+
+const SettingsRow = Schema.Struct({ browser: Schema.Int })
+
 export const Inbox = Schema.Struct({
 	entries: Schema.Array(InboxNotice),
 	/** Unread rows, for the rail's dot and the sidebar's filters. */
@@ -501,6 +510,29 @@ export const makeNotices = (sql: Sql) => {
 					actor.at,
 				)
 			}
+		},
+
+		/** How the person hears of things: on, unless they turned it off. */
+		settings: (person: string): NotifySettings => {
+			const [row] = rows(
+				sql,
+				SettingsRow,
+				"SELECT notify_browser AS browser FROM person_settings WHERE person = ?",
+				person,
+			)
+			return { browser: row === undefined || row.browser === 1 }
+		},
+
+		/** Changes the caller's own choice. Personal: no history. */
+		setSettings: (settings: NotifySettings, actor: Actor): NotifySettings => {
+			personOnly("Notifications", actor)
+			sql.run(
+				`INSERT INTO person_settings (person, notify_browser) VALUES (?, ?)
+				ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser`,
+				personOf(actor),
+				settings.browser ? 1 : 0,
+			)
+			return settings
 		},
 
 		/** Whether the person follows the thread. */
