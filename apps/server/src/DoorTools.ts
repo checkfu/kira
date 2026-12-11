@@ -97,7 +97,7 @@ const Search = Tool.make("search", {
 
 const Get = Tool.make("get", {
 	description:
-		"Read one task in full by its key, or one project by its name: description, fields, activity, and a project's tasks.",
+		"Read one task in full by its key, or one project by its name. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
 		key: Schema.optional(
 			Schema.String.annotate({
@@ -120,11 +120,13 @@ const Get = Tool.make("get", {
 	.annotate(Tool.OpenWorld, false)
 
 const Describe = Tool.make("describe", {
-	description: "List the commands act can run, with what each takes.",
+	description:
+		"List the commands act can run, with what each takes, and every refusal a call can answer with, in the words it uses.",
 	success: Schema.Struct({
 		commands: Schema.Array(
 			Schema.Struct({ name: Schema.String, does: Schema.String, input: Schema.Unknown }),
 		),
+		refusals: Schema.Array(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -247,7 +249,7 @@ export const doorMcp = (board: Board, names: CallerHeaders) => {
 			McpServer.layerHttpRequestScoped({
 				name: "kira",
 				version: "0.1.0",
-				instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things (act_many runs a list of them in one call). Every change is recorded as made by this agent for its person, and can be undone.`,
+				instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things (act_many runs a list of them in one call). Every change is recorded as made by this agent for its person, and can be undone. A call that can't be done answers {refused, reason}: the reason says why and what to do next, and describe lists them all. Unavailable means the workspace couldn't read it just now: try the same call again.`,
 				path: "/mcp",
 				protocols: [McpProtocol.v2026_07_28],
 			}),
