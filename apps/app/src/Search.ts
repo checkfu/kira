@@ -11,7 +11,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskFields } from "./fields.ts"
 import type { Task } from "./Task.ts"
 import { taskKey } from "./Task.ts"
-import { Kira, loadedTasks } from "./Kira.ts"
+import { Kira, loadedTasks, NOT_LOADED, readFailed } from "./Kira.ts"
 import { AppRoute, taskHref, numberOfKey } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -195,11 +195,13 @@ export const Search = Html.component({
 					? h.p
 							.attrs(sx(styles.note))
 							.children(
-								AsyncResult.isInitial(h.queries.found)
-									? "Searching…"
-									: model.query.trim() === ""
-										? "No tasks yet."
-										: "No tasks match.",
+								readFailed(h.queries.found)
+									? NOT_LOADED
+									: AsyncResult.isInitial(h.queries.found)
+										? "Searching…"
+										: model.query.trim() === ""
+											? "No tasks yet."
+											: "No tasks match.",
 							)
 					: h.ul.attrs({ "aria-label": "Results", ...sx(styles.results) }).children(
 							found.map((task, index) => {

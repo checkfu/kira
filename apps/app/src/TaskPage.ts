@@ -41,6 +41,8 @@ import {
 	textsToOpen,
 	projectCardsOf,
 	projectsOf,
+	NOT_LOADED,
+	readFailed,
 } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import type { Texts } from "./Kira.ts"
@@ -276,10 +278,12 @@ export const TaskPage = Html.component({
 						h.p
 							.attrs(sx(styles.muted))
 							.children(
-								(h.props.number === null || AsyncResult.isSuccess(h.queries.found)) &&
-									card === undefined
-									? "There's no such task."
-									: "Loading…",
+								readFailed(h.queries.found) || readFailed(h.queries.detail)
+									? NOT_LOADED
+									: (h.props.number === null || AsyncResult.isSuccess(h.queries.found)) &&
+										  card === undefined
+										? "There's no such task."
+										: "Loading…",
 							),
 					onSome: (loaded) =>
 						taskView(
