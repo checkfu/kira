@@ -103,4 +103,26 @@ describe("files", () => {
 		assert.strictEqual(files.sweep(22).length, 11)
 		assert.isFalse(JSON.stringify(made.backup()).includes("m3.png"))
 	})
+
+	it("a message is posted with its files, or not at all; with a file it needs no words", () => {
+		const made = board()
+		const { files, messages } = made
+		const post = (id: string, body: string, named: ReadonlyArray<string>, key: string) =>
+			made.postMessage({ id, homeType: "task", home: "t", body, files: named }, at(ADA, 20), key)
+		refused("BadInput", () => post("m0", "", [], "p0"))
+		files.begin(png("mine"), "blob-mine", at(ADA, 10))
+		files.begin(png("bens"), "blob-bens", at(BEN, 10))
+		// one file that isn't the poster's: nothing is posted, and nothing attached
+		refused("NotYours", () => post("m1", "Two files", ["mine", "bens"], "p1"))
+		assert.isUndefined(messages.get("m1"))
+		assert.strictEqual(files.get("mine")?.home, null)
+		assert.strictEqual(post("m2", "", ["mine"], "p2").body, "")
+		assert.deepStrictEqual(
+			files.of("message", "m2").map((file) => file.id),
+			["mine"],
+		)
+		// a retry answers the same message and attaches nothing again
+		assert.strictEqual(post("m2", "", ["mine"], "p2").id, "m2")
+		assert.strictEqual(files.of("message", "m2").length, 1)
+	})
 })

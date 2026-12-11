@@ -308,10 +308,15 @@ export const handlers = (
 					"message",
 					thread.map((message) => message.id),
 				)
-				return thread.map((message) => ({ ...message, outside: outside.has(message.id) }))
+				const files = board.files.inThread(homeType, home)
+				return thread.map((message) => ({
+					...message,
+					outside: outside.has(message.id),
+					files: files.filter((file) => file.home === message.id),
+				}))
 			}),
 		MessagePost: ({ message, key }, { headers }) =>
-			change("MessagePost", headers, (actor) => board.messages.post(message, actor, key)),
+			change("MessagePost", headers, (actor) => board.postMessage(message, actor, key)),
 		MessageEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("MessageEdit", headers, (actor) =>
 				board.messages.edit(id, field, was, to, actor, key),
