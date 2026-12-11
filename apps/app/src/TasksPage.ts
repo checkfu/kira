@@ -24,6 +24,7 @@ import {
 	nothingChosen,
 	picked,
 } from "./FilterBar.ts"
+import { BOARD_COLUMNS, TaskBoard } from "./TaskBoard.ts"
 import { changeOf, listFields, TASK_KEYS, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Task.ts"
 import { Status, taskKey } from "./Task.ts"
@@ -83,6 +84,7 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	TypedFilter: { query: Schema.String },
 	PickedFilter: { value: Schema.String },
 	RemovedFilter: { field: FilterField },
+	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
 })
 
 /** How long a row the page just added stays tinted before it fades back. */
@@ -126,6 +128,10 @@ const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
 	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
 
+/** Whether the page shows a board: Triage is always a list. */
+const onBoard = (list: TaskList, layout: "list" | "board") =>
+	layout === "board" && list !== "triage"
+
 /** Which tasks the page lists: a project's, or every one. */
 const within = (project: string | null) => (project === null ? {} : { project })
 
@@ -157,7 +163,15 @@ const listFilter = (
 }
 
 const styles = stylex.create({
-	filters: { paddingInline: 16, paddingBlock: 6 },
+	filters: {
+		display: "flex",
+		flexDirection: "row-reverse",
+		alignItems: "center",
+		justifyContent: "space-between",
+		paddingInline: 16,
+		paddingBlock: 6,
+	},
+	layouts: { display: "flex", gap: 6 },
 	newTask: {
 		color: { default: color.muted, ":hover": color.fg },
 		fontSize: text.base,
@@ -213,6 +227,7 @@ export const TasksPage = Html.component({
 		palette: Schema.NullOr(PaletteState),
 		chosen: Chosen,
 		filterMenu: FilterMenu,
+		layout: Schema.Literals(["list", "board"]),
 	}),
 	message: TasksPageMessage,
 	queries: {
@@ -230,7 +245,8 @@ export const TasksPage = Html.component({
 						: filter?.statuses === undefined
 							? tab
 							: tab.filter((status) => filter.statuses?.includes(status))
-				return filter === undefined
+				// the board reads its own columns
+				return filter === undefined || onBoard(props.list, model.layout)
 					? undefined
 					: {
 							order: props.list === "triage" ? ("oldest" as const) : ("board" as const),
@@ -258,6 +274,7 @@ export const TasksPage = Html.component({
 		palette: null,
 		chosen: nothingChosen,
 		filterMenu: null,
+		layout: "list",
 	}),
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
@@ -272,6 +289,7 @@ export const TasksPage = Html.component({
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return TasksPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			ChoseLayout: ({ layout }) => $.evolve({ layout }),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
 			TypedFilter: ({ query }) =>
@@ -414,6 +432,7 @@ export const TasksPage = Html.component({
 				? undefined
 				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects)
+		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
 		const tasks = loadedTasks(h.queries.tasks)
 		return h.div.attrs(sx(styles.page)).children(
 			PageBar(h, {
@@ -449,6 +468,23 @@ export const TasksPage = Html.component({
 			inProject !== null &&
 				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
 			h.div.attrs(sx(styles.filters)).children(
+				h.props.list !== "triage" &&
+					h.div
+						.attrs({ role: "radiogroup", "aria-label": "Layout", ...sx(styles.layouts) })
+						.children(
+							(["list", "board"] as const).map((layout) =>
+								h.button
+									.key(layout)
+									.attrs({
+										type: "button",
+										role: "radio",
+										"aria-checked": layout === model.layout ? "true" : "false",
+										...sx(styles.tab, layout === model.layout && styles.tabCurrent),
+									})
+									.on("click", TasksPageMessage.ChoseLayout({ layout }))
+									.children(layout === "list" ? "List" : "Board"),
+							),
+						),
 				FilterBar(h, {
 					chosen: model.chosen,
 					menu: model.filterMenu,
@@ -483,53 +519,66 @@ export const TasksPage = Html.component({
 							.children(label),
 					),
 				),
-			h.div.attrs(sx(styles.list)).children(
-				RecordList(h, {
-					props: {
-						label: "Tasks",
-						records: tasks.map(toItem(prefixShown(h.queries.me))),
-						more: hasMoreTasks(h.queries.tasks),
-						...(countsOf(h.queries.counts) === undefined
-							? {}
-							: { totals: countsOf(h.queries.counts) }),
-						loading: AsyncResult.isInitial(h.queries.tasks),
-						fields: listFields(peopleOf(h.queries.people), projectsOf(h.queries.projects)),
-						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
-						columns: [
-							{ key: "priority", at: "start", iconOnly: true },
-							{ key: "status", at: "start", iconOnly: true },
-							...(inProject === null ? [{ key: "project" }] : []),
-							{ key: "subtasks" },
-							{ key: "created" },
-							{ key: "assignee", iconOnly: true },
-						],
-						shortcuts: TASK_KEYS,
-						actions: [{ id: "actions", label: "Actions" }],
-						barFields: false,
-						prefixAt: 1,
-						noPeekButton: true,
-						create: "New task",
-						noun: { one: "task", other: "tasks" },
-						empty: readFailed(h.queries.tasks)
-							? { title: "Couldn't load the tasks", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: inProject === null ? "No tasks yet" : "No tasks in this project yet",
-									hint: "File the first one above.",
-									art: "statuses",
-								},
-						fresh: model.fresh,
-						outcomes: model.outcomes,
-					},
-					onEmit: only({
-						RequestedEdit: (edit) => TasksPageMessage.RequestedEdit(edit),
-						RequestedAction: ({ action, items }) =>
-							TasksPageMessage.RequestedAction({ action, items }),
-						RequestedMore: () => TasksPageMessage.RequestedMore(),
-						RequestedCreate: ({ group }) =>
-							TasksPageMessage.ComposedInGroup({ group: group ?? "" }),
-					}),
-				}),
-			),
+			onBoard(h.props.list, model.layout)
+				? boardFilter === undefined
+					? null
+					: TaskBoard(h, {
+							props: {
+								filter: boardFilter,
+								statuses: BOARD_COLUMNS.filter(
+									(status) =>
+										(statusesOf(model.tab)?.includes(status) ?? true) &&
+										(boardFilter.statuses?.includes(status) ?? true),
+								),
+							},
+						})
+				: h.div.attrs(sx(styles.list)).children(
+						RecordList(h, {
+							props: {
+								label: "Tasks",
+								records: tasks.map(toItem(prefixShown(h.queries.me))),
+								more: hasMoreTasks(h.queries.tasks),
+								...(countsOf(h.queries.counts) === undefined
+									? {}
+									: { totals: countsOf(h.queries.counts) }),
+								loading: AsyncResult.isInitial(h.queries.tasks),
+								fields: listFields(peopleOf(h.queries.people), projectsOf(h.queries.projects)),
+								view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
+								columns: [
+									{ key: "priority", at: "start", iconOnly: true },
+									{ key: "status", at: "start", iconOnly: true },
+									...(inProject === null ? [{ key: "project" }] : []),
+									{ key: "subtasks" },
+									{ key: "created" },
+									{ key: "assignee", iconOnly: true },
+								],
+								shortcuts: TASK_KEYS,
+								actions: [{ id: "actions", label: "Actions" }],
+								barFields: false,
+								prefixAt: 1,
+								noPeekButton: true,
+								create: "New task",
+								noun: { one: "task", other: "tasks" },
+								empty: readFailed(h.queries.tasks)
+									? { title: "Couldn't load the tasks", hint: NOT_LOADED, art: "statuses" }
+									: {
+											title: inProject === null ? "No tasks yet" : "No tasks in this project yet",
+											hint: "File the first one above.",
+											art: "statuses",
+										},
+								fresh: model.fresh,
+								outcomes: model.outcomes,
+							},
+							onEmit: only({
+								RequestedEdit: (edit) => TasksPageMessage.RequestedEdit(edit),
+								RequestedAction: ({ action, items }) =>
+									TasksPageMessage.RequestedAction({ action, items }),
+								RequestedMore: () => TasksPageMessage.RequestedMore(),
+								RequestedCreate: ({ group }) =>
+									TasksPageMessage.ComposedInGroup({ group: group ?? "" }),
+							}),
+						}),
+					),
 			model.palette === null
 				? null
 				: ActionsPalette(
