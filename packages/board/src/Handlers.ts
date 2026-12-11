@@ -369,6 +369,15 @@ export const handlers = (
 
 		GroupUndo: ({ group, key }, { headers }) =>
 			change("GroupUndo", headers, (actor) => board.undoGroups.run(group, actor, key)),
+		ImportList: (_, { headers }) =>
+			read("ImportList", headers, (actor) => {
+				personOnly("Import", actor)
+				return board.imports.list()
+			}),
+		ImportConfirm: ({ id, people, ticked }, { headers }) =>
+			change("ImportConfirm", headers, (actor) => board.imports.confirm(id, people, ticked, actor)),
+		ImportStop: ({ id }, { headers }) =>
+			change("ImportStop", headers, (actor) => board.imports.stop(id, actor)),
 		GroupChanges: ({ group }, { headers }) =>
 			read("GroupChanges", headers, (actor) => board.undoGroups.changes(group, actor)),
 		GroupUndoPlan: ({ group }, { headers }) =>

@@ -9,6 +9,7 @@ import { contactType, makeContacts } from "./Contacts.ts"
 import { fileType, makeFiles } from "./Files.ts"
 import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
+import { makeImports } from "./Imports.ts"
 import { makeSessions, makeUndoGroups } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
@@ -44,6 +45,22 @@ import { FIRST_PREFIX } from "./Values.ts"
 /** A sentence as the clause after a colon: lower-case first letter, no closing period. */
 const asClause = (sentence: string) =>
 	`${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`.replace(/\.$/u, "")
+
+/**
+ * What an import brought in shows as one line: the first it wrote of the
+ * record, and none of the rest. What anyone did after stays as it was.
+ */
+const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArray<A>) => {
+	let imported = false
+	return lines.filter((line) => {
+		if (line.door !== "import") {
+			return true
+		}
+		const first = !imported
+		imported = true
+		return first
+	})
+}
 
 export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
@@ -90,6 +107,7 @@ export const makeBoard = (sql: Sql) => {
 	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
 	const undoGroups = makeUndoGroups(sql, records)
+	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 	const setPrefix = (to: string) => {
 		if (!/^[A-Z]{1,5}$/u.test(to)) {
@@ -143,6 +161,7 @@ export const makeBoard = (sql: Sql) => {
 		contacts,
 		goBack,
 		attachments,
+		imports,
 		approvals,
 		notices,
 		sessions,
@@ -207,8 +226,10 @@ export const makeBoard = (sql: Sql) => {
 		 * of the links it is an end of, in the order they were made.
 		 */
 		activity: (type: "task" | "project", id: string) =>
-			[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
-				(a, b) => a.seq - b.seq,
+			collapseImports(
+				[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
+					(a, b) => a.seq - b.seq,
+				),
 			),
 		/** Posts a message and attaches the files it names, or does neither. */
 		postMessage: (message: NewMessage, actor: Actor, key: string): Message =>

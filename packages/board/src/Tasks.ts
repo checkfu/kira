@@ -123,7 +123,12 @@ export type NewTask = typeof NewTask.Type
 /** A task brought from another tracker: it keeps its number and when it was filed. */
 export const ImportedTask = Schema.Struct({
 	...NewTask.fields,
-	number: Schema.Int.check(Schema.isGreaterThan(0)),
+	/** The number to keep, from another Kira; left out, it takes the next, as a new task does. */
+	number: Schema.optional(Schema.Int.check(Schema.isGreaterThan(0))),
+	/** The key it had where it came from, such as ENG-12: it is still found by that. */
+	oldKey: Schema.optional(
+		Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9]{0,9}-\d{1,9}$/u)),
+	),
 	filedAt: Schema.Int,
 })
 export type ImportedTask = typeof ImportedTask.Type
@@ -203,8 +208,13 @@ const whereOf = (filter: TaskFilter) => {
 	const text = filter.text ?? ""
 	const number = numberIn(text)
 	if (number !== undefined) {
-		where.push("number = ?")
-		binds.push(number)
+		// a key a task had where it was imported from (ENG-12) finds that task alone; other
+		// text finds the task with that number here
+		const key = text.trim().toUpperCase()
+		where.push(
+			"(old_key = ? OR (number = ? AND NOT EXISTS (SELECT 1 FROM tasks AS t WHERE t.old_key = ?)))",
+		)
+		binds.push(key, number, key)
 	} else {
 		const found = containing(
 			text,
@@ -515,19 +525,24 @@ export const makeTasks = (sql: Sql, records: Records) => {
 		 * someone else holds is refused, and costs the other rows nothing.
 		 */
 		import: (task: ImportedTask, actor: Actor, key: string) => {
-			const { number, filedAt, ...rest } = task
+			const { number, oldKey, filedAt, ...rest } = task
 			if (read(task.id) !== undefined) {
 				return { task: existing(task.id), added: false }
 			}
 			return sql.atomically(() => {
-				if (any(sql, "SELECT 1 FROM tasks WHERE number = ?", number)) {
+				if (number !== undefined && any(sql, "SELECT 1 FROM tasks WHERE number = ?", number)) {
 					throw refusal("IdTaken", `Another task already has the number ${number}.`)
 				}
-				const fields = insert(rest, number, filedAt)
-				sql.run(
-					"INSERT INTO counters (name, last) VALUES ('task', ?) ON CONFLICT (name) DO UPDATE SET last = MAX(last, excluded.last)",
-					number,
-				)
+				const fields = insert(rest, number ?? nextNumber(), filedAt)
+				if (number !== undefined) {
+					sql.run(
+						"INSERT INTO counters (name, last) VALUES ('task', ?) ON CONFLICT (name) DO UPDATE SET last = MAX(last, excluded.last)",
+						number,
+					)
+				}
+				if (oldKey !== undefined) {
+					sql.run("UPDATE tasks SET old_key = ? WHERE id = ?", oldKey.toUpperCase(), task.id)
+				}
 				records.created("task", task.id, fields, { ...actor, at: filedAt }, key)
 				return { task: existing(task.id), added: true }
 			})

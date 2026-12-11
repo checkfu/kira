@@ -89,6 +89,8 @@ CREATE TABLE tasks (
 	archived_with TEXT,
 	-- The agent doing the work, an agents id; the assignee stays responsible.
 	delegate TEXT,
+	-- The key it had where it was imported from, such as ENG-12: still found by it.
+	old_key TEXT,
 	archived INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
@@ -102,6 +104,7 @@ CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
 CREATE INDEX tasks_counts ON tasks (archived, status);
 CREATE INDEX tasks_original ON tasks (original) WHERE original IS NOT NULL;
 CREATE INDEX tasks_parent ON tasks (parent, number) WHERE parent IS NOT NULL;
+CREATE INDEX tasks_old_key ON tasks (old_key) WHERE old_key IS NOT NULL;
 
 -- Computers people connected to run coding sessions on, with their own tools and logins.
 -- Whether one is reachable now is not kept here. Nothing typed or shown in a terminal is kept at all.
@@ -399,6 +402,27 @@ CREATE TABLE session_reviews (
 	by TEXT NOT NULL,
 	at INTEGER NOT NULL,
 	PRIMARY KEY (agent, day)
+);
+-- An import from another tool, and its own small state. Everything it writes is a change
+-- keyed 'import:<id>:...', so one group undo takes it back. Its source's key is never here.
+CREATE TABLE imports (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	by TEXT NOT NULL,
+	-- uploaded, running, done, failed or stopped
+	state TEXT NOT NULL,
+	done INTEGER NOT NULL DEFAULT 0,
+	total INTEGER NOT NULL DEFAULT 0,
+	-- what the source holds that needs a person's say: its people, and its private parts
+	offered TEXT NOT NULL DEFAULT '{"people":[],"private":[]}',
+	-- each outside person's member address, or null to keep them a contact
+	people TEXT NOT NULL DEFAULT '{}',
+	-- the private parts the importing person ticked in
+	ticked TEXT NOT NULL DEFAULT '[]',
+	counts TEXT NOT NULL DEFAULT '{}',
+	why TEXT,
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER
 );
 `,
 ]

@@ -560,7 +560,9 @@ export const makeNotices = (sql: Sql) => {
 
 		/**
 		 * A thread's unread count for a person: its messages after their read
-		 * mark that aren't their own and aren't retracted.
+		 * mark that aren't their own and aren't retracted. With no mark, what
+		 * came before they joined is not news to them: a thread an import
+		 * brought in, or one that was there already, starts read.
 		 */
 		unreadIn: (person: string, type: SubjectType, id: string): number =>
 			rows(
@@ -568,13 +570,16 @@ export const makeNotices = (sql: Sql) => {
 				Schema.Struct({ count: Schema.Int }),
 				`SELECT COUNT(*) AS count FROM messages
 				WHERE home_type = ? AND home = ? AND archived = 0 AND author != ?
-					AND created_at > COALESCE((SELECT at FROM read_marks WHERE person = ? AND subject_type = ? AND subject = ?), -1)`,
+					AND created_at > COALESCE(
+						(SELECT at FROM read_marks WHERE person = ? AND subject_type = ? AND subject = ?),
+						(SELECT joined_at FROM people WHERE email = ?), -1)`,
 				type,
 				id,
 				person,
 				person,
 				type,
 				id,
+				person,
 			)[0]?.count ?? 0,
 	}
 }
