@@ -17,7 +17,15 @@ import { actorOf, SessionLive } from "./Session.ts"
 import { CardStoresD1 } from "./CardDatabase.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
 
-const KiraLive = Layer.mergeAll(SessionLive, MembershipLive).pipe(
+/**
+ * Traces: every span the model and the server open (a command, a view's
+ * delivery, a query, a read of D1) shows in the Worker's trace next to the
+ * platform's own, so a slow request says where its time went. Logs are on
+ * by default.
+ */
+const Traces = Cloudflare.Telemetry()
+
+const KiraLive = Layer.mergeAll(SessionLive, MembershipLive, Traces).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provideMerge(TextVault),
 	Layer.provide(Layer.mergeAll(TextStoreD1, CardStoresD1)),
