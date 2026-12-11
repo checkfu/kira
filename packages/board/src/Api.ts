@@ -242,6 +242,13 @@ export class GroupUndo extends Rpc.make("GroupUndo", {
 	error: Refused,
 }) {}
 
+/** The lines a group undo would take, oldest first, each with its home. People only. */
+export class GroupChanges extends Rpc.make("GroupChanges", {
+	payload: { group: UndoGroup },
+	success: Schema.Array(SessionLine),
+	error: Refused,
+}) {}
+
 /** What a group undo would do, line by line, without doing it. People only. */
 export class GroupUndoPlan extends Rpc.make("GroupUndoPlan", {
 	payload: { group: UndoGroup },
@@ -678,6 +685,7 @@ export const Api = RpcGroup.make(
 	GoBackPlan,
 	GroupUndo,
 	GroupUndoPlan,
+	GroupChanges,
 	UndoLast,
 	BackupTake,
 	BackupRestore,
