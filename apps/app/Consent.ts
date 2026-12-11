@@ -47,7 +47,32 @@ const page = (status: number, title: string, body: string) =>
 const expired = () =>
 	page(400, "Sign-in expired", "<h1>This sign-in has expired</h1><p>Start again from your app.</p>")
 
+/**
+ * A machine asking to be connected: what it will do, and, in plain words,
+ * that the rest of the workspace can watch what runs on it.
+ */
+const machineConsent = (id: string, waiting: Waiting, person: string) =>
+	page(
+		200,
+		`Connect ${waiting.client.name}?`,
+		`<h1>Connect ${escape(waiting.client.name)} to Kira as you?</h1>
+<p>This computer will run your Code sessions in its own terminals, with the coding tools you are signed in to there. Kira is given none of those sign-ins.</p>
+<p class="warn"><strong>Everyone in this workspace can watch</strong> the Code sessions on this machine as they happen. Only you, <strong>${escape(person)}</strong>, can type in them.</p>
+<p>It cannot read or change tasks, messages or files in Kira. You can disconnect it in Kira at any time.</p>
+<p>Access goes to <strong>${escape(waiting.client.redirectHost)}</strong>. Continue only if you just started this from that computer.</p>
+<form method="post" action="${CONSENT_PATH}">
+	<input type="hidden" name="sign-in" value="${escape(id)}">
+	<div class="row">
+		<button name="answer" value="deny">Deny</button>
+		<button name="answer" value="allow" autofocus>Connect</button>
+	</div>
+</form>`,
+	)
+
 const consent = (id: string, waiting: Waiting, person: string) => {
+	if (waiting.scope.includes("machine")) {
+		return machineConsent(id, waiting, person)
+	}
 	const name = escape(waiting.client.name)
 	const origin =
 		waiting.client.domain === null

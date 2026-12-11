@@ -27,6 +27,8 @@ import { makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
 import { IMPORT_START_PATH, makeImportRoutes } from "./ImportRoutes.ts"
 import { trackerApi } from "./TrackerApi.ts"
+import { Machine } from "./Machine.ts"
+import { makeMachineRoutes } from "./MachineRoutes.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -102,12 +104,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			),
 			// where imports from the tracker read; unset, this workspace imports none
 			Effect.orDie(Config.option(Config.String("TRACKER_API_URL"))),
+			Machine,
 		]),
-		([checkfu, state, bucket, trackerUrl]) =>
+		([checkfu, state, bucket, trackerUrl, machines]) =>
 			Effect.gen(function* () {
 				const board = makeBoard(sqlOf(state.raw.storage))
 				const code = makeCodeRoutes(board, checkfu)
 				const files = makeFileRoutes(board, bucket)
+				const gate = makeMachineRoutes(board)
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
 				const names = callerHeaders(yield* (yield* SecureRandom.SecureRandom).ulid)
@@ -178,6 +182,27 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						again(id, 0, at).pipe(Effect.provideContext(runtime)),
 					)
 				const imports = makeImportRoutes(board, job, sourceFor, nudge)
+				/** The sessions whose machine has been told they wait for a terminal. */
+				let nudged = new Set<string>()
+				/**
+				 * Tells a machine when a new session waits for its terminal. Read from
+				 * the board after every change, so it holds however the session was
+				 * opened; a machine that is away reads its sessions when it is back.
+				 */
+				const nudge = Effect.suspend(() => {
+					const owed = board.code.awaiting()
+					const fresh = new Set(
+						owed.filter(({ session }) => !nudged.has(session)).map(({ machine }) => machine),
+					)
+					nudged = new Set(owed.map(({ session }) => session))
+					return Effect.forEach(
+						fresh,
+						(machine) => Effect.ignore(machines.getByName(machine).poke()),
+						{ discard: true },
+					)
+				})
+				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
+				const settle = Effect.andThen(tell, nudge)
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
@@ -237,7 +262,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return response
 						}
 						if (path === MCP_PATH) {
-							return yield* Effect.ensuring(Effect.scoped(door), tell).pipe(
+							return yield* Effect.ensuring(Effect.scoped(door), settle).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),
@@ -250,6 +275,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === IMPORT_START_PATH && request.method === "POST") {
 							return yield* Effect.ensuring(imports, tell)
 						}
+						const machined = gate.route(path, request.method)
+						if (Option.isSome(machined)) {
+							return yield* Effect.ensuring(machined.value, settle)
+						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
 							return yield* filed.value
@@ -260,7 +289,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === RPC_PATH) {
 							// a purge leaves bytes behind: they are deleted before the call is over
-							return yield* Effect.ensuring(rpc, Effect.andThen(tell, files.sweep)).pipe(
+							return yield* Effect.ensuring(rpc, Effect.andThen(settle, files.sweep)).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),
@@ -269,6 +298,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						return HttpServerResponse.text("Not Found", { status: 404 })
 					}),
+					/** The server's gates, asked before it hands a line to a machine's object. */
+					reach: (session: string, email: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),
+					admitMachine: (machine: string, owner: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, at)),
+					knownMachines: (email: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.known(email, at)),
 					// Pages send nothing; a stray message is dropped.
 					webSocketMessage: () => Effect.void,
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>

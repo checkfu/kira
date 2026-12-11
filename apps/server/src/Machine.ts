@@ -1,0 +1,193 @@
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import { Size } from "@kira/wire/Machine"
+import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
+import { HttpServerRequest } from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { makeRelay } from "./Relay.ts"
+import type { MachineLine, PageLine } from "./Relay.ts"
+
+/** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
+export const TERMINAL_HEADER = "x-kira-terminal"
+export const STEER_HEADER = "x-kira-steer"
+
+/** Where the server sends a line once its gate has let it through. */
+export const MACHINE_LINE = "/line/machine"
+export const PAGE_LINE = "/line/page"
+
+/** What a socket is, kept with it so it is still known after the object has slept. */
+const Line = Schema.Union([
+	Schema.Struct({ role: Schema.Literal("machine") }),
+	Schema.Struct({
+		role: Schema.Literal("page"),
+		view: Schema.Finite,
+		terminal: Schema.String,
+		steer: Schema.Boolean,
+		size: Schema.NullOr(Size),
+	}),
+])
+type Line = typeof Line.Type
+const readLine = Schema.decodeUnknownOption(Line)
+
+const OPEN = 1
+
+const upgrading = (request: HttpServerRequest) =>
+	Option.getOrUndefined(Headers.get(request.headers, "upgrade")) === "websocket"
+
+/** Closes a socket that may already be closed. */
+const shut = (
+	socket: { close(code: number, reason: string): void },
+	code: number,
+	reason: string,
+) => {
+	try {
+		socket.close(code, reason)
+	} catch {
+		// already closed
+	}
+}
+
+/**
+ * A machine: one Durable Object for each computer a person connected, named
+ * by the machine's id. It holds the machine's line and the lines of the
+ * pages showing its terminals, and passes bytes between them. It keeps
+ * nothing: no board, no storage, no record of what a terminal showed.
+ *
+ * Only the server reaches it, after the board has said the caller may: a
+ * machine's line once its sign-in was checked, a page's line with the
+ * terminal it may see and whether it may type. The sockets sleep with the
+ * object, so an idle terminal costs nothing.
+ */
+export class Machine extends Cloudflare.DurableObject<Machine>()(
+	"Machine",
+	Effect.map(Effect.service(Cloudflare.DurableObjectState), (state) =>
+		Effect.sync(() => {
+			type Socket = ReturnType<typeof state.raw.getWebSockets>[number]
+			/** A socket on its way out, which the runtime may still list. */
+			let leaving: Socket | undefined
+			const send = (socket: Socket) => (message: string | Uint8Array) => {
+				try {
+					socket.send(message)
+				} catch {
+					// a line that has gone is sent nothing; it closes on its own
+				}
+			}
+			const lineOf = (socket: Socket) =>
+				Option.getOrUndefined(readLine(socket.deserializeAttachment()))
+			const live = (tag: string) =>
+				state.raw
+					.getWebSockets(tag)
+					.filter((socket) => socket !== leaving && socket.readyState === OPEN)
+			const machine = (): MachineLine | undefined => {
+				const socket = live("machine").at(-1)
+				return socket === undefined ? undefined : { send: send(socket) }
+			}
+			const pageOf = (socket: Socket): PageLine | undefined => {
+				const line = lineOf(socket)
+				return line?.role !== "page"
+					? undefined
+					: {
+							view: line.view,
+							terminal: line.terminal,
+							steer: line.steer,
+							size: line.size,
+							send: send(socket),
+							resized: (size) => socket.serializeAttachment({ ...line, size } satisfies Line),
+							close: (reason) => shut(socket, 1000, reason.slice(0, 100)),
+						}
+			}
+			const relay = makeRelay({
+				machine,
+				pages: () => live("page").flatMap((socket) => pageOf(socket) ?? []),
+			})
+			/** A number no open view has. */
+			const freshView = () => {
+				const taken = new Set(live("page").map((socket) => lineOf(socket)))
+				const held = new Set(
+					[...taken].flatMap((line) => (line?.role === "page" ? [line.view] : [])),
+				)
+				for (;;) {
+					const [view = 0] = crypto.getRandomValues(new Uint32Array(1))
+					if (!held.has(view)) {
+						return view
+					}
+				}
+			}
+
+			return {
+				fetch: Effect.gen(function* () {
+					const request = yield* HttpServerRequest
+					const path = new URL(request.url, "http://kira").pathname
+					if (!upgrading(request)) {
+						return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
+					}
+					if (path === MACHINE_LINE) {
+						// one line a machine: a newer one takes the older one's place
+						for (const older of live("machine")) {
+							shut(older, 4001, "Replaced by a newer line")
+						}
+						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["machine"] })
+						socket.serializeAttachment({ role: "machine" } satisfies Line)
+						relay.machineJoined()
+						return response
+					}
+					if (path === PAGE_LINE) {
+						const terminal = Headers.get(request.headers, TERMINAL_HEADER)
+						if (Option.isNone(terminal)) {
+							return HttpServerResponse.text("Not Found", { status: 404 })
+						}
+						const [response, socket] = yield* Cloudflare.upgrade({ tags: ["page"] })
+						socket.serializeAttachment({
+							role: "page",
+							view: freshView(),
+							terminal: terminal.value,
+							steer: Option.getOrUndefined(Headers.get(request.headers, STEER_HEADER)) === "yes",
+							size: null,
+						} satisfies Line)
+						const page = pageOf(socket.ws)
+						if (page !== undefined) {
+							relay.pageJoined(page)
+						}
+						return response
+					}
+					return HttpServerResponse.text("Not Found", { status: 404 })
+				}),
+				/** Whether the machine's line is up. */
+				online: () => Effect.sync(() => machine() !== undefined),
+				/** The board has something new for the machine. */
+				poke: () => Effect.sync(() => relay.poke()),
+				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
+					Effect.sync(() => {
+						const said = typeof message === "string" ? message : new Uint8Array(message)
+						if (lineOf(socket.ws)?.role === "machine") {
+							relay.machineSaid(said)
+							return
+						}
+						const page = pageOf(socket.ws)
+						if (page !== undefined) {
+							relay.pageSaid(page, said)
+						}
+					}),
+				webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
+					Effect.sync(() => {
+						leaving = socket.ws
+						try {
+							const page = pageOf(socket.ws)
+							if (page === undefined) {
+								relay.machineLeft()
+							} else {
+								relay.pageLeft(page)
+							}
+							socket.ws.close(code, reason)
+						} catch {
+							// a close the runtime will not repeat (no status, or abnormal) needs no answer
+						} finally {
+							leaving = undefined
+						}
+					}),
+			}
+		}),
+	),
+) {}

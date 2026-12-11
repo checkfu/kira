@@ -5,6 +5,7 @@ import {
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
 import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER } from "@kira/board/Handlers"
+import { MACHINE_HEADER, MACHINE_PROTOCOL } from "@kira/wire/Machine"
 import {
 	CONSENT_PATH,
 	newWaitingId,
@@ -22,6 +23,12 @@ import {
  * in. When they allow it, the door connects a new Agent for them and hands
  * the client its tokens. Each sign-in is its own agent; its calls reach the
  * server stamped as that agent, for that person, through door "mcp".
+ *
+ * A person's machine signs in the same way, for a different thing: its
+ * tokens are for /machine and carry the scope "machine", never "kira". So a
+ * machine's token opens no MCP call, and an app's token opens no machine's
+ * line. What a machine may do is hold its line and say where its sessions'
+ * terminals are; it reads nothing of the board.
  */
 
 export interface Env {
@@ -31,18 +38,28 @@ export interface Env {
 	readonly APP_URL: string
 }
 
-/** What a grant carries: the person who allowed it and the agent it made. */
+/** What a grant carries: the person who allowed it, and the agent or the machine it made. */
 interface Grant {
 	readonly person: string
-	readonly agent: string
+	readonly agent?: string
+	readonly machine?: string
 }
 
-const SCOPES = ["kira", "offline_access"]
+const MACHINE_SCOPE = "machine"
+const SCOPES = ["kira", MACHINE_SCOPE, "offline_access"]
+const MACHINE_PATH = "/machine"
+const MACHINE_METADATA = "/.well-known/oauth-protected-resource/machine"
 
 const roles = new Map<
 	string,
-	{ readonly auth: OAuthAuthorizationServer<Env>; readonly mcp: OAuthResourceServer<Env, Grant> }
+	{
+		readonly auth: OAuthAuthorizationServer<Env>
+		readonly mcp: OAuthResourceServer<Env, Grant>
+		readonly machine: OAuthResourceServer<Env, Grant>
+	}
 >()
+
+const forbidden = () => new Response("Forbidden", { status: 403 })
 
 /** The door's issuer is its own origin, so it needs no config naming itself. */
 const rolesFor = (origin: string) => {
@@ -52,7 +69,8 @@ const rolesFor = (origin: string) => {
 	}
 	const auth = new OAuthAuthorizationServer<Env>({
 		issuer: origin,
-		resources: [`${origin}/mcp`],
+		resources: [`${origin}/mcp`, `${origin}${MACHINE_PATH}`],
+		defaultResource: `${origin}/mcp`,
 		scopesSupported: SCOPES,
 		clientIdMetadataDocumentEnabled: true,
 		clientRegistrationEndpoint: "/register",
@@ -69,6 +87,9 @@ const rolesFor = (origin: string) => {
 		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
 		handler: {
 			fetch: (request, env, ctx) => {
+				if (ctx.props.agent === undefined) {
+					return forbidden()
+				}
 				const forwarded = new Request(request)
 				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
 				forwarded.headers.set(AGENT_HEADER, ctx.props.agent)
@@ -77,9 +98,33 @@ const rolesFor = (origin: string) => {
 			},
 		},
 	})
-	const both = { auth, mcp }
-	roles.set(origin, both)
-	return both
+	const machine = new OAuthResourceServer<Env, Grant>({
+		resourceMetadata: {
+			resource: `${origin}${MACHINE_PATH}`,
+			authorization_servers: [origin],
+			resource_name: "Kira, for a machine",
+		},
+		requiredScopes: [MACHINE_SCOPE],
+		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
+		handler: {
+			fetch: (request, env, ctx) => {
+				if (ctx.props.machine === undefined) {
+					return forbidden()
+				}
+				const forwarded = new Request(request)
+				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
+				forwarded.headers.set(MACHINE_HEADER, ctx.props.machine)
+				// its token came in this header on a WebSocket: the server is not sent it
+				if (forwarded.headers.has("sec-websocket-protocol")) {
+					forwarded.headers.set("sec-websocket-protocol", MACHINE_PROTOCOL)
+				}
+				return env.KIRA.fetch(forwarded)
+			},
+		},
+	})
+	const all = { auth, mcp, machine }
+	roles.set(origin, all)
+	return all
 }
 
 const escape = (value: string) => value.replaceAll(/[&<>"']/gu, (c) => `&#${c.charCodeAt(0)};`)
@@ -93,10 +138,50 @@ const page = (status: number, message: string) =>
 		},
 	)
 
+/** A machine's name in Kira: what it called itself when it signed in, cut to fit. */
+const machineName = (client: string) => client.trim().slice(0, 80).trim() || "A machine"
+
+/**
+ * A machine's line is a WebSocket, which cannot carry an Authorization
+ * header from every runtime. So its token comes as the second subprotocol it
+ * offers, after the protocol's own name, and is moved to the header here.
+ */
+const withLineToken = (request: Request) => {
+	const [protocol, token] = (request.headers.get("sec-websocket-protocol") ?? "")
+		.split(",")
+		.map((each) => each.trim())
+	if (
+		protocol !== MACHINE_PROTOCOL ||
+		token === undefined ||
+		request.headers.has("authorization")
+	) {
+		return request
+	}
+	const carried = new Request(request)
+	carried.headers.set("authorization", `Bearer ${token}`)
+	return carried
+}
+
+/** The line's answer names the protocol it speaks, as a WebSocket client expects. */
+const asLine = (response: Response) =>
+	response.status === 101
+		? new Response(null, {
+				status: 101,
+				webSocket: response.webSocket,
+				headers: { "Sec-WebSocket-Protocol": MACHINE_PROTOCOL },
+			})
+		: response
+
 /** GET /authorize: check the request, then send the browser to the consent page. */
 const authorize = async (request: Request, env: Env, auth: OAuthAuthorizationServer<Env>) => {
 	const oauth = auth.getOAuthApi(env)
 	const parsed = await oauth.parseAuthRequest(request)
+	// a sign-in is for an app or for a machine, never both: neither token may open the other's way in
+	const forMachine = parsed.resource === `${new URL(request.url).origin}${MACHINE_PATH}`
+	const asksMachine = parsed.scope.includes(MACHINE_SCOPE)
+	if (forMachine !== asksMachine || (asksMachine && parsed.scope.includes("kira"))) {
+		return page(400, "A sign-in is for an app or for a machine, never both. Start again.")
+	}
 	const details = await oauth.describeConsent(parsed)
 	const consent = await oauth.beginConsent(parsed)
 	const id = newWaitingId()
@@ -132,6 +217,31 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	}
 	const approved = await oauth.approveConsent(request, waiting.handle)
 	const person = waiting.answer.person
+	if (approved.request.scope.includes(MACHINE_SCOPE)) {
+		const machine = `machine_${newWaitingId().slice(0, 32)}`
+		const connected = await env.KIRA.fetch(
+			new Request("https://kira.internal/door/machine", {
+				method: "POST",
+				headers: { [ACTOR_HEADER]: person, "Content-Type": "application/json" },
+				body: JSON.stringify({ machine, name: machineName(waiting.client.name) }),
+			}),
+		)
+		if (!connected.ok) {
+			return page(
+				403,
+				"Kira could not connect this machine for you. Have you joined the workspace?",
+			)
+		}
+		const { redirectTo } = await oauth.completeAuthorization({
+			request: approved.request,
+			userId: person,
+			metadata: { machine, client: waiting.client.name },
+			scope: approved.request.scope,
+			props: { person, machine } satisfies Grant,
+		})
+		approved.headers.set("Location", redirectTo)
+		return new Response(null, { status: 302, headers: approved.headers })
+	}
 	const agent = `agent_${newWaitingId().slice(0, 32)}`
 	const connected = await env.KIRA.fetch(
 		new Request("https://kira.internal/door/connect", {
@@ -162,18 +272,25 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
-		const { auth, mcp } = rolesFor(url.origin)
+		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.
 		const clean = new Request(request)
 		clean.headers.delete(ACTOR_HEADER)
 		clean.headers.delete(AGENT_HEADER)
 		clean.headers.delete(APP_URL_HEADER)
+		clean.headers.delete(MACHINE_HEADER)
 		try {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)
 			}
 			if (url.pathname === RETURN_PATH && request.method === "GET") {
 				return await answered(clean, env, auth)
+			}
+			if (url.pathname === MACHINE_METADATA) {
+				return await machine.fetch(clean, env, ctx)
+			}
+			if (url.pathname.startsWith(`${MACHINE_PATH}/`)) {
+				return asLine(await machine.fetch(withLineToken(clean), env, ctx))
 			}
 			if (
 				url.pathname === "/mcp" ||

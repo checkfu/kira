@@ -1,14 +1,37 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
+import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import { Machine, MACHINE_LINE, PAGE_LINE, STEER_HEADER, TERMINAL_HEADER } from "./Machine.ts"
 import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
+/** A page's line to a session's terminal. */
+const TERMINAL_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminal$/u
+/** Which machines' lines are up. */
+const ONLINE_PATH = "/api/machines/online"
+/** A machine's own line. */
+const MACHINE_SOCKET = "/machine/socket"
+/** A machine being connected for the person who allowed it at the door. */
+const MACHINE_CONNECT = "/door/machine"
+
+const refused = (status: number, error: string) =>
+	HttpServerResponse.jsonUnsafe({ error }, { status })
+
 /**
- * The server: the one way in to the workspace object. It has no public
- * address. The app's worker and the door's worker reach it, each after its
- * own gate has named the caller in the request's headers, and it hands the
- * request to the object, which holds the board and answers everything.
+ * The server: the one way in to the workspace object and to the machines'
+ * objects. It has no public address. The app's worker and the door's worker
+ * reach it, each after its own gate has named the caller in the request's
+ * headers.
+ *
+ * Everything about the board goes to the workspace, which holds it. A line
+ * to a machine is asked of the board first: a page's line to a terminal only
+ * through its session, a machine's own line only while its sign-in stands.
+ * Then the line is handed to that machine's object, which passes bytes and
+ * keeps none.
  */
 export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 	"KiraServer",
@@ -19,11 +42,76 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 	},
 	Effect.gen(function* () {
 		const board = yield* workspace
+		const machines = yield* Machine
 		return {
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
 				const path = pathOf(request.url)
-				if (path.startsWith("/api/") || path === MCP_PATH || path === CONNECT_PATH) {
+				const caller = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+				const [, session] = TERMINAL_ROUTE.exec(path) ?? []
+				if (session !== undefined) {
+					if (caller === undefined) {
+						return refused(401, "Signed out")
+					}
+					const reach = yield* board().reach(session, caller).pipe(Effect.orDie)
+					if (!reach.ok) {
+						return refused(reach.status, reach.error)
+					}
+					return yield* machines
+						.getByName(reach.machine)
+						.fetch(
+							request.modify({
+								url: PAGE_LINE,
+								headers: Headers.setAll(request.headers, {
+									[TERMINAL_HEADER]: reach.terminal,
+									[STEER_HEADER]: reach.steer ? "yes" : "no",
+								}),
+							}),
+						)
+						.pipe(Effect.orDie)
+				}
+				if (path === ONLINE_PATH && request.method === "GET") {
+					if (caller === undefined) {
+						return refused(401, "Signed out")
+					}
+					const known = yield* board().knownMachines(caller).pipe(Effect.orDie)
+					if (!known.ok) {
+						return refused(known.status, known.error)
+					}
+					const online = yield* Effect.forEach(
+						known.machines,
+						(id) =>
+							machines
+								.getByName(id)
+								.online()
+								.pipe(
+									Effect.map((up) => (up ? [id] : [])),
+									Effect.orElseSucceed(() => []),
+								),
+						{ concurrency: 8 },
+					)
+					return HttpServerResponse.jsonUnsafe({ online: online.flat() })
+				}
+				if (path === MACHINE_SOCKET) {
+					const machine = Option.getOrUndefined(Headers.get(request.headers, MACHINE_HEADER))
+					if (caller === undefined || machine === undefined) {
+						return refused(401, "Signed out")
+					}
+					if (!(yield* board().admitMachine(machine, caller).pipe(Effect.orDie))) {
+						return refused(403, "This machine is no longer connected to Kira")
+					}
+					return yield* machines
+						.getByName(machine)
+						.fetch(request.modify({ url: MACHINE_LINE }))
+						.pipe(Effect.orDie)
+				}
+				if (
+					path.startsWith("/api/") ||
+					path.startsWith("/machine/") ||
+					path === MCP_PATH ||
+					path === CONNECT_PATH ||
+					path === MACHINE_CONNECT
+				) {
 					return yield* board().fetch(request).pipe(Effect.orDie)
 				}
 				return HttpServerResponse.text("Not Found", { status: 404 })

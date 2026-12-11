@@ -191,6 +191,22 @@ describe("code sessions", () => {
 			refused("NotFound", () => code.open({ ...ON_MINI, id: "m2" }, ada(), "k3"))
 		})
 
+		it("tells a machine its live sessions, and names the machines still owed a terminal", () => {
+			const { code } = withMachines()
+			code.open(ON_MINI, ada(), "k1")
+			code.open({ ...ON_MINI, id: "m2", title: "Second" }, ada(), "k2")
+			code.open({ id: "m3", title: "Bob's", machine: LAPTOP.id, harness: "codex" }, bob, "k3")
+			code.placed("m1", "t7", ada(), "k4")
+			code.edit("m2", "archived", false, true, ada(), "k5")
+			assert.deepStrictEqual(
+				code.onMachine(MINI.id).map((each) => [each.id, each.terminal]),
+				[["m1", "t7"]],
+			)
+			assert.deepStrictEqual(code.awaiting(), [{ session: "m3", machine: LAPTOP.id }])
+			code.placed("m3", "t1", bob, "k6")
+			assert.deepStrictEqual(code.awaiting(), [])
+		})
+
 		it("lists everyone's sessions when asked, and a person's own otherwise", () => {
 			const { code } = withMachines()
 			code.open(ON_MINI, ada(), "k1")

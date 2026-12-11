@@ -324,6 +324,28 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 			}
 		},
 
+		/**
+		 * The live sessions on a machine, oldest first, for the machine's own line:
+		 * the terminals it is to start, and the ones it may show.
+		 */
+		onMachine: (machine: string): ReadonlyArray<CodeSessionListed> =>
+			rows(
+				sql,
+				ListedRow,
+				`SELECT ${COLUMNS} FROM code_sessions WHERE machine = ? AND archived = 0
+				ORDER BY created_at, id`,
+				machine,
+			).map((row) => ({ ...row, archived: false })),
+
+		/** The live sessions whose terminal has not started, each with the machine that owes it. */
+		awaiting: (): ReadonlyArray<{ readonly session: string; readonly machine: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ session: Schema.String, machine: Schema.String }),
+				`SELECT id AS session, machine FROM code_sessions
+				WHERE machine IS NOT NULL AND terminal IS NULL AND archived = 0 ORDER BY created_at, id`,
+			),
+
 		/** Its run started on Checkfu: one Checkfu session, never another. */
 		attach: (id: string, checkfu: string, actor: Actor, key: string): CodeSession =>
 			learned(id, "checkfu", checkfu, actor, key),
