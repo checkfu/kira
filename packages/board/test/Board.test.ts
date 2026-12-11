@@ -1294,6 +1294,25 @@ describe("an agent's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
+	it("tasks are filtered by whose subtask they are, and by holding words from outside", () => {
+		const { tasks } = board()
+		const ids = (filter: Parameters<typeof tasks.list>[0]) =>
+			tasks
+				.list(filter, { take: 10 })
+				.entries.map((task) => task.id)
+				.toSorted()
+		tasks.file({ id: "top", title: "Top" }, ada(1), "k1")
+		tasks.file({ id: "sub", title: "Sub", parent: "top" }, ada(2), "k2")
+		tasks.file({ id: "out", title: "From outside" }, { ...agent(3), outside: true }, "k3")
+		assert.deepStrictEqual(ids({ parent: "top" }), ["sub"])
+		assert.deepStrictEqual(ids({ parent: null }), ["out", "top"])
+		assert.deepStrictEqual(ids({ outside: true }), ["out"])
+		assert.deepStrictEqual(ids({ outside: false }), ["sub", "top"])
+		// a person retitles it, but what it was made with still came from outside
+		tasks.edit("out", "title", "From outside", "Checked", ada(4), "k4")
+		assert.deepStrictEqual(ids({ outside: true }), ["out"])
+	})
+
 	it("its undo is planned line by line without doing it, and the run then ends as planned", () => {
 		const made = board()
 		const { tasks, sessions } = made
