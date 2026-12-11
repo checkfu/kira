@@ -1,3 +1,4 @@
+import { ISSUE_ROUTE, PROJECT_ROUTE } from "@kira/core/Address"
 import { Route } from "effect/ui"
 import { Schema } from "effect"
 import type { Issue } from "./Issue.ts"
@@ -6,9 +7,9 @@ import { issueKey } from "./Issue.ts"
 export const AppRoute = Route.union({
 	Issues: Route.make("/"),
 	Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	IssueByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
+	IssueByKey: Route.make(ISSUE_ROUTE, { params: { key: Schema.String } }),
 	Projects: Route.make("/projects"),
-	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
+	Project: Route.make(PROJECT_ROUTE, { params: { id: Schema.String } }),
 	ProjectIssues: Route.make("/project/:id/issues", { params: { id: Schema.String } }),
 	NotFound: Route.make("/*"),
 })
