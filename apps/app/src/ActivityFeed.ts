@@ -93,6 +93,11 @@ export const saidOf = (
 	const from = valueText(field, line.was, actors)
 	const to = valueText(field, line.now, actors)
 	if (to === null) {
+		if (label.endsWith(" of")) {
+			return from === null || from === ""
+				? `unmarked it as a ${label}`
+				: `unmarked it as a ${label} ${from}`
+		}
 		return from === null || from === "" ? `removed the ${label}` : `removed ${from} as the ${label}`
 	}
 	if (field?.kind === "person") {
@@ -100,6 +105,12 @@ export const saidOf = (
 	}
 	if (to === "") {
 		return `changed the ${label}`
+	}
+	// a field named for what the record is of another ("Duplicate of") reads as that
+	if (label.endsWith(" of")) {
+		return from === null || from === ""
+			? `made it a ${label} ${to}`
+			: `made it a ${label} ${to} instead of ${from}`
 	}
 	return from === null || from === ""
 		? `set the ${label} to ${to}`
