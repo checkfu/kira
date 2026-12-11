@@ -270,7 +270,7 @@ const linksOf = (detail: Detail): ReadonlyArray<LinkShown> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.links })
 
 /** A project's fields, as its activity words them. */
-const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
+export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Property> => [
 	projectStatusField,
 	priorityField,
 	leadField(people),

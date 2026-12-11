@@ -739,7 +739,17 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	args: { seq: Schema.Int },
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
 	error: Failure,
-	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
+	invalidates: () => [
+		Tasks,
+		TaskCounts,
+		Projects,
+		TaskGet,
+		ProjectGet,
+		CodeSessions,
+		CodeGet,
+		SessionsOf,
+		SessionChangesOf,
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -758,6 +768,17 @@ export class SessionsOf extends UiRpc.QueryService<SessionsOf>()("kira/Sessions"
 	staleTime: "10 seconds",
 }) {}
 
+/** What one agent's session changed, in order, each line with the task or project it is on. */
+export class SessionChangesOf extends UiRpc.QueryService<SessionChangesOf>()(
+	"kira/SessionChanges",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "SessionChanges",
+		staleTime: "10 seconds",
+	},
+) {}
+
 /** Puts back everything one agent's session changed that still stands. */
 export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSession", {
 	args: { agent: AgentId, day: Schema.String },
@@ -765,6 +786,7 @@ export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSessio
 	error: Failure,
 	invalidates: () => [
 		SessionsOf,
+		SessionChangesOf,
 		Tasks,
 		TaskCounts,
 		Projects,
@@ -868,6 +890,7 @@ export const KiraLayer = Layer.mergeAll(
 	WithdrawInvite.layer,
 	RemovePerson.layer,
 	SessionsOf.layer,
+	SessionChangesOf.layer,
 	UndoSession.layer,
 	TaskCounts.layer,
 	TaskGet.layer,

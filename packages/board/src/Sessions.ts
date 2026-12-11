@@ -39,7 +39,12 @@ export const Home = Schema.Struct({
 export type Home = typeof Home.Type
 
 /** A line of a session, with the task or project it is on. */
-export const SessionLine = Schema.Struct({ ...Change.fields, home: Schema.NullOr(Home) })
+export const SessionLine = Schema.Struct({
+	...Change.fields,
+	home: Schema.NullOr(Home),
+	/** whether it still stands: not put back by anyone, and not itself an undo, so Undo can still take it */
+	standing: Schema.Boolean,
+})
 export type SessionLine = typeof SessionLine.Type
 
 const Placed = Schema.Struct({
@@ -111,7 +116,7 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 	 * What a session changed, in the order it did, each line with the task or
 	 * project it is on. Homes are read a set at a time: one read for the
 	 * messages, updates and links the lines name, one for their tasks and
-	 * projects, however long the session.
+	 * projects, however long the session; and one for which lines still stand.
 	 */
 	changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
 		const start = startOf(day)
@@ -153,11 +158,13 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 				wanted("project"),
 			).map((home) => [`${home.type}:${home.id}`, home] as const),
 		)
+		const standing = new Set(records.standingBy(agent, start, start + DAY).map((line) => line.seq))
 		return lines.map((line) => {
 			const place = placeOf(line.type, line.record)
 			return {
 				...line,
 				home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
+				standing: standing.has(line.seq),
 			}
 		})
 	},

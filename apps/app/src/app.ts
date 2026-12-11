@@ -24,6 +24,7 @@ import { Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
+import { AgentsPage } from "./AgentsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
@@ -180,6 +181,17 @@ export const app = createApp({
 				})
 			case "CodeSession":
 				return CodeSession(h, { key: `code:${route.params.id}`, props: { id: route.params.id } })
+			case "Agents":
+				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Sessions" } } })
+			case "AgentSession":
+				return AgentsPage(h, {
+					key: "agents",
+					props: {
+						shows: { _tag: "Session", agent: route.params.agent, day: route.params.day },
+					},
+				})
+			case "AgentsRefused":
+				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Refused" } } })
 			case "NotFound":
 				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
 		}
@@ -189,6 +201,25 @@ export const app = createApp({
 		const projects = AppRoute.print(AppRoute.Projects())
 		const onCode =
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
+		const onAgents =
+			route._tag === "Agents" || route._tag === "AgentSession" || route._tag === "AgentsRefused"
+		const agentsLink = (
+			to: "Agents" | "AgentsRefused",
+			label: string,
+			icon: Parameters<typeof FrameIcon>[1],
+		) => {
+			const current =
+				to === "Agents"
+					? route._tag === "Agents" || route._tag === "AgentSession"
+					: route._tag === to
+			return h.a
+				.attrs({
+					href: AppRoute.print(to === "Agents" ? AppRoute.Agents() : AppRoute.AgentsRefused()),
+					"aria-current": current ? "page" : undefined,
+					...sx(styles.link, current && styles.current),
+				})
+				.children(FrameIcon(h, icon), label)
+		}
 		const onTasks = route._tag === "Tasks"
 		const onMine = route._tag === "MyTasks"
 		const onInbox =
@@ -225,7 +256,7 @@ export const app = createApp({
 				AppShell(h, {
 					key: "shell",
 					props: {
-						label: onCode ? "Code" : "Home",
+						label: onCode ? "Code" : onInbox ? "Inbox" : onAgents ? "Agents" : "Home",
 						title: "Kira",
 						storageKey: "kira",
 						// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
@@ -244,8 +275,8 @@ export const app = createApp({
 									href: home,
 									"aria-label": "Home",
 									title: "Home",
-									"aria-current": !onCode && !onInbox ? "page" : undefined,
-									...sx(styles.railButton, !onCode && !onInbox && styles.railCurrent),
+									"aria-current": !onCode && !onInbox && !onAgents ? "page" : undefined,
+									...sx(styles.railButton, !onCode && !onInbox && !onAgents && styles.railCurrent),
 								})
 								.children(homeIcon(h)),
 							h.a
@@ -266,6 +297,15 @@ export const app = createApp({
 									...sx(styles.railButton, onCode && styles.railCurrent),
 								})
 								.children(FrameIcon(h, "terminal", 16)),
+							h.a
+								.attrs({
+									href: AppRoute.print(AppRoute.Agents()),
+									"aria-label": "Agents",
+									title: "Agents",
+									"aria-current": onAgents ? "page" : undefined,
+									...sx(styles.railButton, onAgents && styles.railCurrent),
+								})
+								.children(FrameIcon(h, "bot", 16)),
 							Search(h, { key: "search" }),
 							LiveTasks(h, { key: "live-tasks" }),
 							UndoKey(h, { key: "undo-key" }),
@@ -281,51 +321,59 @@ export const app = createApp({
 										},
 									}),
 								)
-							: onInbox
+							: onAgents
 								? h.div
 										.attrs(sx(styles.sidebar))
 										.children(
-											h.h2.attrs(sx(styles.heading)).children("Inbox"),
-											inboxLink("all", "All", "inbox", "all"),
-											inboxLink("mentions", "Mentions", "chat", "mention"),
-											inboxLink("assigned", "Assigned", "person", "assigned"),
+											h.h2.attrs(sx(styles.heading)).children("Agents"),
+											agentsLink("Agents", "Sessions", "clock"),
+											agentsLink("AgentsRefused", "Refused", "alert"),
 										)
-								: h.div.attrs(sx(styles.sidebar)).children(
-										h.h2.attrs(sx(styles.heading)).children("Home"),
-										h.a
-											.attrs({
-												href: AppRoute.print(AppRoute.MyTasks()),
-												"aria-current": onMine ? "page" : undefined,
-												...sx(styles.link, onMine && styles.current),
-											})
-											.children(FrameIcon(h, "person"), "My tasks"),
-										h.a
-											.attrs({
-												href: AppRoute.print(AppRoute.Triage()),
-												"aria-current": onTriage ? "page" : undefined,
-												...sx(styles.link, onTriage && styles.current),
-											})
+								: onInbox
+									? h.div
+											.attrs(sx(styles.sidebar))
 											.children(
-												FrameIcon(h, "inbox"),
-												"Triage",
-												TriageCount(h, { key: "triage-count" }),
-											),
-										h.a
-											.attrs({
-												href: home,
-												"aria-current": onTasks ? "page" : undefined,
-												...sx(styles.link, onTasks && styles.current),
-											})
-											.children(FrameIcon(h, "issues"), "Tasks"),
-										h.a
-											.attrs({
-												href: projects,
-												"aria-current": onProjects ? "page" : undefined,
-												...sx(styles.link, onProjects && styles.current),
-											})
-											.children(FrameIcon(h, "target"), "Projects"),
-										StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
-									),
+												h.h2.attrs(sx(styles.heading)).children("Inbox"),
+												inboxLink("all", "All", "inbox", "all"),
+												inboxLink("mentions", "Mentions", "chat", "mention"),
+												inboxLink("assigned", "Assigned", "person", "assigned"),
+											)
+									: h.div.attrs(sx(styles.sidebar)).children(
+											h.h2.attrs(sx(styles.heading)).children("Home"),
+											h.a
+												.attrs({
+													href: AppRoute.print(AppRoute.MyTasks()),
+													"aria-current": onMine ? "page" : undefined,
+													...sx(styles.link, onMine && styles.current),
+												})
+												.children(FrameIcon(h, "person"), "My tasks"),
+											h.a
+												.attrs({
+													href: AppRoute.print(AppRoute.Triage()),
+													"aria-current": onTriage ? "page" : undefined,
+													...sx(styles.link, onTriage && styles.current),
+												})
+												.children(
+													FrameIcon(h, "inbox"),
+													"Triage",
+													TriageCount(h, { key: "triage-count" }),
+												),
+											h.a
+												.attrs({
+													href: home,
+													"aria-current": onTasks ? "page" : undefined,
+													...sx(styles.link, onTasks && styles.current),
+												})
+												.children(FrameIcon(h, "issues"), "Tasks"),
+											h.a
+												.attrs({
+													href: projects,
+													"aria-current": onProjects ? "page" : undefined,
+													...sx(styles.link, onProjects && styles.current),
+												})
+												.children(FrameIcon(h, "target"), "Projects"),
+											StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
+										),
 						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
 						panel:
 							notice === null
