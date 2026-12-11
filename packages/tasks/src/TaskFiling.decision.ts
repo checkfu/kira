@@ -60,7 +60,7 @@ export class TaskFiling extends Domain.Decision(TaskFile, {
 			counter.record(new NumberTaken({ from: counter.state.last, to: number, stamp })),
 			task.record(
 				new TaskFiled({
-					counter: counter.id,
+					counter: TASKS,
 					number,
 					title: command.title,
 					description: command.description,
