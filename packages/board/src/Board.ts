@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
+import { makeMachines } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
 import { attachmentType, makeAttachments } from "./Attachments.ts"
 import { contactType, makeContacts } from "./Contacts.ts"
@@ -78,6 +79,7 @@ export const makeBoard = (sql: Sql) => {
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
+	const machines = makeMachines(sql)
 	const refusals = makeRefusals(sql)
 	const files = makeFiles(sql, records)
 	const contacts = makeContacts(sql, records)
@@ -123,6 +125,7 @@ export const makeBoard = (sql: Sql) => {
 		updates,
 		links,
 		stars,
+		machines,
 		refusals,
 		files,
 		contacts,
@@ -212,7 +215,8 @@ export const makeBoard = (sql: Sql) => {
 
 		/**
 		 * Removes a member, and what follows from it, together: their agents
-		 * are disconnected (and the questions those left open withdrawn), the
+		 * are disconnected (and the questions those left open withdrawn), their
+		 * machines are revoked, the
 		 * tasks assigned to them are unassigned and lose those agents as
 		 * delegates, and the projects they lead have no lead. Each is a change
 		 * in history by whoever removed them, so each can be put back.
@@ -233,6 +237,8 @@ export const makeBoard = (sql: Sql) => {
 					actor.at,
 					gone,
 				)
+				// a machine is a shell on their computer: none stays connected
+				machines.revokeAllOf(gone, actor.at)
 				// an invitation stands on its inviter's word: theirs go with them
 				sql.run(
 					`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
