@@ -28,7 +28,8 @@ import { InboxPage } from "./InboxPage.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
-import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
+import { AppRoute, codeHref, inboxHref, numberOfKey } from "./routes.ts"
+import type { InboxShows } from "./routes.ts"
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -151,9 +152,14 @@ export const app = createApp({
 			case "MyTasks":
 				return TasksPage(h, { key: "my-tasks", props: { project: null, list: "mine" } })
 			case "Inbox":
-				return InboxPage(h, { key: "inbox", props: { open: null } })
+				return InboxPage(h, { key: "inbox", props: { shows: "all", open: null } })
+			case "InboxFilter":
+				return InboxPage(h, { key: "inbox", props: { shows: route.params.filter, open: null } })
 			case "InboxNotice":
-				return InboxPage(h, { key: "inbox", props: { open: route.params.notice } })
+				return InboxPage(h, {
+					key: "inbox",
+					props: { shows: route.params.filter, open: route.params.notice },
+				})
 			case "Triage":
 				return TasksPage(h, { key: "triage", props: { project: null, list: "triage" } })
 			case "Projects":
@@ -195,8 +201,28 @@ export const app = createApp({
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
 		const onTasks = route._tag === "Tasks"
 		const onMine = route._tag === "MyTasks"
-		const onInbox = route._tag === "Inbox" || route._tag === "InboxNotice"
+		const onInbox =
+			route._tag === "Inbox" || route._tag === "InboxFilter" || route._tag === "InboxNotice"
 		const notice = route._tag === "InboxNotice" ? route.params.notice : null
+		const shows: InboxShows =
+			route._tag === "InboxFilter" || route._tag === "InboxNotice" ? route.params.filter : "all"
+		const inboxLink = (
+			to: InboxShows,
+			label: string,
+			icon: Parameters<typeof FrameIcon>[1],
+			which: "all" | "mention" | "assigned",
+		) =>
+			h.a
+				.attrs({
+					href: inboxHref(to),
+					"aria-current": onInbox && shows === to ? "page" : undefined,
+					...sx(styles.link, onInbox && shows === to && styles.current),
+				})
+				.children(
+					FrameIcon(h, icon),
+					label,
+					InboxCount(h, { key: `inbox-count:${to}`, props: { which } }),
+				)
 		const onTriage = route._tag === "Triage"
 		const onProjects =
 			route._tag === "Projects" ||
@@ -226,9 +252,19 @@ export const app = createApp({
 									href: home,
 									"aria-label": "Home",
 									title: "Home",
-									...sx(styles.railButton, !onCode && styles.railCurrent),
+									"aria-current": !onCode && !onInbox ? "page" : undefined,
+									...sx(styles.railButton, !onCode && !onInbox && styles.railCurrent),
 								})
-								.children(homeIcon(h), InboxDot(h, { key: "inbox-dot" })),
+								.children(homeIcon(h)),
+							h.a
+								.attrs({
+									href: inboxHref("all"),
+									"aria-label": "Inbox",
+									title: "Inbox",
+									"aria-current": onInbox ? "page" : undefined,
+									...sx(styles.railButton, onInbox && styles.railCurrent),
+								})
+								.children(FrameIcon(h, "bell", 16), InboxDot(h, { key: "inbox-dot" })),
 							h.a
 								.attrs({
 									href: codeHref(),
@@ -253,54 +289,56 @@ export const app = createApp({
 										},
 									}),
 								)
-							: h.div.attrs(sx(styles.sidebar)).children(
-									h.h2.attrs(sx(styles.heading)).children("Home"),
-									h.a
-										.attrs({
-											href: AppRoute.print(AppRoute.Inbox()),
-											"aria-current": onInbox ? "page" : undefined,
-											...sx(styles.link, onInbox && styles.current),
-										})
-										.children(FrameIcon(h, "bell"), "Inbox", InboxCount(h, { key: "inbox-count" })),
-									h.a
-										.attrs({
-											href: AppRoute.print(AppRoute.MyTasks()),
-											"aria-current": onMine ? "page" : undefined,
-											...sx(styles.link, onMine && styles.current),
-										})
-										.children(FrameIcon(h, "person"), "My tasks"),
-									h.a
-										.attrs({
-											href: AppRoute.print(AppRoute.Triage()),
-											"aria-current": onTriage ? "page" : undefined,
-											...sx(styles.link, onTriage && styles.current),
-										})
+							: onInbox
+								? h.div
+										.attrs(sx(styles.sidebar))
 										.children(
-											FrameIcon(h, "inbox"),
-											"Triage",
-											TriageCount(h, { key: "triage-count" }),
-										),
-									h.a
-										.attrs({
-											href: home,
-											"aria-current": onTasks ? "page" : undefined,
-											...sx(styles.link, onTasks && styles.current),
-										})
-										.children(FrameIcon(h, "issues"), "Tasks"),
-									h.a
-										.attrs({
-											href: projects,
-											"aria-current": onProjects ? "page" : undefined,
-											...sx(styles.link, onProjects && styles.current),
-										})
-										.children(FrameIcon(h, "target"), "Projects"),
-									StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
-								),
+											h.h2.attrs(sx(styles.heading)).children("Inbox"),
+											inboxLink("all", "All", "inbox", "all"),
+											inboxLink("mentions", "Mentions", "chat", "mention"),
+											inboxLink("assigned", "Assigned", "person", "assigned"),
+										)
+								: h.div.attrs(sx(styles.sidebar)).children(
+										h.h2.attrs(sx(styles.heading)).children("Home"),
+										h.a
+											.attrs({
+												href: AppRoute.print(AppRoute.MyTasks()),
+												"aria-current": onMine ? "page" : undefined,
+												...sx(styles.link, onMine && styles.current),
+											})
+											.children(FrameIcon(h, "person"), "My tasks"),
+										h.a
+											.attrs({
+												href: AppRoute.print(AppRoute.Triage()),
+												"aria-current": onTriage ? "page" : undefined,
+												...sx(styles.link, onTriage && styles.current),
+											})
+											.children(
+												FrameIcon(h, "inbox"),
+												"Triage",
+												TriageCount(h, { key: "triage-count" }),
+											),
+										h.a
+											.attrs({
+												href: home,
+												"aria-current": onTasks ? "page" : undefined,
+												...sx(styles.link, onTasks && styles.current),
+											})
+											.children(FrameIcon(h, "issues"), "Tasks"),
+										h.a
+											.attrs({
+												href: projects,
+												"aria-current": onProjects ? "page" : undefined,
+												...sx(styles.link, onProjects && styles.current),
+											})
+											.children(FrameIcon(h, "target"), "Projects"),
+										StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
+									),
 						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
 						panel:
 							notice === null
 								? null
-								: InboxSubject(h, { key: `inbox-subject:${notice}`, props: { notice } }),
+								: InboxSubject(h, { key: `inbox-subject:${notice}`, props: { notice, shows } }),
 					},
 				}),
 		})

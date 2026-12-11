@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
 import { GetMe, InboxOf, prefixShown } from "./Kira.ts"
 import { ProjectPage } from "./ProjectPage.ts"
-import { AppRoute, projectHref, taskHref } from "./routes.ts"
+import { AppRoute, inboxHref, projectHref, taskHref } from "./routes.ts"
 import { TaskPage } from "./TaskPage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -57,7 +57,10 @@ const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {}, Closed: {} }
  */
 export const InboxSubject = Html.component({
 	name: "InboxSubject",
-	props: Schema.Struct({ notice: Schema.String }),
+	props: Schema.Struct({
+		notice: Schema.String,
+		shows: Schema.Literals(["all", "mentions", "assigned"]),
+	}),
 	model: Schema.Struct({}),
 	message: InboxSubjectMessage,
 	queries: {
@@ -70,7 +73,12 @@ export const InboxSubject = Html.component({
 		InboxSubjectMessage.match(message, {
 			PressedClose: () =>
 				$.run(
-					Router.push(AppRoute, AppRoute.Inbox()).pipe(Command.as(InboxSubjectMessage.Closed())),
+					Router.push(
+						AppRoute,
+						$.props.shows === "all"
+							? AppRoute.Inbox()
+							: AppRoute.InboxFilter({ params: { filter: $.props.shows } }),
+					).pipe(Command.as(InboxSubjectMessage.Closed())),
 				),
 			Closed: () => $.model,
 		}),
@@ -107,7 +115,7 @@ export const InboxSubject = Html.component({
 						.children(FrameIcon(h, "expand", 15)),
 				h.a
 					.attrs({
-						href: AppRoute.print(AppRoute.Inbox()),
+						href: inboxHref(h.props.shows),
 						"aria-label": "Close",
 						title: "Close (Esc)",
 						...sx(styles.icon),

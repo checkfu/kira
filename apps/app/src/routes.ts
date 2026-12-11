@@ -7,7 +7,12 @@ export const AppRoute = Route.union({
 	Tasks: Route.make("/"),
 	MyTasks: Route.make("/my-tasks"),
 	Inbox: Route.make("/inbox"),
-	InboxNotice: Route.make("/inbox/:notice", { params: { notice: Schema.String } }),
+	InboxFilter: Route.make("/inbox/:filter", {
+		params: { filter: Schema.Literals(["mentions", "assigned"]) },
+	}),
+	InboxNotice: Route.make("/inbox/:filter/:notice", {
+		params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
+	}),
 	Triage: Route.make("/triage"),
 	Task: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
 	TaskByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
@@ -56,3 +61,16 @@ export const codeSessionHref = (id: string) =>
 
 export const codeInProjectHref = (project: string) =>
 	AppRoute.print(AppRoute.CodeInProject({ params: { project } }))
+
+/** Which rows the inbox shows: all of them, or one reason's. */
+export type InboxShows = "all" | "mentions" | "assigned"
+
+/** The inbox showing these rows. */
+export const inboxHref = (shows: InboxShows) =>
+	AppRoute.print(
+		shows === "all" ? AppRoute.Inbox() : AppRoute.InboxFilter({ params: { filter: shows } }),
+	)
+
+/** A notice open beside the inbox, which keeps showing the same rows. */
+export const noticeHref = (shows: InboxShows, notice: string) =>
+	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
