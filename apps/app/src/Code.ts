@@ -7,6 +7,7 @@ import type { CodeEvent } from "@kira/board/CodeFeed"
 import { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CodeHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
 import { CodeSessions, KiraClient } from "./Kira.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
@@ -151,6 +152,79 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 					),
 				)
 		}),
+	)
+}
+
+/** The harnesses that run on a person's machine, on their own sign-in there. */
+export const MACHINE_HARNESSES = HARNESSES.filter((harness) => harness.id !== "pi")
+
+/** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
+export class OpenCode extends Command.Service<OpenCode>()("kira/OpenCode", {
+	args: {
+		prompt: Schema.String,
+		project: Schema.NullOr(Schema.String),
+		machine: Schema.String,
+		harness: Schema.Literals(["claude-code", "codex"]),
+	},
+	success: CodeStarted,
+	invalidates: () => [CodeSessions],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const random = yield* SecureRandom.SecureRandom
+			const decodeMachine = Schema.decodeUnknownOption(MachineId)
+			return ({ prompt, project, machine, harness }) =>
+				Effect.gen(function* () {
+					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const key = yield* random.uuidV4()
+					const on = decodeMachine(machine)
+					if (Option.isNone(on)) {
+						return CodeStarted.make({ id: null, error: "Pick a machine to run this on." })
+					}
+					const asked = prompt.trim()
+					yield* client.CodeOpen({
+						session: {
+							id,
+							title: titleOf(asked),
+							project,
+							machine: on.value,
+							harness,
+							...(asked === "" ? {} : { prompt: asked }),
+						},
+						key,
+					})
+					return CodeStarted.make({ id, error: null })
+				}).pipe(
+					Effect.catch((error) =>
+						Effect.succeed(
+							CodeStarted.make({
+								id: null,
+								error: error._tag === "Refused" ? error.message : "Couldn't reach the server.",
+							}),
+						),
+					),
+				)
+		}),
+	)
+}
+
+/** The machines whose line to Kira is up right now. */
+export class MachinesOnline extends Query.Service<MachinesOnline>()("kira/MachinesOnline", {
+	success: Schema.Array(Schema.String),
+	error: Schema.String,
+	staleTime: "15 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () =>
+				call(
+					http,
+					HttpClientRequest.get("/api/machines/online"),
+					Schema.Struct({ online: Schema.Array(Schema.String) }),
+				).pipe(Effect.map(({ online }) => online)),
+		),
 	)
 }
 

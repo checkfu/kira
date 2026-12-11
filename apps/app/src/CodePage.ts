@@ -27,6 +27,7 @@ import {
 import type { Turn } from "./Code.ts"
 import { CodeGet, CodeSessions, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
 import { AppRoute, codeSessionHref, projectHref } from "./routes.ts"
+import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { DISPLAY, statusOf } from "./CodeSidebar.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -54,6 +55,10 @@ const STALLED_AFTER = 45_000
 /** The session the page shows, once it has been read. */
 const sessionOf = (detail: AsyncResult.AsyncResult<{ readonly session: SessionRecord }, unknown>) =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), ({ session }) => session))
+
+/** The session whose feed to follow: one read, and run in the cloud. */
+const feedOf = (id: string, session: SessionRecord | undefined) =>
+	session === undefined || session.machine !== null ? null : id
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
@@ -463,22 +468,26 @@ export const CodeSession = Html.component({
 					Stream.map(() => CodeSessionMessage.Ticked({ now: Date.now() })),
 				),
 			),
-			Subscription.make("code-feed", $.props.id, (id) =>
-				Stream.unwrap(
-					Effect.map(Effect.service(CodeFeed), (feed) =>
-						feed.follow(id).pipe(
-							Stream.map((item) =>
-								item._tag === "Event"
-									? CodeSessionMessage.GotEvent({ event: item.event })
-									: item._tag === "Preview"
-										? CodeSessionMessage.GotPreview({ id: item.id, text: item.text })
-										: CodeSessionMessage.LostFeed({
-												reason: "Lost the connection to this session. Reload to try again.",
-											}),
+			// a session on a machine has no feed: its terminal is its own line. Until the session
+			// is read nobody knows which it is, so the feed waits for it.
+			Subscription.make("code-feed", feedOf($.props.id, sessionOf($.queries.detail)), (follow) =>
+				follow === null
+					? Stream.empty
+					: Stream.unwrap(
+							Effect.map(Effect.service(CodeFeed), (feed) =>
+								feed.follow(follow).pipe(
+									Stream.map((item) =>
+										item._tag === "Event"
+											? CodeSessionMessage.GotEvent({ event: item.event })
+											: item._tag === "Preview"
+												? CodeSessionMessage.GotPreview({ id: item.id, text: item.text })
+												: CodeSessionMessage.LostFeed({
+														reason: "Lost the connection to this session. Reload to try again.",
+													}),
+									),
+								),
 							),
 						),
-					),
-				),
 			),
 		],
 		update: ($, message) =>
@@ -515,6 +524,10 @@ export const CodeSession = Html.component({
 		view: (h, model) => {
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const card = sessionOf(h.queries.detail)
+			// a session on a person's machine is its terminal, not a conversation
+			if (card !== undefined && card.machine !== null) {
+				return CodeTerminalPage(h, { key: `terminal:${card.id}`, props: { id: card.id } })
+			}
 			const project =
 				card?.project === null || card === undefined
 					? undefined
