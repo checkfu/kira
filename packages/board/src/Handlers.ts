@@ -45,6 +45,16 @@ const run = <A>(work: () => A): Effect.Effect<A, Refused> =>
 		}
 	})
 
+/**
+ * Runs a read. What the board refuses is the answer; anything else (a
+ * database that can't answer) is logged and answered as Unavailable, a
+ * failure the screen can word and try again, not a defect that fails it.
+ */
+const runRead = <A>(work: () => A): Effect.Effect<A, Refused> =>
+	Effect.catchDefect(run(work), (defect) =>
+		Effect.andThen(Effect.logError("A read failed", defect), Effect.fail(refusal("Unavailable"))),
+	)
+
 const found = <A>(record: A | undefined): A => {
 	if (record === undefined) {
 		throw refusal("NotFound")
@@ -77,12 +87,11 @@ export const handlers = (
 			)
 		})
 	/**
-	 * A read: for members only. Someone not let in is refused, as an answer:
-	 * a defect would fail every other call in flight, the welcome screen's
-	 * Me among them.
+	 * A read: for members only. Someone not let in is refused, as an answer
+	 * the screen can word, not a defect.
 	 */
 	const read = <A>(headers: Headers.Headers, work: () => A) =>
-		Effect.andThen(member(headers), run(work))
+		Effect.andThen(member(headers), runRead(work))
 	/** A command: by a member, who is written into history. */
 	const change = <A>(headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(member(headers), (actor) => run(() => work(actor)))
@@ -108,7 +117,9 @@ export const handlers = (
 			}),
 		People: (_, { headers }) => read(headers, () => board.people.list()),
 		Agents: (_, { headers }) =>
-			Effect.flatMap(member(headers), (actor) => run(() => board.agents.of(actor.for ?? actor.by))),
+			Effect.flatMap(member(headers), (actor) =>
+				runRead(() => board.agents.of(actor.for ?? actor.by)),
+			),
 		AgentDisconnect: ({ id }, { headers }) =>
 			change(headers, (actor) => board.agents.disconnect(id, actor)),
 		Pulse: (_, { headers }) => read(headers, () => board.pulse()),
@@ -185,7 +196,7 @@ export const handlers = (
 			),
 		CodeList: ({ filter, after, take }, { headers }) =>
 			Effect.flatMap(member(headers), (actor) =>
-				run(() =>
+				runRead(() =>
 					board.code.list(actor.for ?? actor.by, filter, {
 						take,
 						...(after === undefined ? {} : { after }),
@@ -219,7 +230,9 @@ export const handlers = (
 
 		Search: ({ text, take }, { headers }) => read(headers, () => board.search(text, take)),
 		Stars: (_, { headers }) =>
-			Effect.flatMap(member(headers), (actor) => run(() => board.stars.of(actor.for ?? actor.by))),
+			Effect.flatMap(member(headers), (actor) =>
+				runRead(() => board.stars.of(actor.for ?? actor.by)),
+			),
 		StarSet: ({ type, id, on }, { headers }) =>
 			change(headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),

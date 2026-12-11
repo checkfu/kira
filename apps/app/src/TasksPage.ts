@@ -58,6 +58,7 @@ import {
 	agentsOf,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 
 export const TasksPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -577,6 +578,11 @@ export const TasksPage = Html.component({
 										},
 								fresh: model.fresh,
 								outcomes: model.outcomes,
+							},
+							slots: {
+								empty: readFailed(h.queries.tasks)
+									? NotLoaded(h, { key: "not-loaded", props: { what: "the tasks" } })
+									: null,
 							},
 							onEmit: only({
 								RequestedEdit: (edit) => TasksPageMessage.RequestedEdit(edit),

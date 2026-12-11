@@ -51,6 +51,23 @@ const thrown = (work: () => void) =>
 
 describe("the server's answers", () => {
 	it.effect(
+		"a read the database can't answer is Unavailable, and the call beside it still answers",
+		() =>
+			Effect.gen(function* () {
+				const sql = memory()
+				const board = makeBoard(sql)
+				board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+				sql.run("DROP TABLE stars")
+				const api = yield* clientOf(board)
+				const [stars, people] = yield* Effect.all(
+					[refusedTag(api.Stars(undefined, ADA)), refusedTag(api.People(undefined, ADA))],
+					{ concurrency: "unbounded" },
+				)
+				assert.deepStrictEqual([stars, people], ["Unavailable", "ran"])
+			}),
+	)
+
+	it.effect(
 		"someone signed in who hasn't joined is refused a read, and Me still answers beside it",
 		() =>
 			Effect.gen(function* () {

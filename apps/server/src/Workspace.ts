@@ -113,7 +113,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 					}
 				})
-				const rpc = yield* RpcServer.toHttpEffect(Api).pipe(
+				// a defect answers its own call only: by default it ends the whole protocol, and
+				// every read in flight on the page fails with it
+				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
 						Api.toLayer(
 							handlers(board, names, (session, actor) =>

@@ -52,7 +52,6 @@ import {
 	editProject,
 	peopleOf,
 	restoreProject,
-	NOT_LOADED,
 	readFailed,
 	Agents,
 	People,
@@ -68,6 +67,7 @@ import {
 } from "./Kira.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
@@ -391,15 +391,15 @@ export const ProjectPage = Html.component({
 				ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
 				Option.match(project, {
 					onNone: () =>
-						h.p
-							.attrs(sx(styles.muted))
-							.children(
-								refusedAs(h.queries.detail, "NotFound")
-									? "There's no such project."
-									: readFailed(h.queries.detail)
-										? NOT_LOADED
-										: "Loading…",
-							),
+						readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+							? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
+							: h.p
+									.attrs(sx(styles.muted))
+									.children(
+										refusedAs(h.queries.detail, "NotFound")
+											? "There's no such project."
+											: "Loading…",
+									),
 					onSome: (loaded) =>
 						projectView(
 							h,
