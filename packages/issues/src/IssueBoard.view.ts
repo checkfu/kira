@@ -15,6 +15,8 @@ const card = (id: IssueId) => Optic.id<BoardState>().key("issues").at(id)
 
 export class IssueBoard extends Domain.View("IssueBoard", {
 	from: [Issue],
+	// 1: cards carry their project.
+	version: 1,
 	key: Workspace,
 	middleware: [Session],
 	keyOf: { Issue: () => WORKSPACE },
@@ -32,6 +34,7 @@ export class IssueBoard extends Domain.View("IssueBoard", {
 					status: event.status,
 					priority: event.priority,
 					assignee: event.assignee,
+					project: null,
 					archived: false,
 					filedAt: at,
 					updatedAt: at,
@@ -48,6 +51,8 @@ export class IssueBoard extends Domain.View("IssueBoard", {
 			card(source.id).modify((c) => ({ ...c, priority: event.to, updatedAt: at }))(board),
 		IssueAssigned: (board, event, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, assignee: event.to, updatedAt: at }))(board),
+		IssueProjectSet: (board, event, { source, at }) =>
+			card(source.id).modify((c) => ({ ...c, project: event.to, updatedAt: at }))(board),
 		IssueArchived: (board, _, { source, at }) =>
 			card(source.id).modify((c) => ({ ...c, archived: true, updatedAt: at }))(board),
 		IssueRestored: (board, _, { source, at }) =>

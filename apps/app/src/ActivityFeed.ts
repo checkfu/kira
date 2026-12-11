@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { ActivityLine, Actor } from "./Issue.ts"
@@ -26,7 +27,7 @@ export const ago = (at: DateTime.Utc, now = Date.now()) => {
 	return "just now"
 }
 
-const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
+export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 	email === null
 		? "no one"
 		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
@@ -41,7 +42,20 @@ const priorityOf = (value: string | null) =>
 		onSome: (p) => priorityLabel[p],
 	})
 
-const said = (event: ActivityLine, people: ReadonlyArray<Actor>) => {
+/** A project as activity names it. */
+export interface Named {
+	readonly id: string
+	readonly title: string
+}
+
+const projectName = (projects: ReadonlyArray<Named>, id: string | null) =>
+	projects.find((project) => project.id === id)?.title ?? "a project"
+
+const said = (
+	event: ActivityLine,
+	people: ReadonlyArray<Actor>,
+	projects: ReadonlyArray<Named>,
+) => {
 	switch (event.kind) {
 		case "filed":
 			return "created the issue"
@@ -59,6 +73,10 @@ const said = (event: ActivityLine, people: ReadonlyArray<Actor>) => {
 				: event.to === event.by
 					? "self-assigned the issue"
 					: `assigned the issue to ${nameOf(people, event.to)}`
+		case "project":
+			return event.to === null
+				? `removed the issue from ${projectName(projects, event.from)}`
+				: `moved the issue to ${projectName(projects, event.to)}`
 		case "archived":
 			return "archived the issue"
 		case "restored":
@@ -101,21 +119,41 @@ const styles = stylex.create({
 	actor: { color: color.fg, fontWeight: 500 },
 })
 
-const markOf = <M>(h: Html.H<M>, event: ActivityLine, people: ReadonlyArray<Actor>) => {
-	if (event.kind === "status") {
-		const glyph = issueFields
-			.find((f) => f.key === "status")
-			?.options?.find((o) => o.value === event.to)?.glyph
-		if (glyph !== undefined) {
-			return GlyphView(h, glyph, 14)
-		}
-	}
-	return Avatar(h, { id: event.by, name: nameOf(people, event.by) }, 16)
+/** One thing that happened, in words: who did it, what they did, and a mark that shows it. */
+export interface Happened {
+	readonly seq: number
+	readonly by: string
+	readonly at: DateTime.Utc
+	readonly said: string
+	readonly glyph?: Glyph | undefined
 }
 
+const statusGlyph = (value: string | null) =>
+	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === value)?.glyph
+
+/** An issue's activity, in words. */
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
 	activity: ReadonlyArray<ActivityLine>,
+	people: ReadonlyArray<Actor>,
+	projects: ReadonlyArray<Named> = [],
+) =>
+	Feed(
+		h,
+		activity.map((event) => ({
+			seq: event.seq,
+			by: event.by,
+			at: event.at,
+			said: said(event, people, projects),
+			glyph: event.kind === "status" ? statusGlyph(event.to) : undefined,
+		})),
+		people,
+	)
+
+/** A list of what happened to a record, oldest first. */
+export const Feed = <M>(
+	h: Html.H<M>,
+	activity: ReadonlyArray<Happened>,
 	people: ReadonlyArray<Actor>,
 ) =>
 	h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
@@ -128,10 +166,16 @@ export const ActivityFeed = <M>(
 					.children(
 						index < activity.length - 1 &&
 							h.span.attrs({ "aria-hidden": "true", ...sx(styles.thread) }),
-						h.span.attrs(sx(styles.mark)).children(markOf(h, event, people)),
+						h.span
+							.attrs(sx(styles.mark))
+							.children(
+								event.glyph === undefined
+									? Avatar(h, { id: event.by, name: nameOf(people, event.by) }, 16)
+									: GlyphView(h, event.glyph, 14),
+							),
 						h.span.children(
 							h.span.attrs(sx(styles.actor)).children(nameOf(people, event.by)),
-							` ${said(event, people)} · `,
+							` ${event.said} · `,
 							h.time
 								.attrs({
 									datetime: DateTime.formatIso(event.at),

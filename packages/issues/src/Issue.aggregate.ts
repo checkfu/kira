@@ -17,6 +17,8 @@ import { IssueNotFiled } from "./IssueRejections.ts"
 import { IssueRename, IssueRenamed } from "./IssueRename.command.ts"
 import { IssuePrioritySet, IssueSetPriority } from "./IssueSetPriority.command.ts"
 import { IssueSetStatus, IssueStatusSet } from "./IssueSetStatus.command.ts"
+import { IssueProjectSet } from "./IssueSetProject.command.ts"
+import { ProjectId } from "./Project.id.ts"
 
 const IssueFields = {
 	counter: CounterKey,
@@ -26,6 +28,8 @@ const IssueFields = {
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
+	/** The project the issue is part of. Missing on issues filed before projects existed: read it as none. */
+	project: Schema.optionalKey(Schema.NullOr(ProjectId)),
 }
 
 const Live = Schema.TaggedStruct("Live", IssueFields)
@@ -81,7 +85,7 @@ export class Issue extends Domain.Aggregate("Issue", {
 		IssueArchive,
 		IssueRestore,
 	],
-	events: [IssueFiled, IssueAssigned],
+	events: [IssueFiled, IssueAssigned, IssueProjectSet],
 	keyOf: (command) => command.issueId,
 	decide: {
 		IssueRename: Effect.fn(function* (issue, command) {
@@ -173,12 +177,14 @@ export class Issue extends Domain.Aggregate("Issue", {
 			status: event.status,
 			priority: event.priority,
 			assignee: event.assignee,
+			project: null,
 		}),
 		IssueRenamed: (issue, event) => edited(issue, { title: event.to.box }),
 		IssueDescribed: (issue, event) => edited(issue, { description: event.to.box }),
 		IssueStatusSet: (issue, event) => edited(issue, { status: event.to }),
 		IssuePrioritySet: (issue, event) => edited(issue, { priority: event.to }),
 		IssueAssigned: (issue, event) => edited(issue, { assignee: event.to }),
+		IssueProjectSet: (issue, event) => edited(issue, { project: event.to }),
 		IssueArchived: (issue) =>
 			issue._tag === "Live" ? { ...issue, _tag: "Archived" as const } : issue,
 		IssueRestored: (issue) =>

@@ -68,6 +68,7 @@ const file = (issueId: IssueId, title: string, assignee: Email | null = null) =>
 		status: "backlog",
 		priority: "none",
 		assignee,
+		project: null,
 	})
 
 const filed = (

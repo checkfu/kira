@@ -7,6 +7,9 @@ export const AppRoute = Route.union({
 	Issues: Route.make("/"),
 	Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
 	IssueByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
+	Projects: Route.make("/projects"),
+	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
+	ProjectIssues: Route.make("/project/:id/issues", { params: { id: Schema.String } }),
 	NotFound: Route.make("/*"),
 })
 
@@ -27,3 +30,8 @@ export const numberOfKey = (key: string) => {
 	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key)?.[1]
 	return digits === undefined ? undefined : Number(digits)
 }
+
+export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))
+
+export const projectIssuesHref = (id: string) =>
+	AppRoute.print(AppRoute.ProjectIssues({ params: { id } }))
