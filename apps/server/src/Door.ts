@@ -381,18 +381,26 @@ const Describe = Tool.make("describe", {
 
 const Act = Tool.make("act", {
 	description:
-		"Run one command (see describe). Answers with a summary of the issue or project as it is now: its fields, without the description, activity or a project's issues (get reads those). Send the same `key` again and the command runs once.",
+		'Run one command (see describe). Answers with the issue or project as it is now. Pass answer: "brief" to get only its fields, without the description, activity or a project\'s issues: do that when filing or changing many. Send the same `key` again and the command runs once.',
 	parameters: Schema.Struct({
 		command: Schema.Literals(COMMANDS),
 		input: Schema.Record(Schema.String, Schema.Unknown),
 		key: Schema.optional(
 			Schema.String.annotate({ description: "Any string; a retry with the same key runs once" }),
 		),
+		answer: Schema.optional(
+			Schema.Literals(["full", "brief"]).annotate({
+				description:
+					'"brief" answers with the fields search shows; "full", the default, with everything get reads',
+			}),
+		),
 	}),
+	// Full by default: an agent connected before "brief" existed checks answers against the
+	// full shape it was told, and would take a brief one for a failure and send the command again.
 	success: Schema.Struct({
 		done: Schema.String,
-		issue: Schema.optional(IssueSummary),
-		project: Schema.optional(ProjectSummary),
+		issue: Schema.optional(Schema.Union([IssueInFull, IssueSummary])),
+		project: Schema.optional(Schema.Union([ProjectInFull, ProjectSummary])),
 	}),
 	failure: Refused,
 	failureMode: "return",
@@ -852,8 +860,8 @@ export const DoorHandlers = DoorTools.toLayer(
 		})
 
 		/**
-		 * An issue's fields, as an act answers. An agent filing a batch reads this
-		 * after every command, so it leaves out what get is for.
+		 * An issue's fields, as an act asked to be brief answers. An agent filing a
+		 * batch reads this after every command, so it leaves out what get is for.
 		 */
 		const inBrief = (card: IssueCard) =>
 			Effect.gen(function* () {
@@ -862,7 +870,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				return summaryOf(card, { ...names, ...(yield* open([card.title])) }, nameOf, at)
 			})
 
-		/** A project's fields, as an act answers. */
+		/** A project's fields, as an act asked to be brief answers. */
 		const projectInBrief = (project: ProjectWithProgress) =>
 			Effect.gen(function* () {
 				const at = yield* link
@@ -1458,7 +1466,7 @@ export const DoorHandlers = DoorTools.toLayer(
 						input: Schema.toJsonSchemaDocument(Acts[name].input).schema,
 					})),
 				}),
-			act: ({ command, input, key }) =>
+			act: ({ command, input, key, answer }) =>
 				refusing(
 					Effect.gen(function* () {
 						const result = yield* act(command, input, key).pipe(
@@ -1471,14 +1479,20 @@ export const DoorHandlers = DoorTools.toLayer(
 						if (result.project !== undefined) {
 							return {
 								done: result.done,
-								project: yield* projectInBrief(yield* projectById(result.project)),
+								project: yield* (answer === "brief" ? projectInBrief : projectInFull)(
+									yield* projectById(result.project),
+								),
 							}
 						}
 						return {
 							done: result.done,
 							...(result.issue === undefined
 								? {}
-								: { issue: yield* inBrief(yield* findCard(result.issue)) }),
+								: {
+										issue: yield* (answer === "brief" ? inBrief : inFull)(
+											yield* findCard(result.issue),
+										),
+									}),
 						}
 					}).pipe(Effect.provideServiceEffect(Sent, Ref.make<ReadonlyArray<AtLeast>>([]))),
 				),

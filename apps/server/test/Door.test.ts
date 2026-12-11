@@ -88,6 +88,10 @@ const Issue = Schema.Struct({
 })
 const Me = Schema.Struct({ for: Schema.Struct({ email: Schema.String, name: Schema.String }) })
 const Done = Schema.Struct({ done: Schema.String, issue: Issue })
+/** An act's answer, with what only the full one carries. */
+const Answered = Schema.Struct({
+	issue: Schema.Struct({ key: Schema.String, description: Schema.optional(Schema.String) }),
+})
 const Refused = Schema.Struct({ refused: Schema.String, reason: Schema.String })
 const Found = Schema.Struct({ issues: Schema.Array(Issue) })
 const InFull = Schema.Struct({
@@ -174,6 +178,23 @@ it.live(
 			assert.deepStrictEqual(
 				read.issue.activity.map((line) => line.by),
 				["Ada Lovelace via Claude", "Ada Lovelace via Claude"],
+			)
+
+			const full = yield* call(client, "act", Answered, {
+				command: "IssueSetPriority",
+				input: { issue: "KIR-1", priority: "high" },
+			})
+			assert.strictEqual(full.issue.description, "", "an act answers in full unless asked")
+			const brief = yield* call(client, "act", Answered, {
+				command: "IssueSetPriority",
+				input: { issue: "KIR-1", priority: "urgent" },
+				answer: "brief",
+			})
+			assert.strictEqual(brief.issue.key, "KIR-1")
+			assert.strictEqual(
+				brief.issue.description,
+				undefined,
+				"a brief answer leaves the rest to get",
 			)
 
 			const refused = yield* call(client, "act", Refused, {
