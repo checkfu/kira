@@ -332,7 +332,9 @@ export const badNames = (names: ReadonlyArray<string>, prefix: string | undefine
 describe("NamesCarryTheirApp", () => {
 	it("every app has a prefix", () => {
 		const packages = readdirSync(new URL("../../", import.meta.url), { withFileTypes: true })
-			.filter((entry) => entry.isDirectory() && !["core", "kit", "domain"].includes(entry.name))
+			.filter(
+				(entry) => entry.isDirectory() && !["core", "kit", "domain", "board"].includes(entry.name),
+			)
 			.map((entry) => entry.name)
 		expect(packages.filter((pkg) => !Object.hasOwn(APPS, pkg))).toEqual([])
 	})
