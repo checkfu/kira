@@ -70,3 +70,28 @@ const splitStatements = (script: string): ReadonlyArray<string> => {
 	}
 	return current.trim() === "" ? statements : [...statements, current]
 }
+
+/**
+ * Runs `work` and takes back everything it wrote, answering what it
+ * answered: how a plan says what a run would do without a second copy of
+ * the run to drift from it. Only at the top: never inside a transaction.
+ */
+export const tryOut = <A>(sql: Sql, work: () => A): A => {
+	const takenBack = new Error("taken back")
+	const answered: Array<A> = []
+	try {
+		sql.atomically(() => {
+			answered.push(work())
+			throw takenBack
+		})
+	} catch (error) {
+		if (error !== takenBack) {
+			throw error
+		}
+	}
+	const [answer] = answered
+	if (answer === undefined) {
+		throw takenBack
+	}
+	return answer
+}

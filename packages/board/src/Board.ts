@@ -6,6 +6,7 @@ import { makeApprovals } from "./Approvals.ts"
 import { attachmentType, makeAttachments } from "./Attachments.ts"
 import { contactType, makeContacts } from "./Contacts.ts"
 import { fileType, makeFiles } from "./Files.ts"
+import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
 import { makeSessions } from "./Sessions.ts"
 import { makeStars } from "./Stars.ts"
@@ -80,6 +81,7 @@ export const makeBoard = (sql: Sql) => {
 	const refusals = makeRefusals(sql)
 	const files = makeFiles(sql, records)
 	const contacts = makeContacts(sql, records)
+	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
 	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
@@ -123,6 +125,7 @@ export const makeBoard = (sql: Sql) => {
 		refusals,
 		files,
 		contacts,
+		goBack,
 		attachments,
 		approvals,
 		notices,

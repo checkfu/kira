@@ -345,6 +345,10 @@ export const handlers = (
 				board.messages.edit(id, field, was, to, actor, key),
 			),
 
+		GoBack: ({ type, id, seq, key }, { headers }) =>
+			change("GoBack", headers, (actor) => board.goBack.run(type, id, seq, actor, key)),
+		GoBackPlan: ({ type, id, seq }, { headers }) =>
+			read("GoBackPlan", headers, (actor) => board.goBack.plan(type, id, seq, actor)),
 		Undo: ({ seq, key }, { headers }) =>
 			change("Undo", headers, (actor) => board.undo(seq, actor, key)),
 		UndoLast: ({ since, key }, { headers }) =>

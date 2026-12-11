@@ -54,6 +54,7 @@ export const PERSON_ONLY = [
 	"Notice",
 	"Follow",
 	"UndoSession",
+	"GoBack",
 	"ReviewSession",
 	"AnswerApproval",
 	"ChangeAgent",

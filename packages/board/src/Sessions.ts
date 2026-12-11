@@ -3,7 +3,7 @@ import { AgentId } from "./Agents.ts"
 import { personOnly } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -265,19 +265,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 */
 		plan: (agent: string, day: string, actor: Actor): UndoRun => {
 			personOnly("UndoSession", actor)
-			let planned: UndoRun | undefined
-			const takenBack = new Error("taken back")
-			try {
-				sql.atomically(() => {
-					planned = run(agent, day, actor, `plan:${agent}:${day}:${actor.at}`)
-					throw takenBack
-				})
-			} catch (error) {
-				if (error !== takenBack) {
-					throw error
-				}
-			}
-			return planned ?? { undone: 0, left: 0, lines: [] }
+			return tryOut(sql, () => run(agent, day, actor, `plan:${agent}:${day}:${actor.at}`))
 		},
 	}
 }
