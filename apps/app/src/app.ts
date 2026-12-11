@@ -23,6 +23,8 @@ import { Settings } from "./Settings.ts"
 import { Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
+import { InboxCount, InboxDot } from "./InboxCount.ts"
+import { InboxPage } from "./InboxPage.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
@@ -57,6 +59,8 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		cursor: "pointer",
+		// the inbox's dot sits on its corner
+		position: "relative",
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
 	sidebar: {
@@ -145,6 +149,8 @@ export const app = createApp({
 				return TasksPage(h, { key: "tasks", props: { project: null, list: "all" } })
 			case "MyTasks":
 				return TasksPage(h, { key: "my-tasks", props: { project: null, list: "mine" } })
+			case "Inbox":
+				return InboxPage(h, { key: "inbox" })
 			case "Triage":
 				return TasksPage(h, { key: "triage", props: { project: null, list: "triage" } })
 			case "Projects":
@@ -186,6 +192,7 @@ export const app = createApp({
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
 		const onTasks = route._tag === "Tasks"
 		const onMine = route._tag === "MyTasks"
+		const onInbox = route._tag === "Inbox"
 		const onTriage = route._tag === "Triage"
 		const onProjects =
 			route._tag === "Projects" ||
@@ -208,7 +215,7 @@ export const app = createApp({
 									title: "Home",
 									...sx(styles.railButton, !onCode && styles.railCurrent),
 								})
-								.children(homeIcon(h)),
+								.children(homeIcon(h), InboxDot(h, { key: "inbox-dot" })),
 							h.a
 								.attrs({
 									href: codeHref(),
@@ -235,6 +242,13 @@ export const app = createApp({
 								)
 							: h.div.attrs(sx(styles.sidebar)).children(
 									h.h2.attrs(sx(styles.heading)).children("Home"),
+									h.a
+										.attrs({
+											href: AppRoute.print(AppRoute.Inbox()),
+											"aria-current": onInbox ? "page" : undefined,
+											...sx(styles.link, onInbox && styles.current),
+										})
+										.children(FrameIcon(h, "bell"), "Inbox", InboxCount(h, { key: "inbox-count" })),
 									h.a
 										.attrs({
 											href: AppRoute.print(AppRoute.MyTasks()),

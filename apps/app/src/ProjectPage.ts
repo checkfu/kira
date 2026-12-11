@@ -68,6 +68,7 @@ import {
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { FollowButton } from "./Follow.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
@@ -565,6 +566,10 @@ const projectView = (
 		.children(
 			h.div.attrs({ role: "toolbar", "aria-label": "Project", ...sx(styles.toolbar) }).children(
 				StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
+				FollowButton(h, {
+					key: `follow:${project.id}`,
+					props: { type: "project", id: project.id },
+				}),
 				iconButton(
 					h,
 					"link",
