@@ -9,8 +9,8 @@ export const LIVE_PATH = "/api/live"
 const FIRST_RECONNECT = 1000
 const LONGEST_RECONNECT = 30_000
 /** While the socket is down, how often the page asks for the pulse instead. */
-const POLL_GAP = 15_000
-const POLL_GAP_HIDDEN = 60_000
+const POLL_GAP = 3000
+const POLL_GAP_HIDDEN = 20_000
 
 const pulseIn = (data: unknown): number | undefined => {
 	const pulse = typeof data === "string" ? Number(data) : Number.NaN
