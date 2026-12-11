@@ -96,6 +96,10 @@ export const TaskFilter = Schema.Struct({
 	assignee: Schema.optional(Schema.NullOr(Email)),
 	/** An agent's id, or null for tasks no agent is doing. */
 	delegate: Schema.optional(Schema.NullOr(AgentId)),
+	/** The subtasks of this task, or null for tasks that are nobody's subtask. */
+	parent: Schema.optional(Schema.NullOr(Id)),
+	/** Only tasks holding words an untrusted agent wrote (true), or only those holding none (false). */
+	outside: Schema.optional(Schema.Boolean),
 	/** Archived tasks too. */
 	archived: Schema.optional(Schema.Boolean),
 	/** Words of the title, or a key like KIR-12. */
@@ -180,7 +184,7 @@ const whereOf = (filter: TaskFilter) => {
 		where.push("tasks.priority IN (SELECT value FROM json_each(?))")
 		binds.push(JSON.stringify(filter.priorities))
 	}
-	for (const field of ["project", "assignee", "delegate"] as const) {
+	for (const field of ["project", "assignee", "delegate", "parent"] as const) {
 		const value = filter[field]
 		if (value === null) {
 			where.push(`${field} IS NULL`)
@@ -188,6 +192,13 @@ const whereOf = (filter: TaskFilter) => {
 			where.push(`${field} = ?`)
 			binds.push(value)
 		}
+	}
+	if (filter.outside !== undefined) {
+		// the same test as Records.outsideAmong: a field whose latest change came from outside
+		where.push(`${filter.outside ? "" : "NOT "}EXISTS (SELECT 1 FROM changes AS c
+			WHERE c.type = 'task' AND c.record = tasks.id AND c.outside = 1 AND c.field != 'archived'
+				AND c.seq = (SELECT MAX(seq) FROM changes
+					WHERE type = c.type AND record = c.record AND field = c.field))`)
 	}
 	const text = filter.text ?? ""
 	const number = numberIn(text)
