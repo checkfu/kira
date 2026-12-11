@@ -2,7 +2,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { TaskFilter } from "@kira/board/Tasks"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
@@ -10,13 +10,14 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { changeOf, listFields, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Task.ts"
-import { Status } from "./Task.ts"
+import { Status, taskKey } from "./Task.ts"
 import type { Writing } from "./NewTask.ts"
 import { closedDraft, DraftSchema, NewTaskDialog, pick, writing } from "./NewTask.ts"
 import { closedPicker, openPicker, PickerKey } from "./TaskPickers.ts"
@@ -57,7 +58,8 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	SubmittedNewTask: {},
-	CreatedTask: { id: Schema.String },
+	CreatedTask: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	FreshFaded: { id: Schema.String },
 	FailedCreateTask: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
@@ -68,6 +70,14 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	RequestedMore: {},
 })
+
+/** How long a row the page just added stays tinted before it fades back. */
+const FRESH_FOR = "2 seconds"
+
+/** Lets go of a just-added row after a moment, so only the newest stands out. */
+const FadeFresh = Command.make("FadeFresh", { args: { id: Schema.String } }, ({ id }) =>
+	Effect.sleep(FRESH_FOR).pipe(Effect.as(TasksPageMessage.FreshFaded({ id }))),
+)
 
 const fileTask = (draft: Writing) => {
 	const taskId = `task_${crypto.randomUUID().replaceAll("-", "")}`
@@ -83,7 +93,8 @@ const fileTask = (draft: Writing) => {
 		},
 	}).pipe(
 		Command.match({
-			onSuccess: () => TasksPageMessage.CreatedTask({ id: taskId }),
+			onSuccess: (task) =>
+				TasksPageMessage.CreatedTask({ id: taskId, number: task.number, title: task.title }),
 			onFailure: (failure) => TasksPageMessage.FailedCreateTask({ reason: failureText(failure) }),
 		}),
 	)
@@ -269,7 +280,19 @@ export const TasksPage = Html.component({
 				const { picker: _, error: __, ...form } = d
 				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileTask(d))
 			},
-			CreatedTask: ({ id }) => $.evolve({ draft: closedDraft, fresh: (fresh) => [...fresh, id] }),
+			CreatedTask: ({ id, number, title }) =>
+				$.evolve({ draft: closedDraft, fresh: (fresh) => [...fresh, id] })
+					.send(
+						ToastProvider,
+						showToast({
+							id: `filed:${id}`,
+							title: `Filed ${taskKey(prefixShown($.queries.me), { number })}`,
+							description: title,
+							variant: "success",
+						}),
+					)
+					.run(FadeFresh.make({ id })),
+			FreshFaded: ({ id }) => $.evolve({ fresh: (fresh) => fresh.filter((f) => f !== id) }),
 			FailedCreateTask: ({ reason }) =>
 				$.evolve({
 					draft: (d) =>
