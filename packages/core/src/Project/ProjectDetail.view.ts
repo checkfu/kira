@@ -143,6 +143,8 @@ export class ProjectDetail extends Domain.View("ProjectDetail", {
 			line(detail, { kind: "restored", by: event.stamp.by, from: null, to: null }, envelope, at, {
 				archived: false,
 			}),
+		// A purged project is erased: nothing of it, or of what happened to it, is shown again.
+		ProjectPurged: () => ({ project: null, activity: [] }),
 	},
 }) {}
 

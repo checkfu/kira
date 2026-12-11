@@ -8,7 +8,7 @@ import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.comman
 import { NotActive } from "@kira/core/Person/NotActive.rejection"
 import { Person } from "@kira/core/Person/Person.aggregate"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { Archived, Changed, IdTaken, NotFound } from "@kira/kit/Refusal"
+import { Archived, Changed, IdTaken, NotAllowedHere, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Task } from "@kira/tasks/Task.aggregate"
 import { TaskId } from "@kira/tasks/Task.id"
@@ -23,6 +23,9 @@ import {
 	ProjectArchive,
 	ProjectArchived,
 	ProjectLeadSet,
+	ProjectPurge,
+	ProjectPurged,
+	ProjectRestore,
 	ProjectSetLead,
 	ProjectSetStart,
 	ProjectSetStatus,
@@ -245,5 +248,45 @@ it.effect("an archived project takes no edits until it is restored", () =>
 		Story.rejected(new Archived()),
 		Story.when(new ProjectArchive({ projectId: launch.id })),
 		Story.then(launch),
+	),
+)
+
+it.effect("a project is purged only once it is archived, and then nothing brings it back", () =>
+	story(
+		Story.given(launch, created()),
+		as(ada),
+		Story.when(new ProjectPurge({ projectId: launch.id })),
+		Story.rejected(new NotAllowedHere()),
+		Story.when(new ProjectArchive({ projectId: launch.id })),
+		Story.then(launch, new ProjectArchived({ stamp: personOnScreen(ada) })),
+		Story.when(new ProjectPurge({ projectId: launch.id })),
+		Story.then(launch, new ProjectPurged({ stamp: personOnScreen(ada) })),
+		Story.when(new ProjectRestore({ projectId: launch.id })),
+		Story.rejected(new Archived()),
+		Story.when(new ProjectPurge({ projectId: launch.id })),
+		Story.then(launch),
+		Story.view(Projects, WORKSPACE, (list) => list.projects[launch.id] === undefined),
+		Story.view(
+			ProjectDetail,
+			launch,
+			(detail) => detail.project === null && detail.activity.length === 0,
+		),
+	),
+)
+
+it.effect("archiving unless changed since a version refuses a project changed after it", () =>
+	story(
+		Story.given(
+			launch,
+			created(),
+			new ProjectStatusSet({ from: "planned", to: "started", stamp: personOnScreen(ada) }),
+		),
+		as(ada),
+		Story.when(new ProjectArchive({ projectId: launch.id, unlessChangedSince: 1 })),
+		Story.rejected(new Changed({ found: null })),
+		Story.when(new ProjectArchive({ projectId: launch.id, unlessChangedSince: 2 })),
+		Story.then(launch, new ProjectArchived({ stamp: personOnScreen(ada) })),
+		Story.when(new ProjectRestore({ projectId: launch.id, unlessChangedSince: 2 })),
+		Story.rejected(new Changed({ found: null })),
 	),
 )

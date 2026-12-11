@@ -143,7 +143,7 @@ const Assignee = Schema.NullOr(Schema.String).annotate({
  * Joining the workspace and connecting an agent: a person does these, never an
  * agent. Code sessions too: the server's Code routes start one together with
  * the run that does the work, so the door alone could only record a session
- * nothing runs.
+ * nothing runs. Purging a project too: it erases for good, and nothing undoes it.
  */
 const NOT_FOR_AGENTS = [
 	"JoinWorkspace",
@@ -157,6 +157,7 @@ const NOT_FOR_AGENTS = [
 	"CodeSessionArchive",
 	"CodeSessionRestore",
 	"TaskImport",
+	"ProjectPurge",
 ] as const
 
 type Command = Exclude<
