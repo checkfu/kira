@@ -23,5 +23,10 @@
 	"Core.AProjectIsStarted": "reached",
 	"Core.AProjectIsPaused": "reached",
 	"Core.AProjectIsCompleted": "reached",
-	"Core.AProjectIsCanceled": "reached"
+	"Core.AProjectIsCanceled": "reached",
+	"Project.TopsHaveNoHome": "proved",
+	"Project.TypeNeverChanges": "proved",
+	"Project.UnlessChangedSinceGuards": "proved",
+	"Project.FromIsWhatWasThere": "proved",
+	"Core.AProjectIsPurged": "reached"
 }

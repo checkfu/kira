@@ -52,15 +52,15 @@
 			},
 			"Tasks.ATaskIsLive": {
 				"kind": "sometimes",
-				"source": "(kira) => kira.Task.some((task) => task.state._tag === \"Live\")"
+				"source": "(tasks) => tasks.Task.some((task) => task.state._tag === \"Live\")"
 			},
 			"Tasks.ATaskIsArchived": {
 				"kind": "sometimes",
-				"source": "(kira) => kira.Task.some((task) => task.state._tag === \"Archived\")"
+				"source": "(tasks) => tasks.Task.some((task) => task.state._tag === \"Archived\")"
 			},
 			"Tasks.ATaskIsAssigned": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Task.some((task) => task.state._tag === \"Live\" && task.state.assignee !== null)"
+				"source": "(tasks) => tasks.Task.some((task) => (live(task)?.assignee ?? null) !== null)"
 			},
 			"Tasks.ATasksNumberWasGivenOut": {
 				"kind": "relation",
@@ -112,7 +112,7 @@
 			},
 			"Tasks.ATaskIsInAProject": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Task.some(\n\t\t\t\t(task) => task.state._tag === \"Live\" && (task.state.project ?? null) !== null,\n\t\t\t)"
+				"source": "(tasks) => tasks.Task.some((task) => (live(task)?.project ?? null) !== null)"
 			},
 			"TaskImport.AnImportedTaskTakesTheNextNumber": {
 				"kind": "transition",
@@ -153,6 +153,38 @@
 			"Project.FromIsWhatWasThere": {
 				"kind": "transition",
 				"source": "({ before, events }) =>\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\tevents.every(\n\t\t\t\t(event) =>\n\t\t\t\t\t(event._tag !== \"ProjectRenamed\" || event.from.box === before.title) &&\n\t\t\t\t\t(event._tag !== \"ProjectDescribed\" || event.from.box === before.description) &&\n\t\t\t\t\t(event._tag !== \"ProjectStatusSet\" || event.from === before.status) &&\n\t\t\t\t\t(event._tag !== \"ProjectPrioritySet\" || event.from === before.priority) &&\n\t\t\t\t\t(event._tag !== \"ProjectStartSet\" || event.from === before.start) &&\n\t\t\t\t\t(event._tag !== \"ProjectTargetSet\" || event.from === before.target) &&\n\t\t\t\t\t(event._tag !== \"ProjectLeadSet\" || event.from === before.lead),\n\t\t\t)"
+			},
+			"Tasks.ATaskIsInTriage": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"triage\")"
+			},
+			"Tasks.ATaskIsInBacklog": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"backlog\")"
+			},
+			"Tasks.ATaskIsToDo": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"todo\")"
+			},
+			"Tasks.ATaskIsInProgress": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"in_progress\")"
+			},
+			"Tasks.ATaskIsInReview": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"in_review\")"
+			},
+			"Tasks.ATaskIsDone": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"done\")"
+			},
+			"Tasks.ATaskIsCanceled": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"canceled\")"
+			},
+			"Tasks.ATaskIsADuplicate": {
+				"kind": "sometimes",
+				"source": "(tasks) => tasks.Task.some((task) => live(task)?.status === \"duplicate\")"
 			}
 		}
 	}

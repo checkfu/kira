@@ -36,5 +36,13 @@
 	"Tasks.ATaskIsInReview": "reached",
 	"Tasks.ATaskIsDone": "reached",
 	"Tasks.ATaskIsCanceled": "reached",
-	"Tasks.ATaskIsADuplicate": "reached"
+	"Tasks.ATaskIsADuplicate": "reached",
+	"Project.TopsHaveNoHome": "proved",
+	"Project.TypeNeverChanges": "proved",
+	"Project.UnlessChangedSinceGuards": "proved",
+	"Project.FromIsWhatWasThere": "proved",
+	"Task.TopsHaveNoHome": "proved",
+	"Task.TypeNeverChanges": "proved",
+	"Task.UnlessChangedSinceGuards": "proved",
+	"Task.FromIsWhatWasThere": "proved"
 }

@@ -23,6 +23,7 @@ export class Core extends Domain.Model("Core", {
 			core.Agent.some((agent) => agent.state._tag === "Disconnected"),
 		AProjectIsLive: (core) => core.Project.some((project) => project.state._tag === "Live"),
 		AProjectIsArchived: (core) => core.Project.some((project) => project.state._tag === "Archived"),
+		AProjectIsPurged: (core) => core.Project.some((project) => project.state._tag === "Purged"),
 		AProjectIsLed: (core) => core.Project.some((project) => (live(project)?.lead ?? null) !== null),
 		AProjectIsInBacklog: (core) =>
 			core.Project.some((project) => live(project)?.status === "backlog"),

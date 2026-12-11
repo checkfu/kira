@@ -24,15 +24,19 @@
 			},
 			"Code.ACodeSessionIsInAProject": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.CodeSession.some(\n\t\t\t\t(session) => session.state._tag === \"Open\" && session.state.project !== null,\n\t\t\t)"
+				"source": "(code) =>\n\t\t\tcode.CodeSession.some(\n\t\t\t\t(session) => session.state._tag === \"Open\" && session.state.project !== null,\n\t\t\t)"
 			},
 			"Code.ACodeSessionIsArchived": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.CodeSession.some((session) => session.state._tag === \"Archived\")"
+				"source": "(code) =>\n\t\t\tcode.CodeSession.some((session) => session.state._tag === \"Archived\")"
 			},
 			"CodeSession.AnAttachedRunHasNoFailure": {
 				"kind": "invariant",
 				"source": "(session) =>\n\t\t\tsession._tag === \"Absent\" || session.checkfu === null || session.failure === null"
+			},
+			"Code.ACodeSessionIsOpen": {
+				"kind": "sometimes",
+				"source": "(code) => code.CodeSession.some((session) => session.state._tag === \"Open\")"
 			}
 		}
 	}

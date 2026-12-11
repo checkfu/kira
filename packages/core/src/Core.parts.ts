@@ -120,4 +120,11 @@ export const TextsPart = {
 } as const satisfies Part
 
 /** The core, type by type: the first parts of every model. */
-export const CoreParts = [WorkspacePart, CounterPart, PersonPart, AgentPart, ProjectPart, TextsPart] as const
+export const CoreParts = [
+	WorkspacePart,
+	CounterPart,
+	PersonPart,
+	AgentPart,
+	ProjectPart,
+	TextsPart,
+] as const

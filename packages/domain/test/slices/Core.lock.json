@@ -24,7 +24,7 @@
 			},
 			"Core.AnAgentIsDisconnected": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
+				"source": "(core) =>\n\t\t\tcore.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
 			},
 			"Project.StartsBeforeItsTarget": {
 				"kind": "invariant",
@@ -60,11 +60,11 @@
 			},
 			"Core.AProjectIsLed": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Live\" && project.state.lead !== null)"
+				"source": "(core) => core.Project.some((project) => (live(project)?.lead ?? null) !== null)"
 			},
 			"Core.AProjectIsArchived": {
 				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Archived\")"
+				"source": "(core) => core.Project.some((project) => project.state._tag === \"Archived\")"
 			},
 			"Project.TopsHaveNoHome": {
 				"kind": "invariant",
@@ -84,7 +84,43 @@
 			},
 			"Core.AProjectIsPurged": {
 				"kind": "sometimes",
-				"source": "(kira) => kira.Project.some((project) => project.state._tag === \"Purged\")"
+				"source": "(core) => core.Project.some((project) => project.state._tag === \"Purged\")"
+			},
+			"Core.APersonIsActive": {
+				"kind": "sometimes",
+				"source": "(core) => core.Person.some((person) => person.state._tag === \"Active\")"
+			},
+			"Core.AnAgentIsConnected": {
+				"kind": "sometimes",
+				"source": "(core) => core.Agent.some((agent) => agent.state._tag === \"Connected\")"
+			},
+			"Core.AProjectIsLive": {
+				"kind": "sometimes",
+				"source": "(core) => core.Project.some((project) => project.state._tag === \"Live\")"
+			},
+			"Core.AProjectIsInBacklog": {
+				"kind": "sometimes",
+				"source": "(core) =>\n\t\t\tcore.Project.some((project) => live(project)?.status === \"backlog\")"
+			},
+			"Core.AProjectIsPlanned": {
+				"kind": "sometimes",
+				"source": "(core) =>\n\t\t\tcore.Project.some((project) => live(project)?.status === \"planned\")"
+			},
+			"Core.AProjectIsStarted": {
+				"kind": "sometimes",
+				"source": "(core) =>\n\t\t\tcore.Project.some((project) => live(project)?.status === \"started\")"
+			},
+			"Core.AProjectIsPaused": {
+				"kind": "sometimes",
+				"source": "(core) => core.Project.some((project) => live(project)?.status === \"paused\")"
+			},
+			"Core.AProjectIsCompleted": {
+				"kind": "sometimes",
+				"source": "(core) =>\n\t\t\tcore.Project.some((project) => live(project)?.status === \"completed\")"
+			},
+			"Core.AProjectIsCanceled": {
+				"kind": "sometimes",
+				"source": "(core) =>\n\t\t\tcore.Project.some((project) => live(project)?.status === \"canceled\")"
 			}
 		}
 	}
