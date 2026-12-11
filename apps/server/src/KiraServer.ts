@@ -20,6 +20,7 @@ import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
 import { CardStoresD1 } from "./CardDatabase.ts"
 import { HistoryStoreD1, readPulse } from "./HistoryDatabase.ts"
+import { HistoryReaderD1 } from "./HistoryReads.ts"
 import { admit } from "./Pulse.ts"
 import { HistoryMovedToRoom, pulseRoom } from "./PulseRoom.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
@@ -36,7 +37,7 @@ const KiraLive = Layer.mergeAll(SessionLive, MembershipLive, Traces).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provideMerge(TextVault),
 	Layer.provide(
-		Layer.mergeAll(CardStoresD1, HistoryStoreD1, HistoryMovedToRoom).pipe(
+		Layer.mergeAll(CardStoresD1, HistoryStoreD1, HistoryReaderD1, HistoryMovedToRoom).pipe(
 			Layer.provideMerge(TextStoreD1),
 		),
 	),

@@ -2,6 +2,14 @@ import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
+import {
+	eventsPageOf,
+	HistoryReader,
+	reachedOf,
+	recordsPageOf,
+	tracePageOf,
+} from "./HistoryReader.ts"
 import { historyWriteOf, mergeEvent, mergeRecord, notRecorded } from "./HistoryRow.ts"
 import type {
 	HistoryEvent,
@@ -125,8 +133,34 @@ export const makeHistoryInMemory = () => {
 				}
 			}
 		})
-	return { store: HistoryStore.of({ record }), events, records }
+	const reader = HistoryReader.of({
+		events: (filter, page) => Effect.sync(() => eventsPageOf(events.values(), filter, page)),
+		trace: (from, direction, page) =>
+			Effect.sync(() => tracePageOf(events.values(), from, direction, page)),
+		record: (id) => Effect.sync(() => Option.fromUndefinedOr(records.get(id))),
+		records: (filter, page) =>
+			Effect.sync(() => recordsPageOf(records.values(), events.values(), filter, page)),
+		countRecords: (filter) =>
+			Effect.sync(
+				() =>
+					recordsPageOf(records.values(), events.values(), filter, {
+						after: undefined,
+						take: Number.MAX_SAFE_INTEGER,
+					}).entries.length,
+			),
+		reached: Effect.sync(() => reachedOf(events.values())),
+	})
+	return { store: HistoryStore.of({ record }), reader, events, records }
 }
 
-/** The store in memory, for stories and local tools. */
-export const HistoryStoreInMemory = Layer.sync(HistoryStore, () => makeHistoryInMemory().store)
+/** History in memory, as a store and its reader over the same rows. */
+export const historyLayerOf = (history: ReturnType<typeof makeHistoryInMemory>) =>
+	Layer.mergeAll(
+		Layer.succeed(HistoryStore, history.store),
+		Layer.succeed(HistoryReader, history.reader),
+	)
+
+/** History in memory, written and read: for stories and local tools. */
+export const HistoryInMemory = Layer.unwrap(
+	Effect.sync(() => historyLayerOf(makeHistoryInMemory())),
+)
