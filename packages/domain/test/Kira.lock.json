@@ -133,6 +133,34 @@
 			"Kira.AProjectIsArchived": {
 				"kind": "sometimes",
 				"source": "(kira) =>\n\t\t\tkira.IssueProject.some((project) => project.state._tag === \"Archived\")"
+			},
+			"CodeSession.NothingIsLost": {
+				"kind": "transition",
+				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
+			},
+			"CodeSession.TheOwnerNeverChanges": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.owner === before.owner)"
+			},
+			"CodeSession.ItsCheckfuSessionNeverChanges": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.checkfu === before.checkfu)"
+			},
+			"CodeSession.ArchivedIsFrozen": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"CodeSessionRestore\""
+			},
+			"CodeSession.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Open\" ||\n\t\t\t((command._tag !== \"CodeSessionRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"CodeSessionMove\" || before.project === command.was))"
+			},
+			"Kira.ACodeSessionIsInAProject": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.CodeSession.some(\n\t\t\t\t(session) => session.state._tag === \"Open\" && session.state.project !== null,\n\t\t\t)"
+			},
+			"Kira.ACodeSessionIsArchived": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.CodeSession.some((session) => session.state._tag === \"Archived\")"
 			}
 		}
 	}

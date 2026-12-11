@@ -1,0 +1,374 @@
+import { Mount, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Queue, Schema, Stream } from "effect"
+import { Button } from "./Button.ts"
+import { sx } from "./Sx.ts"
+import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+
+// A conversation's scrolling region, anchored to the bottom: it follows new messages until the reader
+// scrolls back, then offers "Jump to latest". Older messages loading above keep the reader's place
+// (the row they were reading stays where it was), and reaching the top reports `ReachedStart` so the
+// app can load more. Given the id of the unread line (`unread`), it opens there instead of at the
+// bottom, and while that line is above the view a pill offers to jump back to it.
+//
+// Rows that should hold the reader's place carry `data-anchor` (Channel's do).
+
+const styles = stylex.create({
+	root: {
+		position: "relative",
+		display: "grid",
+		gridTemplateRows: "minmax(0, 1fr)",
+		minWidth: 0,
+		minHeight: 0,
+	},
+	viewport: {
+		minWidth: 0,
+		minHeight: 0,
+		overflowY: "auto",
+		// the observer keeps the place itself; the browser's own anchoring would move it twice
+		overflowAnchor: "none",
+		scrollBehavior: "auto",
+		paddingInlineEnd: space.xxs,
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outlineOffset: -2,
+	},
+	limit: (height: number) => ({ maxHeight: `${height}px` }),
+	content: { display: "flow-root" },
+	actions: {
+		position: "absolute",
+		insetInline: 0,
+		insetBlockEnd: space.md,
+		display: "flex",
+		justifyContent: "center",
+		pointerEvents: "none",
+	},
+	top: { insetBlockEnd: "auto", insetBlockStart: space.md, zIndex: 4 },
+	jump: {
+		pointerEvents: "auto",
+		borderRadius: corner.pill,
+		backgroundColor: { default: color.overlay, ":hover": color.raised },
+		boxShadow: elevation.raised,
+		animationName: { default: stylex.keyframes({ from: { opacity: 0, transform: "translateY(4px) scale(0.97)" } }), "@media (prefers-reduced-motion: reduce)": stylex.keyframes({ from: { opacity: 0 } }) },
+		animationDuration: "160ms",
+		animationTimingFunction: motion.ease,
+	},
+	unread: {
+		pointerEvents: "auto",
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.sm,
+		minBlockSize: { default: 30, "@media (pointer: coarse)": 40 },
+		paddingInline: space.lg,
+		borderWidth: 0,
+		borderRadius: corner.pill,
+		backgroundColor: color.danger,
+		color: "white",
+		boxShadow: elevation.raised,
+		fontFamily: "inherit",
+		fontSize: font.sm,
+		fontWeight: 600,
+		fontVariantNumeric: "tabular-nums",
+		cursor: "pointer",
+		transform: { default: "none", ":active": "scale(0.97)" },
+		transitionProperty: "transform",
+		transitionDuration: motion.fast,
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outlineOffset: 2,
+		animationName: { default: stylex.keyframes({ from: { opacity: 0, transform: "translateY(-4px) scale(0.97)" } }), "@media (prefers-reduced-motion: reduce)": stylex.keyframes({ from: { opacity: 0 } }) },
+		animationDuration: "160ms",
+		animationTimingFunction: motion.ease,
+	},
+	icon: { flexShrink: 0 },
+})
+
+const Message = UiSchema.TaggedEnum({
+	FollowingChanged: { following: Schema.Boolean },
+	UnreadAboveChanged: { above: Schema.Boolean },
+	ReachedTop: {},
+	ClickedJump: {},
+	ClickedJumpToUnread: {},
+})
+
+export const ConversationViewportEvents = UiSchema.TaggedEnum({
+	/** the reader scrolled to the top: load older messages, if there are any */
+	ReachedStart: {},
+})
+
+const bottomTolerance = 2
+
+const watchScrollport = (viewport: HTMLElement, resized: () => void, scrolled: () => void) => {
+	const resize = new ResizeObserver(resized)
+	resize.observe(viewport)
+	const content = viewport.firstElementChild
+	if (content !== null) resize.observe(content)
+	viewport.addEventListener("scroll", scrolled, { passive: true })
+	return () => {
+		resize.disconnect()
+		viewport.removeEventListener("scroll", scrolled)
+	}
+}
+
+const jumpToBottom = (viewport: HTMLElement, focus: boolean) => {
+	viewport.scrollTop = viewport.scrollHeight
+	if (focus) viewport.focus({ preventScroll: true })
+}
+
+export interface ConversationScrollState {
+	readonly following: boolean
+	readonly canJump: boolean
+}
+
+function attachScrollport(viewport: HTMLElement, report: (state: ConversationScrollState) => void) {
+	let following = false
+	let lastTop = viewport.scrollTop
+	let lastState: ConversationScrollState | undefined
+
+	const sync = (scrolled: boolean) => {
+		if (viewport.clientHeight === 0) return
+		const top = viewport.scrollTop
+		const bottom = viewport.scrollHeight - viewport.clientHeight
+		const atBottom = bottom - top <= bottomTolerance
+		if (!atBottom && lastTop - top > bottomTolerance) following = false
+		// Growing a page that initially fits must leave it at the top. A resize or an
+		// upward clamp from shrinking content doesn't count as arriving at the end.
+		if (scrolled && atBottom && bottom > bottomTolerance && top > lastTop) following = true
+		if (following && !atBottom) viewport.scrollTop = bottom
+		if (scrolled || following) lastTop = viewport.scrollTop
+		const canJump = !following && bottom > bottomTolerance
+		if (lastState?.following === following && lastState.canJump === canJump) return
+		lastState = { following, canJump }
+		report(lastState)
+	}
+
+	const dispose = watchScrollport(viewport, () => sync(false), () => sync(true))
+	sync(false)
+	return {
+		jump: () => {
+			following = true
+			jumpToBottom(viewport, true)
+			sync(false)
+		},
+		dispose,
+	}
+}
+
+/**
+ * Attach follow behavior to an existing named, focusable overflow region. Its stable first
+ * child should contain the growing content. Map the reported state with `Mount.map` and
+ * increment `jump` on activation of the app's Jump to latest button when `canJump` is true.
+ * Mounting preserves the initial scroll position. Only an explicit jump moves focus.
+ */
+export const AttachConversationViewport = Mount.makeStream("ConversationViewport.Attach", { args: { jump: Schema.Number } },
+	(viewport: HTMLElement, initial, changes) => Stream.callback<ConversationScrollState>(Effect.fnUntraced(function* (queue) {
+		const observer = yield* Effect.acquireRelease(
+			Effect.sync(() => attachScrollport(viewport, (state) => Queue.offerUnsafe(queue, state))),
+			(observer) => Effect.sync(observer.dispose),
+		)
+		let lastJump = initial.jump
+		yield* Stream.runForEach(changes, ({ jump }) => Effect.sync(() => {
+			if (jump === lastJump) return
+			lastJump = jump
+			observer.jump()
+		})).pipe(Effect.forkScoped)
+	})),
+)
+
+/** how close to the top counts as reaching it, so older messages arrive before the reader gets there */
+const startDistance = 240
+
+interface Options {
+	readonly unread: string | undefined
+	readonly report: (message: typeof Message.Type) => void
+}
+
+function observeViewport(viewport: HTMLElement, options: Options) {
+	let following = true
+	let unreadAbove = false
+	let previousTop = viewport.scrollTop
+	// the row the reader is reading, and how far below the viewport's top it sits
+	let anchor: { readonly node: Element; readonly offset: number } | null = null
+	let lastStartHeight = -1
+	let unread = options.unread
+
+	const follow = (next: boolean) => {
+		if (following === next) return
+		following = next
+		options.report(Message.FollowingChanged({ following: next }))
+	}
+
+	const unreadNode = () => (unread === undefined ? null : viewport.ownerDocument.getElementById(unread))
+
+	const measureUnread = () => {
+		const node = unreadNode()
+		const above = node !== null && node.getBoundingClientRect().bottom < viewport.getBoundingClientRect().top + 4
+		if (above === unreadAbove) return
+		unreadAbove = above
+		options.report(Message.UnreadAboveChanged({ above }))
+	}
+
+	const remember = () => {
+		const top = viewport.getBoundingClientRect().top
+		for (const node of viewport.querySelectorAll("[data-anchor]")) {
+			const rect = node.getBoundingClientRect()
+			if (rect.bottom > top) {
+				anchor = { node, offset: rect.top - top }
+				return
+			}
+		}
+		anchor = null
+	}
+
+	const sync = () => {
+		if (viewport.clientHeight === 0) return
+		const top = viewport.scrollTop
+		const bottom = viewport.scrollHeight - viewport.clientHeight
+		if (bottom - top <= bottomTolerance) {
+			follow(true)
+			previousTop = bottom
+		} else {
+			// Growth alone leaves the previous scroll position in place. Only actual upward
+			// movement pauses following, even when a scroll and a resize arrive in one frame.
+			if (previousTop - top > bottomTolerance) follow(false)
+			if (following) viewport.scrollTop = bottom
+			previousTop = viewport.scrollTop
+		}
+		remember()
+		measureUnread()
+		if (viewport.scrollTop < startDistance && viewport.scrollHeight !== lastStartHeight && viewport.scrollHeight > viewport.clientHeight) {
+			lastStartHeight = viewport.scrollHeight
+			options.report(Message.ReachedTop())
+		}
+	}
+
+	const resized = () => {
+		// content grew or shrank above the reader: put the row they were reading back where it was
+		if (!following && anchor !== null && anchor.node.isConnected) {
+			const shift = anchor.node.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.offset
+			if (Math.abs(shift) > 0.5) {
+				viewport.scrollTop += shift
+				previousTop = viewport.scrollTop
+			}
+		}
+		sync()
+	}
+
+	// open at the unread line, a third of the way down, when it's further up than one screen
+	const start = unreadNode()
+	if (start !== null) {
+		const offset = start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
+		if (viewport.scrollHeight - offset > viewport.clientHeight) {
+			viewport.scrollTop = Math.max(0, offset - viewport.clientHeight / 3)
+			previousTop = viewport.scrollTop
+			following = false
+			options.report(Message.FollowingChanged({ following: false }))
+		}
+	}
+
+	const dispose = watchScrollport(viewport, resized, sync)
+	sync()
+
+	return {
+		jump: (focus: boolean) => {
+			// the Jump button disappears once following, so focus moves to the region it scrolled; a send
+			// leaves focus in the composer
+			jumpToBottom(viewport, focus)
+			sync()
+		},
+		jumpToUnread: () => {
+			const node = unreadNode()
+			if (node === null) return
+			const offset = node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+			// a little room above the line, so it reads as the start of what's new
+			viewport.scrollTop += offset - 8
+			previousTop = viewport.scrollTop
+			follow(viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= bottomTolerance)
+			viewport.focus({ preventScroll: true })
+			sync()
+		},
+		setUnread: (next: string | undefined) => {
+			unread = next
+			measureUnread()
+		},
+		dispose,
+	}
+}
+
+const ObserveViewport = Mount.makeStream("ConversationViewport.Observe", {
+	args: { jump: Schema.Number, toUnread: Schema.Number, latest: Schema.optional(Schema.String), unread: Schema.optional(Schema.String) },
+}, (viewport: HTMLElement, initial, changes) => Stream.callback<typeof Message.Type>(Effect.fnUntraced(function* (queue) {
+	const observer = yield* Effect.acquireRelease(
+		Effect.sync(() => observeViewport(viewport, { unread: initial.unread, report: (message) => Queue.offerUnsafe(queue, message) })),
+		(observer) => Effect.sync(observer.dispose),
+	)
+	let last = initial
+	yield* Stream.runForEach(changes, (next) => Effect.sync(() => {
+		const previous = last
+		last = next
+		if (next.unread !== previous.unread) observer.setUnread(next.unread)
+		if (next.toUnread !== previous.toUnread) return observer.jumpToUnread()
+		// the reader asked for the newest, or sent something of their own: either way, go there
+		if (next.jump === previous.jump && next.latest === previous.latest) return
+		observer.jump(next.jump !== previous.jump)
+	})).pipe(Effect.forkScoped)
+})))
+
+const ArrowIcon = <M>(h: Html.H<M>, up: boolean) =>
+	h.svg.attrs({ viewBox: "0 0 16 16", width: "14", height: "14", fill: "none", "aria-hidden": "true", ...sx(styles.icon) }).children(
+		h.path.attrs({ d: up ? "M8 13V3M3.5 7.5 8 3l4.5 4.5" : "M8 3v10M3.5 8.5 8 13l4.5-4.5", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+	)
+
+/** A bounded conversation region that follows new content until the reader scrolls back.
+ * Place a chronological transcript in the content slot and the composer outside the viewport.
+ * Set maxHeight in CSS pixels or let a constrained parent size the viewport.
+ */
+export const ConversationViewport = Html.component({
+	name: "ConversationViewport",
+	props: Schema.Struct({
+		/** the region's accessible name: "Conversation with the agent" */
+		label: Schema.String,
+		/** the tallest the viewport grows, in CSS pixels; without it, a constrained parent sizes it */
+		maxHeight: Schema.optional(Schema.Number),
+		/**
+		 * The id of the reader's own newest message. When it changes (they sent something), the view
+		 * jumps to the bottom and follows again, even if they had scrolled back.
+		 */
+		latest: Schema.optional(Schema.String),
+		/** the element id of the unread line: the view opens there, and a pill leads back to it */
+		unread: Schema.optional(Schema.String),
+		/** the pill's words while the unread line is above the view: "3 new messages" */
+		unreadLabel: Schema.optional(Schema.String),
+	}),
+	model: Schema.Struct({ following: Schema.Boolean, jump: Schema.Number, toUnread: Schema.Number, unreadAbove: Schema.Boolean }),
+	message: Message,
+	events: ConversationViewportEvents,
+	slots: ["content"],
+	restore: false,
+}).make({
+	init: () => ({ following: true, jump: 0, toUnread: 0, unreadAbove: false }),
+	update: {
+		FollowingChanged: ($, { following }) => $.evolve({ following }),
+		UnreadAboveChanged: ($, { above }) => $.evolve({ unreadAbove: above }),
+		ReachedTop: ($) => $.emit(ConversationViewportEvents.ReachedStart()),
+		ClickedJump: ($) => $.evolve({ jump: (jump) => jump + 1 }),
+		ClickedJumpToUnread: ($) => $.evolve({ toUnread: (n) => n + 1 }),
+	},
+	view: (h, model) => {
+		const { label, maxHeight, unread, unreadLabel } = h.props
+		return h.div.attrs(sx(styles.root)).children(
+			h.div.key("viewport")
+				.attrs({ role: "region", "aria-label": label, tabindex: "0", ...sx(styles.viewport, maxHeight !== undefined && styles.limit(maxHeight)) })
+				.onMount(ObserveViewport({ jump: model.jump, toUnread: model.toUnread, latest: h.props.latest, unread }))
+				.children(h.div.attrs(sx(styles.content)).children(h.slots.content)),
+			unread !== undefined && model.unreadAbove && h.div.key("unread").attrs(sx(styles.actions, styles.top)).children(
+				h.button.attrs({ type: "button", ...sx(styles.unread) }).on("click", Message.ClickedJumpToUnread()).children(
+					ArrowIcon(h, true),
+					unreadLabel ?? "Jump to unread",
+				),
+			),
+			!model.following && h.div.key("actions").attrs(sx(styles.actions)).children(
+				Button(h, { style: styles.jump }).on("click", Message.ClickedJump()).children(ArrowIcon(h, false), "Jump to latest"),
+			),
+		)
+	},
+})

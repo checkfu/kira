@@ -84,6 +84,8 @@ export const MenuProps = /* @__PURE__ */ Schema.Struct({
 	align: Schema.optional(Schema.Literals(["start", "end"])),
 	/** where the menu opens: below the button (the default), or beside it toward the start, its top level with the button's and slid up to stay on screen */
 	side: Schema.optional(Schema.Literals(["bottom", "inline-start"])),
+	/** a radio pick closes the menu too, as a picker's does; a checkbox still leaves it open */
+	closeOnPick: Schema.optional(Schema.Boolean),
 	/** the button can't open the menu */
 	disabled: Schema.optional(Schema.Boolean),
 	/** the sheet's heading where the menu opens as one, on a phone; the label by default */
@@ -222,7 +224,7 @@ export const MenuLogic = MenuDefinition.logic({
 				const event = eventOf($.props.entries, value, checked)
 				if (event === undefined) return $.model
 				// an action closes every menu; a checkbox or a radio item leaves them open to pick again
-				return event._tag === "RequestedPick" || $.model.query !== "" ? $.evolve({ open: false, submenu: null, query: "" }).emit(event) : $.emit(event)
+				return event._tag === "RequestedPick" || $.model.query !== "" || (event._tag === "RequestedPickRadio" && $.props.closeOnPick === true) ? $.evolve({ open: false, submenu: null, query: "" }).emit(event) : $.emit(event)
 			},
 			TypedMenuQuery: ({ query }) => ($.model.open || query === "" ? $.evolve({ query, submenu: null }) : $.model),
 		}),
