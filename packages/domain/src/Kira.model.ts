@@ -40,21 +40,8 @@ import {
 	WorkspaceProfileLive,
 } from "../../core/src/Workspace/WorkspaceProfile.view.ts"
 import { CodeSessions, CodeSessionsLive } from "../../code/src/CodeSessions.view.ts"
-import * as Effect from "effect/Effect"
 import { HistoryInMemory } from "../../core/src/History/HistoryStore.ts"
-import { Events, EventsLive } from "../../core/src/History/Events.query.ts"
-import { Pulse, PulseLive } from "../../core/src/History/Pulse.query.ts"
-import { Trace, TraceLive } from "../../core/src/History/Trace.query.ts"
-import { ProjectRecords } from "../../core/src/Project/ProjectRecords.ts"
-import { RecordSources } from "../../core/src/Record/Record.ts"
-import { RecordCard, RecordCardLive } from "../../core/src/Record/RecordCard.query.ts"
-import {
-	RecordCount,
-	RecordCountLive,
-	Records,
-	RecordsLive,
-} from "../../core/src/Record/Records.query.ts"
-import { TaskRecords } from "../../tasks/src/TaskRecords.ts"
+import { Events, Pulse, RecordCard, RecordCount, Records, ReadsLive, Trace } from "./Reads.query.ts"
 import { History, HistoryLive } from "./History.projection.ts"
 import { KiraAggregates } from "./Kira.apps.ts"
 
@@ -129,15 +116,6 @@ export class Kira extends Domain.Model("Kira", {
 	},
 }) {}
 
-/** Every app's records, by type: what RecordCard and Records read beside History. */
-const RecordSourcesLive = Layer.effect(
-	RecordSources,
-	Effect.map(
-		Effect.all([TaskRecords, ProjectRecords]),
-		(sources) => new Map(sources.map((source) => [source.type, source] as const)),
-	),
-)
-
 /**
  * Every handler of the model. The projections and their queries need their
  * stores: D1 on Cloudflare (the server provides it), memory in stories
@@ -159,14 +137,7 @@ export const KiraHandlers = Layer.mergeAll(
 	AgentsLive,
 	CodeSessionsLive,
 	OpenTextsLive,
-	Layer.mergeAll(
-		RecordCardLive,
-		RecordsLive,
-		RecordCountLive,
-		EventsLive,
-		TraceLive,
-		PulseLive,
-	).pipe(Layer.provide(RecordSourcesLive)),
+	ReadsLive,
 )
 
 /** The stores the projections write, in memory: for stories and local tools. */

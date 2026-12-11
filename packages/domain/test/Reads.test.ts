@@ -5,10 +5,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { Counter, TASKS, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
-import { Events } from "@kira/core/History/Events.query"
 import { HistoryInMemory } from "@kira/core/History/HistoryStore"
-import { Pulse } from "@kira/core/History/Pulse.query"
-import { Trace } from "@kira/core/History/Trace.query"
 import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { Person } from "@kira/core/Person/Person.aggregate"
 import { Project } from "@kira/core/Project/Project.aggregate"
@@ -17,8 +14,6 @@ import { ProjectCardStoreInMemory } from "@kira/core/Project/ProjectCards.projec
 import { ProjectCreated } from "@kira/core/Project/ProjectCreate.command"
 import { ProjectArchived } from "@kira/core/Project/ProjectEdit.command"
 import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
-import { RecordCard } from "@kira/core/Record/RecordCard.query"
-import { RecordCount, Records } from "@kira/core/Record/Records.query"
 import { CurrentStamp, personOnScreen, reactionStamp } from "@kira/kit/Stamp"
 import { Task } from "@kira/tasks/Task.aggregate"
 import { TaskId } from "@kira/tasks/Task.id"
@@ -31,6 +26,7 @@ import { TaskRenamed } from "@kira/tasks/TaskRename.command"
 import { TaskProjectSet } from "@kira/tasks/TaskSetProject.command"
 import { TaskStatusSet } from "@kira/tasks/TaskSetStatus.command"
 import { Kira, KiraHandlers, KiraInMemory } from "../src/Kira.model.ts"
+import { Events, Pulse, RecordCard, RecordCount, Records, Trace } from "../src/Reads.query.ts"
 
 const story = Story.make(Kira, { layer: KiraInMemory.pipe(Layer.provideMerge(Domain.VaultTest)) })
 
@@ -317,12 +313,12 @@ describe("Trace", () => {
 })
 
 describe("Pulse", () => {
-	it.effect("says how far History has come, and nothing else yet", () =>
+	it.effect("says how far History has come", () =>
 		story(
 			...workspace,
 			Story.query(Pulse, {}, (pulse) => {
 				// Every event of the workspace was taken: 1 + 1 + 1 + 2 + 3 + 4 + 2.
-				expect(pulse).toEqual({ history: 14, notices: 0, approvals: 0, sessions: 0, unread: 0 })
+				expect(pulse).toEqual({ history: 14 })
 			}),
 		),
 	)

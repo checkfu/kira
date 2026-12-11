@@ -1,11 +1,9 @@
-import * as Domain from "@alchemy.run/domain"
 import { Identifier } from "@kira/kit/Identifier"
 import { Stamp } from "@kira/kit/Stamp"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
-import { Membership } from "../Person/Membership.middleware.ts"
-import { Session } from "../Session.middleware.ts"
 import { HistoryReader } from "./HistoryReader.ts"
+import type { EventFilter, PageRequest } from "./HistoryReader.ts"
 import type { StoredHistoryEvent } from "./HistoryStore.ts"
 
 /** The prefix History keeps before why an event cannot be undone. */
@@ -57,38 +55,31 @@ export const eventRowOf = (event: StoredHistoryEvent): EventRow => {
 }
 
 /**
- * Events, newest first, a page at a time: of a record, a session, a run or a
- * member, in a time range, or the ones that undo an event. Every record is
- * visible to every active person today; the check comes with audiences.
+ * What Events asks: events of a record, a session, a run or a member, in a
+ * time range, or the ones that undo an event. Every part given must hold.
  */
-export class Events extends Domain.Query("Events", {
-	input: {
-		record: Schema.optional(Identifier),
-		session: Schema.optional(Identifier),
-		run: Schema.optional(Identifier),
-		/** Done by this member, or for them. */
-		member: Schema.optional(Identifier),
-		/** From this time, in milliseconds (included). */
-		from: Schema.optional(Schema.Finite),
-		/** Up to this time, in milliseconds (left out). */
-		to: Schema.optional(Schema.Finite),
-		/** The events that undo this event. */
-		undoes: Schema.optional(Identifier),
-		/** Only undos (true), or only events that undo nothing (false). */
-		undo: Schema.optional(Schema.Boolean),
-	},
-	success: EventRow,
-	paged: true,
-	middleware: [Session, Membership],
-}) {}
+export const EventsInput = {
+	record: Schema.optional(Identifier),
+	session: Schema.optional(Identifier),
+	run: Schema.optional(Identifier),
+	/** Done by this member, or for them. */
+	member: Schema.optional(Identifier),
+	/** From this time, in milliseconds (included). */
+	from: Schema.optional(Schema.Finite),
+	/** Up to this time, in milliseconds (left out). */
+	to: Schema.optional(Schema.Finite),
+	/** The events that undo this event. */
+	undoes: Schema.optional(Identifier),
+	/** Only undos (true), or only events that undo nothing (false). */
+	undo: Schema.optional(Schema.Boolean),
+}
 
-export const EventsLive = Events.toLayer(
-	Effect.gen(function* () {
-		const history = yield* HistoryReader
-		return Effect.fn(function* (filter, page) {
-			const found = yield* history.events(filter, page)
-			return { entries: found.entries.map(eventRowOf), cursor: found.cursor }
-		})
-	}),
-	{ take: { default: 50, max: 200 } },
+/** Events' handler: History's events, newest first, a page at a time. */
+export const readEvents = Effect.map(
+	Effect.service(HistoryReader),
+	(history) => (filter: EventFilter, page: PageRequest) =>
+		Effect.map(history.events(filter, page), (found) => ({
+			entries: found.entries.map(eventRowOf),
+			cursor: found.cursor,
+		})),
 )

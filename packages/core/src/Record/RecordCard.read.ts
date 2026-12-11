@@ -3,8 +3,6 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { HistoryReader } from "../History/HistoryReader.ts"
-import { Membership } from "../Person/Membership.middleware.ts"
-import { Session } from "../Session.middleware.ts"
 import { RecordRow, RecordSources, rowOfHistory } from "./Record.ts"
 import type { OwnRecord, TextName } from "./Record.ts"
 
@@ -38,15 +36,11 @@ export type RecordCardRow = typeof RecordCardRow.Type
 
 const AnyText = Domain.Sealed(Schema.String)
 
-/** The live view of one record, by its id. */
-export class RecordCard extends Domain.Query("RecordCard", {
-	input: { id: Schema.String },
-	success: Schema.NullOr(RecordCardRow),
-	middleware: [Session, Membership],
-}) {}
+/** What RecordCard asks: one record, by its id. */
+export const RecordCardInput = { id: Schema.String }
 
-export const RecordCardLive = RecordCard.toLayer(
-	Effect.gen(function* () {
+/** RecordCard's handler: the record live, or null for one nobody knows. */
+export const readRecordCard = 	Effect.gen(function* () {
 		const history = yield* HistoryReader
 		const sources = yield* RecordSources
 		const vault = yield* Domain.Vault
@@ -63,7 +57,7 @@ export const RecordCardLive = RecordCard.toLayer(
 				Effect.map((found) => Option.firstSomeOf(found)),
 			)
 		}
-		return Effect.fn(function* ({ id }) {
+		return Effect.fn(function* ({ id }: { readonly id: string }) {
 			const known = Option.getOrUndefined(yield* history.record(id))
 			const kept: OwnRecord | undefined = Option.getOrUndefined(yield* own(id, known?.type))
 			// Known to History but not to its app: purged, unless no app answers for its type.
@@ -85,5 +79,4 @@ export const RecordCardLive = RecordCard.toLayer(
 				thread: { count: 0, last: null },
 			}
 		})
-	}),
-)
+	})

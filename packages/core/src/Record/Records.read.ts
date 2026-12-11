@@ -1,11 +1,8 @@
-import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { HistoryReader } from "../History/HistoryReader.ts"
 import type { Page, PageRequest } from "../History/HistoryReader.ts"
-import { Membership } from "../Person/Membership.middleware.ts"
-import { Session } from "../Session.middleware.ts"
 import {
 	matchesOwn,
 	RecordFilter,
@@ -97,45 +94,12 @@ export const readRecords = Effect.gen(function* () {
 	return { find, count }
 })
 
-/**
- * Records of one type: under a home (at any level), in a project, assigned
- * or handed to someone, in a status group or stage, touched from outside; in
- * a sort. Every record is visible to every active person today; the check
- * comes with audiences.
- */
-export class Records extends Domain.Query("Records", {
-	input: {
-		...RecordFilter,
-		/** `newest` (the default), `updated` or `board`. */
-		sort: Schema.optional(RecordSort),
-	},
-	success: RecordRow,
-	paged: true,
-	middleware: [Session, Membership],
-}) {}
+/** What Records asks: a filter, and a sort. Its count, RecordCount, asks the filter alone. */
+export const RecordsInput = {
+	...RecordFilter,
+	/** `newest` (the default), `updated` or `board`. */
+	sort: Schema.optional(RecordSort),
+}
 
-export const RecordsLive = Records.toLayer(
-	Effect.gen(function* () {
-		const records = yield* readRecords
-		return Effect.fn(function* ({ sort, ...filter }, page) {
-			return yield* records.find(filter, sort ?? "newest", page)
-		})
-	}),
-	{ take: { default: 50, max: 200 } },
-)
-
-/** How many records the same filter finds: Records, just counted. */
-export class RecordCount extends Domain.Query("RecordCount", {
-	input: RecordFilter,
-	success: Schema.Struct({ count: Schema.Int }),
-	middleware: [Session, Membership],
-}) {}
-
-export const RecordCountLive = RecordCount.toLayer(
-	Effect.gen(function* () {
-		const records = yield* readRecords
-		return Effect.fn(function* (filter) {
-			return { count: yield* records.count(filter) }
-		})
-	}),
-)
+/** What RecordCount answers. */
+export const RecordCountRow = Schema.Struct({ count: Schema.Int })
