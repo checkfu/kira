@@ -55,6 +55,9 @@ const Project = Schema.Struct({
 	createdAt: Schema.String,
 	creator: Ref,
 	lead: Ref,
+	initiatives: Schema.optional(
+		Schema.Struct({ nodes: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+	),
 })
 const Issue = Schema.Struct({
 	id: Schema.String,
@@ -103,7 +106,7 @@ const HEALTH = new Map([
 /** The queries, by kind: each reads one page after a cursor. */
 const QUERIES: Readonly<Record<Paged, string>> = {
 	projects: `query($after: String) { projects(first: ${PAGE}, after: $after) {
-		nodes { id name description createdAt creator { id } lead { id } }
+		nodes { id name description createdAt creator { id } lead { id } initiatives { nodes { name } } }
 		pageInfo { hasNextPage endCursor } } }`,
 	// the oldest first, so tasks are numbered in the order they were filed: read from the end
 	issues: `query($after: String) { issues(last: ${PAGE}, before: $after, orderBy: createdAt, includeArchived: false) {
@@ -232,6 +235,7 @@ export const trackerApi =
 								createdAt: time(project.createdAt),
 								creatorId: project.creator?.id ?? null,
 								leadId: project.lead?.id ?? null,
+								initiatives: project.initiatives?.nodes.map((initiative) => initiative.name) ?? [],
 							})),
 							next: forward(got.pageInfo),
 						}

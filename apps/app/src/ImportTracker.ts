@@ -281,7 +281,9 @@ export const ImportTracker = Html.component({
 					h.div.attrs(sx(styles.root)).children(
 						h.p
 							.attrs(sx(styles.hint))
-							.children("These were private there. Each comes in only if you turn it on."),
+							.children(
+								"These were private there. Each comes in only if you turn it on, and then everyone in Kira, people and agents, can see it.",
+							),
 						...open.offered.private.map((each) =>
 							Switch(h, {
 								key: `private:${each.id}`,
