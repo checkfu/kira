@@ -1,4 +1,5 @@
 import type { RefusalNoted } from "@kira/board/Refusals"
+import { AgentId } from "@kira/board/Agents"
 import { REFUSALS } from "@kira/board/Refused"
 import type { Session, SessionLine } from "@kira/board/Sessions"
 import * as stylex from "@stylexjs/stylex"
@@ -21,6 +22,7 @@ import {
 	Projects,
 	projectsOf,
 	RefusalsOf,
+	ReviewSession,
 	SessionChangesOf,
 	SessionsOf,
 	UndoChange,
@@ -98,6 +100,13 @@ const styles = stylex.create({
 	},
 	lineText: { flexGrow: 1, minWidth: 0 },
 	undone: { textDecoration: "line-through" },
+	unreviewed: {
+		width: 7,
+		height: 7,
+		borderRadius: 999,
+		flexShrink: 0,
+		backgroundColor: color.accent,
+	},
 })
 
 /** What the Agents app shows: the sessions, one session, or what was refused. */
@@ -111,6 +120,7 @@ export type AgentsShows = typeof AgentsShows.Type
 const AgentsMessage = UiSchema.TaggedEnum({
 	ClickedUndo: { seq: Schema.Int },
 	ClickedUndoAll: {},
+	ClickedReviewed: { on: Schema.Boolean },
 	CanceledUndoAll: {},
 	ConfirmedUndoAll: {},
 	Settled: { title: Schema.String, failed: Schema.Boolean },
@@ -216,6 +226,24 @@ export const AgentsPage = Html.component({
 					),
 				),
 			ClickedUndoAll: () => $.evolve({ confirming: true }),
+			ClickedReviewed: ({ on }) => {
+				const shows = $.props.shows
+				return shows._tag !== "Session"
+					? $.model
+					: $.run(
+							ReviewSession.make({ agent: AgentId.make(shows.agent), day: shows.day, on }).pipe(
+								Command.match({
+									onSuccess: () =>
+										AgentsMessage.Settled({
+											title: on ? "Marked reviewed." : "Marked not reviewed.",
+											failed: false,
+										}),
+									onFailure: (failure) =>
+										AgentsMessage.Settled({ title: failureText(failure), failed: true }),
+								}),
+							),
+						)
+			},
 			CanceledUndoAll: () => $.evolve({ confirming: false }),
 			ConfirmedUndoAll: () => {
 				const shows = $.props.shows
@@ -325,22 +353,25 @@ export const AgentsPage = Html.component({
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, { trail: [{ label: "Sessions", href: sessionsHref }, { label: title }] }),
 				h.div.attrs(sx(styles.body)).children(
-					h.div
-						.attrs(sx(styles.head))
-						.children(
-							h.p
-								.attrs(sx(styles.lede, styles.lineText))
-								.children(
-									session === undefined
-										? "Everything this agent changed that day."
-										: `${countsOf(session)}. Undo all puts back what still stands; a change someone has made since is left as it is.`,
-								),
-							session !== undefined &&
-								session.standing > 0 &&
-								Button(h, { size: "sm", emphasis: "outline" })
-									.on("click", AgentsMessage.ClickedUndoAll())
-									.children(`Undo all ${session.standing}`),
-						),
+					h.div.attrs(sx(styles.head)).children(
+						h.p
+							.attrs(sx(styles.lede, styles.lineText))
+							.children(
+								session === undefined
+									? "Everything this agent changed that day."
+									: `${countsOf(session)}. Undo all puts back what still stands; a change someone has made since is left as it is.`,
+							),
+						session !== undefined &&
+							Button(h, { size: "sm", emphasis: session.reviewed ? "ghost" : "outline" })
+								.attrs({ "aria-pressed": session.reviewed ? "true" : "false" })
+								.on("click", AgentsMessage.ClickedReviewed({ on: !session.reviewed }))
+								.children(session.reviewed ? "Reviewed" : "Mark reviewed"),
+						session !== undefined &&
+							session.standing > 0 &&
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", AgentsMessage.ClickedUndoAll())
+								.children(`Undo all ${session.standing}`),
+					),
 					lines === undefined
 						? loading(h.queries.changes)
 						: lines.length === 0
@@ -415,13 +446,26 @@ export const AgentsPage = Html.component({
 													},
 													24,
 												),
+												// not yet looked at since its last change: a dot, as the inbox marks what's new
+												!session.reviewed &&
+													h.span.attrs({
+														"aria-label": "Not reviewed",
+														title: "Not reviewed",
+														...sx(styles.unreviewed),
+													}),
 												h.div
 													.attrs(sx(styles.rowText))
 													.children(
 														h.span
 															.attrs(sx(styles.label))
 															.children(`${sessionName(session, actors)} · ${session.day}`),
-														h.span.attrs(sx(styles.hint)).children(countsOf(session)),
+														h.span
+															.attrs(sx(styles.hint))
+															.children(
+																session.reviewed
+																	? `${countsOf(session)} · reviewed`
+																	: countsOf(session),
+															),
 													),
 											),
 									),
