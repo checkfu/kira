@@ -24,10 +24,16 @@ export const OpenTextsLive = OpenTexts.toLayer(
 	Effect.gen(function* () {
 		const vault = yield* Domain.Vault
 		return Effect.fn(function* ({ texts }) {
+			// All at once: the store reads texts asked for together in a few statements.
+			const values = yield* Effect.forEach(
+				texts,
+				(text) => vault.open(AnyText, text).pipe(Effect.orDie),
+				{ concurrency: "unbounded" },
+			)
 			const opened: Record<string, string> = {}
-			for (const text of texts) {
-				const value = yield* vault.open(AnyText, text).pipe(Effect.orDie)
-				if (Option.isSome(value)) {
+			for (const [index, text] of texts.entries()) {
+				const value = values[index]
+				if (value !== undefined && Option.isSome(value)) {
 					opened[text.box] = value.value
 				}
 			}
