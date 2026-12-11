@@ -11,7 +11,16 @@ import type { Sql } from "./Sql.ts"
  *
  * Search words are not in it: the database rebuilds them as rows go in.
  */
-const TABLES = ["settings", "counters", "people", "agents", "projects", "tasks", "changes"] as const
+const TABLES = [
+	"settings",
+	"counters",
+	"people",
+	"agents",
+	"projects",
+	"tasks",
+	"code_sessions",
+	"changes",
+] as const
 
 const Cell = Schema.Union([Schema.String, Schema.Finite, Schema.Null])
 const Row = Schema.Record(Schema.String, Cell)

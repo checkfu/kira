@@ -22,12 +22,17 @@ export interface RecordType {
 	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
 	/** A check that needs other rows (the project exists). Throws Refused. */
 	readonly check?: (field: string, value: Value) => void
+	/** Columns only the server sets, through `set`: facts it learned, such as a run's id. */
+	readonly facts?: ReadonlyArray<string>
+	/** Who may change a record, such as only its owner. Checked on every change, undo and purge. Throws Refused. */
+	readonly mayChange?: (record: Row, actor: Actor) => void
 	/** Whether anything still points at the record: a purge is refused while it does. */
 	readonly hasChildren?: (id: string) => boolean
 }
 
 const Row = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null]))
-type Row = typeof Row.Type
+/** A record's row as stored, column by column. */
+export type Row = typeof Row.Type
 
 const JsonText = Schema.fromJsonString(Schema.Json)
 const ChangeRow = Schema.Struct({
@@ -100,6 +105,7 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 	) => {
 		accepted(type, field, to)
 		const before = existing(type, id)
+		type.mayChange?.(before, actor)
 		if (before["archived"] === 1 && field !== "archived") {
 			throw refusal("Archived")
 		}
@@ -167,6 +173,7 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 				if (line.field === "created") {
 					change(type, line.record, "archived", false, true, actor, key, seq)
 				} else if (
+					(line.field === "archived" || line.field in type.fields) &&
 					Schema.is(Value)(line.was) &&
 					Schema.is(Value)(line.now) &&
 					line.field !== "purged"
@@ -177,6 +184,26 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 				}
 				return { type: line.type, record: line.record }
 			}),
+
+		/**
+		 * Records a fact the server learned about a record, such as the run that
+		 * started for it: a column no caller edits, and that undo leaves alone.
+		 * It is written to history like any change, so screens see it.
+		 */
+		set: (typeName: string, id: string, field: string, to: Value, actor: Actor, key: string) => {
+			const type = typeOf(typeName)
+			if (type.facts?.includes(field) !== true) {
+				throw refusal("BadInput", `The server does not set the ${field} of a ${type.name}.`)
+			}
+			const before = existing(type, id)
+			sql.run(
+				`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+				stored(to),
+				actor.at,
+				id,
+			)
+			record(key, type, id, field, before[field] ?? null, to, actor, null)
+		},
 
 		/** A record's history, oldest first. */
 		history: (typeName: string, id: string) =>
@@ -194,7 +221,9 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		 */
 		purge: (typeName: string, id: string, actor: Actor, key: string) => {
 			const type = typeOf(typeName)
-			if (existing(type, id)["archived"] !== 1) {
+			const before = existing(type, id)
+			type.mayChange?.(before, actor)
+			if (before["archived"] !== 1) {
 				throw refusal("NotArchived")
 			}
 			if (type.hasChildren?.(id) === true) {

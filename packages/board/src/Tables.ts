@@ -79,6 +79,24 @@ CREATE INDEX tasks_project ON tasks (project, archived, status_rank, priority_ra
 CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
 CREATE INDEX tasks_counts ON tasks (archived, status);
 
+-- Coding sessions: Kira holds what each is for and whose it is; Checkfu runs it.
+CREATE TABLE code_sessions (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	title TEXT NOT NULL,
+	prompt TEXT,
+	project TEXT,
+	harness TEXT NOT NULL,
+	model TEXT NOT NULL,
+	checkfu TEXT UNIQUE,
+	failure TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at DESC, id);
+CREATE INDEX code_sessions_project ON code_sessions (project);
+
 -- Search. The database keeps the words in step with the titles, and drops them with the row.
 CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
 CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN

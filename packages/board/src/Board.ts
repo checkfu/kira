@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
+import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { makePeople } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
@@ -26,7 +27,7 @@ export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	const agents = makeAgents(sql, people)
-	const records = makeRecords(sql, [taskType(sql), projectType(sql)])
+	const records = makeRecords(sql, [taskType(sql), projectType(sql), codeSessionType(sql)])
 	const setting = (name: string): string | undefined =>
 		rows(
 			sql,
@@ -38,6 +39,7 @@ export const makeBoard = (sql: Sql) => {
 	return {
 		tasks: makeTasks(sql, records),
 		projects: makeProjects(sql, records),
+		code: makeCodeSessions(sql, records),
 
 		people,
 		agents,
