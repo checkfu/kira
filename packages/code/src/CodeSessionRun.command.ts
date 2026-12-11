@@ -8,10 +8,15 @@ import { CheckfuSessionId, CodeStartFailure } from "./CodeSession.values.ts"
 import {
 	CodeSessionAlreadyStarted,
 	CodeSessionNotStarted,
-	NotYourSession,
+	CodeSessionNotYours,
 } from "./CodeSessionRejections.ts"
 
-const runs = [CodeSessionNotStarted, NotYourSession, Archived, CodeSessionAlreadyStarted] as const
+const runs = [
+	CodeSessionNotStarted,
+	CodeSessionNotYours,
+	Archived,
+	CodeSessionAlreadyStarted,
+] as const
 
 export class CodeSessionAttached extends Domain.Event("CodeSessionAttached", {
 	checkfu: CheckfuSessionId,

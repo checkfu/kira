@@ -4,15 +4,21 @@ import { defineConfig } from "oxlint"
 
 // Kira's packages may import only the ones listed, and only by package name: an app imports
 // only core and the kit, and core imports only the kit. A file path into another package
-// ("../../tasks/src/...") or into an app is refused too.
-const onlyFrom = (allowed: ReadonlyArray<string>) => [
+// ("../../tasks/src/...") or into an app is refused too. An app may also import another
+// app's published contract (its *.contract.ts files); AppsImportOnlyTheCore in
+// packages/domain/test checks that only types come through, and covers every app.
+const onlyFrom = (allowed: ReadonlyArray<string>, contracts = false) => [
 	{
-		group: ["@kira/**", ...allowed.map((name) => `!@kira/${name}/**`)],
+		group: [
+			"@kira/**",
+			...allowed.map((name) => `!@kira/${name}/**`),
+			...(contracts ? ["!@kira/*/*.contract"] : []),
+		],
 		message: "An app imports only @kira/core and @kira/kit; core imports only @kira/kit.",
 	},
 	{
 		group: [
-			...["kit", "core", "tasks", "domain", "apps"].map((name) => `**/${name}/**`),
+			...["kit", "core", "tasks", "code", "domain", "apps"].map((name) => `**/${name}/**`),
 			"!@alchemy.run/**",
 		],
 		message: "Import another package by its name, never by a file path into it.",
@@ -75,8 +81,10 @@ export default defineConfig({
 			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit"]) }] },
 		},
 		{
-			files: ["packages/tasks/**"],
-			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "core"]) }] },
+			files: ["packages/tasks/**", "packages/code/**"],
+			rules: {
+				"no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "core"], true) }],
+			},
 		},
 	],
 })
