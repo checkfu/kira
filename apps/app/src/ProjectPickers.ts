@@ -137,6 +137,16 @@ const styles = stylex.create({
 		cursor: "pointer",
 		border: "none",
 		padding: 0,
+		// Chrome opens its picker only from the calendar icon, so the icon covers the whole button
+		"::-webkit-calendar-picker-indicator": {
+			position: "absolute",
+			inset: 0,
+			width: "auto",
+			height: "auto",
+			margin: 0,
+			padding: 0,
+			cursor: "pointer",
+		},
 	},
 	positioner: {
 		zIndex: 60,
