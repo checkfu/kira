@@ -59,6 +59,9 @@ describe("agents", () => {
 			connected: true,
 			connectedAt: 10,
 			disconnectedAt: null,
+			paused: false,
+			mayWrite: true,
+			trusted: false,
 		})
 		assert.deepStrictEqual(agents.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
 		assert.deepStrictEqual(agents.admit(ADA, CLAUDE, "mcp", 12), {
@@ -109,5 +112,30 @@ describe("agents", () => {
 			agents.of(ADA).map((agent) => agent.client),
 			["Codex", "Claude"],
 		)
+	})
+
+	it("its person pauses and resumes it: paused, every call is refused, and it stays signed in", () => {
+		const { agents, people } = board()
+		people.join(BOB, "Bob", person(BOB, 2))
+		agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		refused("PeopleOnly", () =>
+			agents.set(CLAUDE, "paused", true, agents.admit(ADA, CLAUDE, "mcp", 11)),
+		)
+		refused("NotYours", () => agents.set(CLAUDE, "paused", true, person(BOB, 11)))
+		assert.isTrue(agents.set(CLAUDE, "paused", true, person(ADA, 12)).paused)
+		refused("Paused", () => agents.admit(ADA, CLAUDE, "mcp", 13))
+		assert.isTrue(agents.get(CLAUDE)?.connected)
+		agents.set(CLAUDE, "paused", false, person(ADA, 14))
+		assert.strictEqual(agents.admit(ADA, CLAUDE, "mcp", 15).by, CLAUDE)
+	})
+
+	it("keeps the consent page's choices: may it write, and is it trusted", () => {
+		const { agents } = board()
+		const chosen = agents.connect(CLAUDE, "Claude", person(ADA, 10), {
+			mayWrite: false,
+			trusted: true,
+		})
+		assert.deepStrictEqual([chosen.mayWrite, chosen.trusted], [false, true])
+		assert.isTrue(agents.set(CLAUDE, "mayWrite", true, person(ADA, 11)).mayWrite)
 	})
 })

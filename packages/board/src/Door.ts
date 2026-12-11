@@ -911,6 +911,14 @@ export const makeDoor = (board: Board) => {
 	 */
 	const hold = (command: Command, input: unknown, call: DoorCall, key: string): void => {
 		const { actor } = call
+		// a read-only agent reads everything and may post; it changes nothing else
+		if (
+			actor.kind === "agent" &&
+			command !== "MessagePost" &&
+			board.agents.get(actor.by)?.mayWrite === false
+		) {
+			throw refusal("ReadOnlyAgent")
+		}
 		if (actor.kind !== "agent" || actor.for === null || !MAKES_OR_ARCHIVES.has(command)) {
 			return
 		}

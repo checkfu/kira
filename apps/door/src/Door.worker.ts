@@ -137,7 +137,12 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 		new Request("https://kira.internal/door/connect", {
 			method: "POST",
 			headers: { [ACTOR_HEADER]: person, "Content-Type": "application/json" },
-			body: JSON.stringify({ agent, client: waiting.client.name }),
+			body: JSON.stringify({
+				agent,
+				client: waiting.client.name,
+				mayWrite: waiting.answer.mayWrite ?? true,
+				trusted: waiting.answer.trusted ?? false,
+			}),
 		}),
 	)
 	if (!connected.ok) {

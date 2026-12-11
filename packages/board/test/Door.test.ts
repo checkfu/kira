@@ -720,4 +720,27 @@ describe("the door", () => {
 			1,
 		)
 	})
+
+	it("a read-only agent reads and posts messages, and changes nothing else", () => {
+		const { act, search, board, call } = door()
+		board.tasks.file({ id: "t", title: "Ship" }, person(ADA, 1), "k")
+		board.agents.set(CLAUDE, "mayWrite", false, person(ADA, 2))
+		assert.strictEqual(search({}, call).tasks.length, 1)
+		assert.strictEqual(
+			tagOf(() => act({ command: "TaskRename", input: { task: "KIR-1", title: "No" } }, call)),
+			"ReadOnlyAgent",
+		)
+		assert.strictEqual(
+			tagOf(() =>
+				act({ command: "MessagePost", input: { task: "KIR-1", body: "A thought." } }, call),
+			),
+			"answered",
+		)
+		assert.strictEqual(board.tasks.get("t")?.title, "Ship")
+		board.agents.set(CLAUDE, "mayWrite", true, person(ADA, 3))
+		assert.strictEqual(
+			tagOf(() => act({ command: "TaskRename", input: { task: "KIR-1", title: "Yes" } }, call)),
+			"answered",
+		)
+	})
 })

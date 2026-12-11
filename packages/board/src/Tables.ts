@@ -19,7 +19,11 @@ CREATE TABLE agents (
 	owner TEXT NOT NULL REFERENCES people (email),
 	connected INTEGER NOT NULL,
 	connected_at INTEGER NOT NULL,
-	disconnected_at INTEGER
+	disconnected_at INTEGER,
+	-- its person's choices: stopped for now, allowed to change things, and trusted
+	paused INTEGER NOT NULL DEFAULT 0,
+	may_write INTEGER NOT NULL DEFAULT 1,
+	trusted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX agents_owner ON agents (owner, connected_at DESC);
 

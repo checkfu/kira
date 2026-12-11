@@ -315,6 +315,7 @@ describe("the server's answers", () => {
 				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),
 				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
 				AnswerApproval: refusedTag(api.ApprovalAnswer({ id: "none", yes: true }, CLAUDE)),
+				ChangeAgent: refusedTag(api.AgentSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
 				UndoSession: refusedTag(
 					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),
