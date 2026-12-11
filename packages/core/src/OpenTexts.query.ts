@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { digestIn, TextStore } from "@kira/kit/Text"
 import { Membership } from "./Person/Membership.middleware.ts"
 import { Session } from "./Session.middleware.ts"
 
@@ -20,24 +21,47 @@ export class OpenTexts extends Domain.Query("OpenTexts", {
 	middleware: [Session, Membership],
 }) {}
 
+/** A stored text is the JSON the vault sealed: a string, for every text a screen opens. */
+const decodeText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))
+
 export const OpenTextsLive = OpenTexts.toLayer(
 	Effect.gen(function* () {
 		const vault = yield* Domain.Vault
-		return Effect.fn(function* ({ texts }) {
-			// All at once: the store reads texts asked for together in a few statements.
-			const values = yield* Effect.forEach(
-				texts,
-				(text) => vault.open(AnyText, text).pipe(Effect.orDie),
-				{ concurrency: "unbounded" },
+		// Where the vault keeps texts in a store, a list's texts are read together, not one by one.
+		const store = yield* Effect.serviceOption(TextStore)
+		const one = (text: typeof TextReference.Type) =>
+			vault.open(AnyText, text).pipe(
+				Effect.orDie,
+				Effect.map((value) => [text.box, value] as const),
 			)
-			const opened: Record<string, string> = {}
-			for (const [index, text] of texts.entries()) {
-				const value = values[index]
-				if (value !== undefined && Option.isSome(value)) {
-					opened[text.box] = value.value
-				}
-			}
-			return opened
+		return Effect.fn(function* ({ texts }) {
+			const stored = Option.isNone(store)
+				? []
+				: texts.flatMap((text) => {
+						const digest = digestIn(text.box)
+						return digest === undefined ? [] : [{ text, record: text.subject, digest }]
+					})
+			const bodies = Option.isNone(store)
+				? []
+				: yield* store.value.getMany(stored.map(({ record, digest }) => ({ record, digest })))
+			const found = new Map(
+				bodies.map(({ record, digest, body }) => [`${record}\n${digest}`, body]),
+			)
+			const together = new Set(stored.map(({ text }) => text))
+			const others = yield* Effect.forEach(
+				texts.filter((text) => !together.has(text)),
+				one,
+			)
+			return Object.fromEntries([
+				...stored.flatMap(({ text, record, digest }) => {
+					const body = found.get(`${record}\n${digest}`)
+					const value = body === undefined ? Option.none() : decodeText(body)
+					return Option.isSome(value) ? [[text.box, value.value] as const] : []
+				}),
+				...others.flatMap(([box, value]) =>
+					Option.isSome(value) ? [[box, value.value] as const] : [],
+				),
+			])
 		})
 	}),
 )
