@@ -3,7 +3,7 @@ import { Membership } from "@kira/core/Person/Membership.middleware"
 import { Session } from "@kira/core/Session.middleware"
 import { Stamp } from "@kira/kit/Stamp"
 import { TaskId } from "./Task.id.ts"
-import { TaskNotFiled } from "./TaskRejections.ts"
+import { NotFound } from "@kira/kit/Refusal"
 
 export class TaskArchived extends Domain.Event("TaskArchived", { stamp: Stamp }) {}
 
@@ -14,7 +14,7 @@ export class TaskArchive extends Domain.Command("TaskArchive", {
 	middleware: [Session, Membership],
 	input: { taskId: TaskId },
 	events: [TaskArchived],
-	rejects: [TaskNotFiled],
+	rejects: [NotFound],
 }) {}
 
 /** Bring an archived task back. Sent again, it changes nothing. */
@@ -22,5 +22,5 @@ export class TaskRestore extends Domain.Command("TaskRestore", {
 	middleware: [Session, Membership],
 	input: { taskId: TaskId },
 	events: [TaskRestored],
-	rejects: [TaskNotFiled],
+	rejects: [NotFound],
 }) {}

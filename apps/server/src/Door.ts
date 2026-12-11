@@ -6,6 +6,7 @@ import { APP_URL_HEADER, taskPath, projectPath } from "@kira/core/Address"
 import { actorText } from "@kira/core/Agent/Actor"
 import { AGENT_HEADER, ACTOR_HEADER } from "@kira/core/Session.middleware"
 import { TASK_PREFIX, WORKSPACE } from "@kira/core/Workspace"
+import { wordsFor } from "@kira/domain/Refusals"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { TaskId } from "@kira/tasks/Task.id"
 import { TaskDescription, TaskTitle, OPEN, Priority, Status, Title } from "@kira/tasks/Task.values"
@@ -452,33 +453,27 @@ interface Sealed {
 const isSealed = (value: string | Sealed | null): value is Sealed =>
 	typeof value === "object" && value !== null
 
-/** Why a call failed, in words a model can act on. */
-const reasonOf = (error: unknown): Refused => {
-	const tag =
-		typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "Failed"
-	switch (tag) {
-		case "Unauthorized":
-			return refused(tag, "This agent was disconnected, or its person has left the workspace.")
-		case "Changed":
-			return refused(tag, "Someone changed this since you read it. Read it again with get.")
-		case "Archived":
-			return refused(tag, "The task is archived. Restore it first with TaskRestore.")
-		case "NotActive":
-			return refused(tag, "That person hasn't joined the workspace.")
-		case "TaskNotFiled":
-			return refused(tag, "There's no such task.")
-		case "ProjectNotCreated":
-			return refused(tag, "There's no such project.")
-		case "ProjectIsArchived":
-			return refused(tag, "That project is archived. Restore it first with ProjectRestore.")
-		case "TaskTargetBeforeStart":
-			return refused(tag, "The target is before the start. Pick a target on or after the start.")
-		case "CommandIdReused":
-			return refused(tag, "This key was used for a different command. Use a new key.")
-		default:
-			return refused(tag, `The command was refused (${tag}).`)
-	}
+/** What an agent can do next about a refusal, where there is something: the door's own, after the shared sentence. */
+const nextStep = new Map([
+	["Archived", "Restore it first with TaskRestore or ProjectRestore."],
+	["Changed", "Read it again with get."],
+	["NotFound", "Search lists what there is."],
+	["Busy", "Send it again with the same key."],
+	["Unauthorized", "Ask its person to connect the agent again."],
+	["TargetBeforeStart", "Pick a target on or after the start."],
+])
+
+/** A refusal of the model's: the one sentence the screens show for it too, then a next step if there is one. */
+const refusal = (tag: string): Refused => {
+	const next = nextStep.get(tag)
+	return refused(tag, next === undefined ? wordsFor(tag) : `${wordsFor(tag)} ${next}`)
 }
+
+/** Why a call failed, in the same words the screens use. */
+const reasonOf = (error: unknown): Refused =>
+	refusal(
+		typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "Failed",
+	)
 
 const textOf = (texts: Readonly<Record<string, string>>, sealed: Sealed) => texts[sealed.box] ?? ""
 
@@ -595,7 +590,7 @@ export const DoorHandlers = DoorTools.toLayer(
 					person: Option.flatMap(Headers.get(h, ACTOR_HEADER), decodeEmail),
 					agent: Headers.get(h, AGENT_HEADER),
 				}),
-			).pipe(Effect.mapError(() => refused("Unauthorized", "This call has no agent."))),
+			).pipe(Effect.mapError(() => refusal("Unauthorized"))),
 		)
 
 		/** The receipts of the writes this call has made, for reads to wait on. */
@@ -676,8 +671,8 @@ export const DoorHandlers = DoorTools.toLayer(
 				return card === undefined
 					? yield* Effect.fail(
 							refused(
-								"TaskNotFiled",
-								`There's no task ${key}. Keys look like ${TASK_PREFIX}-12: search lists them.`,
+								"NotFound",
+								`${wordsFor("NotFound")} Task keys look like ${TASK_PREFIX}-12: search lists them.`,
 							),
 						)
 					: card
@@ -696,10 +691,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				const [only] = live.length === 1 ? live : found
 				if (only === undefined) {
 					return yield* Effect.fail(
-						refused(
-							"ProjectNotCreated",
-							`There's no project named ${name}. Search lists the projects.`,
-						),
+						refused("NotFound", `${wordsFor("NotFound")} Search lists the projects.`),
 					)
 				}
 				if (found.length > 1 && live.length !== 1) {
@@ -945,9 +937,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				: Effect.flatMap(open([current]), (texts) =>
 						textOf(texts, current) === saw
 							? Effect.succeed(current.box)
-							: Effect.fail(
-									refused("Changed", "It changed since you read it. Read it again with get."),
-								),
+							: Effect.fail(refusal("Changed")),
 					)
 
 		const act = (command: Command, input: unknown, key: string | undefined) =>
@@ -1000,7 +990,7 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						const description = detail?.task?.description
 						if (description === undefined) {
-							return yield* Effect.fail(refused("TaskNotFiled", "There's no such task."))
+							return yield* Effect.fail(refusal("NotFound"))
 						}
 						const was = yield* wasText(description, given.was)
 						yield* run(
@@ -1160,7 +1150,7 @@ export const DoorHandlers = DoorTools.toLayer(
 						)
 						const description = detail?.project?.description
 						if (description === undefined) {
-							return yield* Effect.fail(refused("ProjectNotCreated", "There's no such project."))
+							return yield* Effect.fail(refusal("NotFound"))
 						}
 						const was = yield* wasText(description, given.was)
 						yield* run(
@@ -1302,17 +1292,13 @@ export const DoorHandlers = DoorTools.toLayer(
 				if (project !== undefined) {
 					return { done, project: (yield* findProject(project)).id }
 				}
-				return yield* Effect.fail(
-					refused("CommandIdReused", "This key was used for a different command. Use a new key."),
-				)
+				return yield* Effect.fail(refusal("CommandIdReused"))
 			})
 
 		const projectById = (id: ProjectId) =>
 			Effect.flatMap(allProjects, (projects) => {
 				const project = projects.find((p) => p.id === id)
-				return project === undefined
-					? Effect.fail(refused("ProjectNotCreated", "There's no such project."))
-					: Effect.succeed(project)
+				return project === undefined ? Effect.fail(refusal("NotFound")) : Effect.succeed(project)
 			})
 
 		return {

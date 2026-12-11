@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { CounterKey } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { TaskArchive, TaskArchived, TaskRestore, TaskRestored } from "./TaskArchive.command.ts"
@@ -14,7 +13,6 @@ import { TaskFiled } from "./TaskFile.command.ts"
 import { TaskImported } from "./TaskImport.command.ts"
 import { TaskId } from "./Task.id.ts"
 import { Priority, Status } from "./Task.values.ts"
-import { TaskNotFiled } from "./TaskRejections.ts"
 import { TaskRename, TaskRenamed } from "./TaskRename.command.ts"
 import { TaskPrioritySet, TaskSetPriority } from "./TaskSetPriority.command.ts"
 import { TaskSetStatus, TaskStatusSet } from "./TaskSetStatus.command.ts"
@@ -44,8 +42,8 @@ export const TaskState = Schema.Union([
 export type TaskState = typeof TaskState.Type
 
 /** The task, if a member's edit may change it: it is filed and not archived. */
-const liveOr = (task: TaskState): Live | TaskNotFiled | Archived =>
-	task._tag === "Live" ? task : task._tag === "Absent" ? new TaskNotFiled() : new Archived()
+const liveOr = (task: TaskState): Live | NotFound | Archived =>
+	task._tag === "Live" ? task : task._tag === "Absent" ? new NotFound() : new Archived()
 
 const edited = (task: TaskState, change: Partial<Live>): TaskState =>
 	task._tag === "Live" ? { ...task, ...change } : task
@@ -148,14 +146,14 @@ export class Task extends Domain.Aggregate("Task", {
 		}),
 		TaskArchive: Effect.fn(function* (task) {
 			if (task._tag === "Absent") {
-				return yield* new TaskNotFiled()
+				return yield* new NotFound()
 			}
 			const stamp = yield* CurrentStamp
 			return task._tag === "Archived" ? [] : [new TaskArchived({ stamp })]
 		}),
 		TaskRestore: Effect.fn(function* (task) {
 			if (task._tag === "Absent") {
-				return yield* new TaskNotFiled()
+				return yield* new NotFound()
 			}
 			const stamp = yield* CurrentStamp
 			return task._tag === "Live" ? [] : [new TaskRestored({ stamp })]

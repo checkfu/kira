@@ -3,6 +3,7 @@ import { Email } from "@kira/core/Email"
 import type { TaskId } from "@kira/tasks/Task.id"
 import type { TaskCard, TaskDetails, TaskListed } from "@kira/tasks/TaskCard"
 import { WORKSPACE } from "@kira/core/Workspace"
+import { wordsFor } from "@kira/domain/Refusals"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
 import { DateTime, Effect, Option, Schema } from "effect"
@@ -345,36 +346,16 @@ export const peopleOf = (directory: DirectoryResult, texts: Texts): ReadonlyArra
 		.map((entry) => ({ email: entry.email, name: textOf(texts, entry.name) }))
 		.toSorted((a, b) => a.name.localeCompare(b.name))
 
+/** Why an edit failed, in the same words the door gives an agent for the same refusal. */
 export const failureText = (failure: {
 	readonly _tag: string
 	readonly rejection?: { readonly _tag: string }
 }) => {
 	switch (failure._tag) {
 		case "Denied":
-			return "You're signed out, or haven't joined this workspace. Reload to try again."
+			return wordsFor("Unauthorized")
 		case "Rejected":
-			switch (failure.rejection?._tag) {
-				case "NotActive":
-					return "They haven't joined this workspace yet."
-				case "TaskNotFiled":
-					return "This task doesn't exist."
-				case "TaskAlreadyFiled":
-					return "This task was already filed."
-				case "Archived":
-					return "This is archived. Restore it to change it."
-				case "ProjectNotCreated":
-					return "That project doesn't exist."
-				case "ProjectAlreadyCreated":
-					return "This project was already created."
-				case "ProjectIsArchived":
-					return "That project is archived. Restore it first."
-				case "TaskTargetBeforeStart":
-					return "The target date is before the start date."
-				case "Changed":
-					return "Someone else changed this first. Your edit wasn't saved."
-				default:
-					return "This change was refused."
-			}
+			return wordsFor(failure.rejection?._tag ?? "Failed")
 		default:
 			return "This change couldn't be saved. Check your connection and try again."
 	}

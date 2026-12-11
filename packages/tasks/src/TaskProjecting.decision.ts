@@ -1,10 +1,8 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { Task } from "./Task.aggregate.ts"
-import { TaskNotFiled } from "./TaskRejections.ts"
 import { TaskProjectSet, TaskSetProject } from "./TaskSetProject.command.ts"
 import { Project } from "@kira/core/Project/Project.aggregate"
 import { liveProject } from "@kira/core/Project/ProjectRead"
@@ -27,7 +25,7 @@ export class TaskProjecting extends Domain.Decision(TaskSetProject, {
 		command: TaskSetProject,
 	) {
 		if (task.state._tag === "Absent") {
-			return yield* new TaskNotFiled()
+			return yield* new NotFound()
 		}
 		if (task.state._tag === "Archived") {
 			return yield* new Archived()

@@ -2,12 +2,10 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import { NotActive } from "../Person/NotActive.rejection.ts"
 import { Person } from "../Person/Person.aggregate.ts"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { Project } from "./Project.aggregate.ts"
 import { ProjectLeadSet, ProjectSetLead } from "./ProjectEdit.command.ts"
-import { ProjectNotCreated } from "./ProjectRejections.ts"
 
 /** Naming a lead reads the project and the person, who must have joined (LeadsArePeople). */
 export class ProjectLeading extends Domain.Decision(ProjectSetLead, {
@@ -27,7 +25,7 @@ export class ProjectLeading extends Domain.Decision(ProjectSetLead, {
 		command: ProjectSetLead,
 	) {
 		if (project.state._tag === "Absent") {
-			return yield* new ProjectNotCreated()
+			return yield* new NotFound()
 		}
 		if (project.state._tag === "Archived") {
 			return yield* new Archived()
