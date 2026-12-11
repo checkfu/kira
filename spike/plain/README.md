@@ -31,9 +31,17 @@ Lines: 399 here with its schema, against 1,592 in `packages/tasks/src`, 408 in
 
 At 100,000 tasks on a laptop: a board page 0.5 ms, counts 6 ms, an edit 0.2 ms.
 
+## In a Durable Object
+
+`worker/worker.ts` holds the board in a Durable Object's SQLite and sends the last
+change's number to every open socket (75 lines, no sign-in: only for the spike).
+Run locally with `bunx wrangler dev` in `worker/`: filing, an edit, a refused stale
+edit, search, counts, undo and the pulse all answered. So the schema's generated
+columns, the trigram search table, its triggers and `transactionSync` work in the
+Workers runtime. Not deployed.
+
 ## What it does not cover
 
-- The Durable Object that holds the database and pushes the pulse over a socket.
 - The API the screens and the door call, and the screens' data layer.
 - Projects, people, agents, membership, import, Code sessions.
 - Text sealed apart from its record, for erasure. Here a title is a column; erasing
