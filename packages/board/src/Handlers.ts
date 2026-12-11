@@ -155,6 +155,7 @@ export const handlers = (
 				return {
 					task,
 					history: board.activity("task", task.id),
+					outside: board.outside("task", task.id).filter((field) => field !== "archived"),
 					original:
 						original === undefined
 							? null
@@ -186,6 +187,7 @@ export const handlers = (
 			read("ProjectGet", headers, () => ({
 				project: found(board.projects.get(id)),
 				history: board.activity("project", id),
+				outside: board.outside("project", id).filter((field) => field !== "archived"),
 				links: board.links.of("project", id),
 			})),
 		ProjectCreate: ({ project, key }, { headers }) =>
@@ -285,7 +287,14 @@ export const handlers = (
 		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("UpdateEdit", headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
 		Thread: ({ homeType, home }, { headers }) =>
-			read("Thread", headers, () => board.messages.thread(homeType, home)),
+			read("Thread", headers, () => {
+				const thread = board.messages.thread(homeType, home)
+				const outside = board.outsideAmong(
+					"message",
+					thread.map((message) => message.id),
+				)
+				return thread.map((message) => ({ ...message, outside: outside.has(message.id) }))
+			}),
 		MessagePost: ({ message, key }, { headers }) =>
 			change("MessagePost", headers, (actor) => board.messages.post(message, actor, key)),
 		MessageEdit: ({ id, field, was, to, key }, { headers }) =>
