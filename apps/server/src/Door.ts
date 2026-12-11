@@ -1,6 +1,7 @@
 import { AgentClient } from "@kira/core/Agent/AgentConnect.command"
 import { AgentId } from "@kira/core/Agent/Agent.id"
 import { Email } from "@kira/core/Email"
+import { APP_URL_HEADER, issuePath, projectPath } from "@kira/core/Address"
 import { AGENT_HEADER, ACTOR_HEADER } from "@kira/core/Session.middleware"
 import { ISSUE_PREFIX, WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
@@ -63,6 +64,7 @@ const IssueSummary = Schema.Struct({
 	project: Schema.NullOr(Schema.String),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
+	url: Schema.String.annotate({ description: "Where a person opens the issue in the app" }),
 })
 type IssueSummary = typeof IssueSummary.Type
 
@@ -106,6 +108,7 @@ const ProjectSummary = Schema.Struct({
 	target: Schema.NullOr(Schema.String),
 	archived: Schema.Boolean,
 	progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }),
+	url: Schema.String.annotate({ description: "Where a person opens the project in the app" }),
 })
 type ProjectSummary = typeof ProjectSummary.Type
 
@@ -507,10 +510,14 @@ const writesOf = (receipt: unknown): ReadonlyArray<AtLeast> => {
 const refusing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	effect.pipe(Effect.mapError((error) => (isRefused(error) ? error : reasonOf(error))))
 
+/** A path in the app as a link a person can open: on the app's origin when the door named it. */
+type Link = (path: string) => string
+
 const summaryOf = (
 	card: IssueCard,
 	texts: Readonly<Record<string, string>>,
 	nameOf: (id: string | null) => string | null,
+	at: Link,
 ): IssueSummary => ({
 	key: keyOf(card),
 	title: textOf(texts, card.title),
@@ -520,11 +527,13 @@ const summaryOf = (
 	project: nameOf(card.project),
 	archived: card.archived,
 	updatedAt: DateTime.formatIso(card.updatedAt),
+	url: at(issuePath(card.number)),
 })
 
 const projectSummaryOf = (
 	project: ProjectWithProgress,
 	texts: Readonly<Record<string, string>>,
+	at: Link,
 ): ProjectSummary => ({
 	name: textOf(texts, project.title),
 	status: project.status,
@@ -534,6 +543,7 @@ const projectSummaryOf = (
 	target: dayText(project.target),
 	archived: project.archived,
 	progress: project.progress,
+	url: at(projectPath(project.id)),
 })
 
 /** The writes this call has made, so what it reads next includes them. */
@@ -550,6 +560,10 @@ export const DoorHandlers = DoorTools.toLayer(
 			Effect.serviceOption(HttpServerRequest),
 			Option.match({ onNone: () => Headers.empty, onSome: (request) => request.headers }),
 		)
+		const link = Effect.map(headers, (h): Link => {
+			const origin = Option.getOrUndefined(Headers.get(h, APP_URL_HEADER))
+			return (path) => (origin === undefined ? path : new URL(path, origin).toString())
+		})
 		const who = Effect.flatMap(headers, (h) =>
 			Effect.fromOption(
 				Option.all({
@@ -755,6 +769,7 @@ export const DoorHandlers = DoorTools.toLayer(
 		const inFull = (card: IssueCard) =>
 			Effect.gen(function* () {
 				const h = yield* headers
+				const at = yield* link
 				const { texts: names, nameOf } = yield* projectsNamed
 				const titles = { ...names, ...(yield* open([card.title])) }
 				const detail = yield* client.IssueDetail.get(card.id, { headers: h })
@@ -774,7 +789,7 @@ export const DoorHandlers = DoorTools.toLayer(
 								? (nameOf(value) ?? value)
 								: value
 				const full: IssueInFull = {
-					...summaryOf(card, texts, nameOf),
+					...summaryOf(card, texts, nameOf, at),
 					description: issue === undefined ? "" : textOf(texts, issue.description),
 					filedAt: DateTime.formatIso(card.filedAt),
 					activity: activity.map((line) => ({
@@ -791,6 +806,7 @@ export const DoorHandlers = DoorTools.toLayer(
 		const projectInFull = (project: ProjectWithProgress) =>
 			Effect.gen(function* () {
 				const h = yield* headers
+				const at = yield* link
 				const { texts: names, nameOf } = yield* projectsNamed
 				const cards = yield* allIssues({ project: project.id })
 				const titles = { ...names, ...(yield* open(cards.map((card) => card.title))) }
@@ -815,9 +831,9 @@ export const DoorHandlers = DoorTools.toLayer(
 								? textOf(texts, value)
 								: value
 				const full: ProjectInFull = {
-					...projectSummaryOf(project, texts),
+					...projectSummaryOf(project, texts, at),
 					description: description === undefined ? "" : textOf(texts, description),
-					issues: cards.map((card) => summaryOf(card, texts, nameOf)),
+					issues: cards.map((card) => summaryOf(card, texts, nameOf, at)),
 					activity: activity.map((line) => ({
 						by: line.by,
 						did: saidOfProject[line.kind],
@@ -1280,6 +1296,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				refusing(
 					Effect.gen(function* () {
 						const { person } = yield* who
+						const at = yield* link
 						const { projects, texts: names, nameOf } = yield* projectsNamed
 						const words = (text ?? "").trim().toLowerCase()
 						const byNumber = numberOfKey(words)
@@ -1323,7 +1340,7 @@ export const DoorHandlers = DoorTools.toLayer(
 								}
 								cursor = String(card.number)
 								if (matchesAll || matches(textOf(texts, card.title))) {
-									found.push(summaryOf(card, texts, nameOf))
+									found.push(summaryOf(card, texts, nameOf, at))
 								}
 							}
 							if (page.cursor === null) {
@@ -1348,7 +1365,7 @@ export const DoorHandlers = DoorTools.toLayer(
 									: projects
 											.filter((p) => archived === true || !p.archived)
 											.filter((p) => matches(textOf(names, p.title)))
-											.map((p) => projectSummaryOf(p, names)),
+											.map((p) => projectSummaryOf(p, names, at)),
 						}
 					}),
 				),
