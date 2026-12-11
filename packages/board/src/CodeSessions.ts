@@ -206,6 +206,25 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 		fail: (id: string, failure: CodeStartFailure, actor: Actor, key: string): CodeSession =>
 			learned(id, "failure", failure, actor, key),
 
+		/**
+		 * Whether its owner may start its run again: it is theirs, not archived,
+		 * and its last start failed. Answers the session for the server to start.
+		 */
+		retry: (id: string, actor: Actor): CodeSession => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.archived) {
+				throw refusal("Archived")
+			}
+			if (session.checkfu !== null) {
+				throw refusal("IdTaken", "This session's run has already started.")
+			}
+			if (session.failure === null || session.prompt === null) {
+				throw refusal("BadInput", "This session is still starting.")
+			}
+			return session
+		},
+
 		/** Renames, moves, archives or restores; see `Records.edit`. Only its owner. */
 		edit: (
 			id: string,

@@ -95,4 +95,15 @@ describe("code sessions", () => {
 		const second = code.list(ADA, {}, { take: 1, after: first.cursor ?? "" })
 		assert.deepStrictEqual([second.entries.map((each) => each.id), second.cursor], [["s1"], null])
 	})
+
+	it("its owner may start it again only after a failed start", () => {
+		const { code } = board()
+		code.start(NEW, ada(), "k1")
+		refused("BadInput", () => code.retry("s1", ada()))
+		code.fail("s1", "unreachable", ada(), "k2")
+		refused("NotYours", () => code.retry("s1", bob))
+		assert.strictEqual(code.retry("s1", claude).failure, "unreachable")
+		code.attach("s1", "cf_1", ada(), "k3")
+		refused("IdTaken", () => code.retry("s1", ada()))
+	})
 })

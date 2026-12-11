@@ -149,6 +149,16 @@ export class CodeStart extends Rpc.make("CodeStart", {
 	error: Refused,
 }) {}
 
+/**
+ * Starts a session's run again after Checkfu did not start it. The server
+ * starts the run after it answers, as after CodeStart.
+ */
+export class CodeRetry extends Rpc.make("CodeRetry", {
+	payload: { id: Id },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
 /** Renames, moves, archives or restores one of the caller's sessions. */
 export class CodeEdit extends Rpc.make("CodeEdit", {
 	payload: { id: Id, field: CodeSessionField, was: Value, to: Value, key: Key },
@@ -196,6 +206,7 @@ export const Api = RpcGroup.make(
 	CodeList,
 	CodeGet,
 	CodeStart,
+	CodeRetry,
 	CodeEdit,
 	Undo,
 	BackupTake,

@@ -175,6 +175,7 @@ export const handlers = (board: Board, names: CallerHeaders) => {
 			}),
 		CodeStart: ({ session, key }, { headers }) =>
 			change(headers, (actor) => board.code.start(session, actor, key)),
+		CodeRetry: ({ id }, { headers }) => change(headers, (actor) => board.code.retry(id, actor)),
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
