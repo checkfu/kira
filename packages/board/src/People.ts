@@ -46,6 +46,7 @@ export const PERSON_ONLY = [
 	"DisconnectAgent",
 	"UndoLast",
 	"ImportTask",
+	"Import",
 	"TakeBackup",
 	"PurgeProject",
 	"PurgeTask",

@@ -3,9 +3,9 @@ import { AgentId } from "./Agents.ts"
 import { personOnly } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
-import { rows, tryOut } from "./Sql.ts"
+import { any, rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Change, Door as DoorName } from "./Values.ts"
+import { Change, Door as DoorName, Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 const DAY = 86_400_000
@@ -136,6 +136,8 @@ export const UndoGroup = Schema.Union([
 		until: Schema.Int,
 	}),
 	Schema.Struct({ undo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
+	/** everything one import brought in that still stands */
+	Schema.Struct({ import: Id }),
 ])
 export type UndoGroup = typeof UndoGroup.Type
 
@@ -196,8 +198,14 @@ const linesWithHomes = (
 }
 
 export const makeUndoGroups = (sql: Sql, records: Records) => {
+	const standing = (group: UndoGroup) => {
+		if ("import" in group && !any(sql, "SELECT 1 FROM imports WHERE id = ?", group.import)) {
+			throw refusal("NotFound", "There is no such import.")
+		}
+		return records.standingIn(group)
+	}
 	const run = (group: UndoGroup, actor: Actor, key: string) =>
-		undoLines(records, records.standingIn(group), actor, key)
+		undoLines(records, standing(group), actor, key)
 	return {
 		run: (group: UndoGroup, actor: Actor, key: string): UndoRun => {
 			personOnly("UndoGroup", actor)
@@ -213,7 +221,7 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 		 */
 		changes: (group: UndoGroup, actor: Actor): ReadonlyArray<SessionLine> => {
 			personOnly("UndoGroup", actor)
-			return linesWithHomes(sql, records.standingIn(group).toReversed(), () => true)
+			return linesWithHomes(sql, standing(group).toReversed(), () => true)
 		},
 	}
 }

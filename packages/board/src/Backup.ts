@@ -31,6 +31,7 @@ const TABLES = [
 	"follows",
 	"person_settings",
 	"session_reviews",
+	"imports",
 	"read_marks",
 	"notices",
 	"notice_causes",

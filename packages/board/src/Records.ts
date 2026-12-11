@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
 import { rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -325,31 +326,43 @@ export const makeRecords = (
 						readonly from: number
 						readonly until: number
 				  }
-				| { readonly undo: string },
+				| { readonly undo: string }
+				| { readonly import: string },
 		): ReadonlyArray<Change> =>
-			"undo" in group
+			"import" in group
 				? rows(
 						sql,
 						ChangeRow,
+						// a key range, so the unique key index reads it
 						`SELECT ${CHANGE} AS c
+						 WHERE key >= ?1 AND key < ?2 AND undoes IS NULL AND field != 'purged'
+						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						 ORDER BY seq DESC LIMIT 1000`,
+						...importKeys(group.import),
+					)
+				: "undo" in group
+					? rows(
+							sql,
+							ChangeRow,
+							`SELECT ${CHANGE} AS c
 						 WHERE substr(key, 1, length(?1) + 1) = ?1 || ':' AND undoes IS NOT NULL
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
-						group.undo,
-					)
-				: rows(
-						sql,
-						ChangeRow,
-						`SELECT ${CHANGE} AS c
+							group.undo,
+						)
+					: rows(
+							sql,
+							ChangeRow,
+							`SELECT ${CHANGE} AS c
 						 WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR by = ?3) AND (?4 IS NULL OR door = ?4)
 						   AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
-						group.from,
-						group.until,
-						group.by ?? null,
-						group.door ?? null,
-					),
+							group.from,
+							group.until,
+							group.by ?? null,
+							group.door ?? null,
+						),
 
 		/**
 		 * Records a fact the server learned about a record, such as the run that

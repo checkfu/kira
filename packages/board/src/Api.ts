@@ -12,6 +12,7 @@ import {
 	NewMachineSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
+import { Import, PeopleMatches } from "./Imports.ts"
 import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
@@ -269,6 +270,26 @@ export class CodeEdit extends Rpc.make("CodeEdit", {
 export class GroupUndo extends Rpc.make("GroupUndo", {
 	payload: { group: UndoGroup, key: Key },
 	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** Every import, the latest first: its state, progress and what it offered. People only. */
+export class ImportList extends Rpc.make("ImportList", {
+	success: Schema.Array(Import),
+	error: Refused,
+}) {}
+
+/** Matches the source's people and ticks in private parts; then the import runs. People only. */
+export class ImportConfirm extends Rpc.make("ImportConfirm", {
+	payload: { id: Id, people: PeopleMatches, ticked: Schema.Array(Schema.String) },
+	success: Import,
+	error: Refused,
+}) {}
+
+/** Stops an import at its next step; what it brought in stays. People only. */
+export class ImportStop extends Rpc.make("ImportStop", {
+	payload: { id: Id },
+	success: Import,
 	error: Refused,
 }) {}
 
@@ -753,6 +774,9 @@ export const Api = RpcGroup.make(
 	GroupUndo,
 	GroupUndoPlan,
 	GroupChanges,
+	ImportList,
+	ImportConfirm,
+	ImportStop,
 	UndoLast,
 	BackupTake,
 	BackupRestore,

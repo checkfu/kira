@@ -1507,3 +1507,137 @@ describe("an agent's session", () => {
 		assert.strictEqual(sessions.list(10)[0]?.standing, 1)
 	})
 })
+
+/** What the import job sends: through the import door, at the original time. */
+const door = (at: number): Actor => ({ ...person(ADA, at), door: "import" })
+const started = () => {
+	const made = board()
+	made.people.invite(BEN, ada(2))
+	made.people.join(BEN, "Ben", person(BEN, 3))
+	made.imports.start("i1", "tracker", ada(10))
+	made.imports.offer("i1", {
+		people: [
+			{ id: "u1", name: "Ben There", email: BEN },
+			{ id: "u2", name: "Cy Outside", email: "cy@elsewhere.example" },
+		],
+		private: [{ id: "t9", name: "Secret team", seenBy: ["Ben There"] }],
+	})
+	return made
+}
+
+describe("an import", () => {
+	it("moves only along its states, and only a person starts, matches or stops it", () => {
+		const made = started()
+		const { imports } = made
+		refused("PeopleOnly", () => imports.start("i2", "tracker", claude))
+		refused("PeopleOnly", () => imports.confirm("i1", {}, [], claude))
+		assert.strictEqual(imports.start("i1", "tracker", ada(11)).startedAt, 10)
+		refused("NotAllowedHere", () => imports.progress("i1", 1, 5))
+		refused("BadInput", () => imports.confirm("i1", { u2: "cy@elsewhere.example" }, [], ada(12)))
+		refused("BadInput", () => imports.confirm("i1", {}, ["t1"], ada(12)))
+		const running = imports.confirm("i1", { u1: BEN, u2: null }, ["t9"], ada(12))
+		assert.deepStrictEqual(
+			[running.state, running.people, running.ticked],
+			["running", { u1: BEN, u2: null }, ["t9"]],
+		)
+		refused("NotAllowedHere", () => imports.offer("i1", { people: [], private: [] }))
+		imports.progress("i1", 3, 10)
+		imports.progress("i1", 2, 10)
+		assert.deepStrictEqual([imports.existing("i1").done, imports.existing("i1").total], [3, 10])
+		imports.finish("i1", { counts: { tasks: 3 } }, 20)
+		refused("NotAllowedHere", () => imports.stop("i1", ada(21)))
+		assert.deepStrictEqual(
+			[imports.existing("i1").state, imports.existing("i1").endedAt, imports.existing("i1").counts],
+			["done", 20, { tasks: 3 }],
+		)
+		imports.start("i3", "tracker", ada(30))
+		assert.strictEqual(imports.stop("i3", ada(31)).state, "stopped")
+		refused("NotFound", () => imports.stop("nope", ada(32)))
+	})
+
+	it("brings tasks in quietly, oldest first, found by their old keys; a second run adds nothing", () => {
+		const made = started()
+		const { imports, tasks, messages, contacts } = made
+		made.tasks.file({ id: "mine", title: "Here before" }, ada(5), "f0")
+		imports.confirm("i1", { u1: BEN, u2: null }, [], ada(12))
+		const bring = (run: string) => {
+			const added = [
+				{ id: "tracker:a", title: "Oldest", oldKey: "ENG-1", filedAt: 100, assignee: BEN },
+				{ id: "tracker:b", title: "Newer", oldKey: "ENG-2", filedAt: 200 },
+			].map((task) => tasks.import(task, door(task.filedAt), `import:${run}:${task.id}`).added)
+			const cy = contacts.mirror(
+				{ source: "tracker", sourceId: "u2", name: "Cy Outside" },
+				door(250),
+				`import:${run}:u2`,
+			)
+			const message = messages.import(
+				{
+					id: "tracker:c1",
+					homeType: "task",
+					home: "tracker:a",
+					body: "From outside",
+					author: cy.id,
+					postedAt: 300,
+				},
+				door(300),
+				`import:${run}:c1`,
+			)
+			return [...added, message.added]
+		}
+		assert.deepStrictEqual(bring("i1"), [true, true, true])
+		assert.deepStrictEqual([tasks.get("tracker:a")?.number, tasks.get("tracker:b")?.number], [2, 3])
+		assert.deepStrictEqual(
+			tasks.list({ text: "eng-2" }, { take: 5 }).entries.map((task) => task.id),
+			["tracker:b"],
+		)
+		// assigned through the import door: nobody is told
+		assert.strictEqual(made.notices.inbox(BEN).entries.length, 0)
+		imports.finish("i1", { counts: { tasks: 2, messages: 1 } }, 400)
+		// a year of history is not unread, for a member now or one who joins later
+		assert.strictEqual(made.notices.unreadIn(BEN, "task", "tracker:a"), 0)
+		made.people.invite("cat@example.com", ada(500))
+		made.people.join("cat@example.com", "Cat", person("cat@example.com", 501))
+		assert.strictEqual(made.notices.unreadIn("cat@example.com", "task", "tracker:a"), 0)
+		// another run of the same source brings nothing twice
+		imports.start("i2", "tracker", ada(600))
+		imports.confirm("i2", { u1: BEN, u2: null }, [], ada(601))
+		assert.deepStrictEqual(bring("i2"), [false, false, false])
+		// its record shows one line for the import
+		tasks.edit("tracker:a", "priority", "none", "high", ada(700), "after")
+		assert.deepStrictEqual(
+			made.activity("task", "tracker:a").map((line) => [line.door, line.field]),
+			[
+				["import", "created"],
+				["screen", "priority"],
+			],
+		)
+	})
+
+	it("is taken back by one group undo, read as its own key range", () => {
+		const made = started()
+		const { imports, tasks, undoGroups } = made
+		imports.confirm("i1", {}, [], ada(12))
+		for (const [index, id] of ["x", "y", "z"].entries()) {
+			tasks.import(
+				{ id: `tracker:${id}`, title: id, filedAt: 100 + index },
+				door(100 + index),
+				`import:i1:${id}`,
+			)
+		}
+		// a key that only starts the same way is not this import's
+		tasks.file({ id: "near", title: "Near" }, ada(150), "import:i10:x")
+		imports.finish("i1", { counts: { tasks: 3 } }, 200)
+		refused("NotFound", () => undoGroups.plan({ import: "nope" }, ada(300)))
+		refused("PeopleOnly", () => undoGroups.changes({ import: "i1" }, claude))
+		assert.deepStrictEqual(
+			undoGroups.changes({ import: "i1" }, ada(300)).map((line) => line.record),
+			["tracker:x", "tracker:y", "tracker:z"],
+		)
+		const ran = undoGroups.run({ import: "i1" }, ada(301), "undo-import")
+		assert.deepStrictEqual([ran.undone, ran.left], [3, 0])
+		assert.deepStrictEqual(
+			["tracker:x", "tracker:y", "tracker:z", "near"].map((id) => tasks.get(id)?.archived),
+			[true, true, true, false],
+		)
+	})
+})

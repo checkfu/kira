@@ -87,7 +87,9 @@ export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile",
 								),
 							)
 						}
-						for (const task of parsed.tasks.toSorted((a, b) => a.number - b.number)) {
+						for (const task of parsed.tasks.toSorted(
+							(a, b) => (a.number ?? 0) - (b.number ?? 0) || a.filedAt - b.filedAt,
+						)) {
 							outcomes.push(
 								yield* outcomeOf(
 									client.TaskImport({ task, key: `import:${task.id}` }),
