@@ -3,7 +3,7 @@ import { Command, Head, UiSchema } from "effect/ui"
 import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Email } from "@kira/core/Email"
 import { WORKSPACE } from "@kira/core/Workspace"
@@ -69,6 +69,8 @@ const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: TabSchema },
 	ChangedComposer: { open: Schema.Boolean },
+	/** The progress read so far stops short of the list. */
+	ProgressHasMore: {},
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
 	UpdatedDescription: { description: Schema.String },
@@ -203,7 +205,18 @@ export const ProjectsPage = Html.component({
 	queries: {
 		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
 		// Each project's progress, counted where the tasks are kept.
-		progress: { query: Kira.TaskProjectSearch, args: () => ({ input: {} }) },
+		// It comes a page at a time and the list shows every project, so it reads on to the end:
+		// a project past the first page would otherwise say 0%.
+		progress: {
+			query: Kira.TaskProjectSearch,
+			args: () => ({ input: {} }),
+			onChange: (pages) =>
+				Option.match(AsyncResult.value(pages), {
+					onNone: () => undefined,
+					onSome: ({ more }) =>
+						more._tag === "Available" ? ProjectsPageMessage.ProgressHasMore() : undefined,
+				}),
+		},
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
@@ -221,6 +234,7 @@ export const ProjectsPage = Html.component({
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return ProjectsPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			ProgressHasMore: () => $.set($.model).loadMore("progress"),
 			ChangedComposer: ({ open }) =>
 				$.evolve({
 					draft: (d) =>
