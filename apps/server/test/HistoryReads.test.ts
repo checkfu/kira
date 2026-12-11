@@ -25,7 +25,7 @@ import { TaskStatusSet } from "@kira/tasks/TaskSetStatus.command"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import { historyStoreOver } from "../src/HistoryDatabase.ts"
-import { historyReaderOver } from "../src/HistoryReads.ts"
+import { historyReaderOver, REACHED } from "../src/HistoryReads.ts"
 
 const DIR = new URL("../history/", import.meta.url)
 
@@ -265,6 +265,19 @@ describe("History's reads in SQL answer as the reader in memory does", () => {
 			assert.strictEqual(yield* memory.reached, workspace().length)
 			const db = migrated()
 			assert.strictEqual(yield* sqlReader(db).reached, 0)
+			// One step down the shard index for each shard: never a scan of the table.
+			const plan = db
+				.prepare(`EXPLAIN QUERY PLAN ${REACHED}`)
+				.all(...Array.from({ length: 16 }, (_, shard) => `shard-${shard}`))
+				.map((row) => String(row["detail"]))
+			assert.isTrue(
+				plan.every((detail) => !/^SCAN history_events\b/u.test(detail)),
+				plan.join("; "),
+			)
+			assert.isTrue(
+				plan.some((detail) => detail.includes("history_events_shard")),
+				plan.join("; "),
+			)
 		}),
 	)
 })

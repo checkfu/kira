@@ -3,15 +3,8 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { HistoryReader } from "../History/HistoryReader.ts"
 import type { Page, PageRequest } from "../History/HistoryReader.ts"
-import {
-	matchesOwn,
-	RecordFilter,
-	RecordRow,
-	RecordSort,
-	RecordSources,
-	rowOfHistory,
-} from "./Record.ts"
-import type { RecordSource } from "./Record.ts"
+import { matchesOwn, RecordFilter, RecordSort, RecordSources, rowOfHistory } from "./Record.ts"
+import type { RecordRow, RecordSource } from "./Record.ts"
 
 /** How many of History's rows a count reads at a time, when it has to read them. */
 const COUNT_PAGE = 500

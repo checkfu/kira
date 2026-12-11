@@ -14,7 +14,6 @@ import * as Schema from "effect/Schema"
 import { Task } from "./Task.aggregate.ts"
 import { TaskId } from "./Task.id.ts"
 import { Status } from "./Task.values.ts"
-import { taskKey } from "./TaskCard.ts"
 import type { TaskCard, TaskListed } from "./TaskCard.ts"
 import { TaskCardStore } from "./TaskCards.projection.ts"
 import type { TaskCardFilter } from "./TaskCards.projection.ts"
@@ -44,7 +43,8 @@ export const taskRow = (card: TaskListed): RecordRow => ({
 	project: card.project,
 	created: card.filedAt.epochMilliseconds,
 	updated: card.updatedAt.epochMilliseconds,
-	own: { key: taskKey(card), number: card.number, priority: card.priority },
+	// The key is the workspace's prefix and the number: a screen puts them together.
+	own: { number: card.number, priority: card.priority },
 })
 
 /** The task card filter a record filter asks for, or none when no task can match. */

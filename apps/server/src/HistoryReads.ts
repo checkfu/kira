@@ -1,4 +1,6 @@
+import * as Cloudflare from "@alchemy.run/cloudflare"
 import { QueryDatabase } from "@alchemy.run/cloudflare/D1/QueryDatabase"
+import { pulseOf } from "@kira/core/History/Pulse.read"
 import {
 	HistoryReader,
 	readTimeCursor,
@@ -15,6 +17,7 @@ import type {
 } from "@kira/core/History/HistoryReader"
 import type { HistoryRecord } from "@kira/core/History/HistoryRow"
 import type { StoredHistoryEvent } from "@kira/core/History/HistoryStore"
+import { SHARDS } from "@kira/kit/Reaction"
 import { Stamp } from "@kira/kit/Stamp"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -225,6 +228,18 @@ const TRACE_FORWARD = `WITH RECURSIVE chain (id, depth) AS (
 		WHERE step.problem IS NULL AND chain.depth < ${TRACE_DEPTH}
 	)`
 
+/** Every shard of History, by name. */
+const SHARD_NAMES = Array.from({ length: SHARDS }, (_, shard) => `shard-${shard}`)
+
+/**
+ * How far History has come: each shard's highest place, added up. Each is
+ * one step down the shard index, so the cost stays the same however long
+ * History grows.
+ */
+export const REACHED = `SELECT ${SHARD_NAMES.map(
+	() => "COALESCE((SELECT MAX(position) FROM history_events WHERE shard = ?), 0)",
+).join(" + ")} AS total`
+
 /** History's reader over anything that runs a statement and answers its rows. */
 export const historyReaderOver = (all: ReadRows) =>
 	HistoryReader.of({
@@ -307,27 +322,30 @@ export const historyReaderOver = (all: ReadRows) =>
 					Option.match(readTotal(rows[0]), { onNone: () => 0, onSome: ({ total }) => total }),
 			)
 		},
-		reached: Effect.map(
-			all(
-				"SELECT COALESCE(SUM(reached), 0) AS total FROM (SELECT MAX(position) AS reached FROM history_events GROUP BY shard) AS shards",
-				[],
-			),
-			(rows) => Option.match(readTotal(rows[0]), { onNone: () => 0, onSome: ({ total }) => total }),
+		reached: Effect.map(all(REACHED, SHARD_NAMES), (rows) =>
+			Option.match(readTotal(rows[0]), { onNone: () => 0, onSome: ({ total }) => total }),
 		),
 	})
 
 /** History's reader on its D1 database. */
-export const HistoryReaderD1 = Layer.effect(
-	HistoryReader,
-	Effect.gen(function* () {
-		const db = yield* Effect.flatMap(HistoryDatabase, (history) => QueryDatabase(history))
-		return historyReaderOver((sql, binds) =>
-			run(
-				db
-					.prepare(sql)
-					.bind(...binds)
-					.all(),
-			).pipe(Effect.map(({ results }) => results)),
-		)
-	}),
+const historyReaderD1 = Effect.gen(function* () {
+	const db = yield* Effect.flatMap(HistoryDatabase, (history) => QueryDatabase(history))
+	return historyReaderOver((sql, binds) =>
+		run(
+			db
+				.prepare(sql)
+				.bind(...binds)
+				.all(),
+		).pipe(Effect.map(({ results }) => results)),
+	)
+})
+
+export const HistoryReaderD1 = Layer.effect(HistoryReader, historyReaderD1)
+
+/**
+ * Reads a member's pulse from History, the way the Pulse query does: for the
+ * pulse room's pushes and a page's poll.
+ */
+export const readPulse = Effect.map(historyReaderD1, pulseOf).pipe(
+	Effect.provide(Cloudflare.D1.QueryDatabaseBinding),
 )

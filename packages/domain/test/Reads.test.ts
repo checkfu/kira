@@ -126,7 +126,7 @@ describe("RecordCard", () => {
 					event: "TaskRenamed",
 					body: { head: "What task 2 is for.", more: true },
 					thread: { count: 0, last: null },
-					own: { key: "KIR-2", number: 2, priority: "none" },
+					own: { number: 2, priority: "none" },
 				})
 			}),
 			Story.query(RecordCard, { id: "project-2" }, (card) => {

@@ -40,43 +40,43 @@ const AnyText = Domain.Sealed(Schema.String)
 export const RecordCardInput = { id: Schema.String }
 
 /** RecordCard's handler: the record live, or null for one nobody knows. */
-export const readRecordCard = 	Effect.gen(function* () {
-		const history = yield* HistoryReader
-		const sources = yield* RecordSources
-		const vault = yield* Domain.Vault
-		const open = (text: TextName) =>
-			vault.open(AnyText, text).pipe(
-				Effect.map(Option.getOrUndefined),
-				Effect.orElseSucceed(() => undefined),
-			)
-		/** The record as its app keeps it: its type's app, or any app while History has not caught up. */
-		const own = (id: string, type: string | undefined) => {
-			const source = type === undefined ? undefined : sources.get(type)
-			const asked = source === undefined ? [...sources.values()] : [source]
-			return Effect.forEach(asked, (one) => one.read(id)).pipe(
-				Effect.map((found) => Option.firstSomeOf(found)),
-			)
+export const readRecordCard = Effect.gen(function* () {
+	const history = yield* HistoryReader
+	const sources = yield* RecordSources
+	const vault = yield* Domain.Vault
+	const open = (text: TextName) =>
+		vault.open(AnyText, text).pipe(
+			Effect.map(Option.getOrUndefined),
+			Effect.orElseSucceed(() => undefined),
+		)
+	/** The record as its app keeps it: its type's app, or any app while History has not caught up. */
+	const own = (id: string, type: string | undefined) => {
+		const source = type === undefined ? undefined : sources.get(type)
+		const asked = source === undefined ? [...sources.values()] : [source]
+		return Effect.forEach(asked, (one) => one.read(id)).pipe(
+			Effect.map((found) => Option.firstSomeOf(found)),
+		)
+	}
+	return Effect.fn(function* ({ id }: { readonly id: string }) {
+		const known = Option.getOrUndefined(yield* history.record(id))
+		const kept: OwnRecord | undefined = Option.getOrUndefined(yield* own(id, known?.type))
+		// Known to History but not to its app: purged, unless no app answers for its type.
+		const row =
+			kept?.row ??
+			(known === undefined
+				? undefined
+				: rowOfHistory(known, sources.has(known.type) ? "purged" : "live"))
+		if (row === undefined) {
+			return null
 		}
-		return Effect.fn(function* ({ id }: { readonly id: string }) {
-			const known = Option.getOrUndefined(yield* history.record(id))
-			const kept: OwnRecord | undefined = Option.getOrUndefined(yield* own(id, known?.type))
-			// Known to History but not to its app: purged, unless no app answers for its type.
-			const row =
-				kept?.row ??
-				(known === undefined
-					? undefined
-					: rowOfHistory(known, sources.has(known.type) ? "purged" : "live"))
-			if (row === undefined) {
-				return null
-			}
-			const body = kept?.body ?? null
-			const opened = body === null ? undefined : yield* open(body)
-			return {
-				...row,
-				version: Math.max(kept?.version ?? 0, known?.seq ?? 0),
-				event: known?.event ?? null,
-				body: opened === undefined ? null : headOf(opened),
-				thread: { count: 0, last: null },
-			}
-		})
+		const body = kept?.body ?? null
+		const opened = body === null ? undefined : yield* open(body)
+		return {
+			...row,
+			version: Math.max(kept?.version ?? 0, known?.seq ?? 0),
+			event: known?.event ?? null,
+			body: opened === undefined ? null : headOf(opened),
+			thread: { count: 0, last: null },
+		}
 	})
+})
