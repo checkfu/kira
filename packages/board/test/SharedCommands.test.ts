@@ -116,6 +116,7 @@ const REACH = {
 	CodeOpen: { person: "Machine" },
 	CodeTerminal: { person: "Machine" },
 	StarSet: { person: "Star" },
+	EmojiSet: { person: "Emoji" },
 	NotificationsSet: { person: "Notifications" },
 	NoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },

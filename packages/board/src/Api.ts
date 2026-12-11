@@ -15,6 +15,7 @@ import { LinkShown, NewLink } from "./Links.ts"
 import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
+import { EmojiMark } from "./Emoji.ts"
 import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineName } from "./Machines.ts"
@@ -529,8 +530,18 @@ export class Thread extends Rpc.make("Thread", {
 			outside: Schema.Boolean,
 			/** The files it carries; their bytes are at /api/files/:id. */
 			files: Schema.Array(File),
+			/** The emoji on it, each with the members who put it there. */
+			emoji: Schema.Array(
+				Schema.Struct({ emoji: EmojiMark, members: Schema.Array(Schema.String) }),
+			),
 		}),
 	),
+	error: Refused,
+}) {}
+
+/** Puts the caller's emoji on a message, or takes it off. A person's own. */
+export class EmojiSet extends Rpc.make("EmojiSet", {
+	payload: { message: Id, emoji: EmojiMark, on: Schema.Boolean },
 	error: Refused,
 }) {}
 
@@ -702,6 +713,7 @@ export const Api = RpcGroup.make(
 	UpdatePost,
 	UpdateEdit,
 	Thread,
+	EmojiSet,
 	MessagePost,
 	MessageEdit,
 	Undo,

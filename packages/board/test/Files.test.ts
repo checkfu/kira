@@ -164,3 +164,28 @@ describe("attachments", () => {
 		assert.isUndefined(attachments.get("a"))
 	})
 })
+
+describe("emoji", () => {
+	it("a member puts their own emoji on a message and takes it off; it goes with the message", () => {
+		const made = board()
+		const { emoji, messages, tasks } = made
+		messages.post({ id: "m", homeType: "task", home: "t", body: "Shipped." }, at(ADA, 5), "m")
+		refused("NotFound", () => emoji.set("missing", "🎉", true, at(ADA, 6)))
+		refused("BadInput", () => emoji.set("m", "two words", true, at(ADA, 6)))
+		emoji.set("m", "🎉", true, at(ADA, 6))
+		emoji.set("m", "🎉", true, at(ADA, 7))
+		emoji.set("m", "🎉", true, at(BEN, 8))
+		emoji.set("m", "👀", true, at(BEN, 9))
+		assert.deepStrictEqual(emoji.inThread("task", "t"), [
+			{ message: "m", emoji: "🎉", members: [ADA, BEN] },
+			{ message: "m", emoji: "👀", members: [BEN] },
+		])
+		// Ben's off is Ben's alone: Ada's stays, and the message's words never moved
+		emoji.set("m", "🎉", false, at(BEN, 10))
+		assert.deepStrictEqual(emoji.inThread("task", "t")[0]?.members, [ADA])
+		assert.strictEqual(messages.get("m")?.body, "Shipped.")
+		tasks.edit("t", "archived", false, true, at(ADA, 11), "x")
+		tasks.purge("t", at(ADA, 12), "p")
+		assert.isFalse(JSON.stringify(made.backup()).includes("🎉"))
+	})
+})
