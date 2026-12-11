@@ -1,12 +1,23 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { QueryDatabase } from "@alchemy.run/cloudflare/D1/QueryDatabase"
 import { TextStore } from "@kira/kit/Text"
+import type { TextName } from "@kira/kit/Text"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 
 export const TextDatabase = Cloudflare.D1.Database("Text")
+
+/** D1 binds at most 100 values a statement; a text is named by two. */
+const TEXTS_A_STATEMENT = 50
+/** D1 statements in flight at once for one list of texts. */
+const STATEMENTS_AT_ONCE = 6
+
+const chunksOf = <A>(items: ReadonlyArray<A>, size: number): ReadonlyArray<ReadonlyArray<A>> =>
+	Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+		items.slice(i * size, (i + 1) * size),
+	)
 
 export const TextStoreD1 = Layer.effect(
 	TextStore,
@@ -57,6 +68,22 @@ export const TextStoreD1 = Layer.effect(
 						.bind(record, digest)
 						.first<{ readonly body: string }>(),
 				).pipe(Effect.map((row) => Option.fromNullishOr(row?.body))),
+			getMany: (names) =>
+				Effect.forEach(
+					chunksOf(names, TEXTS_A_STATEMENT),
+					(chunk) =>
+						run(
+							db
+								.prepare(
+									`SELECT record, digest, body FROM text WHERE (record, digest) IN (VALUES ${chunk
+										.map(() => "(?, ?)")
+										.join(", ")})`,
+								)
+								.bind(...chunk.flatMap(({ record, digest }) => [record, digest]))
+								.all<TextName & { readonly body: string }>(),
+						),
+					{ concurrency: STATEMENTS_AT_ONCE },
+				).pipe(Effect.map((pages) => pages.flatMap(({ results }) => results))),
 			erase: (record) =>
 				run(db.prepare("DELETE FROM text WHERE record = ?").bind(record).run()).pipe(Effect.asVoid),
 		}
