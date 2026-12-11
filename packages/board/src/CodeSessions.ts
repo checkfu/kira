@@ -144,7 +144,8 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 					}
 					throw refusal("IdTaken", "This session's run has already started.")
 				}
-				if (session[field] !== to) {
+				// Every failed start is recorded, the same reason again too: each is an attempt.
+				if (field === "failure" || session.checkfu !== to) {
 					records.set("code_session", id, field, to, actor, key)
 				}
 				if (field === "checkfu" && session.failure !== null) {
@@ -201,7 +202,7 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 		attach: (id: string, checkfu: string, actor: Actor, key: string): CodeSession =>
 			learned(id, "checkfu", checkfu, actor, key),
 
-		/** Its run did not start. A session that failed may be started again. */
+		/** Its run did not start. Each failed attempt is a line of history; the session may be started again. */
 		fail: (id: string, failure: CodeStartFailure, actor: Actor, key: string): CodeSession =>
 			learned(id, "failure", failure, actor, key),
 
