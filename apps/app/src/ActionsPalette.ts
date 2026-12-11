@@ -10,9 +10,17 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
 import { issueFields, personGlyph } from "./fields.ts"
+import type { Project } from "./Project.ts"
+import { projectRing } from "./Project.ts"
 import { text } from "./text.stylex.ts"
 
-export const PaletteStep = Schema.Literals(["commands", "status", "priority", "assignee"])
+export const PaletteStep = Schema.Literals([
+	"commands",
+	"status",
+	"priority",
+	"assignee",
+	"project",
+])
 export type PaletteStep = typeof PaletteStep.Type
 
 export const PaletteState = Schema.Struct({
@@ -50,6 +58,7 @@ export const paletteEntries = (
 	selected: ReadonlyArray<Issue>,
 	people: ReadonlyArray<Person>,
 	me: Person | undefined,
+	projects: ReadonlyArray<Project>,
 ): ReadonlyArray<PaletteEntry> => {
 	switch (state.step) {
 		case "commands": {
@@ -81,8 +90,32 @@ export const paletteEntries = (
 					key: "p",
 					does: { step: "priority" },
 				},
+				{
+					id: "project",
+					label: "Move to project…",
+					glyph: projectRing("started"),
+					key: "m",
+					does: { step: "project" },
+				},
 			]
 		}
+		case "project":
+			return [
+				{
+					id: ":none",
+					label: "No project",
+					glyph: "none",
+					key: "0",
+					does: { change: { project: null } },
+				},
+				...projects.map((project, index) => ({
+					id: project.id,
+					label: project.title,
+					glyph: projectRing(project.status),
+					key: digit(index),
+					does: { change: { project: project.id } },
+				})),
+			]
 		case "status":
 			return STATUSES.map((status, index) => ({
 				id: status,
@@ -131,6 +164,7 @@ const placeholder: Record<PaletteStep, string> = {
 	status: "Change status…",
 	priority: "Set priority…",
 	assignee: "Assign to…",
+	project: "Move to project…",
 }
 
 const styles = stylex.create({

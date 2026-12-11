@@ -11,16 +11,19 @@ import {
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Email } from "@kira/core/Email"
 import type { IssueChange, Person, Priority, Status } from "./Issue.ts"
-import { assigneeField, issueFields } from "./fields.ts"
+import { assigneeField, issueFields, projectField } from "./fields.ts"
+import type { Project } from "./Project.ts"
+import { ProjectId } from "@kira/issues/Project.id"
 
 const NONE = ":none"
 
-export const PickerKey = Schema.Literals(["status", "priority", "assignee"])
+export const PickerKey = Schema.Literals(["status", "priority", "assignee", "project"])
 export type PickerKey = typeof PickerKey.Type
 
 export const PickerState = Schema.NullOr(Schema.Struct({ key: PickerKey, query: Schema.String }))
@@ -63,6 +66,9 @@ export const pickedChange = (picking: PickerKey | null, value: string): IssueCha
 	if (picking === "assignee") {
 		return { assignee: value === NONE ? null : Email.make(value) }
 	}
+	if (picking === "project") {
+		return { project: value === NONE ? null : ProjectId.make(value) }
+	}
 	return undefined
 }
 
@@ -99,6 +105,7 @@ const styles = stylex.create({
 		fontSize: text.base,
 	},
 	empty: { color: color.muted },
+	icon: { display: "grid", placeItems: "center" },
 	positioner: {
 		zIndex: 60,
 		margin: 0,
@@ -117,7 +124,9 @@ export const IssuePickers = <M>(
 		readonly status: Status
 		readonly priority: Priority
 		readonly assignee: string | null
+		readonly project: string | null
 		readonly people: ReadonlyArray<Person>
+		readonly projects: ReadonlyArray<Project>
 		readonly state: PickerState
 		readonly messages: PickerMessages<M>
 		readonly look: "chips" | "rows"
@@ -125,7 +134,7 @@ export const IssuePickers = <M>(
 	},
 ) => {
 	const { state, messages, look } = options
-	const fields = [...issueFields, assigneeField(options.people)]
+	const fields = [...issueFields, assigneeField(options.people), projectField(options.projects)]
 	const field = (key: PickerKey) => fields.find((f) => f.key === key)
 	const picking = state === null ? undefined : field(state.key)
 	const current =
@@ -133,9 +142,11 @@ export const IssuePickers = <M>(
 			? options.status
 			: state?.key === "assignee"
 				? options.assignee
-				: options.priority === "none"
-					? null
-					: options.priority
+				: state?.key === "project"
+					? options.project
+					: options.priority === "none"
+						? null
+						: options.priority
 	const items = picking === undefined ? [] : choiceItems(picking, current, NONE)
 	const triggerId = h.id("picker")
 
@@ -177,7 +188,9 @@ export const IssuePickers = <M>(
 					option?.glyph === undefined
 						? key === "assignee"
 							? NoOne(h, empty)
-							: h.span.attrs(sx(styles.empty)).children("---")
+							: key === "project"
+								? h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, "target", 14))
+								: h.span.attrs(sx(styles.empty)).children("---")
 						: GlyphView(h, option.glyph, 14),
 					h.span.attrs(sx(option === undefined && styles.empty)).children(option?.label ?? empty),
 				)
@@ -186,6 +199,7 @@ export const IssuePickers = <M>(
 				trigger("status", options.status, "Status"),
 				trigger("priority", options.priority, "Priority"),
 				trigger("assignee", options.assignee ?? "", "Assign"),
+				trigger("project", options.project ?? "", "Project"),
 				menu
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

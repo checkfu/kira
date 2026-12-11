@@ -4,6 +4,7 @@ import { Email } from "@kira/core/Email"
 import { ISSUE_PREFIX } from "@kira/core/Workspace"
 import { IssueId } from "./Issue.id.ts"
 import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
+import { ProjectId } from "./Project.id.ts"
 
 export const IssueCard = Schema.Struct({
 	id: IssueId,
@@ -13,6 +14,7 @@ export const IssueCard = Schema.Struct({
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
+	project: Schema.NullOr(ProjectId),
 	archived: Schema.Boolean,
 	filedAt: Schema.DateTimeUtc,
 	updatedAt: Schema.DateTimeUtc,

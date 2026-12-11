@@ -12,6 +12,7 @@ export const ActivityKind = Schema.Literals([
 	"status",
 	"priority",
 	"assignee",
+	"project",
 	"archived",
 	"restored",
 ])
@@ -49,6 +50,8 @@ const line = (
 
 export class IssueDetail extends Domain.View("IssueDetail", {
 	from: [Issue],
+	// 1: the issue carries its project, and its activity says when it moved between projects.
+	version: 1,
 	key: Issue,
 	middleware: [Session],
 	state: DetailState,
@@ -64,6 +67,7 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 				status: event.status,
 				priority: event.priority,
 				assignee: event.assignee,
+				project: null,
 				archived: false,
 				filedAt: at,
 				updatedAt: at,
@@ -111,6 +115,14 @@ export class IssueDetail extends Domain.View("IssueDetail", {
 				envelope,
 				at,
 				{ assignee: event.to },
+			),
+		IssueProjectSet: (detail, event, { envelope, at }) =>
+			line(
+				detail,
+				{ kind: "project", by: event.stamp.by, from: event.from, to: event.to },
+				envelope,
+				at,
+				{ project: event.to },
 			),
 		IssueArchived: (detail, event, { envelope, at }) =>
 			line(detail, { kind: "archived", by: event.stamp.by, from: null, to: null }, envelope, at, {

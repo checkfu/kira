@@ -9,6 +9,9 @@ import { Stamp } from "@kira/kit/Stamp"
 import { IssueId } from "./Issue.id.ts"
 import { IssueDescription, IssueTitle, Priority, Status } from "./Issue.values.ts"
 import { IssueAlreadyFiled } from "./IssueRejections.ts"
+import { IssueProjectSet } from "./IssueSetProject.command.ts"
+import { ProjectId } from "./Project.id.ts"
+import { IssueProjectIsArchived, IssueProjectNotCreated } from "./IssueProjectRejections.ts"
 
 export class IssueFiled extends Domain.Event("IssueFiled", {
 	counter: CounterKey,
@@ -21,7 +24,7 @@ export class IssueFiled extends Domain.Event("IssueFiled", {
 	stamp: Stamp,
 }) {}
 
-/** File an issue. It takes the next number from the workspace's counter. Sent again with the same id, it changes nothing. */
+/** File an issue, in a project or none. It takes the next number from the workspace's counter. Sent again with the same id, it changes nothing. */
 export class IssueFile extends Domain.Command("IssueFile", {
 	middleware: [Session, Membership],
 	input: {
@@ -31,8 +34,9 @@ export class IssueFile extends Domain.Command("IssueFile", {
 		status: Status,
 		priority: Priority,
 		assignee: Schema.NullOr(Email),
+		project: Schema.NullOr(ProjectId),
 	},
-	events: [NumberTaken, IssueFiled],
+	events: [NumberTaken, IssueFiled, IssueProjectSet],
 	reply: { number: Schema.Int },
-	rejects: [IssueAlreadyFiled, NotActive],
+	rejects: [IssueAlreadyFiled, NotActive, IssueProjectNotCreated, IssueProjectIsArchived],
 }) {}

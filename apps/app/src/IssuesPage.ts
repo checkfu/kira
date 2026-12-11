@@ -23,9 +23,15 @@ import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIs
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
+import { ProjectId } from "@kira/issues/Project.id"
+import { AppRoute, projectHref } from "./routes.ts"
+import { ProjectTabs } from "./ProjectTabs.ts"
 import {
 	cardsOf,
 	editIssue,
+	liveProjectsOf,
+	projectCardsOf,
+	projectsOf,
 	failureText,
 	GetMe,
 	issuesOf,
@@ -68,6 +74,7 @@ const fileIssue = (draft: Writing) => {
 			status: draft.status,
 			priority: draft.priority,
 			assignee: draft.assignee,
+			project: draft.project,
 		},
 	}).pipe(
 		Command.match({
@@ -131,8 +138,12 @@ const styles = stylex.create({
 	},
 })
 
+const projectOf = (id: string | null) => (id === null ? null : ProjectId.make(id))
+
 export const IssuesPage = Html.component({
 	name: "IssuesPage",
+	/** The project whose issues to list, or null for every issue. */
+	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		draft: DraftSchema,
@@ -143,6 +154,7 @@ export const IssuesPage = Html.component({
 	message: IssuesPageMessage,
 	queries: {
 		board: { query: Kira.IssueBoard, args: () => ({ key: WORKSPACE }) },
+		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		me: { query: GetMe, args: () => ({}) },
 		texts: {
@@ -150,6 +162,7 @@ export const IssuesPage = Html.component({
 			args: ({ queries }) =>
 				textsToOpen([
 					...cardsOf(queries.board).map((card) => card.title),
+					...projectCardsOf(queries.projects).map((card) => card.title),
 					...namesOf(queries.directory),
 				]),
 		},
@@ -163,7 +176,11 @@ export const IssuesPage = Html.component({
 		palette: null,
 	}),
 	update: ($, message) => {
-		const loaded = () => issuesOf($.queries.board, textsOf($.queries.texts))
+		const inProject = projectOf($.props.project)
+		const loaded = () =>
+			issuesOf($.queries.board, textsOf($.queries.texts)).filter(
+				(issue) => inProject === null || issue.project === inProject,
+			)
 		const people = () => peopleOf($.queries.directory, textsOf($.queries.texts))
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
@@ -177,13 +194,21 @@ export const IssuesPage = Html.component({
 			ChangedComposer: ({ open }) =>
 				$.evolve({
 					draft: (d) =>
-						d._tag === "Saving" ? d : open ? (d._tag === "Writing" ? d : writing()) : closedDraft,
+						d._tag === "Saving"
+							? d
+							: open
+								? d._tag === "Writing"
+									? d
+									: writing("backlog", inProject)
+								: closedDraft,
 				}),
 			ComposedInGroup: ({ group }) => {
 				const status = Schema.decodeUnknownOption(Status)(group)
 				return $.evolve({
 					draft: (d) =>
-						d._tag === "Saving" ? d : writing(status._tag === "Some" ? status.value : "backlog"),
+						d._tag === "Saving"
+							? d
+							: writing(status._tag === "Some" ? status.value : "backlog", inProject),
 				})
 			},
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
@@ -219,9 +244,13 @@ export const IssuesPage = Html.component({
 				if (open === null) {
 					return $.model
 				}
-				const entry = paletteEntries(open, selectedIssues(open.items), people(), me()).find(
-					(e) => e.id === id,
-				)
+				const entry = paletteEntries(
+					open,
+					selectedIssues(open.items),
+					people(),
+					me(),
+					liveProjectsOf($.queries.projects, textsOf($.queries.texts)),
+				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model
 				}
@@ -229,8 +258,7 @@ export const IssuesPage = Html.component({
 					return palette({ step: entry.does.step, query: "", highlight: 0 })
 				}
 				const change = entry.does.change
-				const issues = issuesOf($.queries.board, textsOf($.queries.texts))
-				const requests = issues
+				const requests = loaded()
 					.filter((issue) => open.items.includes(issue.id))
 					.map((shown) => ({ shown, request: `bulk:${shown.id}:${crypto.randomUUID()}` }))
 				return $.evolve({
@@ -245,9 +273,7 @@ export const IssuesPage = Html.component({
 						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
 					})
 				}
-				const shown = issuesOf($.queries.board, textsOf($.queries.texts)).find(
-					(issue) => issue.id === item,
-				)
+				const shown = loaded().find((issue) => issue.id === item)
 				if (shown === undefined) {
 					return $.evolve({
 						outcomes: (o) => [...o, refused(request, "This issue doesn't exist.")],
@@ -270,15 +296,39 @@ export const IssuesPage = Html.component({
 				}),
 		})
 	},
-	head: () => [Head.title("Issues")],
-	view: (h, model) =>
-		h.div.attrs(sx(styles.page)).children(
+	head: ({ props, queries }) => [
+		Head.title(
+			props.project === null
+				? "Issues"
+				: `${projectsOf(queries.projects, textsOf(queries.texts)).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
+		),
+	],
+	view: (h, model) => {
+		const texts = textsOf(h.queries.texts)
+		const inProject = projectOf(h.props.project)
+		const project =
+			inProject === null
+				? undefined
+				: projectsOf(h.queries.projects, texts).find((p) => p.id === inProject)
+		const projects = liveProjectsOf(h.queries.projects, texts)
+		const issues = issuesOf(h.queries.board, texts).filter(
+			(issue) => inProject === null || issue.project === inProject,
+		)
+		return h.div.attrs(sx(styles.page)).children(
 			PageBar(h, {
-				trail: [{ label: "Issues" }],
+				trail:
+					inProject === null
+						? [{ label: "Issues" }]
+						: [
+								{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+								{ label: project?.title ?? "Project", href: projectHref(inProject) },
+								{ label: "Issues" },
+							],
 				actions: NewIssueDialog(
 					h,
 					model.draft,
-					peopleOf(h.queries.directory, textsOf(h.queries.texts)),
+					peopleOf(h.queries.directory, texts),
+					projects,
 					{
 						opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
 						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
@@ -296,6 +346,7 @@ export const IssuesPage = Html.component({
 							.children(FrameIcon(h, "plus"), "New issue"),
 				),
 			}),
+			inProject !== null && ProjectTabs(h, inProject, "issues", issues.length),
 			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
 				TABS.map(({ tab, label }) =>
 					h.button
@@ -314,15 +365,17 @@ export const IssuesPage = Html.component({
 				RecordList(h, {
 					props: {
 						label: "Issues",
-						records: issuesOf(h.queries.board, textsOf(h.queries.texts))
-							.filter((issue) => inTab(model.tab, issue.status))
-							.map(toItem),
+						records: issues.filter((issue) => inTab(model.tab, issue.status)).map(toItem),
 						loading: AsyncResult.isInitial(h.queries.board),
-						fields: listFields(peopleOf(h.queries.directory, textsOf(h.queries.texts))),
+						fields: listFields(
+							peopleOf(h.queries.directory, texts),
+							projectsOf(h.queries.projects, texts),
+						),
 						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
 						columns: [
 							{ key: "priority", at: "start", iconOnly: true },
 							{ key: "status", at: "start", iconOnly: true },
+							...(inProject === null ? [{ key: "project" }] : []),
 							{ key: "created" },
 							{ key: "assignee", iconOnly: true },
 						],
@@ -337,7 +390,11 @@ export const IssuesPage = Html.component({
 						noPeekButton: true,
 						create: "New issue",
 						noun: { one: "issue", other: "issues" },
-						empty: { title: "No issues yet", hint: "File the first one above.", art: "statuses" },
+						empty: {
+							title: inProject === null ? "No issues yet" : "No issues in this project yet",
+							hint: "File the first one above.",
+							art: "statuses",
+						},
 						fresh: model.fresh,
 						outcomes: model.outcomes,
 					},
@@ -357,11 +414,10 @@ export const IssuesPage = Html.component({
 						model.palette,
 						paletteEntries(
 							model.palette,
-							issuesOf(h.queries.board, textsOf(h.queries.texts)).filter((issue) =>
-								model.palette?.items.includes(issue.id),
-							),
-							peopleOf(h.queries.directory, textsOf(h.queries.texts)),
+							issues.filter((issue) => model.palette?.items.includes(issue.id)),
+							peopleOf(h.queries.directory, texts),
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
+							projects,
 						),
 						{
 							closed: IssuesPageMessage.ClosedPalette(),
@@ -370,5 +426,6 @@ export const IssuesPage = Html.component({
 							chose: (id) => IssuesPageMessage.ChosePalette({ id }),
 						},
 					),
-		),
+		)
+	},
 })

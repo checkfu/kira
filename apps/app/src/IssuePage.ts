@@ -38,7 +38,10 @@ import {
 	describeIssue,
 	textsOf,
 	textsToOpen,
+	projectCardsOf,
+	projectsOf,
 } from "./Kira.ts"
+import type { Project } from "./Project.ts"
 import type { Texts } from "./Kira.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, issueHref } from "./routes.ts"
@@ -157,6 +160,7 @@ export const IssuePage = Html.component({
 				return card === undefined ? undefined : { key: card.id }
 			},
 		},
+		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
 		texts: {
@@ -164,6 +168,7 @@ export const IssuePage = Html.component({
 			args: ({ queries }) =>
 				textsToOpen([
 					...cardsOf(queries.board).map((card) => card.title),
+					...projectCardsOf(queries.projects).map((card) => card.title),
 					...namesOf(queries.directory, queries.agents),
 					...Option.match(detailOf(queries.detail), {
 						onNone: () => [],
@@ -275,6 +280,7 @@ export const IssuePage = Html.component({
 							peopleOf(h.queries.directory, texts),
 							actorsOf(h.queries.directory, h.queries.agents, texts),
 							shownActivity(texts, activityOf(h.queries.detail)),
+							projectsOf(h.queries.projects, texts),
 						),
 				}),
 			)
@@ -316,6 +322,7 @@ const issueView = (
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<ActivityLine>,
+	projects: ReadonlyArray<Project>,
 ) =>
 	h.div
 		.key(issue.id)
@@ -375,7 +382,7 @@ const issueView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					ActivityFeed(h, activity, actors),
+					ActivityFeed(h, activity, actors, projects),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
@@ -384,7 +391,9 @@ const issueView = (
 					status: issue.status,
 					priority: issue.priority,
 					assignee: issue.assignee,
+					project: issue.project,
 					people,
+					projects: projects.filter((project) => !project.archived || project.id === issue.project),
 					state: model.picker,
 					messages: {
 						opened: (key) => IssuePageMessage.OpenedPicker({ key }),

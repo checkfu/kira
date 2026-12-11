@@ -10,6 +10,8 @@ import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { Priority, Status } from "./Issue.ts"
 import { Email } from "@kira/core/Email"
+import { ProjectId } from "@kira/issues/Project.id"
+import type { Project } from "./Project.ts"
 import type { PickerKey } from "./IssuePickers.ts"
 import { closedPicker, IssuePickers, PickerState, pickedChange } from "./IssuePickers.ts"
 
@@ -19,6 +21,7 @@ const Form = {
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
+	project: Schema.NullOr(ProjectId),
 }
 
 export const DraftSchema = Schema.Union([
@@ -35,13 +38,14 @@ export type Writing = Extract<Draft, { readonly _tag: "Writing" }>
 
 export const closedDraft: Draft = { _tag: "Closed" }
 
-export const writing = (status: Status = "backlog"): Writing => ({
+export const writing = (status: Status = "backlog", project: ProjectId | null = null): Writing => ({
 	_tag: "Writing",
 	title: "",
 	description: "",
 	status,
 	priority: "none",
 	assignee: null,
+	project,
 	picker: closedPicker,
 	error: null,
 })
@@ -64,6 +68,7 @@ export const pick = (draft: Writing, value: string): Writing => {
 		status: change?.status ?? draft.status,
 		priority: change?.priority ?? draft.priority,
 		assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
+		project: change?.project === undefined ? draft.project : change.project,
 		picker: closedPicker,
 	}
 }
@@ -110,6 +115,7 @@ export const NewIssueDialog = <M>(
 	h: Html.H<M>,
 	draft: Draft,
 	people: ReadonlyArray<Person>,
+	projects: ReadonlyArray<Project>,
 	messages: DraftMessages<M>,
 	trigger: NonNullable<DialogOptions<M, []>["trigger"]>,
 ) => {
@@ -152,7 +158,9 @@ export const NewIssueDialog = <M>(
 					status: form.status,
 					priority: form.priority,
 					assignee: form.assignee,
+					project: form.project,
 					people,
+					projects,
 					state: form._tag === "Writing" ? form.picker : closedPicker,
 					messages: {
 						opened: messages.openedPicker,

@@ -5,7 +5,7 @@ import type { IssueCard, IssueDetails } from "@kira/issues/IssueCard"
 import { WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
-import { Effect, Option, Schema } from "effect"
+import { DateTime, Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import type { ActivityLine, Actor, DetailedIssue, Issue, IssueChange, Person } from "./Issue.ts"
@@ -14,6 +14,10 @@ import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
 import type { AgentEntry } from "@kira/core/Agent/Agents.view"
 import type { DirectoryEntry } from "@kira/core/Person/Directory.view"
 import { PersonName } from "@kira/core/Person/JoinWorkspace.command"
+import type { ProjectId } from "@kira/issues/Project.id"
+import type { ProjectCard, ProjectDetails } from "@kira/issues/ProjectCard"
+import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
+import type { DetailedProject, Project, ProjectChange } from "./Project.ts"
 
 type Queries = Parameters<
 	NonNullable<
@@ -44,8 +48,57 @@ const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueDetail
 	]
 }
 
+const showingProject = (
+	queries: Queries,
+	projectId: ProjectId,
+	change: Partial<ProjectDetails>,
+) => {
+	const { description: _, ...onTheList } = change
+	return [
+		queries.IssueProjects.patch({ key: WORKSPACE }, (snapshot) => ({
+			...snapshot,
+			state: Option.map(snapshot.state, (list) => {
+				const card = list.projects[projectId]
+				return card === undefined
+					? list
+					: { projects: { ...list.projects, [projectId]: { ...card, ...onTheList } } }
+			}),
+		})),
+		queries.IssueProjectDetail.patch({ key: projectId }, (snapshot) => ({
+			...snapshot,
+			state: Option.map(snapshot.state, (detail) =>
+				detail.project === null ? detail : { ...detail, project: { ...detail.project, ...change } },
+			),
+		})),
+	]
+}
+
 export const Kira = DomainEffectUI.make(WorkspaceApi, {
 	commands: {
+		IssueSetProject: {
+			optimistic: ({ input }, queries) =>
+				showing(queries, input.issueId, { project: input.project }),
+		},
+		IssueProjectRename: {
+			optimistic: ({ input }, queries) =>
+				showingProject(queries, input.projectId, { title: input.title }),
+		},
+		IssueProjectDescribe: {
+			optimistic: ({ input }, queries) =>
+				showingProject(queries, input.projectId, { description: input.description }),
+		},
+		IssueProjectSetStatus: {
+			optimistic: ({ input }, queries) =>
+				showingProject(queries, input.projectId, { status: input.status }),
+		},
+		IssueProjectSetPriority: {
+			optimistic: ({ input }, queries) =>
+				showingProject(queries, input.projectId, { priority: input.priority }),
+		},
+		IssueProjectSetLead: {
+			optimistic: ({ input }, queries) =>
+				showingProject(queries, input.projectId, { lead: input.lead }),
+		},
 		IssueRename: {
 			optimistic: ({ input }, queries) => showing(queries, input.issueId, { title: input.title }),
 		},
@@ -141,6 +194,47 @@ export const issuesOf = (board: Board, texts: Texts): ReadonlyArray<Issue> =>
 		.filter((card) => !card.archived)
 		.map((card) => shownIssue(texts, card))
 
+type ProjectsResult = AsyncResult.AsyncResult<
+	DomainEffectUI.Snapshot<{ readonly projects: Readonly<Record<string, ProjectCard>> }>,
+	unknown
+>
+
+export const projectCardsOf = (projects: ProjectsResult): ReadonlyArray<ProjectCard> =>
+	Option.match(AsyncResult.value(projects), {
+		onNone: () => [],
+		onSome: ({ state }) =>
+			Option.match(state, {
+				onNone: () => [],
+				onSome: ({ projects }) =>
+					Object.values(projects).toSorted(
+						(a, b) => DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt),
+					),
+			}),
+	})
+
+export const shownProject = (texts: Texts, card: ProjectCard): Project => ({
+	...card,
+	title: textOf(texts, card.title),
+	card,
+})
+
+export const detailedProject = (texts: Texts, details: ProjectDetails): DetailedProject => {
+	const { description, ...card } = details
+	return {
+		...shownProject(texts, card),
+		description: textOf(texts, description),
+		described: description,
+	}
+}
+
+/** Every project, archived ones too, with names opened. Lists leave archived ones out themselves. */
+export const projectsOf = (projects: ProjectsResult, texts: Texts): ReadonlyArray<Project> =>
+	projectCardsOf(projects).map((card) => shownProject(texts, card))
+
+/** The projects an issue can join: the ones that aren't archived. */
+export const liveProjectsOf = (projects: ProjectsResult, texts: Texts): ReadonlyArray<Project> =>
+	projectsOf(projects, texts).filter((project) => !project.archived)
+
 type DirectoryResult = AsyncResult.AsyncResult<
 	DomainEffectUI.Snapshot<{ readonly people: Readonly<Record<string, DirectoryEntry>> }>,
 	unknown
@@ -212,7 +306,15 @@ export const failureText = (failure: {
 				case "IssueAlreadyFiled":
 					return "This issue was already filed."
 				case "Archived":
-					return "This issue is archived. Restore it to change it."
+					return "This is archived. Restore it to change it."
+				case "IssueProjectNotCreated":
+					return "That project doesn't exist."
+				case "IssueProjectAlreadyCreated":
+					return "This project was already created."
+				case "IssueProjectIsArchived":
+					return "That project is archived. Restore it first."
+				case "IssueTargetBeforeStart":
+					return "The target date is before the start date."
 				case "Changed":
 					return "Someone else changed this first. Your edit wasn't saved."
 				default:
@@ -271,8 +373,68 @@ export const editIssue = (
 			input: { issueId, was: shown.priority, priority: change.priority },
 		}).pipe(settled(request))
 	}
+	if (change.project !== undefined) {
+		return Kira.IssueSetProject.make({
+			input: { issueId, was: shown.project, project: change.project },
+		}).pipe(settled(request))
+	}
 	return Kira.IssueAssign.make({
 		input: { issueId, was: shown.assignee, assignee: change.assignee ?? null },
+	}).pipe(settled(request))
+}
+
+export const describeProject = (request: string, shown: DetailedProject, description: string) =>
+	Kira.IssueProjectDescribe.make({
+		input: {
+			projectId: shown.id,
+			was: shown.described.box,
+			description: ProjectDescription.plain(shown.id, description),
+		},
+	}).pipe(settled(request))
+
+export const archiveProject = (request: string, projectId: ProjectId) =>
+	Kira.IssueProjectArchive.make({ input: { projectId } }).pipe(settled(request))
+
+export const restoreProject = (request: string, projectId: ProjectId) =>
+	Kira.IssueProjectRestore.make({ input: { projectId } }).pipe(settled(request))
+
+export const editProject = (
+	request: string,
+	shown: Project,
+	change: Omit<ProjectChange, "description">,
+) => {
+	const projectId = shown.id
+	if (change.title !== undefined) {
+		return Kira.IssueProjectRename.make({
+			input: {
+				projectId,
+				was: shown.card.title.box,
+				title: ProjectTitle.plain(projectId, change.title),
+			},
+		}).pipe(settled(request))
+	}
+	if (change.status !== undefined) {
+		return Kira.IssueProjectSetStatus.make({
+			input: { projectId, was: shown.status, status: change.status },
+		}).pipe(settled(request))
+	}
+	if (change.priority !== undefined) {
+		return Kira.IssueProjectSetPriority.make({
+			input: { projectId, was: shown.priority, priority: change.priority },
+		}).pipe(settled(request))
+	}
+	if (change.start !== undefined) {
+		return Kira.IssueProjectSetStart.make({
+			input: { projectId, was: shown.start, start: change.start },
+		}).pipe(settled(request))
+	}
+	if (change.target !== undefined) {
+		return Kira.IssueProjectSetTarget.make({
+			input: { projectId, was: shown.target, target: change.target },
+		}).pipe(settled(request))
+	}
+	return Kira.IssueProjectSetLead.make({
+		input: { projectId, was: shown.lead, lead: change.lead ?? null },
 	}).pipe(settled(request))
 }
 

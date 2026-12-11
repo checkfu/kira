@@ -10,6 +10,8 @@ import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { IssuesPage } from "./IssuesPage.ts"
+import { ProjectPage } from "./ProjectPage.ts"
+import { ProjectsPage } from "./ProjectsPage.ts"
 import { Search } from "./Search.ts"
 import { Settings } from "./Settings.ts"
 import { AppRoute, numberOfKey } from "./routes.ts"
@@ -129,7 +131,16 @@ export const app = createApp({
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
 			case "Issues":
-				return IssuesPage(h, { key: "issues" })
+				return IssuesPage(h, { key: "issues", props: { project: null } })
+			case "Projects":
+				return ProjectsPage(h, { key: "projects" })
+			case "Project":
+				return ProjectPage(h, { key: `project:${route.params.id}`, props: { id: route.params.id } })
+			case "ProjectIssues":
+				return IssuesPage(h, {
+					key: `project-issues:${route.params.id}`,
+					props: { project: route.params.id },
+				})
 			case "Issue":
 			case "IssueByKey":
 				return issuePage(h, route.params.key)
@@ -139,7 +150,10 @@ export const app = createApp({
 	},
 	shell: (h, { page, route }) => {
 		const home = AppRoute.print(AppRoute.Issues())
+		const projects = AppRoute.print(AppRoute.Projects())
 		const onIssues = route._tag === "Issues"
+		const onProjects =
+			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectIssues"
 		return h.div.attrs(sx(styles.frame)).children(
 			h.nav.attrs({ "aria-label": "Places", ...sx(styles.rail) }).children(
 				h.a
@@ -162,6 +176,13 @@ export const app = createApp({
 						...sx(styles.link, onIssues && styles.current),
 					})
 					.children(FrameIcon(h, "issues"), "Issues"),
+				h.a
+					.attrs({
+						href: projects,
+						"aria-current": onProjects ? "page" : undefined,
+						...sx(styles.link, onProjects && styles.current),
+					})
+					.children(FrameIcon(h, "target"), "Projects"),
 			),
 			h.main.attrs(sx(styles.main)).children(page),
 		)

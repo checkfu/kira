@@ -81,6 +81,58 @@
 			"Kira.AnAgentIsDisconnected": {
 				"kind": "sometimes",
 				"source": "(kira) =>\n\t\t\tkira.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
+			},
+			"IssueProject.StartsBeforeItsTarget": {
+				"kind": "invariant",
+				"source": "(project) =>\n\t\t\tproject._tag === \"Absent\" ||\n\t\t\tproject.start === null ||\n\t\t\tproject.target === null ||\n\t\t\tproject.start <= project.target"
+			},
+			"IssueProject.NothingIsLost": {
+				"kind": "transition",
+				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
+			},
+			"IssueProject.FollowsLifecycle": {
+				"kind": "transition",
+				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"IssueProjectArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"IssueProjectRestore\" && after._tag === \"Live\")"
+			},
+			"IssueProject.ArchivedIsFrozen": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"IssueProjectRestore\""
+			},
+			"IssueProject.FinishingArchivesNothing": {
+				"kind": "transition",
+				"source": "({ before, after, events }) =>\n\t\t\tevents.every((event) => event._tag !== \"IssueProjectStatusSet\") || after._tag === before._tag"
+			},
+			"IssueProject.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\t((command._tag !== \"IssueProjectRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectDescribe\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetStatus\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetPriority\" || before.priority === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetStart\" || before.start === command.was) &&\n\t\t\t\t(command._tag !== \"IssueProjectSetTarget\" || before.target === command.was))"
+			},
+			"IssueSetProject.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.issue._tag === \"Live\" && (before.issue.project ?? null) === command.was)"
+			},
+			"IssueSetProject.ProjectIsAProject": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tcommand.project === null ||\n\t\t\tbefore.project.every((project) => project._tag === \"Live\")"
+			},
+			"IssueProjectCreate.OnlyANewProjectIsCreated": {
+				"kind": "transition",
+				"source": "({ before }) => before.project._tag === \"Absent\""
+			},
+			"IssueProjectSetLead.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.project._tag === \"Live\" && before.project.lead === command.was)"
+			},
+			"Kira.AnIssueIsInAProject": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.Issue.some(\n\t\t\t\t(issue) => issue.state._tag === \"Live\" && (issue.state.project ?? null) !== null,\n\t\t\t)"
+			},
+			"Kira.AProjectIsLed": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.IssueProject.some((project) => project.state._tag === \"Live\" && project.state.lead !== null)"
+			},
+			"Kira.AProjectIsArchived": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.IssueProject.some((project) => project.state._tag === \"Archived\")"
 			}
 		}
 	}
