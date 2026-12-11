@@ -27,6 +27,7 @@ export const FilterField = Schema.Literals([
 	"assignee",
 	"delegate",
 	"project",
+	"archived",
 ])
 export type FilterField = typeof FilterField.Type
 
@@ -37,6 +38,8 @@ export const Chosen = Schema.Struct({
 	assignee: Schema.Array(Schema.String),
 	delegate: Schema.Array(Schema.String),
 	project: Schema.Array(Schema.String),
+	/** "shown" to list archived tasks too */
+	archived: Schema.Array(Schema.String),
 })
 export type Chosen = typeof Chosen.Type
 export const nothingChosen: Chosen = {
@@ -45,6 +48,7 @@ export const nothingChosen: Chosen = {
 	assignee: [],
 	delegate: [],
 	project: [],
+	archived: [],
 }
 
 /** The menu: closed, choosing a field, or choosing that field's values. */
@@ -124,6 +128,7 @@ export const filterOf = (chosen: Chosen) => {
 		...(chosen.assignee.length > 0 ? { assignee: one(chosen.assignee) ?? null } : {}),
 		...(chosen.delegate.length > 0 ? { delegate: one(chosen.delegate) ?? null } : {}),
 		...(chosen.project.length > 0 ? { project: one(chosen.project) ?? null } : {}),
+		...(one(chosen.archived) === "shown" ? { archived: true } : {}),
 	}
 }
 
@@ -194,6 +199,16 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	assignee: "Assignee",
 	delegate: "Delegate",
 	project: "Project",
+	archived: "Archived",
+}
+
+/** Archived tasks are left out unless the filter shows them too. */
+const archivedField: Property = {
+	key: "archived",
+	label: "Archived",
+	kind: "select",
+	empty: "Left out",
+	options: [{ value: "shown", label: "Shown too" }],
 }
 
 export const FilterBar = <M>(
@@ -216,6 +231,7 @@ export const FilterBar = <M>(
 		assigneeField(options.people),
 		delegateField(options.agents, "all"),
 		projectField(options.projects),
+		archivedField,
 	]
 	const fieldOf = (key: FilterField) => fields.find((f) => f.key === key)
 	const labelOf = (key: FilterField, value: string) =>
