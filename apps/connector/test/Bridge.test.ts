@@ -1,0 +1,169 @@
+import { NodeServices } from "@effect/platform-node"
+import { describe, expect, it } from "@effect/vitest"
+import { packView, readFromMachine, unpackView } from "@kira/wire/Machine"
+import type { ToMachine } from "@kira/wire/Machine"
+import * as Effect from "effect/Effect"
+import * as Queue from "effect/Queue"
+import * as Schedule from "effect/Schedule"
+import * as Stream from "effect/Stream"
+import { execFileSync } from "node:child_process"
+import { tmpdir } from "node:os"
+import { makeBridge, SESSION_LABEL } from "../src/Bridge.ts"
+import type { MachineSession } from "../src/Bridge.ts"
+import { connectCore } from "../src/Core.ts"
+
+/** These run against herdr-core itself, so they need it on this machine. */
+const installed = (() => {
+	try {
+		execFileSync("hc", ["--version"], { stdio: "ignore" })
+		return true
+	} catch {
+		return false
+	}
+})()
+
+const utf8 = new TextEncoder()
+const text = new TextDecoder()
+let made = 0
+const fresh = () => `code_test_${process.pid}_${++made}`
+
+/** A bridge over the real core, a board that keeps what it was told, and a line held by the test. */
+const setUp = (waiting: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const core = yield* connectCore()
+		const sessions: Array<MachineSession> = waiting.map((id) => ({
+			id,
+			title: "A session",
+			harness: "shell",
+			terminal: null,
+		}))
+		const bridge = yield* makeBridge(
+			core,
+			{
+				sessions: Effect.sync(() => [...sessions]),
+				placed: (id, terminal) =>
+					Effect.sync(() => {
+						const at = sessions.findIndex((each) => each.id === id)
+						const session = sessions[at]
+						if (session !== undefined) {
+							sessions[at] = { ...session, terminal }
+						}
+					}),
+			},
+			{ cwd: tmpdir(), commands: { shell: ["sh"] } },
+		)
+		const toMachine = yield* Queue.unbounded<string | Uint8Array>()
+		const fromMachine = yield* Queue.unbounded<string | Uint8Array>()
+		yield* Effect.forkScoped(
+			bridge.over({
+				incoming: Stream.fromQueue(toMachine),
+				send: (message) => Effect.asVoid(Queue.offer(fromMachine, message)),
+			}),
+		)
+		const say = (words: ToMachine) => Queue.offer(toMachine, JSON.stringify(words))
+		const keys = (view: number, typed: string) =>
+			Queue.offer(toMachine, packView(view, utf8.encode(typed)))
+		/** What each view has been sent so far. */
+		const seen = new Map<number, { shown: string; sized: boolean; closed: string | null }>()
+		const of = (view: number) => {
+			const known = seen.get(view) ?? { shown: "", sized: false, closed: null }
+			seen.set(view, known)
+			return known
+		}
+		yield* Effect.forkScoped(
+			Stream.runForEach(Stream.fromQueue(fromMachine), (message) =>
+				Effect.sync(() => {
+					if (typeof message !== "string") {
+						const unpacked = unpackView(message)
+						if (unpacked !== undefined) {
+							of(unpacked.view).shown += text.decode(unpacked.bytes)
+						}
+						return
+					}
+					const words = readFromMachine(message)
+					if (words?._tag === "sized") {
+						of(words.view).sized = true
+					}
+					if (words?._tag === "closed") {
+						of(words.view).closed = words.reason
+					}
+				}),
+			),
+		)
+		/** Waits until the view is as `wanted` says, and answers what it has been sent. */
+		const until = (
+			view: number,
+			wanted: (state: { shown: string; sized: boolean; closed: string | null }) => boolean,
+		) =>
+			Effect.sync(() => of(view)).pipe(
+				Effect.repeat({ until: wanted, schedule: Schedule.spaced("50 millis") }),
+				Effect.timeout("15 seconds"),
+			)
+		/** End and forget every terminal these sessions started. */
+		yield* Effect.addFinalizer(() =>
+			Effect.ignore(
+				Effect.gen(function* () {
+					for (const terminal of yield* core.list) {
+						if (waiting.includes(terminal.labels?.[SESSION_LABEL] ?? "")) {
+							yield* Effect.ignore(core.kill(terminal.address))
+							yield* Effect.ignore(core.remove(terminal.address))
+						}
+					}
+				}),
+			),
+		)
+		return { core, bridge, sessions, say, keys, until }
+	})
+
+describe.skipIf(!installed)("the bridge", () => {
+	it.live("starts a terminal for a waiting session, once, and tells the board where", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { core, bridge, sessions } = yield* setUp([id])
+			yield* bridge.reconcile
+			yield* bridge.reconcile
+			const mine = (yield* core.list).filter((each) => each.labels?.[SESSION_LABEL] === id)
+			expect(mine.length).toBe(1)
+			expect(sessions[0]?.terminal).toBe(mine[0]?.address)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("lets a view that steers type, and a view that only watches see", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { bridge, sessions, say, keys, until } = yield* setUp([id])
+			yield* bridge.reconcile
+			const terminal = sessions[0]?.terminal ?? ""
+			yield* say({ _tag: "open", view: 1, terminal, steer: true, cols: 80, rows: 24 })
+			yield* say({ _tag: "open", view: 2, terminal, steer: false, cols: 80, rows: 24 })
+			yield* until(1, (state) => state.sized)
+			yield* until(2, (state) => state.sized)
+			// the watcher's keys go nowhere; the owner's run
+			yield* keys(2, "echo watcher-$((1+1))\r")
+			yield* keys(1, "echo owner-$((40+2))\r")
+			const watched = yield* until(2, (state) => state.shown.includes("owner-42"))
+			expect(watched.shown).not.toContain("watcher-2")
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("will not show a terminal it did not start for a session", () =>
+		Effect.gen(function* () {
+			const { core, say, until } = yield* setUp([])
+			const other = yield* core.run({ argv: ["sh"], cwd: tmpdir() })
+			yield* Effect.addFinalizer(() =>
+				Effect.ignore(Effect.andThen(core.kill(other.address), core.remove(other.address))),
+			)
+			yield* say({
+				_tag: "open",
+				view: 7,
+				terminal: other.address,
+				steer: true,
+				cols: 80,
+				rows: 24,
+			})
+			const refused = yield* until(7, (state) => state.closed !== null)
+			expect(refused.closed).toBe("That terminal is not a Kira session's.")
+			expect(refused.shown).toBe("")
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+})

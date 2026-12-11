@@ -1,0 +1,288 @@
+import * as Data from "effect/Data"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { createHash, randomBytes } from "node:crypto"
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
+import { homedir, hostname } from "node:os"
+import { dirname, join } from "node:path"
+import { createInterface } from "node:readline"
+
+/**
+ * Signing a machine in to Kira.
+ *
+ * The machine asks Kira's door for a sign-in that is for a machine and
+ * nothing else. The person opens the address it prints, in any browser,
+ * and says yes on Kira's own page. Kira sends the browser back to this
+ * machine with a code, which the machine trades for its tokens.
+ *
+ * When the browser is on another computer (a machine in the cloud), that
+ * last step cannot reach this one: the browser shows an address it cannot
+ * open. Pasting that address here finishes the sign-in the same way.
+ *
+ * The tokens are kept in a file only this account can read. They open the
+ * machine's line to Kira and nothing else there.
+ */
+
+export class SignInError extends Data.TaggedError("SignInError")<{ readonly message: string }> {}
+
+const failed = (message: string) => new SignInError({ message })
+
+/** What the machine keeps between runs. */
+export const Kept = Schema.Struct({
+	/** The door's address. */
+	door: Schema.String,
+	client: Schema.String,
+	access: Schema.String,
+	refresh: Schema.NullOr(Schema.String),
+	/** When the access token stops working, in milliseconds since 1970. */
+	expires: Schema.Finite,
+})
+export type Kept = typeof Kept.Type
+
+const KeptFile = Schema.fromJsonString(Kept)
+
+/** Where the sign-in is kept: `~/.config/kira/machine.json`, or under `KIRA_CONFIG_DIR`. */
+export const keptPath = () =>
+	join(process.env["KIRA_CONFIG_DIR"] ?? join(homedir(), ".config", "kira"), "machine.json")
+
+export const readKept = Effect.gen(function* () {
+	const stored = yield* Effect.option(
+		Effect.tryPromise({
+			try: () => readFile(keptPath(), "utf8"),
+			catch: () => failed("No sign-in is kept"),
+		}),
+	)
+	return Option.flatMap(stored, Schema.decodeOption(KeptFile))
+})
+
+export const writeKept = (kept: Kept) =>
+	Effect.tryPromise({
+		try: async () => {
+			const path = keptPath()
+			await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+			await writeFile(path, `${JSON.stringify(kept, null, "\t")}\n`, { mode: 0o600 })
+			await chmod(path, 0o600)
+		},
+		catch: () => failed(`Could not write ${keptPath()}`),
+	})
+
+const Metadata = Schema.Struct({
+	authorization_endpoint: Schema.String,
+	token_endpoint: Schema.String,
+	registration_endpoint: Schema.String,
+})
+const Registered = Schema.Struct({ client_id: Schema.String })
+const Tokens = Schema.Struct({
+	access_token: Schema.String,
+	refresh_token: Schema.optionalKey(Schema.String),
+	expires_in: Schema.optionalKey(Schema.Finite),
+})
+
+/** Asks the door something and reads its answer as `schema`. */
+const ask = <S extends Schema.Top & { readonly DecodingServices: never }>(
+	schema: S,
+	what: string,
+	request: HttpClientRequest.HttpClientRequest,
+) =>
+	Effect.gen(function* () {
+		const http = yield* HttpClient.HttpClient
+		const response = yield* Effect.mapError(http.execute(request), () =>
+			failed(`Could not reach Kira to ${what}. Is the address right?`),
+		)
+		const body = yield* Effect.mapError(response.text, () =>
+			failed(`Kira's answer could not be read (${what})`),
+		)
+		if (response.status >= 300) {
+			return yield* failed(`Kira would not ${what} (${response.status}): ${body.slice(0, 200)}`)
+		}
+		return yield* Effect.mapError(Schema.decodeEffect(Schema.fromJsonString(schema))(body), () =>
+			failed(`Kira's answer was not understood (${what})`),
+		)
+	})
+
+const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
+
+const doorOf = (address: string) => {
+	const url = URL.canParse(address) ? new URL(address) : undefined
+	return url === undefined ? undefined : url.origin
+}
+
+/** The code and state in an address the browser was sent back to. */
+const answerIn = (address: string) => {
+	const at = address.indexOf("?")
+	const query = new URLSearchParams(at === -1 ? address : address.slice(at + 1))
+	const code = query.get("code")
+	const state = query.get("state")
+	return code === null || state === null ? undefined : { code, state }
+}
+
+/**
+ * Waits for the browser to come back with the code: at this machine's own
+ * loopback address, or pasted in by the person. Answers the port to register
+ * first, since the address the browser is sent to must be known beforehand.
+ */
+const listen = Effect.gen(function* () {
+	const { promise: answer, resolve: arrived } = Promise.withResolvers<{
+		readonly code: string
+		readonly state: string
+	}>()
+	const server = createServer((request, response) => {
+		const found = answerIn(request.url ?? "")
+		response.writeHead(found === undefined ? 400 : 200, { "content-type": "text/plain" })
+		response.end(
+			found === undefined
+				? "This is not a sign-in answer."
+				: "This machine is connected to Kira. You can close this tab.",
+		)
+		if (found !== undefined) {
+			arrived(found)
+		}
+	})
+	const pasted = createInterface({ input: process.stdin })
+	pasted.on("line", (line) => {
+		const found = answerIn(line.trim())
+		if (found !== undefined) {
+			arrived(found)
+		}
+	})
+	yield* Effect.addFinalizer(() =>
+		Effect.sync(() => {
+			server.close()
+			pasted.close()
+		}),
+	)
+	const port = yield* Effect.callback<number, SignInError>((resume) => {
+		server.once("error", () => resume(Effect.fail(failed("Could not listen for the sign-in"))))
+		server.listen(0, "127.0.0.1", () => {
+			const address = server.address()
+			resume(
+				address === null || typeof address === "string"
+					? Effect.fail(failed("Could not listen for the sign-in"))
+					: Effect.succeed(address.port),
+			)
+		})
+	})
+	return { port, answer: Effect.promise(() => answer) }
+})
+
+const form = (url: string, fields: Record<string, string>) =>
+	HttpClientRequest.post(url).pipe(HttpClientRequest.bodyUrlParams(fields))
+
+const keptFrom = (door: string, client: string, tokens: typeof Tokens.Type, at: number): Kept => ({
+	door,
+	client,
+	access: tokens.access_token,
+	refresh: tokens.refresh_token ?? null,
+	expires: at + (tokens.expires_in ?? 3600) * 1000,
+})
+
+/** Signs this machine in at the door, asking the person to say yes in a browser. */
+export const signIn = (
+	address: string,
+	options: {
+		readonly now: Effect.Effect<number>
+		readonly say: (line: string) => Effect.Effect<void>
+		/** What this machine is called in Kira. */
+		readonly name?: string
+	},
+) =>
+	Effect.gen(function* () {
+		const door = doorOf(address)
+		if (door === undefined) {
+			return yield* failed(`"${address}" is not an address. Use the one Kira's settings show.`)
+		}
+		const metadata = yield* ask(
+			Metadata,
+			"start a sign-in",
+			HttpClientRequest.get(`${door}/.well-known/oauth-authorization-server`),
+		)
+		const { port, answer } = yield* listen
+		const redirect = `http://127.0.0.1:${port}/callback`
+		const registered = yield* ask(
+			Registered,
+			"register this machine",
+			HttpClientRequest.post(metadata.registration_endpoint).pipe(
+				HttpClientRequest.bodyJsonUnsafe({
+					client_name: options.name ?? hostname(),
+					redirect_uris: [redirect],
+					grant_types: ["authorization_code", "refresh_token"],
+					response_types: ["code"],
+					token_endpoint_auth_method: "none",
+				}),
+			),
+		)
+		const verifier = base64url(randomBytes(32))
+		const state = base64url(randomBytes(16))
+		const resource = `${door}/machine`
+		const to = new URL(metadata.authorization_endpoint)
+		to.search = new URLSearchParams({
+			response_type: "code",
+			client_id: registered.client_id,
+			redirect_uri: redirect,
+			scope: "machine offline_access",
+			state,
+			code_challenge: base64url(createHash("sha256").update(verifier).digest()),
+			code_challenge_method: "S256",
+			resource,
+		}).toString()
+		yield* options.say(`Open this in a browser and say yes:\n\n  ${to.toString()}\n`)
+		yield* options.say(
+			"If the browser is on another computer, it will end on a page it cannot open. Paste that page's address here.",
+		)
+		const answered = yield* Effect.timeoutOrElse(answer, {
+			duration: "10 minutes",
+			orElse: () => Effect.fail(failed("Nobody answered the sign-in. Start again.")),
+		})
+		if (answered.state !== state) {
+			return yield* failed("That answer was for another sign-in. Start again.")
+		}
+		const tokens = yield* ask(
+			Tokens,
+			"finish the sign-in",
+			form(metadata.token_endpoint, {
+				grant_type: "authorization_code",
+				code: answered.code,
+				redirect_uri: redirect,
+				client_id: registered.client_id,
+				code_verifier: verifier,
+				resource,
+			}),
+		)
+		const kept = keptFrom(door, registered.client_id, tokens, yield* options.now)
+		yield* writeKept(kept)
+		return kept
+	}).pipe(Effect.scoped)
+
+/** A token that works now: the kept one, or a new one traded for its refresh token. */
+export const fresh = (kept: Kept, now: Effect.Effect<number>) =>
+	Effect.gen(function* () {
+		const at = yield* now
+		if (kept.expires - at > 60_000) {
+			return kept
+		}
+		if (kept.refresh === null) {
+			return yield* failed("This machine's sign-in has ended. Connect it again.")
+		}
+		const metadata = yield* ask(
+			Metadata,
+			"renew the sign-in",
+			HttpClientRequest.get(`${kept.door}/.well-known/oauth-authorization-server`),
+		)
+		const tokens = yield* ask(
+			Tokens,
+			"renew the sign-in",
+			form(metadata.token_endpoint, {
+				grant_type: "refresh_token",
+				refresh_token: kept.refresh,
+				client_id: kept.client,
+				resource: `${kept.door}/machine`,
+			}),
+		)
+		const renewed = keptFrom(kept.door, kept.client, { refresh_token: kept.refresh, ...tokens }, at)
+		yield* writeKept(renewed)
+		return renewed
+	})
