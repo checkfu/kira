@@ -56,14 +56,18 @@ describe("the server's answers", () => {
 			Effect.gen(function* () {
 				const api = yield* clientOf(makeBoard(memory()))
 				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
-				const [list, me] = yield* Effect.all(
+				const [list, agents, code, me] = yield* Effect.all(
 					[
 						Effect.flip(api.TaskList({ filter: {}, order: "board", take: 10 }, stranger)),
+						Effect.flip(api.Agents(undefined, stranger)),
+						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
 						api.Me(undefined, stranger),
 					],
 					{ concurrency: "unbounded" },
 				)
-				assert.strictEqual(list._tag === "Refused" ? list.tag : list._tag, "NotAMember")
+				for (const refused of [list, agents, code]) {
+					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
+				}
 				assert.deepStrictEqual(me, { email: "new@example.com", name: null, prefix: "KIR" })
 			}),
 	)

@@ -108,9 +108,7 @@ export const handlers = (
 			}),
 		People: (_, { headers }) => read(headers, () => board.people.list()),
 		Agents: (_, { headers }) =>
-			Effect.flatMap(member(headers), (actor) =>
-				run(() => board.agents.of(actor.for ?? actor.by)),
-			).pipe(Effect.orDie),
+			Effect.flatMap(member(headers), (actor) => run(() => board.agents.of(actor.for ?? actor.by))),
 		AgentDisconnect: ({ id }, { headers }) =>
 			change(headers, (actor) => board.agents.disconnect(id, actor)),
 		Pulse: (_, { headers }) => read(headers, () => board.pulse()),
@@ -191,7 +189,7 @@ export const handlers = (
 						...(after === undefined ? {} : { after }),
 					}),
 				),
-			).pipe(Effect.orDie),
+			),
 		CodeGet: ({ id }, { headers }) =>
 			change(headers, (actor) => {
 				const session = found(board.code.get(id))
