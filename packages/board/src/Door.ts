@@ -503,6 +503,12 @@ const decode = <S extends Schema.Codec<unknown, unknown>>(schema: S, input: unkn
 	return result.success
 }
 
+/** Where a record shows, for an answer: a task by its number, or a project by its id. */
+interface WhereItIs {
+	readonly task?: number
+	readonly project?: string
+}
+
 export const makeDoor = (board: Board) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
 	const summaryOf = (task: TaskListed, call: DoorCall): TaskSummary => ({
@@ -962,7 +968,7 @@ export const makeDoor = (board: Board) => {
 				)
 				return home.homeType === "task"
 					? task(home.task.number, "Posted on")
-					: { done: `Posted on ${home.project.title}`, project: home.project.title }
+					: { done: `Posted on ${home.project.title}`, project: home.project.id }
 			}
 			case "MessageEdit": {
 				const given = decode(Acts.MessageEdit.input, input)
@@ -1283,9 +1289,7 @@ export const makeDoor = (board: Board) => {
 					? run(given.command, given.input, call, key)
 					: {
 							done: "This key ran before, so nothing new ran. This is how it is now.",
-							...(ran.type === "project"
-								? { project: ran.record }
-								: { task: board.tasks.get(ran.record)?.number ?? 0 }),
+							...whereItIs(ran.type, ran.record),
 						}
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }
@@ -1297,6 +1301,35 @@ export const makeDoor = (board: Board) => {
 					: { task: summaryOf(findTask(String(result.task)), call) }),
 			}
 		},
+	}
+	/**
+	 * The task or project a record shows under, for an answer: a message's
+	 * home, an update's project, a link's task end. What a retried key answers with.
+	 */
+	const whereItIs = (type: string, id: string): WhereItIs => {
+		switch (type) {
+			case "task":
+				return { task: board.tasks.get(id)?.number ?? 0 }
+			case "project":
+				return { project: id }
+			case "message": {
+				const message = board.messages.get(id)
+				return message === undefined ? {} : whereItIs(message.homeType, message.home)
+			}
+			case "update": {
+				const update = board.updates.get(id)
+				return update === undefined ? {} : { project: update.project }
+			}
+			case "link": {
+				// an id names both ends, "task:a>blocks>task:b": the first task end, else the project
+				const ends = id.split(">").filter((_, at) => at !== 1)
+				const end = ends.find((each) => each.startsWith("task:")) ?? ends[0] ?? ""
+				const at = end.indexOf(":")
+				return whereItIs(end.slice(0, at), end.slice(at + 1))
+			}
+			default:
+				return {}
+		}
 	}
 	return {
 		...door,
