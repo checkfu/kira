@@ -15,6 +15,8 @@ export const RefusalTag = Schema.Literals([
 	"NotArchived",
 	"HasChildren",
 	"CannotUndo",
+	"SignedOut",
+	"NotAMember",
 ])
 export type RefusalTag = typeof RefusalTag.Type
 
@@ -29,6 +31,8 @@ export const REFUSALS = {
 	NotArchived: "Archive this first.",
 	HasChildren: "Other things still point at this. Move them first.",
 	CannotUndo: "This can't be undone.",
+	SignedOut: "Sign in first.",
+	NotAMember: "You aren't a member of this workspace yet.",
 } satisfies { readonly [Tag in RefusalTag]: string }
 
 export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(

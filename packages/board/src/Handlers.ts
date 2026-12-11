@@ -1,0 +1,122 @@
+import { Clock, Effect, Option } from "effect"
+import { Headers } from "effect/http"
+import { Api } from "./Api.ts"
+import type { Board } from "./Board.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import type { Refused } from "./Refused.ts"
+import type { Actor } from "./Values.ts"
+
+/**
+ * Who is calling, as headers only the server's gate can set: it strips
+ * whatever a caller sent under these names before it sets its own.
+ */
+export const ACTOR_HEADER = "x-kira-actor"
+export const AGENT_HEADER = "x-kira-agent"
+
+/** Runs a piece of the board. What it refuses is the call's failure; anything else is a defect. */
+const run = <A>(work: () => A): Effect.Effect<A, Refused> =>
+	Effect.suspend(() => {
+		try {
+			return Effect.succeed(work())
+		} catch (error) {
+			return isRefused(error) ? Effect.fail(error) : Effect.die(error)
+		}
+	})
+
+const signedIn = (headers: Headers.Headers) =>
+	Effect.mapError(Effect.fromOption(Headers.get(headers, ACTOR_HEADER)), () => refusal("SignedOut"))
+
+const found = <A>(record: A | undefined): A => {
+	if (record === undefined) {
+		throw refusal("NotFound")
+	}
+	return record
+}
+
+/**
+ * The answers to everything in `Api`, from one board. Reading needs a
+ * member; changing needs one too, and writes who it was into history.
+ */
+export const handlers = (board: Board) => {
+	/** The member calling, and the agent acting for them if one is. */
+	const member = (headers: Headers.Headers) =>
+		Effect.gen(function* () {
+			const email = yield* signedIn(headers)
+			if (!board.people.has(email)) {
+				return yield* refusal("NotAMember")
+			}
+			const agent = Option.getOrNull(Headers.get(headers, AGENT_HEADER))
+			const at = yield* Clock.currentTimeMillis
+			const actor: Actor =
+				agent === null
+					? { by: email, kind: "person", for: email, door: "screen", at }
+					: { by: agent, kind: "agent", for: email, door: "mcp", at }
+			return actor
+		})
+	/** A read: for members only. */
+	const read = <A>(headers: Headers.Headers, work: () => A) =>
+		Effect.andThen(Effect.orDie(member(headers)), run(work)).pipe(Effect.orDie)
+	/** A command: by a member, who is written into history. */
+	const change = <A>(headers: Headers.Headers, work: (actor: Actor) => A) =>
+		Effect.flatMap(member(headers), (actor) => run(() => work(actor)))
+	return Api.of({
+		Me: (_, { headers }) =>
+			Effect.map(Effect.orDie(signedIn(headers)), (email) => ({
+				email,
+				name: board.people.list().find((person) => person.email === email)?.name ?? null,
+				prefix: board.settings.prefix(),
+			})),
+		Join: ({ name }, { headers }) =>
+			Effect.gen(function* () {
+				const email = yield* signedIn(headers)
+				const at = yield* Clock.currentTimeMillis
+				yield* run(() => board.people.join(email, name, at))
+			}),
+		People: (_, { headers }) => read(headers, () => board.people.list()),
+		Pulse: (_, { headers }) => read(headers, () => board.pulse()),
+
+		TaskList: ({ filter, order, after, take }, { headers }) =>
+			read(headers, () =>
+				board.tasks.list(filter, {
+					take,
+					...(order === undefined ? {} : { order }),
+					...(after === undefined ? {} : { after }),
+				}),
+			),
+		TaskCounts: ({ filter }, { headers }) => read(headers, () => board.tasks.counts(filter)),
+		TaskGet: ({ number }, { headers }) =>
+			change(headers, () => {
+				const task = found(board.tasks.byNumber(number))
+				return { task, history: board.history("task", task.id) }
+			}),
+		TaskFile: ({ task, key }, { headers }) =>
+			change(headers, (actor) => board.tasks.file(task, actor, key)),
+		TaskImport: ({ task, key }, { headers }) =>
+			change(headers, (actor) => {
+				if (actor.kind !== "person") {
+					throw refusal("PeopleOnly")
+				}
+				return board.tasks.import(task, { ...actor, door: "import" }, key)
+			}),
+		TaskEdit: ({ id, field, was, to, key }, { headers }) =>
+			change(headers, (actor) => board.tasks.edit(id, field, was, to, actor, key)),
+
+		ProjectList: ({ filter, after, take }, { headers }) =>
+			read(headers, () =>
+				board.projects.list(filter, { take, ...(after === undefined ? {} : { after }) }),
+			),
+		ProjectGet: ({ id }, { headers }) =>
+			change(headers, () => ({
+				project: found(board.projects.get(id)),
+				history: board.history("project", id),
+			})),
+		ProjectCreate: ({ project, key }, { headers }) =>
+			change(headers, (actor) => board.projects.create(project, actor, key)),
+		ProjectEdit: ({ id, field, was, to, key }, { headers }) =>
+			change(headers, (actor) => board.projects.edit(id, field, was, to, actor, key)),
+		ProjectPurge: ({ id, key }, { headers }) =>
+			change(headers, (actor) => board.projects.purge(id, actor, key)),
+
+		Undo: ({ seq, key }, { headers }) => change(headers, (actor) => board.undo(seq, actor, key)),
+	})
+}
