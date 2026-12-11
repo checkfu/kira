@@ -4,6 +4,7 @@ import { rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Change } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import type { Line } from "./Notices.ts"
 
 /**
  * What every record type shares: a row in its own table, fields changed one
@@ -59,7 +60,12 @@ const CHANGE =
 	"seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes FROM changes"
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
 
-export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
+export const makeRecords = (
+	sql: Sql,
+	types: ReadonlyArray<RecordType>,
+	/** Hears every line of history as it is written, in its transaction: who it concerns hears of it. */
+	tell: (line: Line) => void = () => undefined,
+) => {
 	const typeOf = (name: string): RecordType => {
 		const type = types.find((candidate) => candidate.name === name)
 		if (type === undefined) {
@@ -90,7 +96,7 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		now: Schema.Json,
 		actor: Actor,
 		undoes: number | null,
-	) =>
+	) => {
 		sql.run(
 			`INSERT INTO changes (key, type, record, field, was, now, by, kind, on_behalf, door, at, undoes)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -107,6 +113,8 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 			actor.at,
 			undoes,
 		)
+		tell({ key, type: type.name, record: id, field, was, now, actor })
+	}
 	/** Checks a change may be made, makes it, and writes its line of history. */
 	const change = (
 		type: RecordType,

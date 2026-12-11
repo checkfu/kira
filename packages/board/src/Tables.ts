@@ -215,5 +215,65 @@ CREATE TABLE refusals (
 	command TEXT NOT NULL,
 	refused TEXT NOT NULL
 );
+
+-- Personal state about threads. A follow says the person hears of a task's or project's
+-- thread; following 0 is an unfollow, which stands until they post there again.
+CREATE TABLE follows (
+	person TEXT NOT NULL,
+	subject_type TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	following INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, subject_type, subject)
+);
+CREATE INDEX follows_subject ON follows (subject_type, subject, following);
+-- The time of the last message a person saw in a thread. It only moves forward.
+CREATE TABLE read_marks (
+	person TEXT NOT NULL,
+	subject_type TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, subject_type, subject)
+);
+-- One notice per person and subject: unread, read or done. A new cause makes it unread again.
+CREATE TABLE notices (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	person TEXT NOT NULL,
+	subject_type TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	state TEXT NOT NULL,
+	UNIQUE (person, subject_type, subject)
+);
+-- Each change that caused a notice, and the message or update behind it. Retracting that
+-- takes the cause down (live 0); a notice with no cause standing is withdrawn.
+CREATE TABLE notice_causes (
+	notice INTEGER NOT NULL REFERENCES notices (id),
+	seq INTEGER NOT NULL,
+	reason TEXT NOT NULL,
+	source_type TEXT NOT NULL,
+	source TEXT NOT NULL,
+	live INTEGER NOT NULL,
+	PRIMARY KEY (notice, seq)
+);
+CREATE INDEX notice_causes_source ON notice_causes (source_type, source);
+CREATE TRIGGER notices_removed AFTER DELETE ON notices BEGIN
+	DELETE FROM notice_causes WHERE notice = old.id;
+END;
+CREATE TRIGGER thread_task_removed AFTER DELETE ON tasks BEGIN
+	DELETE FROM follows WHERE subject_type = 'task' AND subject = old.id;
+	DELETE FROM read_marks WHERE subject_type = 'task' AND subject = old.id;
+	DELETE FROM notices WHERE subject_type = 'task' AND subject = old.id;
+END;
+CREATE TRIGGER thread_project_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM follows WHERE subject_type = 'project' AND subject = old.id;
+	DELETE FROM read_marks WHERE subject_type = 'project' AND subject = old.id;
+	DELETE FROM notices WHERE subject_type = 'project' AND subject = old.id;
+END;
+CREATE TRIGGER causes_message_removed AFTER DELETE ON messages BEGIN
+	DELETE FROM notice_causes WHERE source_type = 'message' AND source = old.id;
+END;
+CREATE TRIGGER causes_update_removed AFTER DELETE ON updates BEGIN
+	DELETE FROM notice_causes WHERE source_type = 'update' AND source = old.id;
+END;
 `,
 ]
