@@ -1,4 +1,4 @@
-import type { CodeHarness } from "@kira/code/CodeSession.values"
+import type { CodeHarness } from "@kira/board/CodeSessions"
 import { CodeEvent, CodeFeedItem } from "@kira/code/CodeFeed"
 import * as Config from "effect/Config"
 import * as Data from "effect/Data"
