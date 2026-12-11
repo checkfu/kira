@@ -69,7 +69,9 @@ const IssueSummary = Schema.Struct({
 type IssueSummary = typeof IssueSummary.Type
 
 const ActivityLine = Schema.Struct({
-	by: Schema.String,
+	by: Schema.String.annotate({
+		description: 'A person\'s name, or an agent and whom it acts for: "Claude for Ada"',
+	}),
 	did: Schema.String,
 	from: Schema.NullOr(Schema.String),
 	to: Schema.NullOr(Schema.String),
@@ -788,12 +790,13 @@ export const DoorHandlers = DoorTools.toLayer(
 							: kind === "project"
 								? (nameOf(value) ?? value)
 								: value
+				const who = yield* actors
 				const full: IssueInFull = {
 					...summaryOf(card, texts, nameOf, at),
 					description: issue === undefined ? "" : textOf(texts, issue.description),
 					filedAt: DateTime.formatIso(card.filedAt),
 					activity: activity.map((line) => ({
-						by: line.by,
+						by: who(line.by),
 						did: said[line.kind],
 						from: shown(line.kind, line.from),
 						to: shown(line.kind, line.to),
@@ -802,6 +805,32 @@ export const DoorHandlers = DoorTools.toLayer(
 				}
 				return full
 			})
+
+		/**
+		 * Who did something, as the app names them: a person by name, an agent
+		 * as what it calls itself and whom it acts for ("Claude for Ada").
+		 */
+		const actors = Effect.gen(function* () {
+			const h = yield* headers
+			const directory = yield* client.Directory.get(WORKSPACE, { headers: h })
+			const agents = yield* client.Agents.get(WORKSPACE, { headers: h })
+			const people = Object.values(directory?.people ?? {})
+			const connected = Object.entries(agents?.agents ?? {})
+			const texts = yield* open([
+				...people.map((entry) => entry.name),
+				...connected.map(([, entry]) => entry.client),
+			])
+			const personName = (email: string) => {
+				const entry = people.find((each) => each.email === email)
+				return entry === undefined ? email : textOf(texts, entry.name)
+			}
+			return (by: string) => {
+				const agent = connected.find(([id]) => id === by)?.[1]
+				return agent === undefined
+					? personName(by)
+					: `${textOf(texts, agent.client)} for ${personName(agent.owner)}`
+			}
+		})
 
 		const projectInFull = (project: ProjectWithProgress) =>
 			Effect.gen(function* () {
@@ -830,12 +859,13 @@ export const DoorHandlers = DoorTools.toLayer(
 							: isSealed(value)
 								? textOf(texts, value)
 								: value
+				const who = yield* actors
 				const full: ProjectInFull = {
 					...projectSummaryOf(project, texts, at),
 					description: description === undefined ? "" : textOf(texts, description),
 					issues: cards.map((card) => summaryOf(card, texts, nameOf, at)),
 					activity: activity.map((line) => ({
-						by: line.by,
+						by: who(line.by),
 						did: saidOfProject[line.kind],
 						from: shown(line.from),
 						to: shown(line.to),

@@ -91,7 +91,9 @@ const Done = Schema.Struct({ done: Schema.String, issue: Issue })
 const Refused = Schema.Struct({ refused: Schema.String, reason: Schema.String })
 const Found = Schema.Struct({ issues: Schema.Array(Issue) })
 const InFull = Schema.Struct({
-	issue: Schema.Struct({ activity: Schema.Array(Schema.Struct({ did: Schema.String })) }),
+	issue: Schema.Struct({
+		activity: Schema.Array(Schema.Struct({ by: Schema.String, did: Schema.String })),
+	}),
 })
 const Commands = Schema.Struct({ commands: Schema.Array(Schema.Struct({ name: Schema.String })) })
 
@@ -168,6 +170,10 @@ it.live(
 			assert.deepStrictEqual(
 				read.issue.activity.map((line) => line.did),
 				["filed the issue", "set the status"],
+			)
+			assert.deepStrictEqual(
+				read.issue.activity.map((line) => line.by),
+				["Claude for Ada Lovelace", "Claude for Ada Lovelace"],
 			)
 
 			const refused = yield* call(client, "act", Refused, {
