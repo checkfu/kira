@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import type { RecordType, Records } from "./Records.ts"
+import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
@@ -208,9 +209,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 
 		/** Erases an archived project that no task is in. Only a person may. */
 		purge: (id: string, actor: Actor, key: string): void => {
-			if (actor.kind !== "person") {
-				throw refusal("PeopleOnly")
-			}
+			personOnly("PurgeProject", actor)
 			records.once(key, () => {
 				records.purge("project", id, actor, key)
 				return id

@@ -4,6 +4,7 @@ import { actorOf } from "./Agents.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import type { CodeSession } from "./CodeSessions.ts"
+import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
@@ -147,9 +148,7 @@ export const handlers = (
 			change(headers, (actor) => board.tasks.file(task, actor, key)),
 		TaskImport: ({ task, key }, { headers }) =>
 			change(headers, (actor) => {
-				if (actor.kind !== "person") {
-					throw refusal("PeopleOnly")
-				}
+				personOnly("ImportTask", actor)
 				return board.tasks.import(task, { ...actor, door: "import" }, key)
 			}),
 		TaskEdit: ({ id, field, was, to, key }, { headers }) =>
@@ -173,9 +172,7 @@ export const handlers = (
 
 		BackupTake: (_, { headers }) =>
 			change(headers, (actor) => {
-				if (actor.kind !== "person") {
-					throw refusal("PeopleOnly")
-				}
+				personOnly("TakeBackup", actor)
 				return board.backup()
 			}),
 		// Whoever the gate lets in may fill an empty workspace: there is no member yet to ask.

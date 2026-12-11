@@ -22,9 +22,24 @@ export type Person = typeof Person.Type
 /** One spelling per address: Access may send any case. */
 export const emailOf = (email: string): string => email.trim().toLowerCase()
 
-/** Only a person may: an agent acting for them is refused. */
-export const peopleOnly = (actor: Actor): void => {
-	if (actor.kind !== "person") {
+/**
+ * What only a person may do, never an agent, whoever it acts for: the one
+ * list of the board's person-only operations. Each grows with its part.
+ */
+export const PERSON_ONLY = [
+	"Join",
+	"ConnectAgent",
+	"DisconnectAgent",
+	"UndoLast",
+	"ImportTask",
+	"TakeBackup",
+	"PurgeProject",
+] as const
+export type PersonOnly = (typeof PERSON_ONLY)[number]
+
+/** Refuses an agent the operation: it is on the person-only list, by its name. */
+export const personOnly = (operation: PersonOnly, actor: Actor): void => {
+	if (PERSON_ONLY.includes(operation) && actor.kind !== "person") {
 		throw refusal("PeopleOnly")
 	}
 }
@@ -41,7 +56,7 @@ export const makePeople = (sql: Sql) => {
 		 * joining again changes nothing and answers with who they already are.
 		 */
 		join: (email: string, name: string, actor: Actor): Person => {
-			peopleOnly(actor)
+			personOnly("Join", actor)
 			const address = emailOf(email)
 			if (emailOf(actor.by) !== address) {
 				throw refusal("NotYours", "You can only join as yourself.")
