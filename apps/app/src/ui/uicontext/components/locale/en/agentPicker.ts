@@ -1,0 +1,15 @@
+export const agentPickerLabels = {
+	"agentPicker.agent": "Agent",
+	"agentPicker.model": "Model",
+	"agentPicker.effort": "Effort",
+	"agentPicker.fast": "Fast mode",
+	"agentPicker.fastHint": "Quicker answers, at a higher price",
+	"agentPicker.effort.default": "Default",
+	"agentPicker.effort.low": "Low",
+	"agentPicker.effort.medium": "Medium",
+	"agentPicker.effort.high": "High",
+	"agentPicker.effort.xhigh": "Extra high",
+	"agentPicker.effort.max": "Max",
+	"agentPicker.effortOf": "{effort} effort",
+	"agentPicker.fastShort": "Fast",
+} as const

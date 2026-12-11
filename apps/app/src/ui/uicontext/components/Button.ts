@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { type Style, sx } from "./Sx.ts"
 import { labelCell } from "./Truncated.ts"
 import { buttonPrimary, buttonTone } from "./button.stylex.ts"
-import { color, corner, density, elevation, font, motion, space, stroke, weight, state } from "./tokens.stylex.ts"
+import { color, corner, density, elevation, font, leading, motion, space, stroke, tracking, weight, state } from "./tokens.stylex.ts"
 import type { Emphasis, Size, Tone } from "./variants.ts"
 
 // Button: a native <button>, so it's focusable, keyboard-operable and takes part in forms with no
@@ -28,13 +28,13 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 		fontFamily: "inherit",
 		fontWeight: weight.medium,
-		lineHeight: 1,
+		lineHeight: leading.solid,
 		whiteSpace: "nowrap",
 		// never wider than its space: a label too long for it ends in "…" (labelCell)
 		maxInlineSize: "100%",
 		cursor: { default: "pointer", ":disabled": "not-allowed" },
 		opacity: { default: 1, ":disabled": state.disabled },
-		letterSpacing: "-0.005em",
+		letterSpacing: tracking.title,
 		// a press sinks it a little, so the button answers before the app does
 		transitionProperty: "background-color, border-color, color, box-shadow, transform",
 		transitionDuration: motion.fast,

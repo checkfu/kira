@@ -42,6 +42,10 @@ export const ThemeOptions = /* @__PURE__ */ Schema.Struct({
 	/** a type role's parts by name: `bodySize`, `bodyLineHeight`, `controlWeight`, `pageTitleTracking`... */
 	typography: Schema.optional(Values),
 	weight: Schema.optional(Values),
+	/** line height as a multiple of the size, by role: `solid`, `title`, `label`, `body`, `prose` */
+	leading: Schema.optional(Values),
+	/** letter-spacing in em, by role: `display`, `title`, `label`, `caps` */
+	tracking: Schema.optional(Values),
 	space: Schema.optional(Values),
 	stroke: Schema.optional(Values),
 	corner: Schema.optional(Values),

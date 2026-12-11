@@ -5,6 +5,8 @@ import { createApp } from "./ui/uicontext/components/app/createApp.ts"
 import type { AppMessage } from "./ui/uicontext/components/app/createApp.ts"
 import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -167,56 +169,60 @@ export const app = createApp({
 		const onIssues = route._tag === "Issues"
 		const onProjects =
 			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectIssues"
-		return h.div.attrs(sx(styles.frame)).children(
-			h.nav.attrs({ "aria-label": "Places", ...sx(styles.rail) }).children(
-				h.a
-					.attrs({
-						href: home,
-						"aria-label": "Home",
-						title: "Home",
-						...sx(styles.railButton, !onCode && styles.railCurrent),
-					})
-					.children(homeIcon(h)),
-				h.a
-					.attrs({
-						href: codeHref(),
-						"aria-label": "Code",
-						title: "Code",
-						"aria-current": onCode ? "page" : undefined,
-						...sx(styles.railButton, onCode && styles.railCurrent),
-					})
-					.children(FrameIcon(h, "terminal", 16)),
-				Search(h, { key: "search" }),
-				Settings(h, { key: "settings" }),
-			),
-			onCode
-				? h.nav.attrs({ "aria-label": "Code", ...sx(styles.sidebar) }).children(
-						CodeSidebar(h, {
-							key: "code-sidebar",
-							props: {
-								current: route._tag === "CodeSession" ? route.params.id : null,
-								home: route._tag !== "CodeSession",
-							},
-						}),
-					)
-				: h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
-						h.h2.attrs(sx(styles.heading)).children("Home"),
+		return LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				h.div.attrs(sx(styles.frame)).children(
+					h.nav.attrs({ "aria-label": "Places", ...sx(styles.rail) }).children(
 						h.a
 							.attrs({
 								href: home,
-								"aria-current": onIssues ? "page" : undefined,
-								...sx(styles.link, onIssues && styles.current),
+								"aria-label": "Home",
+								title: "Home",
+								...sx(styles.railButton, !onCode && styles.railCurrent),
 							})
-							.children(FrameIcon(h, "issues"), "Issues"),
+							.children(homeIcon(h)),
 						h.a
 							.attrs({
-								href: projects,
-								"aria-current": onProjects ? "page" : undefined,
-								...sx(styles.link, onProjects && styles.current),
+								href: codeHref(),
+								"aria-label": "Code",
+								title: "Code",
+								"aria-current": onCode ? "page" : undefined,
+								...sx(styles.railButton, onCode && styles.railCurrent),
 							})
-							.children(FrameIcon(h, "target"), "Projects"),
+							.children(FrameIcon(h, "terminal", 16)),
+						Search(h, { key: "search" }),
+						Settings(h, { key: "settings" }),
 					),
-			h.main.attrs(sx(styles.main)).children(page),
-		)
+					onCode
+						? h.nav.attrs({ "aria-label": "Code", ...sx(styles.sidebar) }).children(
+								CodeSidebar(h, {
+									key: "code-sidebar",
+									props: {
+										current: route._tag === "CodeSession" ? route.params.id : null,
+										home: route._tag !== "CodeSession",
+									},
+								}),
+							)
+						: h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
+								h.h2.attrs(sx(styles.heading)).children("Home"),
+								h.a
+									.attrs({
+										href: home,
+										"aria-current": onIssues ? "page" : undefined,
+										...sx(styles.link, onIssues && styles.current),
+									})
+									.children(FrameIcon(h, "issues"), "Issues"),
+								h.a
+									.attrs({
+										href: projects,
+										"aria-current": onProjects ? "page" : undefined,
+										...sx(styles.link, onProjects && styles.current),
+									})
+									.children(FrameIcon(h, "target"), "Projects"),
+							),
+					h.main.attrs(sx(styles.main)).children(page),
+				),
+		})
 	},
 })

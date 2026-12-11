@@ -156,6 +156,21 @@ export const weight = stylex.defineVars({
 	bold: "700",
 })
 
+export const leading = stylex.defineVars({
+	solid: "1",
+	title: "1.25",
+	label: "1.35",
+	body: "1.5",
+	prose: "1.6",
+})
+
+export const tracking = stylex.defineVars({
+	display: "-0.02em",
+	title: "-0.01em",
+	label: "0.02em",
+	caps: "0.04em",
+})
+
 export const stroke = stylex.defineVars({
 	hairline: "1px",
 	control: "1px",
