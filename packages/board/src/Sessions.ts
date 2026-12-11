@@ -79,13 +79,53 @@ export type Session = typeof Session.Type
 
 const SessionRow = Schema.Struct({ ...Session.fields, day: Schema.Int, reviewed: Schema.Int })
 
-export const makeSessions = (sql: Sql, records: Records) => ({
-	/** Agents' sessions, the latest first. */
-	list: (take: number): ReadonlyArray<Session> =>
-		rows(
-			sql,
-			SessionRow,
-			`SELECT c.by AS agent, (SELECT client FROM agents WHERE agents.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
+/** How one line of an undo ended, or would. */
+export const UndoLine = Schema.Struct({
+	seq: Schema.Int,
+	/** reverted: put back. conflict: the field has changed since. cannot: nothing can put it back. */
+	outcome: Schema.Literals(["reverted", "conflict", "cannot"]),
+	/** Why not, in the board's words; null when reverted. */
+	why: Schema.NullOr(Schema.String),
+})
+export type UndoLine = typeof UndoLine.Type
+
+/** An undo of many changes: how many were put back, how many left, and each line's end. */
+export const UndoRun = Schema.Struct({
+	undone: Schema.Int,
+	left: Schema.Int,
+	lines: Schema.Array(UndoLine),
+})
+export type UndoRun = typeof UndoRun.Type
+
+export const makeSessions = (sql: Sql, records: Records) => {
+	/** Puts back each standing line, the newest first, and says how each ended. */
+	const run = (agent: string, day: string, actor: Actor, key: string): UndoRun => {
+		const start = startOf(day)
+		const lines = records.standingBy(agent, start, start + DAY).map((line): UndoLine => {
+			try {
+				records.undo(line.seq, actor, `${key}:${line.seq}`)
+				return { seq: line.seq, outcome: "reverted", why: null }
+			} catch (error) {
+				if (!isRefused(error)) {
+					throw error
+				}
+				return {
+					seq: line.seq,
+					outcome: error.tag === "Changed" ? "conflict" : "cannot",
+					why: error.message,
+				}
+			}
+		})
+		const undone = lines.filter((line) => line.outcome === "reverted").length
+		return { undone, left: lines.length - undone, lines }
+	}
+	return {
+		/** Agents' sessions, the latest first. */
+		list: (take: number): ReadonlyArray<Session> =>
+			rows(
+				sql,
+				SessionRow,
+				`SELECT c.by AS agent, (SELECT client FROM agents WHERE agents.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
 				SUM(c.undoes IS NULL AND c.field != 'purged'
 					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
 				MIN(c.at) AS first, MAX(c.at) AS last,
@@ -93,140 +133,151 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 					WHERE r.agent = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed
 			FROM changes AS c WHERE c.kind = 'agent'
 			GROUP BY c.by, c.at / ${DAY} ORDER BY day DESC, last DESC LIMIT ?`,
-			take,
-		).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
+				take,
+			).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
 
-	/**
-	 * How many tasks and projects an agent made or archived in a day: what
-	 * the board counts before it holds the next one for a person's yes.
-	 */
-	madeOrArchived: (agent: string, day: string): number => {
-		const start = startOf(day)
-		return (
-			rows(
-				sql,
-				Schema.Struct({ count: Schema.Int }),
-				`SELECT COUNT(*) AS count FROM changes
+		/**
+		 * How many tasks and projects an agent made or archived in a day: what
+		 * the board counts before it holds the next one for a person's yes.
+		 */
+		madeOrArchived: (agent: string, day: string): number => {
+			const start = startOf(day)
+			return (
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					`SELECT COUNT(*) AS count FROM changes
 				WHERE by = ? AND at >= ? AND at < ? AND type IN ('task', 'project')
 					AND (field = 'created' OR (field = 'archived' AND now = 'true'))`,
+					agent,
+					start,
+					start + DAY,
+				)[0]?.count ?? 0
+			)
+		},
+
+		/**
+		 * What a session changed, in the order it did, each line with the task or
+		 * project it is on. Homes are read a set at a time: one read for the
+		 * messages, updates and links the lines name, one for their tasks and
+		 * projects, however long the session; and one for which lines still stand.
+		 */
+		changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
+			const start = startOf(day)
+			const lines = records.madeBy(agent, start, start + DAY)
+			const idsOf = (types: ReadonlyArray<string>) =>
+				JSON.stringify([
+					...new Set(lines.filter((line) => types.includes(line.type)).map((line) => line.record)),
+				])
+			// a message's, an update's and a link's place: the task or project it sits on
+			const placed = new Map(
+				rows(
+					sql,
+					Placed,
+					`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
+				UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
+				UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
+					idsOf(["message"]),
+					idsOf(["update"]),
+					idsOf(["link"]),
+				).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
+			)
+			const placeOf = (type: string, id: string) =>
+				type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
+			const places = lines.flatMap((line) => {
+				const place = placeOf(line.type, line.record)
+				return place === undefined ? [] : [place]
+			})
+			const wanted = (type: string) =>
+				JSON.stringify([
+					...new Set(places.filter((place) => place.type === type).map((place) => place.id)),
+				])
+			const homes = new Map<string, Home>(
+				rows(
+					sql,
+					Home,
+					`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
+				UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
+					wanted("task"),
+					wanted("project"),
+				).map((home) => [`${home.type}:${home.id}`, home] as const),
+			)
+			const standing = new Set(
+				records.standingBy(agent, start, start + DAY).map((line) => line.seq),
+			)
+			return lines.map((line) => {
+				const place = placeOf(line.type, line.record)
+				return {
+					...line,
+					home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
+					standing: standing.has(line.seq),
+				}
+			})
+		},
+
+		/**
+		 * Marks a session looked over, as far as its last change now, or takes
+		 * the mark off. Only a person may; it is a note, not history.
+		 */
+		review: (agent: string, day: string, on: boolean, actor: Actor): void => {
+			personOnly("ReviewSession", actor)
+			const start = startOf(day)
+			const [last] = rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT MAX(at) AS at FROM changes WHERE kind = 'agent' AND by = ? AND at >= ? AND at < ?",
 				agent,
 				start,
 				start + DAY,
-			)[0]?.count ?? 0
-		)
-	},
-
-	/**
-	 * What a session changed, in the order it did, each line with the task or
-	 * project it is on. Homes are read a set at a time: one read for the
-	 * messages, updates and links the lines name, one for their tasks and
-	 * projects, however long the session; and one for which lines still stand.
-	 */
-	changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
-		const start = startOf(day)
-		const lines = records.madeBy(agent, start, start + DAY)
-		const idsOf = (types: ReadonlyArray<string>) =>
-			JSON.stringify([
-				...new Set(lines.filter((line) => types.includes(line.type)).map((line) => line.record)),
-			])
-		// a message's, an update's and a link's place: the task or project it sits on
-		const placed = new Map(
-			rows(
-				sql,
-				Placed,
-				`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
-				UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
-				UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
-				idsOf(["message"]),
-				idsOf(["update"]),
-				idsOf(["link"]),
-			).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
-		)
-		const placeOf = (type: string, id: string) =>
-			type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
-		const places = lines.flatMap((line) => {
-			const place = placeOf(line.type, line.record)
-			return place === undefined ? [] : [place]
-		})
-		const wanted = (type: string) =>
-			JSON.stringify([
-				...new Set(places.filter((place) => place.type === type).map((place) => place.id)),
-			])
-		const homes = new Map<string, Home>(
-			rows(
-				sql,
-				Home,
-				`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
-				UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
-				wanted("task"),
-				wanted("project"),
-			).map((home) => [`${home.type}:${home.id}`, home] as const),
-		)
-		const standing = new Set(records.standingBy(agent, start, start + DAY).map((line) => line.seq))
-		return lines.map((line) => {
-			const place = placeOf(line.type, line.record)
-			return {
-				...line,
-				home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
-				standing: standing.has(line.seq),
+			)
+			if (last === undefined || last.at === null) {
+				throw refusal("NotFound")
 			}
-		})
-	},
-
-	/**
-	 * Marks a session looked over, as far as its last change now, or takes
-	 * the mark off. Only a person may; it is a note, not history.
-	 */
-	review: (agent: string, day: string, on: boolean, actor: Actor): void => {
-		personOnly("ReviewSession", actor)
-		const start = startOf(day)
-		const [last] = rows(
-			sql,
-			Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
-			"SELECT MAX(at) AS at FROM changes WHERE kind = 'agent' AND by = ? AND at >= ? AND at < ?",
-			agent,
-			start,
-			start + DAY,
-		)
-		if (last === undefined || last.at === null) {
-			throw refusal("NotFound")
-		}
-		if (!on) {
-			sql.run("DELETE FROM session_reviews WHERE agent = ? AND day = ?", agent, start / DAY)
-			return
-		}
-		sql.run(
-			`INSERT INTO session_reviews (agent, day, through, by, at) VALUES (?, ?, ?, ?, ?)
+			if (!on) {
+				sql.run("DELETE FROM session_reviews WHERE agent = ? AND day = ?", agent, start / DAY)
+				return
+			}
+			sql.run(
+				`INSERT INTO session_reviews (agent, day, through, by, at) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET through = excluded.through, by = excluded.by, at = excluded.at`,
-			agent,
-			start / DAY,
-			last.at,
-			actor.for ?? actor.by,
-			actor.at,
-		)
-	},
+				agent,
+				start / DAY,
+				last.at,
+				actor.for ?? actor.by,
+				actor.at,
+			)
+		},
 
-	/**
-	 * Puts back everything a session changed that still stands, the newest
-	 * first. Each change is put back on its own: one that can't be (the field
-	 * has moved on since) is left and counted. Only a person may.
-	 */
-	undo: (agent: string, day: string, actor: Actor, key: string) => {
-		personOnly("UndoSession", actor)
-		const start = startOf(day)
-		let undone = 0
-		let left = 0
-		for (const line of records.standingBy(agent, start, start + DAY)) {
+		/**
+		 * Puts back everything a session changed that still stands, the newest
+		 * first. Each change is put back on its own: one that can't be (the field
+		 * has moved on since) is left, and its line says why. Only a person may.
+		 */
+		undo: (agent: string, day: string, actor: Actor, key: string): UndoRun => {
+			personOnly("UndoSession", actor)
+			return run(agent, day, actor, key)
+		},
+
+		/**
+		 * What undoing a session would do, line by line, without doing it: the
+		 * undo itself is run and then taken back whole, so the plan is what the
+		 * run would be if nothing changes in between. Only a person may.
+		 */
+		plan: (agent: string, day: string, actor: Actor): UndoRun => {
+			personOnly("UndoSession", actor)
+			let planned: UndoRun | undefined
+			const takenBack = new Error("taken back")
 			try {
-				records.undo(line.seq, actor, `${key}:${line.seq}`)
-				undone += 1
+				sql.atomically(() => {
+					planned = run(agent, day, actor, `plan:${agent}:${day}:${actor.at}`)
+					throw takenBack
+				})
 			} catch (error) {
-				if (!isRefused(error)) {
+				if (error !== takenBack) {
 					throw error
 				}
-				left += 1
 			}
-		}
-		return { undone, left }
-	},
-})
+			return planned ?? { undone: 0, left: 0, lines: [] }
+		},
+	}
+}
