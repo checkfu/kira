@@ -419,6 +419,23 @@ export const Acts = {
 		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since, or if what it would put back is no longer allowed (a duplicate with no original). Undoing a filed task or a created project archives it.",
 		input: Schema.Struct({ change: Schema.Int }),
 	},
+	LinkAttach: {
+		does: "Show a thing from another app on a task (by key) or a project (by name): its web address and a title. One address is attached to a record once.",
+		input: Schema.Struct({
+			task: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+			address: Schema.String,
+			title: Schema.optional(Schema.String),
+		}),
+	},
+	LinkDetach: {
+		does: "Take an attached address off a task or a project.",
+		input: Schema.Struct({
+			task: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+			address: Schema.String,
+		}),
+	},
 	UndoSession: {
 		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
 		input: Schema.Struct({}),
@@ -454,6 +471,8 @@ export const COMMANDS = [
 	"ProjectPostUpdate",
 	"ProjectArchive",
 	"ProjectRestore",
+	"LinkAttach",
+	"LinkDetach",
 	"Undo",
 	"UndoSession",
 ] as const satisfies ReadonlyArray<Command>
@@ -517,7 +536,9 @@ export interface DoorCall {
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** A new record's id. */
-	readonly newId: (type: "task" | "project" | "message" | "update" | "approval") => string
+	readonly newId: (
+		type: "task" | "project" | "message" | "update" | "approval" | "attachment",
+	) => string
 }
 
 const TASKS_IN_A_PROJECT = 100
@@ -1357,6 +1378,46 @@ export const makeDoor = (board: Board) => {
 				const given = decode(Acts.ProjectRestore.input, input)
 				const { id } = editProject(given.project, "archived", false, true, call, key)
 				return { done: `Restored ${given.project}`, project: id }
+			}
+			case "LinkAttach":
+			case "LinkDetach": {
+				const given = decode(Acts[command].input, input)
+				const home =
+					given.task !== undefined
+						? { homeType: "task" as const, task: findTask(given.task) }
+						: given.project !== undefined
+							? { homeType: "project" as const, project: findProject(given.project) }
+							: undefined
+				if (home === undefined) {
+					throw refusal("BadInput", "Give the task's key or the project's name.")
+				}
+				const id = home.homeType === "task" ? home.task.id : home.project.id
+				if (command === "LinkAttach") {
+					const title = "title" in given ? given.title?.trim() : undefined
+					board.attachments.attach(
+						{
+							id: call.newId("attachment"),
+							homeType: home.homeType,
+							home: id,
+							address: given.address,
+							title: title === undefined || title === "" ? given.address.slice(0, 300) : title,
+						},
+						call.actor,
+						key,
+					)
+				} else {
+					const attached = board.attachments
+						.of(home.homeType, id)
+						.find((each) => each.address === given.address)
+					if (attached === undefined) {
+						throw refusal("NotFound", "That address isn't attached here. get lists what is.")
+					}
+					board.attachments.edit(attached.id, false, true, call.actor, key)
+				}
+				const did = command === "LinkAttach" ? "Attached a link to" : "Detached a link from"
+				return home.homeType === "task"
+					? task(home.task.number, did)
+					: { done: `${did} ${home.project.title}`, project: home.project.id }
 			}
 			case "UndoSession": {
 				decode(Acts.UndoSession.input, input)
