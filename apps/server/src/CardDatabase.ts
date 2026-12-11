@@ -21,6 +21,8 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { pageOfRows } from "./Rows.ts"
+import { openText, openTexts, textKey, TextStore } from "@kira/kit/Text"
+import type { TextRef } from "@kira/kit/Text"
 import { database } from "./TextDatabase.ts"
 
 /**
@@ -41,16 +43,17 @@ export const STATUS_RANK = rankOf("status", Status.literals)
 export const PRIORITY_RANK = rankOf("json_extract(card, '$.priority')", Priority.literals)
 
 /**
- * A row's title: the text its card's title names, read from the text table
- * beside it. The table keeps a text as the vault sealed it, a JSON string.
+ * Titles and names are text, kept by reference: a card holds its title's
+ * record and digest, and these stores open it through the kit, never by
+ * reading the text table. Search keeps its own words, written with the card
+ * from the text the kit opened, and erased with the record's text (see
+ * migrations/0004 and 0005).
  */
-const TITLE = `(SELECT json_extract(body, '$') FROM text WHERE text.record = task_cards.id AND 'text.' || text.digest = json_extract(task_cards.card, '$.title.box'))`
-
-/** A project's name, opened: the same join. */
-const PROJECT_TITLE = `(SELECT json_extract(body, '$') FROM text WHERE text.record = project_cards.id AND 'text.' || text.digest = json_extract(project_cards.card, '$.title.box'))`
+const textsOf = (store: TextStore["Service"]) => (texts: ReadonlyArray<TextRef>) =>
+	Effect.provideService(openTexts(texts), TextStore, store)
 
 /** What search finds a task by: its key, then its title. */
-const SEARCH_WORDS = `'${TASK_PREFIX}-' || number || ' ' || COALESCE(${TITLE}, '')`
+const searchWordsOf = (card: TaskCard, title: string) => `${TASK_PREFIX}-${card.number} ${title}`
 
 /** A word of three letters or more is found through the index; a shorter one by reading. */
 const INDEXED_FROM = 3
@@ -79,6 +82,19 @@ const pendingProject = {
 	encode: Schema.encodeSync(PendingProjectJson),
 	decode: Schema.decodeUnknownSync(PendingProjectJson),
 }
+
+/** A page of cards with each title opened through the kit, all in one read. */
+const withTitles = <Card extends { readonly title: TextRef }>(
+	texts: (texts: ReadonlyArray<TextRef>) => Effect.Effect<ReadonlyMap<string, string>>,
+	page: { readonly entries: ReadonlyArray<Card>; readonly cursor: string | null },
+) =>
+	Effect.map(texts(page.entries.map((card) => card.title)), (opened) => ({
+		entries: page.entries.map((card) => ({
+			...card,
+			titleText: opened.get(textKey(card.title)) ?? "",
+		})),
+		cursor: page.cursor,
+	}))
 
 interface StoredColumns {
 	readonly seq: number
@@ -140,6 +156,8 @@ export const TaskCardStoreD1 = Layer.effect(
 	TaskCardStore,
 	Effect.gen(function* () {
 		const { db, run } = yield* database
+		const store = yield* TextStore
+		const texts = textsOf(store)
 		return {
 			read: (id: TaskId) =>
 				run(
@@ -160,38 +178,42 @@ export const TaskCardStoreD1 = Layer.effect(
 					),
 				),
 			write: ({ card, seq, version, pending }) =>
-				run(
+				Effect.gen(function* () {
+					const title = yield* Effect.provideService(openText(card.title), TextStore, store)
 					// The card, then what search finds it by, together.
-					db.batch([
-						db
-							.prepare(
-								`INSERT INTO task_cards (id, number, status, assignee, project, archived, seq, version, card, pending)
+					yield* run(
+						db.batch([
+							db
+								.prepare(
+									`INSERT INTO task_cards (id, number, status, assignee, project, archived, seq, version, card, pending)
 							VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 							ON CONFLICT (id) DO UPDATE SET number = excluded.number, status = excluded.status,
 								assignee = excluded.assignee, project = excluded.project, archived = excluded.archived,
 								seq = excluded.seq, version = excluded.version, card = excluded.card,
 								pending = excluded.pending`,
-							)
-							.bind(
-								card.id,
+								)
+								.bind(
+									card.id,
+									card.number,
+									card.status,
+									card.assignee,
+									card.project,
+									card.archived ? 1 : 0,
+									seq,
+									version,
+									encodeTaskCard(card),
+									pending === undefined ? null : pendingTask.encode(pending),
+								),
+							db.prepare("INSERT OR REPLACE INTO task_search (rowid, words) VALUES (?, ?)").bind(
 								card.number,
-								card.status,
-								card.assignee,
-								card.project,
-								card.archived ? 1 : 0,
-								seq,
-								version,
-								encodeTaskCard(card),
-								pending === undefined ? null : pendingTask.encode(pending),
+								searchWordsOf(
+									card,
+									Option.getOrElse(title, () => ""),
+								),
 							),
-						db
-							.prepare(
-								`INSERT OR REPLACE INTO task_search (rowid, words)
-							SELECT number, ${SEARCH_WORDS} FROM task_cards WHERE id = ?`,
-							)
-							.bind(card.id),
-					]),
-				).pipe(Effect.asVoid),
+						]),
+					)
+				}),
 			find: (filter, page) => {
 				const { where, binds } = whereOf(filter)
 				const order = filter.order ?? "newest"
@@ -219,25 +241,20 @@ export const TaskCardStoreD1 = Layer.effect(
 					order === "board" ? `${STATUS_RANK}, ${PRIORITY_RANK}, number DESC` : "number DESC"
 				return run(
 					db
-						.prepare(
-							`SELECT card, ${TITLE} AS title FROM task_cards ${clause} ORDER BY ${by} LIMIT ?`,
-						)
+						.prepare(`SELECT card FROM task_cards ${clause} ORDER BY ${by} LIMIT ?`)
 						.bind(...binds, page.take + 1)
-						.all<{ readonly card: string; readonly title: string | null }>(),
+						.all<{ readonly card: string }>(),
 				).pipe(
 					Effect.flatMap(({ results }) =>
 						pageOfRows(
 							"task_cards",
 							results,
 							page.take,
-							(row) =>
-								Option.map(readTaskCard(row.card), (card) => ({
-									...card,
-									titleText: row.title ?? "",
-								})),
+							(row) => readTaskCard(row.card),
 							(card) => cursorOf(card, order),
 						),
 					),
+					Effect.flatMap((found) => withTitles(texts, found)),
 				)
 			},
 			counts: (filter) => {
@@ -290,6 +307,8 @@ export const ProjectCardStoreD1 = Layer.effect(
 	ProjectCardStore,
 	Effect.gen(function* () {
 		const { db, run } = yield* database
+		const store = yield* TextStore
+		const texts = textsOf(store)
 		return {
 			read: (id: ProjectId) =>
 				run(
@@ -310,26 +329,34 @@ export const ProjectCardStoreD1 = Layer.effect(
 					),
 				),
 			write: ({ card, seq, version, pending }) =>
-				run(
-					db
-						.prepare(
-							`INSERT INTO project_cards (id, cursor, archived, seq, version, card, pending)
+				Effect.gen(function* () {
+					const title = yield* Effect.provideService(openText(card.title), TextStore, store)
+					// The card, then the name search finds it by, together.
+					yield* run(
+						db.batch([
+							db
+								.prepare(
+									`INSERT INTO project_cards (id, cursor, archived, seq, version, card, pending)
 							VALUES (?, ?, ?, ?, ?, ?, ?)
 							ON CONFLICT (id) DO UPDATE SET cursor = excluded.cursor, archived = excluded.archived,
 								seq = excluded.seq, version = excluded.version, card = excluded.card,
 								pending = excluded.pending`,
-						)
-						.bind(
-							card.id,
-							projectCursorOf(card),
-							card.archived ? 1 : 0,
-							seq,
-							version,
-							encodeProjectCard(card),
-							pending === undefined ? null : pendingProject.encode(pending),
-						)
-						.run(),
-				).pipe(Effect.asVoid),
+								)
+								.bind(
+									card.id,
+									projectCursorOf(card),
+									card.archived ? 1 : 0,
+									seq,
+									version,
+									encodeProjectCard(card),
+									pending === undefined ? null : pendingProject.encode(pending),
+								),
+							db
+								.prepare("INSERT OR REPLACE INTO project_search (id, name) VALUES (?, ?)")
+								.bind(card.id, sameName(Option.getOrElse(title, () => ""))),
+						]),
+					)
+				}),
 			find: (filter, page) => {
 				const where: Array<string> = []
 				const binds: Array<unknown> = []
@@ -342,12 +369,14 @@ export const ProjectCardStoreD1 = Layer.effect(
 					binds.push(JSON.stringify(filter.ids))
 				}
 				if (filter.name !== undefined) {
-					where.push(`(id = ? OR lower(trim(COALESCE(${PROJECT_TITLE}, ''))) = ?)`)
+					where.push("(id = ? OR id IN (SELECT id FROM project_search WHERE name = ?))")
 					binds.push(filter.name, sameName(filter.name))
 				}
 				for (const word of filter.text === undefined ? [] : sameName(filter.text).split(/\s+/u)) {
 					if (word !== "") {
-						where.push(String.raw`lower(COALESCE(${PROJECT_TITLE}, '')) LIKE ? ESCAPE '\'`)
+						where.push(
+							String.raw`id IN (SELECT id FROM project_search WHERE name LIKE ? ESCAPE '\')`,
+						)
 						binds.push(containing(word))
 					}
 				}
@@ -358,25 +387,20 @@ export const ProjectCardStoreD1 = Layer.effect(
 				const clause = where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`
 				return run(
 					db
-						.prepare(
-							`SELECT card, ${PROJECT_TITLE} AS title FROM project_cards ${clause} ORDER BY cursor DESC LIMIT ?`,
-						)
+						.prepare(`SELECT card FROM project_cards ${clause} ORDER BY cursor DESC LIMIT ?`)
 						.bind(...binds, page.take + 1)
-						.all<{ readonly card: string; readonly title: string | null }>(),
+						.all<{ readonly card: string }>(),
 				).pipe(
 					Effect.flatMap(({ results }) =>
 						pageOfRows(
 							"project_cards",
 							results,
 							page.take,
-							(row) =>
-								Option.map(readProjectCard(row.card), (card) => ({
-									...card,
-									titleText: row.title ?? "",
-								})),
+							(row) => readProjectCard(row.card),
 							projectCursorOf,
 						),
 					),
+					Effect.flatMap((found) => withTitles(texts, found)),
 				)
 			},
 		}

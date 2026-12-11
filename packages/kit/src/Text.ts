@@ -40,6 +40,59 @@ export const digestOf = (text: string) =>
 		),
 	)
 
+/** A text as an event carries it: the record it belongs to, and a box naming its digest. */
+export interface TextRef {
+	readonly subject: string
+	readonly box: string
+}
+
+/** Where `openTexts` puts a text in the map it answers. */
+export const textKey = (text: TextRef) => `${text.subject}\n${text.box}`
+
+/** A stored text is the JSON the vault sealed: a string, for every text a screen or a search reads. */
+const decodeText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))
+
+/**
+ * Opens texts by reference, in as few reads as the store can: the way an app
+ * or a projection reads text, never the text table itself. The answer is
+ * keyed by `textKey`. A text that is missing, erased, not a string, or not a
+ * text reference is left out.
+ */
+export const openTexts = (texts: ReadonlyArray<TextRef>) =>
+	Effect.gen(function* () {
+		const store = yield* TextStore
+		const names = texts.flatMap((text) => {
+			const digest = digestIn(text.box)
+			return digest === undefined ? [] : [{ record: text.subject, digest }]
+		})
+		const bodies = names.length === 0 ? [] : yield* store.getMany(names)
+		return new Map(
+			bodies.flatMap(({ record, digest, body }) =>
+				Option.match(decodeText(body), {
+					onNone: () => [],
+					onSome: (text) => [
+						[textKey({ subject: record, box: REFERENCE + digest }), text] as const,
+					],
+				}),
+			),
+		)
+	})
+
+/** One text by reference, or None (see openTexts). */
+export const openText = (text: TextRef) =>
+	Effect.map(openTexts([text]), (opened) => Option.fromUndefinedOr(opened.get(textKey(text))))
+
+/**
+ * Purge's shred: erases every text of one record and nothing else. The
+ * record's events are untouched and still decode; their references then open
+ * to nothing. Other records' texts stay.
+ */
+export const shredRecord = (record: string) =>
+	Effect.gen(function* () {
+		const store = yield* TextStore
+		yield* store.erase(record)
+	})
+
 export const TextVault = Layer.effect(
 	Domain.Vault,
 	Effect.gen(function* () {
