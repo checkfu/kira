@@ -13,7 +13,8 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
-import type { Actor, Person } from "./Task.ts"
+import type { Actor, Person, Status } from "./Task.ts"
+import { taskKey } from "./Task.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import { dayLabel, percentOf, progressOf, projectStatusLabel } from "./Project.ts"
 import {
@@ -27,11 +28,19 @@ import {
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
-import { priorityField } from "./fields.ts"
+import { priorityField, statusField } from "./fields.ts"
+import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import type { TaskListed } from "@kira/board/Tasks"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
-import { AppRoute, projectHref, projectTasksHref } from "./routes.ts"
+import { AppRoute, projectHref, projectTasksHref, projectUpdatesHref, taskHref } from "./routes.ts"
+
+/** What still needs doing: the statuses Overview lists. */
+const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]
+const OPEN_SHOWN = 8
+import { updateLine } from "./ProjectUpdates.ts"
+import type { Update } from "@kira/board/Updates"
 import {
 	actorsOf,
 	archiveProject,
@@ -48,6 +57,9 @@ import {
 	Agents,
 	People,
 	ProjectGet,
+	UpdatesOf,
+	Tasks,
+	loadedTasks,
 	Projects,
 	refusedAs,
 	TaskCounts,
@@ -161,6 +173,41 @@ const styles = stylex.create({
 		justifyContent: "space-between",
 		fontSize: text.base,
 	},
+	openList: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	openTask: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 30,
+		paddingInline: 6,
+		marginInline: -6,
+		borderRadius: 6,
+		color: color.fg,
+		textDecoration: "none",
+		fontSize: text.base,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+	},
+	openKey: { color: color.muted, flexShrink: 0 },
+	openTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	latestEmpty: { margin: 0, color: color.muted, fontSize: text.base },
+	latestSaid: {
+		margin: 0,
+		marginBlockStart: 6,
+		fontSize: text.base,
+		lineHeight: 1.5,
+		whiteSpace: "pre-wrap",
+		display: "-webkit-box",
+		WebkitLineClamp: 4,
+		WebkitBoxOrient: "vertical",
+		overflow: "hidden",
+	},
 	progressTitle: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
 	progressLink: {
 		color: { default: color.muted, ":hover": color.fg },
@@ -230,6 +277,14 @@ export const ProjectPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
+		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
+		open: {
+			query: Tasks,
+			args: ({ props }) => ({
+				filter: { project: props.id, statuses: OPEN },
+				order: "board" as const,
+			}),
+		},
 		// How many of the project's tasks have each status: its progress, without its tasks.
 		counts: { query: TaskCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		people: { query: People, args: () => ({}) },
@@ -338,6 +393,8 @@ export const ProjectPage = Html.component({
 							linksOf(h.queries.detail),
 							prefixShown(h.queries.me),
 							byStatus,
+							Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
+							loadedTasks(h.queries.open),
 						),
 				}),
 			)
@@ -355,6 +412,70 @@ const iconButton = (
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
 		.on("click", message)
 		.children(FrameIcon(h, icon, 15))
+
+/** The project's latest update on its Overview, or where to post the first. */
+const latestView = (
+	h: Html.H<ProjectPageMessage>,
+	projectId: string,
+	latest: Update | undefined,
+	actors: ReadonlyArray<Actor>,
+) =>
+	h.section
+		.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) })
+		.children(
+			h.div
+				.attrs(sx(styles.progressHead))
+				.children(
+					h.h2
+						.attrs({ id: "latest-heading", ...sx(styles.progressTitle) })
+						.children("Latest update"),
+					h.a
+						.attrs({ href: projectUpdatesHref(projectId), ...sx(styles.progressLink) })
+						.children(latest === undefined ? "Post an update →" : "All updates →"),
+				),
+			latest === undefined
+				? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
+				: h.div.children(
+						updateLine(h, latest, actors),
+						h.p.attrs(sx(styles.latestSaid)).children(latest.description),
+					),
+		)
+
+/** The tasks still to do in the project, the first few, each linked. */
+const openView = (
+	h: Html.H<ProjectPageMessage>,
+	projectId: string,
+	open: ReadonlyArray<TaskListed>,
+	prefix: string,
+) =>
+	h.section.attrs({ "aria-labelledby": "open-heading", ...sx(styles.progress) }).children(
+		h.div
+			.attrs(sx(styles.progressHead))
+			.children(
+				h.h2.attrs({ id: "open-heading", ...sx(styles.progressTitle) }).children("Open tasks"),
+				h.a
+					.attrs({ href: projectTasksHref(projectId), ...sx(styles.progressLink) })
+					.children("All tasks →"),
+			),
+		open.length === 0
+			? h.p.attrs(sx(styles.latestEmpty)).children("Nothing open.")
+			: h.ul.attrs(sx(styles.openList)).children(
+					...open.slice(0, OPEN_SHOWN).map((task) => {
+						const glyph = statusField.options?.find((option) => option.value === task.status)?.glyph
+						return h.li
+							.key(task.id)
+							.children(
+								h.a
+									.attrs({ href: taskHref(prefix, task), ...sx(styles.openTask) })
+									.children(
+										glyph === undefined ? null : GlyphView(h, glyph, 14),
+										h.span.attrs(sx(styles.openKey)).children(taskKey(prefix, task)),
+										h.span.attrs(sx(styles.openTitle)).children(task.title),
+									),
+							)
+					}),
+				),
+	)
 
 const progressView = (
 	h: Html.H<ProjectPageMessage>,
@@ -417,6 +538,8 @@ const projectView = (
 	links: ReadonlyArray<LinkShown>,
 	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
+	latest: Update | undefined,
+	open: ReadonlyArray<TaskListed>,
 ) =>
 	h.div
 		.key(project.id)
@@ -465,7 +588,9 @@ const projectView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					latestView(h, project.id, latest, actors),
 					progressView(h, project, byStatus),
+					openView(h, project.id, open, prefix),
 					ThreadPanel(h, {
 						key: `thread:${project.id}`,
 						props: { homeType: "project", home: project.id, archived: project.archived },

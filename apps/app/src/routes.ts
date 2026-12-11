@@ -15,6 +15,7 @@ export const AppRoute = Route.union({
 	Projects: Route.make("/projects"),
 	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
 	ProjectTasks: Route.make("/project/:id/tasks", { params: { id: Schema.String } }),
+	ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
 	Code: Route.make("/code"),
 	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 	CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
@@ -42,6 +43,9 @@ export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ par
 
 export const projectTasksHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectTasks({ params: { id } }))
+
+export const projectUpdatesHref = (id: string) =>
+	AppRoute.print(AppRoute.ProjectUpdates({ params: { id } }))
 
 export const codeHref = () => AppRoute.print(AppRoute.Code())
 

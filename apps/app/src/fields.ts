@@ -84,6 +84,29 @@ export const priorityField: Property = {
 
 export const taskFields: ReadonlyArray<Property> = [statusField, priorityField]
 
+const HEALTHS = [
+	{ value: "on_track", label: "On track", color: color.success },
+	{ value: "at_risk", label: "At risk", color: color.warning },
+	{ value: "off_track", label: "Off track", color: color.danger },
+] as const
+
+/** How a project is going, from its latest update: a coloured dot and its words. */
+export const healthField: Property = {
+	key: "health",
+	label: "Health",
+	kind: "select",
+	required: true,
+	options: HEALTHS.map((health) => ({
+		value: health.value,
+		label: health.label,
+		glyph: { _tag: "Swatch" as const, color: health.color, label: health.label },
+	})),
+}
+
+/** A health's option: its label and dot. */
+export const healthOption = (health: string | null) =>
+	healthField.options?.find((option) => option.value === health)
+
 const filedOn = (at: number, now = new Date()) => {
 	const date = new Date(at)
 	return date.getFullYear() === now.getFullYear()

@@ -6,6 +6,7 @@ import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Pr
 import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
+import { NewUpdate, Update } from "@kira/board/Updates"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
@@ -369,6 +370,50 @@ export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
 	staleTime: "30 seconds",
 }) {}
 
+/** A project's updates, newest first. */
+export class UpdatesOf extends UiRpc.QueryService<UpdatesOf>()("kira/Updates", {
+	group: Api,
+	client: KiraClient,
+	tag: "Updates",
+	staleTime: "30 seconds",
+}) {}
+
+/** Posts an update on a project; the project's health in lists follows it. */
+export class PostUpdate extends Command.Service<PostUpdate>()("kira/PostUpdate", {
+	args: { update: NewUpdate },
+	success: Update,
+	error: Failure,
+	invalidates: ({ update }) => [UpdatesOf.entry({ project: update.project }), Projects],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ update }) =>
+					UiRpc.wrap(keyed((key) => client.UpdatePost({ update, key }))),
+		),
+	)
+}
+
+/** Archives an update or restores it: the one change an update takes. */
+export class ArchiveUpdate extends Command.Service<ArchiveUpdate>()("kira/ArchiveUpdate", {
+	args: { id: Id, project: Id, archived: Schema.Boolean },
+	success: Update,
+	error: Failure,
+	invalidates: ({ project }) => [UpdatesOf.entry({ project }), Projects],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.UpdateEdit({ id, field: "archived", was: !archived, to: archived, key }),
+						),
+					),
+		),
+	)
+}
+
 export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessage", {
 	args: { message: NewMessage },
 	success: Message,
@@ -618,9 +663,12 @@ export const KiraLayer = Layer.mergeAll(
 	GetMe.layer,
 	Whoami.layer,
 	Thread.layer,
+	UpdatesOf.layer,
 	Everything.layer,
 	StarsOf.layer,
 	PostMessage.layer,
+	PostUpdate.layer,
+	ArchiveUpdate.layer,
 	EditMessage.layer,
 	JoinWorkspace.layer,
 	RestoreBackup.layer,

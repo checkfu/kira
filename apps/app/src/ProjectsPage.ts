@@ -17,7 +17,7 @@ import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Task.ts"
 import { Priority } from "./Task.ts"
-import { priorityField } from "./fields.ts"
+import { healthField, priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
 import { dayLabel, ProjectStatus, projectGroup } from "./Project.ts"
 import {
@@ -105,6 +105,7 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 	projectStatusField,
 	priorityField,
 	leadField(people),
+	{ ...healthField, required: false, empty: "No updates", readOnly: "From its latest update" },
 	{ key: "target", label: "Target date", kind: "text", empty: "No target" },
 	{
 		key: "progress",
@@ -123,6 +124,7 @@ const toProjectItem = (project: Project, progress: Progress): Item => ({
 		status: project.status,
 		priority: project.priority === "none" ? null : project.priority,
 		lead: project.lead,
+		health: project.health,
 		target: dayLabel(project.target),
 		progress: progress.total === 0 ? 0 : progress.done / progress.total,
 	},
@@ -339,6 +341,7 @@ export const ProjectsPage = Html.component({
 						columns: [
 							{ key: "priority", at: "start", iconOnly: true },
 							{ key: "status", at: "start", iconOnly: true },
+							{ key: "health" },
 							{ key: "progress" },
 							{ key: "target" },
 							{ key: "lead", iconOnly: true },
