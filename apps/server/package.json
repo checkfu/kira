@@ -6,6 +6,9 @@
 	"exports": {
 		"./*": "./src/*.ts"
 	},
+	"scripts": {
+		"test": "vitest run"
+	},
 	"dependencies": {
 		"@alchemy.run/cloudflare": "catalog:",
 		"@alchemy.run/domain": "catalog:",
@@ -15,5 +18,9 @@
 		"@kira/kit": "workspace:*",
 		"alchemy": "catalog:",
 		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@effect/vitest": "catalog:",
+		"vitest": "catalog:"
 	}
 }
