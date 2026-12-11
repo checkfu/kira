@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { Counter, TASKS, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
+import { Workspace } from "@kira/core/Workspace"
 import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { Person } from "@kira/core/Person/Person.aggregate"
 import { Task } from "@kira/tasks/Task.aggregate"
@@ -132,6 +133,39 @@ describe("ground rule 11: a record's state holds no lists", () => {
 			count: Schema.Int,
 		})
 		expect(lists(planted.ast, "state")).toEqual(["state.labels", "state.votes"])
+	})
+})
+
+/**
+ * A view of the whole workspace is one stored value, written again and sent
+ * whole to every open screen each time it changes. One that holds a list
+ * grows with the list: slower with every entry, and past what a Durable
+ * Object stores in one value (2 MiB), it stops. The board of every task was
+ * one, and froze the screen at a few hundred tasks.
+ *
+ * What grows with the work is read a page at a time from a projection's
+ * table (see TaskCards, TaskSearch). A view of the workspace holds what
+ * stays one size (see TaskPulse).
+ *
+ * These lists are here already. Each says why it may stay, or what is to
+ * replace it. Nothing is to be added.
+ */
+const WORKSPACE_LISTS = {
+	"Directory.people": "grows with the people in the workspace, who are few",
+	"Agents.agents": "grows with the people in the workspace and the agents each connects",
+	"Projects.projects":
+		"to go: projects are to be read a page at a time, as tasks are (ProjectCards holds them already)",
+	"CodeSessions.sessions":
+		"to go: every session ever started is here; they are to be read a page at a time, as tasks are",
+} as const
+
+describe("a view of the whole workspace holds no list", () => {
+	const found = Kira.definitions.views
+		.filter((view) => view.definition.key === Workspace && view.definition.state !== undefined)
+		.flatMap((view) => lists(view.definition.state?.ast ?? Schema.Void.ast, view.viewName))
+
+	it("none holds a list but the ones allowed, each for its reason", () => {
+		expect(found.toSorted()).toEqual(Object.keys(WORKSPACE_LISTS).toSorted())
 	})
 })
 
