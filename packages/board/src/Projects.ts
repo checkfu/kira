@@ -27,6 +27,17 @@ export const ProjectFields = {
 	target: Schema.NullOr(Day),
 }
 
+export const ProjectField = Schema.Literals([
+	"title",
+	"description",
+	"status",
+	"priority",
+	"lead",
+	"start",
+	"target",
+	"archived",
+])
+
 export const Project = Schema.Struct({
 	id: Id,
 	...ProjectFields,
@@ -148,7 +159,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		/** Changes one field; see `Records.edit`. */
 		edit: (
 			id: string,
-			field: keyof typeof ProjectFields | "archived",
+			field: typeof ProjectField.Type,
 			was: Value,
 			to: Value,
 			actor: Actor,

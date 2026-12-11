@@ -29,6 +29,16 @@ export const TaskFields = {
 	project: Schema.NullOr(Id),
 }
 
+export const TaskField = Schema.Literals([
+	"title",
+	"description",
+	"status",
+	"priority",
+	"assignee",
+	"project",
+	"archived",
+])
+
 export const Task = Schema.Struct({
 	id: Id,
 	number: Schema.Int,
@@ -272,7 +282,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 		/** Changes one field; see `Records.edit`. */
 		edit: (
 			id: string,
-			field: keyof typeof TaskFields | "archived",
+			field: typeof TaskField.Type,
 			was: Value,
 			to: Value,
 			actor: Actor,

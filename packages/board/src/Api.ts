@@ -1,0 +1,135 @@
+import { Schema } from "effect"
+import { Rpc, RpcGroup } from "effect/rpc"
+import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
+import { Refused } from "./Refused.ts"
+import { Value } from "./Sql.ts"
+import { ImportedTask, NewTask, Task, TaskField, TaskFilter, TaskListed } from "./Tasks.ts"
+import { Change, Id } from "./Values.ts"
+
+/**
+ * What the screens ask the server, and what it answers. The server answers
+ * each of these from the board; the screens call them through one typed
+ * client. A command carries a `key` the caller makes up: sent again with the
+ * same key, it runs once.
+ */
+
+const Key = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+const Take = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
+const page = <S extends Schema.Top>(entry: S) =>
+	Schema.Struct({ entries: Schema.Array(entry), cursor: Schema.NullOr(Schema.String) })
+
+const Person = Schema.Struct({ email: Schema.String, name: Schema.String })
+
+export class Me extends Rpc.make("Me", {
+	success: Schema.Struct({
+		email: Schema.String,
+		/** Null for someone signed in who has not joined yet. */
+		name: Schema.NullOr(Schema.String),
+		/** The letters before a task's number. */
+		prefix: Schema.String,
+	}),
+}) {}
+
+export class Join extends Rpc.make("Join", {
+	payload: { name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)) },
+	error: Refused,
+}) {}
+
+export class People extends Rpc.make("People", { success: Schema.Array(Person) }) {}
+
+/** The last change's number. A screen holding an older one reads its lists again. */
+export class Pulse extends Rpc.make("Pulse", { success: Schema.Int }) {}
+
+export class TaskList extends Rpc.make("TaskList", {
+	payload: {
+		filter: TaskFilter,
+		order: Schema.optional(Schema.Literals(["newest", "board"])),
+		after: Schema.optional(Schema.String),
+		take: Take,
+	},
+	success: page(TaskListed),
+}) {}
+
+export class TaskCounts extends Rpc.make("TaskCounts", {
+	payload: { filter: TaskFilter },
+	success: Schema.Record(Schema.String, Schema.Int),
+}) {}
+
+export class TaskGet extends Rpc.make("TaskGet", {
+	payload: { number: Schema.Int },
+	success: Schema.Struct({ task: Task, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+export class TaskFile extends Rpc.make("TaskFile", {
+	payload: { task: NewTask, key: Key },
+	success: Task,
+	error: Refused,
+}) {}
+
+export class TaskImport extends Rpc.make("TaskImport", {
+	payload: { task: ImportedTask, key: Key },
+	success: Schema.Struct({ task: Task, added: Schema.Boolean }),
+	error: Refused,
+}) {}
+
+/** Changes one field. `was` is what the screen showed: refused as Changed if it has moved on. */
+export class TaskEdit extends Rpc.make("TaskEdit", {
+	payload: { id: Id, field: TaskField, was: Value, to: Value, key: Key },
+	success: Task,
+	error: Refused,
+}) {}
+
+export class ProjectList extends Rpc.make("ProjectList", {
+	payload: { filter: ProjectFilter, after: Schema.optional(Schema.String), take: Take },
+	success: page(ProjectListed),
+}) {}
+
+export class ProjectGet extends Rpc.make("ProjectGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ project: Project, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+export class ProjectCreate extends Rpc.make("ProjectCreate", {
+	payload: { project: NewProject, key: Key },
+	success: Project,
+	error: Refused,
+}) {}
+
+export class ProjectEdit extends Rpc.make("ProjectEdit", {
+	payload: { id: Id, field: ProjectField, was: Value, to: Value, key: Key },
+	success: Project,
+	error: Refused,
+}) {}
+
+export class ProjectPurge extends Rpc.make("ProjectPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
+/** Puts back one change, by its number in a record's history. */
+export class Undo extends Rpc.make("Undo", {
+	payload: { seq: Schema.Int, key: Key },
+	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	error: Refused,
+}) {}
+
+export const Api = RpcGroup.make(
+	Me,
+	Join,
+	People,
+	Pulse,
+	TaskList,
+	TaskCounts,
+	TaskGet,
+	TaskFile,
+	TaskImport,
+	TaskEdit,
+	ProjectList,
+	ProjectGet,
+	ProjectCreate,
+	ProjectEdit,
+	ProjectPurge,
+	Undo,
+)

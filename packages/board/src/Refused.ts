@@ -1,9 +1,23 @@
-import { Data, Predicate } from "effect"
+import { Predicate, Schema } from "effect"
 
 /**
  * Why a command did nothing. The door and the screens show the tag's
  * sentence; nothing was written when one is thrown.
  */
+export const RefusalTag = Schema.Literals([
+	"NotFound",
+	"Archived",
+	"Changed",
+	"BadInput",
+	"IdTaken",
+	"PeopleOnly",
+	"NotYours",
+	"NotArchived",
+	"HasChildren",
+	"CannotUndo",
+])
+export type RefusalTag = typeof RefusalTag.Type
+
 export const REFUSALS = {
 	NotFound: "That isn't here. It may have been removed.",
 	Archived: "This is archived. Restore it to change it.",
@@ -15,13 +29,12 @@ export const REFUSALS = {
 	NotArchived: "Archive this first.",
 	HasChildren: "Other things still point at this. Move them first.",
 	CannotUndo: "This can't be undone.",
-} as const
-export type RefusalTag = keyof typeof REFUSALS
+} satisfies { readonly [Tag in RefusalTag]: string }
 
-export class Refused extends Data.TaggedError("Refused")<{
-	readonly tag: RefusalTag
-	readonly message: string
-}> {}
+export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(
+	"Refused",
+	{ tag: RefusalTag, message: Schema.String },
+) {}
 
 /** A refusal to throw: the tag's sentence, or one that says more. */
 export const refusal = (tag: RefusalTag, detail?: string) =>
