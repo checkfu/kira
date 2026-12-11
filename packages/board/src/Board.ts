@@ -8,7 +8,7 @@ import { contactType, makeContacts } from "./Contacts.ts"
 import { fileType, makeFiles } from "./Files.ts"
 import { makeGoBack } from "./GoBack.ts"
 import { makeRefusals } from "./Refusals.ts"
-import { makeSessions } from "./Sessions.ts"
+import { makeSessions, makeUndoGroups } from "./Sessions.ts"
 import { makeStars } from "./Stars.ts"
 import { makeNotices } from "./Notices.ts"
 import { makeMessages, messageType } from "./Messages.ts"
@@ -85,6 +85,7 @@ export const makeBoard = (sql: Sql) => {
 	const attachments = makeAttachments(sql, records)
 	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
+	const undoGroups = makeUndoGroups(sql, records)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 
 	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
@@ -130,6 +131,7 @@ export const makeBoard = (sql: Sql) => {
 		approvals,
 		notices,
 		sessions,
+		undoGroups,
 
 		people,
 		agents,

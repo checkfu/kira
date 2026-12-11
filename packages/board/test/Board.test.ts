@@ -1294,6 +1294,46 @@ describe("an agent's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
+	it("stories 3 and 4: five tasks changed, one edited since: four go back, one conflicts; then that undo is undone", () => {
+		const made = board()
+		const { tasks, undoGroups } = made
+		const names = ["a", "b", "c", "d", "e"]
+		for (const id of names) {
+			tasks.file({ id, title: `Task ${id}` }, ada(1), `f${id}`)
+		}
+		// this morning Ada retitles all five; then someone else changes one of them again
+		for (const id of names) {
+			tasks.edit(id, "title", `Task ${id}`, `Morning ${id}`, ada(100), `m${id}`)
+		}
+		made.people.invite(BEN, ada(101))
+		made.people.join(BEN, "Ben", person(BEN, 102))
+		tasks.edit("c", "title", "Morning c", "Ben's c", person(BEN, 150), "bc")
+		const morning = { by: ADA, from: 50, until: 200 }
+		refused("PeopleOnly", () => undoGroups.plan(morning, agent(300)))
+		const plan = undoGroups.plan(morning, ada(300))
+		assert.deepStrictEqual([plan.undone, plan.left], [4, 1])
+		assert.strictEqual(
+			plan.lines.find((line) => line.outcome === "conflict")?.why?.includes("changed"),
+			true,
+		)
+		assert.strictEqual(tasks.get("a")?.title, "Morning a")
+		const ran = undoGroups.run(morning, ada(301), "undo-1")
+		assert.deepStrictEqual(ran.lines, plan.lines)
+		assert.deepStrictEqual(
+			names.map((id) => tasks.get(id)?.title),
+			["Task a", "Task b", "Ben's c", "Task d", "Task e"],
+		)
+		// run again (a retry): nothing more to put back but the one in conflict
+		assert.deepStrictEqual(undoGroups.run(morning, ada(302), "undo-1").undone, 0)
+		// story 4: the undo itself is undone, by its key
+		const back = undoGroups.run({ undo: "undo-1" }, ada(400), "undo-2")
+		assert.deepStrictEqual([back.undone, back.left], [4, 0])
+		assert.deepStrictEqual(
+			names.map((id) => tasks.get(id)?.title),
+			["Morning a", "Morning b", "Ben's c", "Morning d", "Morning e"],
+		)
+	})
+
 	it("a task goes back to an earlier version: each differing field set back, each undoable", () => {
 		const made = board()
 		const { tasks, goBack } = made

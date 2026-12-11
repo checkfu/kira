@@ -5,7 +5,7 @@ import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { rows, tryOut } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Change } from "./Values.ts"
+import { Change, Door as DoorName } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 const DAY = 86_400_000
@@ -97,27 +97,69 @@ export const UndoRun = Schema.Struct({
 })
 export type UndoRun = typeof UndoRun.Type
 
+/** Puts back each of these lines on its own, in the order given, and says how each ended. */
+export const undoLines = (
+	records: Records,
+	standing: ReadonlyArray<Change>,
+	actor: Actor,
+	key: string,
+): UndoRun => {
+	const lines = standing.map((line): UndoLine => {
+		try {
+			records.undo(line.seq, actor, `${key}:${line.seq}`)
+			return { seq: line.seq, outcome: "reverted", why: null }
+		} catch (error) {
+			if (!isRefused(error)) {
+				throw error
+			}
+			return {
+				seq: line.seq,
+				outcome: error.tag === "Changed" ? "conflict" : "cannot",
+				why: error.message,
+			}
+		}
+	})
+	const undone = lines.filter((line) => line.outcome === "reverted").length
+	return { undone, left: lines.length - undone, lines }
+}
+
+/**
+ * A set of changes undone together: what one caller (a member, an agent)
+ * made in a window, through one door if given (an import's), or what an
+ * earlier group undo put back, named by that undo's key.
+ */
+export const UndoGroup = Schema.Union([
+	Schema.Struct({
+		by: Schema.optional(Schema.String),
+		door: Schema.optional(DoorName),
+		from: Schema.Int,
+		until: Schema.Int,
+	}),
+	Schema.Struct({ undo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
+])
+export type UndoGroup = typeof UndoGroup.Type
+
+/** Group undo: planned first, then run; both answer the same lines. Only a person may. */
+export const makeUndoGroups = (sql: Sql, records: Records) => {
+	const run = (group: UndoGroup, actor: Actor, key: string) =>
+		undoLines(records, records.standingIn(group), actor, key)
+	return {
+		run: (group: UndoGroup, actor: Actor, key: string): UndoRun => {
+			personOnly("UndoGroup", actor)
+			return run(group, actor, key)
+		},
+		plan: (group: UndoGroup, actor: Actor): UndoRun => {
+			personOnly("UndoGroup", actor)
+			return tryOut(sql, () => run(group, actor, `plan:group:${actor.at}`))
+		},
+	}
+}
+
 export const makeSessions = (sql: Sql, records: Records) => {
 	/** Puts back each standing line, the newest first, and says how each ended. */
 	const run = (agent: string, day: string, actor: Actor, key: string): UndoRun => {
 		const start = startOf(day)
-		const lines = records.standingBy(agent, start, start + DAY).map((line): UndoLine => {
-			try {
-				records.undo(line.seq, actor, `${key}:${line.seq}`)
-				return { seq: line.seq, outcome: "reverted", why: null }
-			} catch (error) {
-				if (!isRefused(error)) {
-					throw error
-				}
-				return {
-					seq: line.seq,
-					outcome: error.tag === "Changed" ? "conflict" : "cannot",
-					why: error.message,
-				}
-			}
-		})
-		const undone = lines.filter((line) => line.outcome === "reverted").length
-		return { undone, left: lines.length - undone, lines }
+		return undoLines(records, records.standingBy(agent, start, start + DAY), actor, key)
 	}
 	return {
 		/** Agents' sessions, the latest first. */
