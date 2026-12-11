@@ -331,9 +331,13 @@ export const makeCheckfu = Effect.gen(function* () {
 		return id
 	})
 
-	/** Starts a session with its first message; the Kira id makes a retry return the same session. */
+	/**
+	 * Starts a session with its first message. `attempt` is the idempotency key: the same attempt sent
+	 * again returns the same session, and a new attempt starts afresh after a failed one.
+	 */
 	const start = (options: {
 		readonly kiraId: string
+		readonly attempt: string
 		readonly harness: CodeHarness
 		readonly model: string
 		readonly title: string
@@ -345,7 +349,7 @@ export const makeCheckfu = Effect.gen(function* () {
 			const session = yield* json(
 				Created,
 				HttpClientRequest.post("/v1/sessions").pipe(
-					HttpClientRequest.setHeader("idempotency-key", options.kiraId),
+					HttpClientRequest.setHeader("idempotency-key", options.attempt),
 					HttpClientRequest.bodyJsonUnsafe({
 						agent: { type: "agent", id: agent, overrides: { model: options.model } },
 						environment_id,

@@ -22,3 +22,16 @@ export type CodeModel = typeof CodeModel.Type
 /** The Checkfu session that runs it: one Kira session is one Checkfu session. */
 export const CheckfuSessionId = Schema.String.annotate(identifier)
 export type CheckfuSessionId = typeof CheckfuSessionId.Type
+
+/** What the person asked for when they started the session, kept so a failed start can be tried again. */
+export const CodePrompt = Domain.Sealed(
+	Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000)),
+)
+export type CodePrompt = typeof CodePrompt.Type
+
+/**
+ * Why Checkfu did not start a session's run: it said no (a model or key it won't take), or it could not be
+ * reached or failed.
+ */
+export const CodeStartFailure = Schema.Literals(["refused", "unreachable"])
+export type CodeStartFailure = typeof CodeStartFailure.Type

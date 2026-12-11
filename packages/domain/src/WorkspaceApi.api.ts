@@ -27,6 +27,8 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"IssueProjectArchive",
 		"IssueProjectRestore",
 		"CodeSessionStart",
+		"CodeSessionAttach",
+		"CodeSessionFail",
 		"CodeSessionRename",
 		"CodeSessionMove",
 		"CodeSessionArchive",

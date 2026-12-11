@@ -144,6 +144,8 @@ const NOT_FOR_AGENTS = [
 	"AgentConnect",
 	"AgentDisconnect",
 	"CodeSessionStart",
+	"CodeSessionAttach",
+	"CodeSessionFail",
 	"CodeSessionRename",
 	"CodeSessionMove",
 	"CodeSessionArchive",
