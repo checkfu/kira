@@ -33,6 +33,7 @@ export const AppRoute = Route.union({
 	AgentsChanges: Route.make("/agents/changes/:by/:from", {
 		params: { by: Schema.String, from: Schema.FiniteFromString },
 	}),
+	AgentsImport: Route.make("/agents/import/:id", { params: { id: Schema.String } }),
 	AgentsRefused: Route.make("/agents/refused"),
 	NotFound: Route.make("/*"),
 })
@@ -84,6 +85,10 @@ export const noticeHref = (shows: InboxShows, notice: string) =>
 	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
 
 /** Everything one person or agent changed since a moment, that still stands. */
+/** What an import brought in that still stands, to undo it all. */
+export const importChangesHref = (id: string) =>
+	AppRoute.print(AppRoute.AgentsImport({ params: { id } }))
+
 export const changesSinceHref = (by: string, from: number) =>
 	AppRoute.print(AppRoute.AgentsChanges({ params: { by, from } }))
 

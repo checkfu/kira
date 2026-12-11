@@ -127,6 +127,7 @@ const ImportDataMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.md },
 	hint: { margin: 0, fontSize: font.sm, color: color.muted },
+	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
 })
 
 /** The Import section of Settings. */
@@ -172,6 +173,7 @@ export const ImportData = Html.component({
 		view: (h, model) => {
 			const result = model.result
 			return h.div.attrs(sx(styles.root)).children(
+				h.h3.attrs(sx(styles.heading)).children("From a Kira export"),
 				h.p
 					.attrs(sx(styles.hint))
 					.children(

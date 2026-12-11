@@ -1,4 +1,5 @@
 import { ImportData } from "./ImportData.ts"
+import { ImportTracker } from "./ImportTracker.ts"
 import { Command, Component, Query, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -145,6 +146,7 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 const NARROW = "@media (max-width: 639px)"
 
 const styles = stylex.create({
+	sections: { display: "flex", flexDirection: "column", gap: 24 },
 	// its parts sit in the rail as its own items do
 	foot: { display: "contents" },
 	railButton: {
@@ -769,8 +771,10 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			]
 		case "import":
 			return [
-				...header("Import", "Bring in projects and tasks from another Kira's export."),
-				ImportData(h, { key: "import" }),
+				...header("Import", "Bring in your work from another tracker, or another Kira's export."),
+				h.div
+					.attrs(sx(styles.sections))
+					.children(ImportTracker(h, { key: "import-tracker" }), ImportData(h, { key: "import" })),
 			]
 		case "backup":
 			return [

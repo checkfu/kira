@@ -1,0 +1,343 @@
+import { Command, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import type { Import } from "@kira/board/Imports"
+import {
+	ConfirmImport,
+	failureText,
+	ImportsOf,
+	People,
+	peopleOf,
+	RefreshImports,
+	StartImport,
+	StopImport,
+} from "./Kira.ts"
+import { importChangesHref } from "./routes.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { Switch } from "./ui/uicontext/components/Switch.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// Import from another tracker: paste its key, say who is who, and watch it come in. The key
+// goes to the workspace in a request of its own and is kept only while the import runs. An
+// import can be stopped at any point; what came in can be undone as one.
+
+/** While this section is open, how often it reads the imports again. */
+const WATCH = "3 seconds"
+
+/** A person there, as a member here or kept as a contact (""). */
+const CONTACT = ""
+
+const ImportTrackerMessage = UiSchema.TaggedEnum({
+	TypedKey: { key: Schema.String },
+	ClickedStart: {},
+	Started: { error: Schema.NullOr(Schema.String) },
+	PickedPerson: { id: Schema.String, email: Schema.String },
+	ToggledPrivate: { id: Schema.String, on: Schema.Boolean },
+	ClickedConfirm: { id: Schema.String },
+	ClickedStop: { id: Schema.String },
+	Settled: { error: Schema.NullOr(Schema.String) },
+	Watched: {},
+	Refreshed: {},
+})
+
+const styles = stylex.create({
+	root: { display: "flex", flexDirection: "column", gap: space.md },
+	row: { display: "flex", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+	grow: { flexGrow: 1, flexBasis: 0, minWidth: "12rem" },
+	hint: { margin: 0, fontSize: font.sm, color: color.muted },
+	people: {
+		display: "grid",
+		gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+		gap: space.sm,
+		alignItems: "center",
+		margin: 0,
+		padding: 0,
+	},
+	name: { fontSize: font.sm, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	past: { display: "flex", flexDirection: "column", gap: space.sm, margin: 0, padding: 0 },
+	pastItem: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.sm,
+		listStyle: "none",
+		fontSize: font.sm,
+	},
+	heading: { margin: 0, fontSize: font.sm, fontWeight: 600 },
+})
+
+/** Whether an import can still move: started, and not yet ended. */
+const isOpen = (each: Import) => each.state === "uploaded" || each.state === "running"
+
+/** What came in, said: "12 tasks, 3 projects". */
+const countsText = (counts: Import["counts"]) => {
+	const said = Object.entries(counts)
+		.filter(([, count]) => count > 0)
+		.map(([kind, count]) => `${count} ${kind}`)
+	return said.length === 0 ? "nothing" : said.join(", ")
+}
+
+const when = (at: number) =>
+	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+/** The ending of an import, in a line. */
+const endedText = (each: Import) =>
+	each.state === "done"
+		? `Brought in ${countsText(each.counts)}`
+		: each.state === "stopped"
+			? `Stopped after ${each.done} records`
+			: `Failed: ${each.why ?? "it stopped answering"}`
+
+/** The Import section's part for another tracker. */
+export const ImportTracker = Html.component({
+	name: "ImportTracker",
+	reads: { locale: localeSource },
+	model: Schema.Struct({
+		key: Schema.String,
+		busy: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+		/** the person's picks over the defaults: who each person there is here */
+		picks: Schema.Record(Schema.String, Schema.String),
+		ticked: Schema.Array(Schema.String),
+	}),
+	message: ImportTrackerMessage,
+	queries: {
+		imports: { query: ImportsOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ key: "", busy: false, error: null, picks: {}, ticked: [] }),
+	subscriptions: () => [
+		Subscription.make("watch", "imports", () =>
+			Stream.tick(WATCH).pipe(Stream.map(() => ImportTrackerMessage.Watched())),
+		),
+	],
+	update: ($, message) => {
+		const settled = Command.match({
+			onSuccess: () => ImportTrackerMessage.Settled({ error: null }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				ImportTrackerMessage.Settled({ error: failureText(failure) }),
+		})
+		return ImportTrackerMessage.match(message, {
+			TypedKey: ({ key }) => $.evolve({ key, error: null }),
+			ClickedStart: () =>
+				$.model.busy || $.model.key.trim().length === 0
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(
+							StartImport.make({ key: $.model.key }).pipe(
+								Command.map(({ error }) => ImportTrackerMessage.Started({ error })),
+							),
+						),
+			// the key leaves the page as soon as the workspace answers, whatever it says
+			Started: ({ error }) =>
+				error === null
+					? $.evolve({ busy: false, key: "", error: null, picks: {}, ticked: [] })
+					: $.evolve({ busy: false, key: "", error }),
+			PickedPerson: ({ id, email }) => $.evolve({ picks: { ...$.model.picks, [id]: email } }),
+			ToggledPrivate: ({ id, on }) =>
+				$.evolve({
+					ticked: on
+						? [...$.model.ticked.filter((each) => each !== id), id]
+						: $.model.ticked.filter((each) => each !== id),
+				}),
+			ClickedConfirm: ({ id }) => {
+				const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.find(
+					(each) => each.id === id,
+				)
+				if (open === undefined || $.model.busy) {
+					return $.model
+				}
+				const members = peopleOf($.queries.people).filter((each) => each.state !== "removed")
+				const people = Object.fromEntries(
+					open.offered.people.map((each) => {
+						const picked = $.model.picks[each.id] ?? defaultOf(each.email, members)
+						return [each.id, picked === CONTACT ? null : picked]
+					}),
+				)
+				return $.evolve({ busy: true, error: null }).run(
+					ConfirmImport.make({ id, people, ticked: $.model.ticked }).pipe(settled),
+				)
+			},
+			ClickedStop: ({ id }) =>
+				$.evolve({ busy: true, error: null }).run(StopImport.make({ id }).pipe(settled)),
+			Settled: ({ error }) => $.evolve({ busy: false, error }),
+			Refreshed: () => $.model,
+			Watched: () => {
+				const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.some(isOpen)
+				return open === true
+					? $.set($.model).run(
+							RefreshImports.make({}).pipe(Command.as(ImportTrackerMessage.Refreshed())),
+						)
+					: $.model
+			},
+		})
+	},
+	view: (h, model) => {
+		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
+		const members = peopleOf(h.queries.people).filter((each) => each.state === "active")
+		const open = imports?.find(isOpen)
+		const past = (imports ?? []).filter((each) => !isOpen(each))
+		const stop = (id: string) =>
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.attrs({ disabled: model.busy ? "" : undefined })
+				.on("click", ImportTrackerMessage.ClickedStop({ id }))
+				.children("Stop")
+		const openView = () => {
+			if (open === undefined) {
+				return [
+					h.p
+						.attrs(sx(styles.hint))
+						.children(
+							"Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
+						),
+					h.form
+						.attrs(sx(styles.row))
+						.on("submit", () => ImportTrackerMessage.ClickedStart())
+						.children(
+							Input(h, { style: styles.grow })
+								.attrs({
+									type: "password",
+									name: "tracker-key",
+									"aria-label": "API key",
+									placeholder: "API key",
+									autocomplete: "off",
+									spellcheck: "false",
+									readonly: model.busy ? "" : undefined,
+								})
+								.value(model.key)
+								.on("input", ({ value }) => ImportTrackerMessage.TypedKey({ key: value })),
+							Button(h, { size: "sm", emphasis: "outline", type: "submit" })
+								.attrs({ disabled: model.busy || model.key.trim() === "" ? "" : undefined })
+								.children(model.busy ? "Starting…" : "Start"),
+						),
+				]
+			}
+			if (open.state === "running") {
+				return [
+					h.div
+						.attrs(sx(styles.row))
+						.children(
+							h.span
+								.attrs(sx(styles.grow, styles.name))
+								.children(`Bringing it in: ${open.done} records so far.`),
+							stop(open.id),
+						),
+				]
+			}
+			if (open.offered.people.length === 0 && open.offered.private.length === 0) {
+				return [
+					h.div
+						.attrs(sx(styles.row))
+						.children(
+							h.span.attrs(sx(styles.grow, styles.name)).children("Reading who's there…"),
+							stop(open.id),
+						),
+				]
+			}
+			return [
+				h.p
+					.attrs(sx(styles.hint))
+					.children(
+						"Who is who? Someone matched to a member brings their work in as theirs; anyone else is kept as a contact, and what they wrote comes in marked as from outside.",
+					),
+				h.ul.attrs(sx(styles.people)).children(
+					open.offered.people.flatMap((each) => {
+						const picked = model.picks[each.id] ?? defaultOf(each.email, members)
+						return [
+							h.span
+								.key(`${each.id}:name`)
+								.attrs(sx(styles.name))
+								.children(each.email === null ? each.name : `${each.name} (${each.email})`),
+							Select(h)
+								.key(`${each.id}:pick`)
+								.attrs({ "aria-label": `${each.name} here` })
+								.on("change", ({ value }) =>
+									ImportTrackerMessage.PickedPerson({ id: each.id, email: value }),
+								)
+								.children(
+									h.option
+										.attrs({ value: CONTACT, selected: picked === CONTACT ? "" : undefined })
+										.children("Keep as a contact"),
+									...members.map((member) =>
+										h.option
+											.key(member.email)
+											.attrs({
+												value: member.email,
+												selected: picked === member.email ? "" : undefined,
+											})
+											.children(member.name),
+									),
+								),
+						]
+					}),
+				),
+				open.offered.private.length > 0 &&
+					h.div.attrs(sx(styles.root)).children(
+						h.p
+							.attrs(sx(styles.hint))
+							.children("These were private there. Each comes in only if you turn it on."),
+						...open.offered.private.map((each) =>
+							Switch(h, {
+								key: `private:${each.id}`,
+								size: "sm",
+								checked: model.ticked.includes(each.id),
+								label:
+									each.seenBy === null || each.seenBy.length === 0
+										? each.name
+										: `${each.name}, seen by ${each.seenBy.join(", ")}`,
+								onToggle: (on) => ImportTrackerMessage.ToggledPrivate({ id: each.id, on }),
+							}),
+						),
+					),
+				h.div.attrs(sx(styles.row)).children(
+					Button(h, { size: "sm", tone: "primary" })
+						.attrs({ disabled: model.busy ? "" : undefined })
+						.on("click", ImportTrackerMessage.ClickedConfirm({ id: open.id }))
+						.children("Import"),
+					stop(open.id),
+				),
+			]
+		}
+		return h.div.attrs(sx(styles.root)).children(
+			h.h3.attrs(sx(styles.heading)).children("From another tracker"),
+			...openView(),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			past.length > 0 &&
+				h.div.attrs(sx(styles.root)).children(
+					h.h3.attrs(sx(styles.heading)).children("Past imports"),
+					h.ul.attrs(sx(styles.past)).children(
+						past.map((each) =>
+							h.li
+								.key(each.id)
+								.attrs(sx(styles.pastItem))
+								.children(
+									h.span
+										.attrs(sx(styles.name))
+										.children(`${when(each.startedAt)} · ${endedText(each)}`),
+									each.done > 0 &&
+										ButtonLink(h, importChangesHref(each.id), {
+											size: "sm",
+											emphasis: "ghost",
+										}).children("Undo this import"),
+								),
+						),
+					),
+				),
+		)
+	},
+})
+
+/** A person there matched to the member with the same address, or kept as a contact. */
+const defaultOf = (
+	email: string | null,
+	members: ReadonlyArray<{ readonly email: string }>,
+): string => {
+	const lower = email?.toLowerCase()
+	return members.find((member) => member.email.toLowerCase() === lower)?.email ?? CONTACT
+}
