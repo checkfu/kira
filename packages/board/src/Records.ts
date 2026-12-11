@@ -33,6 +33,11 @@ export interface RecordType {
 	readonly facts?: ReadonlyArray<string>
 	/** Who may change a record, such as only its owner. Checked on every change, undo and purge. Throws Refused. */
 	readonly mayChange?: (record: Row, actor: Actor) => void
+	/**
+	 * The records of this type that live on a record of another type, such
+	 * as a task's messages: purging that record erases them with it.
+	 */
+	readonly belongingTo?: (typeName: string, id: string) => ReadonlyArray<string>
 	/** Whether anything still points at the record: a purge is refused while it does. */
 	readonly hasChildren?: (id: string) => boolean
 }
@@ -128,6 +133,15 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		)
 		type.follow?.(before, field, to)
 		record(key, type, id, field, was, to, actor, undoes)
+	}
+	/** Deletes a record's row and what its history lines held. */
+	const erase = (from: RecordType, id: string) => {
+		sql.run(`DELETE FROM ${from.table} WHERE id = ?`, id)
+		sql.run(
+			"UPDATE changes SET was = NULL, now = NULL WHERE type = ? AND record = ?",
+			from.name,
+			id,
+		)
 	}
 	const ranBefore = (key: string) =>
 		rows(sql, Touched, "SELECT type, record FROM changes WHERE key = ?", key)[0]
@@ -263,13 +277,14 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 			if (type.hasChildren?.(id) === true) {
 				throw refusal("HasChildren")
 			}
-			sql.run(`DELETE FROM ${type.table} WHERE id = ?`, id)
+			// what lives on it goes with it: its words stay nowhere
+			for (const other of types) {
+				for (const belonging of other.belongingTo?.(type.name, id) ?? []) {
+					erase(other, belonging)
+				}
+			}
 			record(key, type, id, "purged", null, null, actor, null)
-			sql.run(
-				"UPDATE changes SET was = NULL, now = NULL WHERE type = ? AND record = ?",
-				type.name,
-				id,
-			)
+			erase(type, id)
 		},
 
 		/** The last change's number. A screen holding an older one reads again. */

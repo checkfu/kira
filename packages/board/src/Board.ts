@@ -35,7 +35,7 @@ export const makeBoard = (sql: Sql) => {
 		taskType(sql),
 		projectType(sql),
 		codeSessionType(sql),
-		messageType(),
+		messageType(sql),
 	])
 	const setting = (name: string): string | undefined =>
 		rows(

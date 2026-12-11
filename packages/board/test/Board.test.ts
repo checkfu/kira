@@ -343,6 +343,43 @@ describe("messages", () => {
 		)
 	})
 
+	it("undo of a message's change asks the same as the change: whose it is", () => {
+		const { messages, history, undo } = withTask()
+		messages.post({ id: "m1", homeType: "task", home: "t", body: "Bob's" }, bob(), "k1")
+		messages.edit("m1", "body", "Bob's", "Bob's, edited", bob(), "k2")
+		const edit = history("message", "m1").at(-1)?.seq ?? 0
+		refused("NotYours", () => undo(edit, ada(), "k3"))
+		refused("NotYours", () => undo(edit, claude, "k4"))
+		undo(edit, bob(), "k5")
+		assert.strictEqual(messages.get("m1")?.body, "Bob's")
+	})
+
+	it("a thread on an archived task is frozen with it", () => {
+		const { messages, tasks } = withTask()
+		messages.post({ id: "m1", homeType: "task", home: "t", body: "Before" }, ada(), "k1")
+		tasks.edit("t", "archived", false, true, ada(), "k2")
+		refused("Archived", () => messages.edit("m1", "body", "Before", "After", ada(), "k3"))
+	})
+
+	it("purging a project erases its thread: no rows, and no words left in history", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.projects.create({ id: "p", title: "Secret plan" }, ada(), "k0")
+		made.messages.post(
+			{ id: "m1", homeType: "project", home: "p", body: "the secret words" },
+			ada(),
+			"k1",
+		)
+		made.messages.edit("m1", "body", "the secret words", "more secret words", ada(), "k2")
+		made.projects.edit("p", "archived", false, true, ada(), "k3")
+		made.projects.purge("p", ada(), "k4")
+		assert.strictEqual(made.messages.get("m1"), undefined)
+		assert.deepStrictEqual(made.messages.thread("project", "p"), [])
+		const kept = JSON.stringify(made.backup().tables["changes"] ?? [])
+		assert.isFalse(kept.includes("secret"))
+	})
+
 	it("nothing is posted into an archived task, and messages go with a backup", () => {
 		const made = withTask()
 		made.messages.post({ id: "m1", homeType: "task", home: "t", body: "Kept" }, ada(), "k1")
