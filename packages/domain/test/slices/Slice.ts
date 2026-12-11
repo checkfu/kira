@@ -1,6 +1,6 @@
-import { CoreParts } from "./Core.parts.ts"
-import { listsOf } from "./Part.ts"
-import type { Part } from "./Part.ts"
+import { CoreParts } from "../../../core/src/Core.parts.ts"
+import { listsOf } from "../../../core/src/Part.ts"
+import type { Part } from "../../../core/src/Part.ts"
 
 /**
  * What a part reads of the others: the records its decisions read, the
@@ -42,15 +42,10 @@ export const coreReadBy = (apps: ReadonlyArray<Part>): ReadonlyArray<Part> => {
  * core's generated parts (History, undo's opposites) made for exactly these.
  * Proofs run on slices, never on the whole model, so adding an app does not
  * slow another app's proofs. A Decision that reads records of two apps gets a
- * slice holding both. Typed as the whole core and the apps; it holds only
- * what it reads.
+ * slice holding both. Its lists are loosely typed, since which core types it
+ * holds is worked out when it runs: a slice's model, which needs its records
+ * by name, lists its parts with listsOf, and EveryAppHasASlice checks they are
+ * the ones this gives.
  */
-export function sliceOf<const Apps extends ReadonlyArray<Part>>(
-	apps: Apps,
-): ReturnType<typeof listsOf<readonly [...typeof CoreParts, ...Apps]>>
-export function sliceOf(apps: ReadonlyArray<Part>): ReturnType<typeof listsOf> {
-	return listsOf([...coreReadBy(apps), ...apps])
-}
-
-/** The core's own slice: every core type, and nothing of any app. */
-export const coreSlice = () => listsOf(CoreParts)
+export const sliceOf = (apps: ReadonlyArray<Part>) =>
+	listsOf<ReadonlyArray<Part>>([...coreReadBy(apps), ...apps])

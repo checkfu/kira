@@ -21,6 +21,12 @@ export interface Part {
 	readonly queries: ReadonlyArray<Domain.Query.Any>
 	/** The commands callers send, by name: the part's share of the Api. */
 	readonly commands: ReadonlyArray<string>
+	/**
+	 * The commands its records and decisions take that callers may not send,
+	 * each with why. Every command is in `commands` or here
+	 * (EveryCommandIsListed), so a new one is never left out unseen.
+	 */
+	readonly unexposed?: Readonly<Record<string, string>>
 	/** The handlers of the part's views, projections and queries. */
 	readonly handlers: ReadonlyArray<Layer.Any>
 	/** The stores its projections write, in memory: for stories and proofs. */
@@ -28,7 +34,7 @@ export interface Part {
 }
 
 /** The keys of a part that are lists. */
-type ListKey = Exclude<keyof Part, "name" | "opposites">
+type ListKey = Exclude<keyof Part, "name" | "opposites" | "unexposed">
 
 /** One list per key, every part's in order, as one tuple type. */
 type Joined<Parts, K extends ListKey> = Parts extends readonly [

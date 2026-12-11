@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
 import { CodeApp } from "../../../code/src/Code.app.ts"
-import { sliceOf } from "../../../core/src/Slice.ts"
+import { listsOf } from "../../../core/src/Part.ts"
 
 /** Code sessions, and the core types they read: none, a session names its project by id only. */
-export const lists = sliceOf([CodeApp])
+export const lists = listsOf([CodeApp])
 
 export class Code extends Domain.Model("Code", {
 	aggregates: lists.aggregates,

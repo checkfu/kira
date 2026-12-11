@@ -2,10 +2,11 @@ import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
 import type { Project } from "../../../core/src/Project/Project.aggregate.ts"
-import { coreSlice } from "../../../core/src/Slice.ts"
+import { CoreParts } from "../../../core/src/Core.parts.ts"
+import { listsOf } from "../../../core/src/Part.ts"
 
 /** The core alone: the counter, people, agents and projects, and nothing of any app. */
-export const lists = coreSlice()
+export const lists = listsOf(CoreParts)
 
 const live = (project: { readonly state: Domain.Aggregate.StateOf<typeof Project> }) =>
 	project.state._tag === "Live" ? project.state : undefined

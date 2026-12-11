@@ -2,12 +2,13 @@ import * as Domain from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import * as Layer from "effect/Layer"
 import { Counter } from "../../../core/src/Counter/Counter.aggregate.ts"
-import { sliceOf } from "../../../core/src/Slice.ts"
+import { CounterPart, PersonPart, ProjectPart } from "../../../core/src/Core.parts.ts"
+import { listsOf } from "../../../core/src/Part.ts"
 import { Task } from "../../../tasks/src/Task.aggregate.ts"
 import { TasksApp } from "../../../tasks/src/Tasks.app.ts"
 
 /** Tasks, and the core types they read: the counter, people and projects. */
-export const lists = sliceOf([TasksApp])
+export const lists = listsOf([CounterPart, PersonPart, ProjectPart, TasksApp])
 
 const live = (task: { readonly state: Domain.Aggregate.StateOf<typeof Task> }) =>
 	task.state._tag === "Live" ? task.state : undefined

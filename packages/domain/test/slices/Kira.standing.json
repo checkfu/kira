@@ -1,5 +1,6 @@
 {
 	"EveryAppHasASlice": "tested",
 	"DecisionsFitOneSlice": "tested",
-	"WholeModelBuildsAndRuns": "tested"
+	"WholeModelBuildsAndRuns": "tested",
+	"EveryCommandIsListed": "tested"
 }

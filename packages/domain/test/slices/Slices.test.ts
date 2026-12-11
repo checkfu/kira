@@ -11,7 +11,7 @@ import { Email } from "@kira/core/Email"
 import type { Part } from "@kira/core/Part"
 import { JoinWorkspace, PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { Person } from "@kira/core/Person/Person.aggregate"
-import { coreReadBy, holds, readsOf } from "@kira/core/Slice"
+
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Task } from "@kira/tasks/Task.aggregate"
 import { TaskId } from "@kira/tasks/Task.id"
@@ -22,6 +22,7 @@ import { Kira, KiraInMemory } from "../../src/Kira.model.ts"
 import { WorkspaceApi } from "../../src/WorkspaceApi.api.ts"
 import { lists as CodeLists } from "./Code.slice.ts"
 import { lists as CoreLists } from "./Core.slice.ts"
+import { coreReadBy, holds, readsOf, sliceOf } from "./Slice.ts"
 import { StandingFile } from "./Standing.ts"
 import { lists as TasksLists } from "./Tasks.slice.ts"
 
@@ -71,6 +72,8 @@ describe("EveryAppHasASlice", () => {
 			}
 			const core = coreReadBy(apps).map((part) => part.name)
 			expect(namesIn(slice)).toEqual([...core, ...apps.map((app) => app.name)])
+			expect(namesIn(slice)).toEqual(sliceOf(apps).names)
+			expect(aggregatesIn(slice)).toEqual(sliceOf(apps).aggregates)
 		}
 	})
 
@@ -141,6 +144,41 @@ describe("DecisionsFitOneSlice", () => {
 			for (const read of readsOf(part)) {
 				expect(KiraParts.some((owner) => holds(owner, read))).toBe(true)
 			}
+		}
+	})
+})
+
+/** Every command a part's records and decisions take. */
+const declaredBy = (part: Part): ReadonlyArray<string> => [
+	...part.aggregates.flatMap((aggregate) =>
+		aggregate.definition.commands.map((command) => command.tag),
+	),
+	...part.decisions.map((decision) => decision.command.tag),
+]
+
+/** Every part, as the Part shape: some leave out `unexposed`. */
+const parts: ReadonlyArray<Part> = KiraParts
+
+describe("EveryCommandIsListed", () => {
+	it("every command of a part is exposed, or left out with a reason", () => {
+		for (const part of parts) {
+			const listed: ReadonlyArray<string> = part.commands
+			const unexposed = part.unexposed ?? {}
+			const unlisted = declaredBy(part).filter(
+				(command) => !listed.includes(command) && !(command in unexposed),
+			)
+			expect({ part: part.name, unlisted }).toEqual({ part: part.name, unlisted: [] })
+		}
+	})
+
+	it("a part lists only its own commands, each once, and says why it hides one", () => {
+		for (const part of parts) {
+			const declared = declaredBy(part)
+			const unexposed = Object.entries(part.unexposed ?? {})
+			const named = [...part.commands, ...unexposed.map(([command]) => command)]
+			expect(named.filter((command) => !declared.includes(command))).toEqual([])
+			expect(new Set(named).size).toBe(named.length)
+			expect(unexposed.filter(([, why]) => why.trim() === "")).toEqual([])
 		}
 	})
 })
