@@ -1,6 +1,7 @@
 import { CurrentStamp, externalAtDoor, personOnScreen } from "@kira/kit/Stamp"
 import { Email } from "@kira/core/Email"
-import { ACTOR_HEADER, AGENT_HEADER, Session, Unauthorized } from "@kira/core/Session.middleware"
+import { ACTOR_HEADER, AGENT_HEADER, Session } from "@kira/core/Session.middleware"
+import { Unauthorized } from "@kira/kit/Refusal"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"

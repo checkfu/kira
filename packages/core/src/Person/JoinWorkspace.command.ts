@@ -10,7 +10,12 @@ export const PersonName = Domain.Sealed(
 )
 export type PersonName = typeof PersonName.Type
 
-export class NotYou extends Domain.Rejection("NotYou", {}, { httpApiStatus: 403 }) {}
+/** A person joins only as themselves. */
+export class NotYou extends Domain.Rejection(
+	"NotYou",
+	{},
+	{ httpApiStatus: 403, description: "You can only join the workspace as yourself." },
+) {}
 
 export class PersonJoined extends Domain.Event("PersonJoined", {
 	name: PersonName,

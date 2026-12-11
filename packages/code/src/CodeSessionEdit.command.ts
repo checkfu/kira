@@ -3,15 +3,14 @@ import * as Schema from "effect/Schema"
 import { Membership } from "@kira/core/Person/Membership.middleware"
 import { Session } from "@kira/core/Session.middleware"
 import { ProjectId } from "@kira/core/Project/Project.id"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { Stamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { CodeSessionId } from "./CodeSession.id.ts"
 import { CodeTitle } from "./CodeSession.values.ts"
-import { CodeSessionNotStarted, CodeSessionNotYours } from "./CodeSessionRejections.ts"
+import { CodeSessionNotYours } from "./CodeSessionRejections.ts"
 
-const edits = [CodeSessionNotStarted, CodeSessionNotYours, Archived, Changed] as const
+const edits = [NotFound, CodeSessionNotYours, Archived, Changed] as const
 
 export class CodeSessionRenamed extends Domain.Event("CodeSessionRenamed", {
 	from: CodeTitle,
@@ -50,7 +49,7 @@ export class CodeSessionArchive extends Domain.Command("CodeSessionArchive", {
 	middleware: [Session, Membership],
 	input: { sessionId: CodeSessionId },
 	events: [CodeSessionArchived],
-	rejects: [CodeSessionNotStarted, CodeSessionNotYours],
+	rejects: [NotFound, CodeSessionNotYours],
 }) {}
 
 export class CodeSessionRestored extends Domain.Event("CodeSessionRestored", { stamp: Stamp }) {}
@@ -59,5 +58,5 @@ export class CodeSessionRestore extends Domain.Command("CodeSessionRestore", {
 	middleware: [Session, Membership],
 	input: { sessionId: CodeSessionId },
 	events: [CodeSessionRestored],
-	rejects: [CodeSessionNotStarted, CodeSessionNotYours],
+	rejects: [NotFound, CodeSessionNotYours],
 }) {}

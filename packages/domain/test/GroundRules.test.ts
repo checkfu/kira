@@ -45,6 +45,8 @@ import { CoreOpposites } from "@kira/core/Core.opposites"
 import { ProjectOpposites } from "@kira/core/Project/Project.opposites"
 import { CodeSessionOpposites } from "@kira/code/CodeSession.opposites"
 import { Kira, KiraInMemory } from "../src/Kira.model.ts"
+import { refusalWords } from "../src/Refusals.ts"
+import { refusals } from "@kira/kit/Refusal"
 
 /**
  * CI's checks of the ground rules that the prover does not cover: no free
@@ -355,6 +357,24 @@ describe("NamesCarryTheirApp", () => {
 			long,
 			"TaskFiled",
 		])
+	})
+})
+
+describe("OneSetOfRefusals", () => {
+	const kit = new Set<string>(refusals.map((refusal) => refusal.tag))
+
+	it("no app defines a refusal the kit has", async () => {
+		const names = (await Promise.all(["core", "code", ...Object.keys(APPS)].map(namesIn))).flat()
+		expect(names.filter((name) => kit.has(name))).toEqual([])
+	})
+
+	it("every refusal the model declares has its one sentence", () => {
+		const declared = Kira.commands.flatMap((command): ReadonlyArray<unknown> => command.rejects)
+		const tags = declared.map((refusal) =>
+			typeof refusal === "function" && "tag" in refusal ? String(refusal.tag) : "untagged",
+		)
+		expect(tags.filter((tag) => !refusalWords.has(tag))).toEqual([])
+		expect([...kit].filter((tag) => !refusalWords.has(tag))).toEqual([])
 	})
 })
 

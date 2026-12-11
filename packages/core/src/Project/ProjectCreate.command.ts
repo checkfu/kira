@@ -8,7 +8,8 @@ import { Stamp } from "@kira/kit/Stamp"
 import { Priority } from "../Values.ts"
 import { ProjectId } from "./Project.id.ts"
 import { Day, ProjectDescription, ProjectStatus, ProjectTitle } from "./Project.values.ts"
-import { ProjectAlreadyCreated, TaskTargetBeforeStart } from "./ProjectRejections.ts"
+import { IdTaken } from "@kira/kit/Refusal"
+import { TargetBeforeStart } from "./ProjectRejections.ts"
 
 export class ProjectCreated extends Domain.Event("ProjectCreated", {
 	title: ProjectTitle,
@@ -35,5 +36,5 @@ export class ProjectCreate extends Domain.Command("ProjectCreate", {
 		target: Schema.NullOr(Day),
 	},
 	events: [ProjectCreated],
-	rejects: [ProjectAlreadyCreated, NotActive, TaskTargetBeforeStart],
+	rejects: [IdTaken, NotActive, TargetBeforeStart],
 }) {}

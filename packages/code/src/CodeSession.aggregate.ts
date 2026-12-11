@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { Email } from "@kira/core/Email"
 import { ProjectId } from "@kira/core/Project/Project.id"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, IdTaken, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import type { Stamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
@@ -20,11 +19,7 @@ import {
 	CodeSessionRestore,
 	CodeSessionRestored,
 } from "./CodeSessionEdit.command.ts"
-import {
-	CodeSessionAlreadyStarted,
-	CodeSessionNotStarted,
-	CodeSessionNotYours,
-} from "./CodeSessionRejections.ts"
+import { CodeSessionNotYours } from "./CodeSessionRejections.ts"
 import {
 	CodeSessionAttach,
 	CodeSessionAttached,
@@ -70,9 +65,9 @@ const personOf = (stamp: Stamp) => stamp.for ?? stamp.by
 const openFor = (
 	session: CodeSessionState,
 	stamp: Stamp,
-): Open | CodeSessionNotStarted | CodeSessionNotYours | Archived =>
+): Open | NotFound | CodeSessionNotYours | Archived =>
 	session._tag === "Absent"
-		? new CodeSessionNotStarted()
+		? new NotFound()
 		: session.owner !== personOf(stamp)
 			? new CodeSessionNotYours()
 			: session._tag === "Archived"
@@ -145,7 +140,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 				return yield* open
 			}
 			if (open.checkfu !== null) {
-				return open.checkfu === command.checkfu ? [] : yield* new CodeSessionAlreadyStarted()
+				return open.checkfu === command.checkfu ? [] : yield* new IdTaken()
 			}
 			return [new CodeSessionAttached({ checkfu: command.checkfu, stamp })]
 		}),
@@ -156,7 +151,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 				return yield* open
 			}
 			if (open.checkfu !== null) {
-				return yield* new CodeSessionAlreadyStarted()
+				return yield* new IdTaken()
 			}
 			return open.failure === command.reason
 				? []
@@ -197,7 +192,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 		CodeSessionArchive: Effect.fn(function* (session) {
 			const stamp = yield* CurrentStamp
 			if (session._tag === "Absent") {
-				return yield* new CodeSessionNotStarted()
+				return yield* new NotFound()
 			}
 			if (session.owner !== personOf(stamp)) {
 				return yield* new CodeSessionNotYours()
@@ -207,7 +202,7 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 		CodeSessionRestore: Effect.fn(function* (session) {
 			const stamp = yield* CurrentStamp
 			if (session._tag === "Absent") {
-				return yield* new CodeSessionNotStarted()
+				return yield* new NotFound()
 			}
 			if (session.owner !== personOf(stamp)) {
 				return yield* new CodeSessionNotYours()

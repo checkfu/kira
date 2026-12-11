@@ -4,7 +4,7 @@ import { CurrentStamp } from "@kira/kit/Stamp"
 import { Agent } from "../Agent/Agent.aggregate.ts"
 import { AgentId } from "../Agent/Agent.id.ts"
 import { Email } from "../Email.ts"
-import { Unauthorized } from "../Session.middleware.ts"
+import { Unauthorized } from "@kira/kit/Refusal"
 import { Membership } from "./Membership.middleware.ts"
 import { Person } from "./Person.aggregate.ts"
 

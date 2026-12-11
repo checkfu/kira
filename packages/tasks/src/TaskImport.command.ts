@@ -6,11 +6,10 @@ import { Membership } from "@kira/core/Person/Membership.middleware"
 import { NotActive } from "@kira/core/Person/NotActive.rejection"
 import { Session } from "@kira/core/Session.middleware"
 import { ProjectId } from "@kira/core/Project/Project.id"
-import { ProjectIsArchived, ProjectNotCreated } from "@kira/core/Project/ProjectRejections"
+import { Archived, IdTaken, NotFound } from "@kira/kit/Refusal"
 import { Stamp } from "@kira/kit/Stamp"
 import { TaskId } from "./Task.id.ts"
 import { Priority, Status, TaskDescription, TaskTitle } from "./Task.values.ts"
-import { TaskAlreadyFiled } from "./TaskRejections.ts"
 import { TaskProjectSet } from "./TaskSetProject.command.ts"
 
 /** Where an imported task came from: another Kira's export, for now. */
@@ -57,5 +56,5 @@ export class TaskImport extends Domain.Command("TaskImport", {
 	},
 	events: [NumberTaken, TaskImported, TaskProjectSet],
 	reply: { number: Schema.Int },
-	rejects: [TaskAlreadyFiled, NotActive, ProjectNotCreated, ProjectIsArchived],
+	rejects: [IdTaken, NotActive, NotFound, Archived],
 }) {}
