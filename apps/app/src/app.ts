@@ -22,6 +22,7 @@ import { Settings } from "./Settings.ts"
 import { Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
+import { StarredLinks } from "./Stars.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
 const styles = stylex.create({
@@ -252,6 +253,7 @@ export const app = createApp({
 										...sx(styles.link, onProjects && styles.current),
 									})
 									.children(FrameIcon(h, "target"), "Projects"),
+								StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
 							),
 					h.main.attrs(sx(styles.main)).children(page),
 					Welcome(h, { key: "welcome" }),
