@@ -21,6 +21,7 @@ import {
 	space,
 	weight,
 } from "./ui/uicontext/components/tokens.stylex.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 // Code's sidebar: a New session link, then your sessions by project, the ones in no project last.
 // Each row says where its run stands: starting, didn't start, or ready for you.
@@ -87,6 +88,8 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 
 export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	props: Schema.Struct({ current: Schema.NullOr(Schema.String), home: Schema.Boolean }),
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),

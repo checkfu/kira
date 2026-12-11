@@ -43,6 +43,7 @@ import {
 	textsOf,
 	textsToOpen,
 } from "./Kira.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const TasksPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -147,6 +148,8 @@ const projectOf = (id: string | null) => (id === null ? null : ProjectId.make(id
 
 export const TasksPage = Html.component({
 	name: "TasksPage",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	/** The project whose tasks to list, or null for every task. */
 	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({
