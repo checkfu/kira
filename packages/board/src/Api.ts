@@ -10,7 +10,7 @@ import {
 	NewCodeSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
-import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
+import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { File, FileHome } from "./Files.ts"
@@ -224,6 +224,24 @@ export class CodeEdit extends Rpc.make("CodeEdit", {
 }) {}
 
 /** Puts back one change, by its number in a record's history. */
+/**
+ * Puts back a group of changes that still stand, the newest first: what one
+ * caller made in a window (through one door, if given), or what an earlier
+ * group undo put back. People only.
+ */
+export class GroupUndo extends Rpc.make("GroupUndo", {
+	payload: { group: UndoGroup, key: Key },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** What a group undo would do, line by line, without doing it. People only. */
+export class GroupUndoPlan extends Rpc.make("GroupUndoPlan", {
+	payload: { group: UndoGroup },
+	success: UndoRun,
+	error: Refused,
+}) {}
+
 const RecordType = Schema.Literals(["task", "project"])
 
 /** Sets a task or a project back to how it was just after one of its changes. People only. */
@@ -628,6 +646,8 @@ export const Api = RpcGroup.make(
 	Undo,
 	GoBack,
 	GoBackPlan,
+	GroupUndo,
+	GroupUndoPlan,
 	UndoLast,
 	BackupTake,
 	BackupRestore,

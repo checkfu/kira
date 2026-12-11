@@ -345,6 +345,10 @@ export const handlers = (
 				board.messages.edit(id, field, was, to, actor, key),
 			),
 
+		GroupUndo: ({ group, key }, { headers }) =>
+			change("GroupUndo", headers, (actor) => board.undoGroups.run(group, actor, key)),
+		GroupUndoPlan: ({ group }, { headers }) =>
+			read("GroupUndoPlan", headers, (actor) => board.undoGroups.plan(group, actor)),
 		GoBack: ({ type, id, seq, key }, { headers }) =>
 			change("GoBack", headers, (actor) => board.goBack.run(type, id, seq, actor, key)),
 		GoBackPlan: ({ type, id, seq }, { headers }) =>

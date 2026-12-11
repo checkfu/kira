@@ -331,6 +331,7 @@ describe("the server's answers", () => {
 					api.SessionReview({ agent: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),
 				GoBack: refusedTag(api.GoBack({ type: "task", id: "t", seq: 1, key: "g" }, CLAUDE)),
+				UndoGroup: refusedTag(api.GroupUndo({ group: { from: 0, until: 1 }, key: "gu" }, CLAUDE)),
 				UndoSession: refusedTag(
 					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),

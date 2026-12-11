@@ -313,6 +313,45 @@ export const makeRecords = (
 			),
 
 		/**
+		 * The changes of a group that still stand, the newest first, a
+		 * thousand at most: what one caller made through one door in a
+		 * window, or what an earlier group undo put back (its key).
+		 */
+		standingIn: (
+			group:
+				| {
+						readonly by?: string | undefined
+						readonly door?: string | undefined
+						readonly from: number
+						readonly until: number
+				  }
+				| { readonly undo: string },
+		): ReadonlyArray<Change> =>
+			"undo" in group
+				? rows(
+						sql,
+						ChangeRow,
+						`SELECT ${CHANGE} AS c
+						 WHERE substr(key, 1, length(?1) + 1) = ?1 || ':' AND undoes IS NOT NULL
+						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						 ORDER BY seq DESC LIMIT 1000`,
+						group.undo,
+					)
+				: rows(
+						sql,
+						ChangeRow,
+						`SELECT ${CHANGE} AS c
+						 WHERE at >= ?1 AND at < ?2 AND (?3 IS NULL OR by = ?3) AND (?4 IS NULL OR door = ?4)
+						   AND undoes IS NULL AND field != 'purged'
+						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+						 ORDER BY seq DESC LIMIT 1000`,
+						group.from,
+						group.until,
+						group.by ?? null,
+						group.door ?? null,
+					),
+
+		/**
 		 * Records a fact the server learned about a record, such as the run that
 		 * started for it: a column no caller edits, and that undo leaves alone.
 		 * It is written to history like any change, so screens see it.
