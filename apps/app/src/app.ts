@@ -5,6 +5,7 @@ import { createApp } from "./ui/uicontext/components/app/createApp.ts"
 import type { AppMessage } from "./ui/uicontext/components/app/createApp.ts"
 import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -26,23 +27,23 @@ import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
+/** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
+const NARROW_SHELL = "@container shell (max-width: 639px)"
+
 const styles = stylex.create({
-	frame: {
-		display: "grid",
-		gridTemplateColumns: "48px 226px minmax(0, 1fr)",
-		height: "100%",
-		minHeight: 0,
-		backgroundColor: color.app,
-	},
+	// a column at the start; a bar along the bottom when the shell is narrow, as the shell's rail region is
 	rail: {
 		display: "flex",
-		flexDirection: "column",
+		flexGrow: 1,
+		flexDirection: { default: "column", [NARROW_SHELL]: "row" },
 		alignItems: "center",
+		justifyContent: { default: "flex-start", [NARROW_SHELL]: "space-around" },
 		gap: 6,
-		paddingBlockStart: 14,
-		borderInlineEndWidth: 1,
-		borderInlineEndStyle: "solid",
-		borderInlineEndColor: color.line,
+		paddingBlock: { default: "14px 0", [NARROW_SHELL]: 6 },
+		borderInlineEndWidth: { default: 1, [NARROW_SHELL]: 0 },
+		borderBlockStartWidth: { default: 0, [NARROW_SHELL]: 1 },
+		borderStyle: "solid",
+		borderColor: color.line,
 	},
 	railButton: {
 		display: "grid",
@@ -94,7 +95,7 @@ const styles = stylex.create({
 	main: {
 		minWidth: 0,
 		minHeight: 0,
-		margin: 8,
+		margin: { default: 8, [NARROW_SHELL]: 4 },
 		marginInlineStart: 4,
 		borderRadius: 12,
 		borderWidth: 1,
@@ -194,79 +195,83 @@ export const app = createApp({
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
-				h.div.attrs(sx(styles.frame)).children(
-					h.nav.attrs({ "aria-label": "Places", ...sx(styles.rail) }).children(
-						h.a
-							.attrs({
-								href: home,
-								"aria-label": "Home",
-								title: "Home",
-								...sx(styles.railButton, !onCode && styles.railCurrent),
-							})
-							.children(homeIcon(h)),
-						h.a
-							.attrs({
-								href: codeHref(),
-								"aria-label": "Code",
-								title: "Code",
-								"aria-current": onCode ? "page" : undefined,
-								...sx(styles.railButton, onCode && styles.railCurrent),
-							})
-							.children(FrameIcon(h, "terminal", 16)),
-						Search(h, { key: "search" }),
-						LiveTasks(h, { key: "live-tasks" }),
-						UndoKey(h, { key: "undo-key" }),
-						Settings(h, { key: "settings" }),
-					),
-					onCode
-						? h.nav.attrs({ "aria-label": "Code", ...sx(styles.sidebar) }).children(
-								CodeSidebar(h, {
-									key: "code-sidebar",
-									props: {
-										current: route._tag === "CodeSession" ? route.params.id : null,
-										home: route._tag !== "CodeSession",
-									},
-								}),
-							)
-						: h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
-								h.h2.attrs(sx(styles.heading)).children("Home"),
-								h.a
-									.attrs({
-										href: AppRoute.print(AppRoute.MyTasks()),
-										"aria-current": onMine ? "page" : undefined,
-										...sx(styles.link, onMine && styles.current),
-									})
-									.children(FrameIcon(h, "person"), "My tasks"),
-								h.a
-									.attrs({
-										href: AppRoute.print(AppRoute.Triage()),
-										"aria-current": onTriage ? "page" : undefined,
-										...sx(styles.link, onTriage && styles.current),
-									})
-									.children(
-										FrameIcon(h, "inbox"),
-										"Triage",
-										TriageCount(h, { key: "triage-count" }),
-									),
-								h.a
-									.attrs({
-										href: home,
-										"aria-current": onTasks ? "page" : undefined,
-										...sx(styles.link, onTasks && styles.current),
-									})
-									.children(FrameIcon(h, "issues"), "Tasks"),
-								h.a
-									.attrs({
-										href: projects,
-										"aria-current": onProjects ? "page" : undefined,
-										...sx(styles.link, onProjects && styles.current),
-									})
-									.children(FrameIcon(h, "target"), "Projects"),
-								StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
-							),
-					h.main.attrs(sx(styles.main)).children(page),
-					Welcome(h, { key: "welcome" }),
-				),
+				AppShell(h, {
+					key: "shell",
+					props: { label: onCode ? "Code" : "Home", title: "Kira", storageKey: "kira" },
+					onEmit: {},
+					slots: {
+						rail: h.div.attrs(sx(styles.rail)).children(
+							h.a
+								.attrs({
+									href: home,
+									"aria-label": "Home",
+									title: "Home",
+									...sx(styles.railButton, !onCode && styles.railCurrent),
+								})
+								.children(homeIcon(h)),
+							h.a
+								.attrs({
+									href: codeHref(),
+									"aria-label": "Code",
+									title: "Code",
+									"aria-current": onCode ? "page" : undefined,
+									...sx(styles.railButton, onCode && styles.railCurrent),
+								})
+								.children(FrameIcon(h, "terminal", 16)),
+							Search(h, { key: "search" }),
+							LiveTasks(h, { key: "live-tasks" }),
+							UndoKey(h, { key: "undo-key" }),
+							Settings(h, { key: "settings" }),
+						),
+						sidebar: onCode
+							? h.div.attrs(sx(styles.sidebar)).children(
+									CodeSidebar(h, {
+										key: "code-sidebar",
+										props: {
+											current: route._tag === "CodeSession" ? route.params.id : null,
+											home: route._tag !== "CodeSession",
+										},
+									}),
+								)
+							: h.div.attrs(sx(styles.sidebar)).children(
+									h.h2.attrs(sx(styles.heading)).children("Home"),
+									h.a
+										.attrs({
+											href: AppRoute.print(AppRoute.MyTasks()),
+											"aria-current": onMine ? "page" : undefined,
+											...sx(styles.link, onMine && styles.current),
+										})
+										.children(FrameIcon(h, "person"), "My tasks"),
+									h.a
+										.attrs({
+											href: AppRoute.print(AppRoute.Triage()),
+											"aria-current": onTriage ? "page" : undefined,
+											...sx(styles.link, onTriage && styles.current),
+										})
+										.children(
+											FrameIcon(h, "inbox"),
+											"Triage",
+											TriageCount(h, { key: "triage-count" }),
+										),
+									h.a
+										.attrs({
+											href: home,
+											"aria-current": onTasks ? "page" : undefined,
+											...sx(styles.link, onTasks && styles.current),
+										})
+										.children(FrameIcon(h, "issues"), "Tasks"),
+									h.a
+										.attrs({
+											href: projects,
+											"aria-current": onProjects ? "page" : undefined,
+											...sx(styles.link, onProjects && styles.current),
+										})
+										.children(FrameIcon(h, "target"), "Projects"),
+									StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
+								),
+						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
+					},
+				}),
 		})
 	},
 })

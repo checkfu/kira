@@ -88,12 +88,24 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
 
+/** A page too narrow for its properties beside it. */
+const NARROW_PAGE = "@container page (max-width: 759px)"
+
 const styles = stylex.create({
-	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	// the page is the container its narrow layout answers to, whatever the frame around it
+	page: {
+		display: "flex",
+		flexDirection: "column",
+		minHeight: 0,
+		height: "100%",
+		containerType: "inline-size",
+		containerName: "page",
+	},
 	layout: {
 		position: "relative",
 		display: "grid",
-		gridTemplateColumns: "minmax(0, 1fr) 300px",
+		// narrow, the properties go under the page's content
+		gridTemplateColumns: { default: "minmax(0, 1fr) 300px", [NARROW_PAGE]: "minmax(0, 1fr)" },
 		flexGrow: 1,
 		minHeight: 0,
 		overflow: "auto",
@@ -120,9 +132,15 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	main: { paddingBlock: "56px 64px", paddingInline: 56 },
+	main: {
+		paddingBlock: { default: "56px 64px", [NARROW_PAGE]: "64px 24px" },
+		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
+	},
 	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
-	side: { paddingBlockStart: 56, paddingInline: "8px 24px" },
+	side: {
+		paddingBlock: { default: "56px 0", [NARROW_PAGE]: "0 32px" },
+		paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 },
+	},
 	sideLabel: {
 		margin: 0,
 		marginBlockEnd: 8,
