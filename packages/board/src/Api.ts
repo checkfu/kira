@@ -10,7 +10,7 @@ import {
 	NewCodeSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
-import { Day, Session, SessionLine } from "./Sessions.ts"
+import { Day, Session, SessionLine, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { File, FileHome } from "./Files.ts"
@@ -296,7 +296,14 @@ export class SessionChanges extends Rpc.make("SessionChanges", {
 /** Puts back everything a session changed that still stands. People only. */
 export class SessionUndo extends Rpc.make("SessionUndo", {
 	payload: { agent: AgentId, day: Day, key: Key },
-	success: Schema.Struct({ undone: Schema.Int, left: Schema.Int }),
+	success: UndoRun,
+	error: Refused,
+}) {}
+
+/** What undoing a session would do, line by line, without doing it. People only. */
+export class SessionUndoPlan extends Rpc.make("SessionUndoPlan", {
+	payload: { agent: AgentId, day: Day },
+	success: UndoRun,
 	error: Refused,
 }) {}
 
@@ -575,6 +582,7 @@ export const Api = RpcGroup.make(
 	Sessions,
 	SessionChanges,
 	SessionUndo,
+	SessionUndoPlan,
 	SessionReview,
 	Stars,
 	StarSet,

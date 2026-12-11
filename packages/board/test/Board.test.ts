@@ -1294,6 +1294,32 @@ describe("an agent's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
+	it("its undo is planned line by line without doing it, and the run then ends as planned", () => {
+		const made = board()
+		const { tasks, sessions } = made
+		const day = "2026-12-10"
+		tasks.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
+		tasks.edit("a", "title", "First", "Second", agent(D1 + 20), "k2")
+		tasks.file({ id: "b", title: "Other" }, agent(D1 + 30), "k3")
+		// a person changes the title after the agent did: that line can't go back cleanly
+		tasks.edit("a", "title", "Second", "Third", person(ADA, D1 + 40), "k4")
+		const pulse = made.pulse()
+		assert.throws(() => sessions.plan(CLAUDE_ID, day, agent(D1 + 50)), /person|people/iu)
+		const plan = sessions.plan(CLAUDE_ID, day, person(ADA, D1 + 50))
+		assert.deepStrictEqual(
+			plan.lines.map((line) => line.outcome),
+			["reverted", "conflict", "reverted"],
+		)
+		assert.deepStrictEqual([plan.undone, plan.left], [2, 1])
+		assert.match(plan.lines[1]?.why ?? "", /changed/iu)
+		// nothing happened: the same pulse, both tasks still there
+		assert.strictEqual(made.pulse(), pulse)
+		assert.deepStrictEqual([tasks.get("a")?.archived, tasks.get("b")?.archived], [false, false])
+		const ran = sessions.undo(CLAUDE_ID, day, person(ADA, D1 + 60), "u")
+		assert.deepStrictEqual(ran.lines, plan.lines)
+		assert.deepStrictEqual([tasks.get("a")?.archived, tasks.get("b")?.archived], [true, true])
+	})
+
 	it("is marked reviewed by a person, until the agent changes something more that day", () => {
 		const { tasks, sessions } = board()
 		const day = "2026-12-10"
@@ -1368,18 +1394,14 @@ describe("an agent's session", () => {
 		// Ada has since changed the priority herself: that one can't be put back
 		tasks.edit("a", "priority", "high", "low", ada(D1 + 4), "k4")
 		refused("PeopleOnly", () => sessions.undo(CLAUDE_ID, "2026-12-10", agent(D1 + 5), "u0"))
-		assert.deepStrictEqual(sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 6), "u1"), {
-			undone: 2,
-			left: 1,
-		})
+		const first = sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 6), "u1")
+		assert.deepStrictEqual([first.undone, first.left], [2, 1])
 		assert.strictEqual(tasks.get("a")?.title, "Old")
 		assert.strictEqual(tasks.get("a")?.priority, "low")
 		assert.strictEqual(tasks.get("b")?.archived, true)
 		// the same again: the two are already put back, the one still can't be
-		assert.deepStrictEqual(sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 7), "u1"), {
-			undone: 0,
-			left: 1,
-		})
+		const second = sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 7), "u1")
+		assert.deepStrictEqual([second.undone, second.left], [0, 1])
 		assert.strictEqual(sessions.list(10)[0]?.standing, 1)
 	})
 })
