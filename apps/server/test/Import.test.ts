@@ -10,7 +10,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
-import { keyName, makeImportJob, SourceError } from "../src/ImportJob.ts"
+import { CONFIRM_WITHIN, keyName, makeImportJob, SourceError } from "../src/ImportJob.ts"
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
 
@@ -103,10 +103,16 @@ const PAGES: Readonly<Record<Paged, ReadonlyArray<SourcePage>>> = {
 
 /** A source that answers from PAGES, failing the next `failing` calls. */
 const scripted = () => {
-	const script = { failing: 0, calls: 0 }
+	const script = { failing: 0, calls: 0, refusing: false, dying: false }
 	const fail = <A>(answer: A) =>
 		Effect.suspend(() => {
 			script.calls += 1
+			if (script.dying) {
+				return Effect.die(new TypeError("a bug of ours"))
+			}
+			if (script.refusing) {
+				return Effect.fail(new SourceError({ why: "no", refused: true }))
+			}
 			if (script.failing > 0) {
 				script.failing -= 1
 				return Effect.fail(new SourceError({ why: "down" }))
@@ -180,7 +186,7 @@ const setUp = () => {
 			}
 			return asked
 		})
-	return { sql, board, kept, script, start, run, nudged }
+	return { sql, board, kept, script, start, run, nudged, job }
 }
 
 const BODY = JSON.stringify({ id: "i1", source: "tracker", key: KEY })
@@ -280,6 +286,62 @@ describe("an import's job", () => {
 			board.imports.stop("i1", person(ADA, 40))
 			assert.deepStrictEqual(yield* run("i1"), [{ _tag: "Idle" }])
 			assert.strictEqual(kept.size, 0)
+		}),
+	)
+
+	it.effect("a refused key ends the import at once", () =>
+		Effect.gen(function* () {
+			const { board, kept, script, start, run } = setUp()
+			yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+			script.refusing = true
+			assert.deepStrictEqual(yield* run("i1"), [{ _tag: "Idle" }])
+			assert.deepStrictEqual(
+				[board.imports.get("i1")?.state, board.imports.get("i1")?.why],
+				["failed", "The source refused that key."],
+			)
+			assert.strictEqual(kept.size, 0)
+		}),
+	)
+
+	it.effect("a bug of ours ends the import at once, not as the source going quiet", () =>
+		Effect.gen(function* () {
+			const { board, kept, script, start, run } = setUp()
+			yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+			yield* run("i1")
+			board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 50))
+			script.dying = true
+			assert.deepStrictEqual(yield* run("i1"), [{ _tag: "Idle" }])
+			assert.deepStrictEqual(
+				[board.imports.get("i1")?.state, board.imports.get("i1")?.why],
+				["failed", "One record couldn't be brought in. What came in stays."],
+			)
+			assert.strictEqual(kept.size, 0)
+		}),
+	)
+
+	it.effect("an import nobody confirms ends after a day, and one whose key is gone ends too", () =>
+		Effect.gen(function* () {
+			const { board, kept, start, run, job } = setUp()
+			yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+			yield* run("i1")
+			const startedAt = board.imports.get("i1")?.startedAt ?? 0
+			// a confirmed import is not ended by the day's check
+			yield* job.expire("i1", startedAt + CONFIRM_WITHIN - 1)
+			assert.strictEqual(board.imports.get("i1")?.state, "uploaded")
+			yield* job.expire("i1", startedAt + CONFIRM_WITHIN)
+			assert.deepStrictEqual(
+				[board.imports.get("i1")?.state, board.imports.get("i1")?.why],
+				["failed", "Nobody confirmed it within a day."],
+			)
+			assert.strictEqual(kept.size, 0)
+
+			yield* start(
+				{ [ACTOR_HEADER]: ADA },
+				JSON.stringify({ id: "i2", source: "tracker", key: KEY }),
+			)
+			kept.delete(keyName("i2"))
+			assert.deepStrictEqual(yield* job.step("i2", startedAt + 10), { _tag: "Idle" })
+			assert.strictEqual(board.imports.get("i2")?.state, "failed")
 		}),
 	)
 })

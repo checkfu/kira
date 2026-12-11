@@ -162,7 +162,10 @@ export const trackerApi =
 				)
 				const response = yield* http.execute(request)
 				if (response.status >= 300) {
-					return yield* new SourceError({ why: `The source answered ${response.status}.` })
+					return yield* new SourceError({
+						why: `The source answered ${response.status}.`,
+						refused: response.status === 401 || response.status === 403,
+					})
 				}
 				const body = yield* HttpClientResponse.schemaBodyJson(Answer)(response)
 				return body.data
