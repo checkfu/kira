@@ -99,6 +99,7 @@ const REACH = {
 	ContactPurge: { person: "PurgeContact" },
 	GroupUndo: { person: "UndoGroup" },
 	GroupUndoPlan: { person: "UndoGroup" },
+	GroupChanges: { person: "UndoGroup" },
 	GoBack: { person: "GoBack" },
 	GoBackPlan: { person: "GoBack" },
 	UndoLast: { person: "UndoLast" },

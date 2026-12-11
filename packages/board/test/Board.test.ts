@@ -1317,6 +1317,17 @@ describe("an agent's session", () => {
 			true,
 		)
 		assert.strictEqual(tasks.get("a")?.title, "Morning a")
+		// the list the preview shows: the plan's lines, oldest first, each on its task
+		refused("PeopleOnly", () => undoGroups.changes(morning, agent(300)))
+		const listed = undoGroups.changes(morning, ada(300))
+		assert.deepStrictEqual(
+			listed.map((line) => line.seq),
+			plan.lines.map((line) => line.seq).toReversed(),
+		)
+		assert.deepStrictEqual(
+			listed.map((line) => [line.home?.title, line.standing]),
+			names.map((id) => [id === "c" ? "Ben's c" : `Morning ${id}`, true]),
+		)
 		const ran = undoGroups.run(morning, ada(301), "undo-1")
 		assert.deepStrictEqual(ran.lines, plan.lines)
 		assert.deepStrictEqual(

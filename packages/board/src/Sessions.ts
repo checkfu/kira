@@ -140,6 +140,61 @@ export const UndoGroup = Schema.Union([
 export type UndoGroup = typeof UndoGroup.Type
 
 /** Group undo: planned first, then run; both answer the same lines. Only a person may. */
+/**
+ * Change lines with the task or project each is on. Homes are read a set at a
+ * time: one read for the messages, updates and links the lines name, and one
+ * for their tasks and projects, however many lines there are.
+ */
+const linesWithHomes = (
+	sql: Sql,
+	lines: ReadonlyArray<Change>,
+	stands: (seq: number) => boolean,
+): ReadonlyArray<SessionLine> => {
+	const idsOf = (types: ReadonlyArray<string>) =>
+		JSON.stringify([
+			...new Set(lines.flatMap((line) => (types.includes(line.type) ? [line.record] : []))),
+		])
+	// a message's, an update's and a link's place: the task or project it sits on
+	const placed = new Map(
+		rows(
+			sql,
+			Placed,
+			`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
+			UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
+			UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
+			idsOf(["message"]),
+			idsOf(["update"]),
+			idsOf(["link"]),
+		).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
+	)
+	const placeOf = (type: string, id: string) =>
+		type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
+	const places = lines.flatMap((line) => {
+		const place = placeOf(line.type, line.record)
+		return place === undefined ? [] : [place]
+	})
+	const wanted = (type: string) =>
+		JSON.stringify([...new Set(places.flatMap((place) => (place.type === type ? [place.id] : [])))])
+	const homes = new Map<string, Home>(
+		rows(
+			sql,
+			Home,
+			`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
+			UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
+			wanted("task"),
+			wanted("project"),
+		).map((home) => [`${home.type}:${home.id}`, home] as const),
+	)
+	return lines.map((line) => {
+		const place = placeOf(line.type, line.record)
+		return {
+			...line,
+			home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
+			standing: stands(line.seq),
+		}
+	})
+}
+
 export const makeUndoGroups = (sql: Sql, records: Records) => {
 	const run = (group: UndoGroup, actor: Actor, key: string) =>
 		undoLines(records, records.standingIn(group), actor, key)
@@ -151,6 +206,14 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 		plan: (group: UndoGroup, actor: Actor): UndoRun => {
 			personOnly("UndoGroup", actor)
 			return tryOut(sql, () => run(group, actor, `plan:group:${actor.at}`))
+		},
+		/**
+		 * What a group undo would take, oldest first: the same lines its plan
+		 * and run go through, each with its home. All of them still stand.
+		 */
+		changes: (group: UndoGroup, actor: Actor): ReadonlyArray<SessionLine> => {
+			personOnly("UndoGroup", actor)
+			return linesWithHomes(sql, records.standingIn(group).toReversed(), () => true)
 		},
 	}
 }
@@ -200,61 +263,15 @@ export const makeSessions = (sql: Sql, records: Records) => {
 
 		/**
 		 * What a session changed, in the order it did, each line with the task or
-		 * project it is on. Homes are read a set at a time: one read for the
-		 * messages, updates and links the lines name, one for their tasks and
-		 * projects, however long the session; and one for which lines still stand.
+		 * project it is on, and whether it still stands.
 		 */
 		changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
 			const start = startOf(day)
 			const lines = records.madeBy(agent, start, start + DAY)
-			const idsOf = (types: ReadonlyArray<string>) =>
-				JSON.stringify([
-					...new Set(lines.filter((line) => types.includes(line.type)).map((line) => line.record)),
-				])
-			// a message's, an update's and a link's place: the task or project it sits on
-			const placed = new Map(
-				rows(
-					sql,
-					Placed,
-					`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
-				UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
-				UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
-					idsOf(["message"]),
-					idsOf(["update"]),
-					idsOf(["link"]),
-				).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
-			)
-			const placeOf = (type: string, id: string) =>
-				type === "task" || type === "project" ? { type, id } : placed.get(`${type}:${id}`)
-			const places = lines.flatMap((line) => {
-				const place = placeOf(line.type, line.record)
-				return place === undefined ? [] : [place]
-			})
-			const wanted = (type: string) =>
-				JSON.stringify([
-					...new Set(places.filter((place) => place.type === type).map((place) => place.id)),
-				])
-			const homes = new Map<string, Home>(
-				rows(
-					sql,
-					Home,
-					`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
-				UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))`,
-					wanted("task"),
-					wanted("project"),
-				).map((home) => [`${home.type}:${home.id}`, home] as const),
-			)
 			const standing = new Set(
 				records.standingBy(agent, start, start + DAY).map((line) => line.seq),
 			)
-			return lines.map((line) => {
-				const place = placeOf(line.type, line.record)
-				return {
-					...line,
-					home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
-					standing: standing.has(line.seq),
-				}
-			})
+			return linesWithHomes(sql, lines, (seq) => standing.has(seq))
 		},
 
 		/**
