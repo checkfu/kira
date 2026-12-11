@@ -298,6 +298,14 @@ describe("duplicates", () => {
 		assert.strictEqual(tasks.get("b")?.status, "todo")
 	})
 
+	it("a task set to duplicate by hand, with no original, still changes status freely", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "A", status: "duplicate" }, ada(), "k1")
+		tasks.edit("a", "status", "duplicate", "todo", ada(), "k2")
+		tasks.edit("a", "status", "todo", "duplicate", ada(), "k3")
+		assert.deepStrictEqual([tasks.get("a")?.status, tasks.get("a")?.original], ["duplicate", null])
+	})
+
 	it("refuses a duplicate of itself, of a duplicate, or of what has duplicates", () => {
 		const { tasks } = board()
 		tasks.file({ id: "a", title: "A" }, ada(), "k1")
