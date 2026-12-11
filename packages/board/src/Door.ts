@@ -1,0 +1,815 @@
+import { Result, Schema } from "effect"
+import type { Board } from "./Board.ts"
+import { ProjectStatus } from "./Projects.ts"
+import type { ProjectListed } from "./Projects.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import type { Value } from "./Sql.ts"
+import { OPEN, Status } from "./Tasks.ts"
+import type { TaskListed } from "./Tasks.ts"
+import { Priority, Title } from "./Values.ts"
+import type { Actor, Change } from "./Values.ts"
+
+/**
+ * The door: what an agent connected over MCP can ask and do. Five tools,
+ * the same however many commands there are: whoami, search, get, describe
+ * and act. Agents name things as people do: a task by its key (KIR-12), a
+ * project by its name, a person by "me", an email or a name. The door finds
+ * the record, fills in `was` from it when the agent leaves it out, and
+ * answers in plain fields.
+ *
+ * This file is the door's answers, over a board. The MCP tools that carry
+ * them are in the server.
+ */
+
+const Key = Schema.String.annotate({
+	description: "A task's key: the workspace's prefix and the task's number, such as KIR-12",
+})
+const ProjectName = Schema.String.annotate({ description: "A project's name, as search shows it" })
+const Assignee = Schema.NullOr(Schema.String).annotate({
+	description: '"me", a person\'s email or name, or null for nobody',
+})
+
+/** A day the calendar has: 2027-02-30 is refused, not rolled over into March. */
+const isCalendarDay = (text: string) => {
+	const date = new Date(`${text}T00:00:00Z`)
+	return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text)
+}
+const DayText = Schema.String.check(
+	Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u),
+	Schema.makeFilter((text) => isCalendarDay(text) || "Expected a day the calendar has"),
+).annotate({ description: "A day, such as 2027-03-31" })
+
+/** 20270331 as 2027-03-31, and back. */
+const dayText = (day: number | null) => {
+	if (day === null) {
+		return null
+	}
+	const digits = String(day)
+	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+}
+const dayOf = (text: string | null) => (text === null ? null : Number(text.replaceAll("-", "")))
+
+export const TaskSummary = Schema.Struct({
+	key: Schema.String,
+	title: Schema.String,
+	status: Status,
+	priority: Priority,
+	assignee: Schema.NullOr(Schema.String),
+	project: Schema.NullOr(Schema.String),
+	archived: Schema.Boolean,
+	updatedAt: Schema.String,
+	url: Schema.String.annotate({ description: "Where a person opens the task in the app" }),
+})
+export type TaskSummary = typeof TaskSummary.Type
+
+export const ActivityLine = Schema.Struct({
+	by: Schema.String.annotate({
+		description: 'Who did it: a person\'s name, or "Ada via Claude" for an agent acting for Ada',
+	}),
+	did: Schema.String,
+	from: Schema.NullOr(Schema.String),
+	to: Schema.NullOr(Schema.String),
+	at: Schema.String,
+})
+type ActivityLine = typeof ActivityLine.Type
+
+export const TaskInFull = Schema.Struct({
+	...TaskSummary.fields,
+	description: Schema.String,
+	filedAt: Schema.String,
+	activity: Schema.Array(ActivityLine),
+})
+
+export const ProjectSummary = Schema.Struct({
+	name: Schema.String,
+	status: ProjectStatus,
+	priority: Priority,
+	lead: Schema.NullOr(Schema.String),
+	start: Schema.NullOr(Schema.String),
+	target: Schema.NullOr(Schema.String),
+	archived: Schema.Boolean,
+	progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }),
+	url: Schema.String.annotate({ description: "Where a person opens the project in the app" }),
+})
+export type ProjectSummary = typeof ProjectSummary.Type
+
+export const ProjectInFull = Schema.Struct({
+	...ProjectSummary.fields,
+	description: Schema.String,
+	tasks: Schema.Array(TaskSummary).annotate({
+		description: "Its newest tasks, at most 100. Search with project reads the rest.",
+	}),
+	moreTasks: Schema.Boolean.annotate({
+		description: "Whether the project holds more tasks than these",
+	}),
+	activity: Schema.Array(ActivityLine),
+})
+
+/** Why the door refused: the model can read it and try again. */
+export const DoorRefused = Schema.Struct({ refused: Schema.String, reason: Schema.String })
+export type DoorRefused = typeof DoorRefused.Type
+
+/** What an agent can do next about a refusal, where there is something. */
+const NEXT_STEP = new Map(
+	Object.entries({
+		Archived: "Restore it first with TaskRestore or ProjectRestore.",
+		Changed: "Read it again with get.",
+		NotFound: "Search lists what there is.",
+		SignedOut: "Ask its person to connect the agent again.",
+	}),
+)
+
+/** What each command an agent may run takes, in plain words and keys. */
+export const Acts = {
+	TaskFile: {
+		does: "File a new task. Answers with the task, including its key.",
+		input: Schema.Struct({
+			title: Title,
+			description: Schema.optional(Schema.String),
+			status: Schema.optional(Status),
+			priority: Schema.optional(Priority),
+			assignee: Schema.optional(Assignee),
+			project: Schema.optional(ProjectName),
+		}),
+	},
+	TaskRename: {
+		does: "Change a task's title. `was` is the title you saw; left out, the current one.",
+		input: Schema.Struct({ task: Key, title: Title, was: Schema.optional(Schema.String) }),
+	},
+	TaskDescribe: {
+		does: "Replace a task's description. `was` is the description you saw; left out, the current one.",
+		input: Schema.Struct({
+			task: Key,
+			description: Schema.String,
+			was: Schema.optional(Schema.String),
+		}),
+	},
+	TaskSetStatus: {
+		does: "Set a task's status.",
+		input: Schema.Struct({ task: Key, status: Status, was: Schema.optional(Status) }),
+	},
+	TaskSetPriority: {
+		does: "Set a task's priority.",
+		input: Schema.Struct({ task: Key, priority: Priority, was: Schema.optional(Priority) }),
+	},
+	TaskAssign: {
+		does: 'Assign a task to a person: "me", their email, or null to unassign.',
+		input: Schema.Struct({ task: Key, assignee: Assignee, was: Schema.optional(Assignee) }),
+	},
+	TaskArchive: {
+		does: "Put a task away. Its number is never reused. Undone by TaskRestore.",
+		input: Schema.Struct({ task: Key }),
+	},
+	TaskRestore: {
+		does: "Bring an archived task back.",
+		input: Schema.Struct({ task: Key }),
+	},
+	TaskSetProject: {
+		does: "Put a task in a project, by the project's name, or take it out with null.",
+		input: Schema.Struct({
+			task: Key,
+			project: Schema.NullOr(ProjectName),
+			was: Schema.optional(Schema.NullOr(ProjectName)),
+		}),
+	},
+	ProjectCreate: {
+		does: "Start a project. Its lead is a person; dates are days such as 2027-03-31. Answers with the project.",
+		input: Schema.Struct({
+			name: Title,
+			description: Schema.optional(Schema.String),
+			status: Schema.optional(ProjectStatus),
+			priority: Schema.optional(Priority),
+			lead: Schema.optional(Assignee),
+			start: Schema.optional(Schema.NullOr(DayText)),
+			target: Schema.optional(Schema.NullOr(DayText)),
+		}),
+	},
+	ProjectRename: {
+		does: "Rename a project.",
+		input: Schema.Struct({ project: ProjectName, name: Title }),
+	},
+	ProjectDescribe: {
+		does: "Replace a project's description. `was` is the description you saw; left out, the current one.",
+		input: Schema.Struct({
+			project: ProjectName,
+			description: Schema.String,
+			was: Schema.optional(Schema.String),
+		}),
+	},
+	ProjectSetStatus: {
+		does: "Set a project's status. Completing or canceling one archives nothing.",
+		input: Schema.Struct({
+			project: ProjectName,
+			status: ProjectStatus,
+			was: Schema.optional(ProjectStatus),
+		}),
+	},
+	ProjectSetPriority: {
+		does: "Set a project's priority.",
+		input: Schema.Struct({
+			project: ProjectName,
+			priority: Priority,
+			was: Schema.optional(Priority),
+		}),
+	},
+	ProjectSetLead: {
+		does: 'Name the person who leads a project: "me", their email, or null for no one.',
+		input: Schema.Struct({ project: ProjectName, lead: Assignee, was: Schema.optional(Assignee) }),
+	},
+	ProjectSetStart: {
+		does: "Set the day a project starts, or null. A start after the target moves the target too.",
+		input: Schema.Struct({ project: ProjectName, start: Schema.NullOr(DayText) }),
+	},
+	ProjectSetTarget: {
+		does: "Set the day a project should be done, or null. A target before the start moves the start too.",
+		input: Schema.Struct({ project: ProjectName, target: Schema.NullOr(DayText) }),
+	},
+	ProjectArchive: {
+		does: "Put a project away. Its tasks stay where they are. Undone by ProjectRestore.",
+		input: Schema.Struct({ project: ProjectName }),
+	},
+	ProjectRestore: {
+		does: "Bring an archived project back.",
+		input: Schema.Struct({ project: ProjectName }),
+	},
+} as const
+export type Command = keyof typeof Acts
+export const COMMANDS = [
+	"TaskFile",
+	"TaskRename",
+	"TaskDescribe",
+	"TaskSetStatus",
+	"TaskSetPriority",
+	"TaskAssign",
+	"TaskArchive",
+	"TaskRestore",
+	"TaskSetProject",
+	"ProjectCreate",
+	"ProjectRename",
+	"ProjectDescribe",
+	"ProjectSetStatus",
+	"ProjectSetPriority",
+	"ProjectSetLead",
+	"ProjectSetStart",
+	"ProjectSetTarget",
+	"ProjectArchive",
+	"ProjectRestore",
+] as const satisfies ReadonlyArray<Command>
+
+const SAID = new Map(
+	Object.entries({
+		title: "renamed it",
+		description: "changed the description",
+		status: "set the status",
+		priority: "set the priority",
+		assignee: "assigned it",
+		project: "moved it to a project",
+		lead: "set the lead",
+		start: "set the start",
+		target: "set the target",
+		purged: "erased it",
+	}),
+)
+
+/** What act answers: what it did, and the task or project as it is now. */
+export interface ActAnswer {
+	readonly done: string
+	readonly task?: TaskSummary
+	readonly project?: ProjectSummary
+}
+
+/** The call an agent makes: who it is, and how the door makes links and ids for it. */
+export interface DoorCall {
+	readonly actor: Actor
+	/** A path in the app as a link a person can open. */
+	readonly link: (path: string) => string
+	/** A new record's id. */
+	readonly newId: (type: "task" | "project") => string
+}
+
+const TASKS_IN_A_PROJECT = 100
+
+const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
+	name: project.title,
+	status: project.status,
+	priority: project.priority,
+	lead: project.lead,
+	start: dayText(project.start),
+	target: dayText(project.target),
+	archived: project.archived,
+	progress: { done: project.done, total: project.tasks },
+	url: call.link(`/project/${project.id}`),
+})
+
+const decode = <S extends Schema.Codec<unknown, unknown>>(schema: S, input: unknown): S["Type"] => {
+	const result = Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error" })
+	if (Result.isFailure(result)) {
+		throw refusal("BadInput", `${result.failure.message}\n(describe lists what each command takes)`)
+	}
+	return result.success
+}
+
+export const makeDoor = (board: Board) => {
+	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
+	const summaryOf = (task: TaskListed, call: DoorCall): TaskSummary => ({
+		key: keyOf(task.number),
+		title: task.title,
+		status: task.status,
+		priority: task.priority,
+		assignee: task.assignee,
+		project: task.projectTitle,
+		archived: task.archived,
+		updatedAt: new Date(task.updatedAt).toISOString(),
+		url: call.link(`/task/${keyOf(task.number)}`),
+	})
+
+	const findTask = (key: string): TaskListed => {
+		const number = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
+		const [task] =
+			number === undefined
+				? []
+				: board.tasks.list({ text: number, archived: true }, { take: 1 }).entries
+		if (task === undefined) {
+			throw refusal(
+				"NotFound",
+				`That isn't here. Task keys look like ${keyOf(12)}: search lists them.`,
+			)
+		}
+		return task
+	}
+	/** A project by its name (any case) or its id. Two projects with the name is a question back. */
+	const findProject = (name: string): ProjectListed => {
+		const found = board.projects.list({ name, archived: true }, { take: 50 }).entries
+		const live = found.filter((project) => !project.archived)
+		const [only] = live.length === 1 ? live : found
+		if (only === undefined) {
+			throw refusal("NotFound", "That isn't here. Search lists the projects.")
+		}
+		if (found.length > 1 && live.length !== 1) {
+			throw refusal("Ambiguous", `More than one project is named ${name}. Rename one first.`)
+		}
+		return only
+	}
+	/** The person an agent names: "me", or a member's email or name, any case. */
+	const personNamed = (value: string, call: DoorCall): string => {
+		if (value === "me") {
+			return call.actor.for ?? call.actor.by
+		}
+		const people = board.people.list()
+		const wanted = value.trim().toLowerCase()
+		const named = people.filter(
+			(person) =>
+				person.email.toLowerCase() === wanted || person.name.trim().toLowerCase() === wanted,
+		)
+		const [only, ...others] = named
+		if (only !== undefined && others.length === 0) {
+			return only.email
+		}
+		const everyone = people.map((person) => `${person.name} <${person.email}>`).join(", ")
+		throw only === undefined
+			? refusal("NotAMember", `No one in the workspace is ${value}. The people here: ${everyone}.`)
+			: refusal("Ambiguous", `More than one person is ${value}. Give an email: ${everyone}.`)
+	}
+	const personOrNone = (value: string | null | undefined, call: DoorCall) =>
+		value === null || value === undefined ? null : personNamed(value, call)
+	const projectOrNone = (name: string | null | undefined) =>
+		name === null || name === undefined ? null : findProject(name).id
+
+	/** Who did something, as the app names them: "Ada", or "Ada via Claude". */
+	const actors = () => {
+		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		return (line: Change) => {
+			const person = names.get(line.for ?? line.by) ?? line.for ?? line.by
+			const via = line.kind === "agent" ? board.agentName(line.by) : undefined
+			return via === undefined ? person : `${person} via ${via}`
+		}
+	}
+	const activityOf = (type: "task" | "project", id: string): ReadonlyArray<ActivityLine> => {
+		const who = actors()
+		const projectNames = new Map<string, string>()
+		const shown = (field: string, value: Schema.Json): string | null => {
+			if (value === null || typeof value === "object") {
+				return null
+			}
+			if (field === "project" && typeof value === "string") {
+				if (!projectNames.has(value)) {
+					projectNames.set(value, board.projects.get(value)?.title ?? value)
+				}
+				return projectNames.get(value) ?? value
+			}
+			if ((field === "start" || field === "target") && typeof value === "number") {
+				return dayText(value)
+			}
+			return String(value)
+		}
+		return board.history(type, id).map((line) => ({
+			by: who(line),
+			did:
+				line.field === "created"
+					? type === "task"
+						? "filed the task"
+						: "created the project"
+					: line.field === "archived"
+						? line.now === true
+							? "archived it"
+							: "restored it"
+						: (SAID.get(line.field) ?? `changed ${line.field}`),
+			from:
+				line.field === "created" || line.field === "archived" ? null : shown(line.field, line.was),
+			to:
+				line.field === "created" || line.field === "archived" ? null : shown(line.field, line.now),
+			at: new Date(line.at).toISOString(),
+		}))
+	}
+
+	/** Changes one field of a task the agent names by key. `was` left out is the field as it is now. */
+	const editTask = (
+		key: string,
+		field: "title" | "description" | "status" | "priority" | "assignee" | "project" | "archived",
+		to: Value,
+		was: Value | undefined,
+		call: DoorCall,
+		commandKey: string,
+	) => {
+		const listed = findTask(key)
+		const current = board.tasks.get(listed.id)
+		if (current === undefined) {
+			throw refusal("NotFound")
+		}
+		board.tasks.edit(
+			listed.id,
+			field,
+			was === undefined ? current[field] : was,
+			to,
+			call.actor,
+			commandKey,
+		)
+		return listed.number
+	}
+	const editProject = (
+		name: string,
+		field:
+			| "title"
+			| "description"
+			| "status"
+			| "priority"
+			| "lead"
+			| "start"
+			| "target"
+			| "archived",
+		to: Value,
+		was: Value | undefined,
+		call: DoorCall,
+		commandKey: string,
+	) => {
+		const listed = findProject(name)
+		const current = board.projects.get(listed.id)
+		if (current === undefined) {
+			throw refusal("NotFound")
+		}
+		board.projects.edit(
+			listed.id,
+			field,
+			was === undefined ? current[field] : was,
+			to,
+			call.actor,
+			commandKey,
+		)
+		return { id: listed.id, before: current }
+	}
+
+	type Done = { readonly done: string; readonly task?: number; readonly project?: string }
+	const task = (number: number, done: string): Done => ({
+		done: `${done} ${keyOf(number)}`,
+		task: number,
+	})
+	const run = (command: Command, input: unknown, call: DoorCall, key: string): Done => {
+		switch (command) {
+			case "TaskFile": {
+				const given = decode(Acts.TaskFile.input, input)
+				const filed = board.tasks.file(
+					{
+						id: call.newId("task"),
+						title: given.title,
+						...(given.description === undefined ? {} : { description: given.description }),
+						...(given.status === undefined ? {} : { status: given.status }),
+						...(given.priority === undefined ? {} : { priority: given.priority }),
+						assignee: personOrNone(given.assignee, call),
+						project: projectOrNone(given.project),
+					},
+					call.actor,
+					key,
+				)
+				return task(filed.number, "Filed")
+			}
+			case "TaskRename": {
+				const given = decode(Acts.TaskRename.input, input)
+				return task(editTask(given.task, "title", given.title, given.was, call, key), "Renamed")
+			}
+			case "TaskDescribe": {
+				const given = decode(Acts.TaskDescribe.input, input)
+				return task(
+					editTask(given.task, "description", given.description, given.was, call, key),
+					"Described",
+				)
+			}
+			case "TaskSetStatus": {
+				const given = decode(Acts.TaskSetStatus.input, input)
+				return task(
+					editTask(given.task, "status", given.status, given.was, call, key),
+					"Set the status of",
+				)
+			}
+			case "TaskSetPriority": {
+				const given = decode(Acts.TaskSetPriority.input, input)
+				return task(
+					editTask(given.task, "priority", given.priority, given.was, call, key),
+					"Set the priority of",
+				)
+			}
+			case "TaskAssign": {
+				const given = decode(Acts.TaskAssign.input, input)
+				const was = given.was === undefined ? undefined : personOrNone(given.was, call)
+				return task(
+					editTask(given.task, "assignee", personOrNone(given.assignee, call), was, call, key),
+					given.assignee === null ? "Unassigned" : "Assigned",
+				)
+			}
+			case "TaskArchive": {
+				const given = decode(Acts.TaskArchive.input, input)
+				return task(editTask(given.task, "archived", true, false, call, key), "Archived")
+			}
+			case "TaskRestore": {
+				const given = decode(Acts.TaskRestore.input, input)
+				return task(editTask(given.task, "archived", false, true, call, key), "Restored")
+			}
+			case "TaskSetProject": {
+				const given = decode(Acts.TaskSetProject.input, input)
+				const was = given.was === undefined ? undefined : projectOrNone(given.was)
+				return task(
+					editTask(given.task, "project", projectOrNone(given.project), was, call, key),
+					given.project === null ? "Took out of its project" : `Moved to ${given.project}:`,
+				)
+			}
+			case "ProjectCreate": {
+				const given = decode(Acts.ProjectCreate.input, input)
+				const created = board.projects.create(
+					{
+						id: call.newId("project"),
+						title: given.name,
+						...(given.description === undefined ? {} : { description: given.description }),
+						...(given.status === undefined ? {} : { status: given.status }),
+						...(given.priority === undefined ? {} : { priority: given.priority }),
+						lead: personOrNone(given.lead, call),
+						start: dayOf(given.start ?? null),
+						target: dayOf(given.target ?? null),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Created the project ${given.name}`, project: created.id }
+			}
+			case "ProjectRename": {
+				const given = decode(Acts.ProjectRename.input, input)
+				const { id } = editProject(given.project, "title", given.name, undefined, call, key)
+				return { done: `Renamed ${given.project} to ${given.name}`, project: id }
+			}
+			case "ProjectDescribe": {
+				const given = decode(Acts.ProjectDescribe.input, input)
+				const { id } = editProject(
+					given.project,
+					"description",
+					given.description,
+					given.was,
+					call,
+					key,
+				)
+				return { done: `Described ${given.project}`, project: id }
+			}
+			case "ProjectSetStatus": {
+				const given = decode(Acts.ProjectSetStatus.input, input)
+				const { id } = editProject(given.project, "status", given.status, given.was, call, key)
+				return { done: `Set the status of ${given.project}`, project: id }
+			}
+			case "ProjectSetPriority": {
+				const given = decode(Acts.ProjectSetPriority.input, input)
+				const { id } = editProject(given.project, "priority", given.priority, given.was, call, key)
+				return { done: `Set the priority of ${given.project}`, project: id }
+			}
+			case "ProjectSetLead": {
+				const given = decode(Acts.ProjectSetLead.input, input)
+				const was = given.was === undefined ? undefined : personOrNone(given.was, call)
+				const { id } = editProject(
+					given.project,
+					"lead",
+					personOrNone(given.lead, call),
+					was,
+					call,
+					key,
+				)
+				return { done: `Set the lead of ${given.project}`, project: id }
+			}
+			case "ProjectSetStart": {
+				const given = decode(Acts.ProjectSetStart.input, input)
+				const start = dayOf(given.start)
+				const { id, before } = editProject(given.project, "start", start, undefined, call, key)
+				return {
+					done:
+						start !== null && before.target !== null && start > before.target
+							? `Set the start of ${given.project}, and moved its target to the same day`
+							: `Set the start of ${given.project}`,
+					project: id,
+				}
+			}
+			case "ProjectSetTarget": {
+				const given = decode(Acts.ProjectSetTarget.input, input)
+				const target = dayOf(given.target)
+				const { id, before } = editProject(given.project, "target", target, undefined, call, key)
+				return {
+					done:
+						target !== null && before.start !== null && target < before.start
+							? `Set the target of ${given.project}, and moved its start to the same day`
+							: `Set the target of ${given.project}`,
+					project: id,
+				}
+			}
+			case "ProjectArchive": {
+				const given = decode(Acts.ProjectArchive.input, input)
+				const { id } = editProject(given.project, "archived", true, false, call, key)
+				return { done: `Archived ${given.project}`, project: id }
+			}
+			case "ProjectRestore": {
+				const given = decode(Acts.ProjectRestore.input, input)
+				const { id } = editProject(given.project, "archived", false, true, call, key)
+				return { done: `Restored ${given.project}`, project: id }
+			}
+		}
+	}
+
+	const projectById = (id: string, call: DoorCall): ProjectSummary => {
+		const [project] = board.projects.list({ ids: [id], archived: true }, { take: 1 }).entries
+		if (project === undefined) {
+			throw refusal("NotFound")
+		}
+		return projectSummaryOf(project, call)
+	}
+
+	return {
+		whoami: (call: DoorCall) => {
+			const person = call.actor.for ?? call.actor.by
+			return {
+				agent: call.actor.by,
+				for: {
+					email: person,
+					name: board.people.list().find((each) => each.email === person)?.name ?? "",
+				},
+				session: `${call.actor.by}/${new Date(call.actor.at).toISOString().slice(0, 10)}`,
+				door: "mcp",
+			}
+		},
+
+		search: (
+			given: {
+				readonly text?: string | undefined
+				readonly status?: Status | "open" | undefined
+				readonly project?: string | undefined
+				readonly assignee?: string | undefined
+				readonly archived?: boolean | undefined
+				readonly limit?: number | undefined
+				readonly after?: string | undefined
+			},
+			call: DoorCall,
+		) => {
+			const words = (given.text ?? "").trim()
+			const page = board.tasks.list(
+				{
+					...(given.status === undefined
+						? {}
+						: { statuses: given.status === "open" ? OPEN : [given.status] }),
+					...(given.project === undefined
+						? {}
+						: { project: given.project === "none" ? null : findProject(given.project).id }),
+					...(given.assignee === undefined
+						? {}
+						: { assignee: given.assignee === "none" ? null : personNamed(given.assignee, call) }),
+					...(given.archived === true ? { archived: true } : {}),
+					...(words === "" ? {} : { text: words }),
+				},
+				{ take: given.limit ?? 50, ...(given.after === undefined ? {} : { after: given.after }) },
+			)
+			// Projects come with a first page that asks only for words: a filter by
+			// status, project or assignee is a question about tasks.
+			const onlyWords =
+				given.after === undefined &&
+				given.status === undefined &&
+				given.project === undefined &&
+				given.assignee === undefined &&
+				!/^(?:[A-Za-z]+-)?\d+$/u.test(words)
+			return {
+				tasks: page.entries.map((task) => summaryOf(task, call)),
+				more: page.cursor !== null,
+				cursor: page.cursor,
+				projects: onlyWords
+					? board.projects
+							.list(
+								{
+									...(words === "" ? {} : { text: words }),
+									...(given.archived === true ? { archived: true } : {}),
+								},
+								{ take: 50 },
+							)
+							.entries.map((project) => projectSummaryOf(project, call))
+					: [],
+			}
+		},
+
+		get: (
+			given: { readonly key?: string | undefined; readonly project?: string | undefined },
+			call: DoorCall,
+		) => {
+			if (given.key !== undefined) {
+				const listed = findTask(given.key)
+				const task = board.tasks.get(listed.id)
+				return {
+					task: {
+						...summaryOf(listed, call),
+						description: task?.description ?? "",
+						filedAt: new Date(listed.createdAt).toISOString(),
+						activity: activityOf("task", listed.id),
+					},
+				}
+			}
+			if (given.project !== undefined) {
+				const listed = findProject(given.project)
+				const page = board.tasks.list({ project: listed.id }, { take: TASKS_IN_A_PROJECT })
+				return {
+					project: {
+						...projectSummaryOf(listed, call),
+						description: board.projects.get(listed.id)?.description ?? "",
+						tasks: page.entries.map((task) => summaryOf(task, call)),
+						moreTasks: page.cursor !== null,
+						activity: activityOf("project", listed.id),
+					},
+				}
+			}
+			throw refusal("BadInput", "Give a task's key, or a project's name.")
+		},
+
+		describe: () => ({
+			commands: COMMANDS.map((name) => ({
+				name,
+				does: Acts[name].does,
+				input: Schema.toJsonSchemaDocument(Acts[name].input).schema,
+			})),
+		}),
+
+		/** Runs one command. Sent again with the same key, it runs once and answers with how things are now. */
+		act: (
+			given: {
+				readonly command: Command
+				readonly input: unknown
+				readonly key?: string | undefined
+			},
+			call: DoorCall,
+		): ActAnswer => {
+			// A key is the agent's own: two agents may pick the same one.
+			const key = `${call.actor.by}:${given.key ?? call.newId("task")}`
+			const ran = board.ran(key)
+			const result: Done =
+				ran === undefined
+					? run(given.command, given.input, call, key)
+					: {
+							done: "This key ran before, so nothing new ran. This is how it is now.",
+							...(ran.type === "project"
+								? { project: ran.record }
+								: { task: board.tasks.get(ran.record)?.number ?? 0 }),
+						}
+			if (result.project !== undefined) {
+				return { done: result.done, project: projectById(result.project, call) }
+			}
+			return {
+				done: result.done,
+				...(result.task === undefined
+					? {}
+					: { task: summaryOf(findTask(String(result.task)), call) }),
+			}
+		},
+	}
+}
+export type Door = ReturnType<typeof makeDoor>
+
+/** A door's answer, or why it refused, in words an agent can act on. */
+export const answering = <A>(work: () => A): Result.Result<A, DoorRefused> => {
+	try {
+		return Result.succeed(work())
+	} catch (error) {
+		if (!isRefused(error)) {
+			throw error
+		}
+		const next = NEXT_STEP.get(error.tag)
+		return Result.fail({
+			refused: error.tag,
+			reason: next === undefined ? error.message : `${error.message} ${next}`,
+		})
+	}
+}

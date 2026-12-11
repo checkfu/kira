@@ -16,6 +16,7 @@ export const RefusalTag = Schema.Literals([
 	"HasChildren",
 	"CannotUndo",
 	"NameTaken",
+	"Ambiguous",
 	"SignedOut",
 	"NotAMember",
 ])
@@ -33,6 +34,7 @@ export const REFUSALS = {
 	HasChildren: "Other things still point at this. Move them first.",
 	CannotUndo: "This can't be undone.",
 	NameTaken: "Something here already has that name. Use it, or pick another name.",
+	Ambiguous: "More than one thing here has that name.",
 	SignedOut: "Sign in first.",
 	NotAMember: "You aren't a member of this workspace yet.",
 } satisfies { readonly [Tag in RefusalTag]: string }

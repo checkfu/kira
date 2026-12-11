@@ -1,0 +1,203 @@
+import { Result } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { answering, makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+
+const door = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", 1)
+	let ids = 0
+	const call: DoorCall = {
+		actor: { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+		link: (path) => `https://app.example${path}`,
+		newId: (type) => `${type}_${(ids += 1)}`,
+	}
+	return { board, call, ...makeDoor(board) }
+}
+/** The answer, or the refusal's tag. */
+const tagOf = (work: () => void) => {
+	const result = answering(work)
+	return Result.isFailure(result) ? result.failure.refused : "answered"
+}
+
+describe("the door", () => {
+	it("files a task by plain names and answers with its summary", () => {
+		const { board, call, act } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		const answer = act(
+			{
+				command: "TaskFile",
+				input: { title: "Fix login", assignee: "me", project: "launch", priority: "high" },
+				key: "a",
+			},
+			call,
+		)
+		assert.deepStrictEqual(answer, {
+			done: "Filed KIR-1",
+			task: {
+				key: "KIR-1",
+				title: "Fix login",
+				status: "backlog",
+				priority: "high",
+				assignee: ADA,
+				project: "Launch",
+				archived: false,
+				updatedAt: "2027-01-15T08:00:00.000Z",
+				url: "https://app.example/task/KIR-1",
+			},
+		})
+	})
+
+	it("a key sent again runs once, and two agents' keys don't collide", () => {
+		const { board, call, act } = door()
+		act({ command: "TaskFile", input: { title: "One" }, key: "a" }, call)
+		const again = act({ command: "TaskFile", input: { title: "One" }, key: "a" }, call)
+		assert.match(again.done, /ran before/u)
+		assert.strictEqual(again.task?.key, "KIR-1")
+		const other = { ...call, actor: { ...call.actor, by: "agent_other" } }
+		assert.strictEqual(
+			act({ command: "TaskFile", input: { title: "Two" }, key: "a" }, other).done,
+			"Filed KIR-2",
+		)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 2)
+	})
+
+	it("fills in what the agent saw when it leaves it out, and refuses a stale one", () => {
+		const { call, act } = door()
+		act({ command: "TaskFile", input: { title: "One" } }, call)
+		const set = act({ command: "TaskSetStatus", input: { task: "KIR-1", status: "todo" } }, call)
+		assert.strictEqual(set.task?.status, "todo")
+		const stale = answering(() =>
+			act(
+				{ command: "TaskSetStatus", input: { task: "kir-1", status: "done", was: "backlog" } },
+				call,
+			),
+		)
+		assert.deepStrictEqual(Result.isFailure(stale) ? stale.failure : undefined, {
+			refused: "Changed",
+			reason:
+				"Someone changed this since you last saw it. Look at it again, then try again. Read it again with get.",
+		})
+	})
+
+	it("says what is wrong with an input, and who and what there is", () => {
+		const { call, act, get } = door()
+		act({ command: "TaskFile", input: { title: "One" } }, call)
+		const tags = [
+			() => act({ command: "TaskFile", input: { title: "One", colour: "red" } }, call),
+			() => act({ command: "TaskAssign", input: { task: "KIR-1", assignee: "bob" } }, call),
+			() => act({ command: "TaskSetProject", input: { task: "KIR-1", project: "Nope" } }, call),
+			() => act({ command: "TaskSetStatus", input: { task: "KIR-9", status: "todo" } }, call),
+			() => get({}, call),
+		].map(tagOf)
+		assert.deepStrictEqual(tags, ["BadInput", "NotAMember", "NotFound", "NotFound", "BadInput"])
+		act({ command: "TaskArchive", input: { task: "KIR-1" } }, call)
+		assert.strictEqual(
+			tagOf(() =>
+				act({ command: "TaskSetStatus", input: { task: "KIR-1", status: "todo" } }, call),
+			),
+			"Archived",
+		)
+		assert.strictEqual(
+			act({ command: "TaskRestore", input: { task: "KIR-1" } }, call).done,
+			"Restored KIR-1",
+		)
+	})
+
+	it("runs a project's commands by its name, and moves the other day along", () => {
+		const { call, act, get } = door()
+		const created = act(
+			{ command: "ProjectCreate", input: { name: "Launch", target: "2027-03-01", lead: "ada" } },
+			call,
+		)
+		assert.deepStrictEqual(
+			[created.project?.name, created.project?.lead, created.project?.target],
+			["Launch", ADA, "2027-03-01"],
+		)
+		assert.strictEqual(
+			tagOf(() => act({ command: "ProjectCreate", input: { name: "launch" } }, call)),
+			"NameTaken",
+		)
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{ command: "ProjectSetStart", input: { project: "Launch", start: "2027-02-30" } },
+					call,
+				),
+			),
+			"BadInput",
+		)
+		const moved = act(
+			{ command: "ProjectSetStart", input: { project: "Launch", start: "2027-04-01" } },
+			call,
+		)
+		assert.match(moved.done, /moved its target/u)
+		assert.deepStrictEqual(
+			[moved.project?.start, moved.project?.target],
+			["2027-04-01", "2027-04-01"],
+		)
+		act({ command: "TaskFile", input: { title: "One", project: "Launch", status: "done" } }, call)
+		act({ command: "ProjectRename", input: { project: "Launch", name: "Liftoff" } }, call)
+		const full = get({ project: "liftoff" }, call).project
+		assert.deepStrictEqual(full?.progress, { done: 1, total: 1 })
+		assert.deepStrictEqual(
+			full?.tasks.map((task) => [task.key, task.project]),
+			[["KIR-1", "Liftoff"]],
+		)
+		assert.deepStrictEqual(
+			full?.activity.map((line) => [line.did, line.from, line.to]),
+			[
+				["created the project", null, null],
+				["set the start", null, "2027-04-01"],
+				["set the target", "2027-03-01", "2027-04-01"],
+				["renamed it", "Launch", "Liftoff"],
+			],
+		)
+	})
+
+	it("searches tasks and projects, and reads a task in full with its activity", () => {
+		const { board, call, act, search, get, whoami, describe } = door()
+		board.projects.create({ id: "p1", title: "Login rework" }, person(ADA, 1), "k0")
+		act({ command: "TaskFile", input: { title: "Fix login", project: "Login rework" } }, call)
+		act({ command: "TaskFile", input: { title: "Write docs" } }, call)
+		act({ command: "TaskSetStatus", input: { task: "KIR-1", status: "in_progress" } }, call)
+		const found = search({ text: "login" }, call)
+		assert.deepStrictEqual(
+			[
+				found.tasks.map((task) => task.key),
+				found.projects.map((project) => project.name),
+				found.more,
+			],
+			[["KIR-1"], ["Login rework"], false],
+		)
+		assert.deepStrictEqual(
+			search({ status: "open", limit: 1 }, call).tasks.map((task) => task.key),
+			["KIR-2"],
+		)
+		assert.deepStrictEqual(search({ text: "KIR-2" }, call).projects, [])
+		assert.deepStrictEqual(
+			search({ project: "none" }, call).tasks.map((task) => task.key),
+			["KIR-2"],
+		)
+		const task = get({ key: "KIR-1" }, call).task
+		assert.deepStrictEqual(
+			task?.activity.map((line) => [line.by, line.did, line.from, line.to]),
+			[
+				["Ada", "filed the task", null, null],
+				["Ada", "set the status", "backlog", "in_progress"],
+			],
+		)
+		assert.deepStrictEqual(whoami(call), {
+			agent: "agent_claude",
+			for: { email: ADA, name: "Ada" },
+			session: "agent_claude/2027-01-15",
+			door: "mcp",
+		})
+		assert.strictEqual(describe().commands.length, 19)
+	})
+})

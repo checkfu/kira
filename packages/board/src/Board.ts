@@ -70,6 +70,11 @@ export const makeBoard = (sql: Sql) => {
 		backup: () => backup(sql),
 		restore: (from: Backup) => restore(sql, from),
 
+		/** The record a command with this key touched, if one ran. */
+		ran: records.ran,
+		/** An agent's own name for itself ("Claude"), for "Ada via Claude". */
+		agentName: (_id: string): string | undefined => undefined,
+
 		/** A record's history, oldest first. */
 		history: records.history,
 		/** Puts back one change; see `Records.undo`. */

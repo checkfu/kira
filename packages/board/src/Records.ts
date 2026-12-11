@@ -126,6 +126,9 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		once: (key: string, work: () => string): string =>
 			sql.atomically(() => ranBefore(key)?.record ?? work()),
 
+		/** The record a command with this key touched, if one ran. */
+		ran: ranBefore,
+
 		/** Writes the first line of a record whose row the caller has just inserted. */
 		created: (typeName: string, id: string, shown: Schema.Json, actor: Actor, key: string) =>
 			record(key, typeOf(typeName), id, "created", null, shown, actor, null),
