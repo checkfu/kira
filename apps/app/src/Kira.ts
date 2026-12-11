@@ -5,7 +5,7 @@ import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/Co
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { GoBackLine } from "@kira/board/GoBack"
-import { UndoRun } from "@kira/board/Sessions"
+import { UndoGroup, UndoRun } from "@kira/board/Sessions"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
 import { NoticeState, SubjectType } from "@kira/board/Notices"
@@ -1123,6 +1123,52 @@ export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSessio
 	)
 }
 
+/** The lines a group undo would take, oldest first: one person's or agent's changes in a window. */
+export class GroupChangesOf extends UiRpc.QueryService<GroupChangesOf>()("kira/GroupChanges", {
+	group: Api,
+	client: KiraClient,
+	tag: "GroupChanges",
+	staleTime: "0 seconds",
+}) {}
+
+/** What undoing a group would do, line by line, without doing it. */
+export class PlanGroupUndo extends Command.Service<PlanGroupUndo>()("kira/PlanGroupUndo", {
+	args: { group: UndoGroup },
+	success: UndoRun,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ group }) =>
+					UiRpc.wrap(client.GroupUndoPlan({ group })),
+		),
+	)
+}
+
+/**
+ * Puts back what a group changed that still stands. Answers with the undo's
+ * key too: undoing `{undo: key}` puts back what this undo did.
+ */
+export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGroupRun", {
+	args: { group: UndoGroup },
+	success: Schema.Struct({ run: UndoRun, key: Schema.String }),
+	error: Failure,
+	invalidates: () => [GroupChangesOf, SessionsOf, Tasks, TaskCounts, Projects, TaskGet, ProjectGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ group }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.GroupUndo({ group, key }).pipe(Effect.map((run) => ({ run, key }))),
+						),
+					),
+		),
+	)
+}
+
 /** When this page opened: Ctrl+Z reaches back no further than that. */
 const PAGE_OPENED = Date.now()
 
@@ -1219,11 +1265,14 @@ export const KiraLayer = Layer.mergeAll(
 	RemovePerson.layer,
 	SessionsOf.layer,
 	SessionChangesOf.layer,
+	GroupChangesOf.layer,
 	ReviewSession.layer,
 	UndoSession.layer,
 	GoBackPlanOf.layer,
 	GoBackTo.layer,
 	PlanSessionUndo.layer,
+	PlanGroupUndo.layer,
+	UndoGroupRun.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
 	ProjectGet.layer,

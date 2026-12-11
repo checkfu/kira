@@ -29,14 +29,17 @@ import {
 	UndoChange,
 	UndoSession,
 	PlanSessionUndo,
+	GroupChangesOf,
+	PlanGroupUndo,
+	UndoGroupRun,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { projectFields } from "./ProjectPage.ts"
-import { agentSessionHref, AppRoute, projectHref, taskHref } from "./routes.ts"
+import { agentSessionHref, AppRoute, changesSinceHref, projectHref, taskHref } from "./routes.ts"
 import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { PageBar } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Badge } from "./ui/uicontext/components/Badge.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
@@ -117,6 +120,8 @@ export const AgentsShows = Schema.Union([
 	Schema.TaggedStruct("Sessions", {}),
 	Schema.TaggedStruct("Session", { agent: Schema.String, day: Schema.String }),
 	Schema.TaggedStruct("Refused", {}),
+	/** everything one person or agent changed since a moment that still stands */
+	Schema.TaggedStruct("Changes", { by: Schema.String, from: Schema.Finite }),
 ])
 export type AgentsShows = typeof AgentsShows.Type
 
@@ -126,11 +131,27 @@ const AgentsMessage = UiSchema.TaggedEnum({
 	/** what Undo all would do, line by line: shown until it runs or the preview closes */
 	Planned: { plan: UndoRun },
 	Ran: { run: UndoRun },
+	/** a group undo ran: its key lets it be undone in turn */
+	RanGroup: { run: UndoRun, key: Schema.String },
+	ClickedUndoThatUndo: {},
 	ClickedReviewed: { on: Schema.Boolean },
 	CanceledUndoAll: {},
 	ConfirmedUndoAll: {},
 	Settled: { title: Schema.String, failed: Schema.Boolean },
 })
+
+/** A group by who and since when: until never, so the page's question stays the same as it reads again. */
+const groupOf = (shows: { readonly by: string; readonly from: number }) => ({
+	by: shows.by,
+	from: shows.from,
+	until: Number.MAX_SAFE_INTEGER,
+})
+
+/** A moment, as the page names it: "Dec 11, 9:00 AM". */
+const sinceText = (at: number) =>
+	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+const HOUR = 3_600_000
 
 /** "Claude for Ada": the agent's app, and the person it acted for. */
 const sessionName = (session: Pick<Session, "client" | "for">, actors: ReadonlyArray<Actor>) =>
@@ -227,6 +248,8 @@ export const AgentsPage = Html.component({
 		plan: Schema.NullOr(UndoRun),
 		/** how each line ended, after Undo all ran */
 		ran: Schema.NullOr(UndoRun),
+		/** the key of the group undo just run, while it can still be undone from here */
+		undid: Schema.NullOr(Schema.String),
 	}),
 	message: AgentsMessage,
 	queries: {
@@ -242,15 +265,23 @@ export const AgentsPage = Html.component({
 					? { agent: props.shows.agent, day: props.shows.day }
 					: undefined,
 		},
+		group: {
+			query: GroupChangesOf,
+			args: ({ props }) =>
+				props.shows._tag === "Changes" ? { group: groupOf(props.shows) } : undefined,
+		},
 		refusals: {
 			query: RefusalsOf,
 			args: ({ props }) => (props.shows._tag === "Refused" ? { take: 100 } : undefined),
 		},
 	},
 }).make({
-	init: () => ({ confirming: false, plan: null, ran: null }),
+	init: () => ({ confirming: false, plan: null, ran: null, undid: null }),
 	head: ({ props, queries }) => {
 		const shows = props.shows
+		if (shows._tag === "Changes") {
+			return [Head.title(`Changes since ${sinceText(shows.from)}`)]
+		}
 		if (shows._tag !== "Session") {
 			return [Head.title(shows._tag === "Refused" ? "Refused" : "Sessions")]
 		}
@@ -278,17 +309,17 @@ export const AgentsPage = Html.component({
 				),
 			ClickedUndoAll: () => {
 				const shows = $.props.shows
-				return shows._tag !== "Session"
-					? $.model
-					: $.evolve({ confirming: true, plan: null, ran: null }).run(
-							PlanSessionUndo.make({ agent: shows.agent, day: shows.day }).pipe(
-								Command.match({
-									onSuccess: (plan) => AgentsMessage.Planned({ plan }),
-									onFailure: (failure) =>
-										AgentsMessage.Settled({ title: failureText(failure), failed: true }),
-								}),
-							),
-						)
+				const planned = Command.match({
+					onSuccess: (plan: UndoRun) => AgentsMessage.Planned({ plan }),
+					onFailure: (failure: Parameters<typeof failureText>[0]) =>
+						AgentsMessage.Settled({ title: failureText(failure), failed: true }),
+				})
+				const opening = $.evolve({ confirming: true, plan: null, ran: null, undid: null })
+				return shows._tag === "Session"
+					? opening.run(PlanSessionUndo.make({ agent: shows.agent, day: shows.day }).pipe(planned))
+					: shows._tag === "Changes"
+						? opening.run(PlanGroupUndo.make({ group: groupOf(shows) }).pipe(planned))
+						: $.model
 			},
 			// a plan that comes back after the preview closed is dropped with it
 			Planned: ({ plan }) => ($.model.confirming ? $.evolve({ plan }) : $.model),
@@ -304,6 +335,34 @@ export const AgentsPage = Html.component({
 						variant: "success",
 					}),
 				),
+			RanGroup: ({ run, key }) =>
+				$.evolve({ ran: run, undid: run.undone > 0 ? key : null }).send(
+					ToastProvider,
+					showToast({
+						id: `agents:group:${key}`,
+						title:
+							run.left === 0
+								? `Put back ${changes(run.undone)}.`
+								: `Put back ${run.undone}; ${run.left} left as ${run.left === 1 ? "it is" : "they are"}.`,
+						variant: "success",
+					}),
+				),
+			ClickedUndoThatUndo: () =>
+				$.model.undid === null
+					? $.model
+					: $.evolve({ undid: null, ran: null }).run(
+							UndoGroupRun.make({ group: { undo: $.model.undid } }).pipe(
+								Command.match({
+									onSuccess: ({ run }) =>
+										AgentsMessage.Settled({
+											title: `Undid that undo: ${changes(run.undone)} as ${run.undone === 1 ? "it was" : "they were"} again.`,
+											failed: false,
+										}),
+									onFailure: (failure) =>
+										AgentsMessage.Settled({ title: failureText(failure), failed: true }),
+								}),
+							),
+						),
 			ClickedReviewed: ({ on }) => {
 				const shows = $.props.shows
 				return shows._tag !== "Session"
@@ -325,11 +384,20 @@ export const AgentsPage = Html.component({
 			CanceledUndoAll: () => $.evolve({ confirming: false, plan: null }),
 			ConfirmedUndoAll: () => {
 				const shows = $.props.shows
-				return shows._tag !== "Session"
-					? $.evolve({ confirming: false, plan: null })
-					: $.evolve({ confirming: false, plan: null }).run(
-							UndoSession.make({ agent: shows.agent, day: shows.day }).pipe(settled),
-						)
+				const closing = $.evolve({ confirming: false, plan: null })
+				return shows._tag === "Session"
+					? closing.run(UndoSession.make({ agent: shows.agent, day: shows.day }).pipe(settled))
+					: shows._tag === "Changes"
+						? closing.run(
+								UndoGroupRun.make({ group: groupOf(shows) }).pipe(
+									Command.match({
+										onSuccess: ({ run, key }) => AgentsMessage.RanGroup({ run, key }),
+										onFailure: (failure) =>
+											AgentsMessage.Settled({ title: failureText(failure), failed: true }),
+									}),
+								),
+							)
+						: closing
 			},
 			Settled: ({ title, failed }) =>
 				$.send(
@@ -391,11 +459,20 @@ export const AgentsPage = Html.component({
 			)
 		}
 
-		if (shows._tag === "Session") {
-			const session = sessions?.find((each) => each.agent === shows.agent && each.day === shows.day)
+		if (shows._tag === "Session" || shows._tag === "Changes") {
+			const session =
+				shows._tag === "Session"
+					? sessions?.find((each) => each.agent === shows.agent && each.day === shows.day)
+					: undefined
+			const who = shows._tag === "Changes" ? nameOf(actors, shows.by) : ""
 			const title =
-				session === undefined ? shows.day : `${sessionName(session, actors)} · ${shows.day}`
-			const lines = Option.getOrUndefined(AsyncResult.value(h.queries.changes))
+				shows._tag === "Changes"
+					? `${who} since ${sinceText(shows.from)}`
+					: session === undefined
+						? shows.day
+						: `${sessionName(session, actors)} · ${shows.day}`
+			const read = shows._tag === "Changes" ? h.queries.group : h.queries.changes
+			const lines = Option.getOrUndefined(AsyncResult.value(read))
 			const prefix = prefixShown(h.queries.me)
 			const taskRecord: Described = {
 				what: "task",
@@ -433,29 +510,65 @@ export const AgentsPage = Html.component({
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, { trail: [{ label: "Sessions", href: sessionsHref }, { label: title }] }),
 				h.div.attrs(sx(styles.body)).children(
-					h.div.attrs(sx(styles.head)).children(
-						h.p
-							.attrs(sx(styles.lede, styles.lineText))
-							.children(
-								session === undefined
-									? "Everything this agent changed that day."
-									: `${countsOf(session)}. Undo all puts back what still stands; a change someone has made since is left as it is.`,
+					shows._tag === "Changes" &&
+						h.div.attrs(sx(styles.head)).children(
+							h.p
+								.attrs(sx(styles.lede, styles.lineText))
+								.children(
+									`What ${who} changed since then that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
+								),
+							...(
+								[
+									["Last hour", HOUR],
+									["Last day", 24 * HOUR],
+									["Last week", 7 * 24 * HOUR],
+								] as const
+							).map(([label, span]) =>
+								ButtonLink(h, changesSinceHref(shows.by, Date.now() - span), {
+									size: "sm",
+									emphasis: "ghost",
+								}).children(label),
 							),
-						session !== undefined &&
-							Button(h, { size: "sm", emphasis: session.reviewed ? "ghost" : "outline" })
-								.attrs({ "aria-pressed": session.reviewed ? "true" : "false" })
-								.on("click", AgentsMessage.ClickedReviewed({ on: !session.reviewed }))
-								.children(session.reviewed ? "Reviewed" : "Mark reviewed"),
-						session !== undefined &&
-							session.standing > 0 &&
-							Button(h, { size: "sm", emphasis: "outline" })
-								.on("click", AgentsMessage.ClickedUndoAll())
-								.children(`Undo all ${session.standing}`),
-					),
+							model.undid !== null &&
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", AgentsMessage.ClickedUndoThatUndo())
+									.children("Undo that undo"),
+							lines !== undefined &&
+								lines.length > 0 &&
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", AgentsMessage.ClickedUndoAll())
+									.children(`Undo all ${lines.length}`),
+						),
+					shows._tag === "Session" &&
+						h.div.attrs(sx(styles.head)).children(
+							h.p
+								.attrs(sx(styles.lede, styles.lineText))
+								.children(
+									session === undefined
+										? "Everything this agent changed that day."
+										: `${countsOf(session)}. Undo all puts back what still stands; a change someone has made since is left as it is.`,
+								),
+							session !== undefined &&
+								Button(h, { size: "sm", emphasis: session.reviewed ? "ghost" : "outline" })
+									.attrs({ "aria-pressed": session.reviewed ? "true" : "false" })
+									.on("click", AgentsMessage.ClickedReviewed({ on: !session.reviewed }))
+									.children(session.reviewed ? "Reviewed" : "Mark reviewed"),
+							session !== undefined &&
+								session.standing > 0 &&
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", AgentsMessage.ClickedUndoAll())
+									.children(`Undo all ${session.standing}`),
+						),
 					lines === undefined
-						? loading(h.queries.changes)
+						? loading(read)
 						: lines.length === 0
-							? h.p.attrs(sx(styles.empty)).children("This session changed nothing.")
+							? h.p
+									.attrs(sx(styles.empty))
+									.children(
+										shows._tag === "Changes"
+											? "Nothing changed since then still stands."
+											: "This session changed nothing.",
+									)
 							: groupsOf(lines).map((group, index) =>
 									h.section
 										.key(String(index))

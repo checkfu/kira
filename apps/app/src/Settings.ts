@@ -9,7 +9,10 @@ import { AsyncResult } from "effect/reactivity"
 import { AgentId } from "@kira/board/Agents"
 import type { Agent } from "@kira/board/Agents"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { changesSinceHref } from "./routes.ts"
+
+const DAY = 86_400_000
 import { ConfirmDialog, Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
@@ -811,6 +814,17 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 								h.span.attrs(sx(styles.label)).children(person.name),
 								h.span.attrs(sx(styles.hint)).children(hint),
 							),
+						person.state === "active" &&
+							ButtonLink(h, changesSinceHref(person.email, Date.now() - DAY), {
+								size: "sm",
+								emphasis: "ghost",
+							})
+								.attrs({
+									title: `What ${person.name} changed in the last day, to look over or put back`,
+								})
+								// the page opens behind: Settings steps aside for it
+								.on("click", SettingsMessage.ChangedOpen({ open: false }))
+								.children("Changes"),
 						end,
 					)
 			return [

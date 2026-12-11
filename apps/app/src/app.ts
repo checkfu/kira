@@ -194,6 +194,13 @@ export const app = createApp({
 				})
 			case "AgentsRefused":
 				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Refused" } } })
+			case "AgentsChanges":
+				return AgentsPage(h, {
+					key: "agents",
+					props: {
+						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
+					},
+				})
 			case "NotFound":
 				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
 		}
@@ -204,7 +211,10 @@ export const app = createApp({
 		const onCode =
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
 		const onAgents =
-			route._tag === "Agents" || route._tag === "AgentSession" || route._tag === "AgentsRefused"
+			route._tag === "Agents" ||
+			route._tag === "AgentSession" ||
+			route._tag === "AgentsRefused" ||
+			route._tag === "AgentsChanges"
 		const agentsLink = (
 			to: "Agents" | "AgentsRefused",
 			label: string,
