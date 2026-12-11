@@ -11,6 +11,7 @@ import {
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Day, Session, SessionLine } from "./Sessions.ts"
+import { Contact, SeenContact } from "./Contacts.ts"
 import { File, FileHome } from "./Files.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
@@ -446,6 +447,33 @@ export class MessageEdit extends Rpc.make("MessageEdit", {
 	error: Refused,
 }) {}
 
+/** People outside the team, by name. */
+export class Contacts extends Rpc.make("Contacts", {
+	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })) },
+	success: Schema.Array(Contact),
+	error: Refused,
+}) {}
+
+/** Records someone from outside as an import met them: once, however often they are seen. People only. */
+export class ContactMirror extends Rpc.make("ContactMirror", {
+	payload: { contact: SeenContact, key: Key },
+	success: Contact,
+	error: Refused,
+}) {}
+
+/** Archives or restores a contact. */
+export class ContactEdit extends Rpc.make("ContactEdit", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: Contact,
+	error: Refused,
+}) {}
+
+/** Erases an archived contact for good. People only. */
+export class ContactPurge extends Rpc.make("ContactPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
 /** The files on a task, a project or a message, oldest first. Their bytes are at /api/files/:id. */
 export class Files extends Rpc.make("Files", {
 	payload: { homeType: FileHome, home: Id },
@@ -534,6 +562,10 @@ export const Api = RpcGroup.make(
 	NoticeMark,
 	Following,
 	FollowSet,
+	Contacts,
+	ContactMirror,
+	ContactEdit,
+	ContactPurge,
 	Files,
 	FileAttach,
 	FileEdit,

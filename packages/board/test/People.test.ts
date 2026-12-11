@@ -226,3 +226,30 @@ describe("members", () => {
 		assert.strictEqual(people.join(BOB, "Bob", person(BOB, 14)).state, "active")
 	})
 })
+
+describe("contacts", () => {
+	it("someone outside the team is recorded once, however often an import sees them", () => {
+		const made = board()
+		const { contacts } = made
+		const seen = { source: "tracker", sourceId: "u_17", name: "Dana" }
+		refused("PeopleOnly", () => contacts.mirror(seen, actorOf(ADA, CLAUDE, "mcp", 2), "c0"))
+		refused("BadInput", () =>
+			contacts.mirror({ ...seen, source: "Not A Source" }, person(ADA, 2), "c0"),
+		)
+		const first = contacts.mirror(seen, person(ADA, 3), "c1")
+		assert.strictEqual(first.id, "tracker:u_17")
+		// a second run, with a new key and a new name: the same contact, renamed, no second line
+		const again = contacts.mirror({ ...seen, name: "Dana K" }, person(ADA, 4), "c2")
+		assert.deepStrictEqual([again.id, again.name], ["tracker:u_17", "Dana K"])
+		assert.strictEqual(contacts.list(10).length, 1)
+		assert.strictEqual(made.history("contact", first.id).length, 1)
+		// not a member: nothing is assigned to a contact
+		assert.isFalse(made.people.has("tracker:u_17"))
+		refused("NotArchived", () => contacts.purge(first.id, person(ADA, 5), "p0"))
+		contacts.edit(first.id, false, true, person(ADA, 6), "e1")
+		assert.deepStrictEqual(contacts.list(10), [])
+		contacts.purge(first.id, person(ADA, 7), "p1")
+		assert.isUndefined(contacts.get(first.id))
+		assert.isFalse(JSON.stringify(made.backup()).includes("Dana"))
+	})
+})
