@@ -149,6 +149,11 @@ export class ProjectEdit extends Rpc.make("ProjectEdit", {
 	error: Refused,
 }) {}
 
+export class TaskPurge extends Rpc.make("TaskPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
 export class ProjectPurge extends Rpc.make("ProjectPurge", {
 	payload: { id: Id, key: Key },
 	error: Refused,
@@ -261,6 +266,7 @@ export const Api = RpcGroup.make(
 	ProjectCreate,
 	ProjectEdit,
 	ProjectPurge,
+	TaskPurge,
 	CodeList,
 	CodeGet,
 	CodeStart,

@@ -167,6 +167,8 @@ export const handlers = (
 			change(headers, (actor) => board.projects.create(project, actor, key)),
 		ProjectEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.projects.edit(id, field, was, to, actor, key)),
+		TaskPurge: ({ id, key }, { headers }) =>
+			change(headers, (actor) => board.tasks.purge(id, actor, key)),
 		ProjectPurge: ({ id, key }, { headers }) =>
 			change(headers, (actor) => board.projects.purge(id, actor, key)),
 
