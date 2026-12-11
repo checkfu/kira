@@ -22,6 +22,7 @@ import {
 	failureText,
 	Agents,
 	DisconnectAgent,
+	DownloadBackup,
 	GetMe,
 	People,
 	peopleOf,
@@ -50,7 +51,15 @@ export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
 	)
 }
 
-const Section = Schema.Literals(["appearance", "profile", "workspace", "members", "import", "mcp"])
+const Section = Schema.Literals([
+	"appearance",
+	"profile",
+	"workspace",
+	"members",
+	"import",
+	"backup",
+	"mcp",
+])
 type Section = typeof Section.Type
 
 const groups: ReadonlyArray<{
@@ -73,7 +82,8 @@ const groups: ReadonlyArray<{
 		items: [
 			{ id: "workspace", label: "General", icon: "building" },
 			{ id: "members", label: "Members", icon: "people" },
-			{ id: "import", label: "Import", icon: "download" },
+			{ id: "import", label: "Import", icon: "upload" },
+			{ id: "backup", label: "Backup", icon: "archive" },
 		],
 	},
 	{ label: "Agents", items: [{ id: "mcp", label: "MCP server", icon: "plug" }] },
@@ -87,6 +97,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedDisconnect: { agentId: Schema.String },
 	Disconnected: { reason: Schema.NullOr(Schema.String) },
+	ClickedBackup: {},
+	BackedUp: { error: Schema.NullOr(Schema.String) },
 	Noop: {},
 })
 
@@ -309,6 +321,13 @@ export const Settings = Html.component({
 						),
 					),
 				Disconnected: ({ reason }) => $.evolve({ error: reason }),
+				ClickedBackup: () =>
+					$.evolve({ error: null }).run(
+						DownloadBackup.make({}).pipe(
+							Command.map(({ error }) => SettingsMessage.BackedUp({ error })),
+						),
+					),
+				BackedUp: ({ error }) => $.evolve({ error }),
 				Noop: () => $.model,
 			}),
 		view: (h, model) => {
@@ -483,6 +502,25 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			return [
 				...header("Import", "Bring in projects and tasks from another Kira's export."),
 				ImportData(h, { key: "import" }),
+			]
+		case "backup":
+			return [
+				...header(
+					"Backup",
+					"Everything the workspace holds, as one file: tasks, projects, people, history and code sessions. Keep it somewhere safe; a new, empty workspace can be restored from it before anyone joins.",
+				),
+				h.div
+					.attrs(sx(styles.card))
+					.children(
+						row(
+							h,
+							"Download a backup",
+							null,
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", SettingsMessage.ClickedBackup())
+								.children("Download"),
+						),
+					),
 			]
 		case "members": {
 			const people = peopleOf(data.directory)
