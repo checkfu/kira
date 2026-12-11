@@ -356,6 +356,17 @@ CREATE TABLE blobs_gone (blob TEXT PRIMARY KEY);
 CREATE TRIGGER files_removed AFTER DELETE ON files BEGIN
 	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
 END;
+-- A member's emoji on a message. It goes when the message is erased.
+CREATE TABLE emoji (
+	message TEXT NOT NULL,
+	emoji TEXT NOT NULL,
+	member TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (message, emoji, member)
+);
+CREATE TRIGGER emoji_with_message AFTER DELETE ON messages BEGIN
+	DELETE FROM emoji WHERE message = old.id;
+END;
 -- A thing in another app shown on a task or a project: an address, attached once per record.
 CREATE TABLE attachments (
 	id TEXT PRIMARY KEY,

@@ -338,12 +338,18 @@ export const handlers = (
 					thread.map((message) => message.id),
 				)
 				const files = board.files.inThread(homeType, home)
+				const emoji = board.emoji.inThread(homeType, home)
 				return thread.map((message) => ({
 					...message,
 					outside: outside.has(message.id),
 					files: files.filter((file) => file.home === message.id),
+					emoji: emoji.flatMap((each) =>
+						each.message === message.id ? [{ emoji: each.emoji, members: each.members }] : [],
+					),
 				}))
 			}),
+		EmojiSet: ({ message, emoji, on }, { headers }) =>
+			change("EmojiSet", headers, (actor) => board.emoji.set(message, emoji, on, actor)),
 		MessagePost: ({ message, key }, { headers }) =>
 			change("MessagePost", headers, (actor) => board.postMessage(message, actor, key)),
 		MessageEdit: ({ id, field, was, to, key }, { headers }) =>
