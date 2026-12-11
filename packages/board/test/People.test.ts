@@ -115,6 +115,11 @@ describe("agents", () => {
 		refused("NotAMember", () => agents.admit("eve@example.com", null, "screen", 5))
 		refused("SignedOut", () => agents.admit(BOB, CLAUDE, "mcp", 5))
 		refused("SignedOut", () => agents.admit(ADA, CODEX, "mcp", 5))
+		// the door's own question before a call: is this app's sign-in still standing?
+		assert.deepStrictEqual(
+			[agents.signedIn(ADA, CLAUDE), agents.signedIn(BOB, CLAUDE), agents.signedIn(ADA, CODEX)],
+			[true, false, false],
+		)
 	})
 
 	it("lists a person's agents, newest first", () => {

@@ -26,6 +26,11 @@ export interface CallerHeaders {
 
 /** The header the door's worker names the app's origin in, so an agent's links open in the app. */
 export const APP_URL_HEADER = "x-kira-app-url"
+/**
+ * On a 401 from the workspace to the door's worker: the app's sign-in has
+ * ended (disconnected, or its person removed), so the worker ends its grant.
+ */
+export const SIGNED_OUT_HEADER = "x-kira-signed-out"
 
 /** The plain names, as a test's caller sets them. The server never passes these. */
 export const PLAIN_HEADERS: CallerHeaders = { actor: ACTOR_HEADER, agent: AGENT_HEADER }
