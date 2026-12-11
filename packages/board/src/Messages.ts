@@ -61,11 +61,31 @@ const writtenBy = (record: Row, actor: Actor) => {
 	}
 }
 
-export const messageType = (): RecordType => ({
+export const messageType = (sql: Sql): RecordType => ({
 	name: "message",
 	table: "messages",
 	fields: MessageFields,
 	mayChange: writtenBy,
+	// a thread on an archived record is as frozen as the record
+	checkChange: (message) => {
+		const table = message["home_type"] === "project" ? "projects" : "tasks"
+		if (any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))) {
+			throw refusal(
+				"Archived",
+				"What this thread is on is archived. Restore it to change the thread.",
+			)
+		}
+	},
+	belongingTo: (typeName, id) =>
+		typeName === "task" || typeName === "project"
+			? rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM messages WHERE home_type = ? AND home = ?",
+					typeName,
+					id,
+				).map((row) => row.id)
+			: [],
 })
 
 export const makeMessages = (sql: Sql, records: Records) => {
