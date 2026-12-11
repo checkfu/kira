@@ -48,10 +48,12 @@ import {
 	refusedAs,
 	Thread,
 	PurgeTask,
+	SetLink,
 	agentsOf,
 } from "./Kira.ts"
 import type { AgentChoice } from "./Kira.ts"
-import type { LinkShown } from "@kira/board/Links"
+import type { LinkShown, NewLink } from "@kira/board/Links"
+import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
@@ -86,6 +88,8 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUndo: { seq: Schema.Int },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
+	ClickedUnlink: { id: Schema.String },
+	LinkSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type TaskPageMessage = typeof TaskPageMessage.Type
 
@@ -253,6 +257,14 @@ const fileSubtask = (parent: string, title: string) =>
 		}),
 	)
 
+const setLink = (link: NewLink, on: boolean) =>
+	SetLink.make({ link, on }).pipe(
+		Command.match({
+			onSuccess: () => TaskPageMessage.LinkSettled({ reason: null }),
+			onFailure: (failure) => TaskPageMessage.LinkSettled({ reason: failureText(failure) }),
+		}),
+	)
+
 const statusGlyph = (status: string) =>
 	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
 
@@ -357,6 +369,13 @@ export const TaskPage = Html.component({
 				TypedQuery: ({ query }) =>
 					$.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
 				PickedChoice: ({ id, value }) => {
+					const key = $.model.picker?.key
+					if (key === "blocks" || key === "blocked_by" || key === "relates") {
+						const link = linkFrom(id, key, value)
+						return link === undefined
+							? $.evolve({ picker: closedPicker })
+							: $.evolve({ picker: closedPicker, error: null }).run(setLink(link, true))
+					}
 					const change = pickedChange($.model.picker?.key ?? null, value)
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
@@ -409,6 +428,14 @@ export const TaskPage = Html.component({
 						),
 					),
 				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
+				ClickedUnlink: ({ id }) => {
+					const shown = Option.getOrUndefined(taskOf($.queries.detail))
+					const link = linksOf($.queries.detail).links.find((each) => each.id === id)
+					return shown === undefined || link === undefined
+						? $.model
+						: $.evolve({ error: null }).run(setLink(linkOf(shown.id, link), false))
+				},
+				LinkSettled: ({ reason }) => $.evolve({ error: reason }),
 				TypedSubtask: ({ title }) => $.evolve({ subtask: title }),
 				AddedSubtask: ({ parent }) =>
 					$.model.subtask.trim() === ""
@@ -611,6 +638,21 @@ const taskView = (
 							TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
 						),
 					Subtasks(h, prefix, task, links.subtasks, model.subtask),
+					LinksPanel(h, {
+						prefix,
+						task,
+						links: links.links,
+						candidates,
+						projects,
+						state: model.picker,
+						messages: {
+							opened: (key) => TaskPageMessage.OpenedPicker({ key }),
+							closed: TaskPageMessage.ClosedPicker(),
+							typed: (query) => TaskPageMessage.TypedQuery({ query }),
+							picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
+						},
+						unlink: (link) => TaskPageMessage.ClickedUnlink({ id: link.id }),
+					}),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					ThreadPanel(h, {

@@ -4,6 +4,7 @@ import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
+import { NewLink } from "@kira/board/Links"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
@@ -439,6 +440,25 @@ export class PurgeTask extends Command.Service<PurgeTask>()("kira/PurgeTask", {
 	)
 }
 
+/** Turns a link between two records on or off. */
+export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
+	args: { link: NewLink, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	// both ends show it, and either may be a project
+	invalidates: () => [TaskGet, ProjectGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ link, on }) =>
+					UiRpc.wrap(
+						keyed((key) => (on ? client.LinkSet({ link, key }) : client.Unlink({ link, key }))),
+					),
+		),
+	)
+}
+
 export class CreateProject extends Command.Service<CreateProject>()("kira/CreateProject", {
 	args: { project: NewProject },
 	success: Project,
@@ -590,6 +610,7 @@ export const KiraLayer = Layer.mergeAll(
 	FileTask.layer,
 	EditTask.layer,
 	PurgeTask.layer,
+	SetLink.layer,
 	CreateProject.layer,
 	EditProject.layer,
 	DisconnectAgent.layer,
