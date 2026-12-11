@@ -44,6 +44,8 @@ import {
 	peopleOf,
 	textsOf,
 	textsToOpen,
+	NOT_LOADED,
+	readFailed,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -415,11 +417,13 @@ export const TasksPage = Html.component({
 						noPeekButton: true,
 						create: "New task",
 						noun: { one: "task", other: "tasks" },
-						empty: {
-							title: inProject === null ? "No tasks yet" : "No tasks in this project yet",
-							hint: "File the first one above.",
-							art: "statuses",
-						},
+						empty: readFailed(h.queries.tasks)
+							? { title: "Couldn't load the tasks", hint: NOT_LOADED, art: "statuses" }
+							: {
+									title: inProject === null ? "No tasks yet" : "No tasks in this project yet",
+									hint: "File the first one above.",
+									art: "statuses",
+								},
 						fresh: model.fresh,
 						outcomes: model.outcomes,
 					},

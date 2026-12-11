@@ -51,6 +51,8 @@ import {
 	projectsOf,
 	textsOf,
 	textsToOpen,
+	NOT_LOADED,
+	readFailed,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -369,11 +371,13 @@ export const ProjectsPage = Html.component({
 						selectable: false,
 						create: "New project",
 						noun: { one: "project", other: "projects" },
-						empty: {
-							title: "No projects yet",
-							hint: "Start one to group tasks toward a goal.",
-							art: "statuses",
-						},
+						empty: readFailed(h.queries.projects)
+							? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
+							: {
+									title: "No projects yet",
+									hint: "Start one to group tasks toward a goal.",
+									art: "statuses",
+								},
 						fresh: model.fresh,
 						outcomes: model.outcomes,
 					},

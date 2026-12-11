@@ -347,6 +347,17 @@ export const peopleOf = (directory: DirectoryResult, texts: Texts): ReadonlyArra
 		.toSorted((a, b) => a.name.localeCompare(b.name))
 
 /** Why an edit failed, in the same words the door gives an agent for the same refusal. */
+/** What a screen says in place of what it could not read. */
+export const NOT_LOADED = "This couldn't be loaded. Check your connection, then reload the page."
+
+/**
+ * Whether a read failed. A screen asks before it says "nothing here" or
+ * "loading": a read that failed is neither, and saying either leaves a
+ * person waiting for, or believing in, something that is not so.
+ */
+export const readFailed = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
+	AsyncResult.isFailure(result)
+
 export const failureText = (failure: {
 	readonly _tag: string
 	readonly rejection?: { readonly _tag: string }

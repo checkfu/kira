@@ -55,6 +55,8 @@ import {
 	textOf,
 	textsOf,
 	textsToOpen,
+	NOT_LOADED,
+	readFailed,
 } from "./Kira.ts"
 import type { Texts } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -398,7 +400,11 @@ export const ProjectPage = Html.component({
 						h.p
 							.attrs(sx(styles.muted))
 							.children(
-								AsyncResult.isSuccess(h.queries.detail) ? "There's no such project." : "Loading…",
+								readFailed(h.queries.detail)
+									? NOT_LOADED
+									: AsyncResult.isSuccess(h.queries.detail)
+										? "There's no such project."
+										: "Loading…",
 							),
 					onSome: (loaded) =>
 						projectView(
