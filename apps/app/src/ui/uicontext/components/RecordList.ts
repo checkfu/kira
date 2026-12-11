@@ -511,7 +511,7 @@ const styles = stylex.create({
 	},
 	// a finger resting on a row picks it up rather than selecting its text
 	rowMovable: { userSelect: { default: null, "@media (pointer: coarse)": "none" }, WebkitTouchCallout: "none" },
-	// Linear's measures: the chevron, the group's mark and its label 10px apart; each row's first
+	// The measures: the chevron, the group's mark and its label 10px apart; each row's first
 	// mark under the group's, and its id where the group's label starts
 	group: {
 		display: "flex",
@@ -618,7 +618,7 @@ const styles = stylex.create({
 		// under the cells, so the link inside reaches the whole row
 		position: "static",
 		zIndex: "auto",
-		// Linear's 10px from the status mark to the title
+		// 10px from the status mark to the title
 		paddingInlineStart: { default: 0, [NARROW]: null },
 		flexGrow: 1,
 		flexShrink: 0,
@@ -640,7 +640,7 @@ const styles = stylex.create({
 	reserve4: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
 	lineTwo: { order: { default: 0, [NARROW]: 1 } },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
-	// Linear's: the checkbox sits in the row's start gutter, out of sight until the row is hovered or
+	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
 	// focused, and stays once anything is selected
 	gutterHit: {
 		position: "absolute",
