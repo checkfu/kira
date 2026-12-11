@@ -7,6 +7,7 @@ import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
 import { NoticeState, SubjectType } from "@kira/board/Notices"
+import { Approval } from "@kira/board/Approvals"
 import { NewUpdate, Update } from "@kira/board/Updates"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
@@ -545,6 +546,43 @@ export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice",
 	)
 }
 
+/** Commands held for a person's yes, oldest first. Every member sees them. */
+export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approvals", {
+	group: Api,
+	client: KiraClient,
+	tag: "Approvals",
+	// a held command moves no pulse: read again soon, and when the tab comes back
+	staleTime: "15 seconds",
+}) {}
+
+/** Answers a held command: on a yes it runs as the agent, and the settled approval says what became of it. */
+export class AnswerApproval extends Command.Service<AnswerApproval>()("kira/AnswerApproval", {
+	args: { id: Schema.String, yes: Schema.Boolean },
+	success: Approval,
+	error: Failure,
+	invalidates: () => [ApprovalsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, yes }) =>
+					UiRpc.wrap(client.ApprovalAnswer({ id, yes })),
+		),
+	)
+}
+
+/** Reads the inbox and the held commands again: when the tab comes back, as nothing else would tell it. */
+export class RefreshInbox extends Command.Service<RefreshInbox>()("kira/RefreshInbox", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			Effect.all([InboxOf.invalidate(), ApprovalsOf.invalidate()], { discard: true }),
+		),
+	)
+}
+
 /** Whether the signed-in person follows a task's or project's thread. */
 export class FollowingOf extends UiRpc.QueryService<FollowingOf>()("kira/Following", {
 	group: Api,
@@ -755,6 +793,7 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					UpdatesOf.invalidate(),
 					StarsOf.invalidate(),
 					InboxOf.invalidate(),
+					ApprovalsOf.invalidate(),
 					FollowingOf.invalidate(),
 					RefusalsOf.invalidate(),
 					SessionsOf.invalidate(),
@@ -777,6 +816,9 @@ export const KiraLayer = Layer.mergeAll(
 	StarsOf.layer,
 	InboxOf.layer,
 	MarkNotice.layer,
+	ApprovalsOf.layer,
+	AnswerApproval.layer,
+	RefreshInbox.layer,
 	FollowingOf.layer,
 	SetFollow.layer,
 	PostMessage.layer,

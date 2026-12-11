@@ -18,6 +18,7 @@ import {
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { ApprovalCards } from "./ApprovalCards.ts"
 import { inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
 import type { Actor } from "./Task.ts"
@@ -153,6 +154,7 @@ export const InboxPage = Html.component({
 				.attrs(sx(styles.body))
 				.onMount(ListPageKeys())
 				.children(
+					h.props.shows === "all" && ApprovalCards(h, { key: "approvals" }),
 					failed
 						? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
 						: Inbox(h, {
