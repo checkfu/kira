@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import { assert, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { CurrentStamp, guestAtDoor, personOnScreen } from "@kira/kit/Stamp"
+import { CurrentStamp, externalAtDoor, personOnScreen } from "@kira/kit/Stamp"
 import { AgentClient, AgentConnect, AgentDisconnect } from "@kira/core/Agent/AgentConnect.command"
 import { Agent } from "@kira/core/Agent/Agent.aggregate"
 import { AgentId } from "@kira/core/Agent/Agent.id"
@@ -18,10 +18,10 @@ const ada = Email.make("ada@example.com")
 
 const asAda = Effect.provideService(CurrentStamp, personOnScreen(ada))
 const agent = AgentId.make("agent-1")
-const asAdasAgent = Effect.provideService(CurrentStamp, guestAtDoor(agent, ada, "2026-12-10"))
+const asAdasAgent = Effect.provideService(CurrentStamp, externalAtDoor(agent, ada, "2026-12-10"))
 const asSomeonesAgent = Effect.provideService(
 	CurrentStamp,
-	guestAtDoor(agent, "grace@example.com", "2026-12-10"),
+	externalAtDoor(agent, "grace@example.com", "2026-12-10"),
 )
 
 it.effect("only an active person gets past the gate", () =>

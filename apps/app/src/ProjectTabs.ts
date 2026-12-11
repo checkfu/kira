@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import { projectHref, projectIssuesHref } from "./routes.ts"
+import { projectHref, projectTasksHref } from "./routes.ts"
 
 const styles = stylex.create({
 	tabs: {
@@ -34,12 +34,12 @@ const styles = stylex.create({
 	count: { marginInlineStart: 6, color: color.muted, fontWeight: 400 },
 })
 
-/** The project's two pages: what it is, and its issues. */
+/** The project's two pages: what it is, and its tasks. */
 export const ProjectTabs = <M>(
 	h: Html.H<M>,
 	projectId: string,
-	current: "overview" | "issues",
-	issues: number,
+	current: "overview" | "tasks",
+	tasks: number,
 ) =>
 	h.nav.attrs({ "aria-label": "Project", ...sx(styles.tabs) }).children(
 		h.a
@@ -51,9 +51,9 @@ export const ProjectTabs = <M>(
 			.children("Overview"),
 		h.a
 			.attrs({
-				href: projectIssuesHref(projectId),
-				"aria-current": current === "issues" ? "page" : undefined,
-				...sx(styles.tab, current === "issues" && styles.current),
+				href: projectTasksHref(projectId),
+				"aria-current": current === "tasks" ? "page" : undefined,
+				...sx(styles.tab, current === "tasks" && styles.current),
 			})
-			.children("Issues", h.span.attrs(sx(styles.count)).children(String(issues))),
+			.children("Tasks", h.span.attrs(sx(styles.count)).children(String(tasks))),
 	)

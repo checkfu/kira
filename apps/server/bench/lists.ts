@@ -25,21 +25,21 @@ const lists = Effect.gen(function* () {
 	}
 	const api = yield* WorkspaceApi.clientHttp(`${origin}/api`)
 	// Once unmeasured: the first call builds the tables' handles.
-	yield* api.IssueCounts({})
-	const counts = yield* timed("counts", api.IssueCounts({}))
+	yield* api.TaskCounts({})
+	const counts = yield* timed("counts", api.TaskCounts({}))
 	const total = Object.values(counts.byStatus).reduce((sum: number, n) => sum + (n ?? 0), 0)
-	yield* Effect.log(`${total} issues`)
-	const first = yield* timed("board, page 1", api.IssueSearch({ order: "board" }, { take: 100 }))
+	yield* Effect.log(`${total} tasks`)
+	const first = yield* timed("board, page 1", api.TaskSearch({ order: "board" }, { take: 100 }))
 	if (first.cursor !== null) {
 		yield* timed(
 			"board, page 2",
-			api.IssueSearch({ order: "board" }, { take: 100, after: first.cursor }),
+			api.TaskSearch({ order: "board" }, { take: 100, after: first.cursor }),
 		)
 	}
-	yield* timed("newest, page 1", api.IssueSearch({}, { take: 100 }))
-	yield* timed("search by words", api.IssueSearch({ text: "bench 1231" }, { take: 20 }))
-	yield* timed("search by key", api.IssueSearch({ text: "KIR-125" }, { take: 20 }))
-	yield* timed("projects with progress", api.IssueProjectSearch({}, { take: 50 }))
+	yield* timed("newest, page 1", api.TaskSearch({}, { take: 100 }))
+	yield* timed("search by words", api.TaskSearch({ text: "bench 1231" }, { take: 20 }))
+	yield* timed("search by key", api.TaskSearch({ text: "KIR-125" }, { take: 20 }))
+	yield* timed("projects with progress", api.TaskProjectSearch({}, { take: 50 }))
 })
 
 await lists.pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer), Effect.runPromise)

@@ -96,7 +96,7 @@ export const CodeSidebar = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
-		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
+		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>

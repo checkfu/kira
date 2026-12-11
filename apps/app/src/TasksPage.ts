@@ -1,0 +1,452 @@
+import { Command, Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { TaskId } from "@kira/tasks/Task.id"
+import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
+import { WORKSPACE } from "@kira/core/Workspace"
+import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Value } from "./ui/uicontext/components/domain/Record.ts"
+import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { RecordList } from "./ui/uicontext/components/RecordList.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { changeOf, listFields, toItem } from "./fields.ts"
+import type { Status as StatusType } from "./Task.ts"
+import { Status } from "./Task.ts"
+import type { Writing } from "./NewTask.ts"
+import { closedDraft, DraftSchema, NewTaskDialog, pick, writing } from "./NewTask.ts"
+import { closedPicker, openPicker, PickerKey } from "./TaskPickers.ts"
+import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
+import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import { AppRoute, projectHref } from "./routes.ts"
+import { ProjectTabs } from "./ProjectTabs.ts"
+import {
+	countsOf,
+	editTask,
+	hasMoreTasks,
+	loadedTasks,
+	totalOf,
+	liveProjectsOf,
+	projectCardsOf,
+	projectsOf,
+	failureText,
+	GetMe,
+	Kira,
+	namesOf,
+	peopleOf,
+	textsOf,
+	textsToOpen,
+} from "./Kira.ts"
+
+export const TasksPageMessage = UiSchema.TaggedEnum({
+	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
+	ChangedComposer: { open: Schema.Boolean },
+	ComposedInGroup: { group: Schema.String },
+	UpdatedTitle: { title: Schema.String },
+	UpdatedDescription: { description: Schema.String },
+	OpenedPicker: { key: PickerKey },
+	ClosedPicker: {},
+	TypedQuery: { query: Schema.String },
+	PickedChoice: { value: Schema.String },
+	SubmittedNewTask: {},
+	CreatedTask: { id: TaskId },
+	FailedCreateTask: { reason: Schema.String },
+	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
+	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
+	ClosedPalette: {},
+	TypedPalette: { query: Schema.String },
+	MovedPalette: { highlight: Schema.Int },
+	ChosePalette: { id: Schema.String },
+	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	RequestedMore: {},
+})
+
+const fileTask = (draft: Writing) => {
+	const taskId = TaskId.make(`task_${crypto.randomUUID().replaceAll("-", "")}`)
+	return Kira.TaskFile.make({
+		input: {
+			taskId,
+			title: TaskTitle.plain(taskId, draft.title.trim()),
+			description: TaskDescription.plain(taskId, draft.description),
+			status: draft.status,
+			priority: draft.priority,
+			assignee: draft.assignee,
+			project: draft.project,
+		},
+	}).pipe(
+		Command.match({
+			onSuccess: () => TasksPageMessage.CreatedTask({ id: taskId }),
+			onFailure: (failure) => TasksPageMessage.FailedCreateTask({ reason: failureText(failure) }),
+		}),
+	)
+}
+
+type Tab = "all" | "active" | "backlog"
+
+const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
+	{ tab: "all", label: "All tasks" },
+	{ tab: "active", label: "Active" },
+	{ tab: "backlog", label: "Backlog" },
+]
+
+/** The statuses a tab lists, or undefined for every status. */
+const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
+	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
+
+/** Which tasks the page lists: a project's, or every one. */
+const within = (project: string | null) =>
+	project === null ? {} : { project: ProjectId.make(project) }
+
+const styles = stylex.create({
+	newTask: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
+	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	tabs: {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		height: 44,
+		paddingInline: 12,
+		flexShrink: 0,
+	},
+	tab: {
+		height: 28,
+		paddingInline: 11,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: { default: "light-dark(#ffffff, #151517)", ":hover": color.hover },
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		fontFamily: "inherit",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	tabCurrent: { backgroundColor: color.hover, borderColor: "transparent", color: color.fg },
+	list: {
+		flexGrow: 1,
+		minHeight: 0,
+		display: "flex",
+		flexDirection: "column",
+	},
+})
+
+const projectOf = (id: string | null) => (id === null ? null : ProjectId.make(id))
+
+export const TasksPage = Html.component({
+	name: "TasksPage",
+	/** The project whose tasks to list, or null for every task. */
+	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({
+		tab: Schema.Literals(["all", "active", "backlog"]),
+		draft: DraftSchema,
+		fresh: Schema.Array(Schema.String),
+		outcomes: Schema.Array(Outcome),
+		palette: Schema.NullOr(PaletteState),
+	}),
+	message: TasksPageMessage,
+	queries: {
+		// A page at a time, in the order the list shows them: more as the reader scrolls.
+		tasks: {
+			query: Kira.TaskSearch,
+			args: ({ props, model }) => {
+				const statuses = statusesOf(model.tab)
+				return {
+					input: {
+						order: "board" as const,
+						...within(props.project),
+						...(statuses === undefined ? {} : { statuses }),
+					},
+				}
+			},
+		},
+		// What each group's header says: the list holds only its first pages.
+		counts: { query: Kira.TaskCounts, args: ({ props }) => ({ input: within(props.project) }) },
+		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
+		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
+		me: { query: GetMe, args: () => ({}) },
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) =>
+				textsToOpen([
+					...projectCardsOf(queries.projects).map((card) => card.title),
+					...namesOf(queries.directory),
+				]),
+		},
+	},
+}).make({
+	init: () => ({
+		tab: "all",
+		draft: closedDraft,
+		fresh: [],
+		outcomes: [],
+		palette: null,
+	}),
+	update: ($, message) => {
+		const inProject = projectOf($.props.project)
+		const loaded = () => loadedTasks($.queries.tasks)
+		const people = () => peopleOf($.queries.directory, textsOf($.queries.texts))
+		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
+		const selectedTasks = (items: ReadonlyArray<string>) =>
+			loaded().filter((task) => items.includes(task.id))
+		const palette = (part: Partial<PaletteStateType>) =>
+			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
+		const draft = (change: (d: Writing) => Writing) =>
+			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		return TasksPageMessage.match(message, {
+			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			ChangedComposer: ({ open }) =>
+				$.evolve({
+					draft: (d) =>
+						d._tag === "Saving"
+							? d
+							: open
+								? d._tag === "Writing"
+									? d
+									: writing("backlog", inProject)
+								: closedDraft,
+				}),
+			ComposedInGroup: ({ group }) => {
+				const status = Schema.decodeUnknownOption(Status)(group)
+				return $.evolve({
+					draft: (d) =>
+						d._tag === "Saving"
+							? d
+							: writing(status._tag === "Some" ? status.value : "backlog", inProject),
+				})
+			},
+			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
+			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
+			OpenedPicker: ({ key }) => draft((d) => ({ ...d, picker: openPicker(key) })),
+			ClosedPicker: () => draft((d) => ({ ...d, picker: closedPicker })),
+			TypedQuery: ({ query }) =>
+				draft((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
+			PickedChoice: ({ value }) => draft((d) => pick(d, value)),
+			SubmittedNewTask: () => {
+				const d = $.model.draft
+				if (d._tag !== "Writing" || d.title.trim() === "") {
+					return $.model
+				}
+				const { picker: _, error: __, ...form } = d
+				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileTask(d))
+			},
+			CreatedTask: ({ id }) => $.evolve({ draft: closedDraft, fresh: (fresh) => [...fresh, id] }),
+			FailedCreateTask: ({ reason }) =>
+				$.evolve({
+					draft: (d) =>
+						d._tag === "Saving"
+							? { ...d, _tag: "Writing", picker: closedPicker, error: reason }
+							: d,
+				}),
+			RequestedAction: ({ action, items }) =>
+				action === "actions" ? $.evolve({ palette: openPalette(items) }) : $.model,
+			ClosedPalette: () => $.evolve({ palette: null }),
+			TypedPalette: ({ query }) => palette({ query, highlight: 0 }),
+			MovedPalette: ({ highlight }) => palette({ highlight }),
+			ChosePalette: ({ id }) => {
+				const open = $.model.palette
+				if (open === null) {
+					return $.model
+				}
+				const entry = paletteEntries(
+					open,
+					selectedTasks(open.items),
+					people(),
+					me(),
+					liveProjectsOf($.queries.projects, textsOf($.queries.texts)),
+				).find((e) => e.id === id)
+				if (entry === undefined) {
+					return $.model
+				}
+				if ("step" in entry.does) {
+					return palette({ step: entry.does.step, query: "", highlight: 0 })
+				}
+				const change = entry.does.change
+				const requests = loaded()
+					.filter((task) => open.items.includes(task.id))
+					.map((shown) => ({ shown, request: `bulk:${shown.id}:${crypto.randomUUID()}` }))
+				return $.evolve({
+					palette: null,
+					outcomes: (o) => [...o, ...requests.map(({ request }) => pending(request))],
+				}).run(...requests.map(({ shown, request }) => editTask(request, shown, change)))
+			},
+			RequestedEdit: ({ request, item, key, value }) => {
+				const change = changeOf(key, value)
+				if (change === undefined) {
+					return $.evolve({
+						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
+					})
+				}
+				const shown = loaded().find((task) => task.id === item)
+				if (shown === undefined) {
+					return $.evolve({
+						outcomes: (o) => [...o, refused(request, "This task doesn't exist.")],
+					})
+				}
+				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
+					editTask(request, shown, change),
+				)
+			},
+			RequestedMore: () =>
+				hasMoreTasks($.queries.tasks) ? $.set($.model).loadMore("tasks") : $.model,
+			EditSettled: ({ request, reason }) =>
+				$.evolve({
+					outcomes: (o) =>
+						o.map((outcome) =>
+							outcome.request !== request
+								? outcome
+								: reason === null
+									? accepted(request)
+									: refused(request, reason),
+						),
+				}),
+		})
+	},
+	head: ({ props, queries }) => [
+		Head.title(
+			props.project === null
+				? "Tasks"
+				: `${projectsOf(queries.projects, textsOf(queries.texts)).find((p) => p.id === props.project)?.title ?? "Project"} · Tasks`,
+		),
+	],
+	view: (h, model) => {
+		const texts = textsOf(h.queries.texts)
+		const inProject = projectOf(h.props.project)
+		const project =
+			inProject === null
+				? undefined
+				: projectsOf(h.queries.projects, texts).find((p) => p.id === inProject)
+		const projects = liveProjectsOf(h.queries.projects, texts)
+		const tasks = loadedTasks(h.queries.tasks)
+		return h.div.attrs(sx(styles.page)).children(
+			PageBar(h, {
+				trail:
+					inProject === null
+						? [{ label: "Tasks" }]
+						: [
+								{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+								{ label: project?.title ?? "Project", href: projectHref(inProject) },
+								{ label: "Tasks" },
+							],
+				actions: NewTaskDialog(
+					h,
+					model.draft,
+					peopleOf(h.queries.directory, texts),
+					projects,
+					{
+						opened: (open) => TasksPageMessage.ChangedComposer({ open }),
+						typedTitle: (title) => TasksPageMessage.UpdatedTitle({ title }),
+						typedDescription: (description) => TasksPageMessage.UpdatedDescription({ description }),
+						openedPicker: (key) => TasksPageMessage.OpenedPicker({ key }),
+						closedPicker: TasksPageMessage.ClosedPicker(),
+						typedQuery: (query) => TasksPageMessage.TypedQuery({ query }),
+						picked: (value) => TasksPageMessage.PickedChoice({ value }),
+						submitted: TasksPageMessage.SubmittedNewTask(),
+					},
+					(dialog) =>
+						dialog
+							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newTask }))
+							.children(FrameIcon(h, "plus"), "New task"),
+				),
+			}),
+			inProject !== null &&
+				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
+			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
+				TABS.map(({ tab, label }) =>
+					h.button
+						.key(tab)
+						.attrs({
+							type: "button",
+							role: "tab",
+							"aria-selected": tab === model.tab ? "true" : "false",
+							...sx(styles.tab, tab === model.tab && styles.tabCurrent),
+						})
+						.on("click", TasksPageMessage.ChoseTab({ tab }))
+						.children(label),
+				),
+			),
+			h.div.attrs(sx(styles.list)).children(
+				RecordList(h, {
+					props: {
+						label: "Tasks",
+						records: tasks.map(toItem),
+						more: hasMoreTasks(h.queries.tasks),
+						...(countsOf(h.queries.counts) === undefined
+							? {}
+							: { totals: countsOf(h.queries.counts) }),
+						loading: AsyncResult.isInitial(h.queries.tasks),
+						fields: listFields(
+							peopleOf(h.queries.directory, texts),
+							projectsOf(h.queries.projects, texts),
+						),
+						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
+						columns: [
+							{ key: "priority", at: "start", iconOnly: true },
+							{ key: "status", at: "start", iconOnly: true },
+							...(inProject === null ? [{ key: "project" }] : []),
+							{ key: "created" },
+							{ key: "assignee", iconOnly: true },
+						],
+						shortcuts: [
+							{ key: "s", field: "status" },
+							{ key: "p", field: "priority" },
+							{ key: "a", field: "assignee" },
+						],
+						actions: [{ id: "actions", label: "Actions" }],
+						barFields: false,
+						prefixAt: 1,
+						noPeekButton: true,
+						create: "New task",
+						noun: { one: "task", other: "tasks" },
+						empty: {
+							title: inProject === null ? "No tasks yet" : "No tasks in this project yet",
+							hint: "File the first one above.",
+							art: "statuses",
+						},
+						fresh: model.fresh,
+						outcomes: model.outcomes,
+					},
+					onEmit: only({
+						RequestedEdit: (edit) => TasksPageMessage.RequestedEdit(edit),
+						RequestedAction: ({ action, items }) =>
+							TasksPageMessage.RequestedAction({ action, items }),
+						RequestedMore: () => TasksPageMessage.RequestedMore(),
+						RequestedCreate: ({ group }) =>
+							TasksPageMessage.ComposedInGroup({ group: group ?? "" }),
+					}),
+				}),
+			),
+			model.palette === null
+				? null
+				: ActionsPalette(
+						h,
+						model.palette,
+						paletteEntries(
+							model.palette,
+							tasks.filter((task) => model.palette?.items.includes(task.id)),
+							peopleOf(h.queries.directory, texts),
+							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
+							projects,
+						),
+						{
+							closed: TasksPageMessage.ClosedPalette(),
+							typed: (query) => TasksPageMessage.TypedPalette({ query }),
+							moved: (highlight) => TasksPageMessage.MovedPalette({ highlight }),
+							chose: (id) => TasksPageMessage.ChosePalette({ id }),
+						},
+					),
+		)
+	},
+})

@@ -1,22 +1,22 @@
 import { QueryDatabase } from "@alchemy.run/cloudflare/D1/QueryDatabase"
 import type { Email } from "@kira/core/Email"
-import { ISSUE_PREFIX } from "@kira/core/Workspace"
-import { IssueCard } from "@kira/issues/IssueCard"
+import { TASK_PREFIX } from "@kira/core/Workspace"
+import { TaskCard } from "@kira/tasks/TaskCard"
 import {
 	boardCursor,
 	cursorOf,
 	DONE,
-	IssueCardStore,
+	TaskCardStore,
 	LEFT_OUT_OF_PROGRESS,
 	statusRank,
 	wordsOf,
-} from "@kira/issues/IssueCards.projection"
-import type { IssueCardFilter, Progress } from "@kira/issues/IssueCards.projection"
-import { Priority, Status } from "@kira/issues/Issue.values"
-import type { IssueId } from "@kira/issues/Issue.id"
-import { IssueProjectCardStore, projectCursorOf } from "@kira/issues/IssueProjectCards.projection"
-import type { ProjectId } from "@kira/issues/Project.id"
-import { ProjectCard } from "@kira/issues/ProjectCard"
+} from "@kira/tasks/TaskCards.projection"
+import type { TaskCardFilter, Progress } from "@kira/tasks/TaskCards.projection"
+import { Priority, Status } from "@kira/tasks/Task.values"
+import type { TaskId } from "@kira/tasks/Task.id"
+import { ProjectCardStore, projectCursorOf } from "@kira/core/Project/ProjectCards.projection"
+import type { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectCard } from "@kira/core/Project/ProjectCard"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -41,16 +41,16 @@ const PRIORITY_RANK = rankOf("json_extract(card, '$.priority')", Priority.litera
  * A row's title: the text its card's title names, read from the text table
  * beside it. The table keeps a text as the vault sealed it, a JSON string.
  */
-const TITLE = `(SELECT json_extract(body, '$') FROM text WHERE text.record = issue_cards.id AND 'text.' || text.digest = json_extract(issue_cards.card, '$.title.box'))`
+const TITLE = `(SELECT json_extract(body, '$') FROM text WHERE text.record = task_cards.id AND 'text.' || text.digest = json_extract(task_cards.card, '$.title.box'))`
 
-/** What search finds an issue by: its key, then its title. */
-const SEARCH_WORDS = `'${ISSUE_PREFIX}-' || number || ' ' || COALESCE(${TITLE}, '')`
+/** What search finds a task by: its key, then its title. */
+const SEARCH_WORDS = `'${TASK_PREFIX}-' || number || ' ' || COALESCE(${TITLE}, '')`
 
 /** A word of three letters or more is found through the index; a shorter one by reading. */
 const INDEXED_FROM = 3
 
 const SCHEMA = [
-	`CREATE TABLE IF NOT EXISTS issue_cards (
+	`CREATE TABLE IF NOT EXISTS task_cards (
 		id TEXT PRIMARY KEY,
 		number INTEGER NOT NULL,
 		status TEXT NOT NULL,
@@ -63,32 +63,32 @@ const SCHEMA = [
 		pending TEXT
 	)`,
 	// Every list reads a page in an index's order and counts from an index, so
-	// what a read costs follows the page, not how many issues there are.
-	"CREATE INDEX IF NOT EXISTS issue_cards_newest ON issue_cards (archived, number DESC)",
-	`CREATE INDEX IF NOT EXISTS issue_cards_board ON issue_cards (archived, ${STATUS_RANK}, ${PRIORITY_RANK}, number DESC)`,
-	"CREATE INDEX IF NOT EXISTS issue_cards_counts ON issue_cards (archived, status)",
-	"CREATE INDEX IF NOT EXISTS issue_cards_project_newest ON issue_cards (project, archived, number DESC)",
-	`CREATE INDEX IF NOT EXISTS issue_cards_project_board ON issue_cards (project, archived, ${STATUS_RANK}, ${PRIORITY_RANK}, number DESC)`,
-	"CREATE INDEX IF NOT EXISTS issue_cards_project_counts ON issue_cards (project, archived, status)",
-	"CREATE INDEX IF NOT EXISTS issue_cards_assignee_newest ON issue_cards (assignee, archived, number DESC)",
+	// what a read costs follows the page, not how many tasks there are.
+	"CREATE INDEX IF NOT EXISTS task_cards_newest ON task_cards (archived, number DESC)",
+	`CREATE INDEX IF NOT EXISTS task_cards_board ON task_cards (archived, ${STATUS_RANK}, ${PRIORITY_RANK}, number DESC)`,
+	"CREATE INDEX IF NOT EXISTS task_cards_counts ON task_cards (archived, status)",
+	"CREATE INDEX IF NOT EXISTS task_cards_project_newest ON task_cards (project, archived, number DESC)",
+	`CREATE INDEX IF NOT EXISTS task_cards_project_board ON task_cards (project, archived, ${STATUS_RANK}, ${PRIORITY_RANK}, number DESC)`,
+	"CREATE INDEX IF NOT EXISTS task_cards_project_counts ON task_cards (project, archived, status)",
+	"CREATE INDEX IF NOT EXISTS task_cards_assignee_newest ON task_cards (assignee, archived, number DESC)",
 	// The two the ones above replace.
-	"DROP INDEX IF EXISTS issue_cards_number",
-	"DROP INDEX IF EXISTS issue_cards_project",
-	// What search reads: each issue's key and title, indexed by every three letters in a row,
+	"DROP INDEX IF EXISTS task_cards_number",
+	"DROP INDEX IF EXISTS task_cards_project",
+	// What search reads: each task's key and title, indexed by every three letters in a row,
 	// so a word is found anywhere in a title without reading every title. Its rowid is the
-	// issue's number.
-	"CREATE VIRTUAL TABLE IF NOT EXISTS issue_search USING fts5(words, tokenize='trigram')",
+	// task's number.
+	"CREATE VIRTUAL TABLE IF NOT EXISTS task_search USING fts5(words, tokenize='trigram')",
 	TEXT_TABLE,
 	// A record's texts erased are erased from search too.
-	`CREATE TRIGGER IF NOT EXISTS issue_search_erased AFTER DELETE ON text BEGIN
-		DELETE FROM issue_search WHERE rowid = (SELECT number FROM issue_cards WHERE id = old.record);
+	`CREATE TRIGGER IF NOT EXISTS task_search_erased AFTER DELETE ON text BEGIN
+		DELETE FROM task_search WHERE rowid = (SELECT number FROM task_cards WHERE id = old.record);
 	END`,
 	"CREATE TABLE IF NOT EXISTS card_marks (name TEXT PRIMARY KEY)",
-	// Once: the issues filed before search had its own table.
-	`INSERT INTO issue_search (rowid, words)
-		SELECT number, ${SEARCH_WORDS} FROM issue_cards
-		WHERE NOT EXISTS (SELECT 1 FROM card_marks WHERE name = 'issue_search')`,
-	"INSERT OR IGNORE INTO card_marks (name) VALUES ('issue_search')",
+	// Once: the tasks filed before search had its own table.
+	`INSERT INTO task_search (rowid, words)
+		SELECT number, ${SEARCH_WORDS} FROM task_cards
+		WHERE NOT EXISTS (SELECT 1 FROM card_marks WHERE name = 'task_search')`,
+	"INSERT OR IGNORE INTO card_marks (name) VALUES ('task_search')",
 	`CREATE TABLE IF NOT EXISTS project_cards (
 		id TEXT PRIMARY KEY,
 		cursor TEXT NOT NULL,
@@ -101,20 +101,20 @@ const SCHEMA = [
 	"CREATE INDEX IF NOT EXISTS project_cards_cursor ON project_cards (cursor DESC)",
 ]
 
-const IssueCardJson = Schema.fromJsonString(Schema.toCodecJson(IssueCard))
-const encodeIssueCard = Schema.encodeSync(IssueCardJson)
-const decodeIssueCard = Schema.decodeUnknownSync(IssueCardJson)
+const TaskCardJson = Schema.fromJsonString(Schema.toCodecJson(TaskCard))
+const encodeTaskCard = Schema.encodeSync(TaskCardJson)
+const decodeTaskCard = Schema.decodeUnknownSync(TaskCardJson)
 const ProjectCardJson = Schema.fromJsonString(Schema.toCodecJson(ProjectCard))
 const encodeProjectCard = Schema.encodeSync(ProjectCardJson)
 const decodeProjectCard = Schema.decodeUnknownSync(ProjectCardJson)
 
 /** A replay's card while it catches up, as the pending column keeps it. */
-const PendingIssueJson = Schema.fromJsonString(
-	Schema.toCodecJson(Schema.Struct({ card: IssueCard, seq: Schema.Int })),
+const PendingTaskJson = Schema.fromJsonString(
+	Schema.toCodecJson(Schema.Struct({ card: TaskCard, seq: Schema.Int })),
 )
-const pendingIssue = {
-	encode: Schema.encodeSync(PendingIssueJson),
-	decode: Schema.decodeUnknownSync(PendingIssueJson),
+const pendingTask = {
+	encode: Schema.encodeSync(PendingTaskJson),
+	decode: Schema.decodeUnknownSync(PendingTaskJson),
 }
 const PendingProjectJson = Schema.fromJsonString(
 	Schema.toCodecJson(Schema.Struct({ card: ProjectCard, seq: Schema.Int })),
@@ -169,7 +169,7 @@ const containing = (word: string) => `%${word.replaceAll(/[\\%_]/gu, (mark) => `
 const phrase = (word: string) => `"${word.replaceAll('"', '""')}"`
 
 /** The conditions a filter asks for, and the values they bind. */
-const whereOf = (filter: IssueCardFilter) => {
+const whereOf = (filter: TaskCardFilter) => {
 	const where: Array<string> = []
 	const binds: Array<unknown> = []
 	const equalsOrNull = (column: string, value: Email | ProjectId | null | undefined) => {
@@ -200,24 +200,24 @@ const whereOf = (filter: IssueCardFilter) => {
 		const long = words.filter((word) => word.length >= INDEXED_FROM)
 		const short = words.filter((word) => word.length < INDEXED_FROM)
 		const found = [
-			...(long.length === 0 ? [] : ["issue_search MATCH ?"]),
+			...(long.length === 0 ? [] : ["task_search MATCH ?"]),
 			...short.map(() => String.raw`words LIKE ? ESCAPE '\'`),
 		]
-		where.push(`number IN (SELECT rowid FROM issue_search WHERE ${found.join(" AND ")})`)
+		where.push(`number IN (SELECT rowid FROM task_search WHERE ${found.join(" AND ")})`)
 		binds.push(...(long.length === 0 ? [] : [long.map(phrase).join(" ")]), ...short.map(containing))
 	}
 	return { where, binds }
 }
 
-export const IssueCardStoreD1 = Layer.effect(
-	IssueCardStore,
+export const TaskCardStoreD1 = Layer.effect(
+	TaskCardStore,
 	Effect.gen(function* () {
 		const { db, run } = yield* cardDatabase
 		return {
-			read: (id: IssueId) =>
+			read: (id: TaskId) =>
 				run(
 					db
-						.prepare("SELECT seq, version, card, pending FROM issue_cards WHERE id = ?")
+						.prepare("SELECT seq, version, card, pending FROM task_cards WHERE id = ?")
 						.bind(id)
 						.first<StoredColumns>(),
 				).pipe(
@@ -227,8 +227,8 @@ export const IssueCardStoreD1 = Layer.effect(
 							: Option.some({
 									seq: row.seq,
 									version: row.version,
-									card: decodeIssueCard(row.card),
-									pending: row.pending === null ? undefined : pendingIssue.decode(row.pending),
+									card: decodeTaskCard(row.card),
+									pending: row.pending === null ? undefined : pendingTask.decode(row.pending),
 								}),
 					),
 				),
@@ -238,7 +238,7 @@ export const IssueCardStoreD1 = Layer.effect(
 					db.batch([
 						db
 							.prepare(
-								`INSERT INTO issue_cards (id, number, status, assignee, project, archived, seq, version, card, pending)
+								`INSERT INTO task_cards (id, number, status, assignee, project, archived, seq, version, card, pending)
 							VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 							ON CONFLICT (id) DO UPDATE SET number = excluded.number, status = excluded.status,
 								assignee = excluded.assignee, project = excluded.project, archived = excluded.archived,
@@ -254,13 +254,13 @@ export const IssueCardStoreD1 = Layer.effect(
 								card.archived ? 1 : 0,
 								seq,
 								version,
-								encodeIssueCard(card),
-								pending === undefined ? null : pendingIssue.encode(pending),
+								encodeTaskCard(card),
+								pending === undefined ? null : pendingTask.encode(pending),
 							),
 						db
 							.prepare(
-								`INSERT OR REPLACE INTO issue_search (rowid, words)
-							SELECT number, ${SEARCH_WORDS} FROM issue_cards WHERE id = ?`,
+								`INSERT OR REPLACE INTO task_search (rowid, words)
+							SELECT number, ${SEARCH_WORDS} FROM task_cards WHERE id = ?`,
 							)
 							.bind(card.id),
 					]),
@@ -293,14 +293,14 @@ export const IssueCardStoreD1 = Layer.effect(
 				return run(
 					db
 						.prepare(
-							`SELECT card, ${TITLE} AS title FROM issue_cards ${clause} ORDER BY ${by} LIMIT ?`,
+							`SELECT card, ${TITLE} AS title FROM task_cards ${clause} ORDER BY ${by} LIMIT ?`,
 						)
 						.bind(...binds, page.take + 1)
 						.all<{ readonly card: string; readonly title: string | null }>(),
 				).pipe(
 					Effect.map(({ results }) => {
 						const cards = results.map((row) => ({
-							...decodeIssueCard(row.card),
+							...decodeTaskCard(row.card),
 							titleText: row.title ?? "",
 						}))
 						const entries = cards.slice(0, page.take)
@@ -317,7 +317,7 @@ export const IssueCardStoreD1 = Layer.effect(
 				const clause = where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`
 				return run(
 					db
-						.prepare(`SELECT status, COUNT(*) AS total FROM issue_cards ${clause} GROUP BY status`)
+						.prepare(`SELECT status, COUNT(*) AS total FROM task_cards ${clause} GROUP BY status`)
 						.bind(...binds)
 						.all<{ readonly status: Status; readonly total: number }>(),
 				).pipe(
@@ -333,7 +333,7 @@ export const IssueCardStoreD1 = Layer.effect(
 							db
 								.prepare(
 									`SELECT project, SUM(CASE WHEN status IN (${marks(DONE.length)}) THEN 1 ELSE 0 END) AS done, COUNT(*) AS total
-									FROM issue_cards
+									FROM task_cards
 									WHERE archived = 0 AND status NOT IN (${marks(LEFT_OUT_OF_PROGRESS.length)}) AND project IN (${marks(projects.length)})
 									GROUP BY project`,
 								)
@@ -358,8 +358,8 @@ export const IssueCardStoreD1 = Layer.effect(
 	}),
 )
 
-export const IssueProjectCardStoreD1 = Layer.effect(
-	IssueProjectCardStore,
+export const ProjectCardStoreD1 = Layer.effect(
+	ProjectCardStore,
 	Effect.gen(function* () {
 		const { db, run } = yield* cardDatabase
 		return {
@@ -435,4 +435,4 @@ export const IssueProjectCardStoreD1 = Layer.effect(
 )
 
 /** Both card stores on D1. */
-export const CardStoresD1 = Layer.mergeAll(IssueCardStoreD1, IssueProjectCardStoreD1)
+export const CardStoresD1 = Layer.mergeAll(TaskCardStoreD1, ProjectCardStoreD1)

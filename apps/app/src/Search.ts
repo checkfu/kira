@@ -8,11 +8,11 @@ import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { issueFields } from "./fields.ts"
-import type { Issue } from "./Issue.ts"
-import { issueKey } from "./Issue.ts"
-import { Kira, loadedIssues } from "./Kira.ts"
-import { AppRoute, issueHref, numberOfKey } from "./routes.ts"
+import { taskFields } from "./fields.ts"
+import type { Task } from "./Task.ts"
+import { taskKey } from "./Task.ts"
+import { Kira, loadedTasks } from "./Kira.ts"
+import { AppRoute, taskHref, numberOfKey } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
@@ -24,21 +24,21 @@ export const SearchMessage = UiSchema.TaggedEnum({
 
 const LIMIT = 8
 
-/** The issue number a query names outright: "KIR-12" or "12". */
+/** The task number a query names outright: "KIR-12" or "12". */
 export const numberIn = (query: string) => numberOfKey(query.trim())
 
 /**
- * The first few of the issues the server found, with the one whose key or
+ * The first few of the tasks the server found, with the one whose key or
  * number the query names ahead of the rest.
  */
-export const searchIssues = (
-	exact: ReadonlyArray<Issue>,
-	issues: ReadonlyArray<Issue>,
+export const searchTasks = (
+	exact: ReadonlyArray<Task>,
+	tasks: ReadonlyArray<Task>,
 	query: string,
-): ReadonlyArray<Issue> => {
+): ReadonlyArray<Task> => {
 	const number = numberIn(query)
-	const byKey = [...exact, ...issues].filter((issue) => issue.number === number).slice(0, 1)
-	return [...byKey, ...issues.filter((issue) => issue.number !== number)].slice(0, LIMIT)
+	const byKey = [...exact, ...tasks].filter((task) => task.number === number).slice(0, 1)
+	return [...byKey, ...tasks.filter((task) => task.number !== number)].slice(0, LIMIT)
 }
 
 const styles = stylex.create({
@@ -96,8 +96,8 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: text.base },
 })
 
-const statusGlyph = (issue: Issue) =>
-	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === issue.status)?.glyph
+const statusGlyph = (task: Task) =>
+	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === task.status)?.glyph
 
 export const Search = Html.component({
 	name: "Search",
@@ -106,15 +106,15 @@ export const Search = Html.component({
 	queries: {
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
-			query: Kira.IssueSearch,
+			query: Kira.TaskSearch,
 			args: ({ model }) => {
 				const text = model.query.trim()
 				return model.open ? { input: text === "" ? {} : { text } } : undefined
 			},
 		},
-		// The issue a key or number names, however many newer ones match the same text.
+		// The task a key or number names, however many newer ones match the same text.
 		exact: {
-			query: Kira.IssueSearch,
+			query: Kira.TaskSearch,
 			args: ({ model }) => {
 				const number = numberIn(model.query)
 				return model.open && number !== undefined ? { input: { number } } : undefined
@@ -128,9 +128,9 @@ export const Search = Html.component({
 			ChangedOpen: ({ open }) => $.evolve({ open, query: "" }),
 			Typed: ({ query }) => $.evolve({ query }),
 			Submitted: () => {
-				const first = searchIssues(
-					loadedIssues($.queries.exact),
-					loadedIssues($.queries.found),
+				const first = searchTasks(
+					loadedTasks($.queries.exact),
+					loadedTasks($.queries.found),
 					$.model.query,
 				)[0]
 				if (first === undefined) {
@@ -139,8 +139,8 @@ export const Search = Html.component({
 				return $.evolve({ open: false, query: "" }).run(
 					Router.push(
 						AppRoute,
-						AppRoute.Issue({
-							params: { key: issueKey(first), slug: issueHref(first).split("/").at(-1) ?? "" },
+						AppRoute.Task({
+							params: { key: taskKey(first), slug: taskHref(first).split("/").at(-1) ?? "" },
 						}),
 					).pipe(Command.as(SearchMessage.Navigated())),
 				)
@@ -148,16 +148,16 @@ export const Search = Html.component({
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
-		const found = searchIssues(
-			loadedIssues(h.queries.exact),
-			loadedIssues(h.queries.found),
+		const found = searchTasks(
+			loadedTasks(h.queries.exact),
+			loadedTasks(h.queries.found),
 			model.query,
 		)
 		return Dialog(h, {
 			key: "search",
 			open: model.open,
 			onOpenChange: (open) => SearchMessage.ChangedOpen({ open }),
-			title: "Search issues",
+			title: "Search tasks",
 			hideTitle: true,
 			size: "md",
 			style: styles.dialog,
@@ -178,8 +178,8 @@ export const Search = Html.component({
 					.attrs({
 						type: "search",
 						name: "query",
-						placeholder: "Search issues…",
-						"aria-label": "Search issues",
+						placeholder: "Search tasks…",
+						"aria-label": "Search tasks",
 						autocomplete: "off",
 						autofocus: "",
 						...sx(styles.input),
@@ -193,23 +193,23 @@ export const Search = Html.component({
 								AsyncResult.isInitial(h.queries.found)
 									? "Searching…"
 									: model.query.trim() === ""
-										? "No issues yet."
-										: "No issues match.",
+										? "No tasks yet."
+										: "No tasks match.",
 							)
 					: h.ul.attrs({ "aria-label": "Results", ...sx(styles.results) }).children(
-							found.map((issue, index) => {
-								const glyph = statusGlyph(issue)
-								return h.li.key(issue.id).children(
+							found.map((task, index) => {
+								const glyph = statusGlyph(task)
+								return h.li.key(task.id).children(
 									h.a
 										.attrs({
-											href: issueHref(issue),
+											href: taskHref(task),
 											...sx(styles.result, index === 0 && styles.first),
 										})
 										.on("click", SearchMessage.ChangedOpen({ open: false }))
 										.children(
-											h.span.attrs(sx(styles.key)).children(issueKey(issue)),
+											h.span.attrs(sx(styles.key)).children(taskKey(task)),
 											glyph === undefined ? null : GlyphView(h, glyph, 14),
-											h.span.attrs(sx(styles.title)).children(issue.title),
+											h.span.attrs(sx(styles.title)).children(task.title),
 										),
 								)
 							}),

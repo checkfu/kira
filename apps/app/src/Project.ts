@@ -1,11 +1,11 @@
 import type { Email } from "@kira/core/Email"
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
-import type { ProjectCard } from "@kira/issues/ProjectCard"
-import type { Day, ProjectDescription, ProjectStatus } from "@kira/issues/Project.values"
-import type { Priority, Title } from "@kira/issues/Issue.values"
+import type { ProjectCard } from "@kira/core/Project/ProjectCard"
+import type { Day, ProjectDescription, ProjectStatus } from "@kira/core/Project/Project.values"
+import type { Priority, Title } from "@kira/tasks/Task.values"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-export { ProjectStatus } from "@kira/issues/Project.values"
+export { ProjectStatus } from "@kira/core/Project/Project.values"
 
 /** A project with its name opened. */
 export interface Project extends Omit<ProjectCard, "title"> {
@@ -84,8 +84,8 @@ export interface Progress {
 }
 
 /**
- * How far along a project is, worked out from how many of its issues have each status: done
- * issues out of every live one, leaving out canceled issues and duplicates.
+ * How far along a project is, worked out from how many of its tasks have each status: done
+ * tasks out of every live one, leaving out canceled tasks and duplicates.
  */
 export const progressOf = (byStatus: Readonly<Record<string, number>>): Progress => ({
 	done: byStatus["done"] ?? 0,

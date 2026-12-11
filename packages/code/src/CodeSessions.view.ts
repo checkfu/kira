@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema"
 import { Email } from "@kira/core/Email"
 import { Session } from "@kira/core/Session.middleware"
 import { Workspace, WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/issues/Project.id"
+import { ProjectId } from "@kira/core/Project/Project.id"
 import { CodeSession } from "./CodeSession.aggregate.ts"
 import { CodeSessionId } from "./CodeSession.id.ts"
 import {

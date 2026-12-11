@@ -1,4 +1,4 @@
-import { CurrentStamp, guestAtDoor, personOnScreen } from "@kira/kit/Stamp"
+import { CurrentStamp, externalAtDoor, personOnScreen } from "@kira/kit/Stamp"
 import { Email } from "@kira/core/Email"
 import { ACTOR_HEADER, AGENT_HEADER, Session, Unauthorized } from "@kira/core/Session.middleware"
 import * as DateTime from "effect/DateTime"
@@ -18,7 +18,7 @@ export const agentOf = (headers: Headers.Headers) => Headers.get(headers, AGENT_
 /**
  * Who is calling. The app worker sets both headers and strips any a caller
  * sent: the person from Cloudflare Access, and for the MCP door the agent
- * from its OAuth grant. A guest agent's calls are one session per day (UTC).
+ * from its OAuth grant. An external agent's calls are one session per day (UTC).
  */
 const stampOf = (headers: Headers.Headers) =>
 	Option.match(actorOf(headers), {
@@ -28,7 +28,7 @@ const stampOf = (headers: Headers.Headers) =>
 				onNone: () => Effect.succeed(personOnScreen(email)),
 				onSome: (agent) =>
 					Effect.map(DateTime.now, (now) =>
-						guestAtDoor(agent, email, DateTime.formatIso(now).slice(0, 10)),
+						externalAtDoor(agent, email, DateTime.formatIso(now).slice(0, 10)),
 					),
 			}),
 	})

@@ -2,10 +2,10 @@ import * as Domain from "@alchemy.run/domain"
 import * as Schema from "effect/Schema"
 import { Stamp } from "@kira/kit/Stamp"
 
-/** What a counter numbers. Today one key: the workspace's issues. Private teams add their own later. */
-export const CounterKey = Schema.Literal("issue")
+/** What a counter numbers. Today one key: the workspace's tasks. Private teams add their own later. */
+export const CounterKey = Schema.Literal("task")
 export type CounterKey = typeof CounterKey.Type
-export const ISSUES: CounterKey = "issue"
+export const TASKS: CounterKey = "task"
 
 export class NumberTaken extends Domain.Event("NumberTaken", {
 	from: Schema.Int,

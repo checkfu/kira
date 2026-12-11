@@ -1,21 +1,21 @@
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
-import type { Issue, IssueChange, Person } from "./Issue.ts"
+import type { Task, TaskChange, Person } from "./Task.ts"
 import {
-	issueKey,
+	taskKey,
 	Priority,
 	PRIORITIES,
 	priorityLabel,
 	Status,
 	STATUSES,
 	statusLabel,
-} from "./Issue.ts"
+} from "./Task.ts"
 import { DateTime, Schema } from "effect"
 import { Email } from "@kira/core/Email"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { issueHref } from "./routes.ts"
+import { taskHref } from "./routes.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
-import { ProjectId } from "@kira/issues/Project.id"
+import { ProjectId } from "@kira/core/Project/Project.id"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]
@@ -82,7 +82,7 @@ export const priorityField: Property = {
 	})),
 }
 
-export const issueFields: ReadonlyArray<Property> = [statusField, priorityField]
+export const taskFields: ReadonlyArray<Property> = [statusField, priorityField]
 
 const filedOn = (at: DateTime.Utc, now = new Date()) => {
 	const date = DateTime.toDateUtc(at)
@@ -91,24 +91,24 @@ const filedOn = (at: DateTime.Utc, now = new Date()) => {
 		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
 }
 
-export const toItem = (issue: Issue): Item => ({
-	id: issue.id,
-	title: issue.title,
-	href: issueHref(issue),
-	prefix: issueKey(issue),
+export const toItem = (task: Task): Item => ({
+	id: task.id,
+	title: task.title,
+	href: taskHref(task),
+	prefix: taskKey(task),
 	values: {
-		status: issue.status,
-		priority: issue.priority === "none" ? null : issue.priority,
-		created: filedOn(issue.filedAt),
-		assignee: issue.assignee,
-		project: issue.project,
+		status: task.status,
+		priority: task.priority === "none" ? null : task.priority,
+		created: filedOn(task.filedAt),
+		assignee: task.assignee,
+		project: task.project,
 	},
 })
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
 
-export const changeOf = (key: string, value: Value): IssueChange | undefined => {
+export const changeOf = (key: string, value: Value): TaskChange | undefined => {
 	if (key === "title" && typeof value === "string" && value.trim() !== "") {
 		return { title: value.trim() }
 	}
@@ -129,7 +129,7 @@ export const changeOf = (key: string, value: Value): IssueChange | undefined => 
 	return undefined
 }
 
-/** The project field: the projects an issue can join, each with its status ring. */
+/** The project field: the projects a task can join, each with its status ring. */
 export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 	key: "project",
 	label: "Project",
@@ -166,8 +166,8 @@ export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
 ): ReadonlyArray<Property> => [
-	...issueFields,
+	...taskFields,
 	assigneeField(people),
 	projectField(projects),
-	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
+	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
 ]

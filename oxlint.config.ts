@@ -4,7 +4,7 @@ import { defineConfig } from "oxlint"
 
 // Kira's packages may import only the ones listed, and only by package name: an app imports
 // only core and the kit, and core imports only the kit. A file path into another package
-// ("../../issues/src/...") or into an app is refused too.
+// ("../../tasks/src/...") or into an app is refused too.
 const onlyFrom = (allowed: ReadonlyArray<string>) => [
 	{
 		group: ["@kira/**", ...allowed.map((name) => `!@kira/${name}/**`)],
@@ -12,7 +12,7 @@ const onlyFrom = (allowed: ReadonlyArray<string>) => [
 	},
 	{
 		group: [
-			...["kit", "core", "issues", "domain", "apps"].map((name) => `**/${name}/**`),
+			...["kit", "core", "tasks", "domain", "apps"].map((name) => `**/${name}/**`),
 			"!@alchemy.run/**",
 		],
 		message: "Import another package by its name, never by a file path into it.",
@@ -75,7 +75,7 @@ export default defineConfig({
 			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit"]) }] },
 		},
 		{
-			files: ["packages/issues/**"],
+			files: ["packages/tasks/**"],
 			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "core"]) }] },
 		},
 	],

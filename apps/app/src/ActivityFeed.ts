@@ -4,10 +4,10 @@ import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { ActivityLine, Actor } from "./Issue.ts"
-import { Priority, priorityLabel, Status, statusLabel } from "./Issue.ts"
+import type { ActivityLine, Actor } from "./Task.ts"
+import { Priority, priorityLabel, Status, statusLabel } from "./Task.ts"
 import { DateTime, Option, Schema } from "effect"
-import { issueFields } from "./fields.ts"
+import { taskFields } from "./fields.ts"
 import { text } from "./text.stylex.ts"
 
 export const ago = (at: DateTime.Utc, now = Date.now()) => {
@@ -64,7 +64,7 @@ const said = (
 ) => {
 	switch (event.kind) {
 		case "filed":
-			return "created the issue"
+			return "created the task"
 		case "title":
 			return `changed the title to “${event.to ?? ""}”`
 		case "status":
@@ -77,16 +77,16 @@ const said = (
 			return event.to === null
 				? `unassigned ${nameOf(people, event.from)}`
 				: event.to === event.by
-					? "self-assigned the issue"
-					: `assigned the issue to ${nameOf(people, event.to)}`
+					? "self-assigned the task"
+					: `assigned the task to ${nameOf(people, event.to)}`
 		case "project":
 			return event.to === null
-				? `removed the issue from ${projectName(projects, event.from)}`
-				: `moved the issue to ${projectName(projects, event.to)}`
+				? `removed the task from ${projectName(projects, event.from)}`
+				: `moved the task to ${projectName(projects, event.to)}`
 		case "archived":
-			return "archived the issue"
+			return "archived the task"
 		case "restored":
-			return "restored the issue"
+			return "restored the task"
 	}
 }
 
@@ -136,9 +136,9 @@ export interface Happened {
 }
 
 const statusGlyph = (value: string | null) =>
-	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === value)?.glyph
+	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === value)?.glyph
 
-/** An issue's activity, in words. */
+/** A task's activity, in words. */
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
 	activity: ReadonlyArray<ActivityLine>,

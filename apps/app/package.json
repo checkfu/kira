@@ -13,8 +13,8 @@
 		"@kira/core": "workspace:*",
 		"@kira/domain": "workspace:*",
 		"@kira/door": "workspace:*",
-		"@kira/issues": "workspace:*",
 		"@kira/kit": "workspace:*",
+		"@kira/tasks": "workspace:*",
 		"@stylexjs/stylex": "0.19.2",
 		"effect": "catalog:"
 	},

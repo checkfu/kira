@@ -1,39 +1,37 @@
 import * as Domain from "@alchemy.run/domain"
 import * as Layer from "effect/Layer"
-import { Issue } from "../../issues/src/Issue.aggregate.ts"
-import { IssueAssignment } from "../../issues/src/IssueAssignment.decision.ts"
+import { Task } from "../../tasks/src/Task.aggregate.ts"
+import { TaskAssignment } from "../../tasks/src/TaskAssignment.decision.ts"
 import {
-	IssueCards,
-	IssueCardsLive,
-	IssueCardStoreInMemory,
-} from "../../issues/src/IssueCards.projection.ts"
+	TaskCards,
+	TaskCardsLive,
+	TaskCardStoreInMemory,
+} from "../../tasks/src/TaskCards.projection.ts"
 import {
-	IssueProjectCards,
-	IssueProjectCardsLive,
-	IssueProjectCardStoreInMemory,
-} from "../../issues/src/IssueProjectCards.projection.ts"
+	ProjectCards,
+	ProjectCardsLive,
+	ProjectCardStoreInMemory,
+} from "../../core/src/Project/ProjectCards.projection.ts"
 import {
-	IssueProjectSearch,
-	IssueProjectSearchLive,
-} from "../../issues/src/IssueProjectSearch.query.ts"
+	TaskProjectSearch,
+	TaskProjectSearchLive,
+} from "../../tasks/src/TaskProjectSearch.query.ts"
 import {
-	IssueCounts,
-	IssueCountsLive,
-	IssueSearch,
-	IssueSearchLive,
-} from "../../issues/src/IssueSearch.query.ts"
-import { IssuePulse, IssuePulseLive } from "../../issues/src/IssuePulse.view.ts"
-import { IssueDetail, IssueDetailLive } from "../../issues/src/IssueDetail.view.ts"
-import { IssueFiling } from "../../issues/src/IssueFiling.decision.ts"
-import { IssueProjecting } from "../../issues/src/IssueProjecting.decision.ts"
-import { IssueProject } from "../../issues/src/IssueProject.aggregate.ts"
-import { IssueProjectCreation } from "../../issues/src/IssueProjectCreation.decision.ts"
-import {
-	IssueProjectDetail,
-	IssueProjectDetailLive,
-} from "../../issues/src/IssueProjectDetail.view.ts"
-import { IssueProjectLeading } from "../../issues/src/IssueProjectLeading.decision.ts"
-import { IssueProjects, IssueProjectsLive } from "../../issues/src/IssueProjects.view.ts"
+	TaskCounts,
+	TaskCountsLive,
+	TaskSearch,
+	TaskSearchLive,
+} from "../../tasks/src/TaskSearch.query.ts"
+import { TaskPulse, TaskPulseLive } from "../../tasks/src/TaskPulse.view.ts"
+import { TaskDetail, TaskDetailLive } from "../../tasks/src/TaskDetail.view.ts"
+import { TaskFiling } from "../../tasks/src/TaskFiling.decision.ts"
+import { TaskImporting } from "../../tasks/src/TaskImporting.decision.ts"
+import { TaskProjecting } from "../../tasks/src/TaskProjecting.decision.ts"
+import { Project } from "../../core/src/Project/Project.aggregate.ts"
+import { ProjectCreation } from "../../core/src/Project/ProjectCreation.decision.ts"
+import { ProjectDetail, ProjectDetailLive } from "../../core/src/Project/ProjectDetail.view.ts"
+import { ProjectLeading } from "../../core/src/Project/ProjectLeading.decision.ts"
+import { Projects, ProjectsLive } from "../../core/src/Project/Projects.view.ts"
 import { Agent } from "../../core/src/Agent/Agent.aggregate.ts"
 import { Counter } from "../../core/src/Counter/Counter.aggregate.ts"
 import { OpenTexts, OpenTextsLive } from "../../core/src/OpenTexts.query.ts"
@@ -44,35 +42,28 @@ import { CodeSession } from "../../code/src/CodeSession.aggregate.ts"
 import { CodeSessions, CodeSessionsLive } from "../../code/src/CodeSessions.view.ts"
 
 export class Kira extends Domain.Model("Kira", {
-	aggregates: [Counter, Person, Agent, Issue, IssueProject, CodeSession],
+	aggregates: [Counter, Person, Agent, Task, Project, CodeSession],
 	decisions: [
-		IssueFiling,
-		IssueAssignment,
-		IssueProjecting,
-		IssueProjectCreation,
-		IssueProjectLeading,
+		TaskFiling,
+		TaskImporting,
+		TaskAssignment,
+		TaskProjecting,
+		ProjectCreation,
+		ProjectLeading,
 	],
-	views: [
-		IssuePulse,
-		IssueDetail,
-		IssueProjects,
-		IssueProjectDetail,
-		Directory,
-		Agents,
-		CodeSessions,
-	],
-	projections: [IssueCards, IssueProjectCards],
-	queries: [OpenTexts, IssueSearch, IssueCounts, IssueProjectSearch],
+	views: [TaskPulse, TaskDetail, Projects, ProjectDetail, Directory, Agents, CodeSessions],
+	projections: [TaskCards, ProjectCards],
+	queries: [OpenTexts, TaskSearch, TaskCounts, TaskProjectSearch],
 	relations: {
-		AnIssuesNumberWasGivenOut: Domain.Relation({
-			over: { counter: Counter, issue: Issue },
-			holds: ({ counter, issue }) =>
-				issue.state._tag === "Absent" ||
-				issue.state.counter !== counter.id ||
-				issue.state.number <= counter.state.last,
+		ATasksNumberWasGivenOut: Domain.Relation({
+			over: { counter: Counter, task: Task },
+			holds: ({ counter, task }) =>
+				task.state._tag === "Absent" ||
+				task.state.counter !== counter.id ||
+				task.state.number <= counter.state.last,
 		}),
-		TwoIssuesNeverShareANumber: Domain.Relation({
-			over: { first: Issue, second: Issue },
+		TwoTasksNeverShareANumber: Domain.Relation({
+			over: { first: Task, second: Task },
 			holds: ({ first, second }) =>
 				first.state._tag === "Absent" ||
 				second.state._tag === "Absent" ||
@@ -83,20 +74,15 @@ export class Kira extends Domain.Model("Kira", {
 	sometimes: {
 		AnAgentIsDisconnected: (kira) =>
 			kira.Agent.some((agent) => agent.state._tag === "Disconnected"),
-		AnIssueIsLive: (kira) => kira.Issue.some((issue) => issue.state._tag === "Live"),
-		AnIssueIsArchived: (kira) => kira.Issue.some((issue) => issue.state._tag === "Archived"),
-		AnIssueIsAssigned: (kira) =>
-			kira.Issue.some((issue) => issue.state._tag === "Live" && issue.state.assignee !== null),
-		AnIssueIsInAProject: (kira) =>
-			kira.Issue.some(
-				(issue) => issue.state._tag === "Live" && (issue.state.project ?? null) !== null,
-			),
+		ATaskIsLive: (kira) => kira.Task.some((task) => task.state._tag === "Live"),
+		ATaskIsArchived: (kira) => kira.Task.some((task) => task.state._tag === "Archived"),
+		ATaskIsAssigned: (kira) =>
+			kira.Task.some((task) => task.state._tag === "Live" && task.state.assignee !== null),
+		ATaskIsInAProject: (kira) =>
+			kira.Task.some((task) => task.state._tag === "Live" && (task.state.project ?? null) !== null),
 		AProjectIsLed: (kira) =>
-			kira.IssueProject.some(
-				(project) => project.state._tag === "Live" && project.state.lead !== null,
-			),
-		AProjectIsArchived: (kira) =>
-			kira.IssueProject.some((project) => project.state._tag === "Archived"),
+			kira.Project.some((project) => project.state._tag === "Live" && project.state.lead !== null),
+		AProjectIsArchived: (kira) => kira.Project.some((project) => project.state._tag === "Archived"),
 		ACodeSessionIsInAProject: (kira) =>
 			kira.CodeSession.some(
 				(session) => session.state._tag === "Open" && session.state.project !== null,
@@ -112,15 +98,15 @@ export class Kira extends Domain.Model("Kira", {
  * (KiraInMemory).
  */
 export const KiraHandlers = Layer.mergeAll(
-	IssueCardsLive,
-	IssueProjectCardsLive,
-	IssueSearchLive,
-	IssueCountsLive,
-	IssuePulseLive,
-	IssueProjectSearchLive,
-	IssueDetailLive,
-	IssueProjectsLive,
-	IssueProjectDetailLive,
+	TaskCardsLive,
+	ProjectCardsLive,
+	TaskSearchLive,
+	TaskCountsLive,
+	TaskPulseLive,
+	TaskProjectSearchLive,
+	TaskDetailLive,
+	ProjectsLive,
+	ProjectDetailLive,
 	DirectoryLive,
 	AgentsLive,
 	CodeSessionsLive,
@@ -128,10 +114,7 @@ export const KiraHandlers = Layer.mergeAll(
 )
 
 /** The stores the projections write, in memory: for stories and local tools. */
-export const KiraStoresInMemory = Layer.mergeAll(
-	IssueCardStoreInMemory,
-	IssueProjectCardStoreInMemory,
-)
+export const KiraStoresInMemory = Layer.mergeAll(TaskCardStoreInMemory, ProjectCardStoreInMemory)
 
 /** Every handler with its stores in memory. */
 export const KiraInMemory = KiraHandlers.pipe(Layer.provide(KiraStoresInMemory))

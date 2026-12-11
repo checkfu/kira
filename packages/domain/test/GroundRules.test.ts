@@ -4,44 +4,44 @@ import { Story } from "@alchemy.run/domain/Story"
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import { Counter, ISSUES, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
+import { Counter, TASKS, NumberTaken } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
 import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { Person } from "@kira/core/Person/Person.aggregate"
-import { Issue } from "@kira/issues/Issue.aggregate"
-import { IssueId } from "@kira/issues/Issue.id"
-import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
-import { IssueArchived, IssueRestored } from "@kira/issues/IssueArchive.command"
-import { IssueAssigned } from "@kira/issues/IssueAssign.command"
-import { IssueDescribed } from "@kira/issues/IssueDescribe.command"
-import { IssueFiled } from "@kira/issues/IssueFile.command"
-import { IssueRenamed } from "@kira/issues/IssueRename.command"
-import { IssuePrioritySet } from "@kira/issues/IssueSetPriority.command"
-import { IssueStatusSet } from "@kira/issues/IssueSetStatus.command"
-import { IssueProjectSet } from "@kira/issues/IssueSetProject.command"
-import { IssueProject } from "@kira/issues/IssueProject.aggregate"
-import { IssueProjectCreated } from "@kira/issues/IssueProjectCreate.command"
+import { Task } from "@kira/tasks/Task.aggregate"
+import { TaskId } from "@kira/tasks/Task.id"
+import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
+import { TaskArchived, TaskRestored } from "@kira/tasks/TaskArchive.command"
+import { TaskAssigned } from "@kira/tasks/TaskAssign.command"
+import { TaskDescribed } from "@kira/tasks/TaskDescribe.command"
+import { TaskFiled } from "@kira/tasks/TaskFile.command"
+import { TaskRenamed } from "@kira/tasks/TaskRename.command"
+import { TaskPrioritySet } from "@kira/tasks/TaskSetPriority.command"
+import { TaskStatusSet } from "@kira/tasks/TaskSetStatus.command"
+import { TaskProjectSet } from "@kira/tasks/TaskSetProject.command"
+import { Project } from "@kira/core/Project/Project.aggregate"
+import { ProjectCreated } from "@kira/core/Project/ProjectCreate.command"
 import {
-	IssueProjectArchived,
-	IssueProjectDescribed,
-	IssueProjectLeadSet,
-	IssueProjectPrioritySet,
-	IssueProjectRenamed,
-	IssueProjectRestored,
-	IssueProjectStartSet,
-	IssueProjectStatusSet,
-	IssueProjectTargetSet,
-} from "@kira/issues/IssueProjectEdit.command"
-import { ProjectId } from "@kira/issues/Project.id"
-import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
+	ProjectArchived,
+	ProjectDescribed,
+	ProjectLeadSet,
+	ProjectPrioritySet,
+	ProjectRenamed,
+	ProjectRestored,
+	ProjectStartSet,
+	ProjectStatusSet,
+	ProjectTargetSet,
+} from "@kira/core/Project/ProjectEdit.command"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
 import type { Opposite } from "@kira/kit/Opposite"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import type * as SchemaAST from "effect/SchemaAST"
 import * as Schema from "effect/Schema"
 import { Identifier, isIdentifier } from "@kira/kit/Identifier"
-import { IssueOpposites } from "@kira/issues/Issue.opposites"
+import { TaskOpposites } from "@kira/tasks/Task.opposites"
 import { CoreOpposites } from "@kira/core/Core.opposites"
-import { IssueProjectOpposites } from "@kira/issues/IssueProject.opposites"
+import { ProjectOpposites } from "@kira/core/Project/Project.opposites"
 import { CodeSessionOpposites } from "@kira/code/CodeSession.opposites"
 import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 
@@ -139,8 +139,8 @@ describe("ground rule 6: every event names its opposite", () => {
 	const named = new Set(
 		Object.keys({
 			...CoreOpposites,
-			...IssueOpposites,
-			...IssueProjectOpposites,
+			...TaskOpposites,
+			...ProjectOpposites,
 			...CodeSessionOpposites,
 		}),
 	)
@@ -161,12 +161,12 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 	})
 	const ada = Email.make("ada@example.com")
 	const grace = Email.make("grace@example.com")
-	const issue = Issue.ref(IssueId.make("issue-1"))
+	const task = Task.ref(TaskId.make("task-1"))
 	const stamp = personOnScreen(ada)
-	const title = (text: string) => Domain.sealedInTest(IssueTitle, issue.id, text)
-	const description = (text: string) => Domain.sealedInTest(IssueDescription, issue.id, text)
-	const filed = new IssueFiled({
-		counter: ISSUES,
+	const title = (text: string) => Domain.sealedInTest(TaskTitle, task.id, text)
+	const description = (text: string) => Domain.sealedInTest(TaskDescription, task.id, text)
+	const filed = new TaskFiled({
+		counter: TASKS,
 		number: 1,
 		title: title("Add search"),
 		description: description(""),
@@ -176,94 +176,88 @@ describe("ground rule 6: an undo puts back what its event changed", () => {
 		stamp,
 	})
 
-	type IssueEvent =
-		| IssueFiled
-		| IssueArchived
-		| IssueRestored
-		| IssueRenamed
-		| IssueDescribed
-		| IssueStatusSet
-		| IssuePrioritySet
-		| IssueAssigned
+	type TaskEvent =
+		| TaskFiled
+		| TaskArchived
+		| TaskRestored
+		| TaskRenamed
+		| TaskDescribed
+		| TaskStatusSet
+		| TaskPrioritySet
+		| TaskAssigned
 
-	/** Given the issue filed and then `after`, the undo of `event` records `opposite`. */
-	const undoes = <E extends IssueEvent>(
+	/** Given the task filed and then `after`, the undo of `event` records `opposite`. */
+	const undoes = <E extends TaskEvent>(
 		entry: Opposite<E>,
 		event: E,
-		opposite: IssueEvent,
-		after: ReadonlyArray<IssueEvent> = [event],
+		opposite: TaskEvent,
+		after: ReadonlyArray<TaskEvent> = [event],
 	) =>
 		entry._tag === "UndoneBy"
 			? story(
-					Story.given(Counter.ref(ISSUES), new NumberTaken({ from: 0, to: 1, stamp })),
+					Story.given(Counter.ref(TASKS), new NumberTaken({ from: 0, to: 1, stamp })),
 					Story.given(
 						Person.ref(ada),
 						new PersonJoined({ name: Domain.sealedInTest(PersonName, ada, "Ada"), stamp }),
 					),
-					Story.given(issue, filed, ...after),
+					Story.given(task, filed, ...after),
 					Story.provide(CurrentStamp, stamp),
-					Story.when(entry.undo(event, issue.id)),
-					Story.then(issue, opposite),
+					Story.when(entry.undo(event, task.id)),
+					Story.then(task, opposite),
 				)
 			: Effect.die(`${event._tag} has no undo`)
 
 	it.effect("a filing", () =>
-		undoes(IssueOpposites.IssueFiled, filed, new IssueArchived({ stamp }), []),
+		undoes(TaskOpposites.TaskFiled, filed, new TaskArchived({ stamp }), []),
 	)
 	it.effect("an archive", () =>
-		undoes(
-			IssueOpposites.IssueArchived,
-			new IssueArchived({ stamp }),
-			new IssueRestored({ stamp }),
-		),
+		undoes(TaskOpposites.TaskArchived, new TaskArchived({ stamp }), new TaskRestored({ stamp })),
 	)
 	it.effect("a restore", () =>
-		undoes(
-			IssueOpposites.IssueRestored,
-			new IssueRestored({ stamp }),
-			new IssueArchived({ stamp }),
-			[new IssueArchived({ stamp }), new IssueRestored({ stamp })],
-		),
+		undoes(TaskOpposites.TaskRestored, new TaskRestored({ stamp }), new TaskArchived({ stamp }), [
+			new TaskArchived({ stamp }),
+			new TaskRestored({ stamp }),
+		]),
 	)
 	it.effect("a rename", () =>
 		undoes(
-			IssueOpposites.IssueRenamed,
-			new IssueRenamed({ from: title("Add search"), to: title("Find"), stamp }),
-			new IssueRenamed({ from: title("Find"), to: title("Add search"), stamp }),
+			TaskOpposites.TaskRenamed,
+			new TaskRenamed({ from: title("Add search"), to: title("Find"), stamp }),
+			new TaskRenamed({ from: title("Find"), to: title("Add search"), stamp }),
 		),
 	)
 	it.effect("a description", () =>
 		undoes(
-			IssueOpposites.IssueDescribed,
-			new IssueDescribed({ from: description(""), to: description("By key."), stamp }),
-			new IssueDescribed({ from: description("By key."), to: description(""), stamp }),
+			TaskOpposites.TaskDescribed,
+			new TaskDescribed({ from: description(""), to: description("By key."), stamp }),
+			new TaskDescribed({ from: description("By key."), to: description(""), stamp }),
 		),
 	)
 	it.effect("a status", () =>
 		undoes(
-			IssueOpposites.IssueStatusSet,
-			new IssueStatusSet({ from: "backlog", to: "done", stamp }),
-			new IssueStatusSet({ from: "done", to: "backlog", stamp }),
+			TaskOpposites.TaskStatusSet,
+			new TaskStatusSet({ from: "backlog", to: "done", stamp }),
+			new TaskStatusSet({ from: "done", to: "backlog", stamp }),
 		),
 	)
 	it.effect("a priority", () =>
 		undoes(
-			IssueOpposites.IssuePrioritySet,
-			new IssuePrioritySet({ from: "none", to: "urgent", stamp }),
-			new IssuePrioritySet({ from: "urgent", to: "none", stamp }),
+			TaskOpposites.TaskPrioritySet,
+			new TaskPrioritySet({ from: "none", to: "urgent", stamp }),
+			new TaskPrioritySet({ from: "urgent", to: "none", stamp }),
 		),
 	)
 	it.effect("an assignment", () =>
 		undoes(
-			IssueOpposites.IssueAssigned,
-			new IssueAssigned({ from: null, to: grace, stamp }),
-			new IssueAssigned({ from: grace, to: null, stamp }),
+			TaskOpposites.TaskAssigned,
+			new TaskAssigned({ from: null, to: grace, stamp }),
+			new TaskAssigned({ from: grace, to: null, stamp }),
 		),
 	)
 })
 
 /** Each app's prefix. Core is not an app: its names carry none (ground rule 1). */
-const APPS = { issues: "Issue" } as const
+const APPS = { tasks: "Task" } as const
 const KINDS = new Set(["Aggregate", "Command", "Event", "Rejection", "Decision", "View", "Query"])
 
 interface Named {
@@ -314,12 +308,12 @@ describe("ground rule 6: an undo puts back what a project event changed", () => 
 	})
 	const ada = Email.make("ada@example.com")
 	const grace = Email.make("grace@example.com")
-	const project = IssueProject.ref(ProjectId.make("project-1"))
-	const issue = Issue.ref(IssueId.make("issue-1"))
+	const project = Project.ref(ProjectId.make("project-1"))
+	const task = Task.ref(TaskId.make("task-1"))
 	const stamp = personOnScreen(ada)
 	const title = (text: string) => Domain.sealedInTest(ProjectTitle, project.id, text)
 	const description = (text: string) => Domain.sealedInTest(ProjectDescription, project.id, text)
-	const created = new IssueProjectCreated({
+	const created = new ProjectCreated({
 		title: title("Launch"),
 		description: description(""),
 		status: "planned",
@@ -331,16 +325,16 @@ describe("ground rule 6: an undo puts back what a project event changed", () => 
 	})
 
 	type ProjectEvent =
-		| IssueProjectCreated
-		| IssueProjectArchived
-		| IssueProjectRestored
-		| IssueProjectRenamed
-		| IssueProjectDescribed
-		| IssueProjectStatusSet
-		| IssueProjectPrioritySet
-		| IssueProjectStartSet
-		| IssueProjectTargetSet
-		| IssueProjectLeadSet
+		| ProjectCreated
+		| ProjectArchived
+		| ProjectRestored
+		| ProjectRenamed
+		| ProjectDescribed
+		| ProjectStatusSet
+		| ProjectPrioritySet
+		| ProjectStartSet
+		| ProjectTargetSet
+		| ProjectLeadSet
 
 	/** Given the project created and then `after`, the undo of `event` records `opposite`. */
 	const undoes = <E extends ProjectEvent>(
@@ -363,91 +357,86 @@ describe("ground rule 6: an undo puts back what a project event changed", () => 
 			: Effect.die(`${event._tag} has no undo`)
 
 	it.effect("a creation", () =>
-		undoes(
-			IssueProjectOpposites.IssueProjectCreated,
-			created,
-			new IssueProjectArchived({ stamp }),
-			[],
-		),
+		undoes(ProjectOpposites.ProjectCreated, created, new ProjectArchived({ stamp }), []),
 	)
 	it.effect("an archive", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectArchived,
-			new IssueProjectArchived({ stamp }),
-			new IssueProjectRestored({ stamp }),
+			ProjectOpposites.ProjectArchived,
+			new ProjectArchived({ stamp }),
+			new ProjectRestored({ stamp }),
 		),
 	)
 	it.effect("a restore", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectRestored,
-			new IssueProjectRestored({ stamp }),
-			new IssueProjectArchived({ stamp }),
-			[new IssueProjectArchived({ stamp }), new IssueProjectRestored({ stamp })],
+			ProjectOpposites.ProjectRestored,
+			new ProjectRestored({ stamp }),
+			new ProjectArchived({ stamp }),
+			[new ProjectArchived({ stamp }), new ProjectRestored({ stamp })],
 		),
 	)
 	it.effect("a rename", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectRenamed,
-			new IssueProjectRenamed({ from: title("Launch"), to: title("Ship"), stamp }),
-			new IssueProjectRenamed({ from: title("Ship"), to: title("Launch"), stamp }),
+			ProjectOpposites.ProjectRenamed,
+			new ProjectRenamed({ from: title("Launch"), to: title("Ship"), stamp }),
+			new ProjectRenamed({ from: title("Ship"), to: title("Launch"), stamp }),
 		),
 	)
 	it.effect("a description", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectDescribed,
-			new IssueProjectDescribed({ from: description(""), to: description("Out by March."), stamp }),
-			new IssueProjectDescribed({ from: description("Out by March."), to: description(""), stamp }),
+			ProjectOpposites.ProjectDescribed,
+			new ProjectDescribed({ from: description(""), to: description("Out by March."), stamp }),
+			new ProjectDescribed({ from: description("Out by March."), to: description(""), stamp }),
 		),
 	)
 	it.effect("a status", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectStatusSet,
-			new IssueProjectStatusSet({ from: "planned", to: "completed", stamp }),
-			new IssueProjectStatusSet({ from: "completed", to: "planned", stamp }),
+			ProjectOpposites.ProjectStatusSet,
+			new ProjectStatusSet({ from: "planned", to: "completed", stamp }),
+			new ProjectStatusSet({ from: "completed", to: "planned", stamp }),
 		),
 	)
 	it.effect("a priority", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectPrioritySet,
-			new IssueProjectPrioritySet({ from: "none", to: "high", stamp }),
-			new IssueProjectPrioritySet({ from: "high", to: "none", stamp }),
+			ProjectOpposites.ProjectPrioritySet,
+			new ProjectPrioritySet({ from: "none", to: "high", stamp }),
+			new ProjectPrioritySet({ from: "high", to: "none", stamp }),
 		),
 	)
 	it.effect("a start", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectStartSet,
-			new IssueProjectStartSet({ from: null, to: 20_270_101, stamp }),
-			new IssueProjectStartSet({ from: 20_270_101, to: null, stamp }),
+			ProjectOpposites.ProjectStartSet,
+			new ProjectStartSet({ from: null, to: 20_270_101, stamp }),
+			new ProjectStartSet({ from: 20_270_101, to: null, stamp }),
 		),
 	)
 	it.effect("a target", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectTargetSet,
-			new IssueProjectTargetSet({ from: null, to: 20_270_331, stamp }),
-			new IssueProjectTargetSet({ from: 20_270_331, to: null, stamp }),
+			ProjectOpposites.ProjectTargetSet,
+			new ProjectTargetSet({ from: null, to: 20_270_331, stamp }),
+			new ProjectTargetSet({ from: 20_270_331, to: null, stamp }),
 		),
 	)
 	it.effect("a lead", () =>
 		undoes(
-			IssueProjectOpposites.IssueProjectLeadSet,
-			new IssueProjectLeadSet({ from: null, to: grace, stamp }),
-			new IssueProjectLeadSet({ from: grace, to: null, stamp }),
+			ProjectOpposites.ProjectLeadSet,
+			new ProjectLeadSet({ from: null, to: grace, stamp }),
+			new ProjectLeadSet({ from: grace, to: null, stamp }),
 		),
 	)
-	it.effect("an issue moved into a project", () => {
-		const entry = IssueOpposites.IssueProjectSet
-		const moved = new IssueProjectSet({ from: null, to: project.id, stamp })
+	it.effect("a task moved into a project", () => {
+		const entry = TaskOpposites.TaskProjectSet
+		const moved = new TaskProjectSet({ from: null, to: project.id, stamp })
 		return entry._tag === "UndoneBy"
 			? story(
-					Story.given(Counter.ref(ISSUES), new NumberTaken({ from: 0, to: 1, stamp })),
+					Story.given(Counter.ref(TASKS), new NumberTaken({ from: 0, to: 1, stamp })),
 					Story.given(project, created),
 					Story.given(
-						issue,
-						new IssueFiled({
-							counter: ISSUES,
+						task,
+						new TaskFiled({
+							counter: TASKS,
 							number: 1,
-							title: Domain.sealedInTest(IssueTitle, issue.id, "Write the post"),
-							description: Domain.sealedInTest(IssueDescription, issue.id, ""),
+							title: Domain.sealedInTest(TaskTitle, task.id, "Write the post"),
+							description: Domain.sealedInTest(TaskDescription, task.id, ""),
 							status: "backlog",
 							priority: "none",
 							assignee: null,
@@ -456,9 +445,9 @@ describe("ground rule 6: an undo puts back what a project event changed", () => 
 						moved,
 					),
 					Story.provide(CurrentStamp, stamp),
-					Story.when(entry.undo(moved, issue.id)),
-					Story.then(issue, new IssueProjectSet({ from: project.id, to: null, stamp })),
+					Story.when(entry.undo(moved, task.id)),
+					Story.then(task, new TaskProjectSet({ from: project.id, to: null, stamp })),
 				)
-			: Effect.die("IssueProjectSet has no undo")
+			: Effect.die("TaskProjectSet has no undo")
 	})
 })

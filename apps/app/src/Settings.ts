@@ -1,3 +1,4 @@
+import { ImportData } from "./ImportData.ts"
 import { Command, Component, Query, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -52,7 +53,7 @@ export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
 	)
 }
 
-const Section = Schema.Literals(["appearance", "profile", "members", "mcp"])
+const Section = Schema.Literals(["appearance", "profile", "members", "import", "mcp"])
 type Section = typeof Section.Type
 
 const groups: ReadonlyArray<{
@@ -70,7 +71,13 @@ const groups: ReadonlyArray<{
 			{ id: "profile", label: "Profile", icon: "person" },
 		],
 	},
-	{ label: "Workspace", items: [{ id: "members", label: "Members", icon: "people" }] },
+	{
+		label: "Workspace",
+		items: [
+			{ id: "members", label: "Members", icon: "people" },
+			{ id: "import", label: "Import", icon: "download" },
+		],
+	},
 	{ label: "Agents", items: [{ id: "mcp", label: "MCP server", icon: "plug" }] },
 ]
 
@@ -444,6 +451,11 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 					),
 			]
 		}
+		case "import":
+			return [
+				...header("Import", "Bring in projects and tasks from another Kira's export."),
+				ImportData(h, { key: "import" }),
+			]
 		case "members": {
 			const people = peopleOf(data.directory, data.texts)
 			return [
@@ -476,7 +488,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			return [
 				...header(
 					"MCP server",
-					"Let agents like Claude Code read and change issues. An agent signs in as you through Cloudflare Access, and everything it does is recorded as that agent.",
+					"Let agents like Claude Code read and change tasks. An agent signs in as you through Cloudflare Access, and everything it does is recorded as that agent.",
 				),
 				h.div
 					.attrs(sx(styles.card))

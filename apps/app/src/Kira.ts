@@ -1,52 +1,50 @@
 import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
 import { Email } from "@kira/core/Email"
-import type { IssueId } from "@kira/issues/Issue.id"
-import type { IssueCard, IssueDetails, IssueListed } from "@kira/issues/IssueCard"
+import type { TaskId } from "@kira/tasks/Task.id"
+import type { TaskCard, TaskDetails, TaskListed } from "@kira/tasks/TaskCard"
 import { WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
 import { DateTime, Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type { ActivityLine, Actor, DetailedIssue, Issue, IssueChange, Person } from "./Issue.ts"
-import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
-import { IssueDescription, IssueTitle } from "@kira/issues/Issue.values"
+import type { ActivityLine, Actor, DetailedTask, Task, TaskChange, Person } from "./Task.ts"
+import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
+import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
 import type { AgentEntry } from "@kira/core/Agent/Agents.view"
 import type { DirectoryEntry } from "@kira/core/Person/Directory.view"
 import { PersonName } from "@kira/core/Person/JoinWorkspace.command"
-import type { ProjectId } from "@kira/issues/Project.id"
-import type { ProjectCard, ProjectDetails } from "@kira/issues/ProjectCard"
-import { ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
+import type { ProjectId } from "@kira/core/Project/Project.id"
+import type { ProjectCard, ProjectDetails } from "@kira/core/Project/ProjectCard"
+import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
 import type { DetailedProject, Project, ProjectChange } from "./Project.ts"
 
 type Queries = Parameters<
 	NonNullable<
 		NonNullable<
-			NonNullable<DomainEffectUI.MakeOptions<typeof WorkspaceApi>["commands"]>["IssueRename"]
+			NonNullable<DomainEffectUI.MakeOptions<typeof WorkspaceApi>["commands"]>["TaskRename"]
 		>["optimistic"]
 	>
 >[1]
 
-/** How many issues a list asks for at a time. */
-export const ISSUES_A_PAGE = 100
+/** How many tasks a list asks for at a time. */
+export const TASKS_A_PAGE = 100
 
-const showing = (queries: Queries, issueId: IssueId, change: Partial<IssueDetails>) => {
+const showing = (queries: Queries, taskId: TaskId, change: Partial<TaskDetails>) => {
 	const { description: _, ...onTheList } = change
 	const listed =
 		onTheList.title === undefined
 			? onTheList
 			: { ...onTheList, titleText: textOf({}, onTheList.title) }
 	return [
-		queries.IssueSearch.patchAll((page) => ({
+		queries.TaskSearch.patchAll((page) => ({
 			...page,
-			entries: page.entries.map((entry) =>
-				entry.id === issueId ? { ...entry, ...listed } : entry,
-			),
+			entries: page.entries.map((entry) => (entry.id === taskId ? { ...entry, ...listed } : entry)),
 		})),
-		queries.IssueDetail.patch({ key: issueId }, (snapshot) => ({
+		queries.TaskDetail.patch({ key: taskId }, (snapshot) => ({
 			...snapshot,
 			state: Option.map(snapshot.state, (detail) =>
-				detail.issue === null ? detail : { ...detail, issue: { ...detail.issue, ...change } },
+				detail.task === null ? detail : { ...detail, task: { ...detail.task, ...change } },
 			),
 		})),
 	]
@@ -59,7 +57,7 @@ const showingProject = (
 ) => {
 	const { description: _, ...onTheList } = change
 	return [
-		queries.IssueProjects.patch({ key: WORKSPACE }, (snapshot) => ({
+		queries.Projects.patch({ key: WORKSPACE }, (snapshot) => ({
 			...snapshot,
 			state: Option.map(snapshot.state, (list) => {
 				const card = list.projects[projectId]
@@ -68,7 +66,7 @@ const showingProject = (
 					: { projects: { ...list.projects, [projectId]: { ...card, ...onTheList } } }
 			}),
 		})),
-		queries.IssueProjectDetail.patch({ key: projectId }, (snapshot) => ({
+		queries.ProjectDetail.patch({ key: projectId }, (snapshot) => ({
 			...snapshot,
 			state: Option.map(snapshot.state, (detail) =>
 				detail.project === null ? detail : { ...detail, project: { ...detail.project, ...change } },
@@ -79,51 +77,51 @@ const showingProject = (
 
 export const Kira = DomainEffectUI.make(WorkspaceApi, {
 	queries: {
-		IssueSearch: { key: (issue) => issue.id, take: ISSUES_A_PAGE },
-		IssueProjectSearch: { key: (project) => project.id, take: 200 },
+		TaskSearch: { key: (task) => task.id, take: TASKS_A_PAGE },
+		TaskProjectSearch: { key: (project) => project.id, take: 200 },
 	},
 	commands: {
-		IssueSetProject: {
+		TaskSetProject: {
 			optimistic: ({ input }, queries) =>
-				showing(queries, input.issueId, { project: input.project }),
+				showing(queries, input.taskId, { project: input.project }),
 		},
-		IssueProjectRename: {
+		ProjectRename: {
 			optimistic: ({ input }, queries) =>
 				showingProject(queries, input.projectId, { title: input.title }),
 		},
-		IssueProjectDescribe: {
+		ProjectDescribe: {
 			optimistic: ({ input }, queries) =>
 				showingProject(queries, input.projectId, { description: input.description }),
 		},
-		IssueProjectSetStatus: {
+		ProjectSetStatus: {
 			optimistic: ({ input }, queries) =>
 				showingProject(queries, input.projectId, { status: input.status }),
 		},
-		IssueProjectSetPriority: {
+		ProjectSetPriority: {
 			optimistic: ({ input }, queries) =>
 				showingProject(queries, input.projectId, { priority: input.priority }),
 		},
-		IssueProjectSetLead: {
+		ProjectSetLead: {
 			optimistic: ({ input }, queries) =>
 				showingProject(queries, input.projectId, { lead: input.lead }),
 		},
-		IssueRename: {
-			optimistic: ({ input }, queries) => showing(queries, input.issueId, { title: input.title }),
+		TaskRename: {
+			optimistic: ({ input }, queries) => showing(queries, input.taskId, { title: input.title }),
 		},
-		IssueDescribe: {
+		TaskDescribe: {
 			optimistic: ({ input }, queries) =>
-				showing(queries, input.issueId, { description: input.description }),
+				showing(queries, input.taskId, { description: input.description }),
 		},
-		IssueSetStatus: {
-			optimistic: ({ input }, queries) => showing(queries, input.issueId, { status: input.status }),
+		TaskSetStatus: {
+			optimistic: ({ input }, queries) => showing(queries, input.taskId, { status: input.status }),
 		},
-		IssueSetPriority: {
+		TaskSetPriority: {
 			optimistic: ({ input }, queries) =>
-				showing(queries, input.issueId, { priority: input.priority }),
+				showing(queries, input.taskId, { priority: input.priority }),
 		},
-		IssueAssign: {
+		TaskAssign: {
 			optimistic: ({ input }, queries) =>
-				showing(queries, input.issueId, { assignee: input.assignee }),
+				showing(queries, input.taskId, { assignee: input.assignee }),
 		},
 	},
 })
@@ -153,16 +151,16 @@ export const textsToOpen = (sealed: ReadonlyArray<Sealed>) => {
 export const textsOf = (opened: AsyncResult.AsyncResult<Texts, unknown>): Texts =>
 	Option.getOrElse(AsyncResult.value(opened), () => ({}))
 
-export const shownIssue = (texts: Texts, card: IssueCard): Issue => ({
+export const shownTask = (texts: Texts, card: TaskCard): Task => ({
 	...card,
 	title: textOf(texts, card.title),
 	card,
 })
 
-export const detailedIssue = (texts: Texts, details: IssueDetails): DetailedIssue => {
+export const detailedTask = (texts: Texts, details: TaskDetails): DetailedTask => {
 	const { description, ...card } = details
 	return {
-		...shownIssue(texts, card),
+		...shownTask(texts, card),
 		description: textOf(texts, description),
 		described: description,
 	}
@@ -181,26 +179,26 @@ export const shownActivity = (
 		to: entry.to === null || typeof entry.to === "string" ? entry.to : textOf(texts, entry.to),
 	}))
 
-/** An issue as a list shows it, from a page of the list: its title comes opened. */
-export const listedIssue = (listed: IssueListed): Issue => {
+/** A task as a list shows it, from a page of the list: its title comes opened. */
+export const listedTask = (listed: TaskListed): Task => {
 	const { titleText, ...card } = listed
 	return { ...card, title: titleText, card }
 }
 
-type IssuePages = AsyncResult.AsyncResult<
-	{ readonly items: ReadonlyArray<IssueListed>; readonly more: { readonly _tag: string } },
+type TaskPages = AsyncResult.AsyncResult<
+	{ readonly items: ReadonlyArray<TaskListed>; readonly more: { readonly _tag: string } },
 	unknown
 >
 
-/** The issues a list has loaded so far, in the order the list asked for. */
-export const loadedIssues = (pages: IssuePages): ReadonlyArray<Issue> =>
+/** The tasks a list has loaded so far, in the order the list asked for. */
+export const loadedTasks = (pages: TaskPages): ReadonlyArray<Task> =>
 	Option.match(AsyncResult.value(pages), {
 		onNone: () => [],
-		onSome: ({ items }) => items.map(listedIssue),
+		onSome: ({ items }) => items.map(listedTask),
 	})
 
 /** Whether a list has more pages to ask for, and isn't asking already. */
-export const hasMoreIssues = (pages: IssuePages): boolean =>
+export const hasMoreTasks = (pages: TaskPages): boolean =>
 	Option.match(AsyncResult.value(pages), {
 		onNone: () => false,
 		onSome: ({ more }) => more._tag === "Available",
@@ -211,7 +209,7 @@ type Counts = AsyncResult.AsyncResult<
 	unknown
 >
 
-/** How many issues a list has in all, by status; undefined until the counts arrive. */
+/** How many tasks a list has in all, by status; undefined until the counts arrive. */
 export const countsOf = (counts: Counts): Readonly<Record<string, number>> | undefined =>
 	Option.match(AsyncResult.value(counts), {
 		onNone: () => undefined,
@@ -242,7 +240,7 @@ export const progressByProject = (pages: ProjectPages) =>
 		}),
 	)
 
-/** Every issue a filter finds, from its counts. */
+/** Every task a filter finds, from its counts. */
 export const totalOf = (counts: Counts): number | undefined => {
 	const byStatus = countsOf(counts)
 	return byStatus === undefined
@@ -287,7 +285,7 @@ export const detailedProject = (texts: Texts, details: ProjectDetails): Detailed
 export const projectsOf = (projects: ProjectsResult, texts: Texts): ReadonlyArray<Project> =>
 	projectCardsOf(projects).map((card) => shownProject(texts, card))
 
-/** The projects an issue can join: the ones that aren't archived. */
+/** The projects a task can join: the ones that aren't archived. */
 export const liveProjectsOf = (projects: ProjectsResult, texts: Texts): ReadonlyArray<Project> =>
 	projectsOf(projects, texts).filter((project) => !project.archived)
 
@@ -322,7 +320,7 @@ export const namesOf = (directory: DirectoryResult, agents?: AgentsResult) => [
 ]
 
 /**
- * Everyone who can appear in an issue's activity: people, and the agents
+ * Everyone who can appear in a task's activity: people, and the agents
  * they connected, as the person they act for via the agent.
  */
 export const actorsOf = (
@@ -358,19 +356,19 @@ export const failureText = (failure: {
 			switch (failure.rejection?._tag) {
 				case "NotActive":
 					return "They haven't joined this workspace yet."
-				case "IssueNotFiled":
-					return "This issue doesn't exist."
-				case "IssueAlreadyFiled":
-					return "This issue was already filed."
+				case "TaskNotFiled":
+					return "This task doesn't exist."
+				case "TaskAlreadyFiled":
+					return "This task was already filed."
 				case "Archived":
 					return "This is archived. Restore it to change it."
-				case "IssueProjectNotCreated":
+				case "ProjectNotCreated":
 					return "That project doesn't exist."
-				case "IssueProjectAlreadyCreated":
+				case "ProjectAlreadyCreated":
 					return "This project was already created."
-				case "IssueProjectIsArchived":
+				case "ProjectIsArchived":
 					return "That project is archived. Restore it first."
-				case "IssueTargetBeforeStart":
+				case "TaskTargetBeforeStart":
 					return "The target date is before the start date."
 				case "Changed":
 					return "Someone else changed this first. Your edit wasn't saved."
@@ -394,54 +392,50 @@ const settled = (request: string) =>
 			EditSettled.make({ request, reason: failureText(failure) }),
 	})
 
-export const describeIssue = (request: string, shown: DetailedIssue, description: string) =>
-	Kira.IssueDescribe.make({
+export const describeTask = (request: string, shown: DetailedTask, description: string) =>
+	Kira.TaskDescribe.make({
 		input: {
-			issueId: shown.id,
+			taskId: shown.id,
 			was: shown.described.box,
-			description: IssueDescription.plain(shown.id, description),
+			description: TaskDescription.plain(shown.id, description),
 		},
 	}).pipe(settled(request))
 
-export const archiveIssue = (request: string, issueId: IssueId) =>
-	Kira.IssueArchive.make({ input: { issueId } }).pipe(settled(request))
+export const archiveTask = (request: string, taskId: TaskId) =>
+	Kira.TaskArchive.make({ input: { taskId } }).pipe(settled(request))
 
-export const restoreIssue = (request: string, issueId: IssueId) =>
-	Kira.IssueRestore.make({ input: { issueId } }).pipe(settled(request))
+export const restoreTask = (request: string, taskId: TaskId) =>
+	Kira.TaskRestore.make({ input: { taskId } }).pipe(settled(request))
 
-export const editIssue = (
-	request: string,
-	shown: Issue,
-	change: Omit<IssueChange, "description">,
-) => {
-	const issueId = shown.id
+export const editTask = (request: string, shown: Task, change: Omit<TaskChange, "description">) => {
+	const taskId = shown.id
 	if (change.title !== undefined) {
-		return Kira.IssueRename.make({
-			input: { issueId, was: shown.card.title.box, title: IssueTitle.plain(issueId, change.title) },
+		return Kira.TaskRename.make({
+			input: { taskId, was: shown.card.title.box, title: TaskTitle.plain(taskId, change.title) },
 		}).pipe(settled(request))
 	}
 	if (change.status !== undefined) {
-		return Kira.IssueSetStatus.make({
-			input: { issueId, was: shown.status, status: change.status },
+		return Kira.TaskSetStatus.make({
+			input: { taskId, was: shown.status, status: change.status },
 		}).pipe(settled(request))
 	}
 	if (change.priority !== undefined) {
-		return Kira.IssueSetPriority.make({
-			input: { issueId, was: shown.priority, priority: change.priority },
+		return Kira.TaskSetPriority.make({
+			input: { taskId, was: shown.priority, priority: change.priority },
 		}).pipe(settled(request))
 	}
 	if (change.project !== undefined) {
-		return Kira.IssueSetProject.make({
-			input: { issueId, was: shown.project, project: change.project },
+		return Kira.TaskSetProject.make({
+			input: { taskId, was: shown.project, project: change.project },
 		}).pipe(settled(request))
 	}
-	return Kira.IssueAssign.make({
-		input: { issueId, was: shown.assignee, assignee: change.assignee ?? null },
+	return Kira.TaskAssign.make({
+		input: { taskId, was: shown.assignee, assignee: change.assignee ?? null },
 	}).pipe(settled(request))
 }
 
 export const describeProject = (request: string, shown: DetailedProject, description: string) =>
-	Kira.IssueProjectDescribe.make({
+	Kira.ProjectDescribe.make({
 		input: {
 			projectId: shown.id,
 			was: shown.described.box,
@@ -450,10 +444,10 @@ export const describeProject = (request: string, shown: DetailedProject, descrip
 	}).pipe(settled(request))
 
 export const archiveProject = (request: string, projectId: ProjectId) =>
-	Kira.IssueProjectArchive.make({ input: { projectId } }).pipe(settled(request))
+	Kira.ProjectArchive.make({ input: { projectId } }).pipe(settled(request))
 
 export const restoreProject = (request: string, projectId: ProjectId) =>
-	Kira.IssueProjectRestore.make({ input: { projectId } }).pipe(settled(request))
+	Kira.ProjectRestore.make({ input: { projectId } }).pipe(settled(request))
 
 export const editProject = (
 	request: string,
@@ -462,7 +456,7 @@ export const editProject = (
 ) => {
 	const projectId = shown.id
 	if (change.title !== undefined) {
-		return Kira.IssueProjectRename.make({
+		return Kira.ProjectRename.make({
 			input: {
 				projectId,
 				was: shown.card.title.box,
@@ -471,26 +465,26 @@ export const editProject = (
 		}).pipe(settled(request))
 	}
 	if (change.status !== undefined) {
-		return Kira.IssueProjectSetStatus.make({
+		return Kira.ProjectSetStatus.make({
 			input: { projectId, was: shown.status, status: change.status },
 		}).pipe(settled(request))
 	}
 	if (change.priority !== undefined) {
-		return Kira.IssueProjectSetPriority.make({
+		return Kira.ProjectSetPriority.make({
 			input: { projectId, was: shown.priority, priority: change.priority },
 		}).pipe(settled(request))
 	}
 	if (change.start !== undefined) {
-		return Kira.IssueProjectSetStart.make({
+		return Kira.ProjectSetStart.make({
 			input: { projectId, was: shown.start, start: change.start },
 		}).pipe(settled(request))
 	}
 	if (change.target !== undefined) {
-		return Kira.IssueProjectSetTarget.make({
+		return Kira.ProjectSetTarget.make({
 			input: { projectId, was: shown.target, target: change.target },
 		}).pipe(settled(request))
 	}
-	return Kira.IssueProjectSetLead.make({
+	return Kira.ProjectSetLead.make({
 		input: { projectId, was: shown.lead, lead: change.lead ?? null },
 	}).pipe(settled(request))
 }
@@ -525,10 +519,10 @@ export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
 }
 
 /**
- * Reads every list of issues again: the pages a screen holds, the counts and
- * the projects' progress. Run when the pulse says someone changed an issue.
+ * Reads every list of tasks again: the pages a screen holds, the counts and
+ * the projects' progress. Run when the pulse says someone changed a task.
  */
-export class RefreshIssues extends Command.Service<RefreshIssues>()("kira/RefreshIssues", {
+export class RefreshTasks extends Command.Service<RefreshTasks>()("kira/RefreshTasks", {
 	args: {},
 	success: Schema.Void,
 }) {
@@ -536,9 +530,9 @@ export class RefreshIssues extends Command.Service<RefreshIssues>()("kira/Refres
 		Effect.succeed(() =>
 			Effect.all(
 				[
-					Kira.IssueSearch.invalidate(),
-					Kira.IssueCounts.invalidate(),
-					Kira.IssueProjectSearch.invalidate(),
+					Kira.TaskSearch.invalidate(),
+					Kira.TaskCounts.invalidate(),
+					Kira.TaskProjectSearch.invalidate(),
 				],
 				{ discard: true },
 			),

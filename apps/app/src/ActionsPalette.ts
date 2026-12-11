@@ -7,9 +7,9 @@ import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Issue, IssueChange, Person } from "./Issue.ts"
-import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
-import { issueFields, personGlyph } from "./fields.ts"
+import type { Task, TaskChange, Person } from "./Task.ts"
+import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Task.ts"
+import { taskFields, personGlyph } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 import { text } from "./text.stylex.ts"
@@ -45,24 +45,24 @@ export interface PaletteEntry {
 	readonly key: string | undefined
 	readonly does:
 		| { readonly step: Exclude<PaletteStep, "commands"> }
-		| { readonly change: IssueChange }
+		| { readonly change: TaskChange }
 }
 
 const glyphOf = (key: "status" | "priority", value: string) =>
-	issueFields.find((f) => f.key === key)?.options?.find((o) => o.value === value)?.glyph
+	taskFields.find((f) => f.key === key)?.options?.find((o) => o.value === value)?.glyph
 
 const digit = (index: number) => (index < 9 ? String(index + 1) : undefined)
 
 export const paletteEntries = (
 	state: PaletteState,
-	selected: ReadonlyArray<Issue>,
+	selected: ReadonlyArray<Task>,
 	people: ReadonlyArray<Person>,
 	me: Person | undefined,
 	projects: ReadonlyArray<Project>,
 ): ReadonlyArray<PaletteEntry> => {
 	switch (state.step) {
 		case "commands": {
-			const allMine = me !== undefined && selected.every((issue) => issue.assignee === me.email)
+			const allMine = me !== undefined && selected.every((task) => task.assignee === me.email)
 			return [
 				{ id: "assign", label: "Assign to…", glyph: "none", key: "a", does: { step: "assignee" } },
 				...(me === undefined
@@ -254,7 +254,7 @@ export const ActionsPalette = <M>(
 ) => {
 	const shown = shownEntries(entries, state.query)
 	const highlight = Math.min(state.highlight, Math.max(0, shown.length - 1))
-	const count = `${state.items.length} ${state.items.length === 1 ? "issue" : "issues"}`
+	const count = `${state.items.length} ${state.items.length === 1 ? "task" : "tasks"}`
 	const listId = h.id("palette")
 	const keys = ({ key }: { readonly key: string }) => {
 		if (key === "ArrowDown") {

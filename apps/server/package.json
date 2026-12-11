@@ -15,8 +15,8 @@
 		"@kira/code": "workspace:*",
 		"@kira/core": "workspace:*",
 		"@kira/domain": "workspace:*",
-		"@kira/issues": "workspace:*",
 		"@kira/kit": "workspace:*",
+		"@kira/tasks": "workspace:*",
 		"alchemy": "catalog:",
 		"effect": "catalog:"
 	},

@@ -5,8 +5,8 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Email } from "@kira/core/Email"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/issues/Project.id"
-import { Day, ProjectDescription, ProjectTitle } from "@kira/issues/Project.values"
+import { ProjectId } from "@kira/core/Project/Project.id"
+import { Day, ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -17,8 +17,8 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Person } from "./Issue.ts"
-import { Priority } from "./Issue.ts"
+import type { Person } from "./Task.ts"
+import { Priority } from "./Task.ts"
 import { priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
 import { dayLabel, ProjectStatus, projectGroup } from "./Project.ts"
@@ -81,7 +81,7 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 
 const createProject = (draft: ProjectWriting) => {
 	const projectId = ProjectId.make(`project_${crypto.randomUUID().replaceAll("-", "")}`)
-	return Kira.IssueProjectCreate.make({
+	return Kira.ProjectCreate.make({
 		input: {
 			projectId,
 			title: ProjectTitle.plain(projectId, draft.title.trim()),
@@ -111,7 +111,7 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 		label: "Progress",
 		kind: "number",
 		format: { style: "percent" },
-		readOnly: "Worked out from the project's issues",
+		readOnly: "Worked out from the project's tasks",
 	},
 ]
 
@@ -194,9 +194,9 @@ export const ProjectsPage = Html.component({
 	}),
 	message: ProjectsPageMessage,
 	queries: {
-		projects: { query: Kira.IssueProjects, args: () => ({ key: WORKSPACE }) },
-		// Each project's progress, counted where the issues are kept.
-		progress: { query: Kira.IssueProjectSearch, args: () => ({ input: {} }) },
+		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
+		// Each project's progress, counted where the tasks are kept.
+		progress: { query: Kira.TaskProjectSearch, args: () => ({ input: {} }) },
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
@@ -366,7 +366,7 @@ export const ProjectsPage = Html.component({
 						noun: { one: "project", other: "projects" },
 						empty: {
 							title: "No projects yet",
-							hint: "Start one to group issues toward a goal.",
+							hint: "Start one to group tasks toward a goal.",
 							art: "statuses",
 						},
 						fresh: model.fresh,
