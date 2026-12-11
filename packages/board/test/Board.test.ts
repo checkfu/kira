@@ -769,6 +769,15 @@ describe("messages", () => {
 		)
 	})
 
+	it("a person retracts what their agent wrote for them, but its words stay the agent's", () => {
+		const { messages } = withTask()
+		messages.post({ id: "m1", homeType: "task", home: "t", body: "From Claude" }, claude, "k1")
+		refused("NotYours", () => messages.edit("m1", "body", "From Claude", "Ada's", ada(), "k2"))
+		refused("NotYours", () => messages.edit("m1", "archived", false, true, bob(), "k3"))
+		messages.edit("m1", "archived", false, true, ada(), "k4")
+		assert.isTrue(messages.get("m1")?.archived)
+	})
+
 	it("undo of a message's change asks the same as the change: whose it is", () => {
 		const { messages, history, undo } = withTask()
 		messages.post({ id: "m1", homeType: "task", home: "t", body: "Bob's" }, bob(), "k1")
@@ -888,6 +897,29 @@ describe("updates", () => {
 				"k8",
 			),
 		)
+	})
+
+	it("its writer or the person it was for archives it; no other person or agent", () => {
+		const made = withProject()
+		const other: Actor = { ...claude, by: "agent_other" }
+		made.updates.post(
+			{ id: "u1", project: "p", health: "on_track", description: "A" },
+			claude,
+			"k1",
+		)
+		made.updates.post(
+			{ id: "u2", project: "p", health: "on_track", description: "B" },
+			claude,
+			"k2",
+		)
+		made.updates.post({ id: "u3", project: "p", health: "on_track", description: "C" }, ada(), "k3")
+		// the agent its own; Ada her agent's
+		made.updates.edit("u1", "archived", false, true, claude, "k4")
+		made.updates.edit("u2", "archived", false, true, ada(), "k5")
+		refused("NotYours", () => made.updates.edit("u2", "archived", true, false, bob(), "k6"))
+		refused("NotYours", () => made.updates.edit("u2", "archived", true, false, other, "k7"))
+		// an agent never touches its person's own
+		refused("NotYours", () => made.updates.edit("u3", "archived", false, true, claude, "k8"))
 	})
 
 	it("archiving the project freezes its updates and archives nothing else", () => {

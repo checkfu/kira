@@ -31,8 +31,11 @@ export interface RecordType {
 	readonly follow?: (record: Row, field: string, to: Value) => void
 	/** Columns only the server sets, through `set`: facts it learned, such as a run's id. */
 	readonly facts?: ReadonlyArray<string>
-	/** Who may change a record, such as only its owner. Checked on every change, undo and purge. Throws Refused. */
-	readonly mayChange?: (record: Row, actor: Actor) => void
+	/**
+	 * Who may change a record, such as only its owner. Checked on every
+	 * change and undo with the field, and on a purge with "purged". Throws Refused.
+	 */
+	readonly mayChange?: (record: Row, actor: Actor, field: string) => void
 	/**
 	 * The records of this type that live on a record of another type, such
 	 * as a task's messages: purging that record erases them with it.
@@ -117,7 +120,7 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 	) => {
 		accepted(type, field, to)
 		const before = existing(type, id)
-		type.mayChange?.(before, actor)
+		type.mayChange?.(before, actor, field)
 		if (before["archived"] === 1 && field !== "archived") {
 			throw refusal("Archived")
 		}
@@ -270,7 +273,7 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		purge: (typeName: string, id: string, actor: Actor, key: string) => {
 			const type = typeOf(typeName)
 			const before = existing(type, id)
-			type.mayChange?.(before, actor)
+			type.mayChange?.(before, actor, "purged")
 			if (before["archived"] !== 1) {
 				throw refusal("NotArchived")
 			}

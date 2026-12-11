@@ -1,11 +1,11 @@
 import { Schema } from "effect"
-import type { RecordType, Records, Row } from "./Records.ts"
+import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Email, Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
-import { MessageBody } from "./Messages.ts"
+import { MessageBody, writerOrTheirPerson } from "./Messages.ts"
 
 /** How a project is going, as an update says. */
 export const Health = Schema.Literals(["on_track", "at_risk", "off_track"])
@@ -51,19 +51,12 @@ export const HEALTH_OF_PROJECT = `(SELECT health FROM updates
 	WHERE updates.project = projects.id AND updates.archived = 0
 	ORDER BY updates.created_at DESC, updates.id DESC LIMIT 1)`
 
-/** Only who wrote an update archives or restores it. */
-const writtenBy = (record: Row, actor: Actor) => {
-	if (record["by"] !== actor.by) {
-		throw refusal("NotYours", "Only who wrote an update can archive it.")
-	}
-}
-
 export const updateType = (sql: Sql): RecordType => ({
 	name: "update",
 	table: "updates",
 	// an update never changes: only whether it is archived
 	fields: {},
-	mayChange: writtenBy,
+	mayChange: (record, actor) => writerOrTheirPerson(record, actor, "an update"),
 	// updates on an archived project are as frozen as the project, as its thread is
 	checkChange: (update) => {
 		if (

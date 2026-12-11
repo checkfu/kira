@@ -66,11 +66,26 @@ const COLUMNS =
 	"id, home_type AS homeType, home, parent, author, by, body, archived, created_at AS createdAt, updated_at AS updatedAt"
 const TABLES = { task: "tasks", project: "projects" } as const
 
-/** Only who wrote a message changes or retracts it: a person their own, an agent its own. */
-const writtenBy = (record: Row, actor: Actor) => {
-	if (record["by"] !== actor.by) {
+/**
+ * Who may take down something written for a person (retract a message,
+ * archive an update): its writer, or the person it was written for, who
+ * answers for what their agents write. An agent never touches a person's
+ * own, nor another agent's.
+ */
+export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => {
+	const writer = record["by"] === actor.by
+	const theirs = actor.kind === "person" && record["author"] === actor.by
+	if (!writer && !theirs) {
+		throw refusal("NotYours", `Only who wrote ${what}, or the person it was for, can take it down.`)
+	}
+}
+
+/** A message's words change only by who wrote them; taking it down, also by its person. */
+const writtenBy = (record: Row, actor: Actor, field: string) => {
+	if (field === "body" && record["by"] !== actor.by) {
 		throw refusal("NotYours", "Only who wrote a message can change it.")
 	}
+	writerOrTheirPerson(record, actor, "a message")
 }
 
 export const messageType = (sql: Sql): RecordType => ({
