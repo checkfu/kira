@@ -33,6 +33,7 @@ import {
 } from "./Kira.ts"
 import type { Texts } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 /** Where agents connect: the door's MCP endpoint, or null where the app can't tell (local dev). */
 export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
@@ -261,6 +262,8 @@ const copyButton = (h: H, value: string, title: string) =>
 
 export const Settings = Html.component({
 	name: "Settings",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		section: Section,

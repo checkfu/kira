@@ -50,6 +50,7 @@ import {
 	textsOf,
 	textsToOpen,
 } from "./Kira.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 type Tab = "all" | "active" | "backlog" | "closed"
 const TabSchema = Schema.Literals(["all", "active", "backlog", "closed"])
@@ -186,6 +187,8 @@ const styles = stylex.create({
 
 export const ProjectsPage = Html.component({
 	name: "ProjectsPage",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		tab: TabSchema,
 		draft: ProjectDraftSchema,

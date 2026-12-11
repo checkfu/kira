@@ -377,6 +377,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 /** One session: what you asked and what the agent did, live, and a composer to keep going. */
 export const CodeSession = Html.component({
 	name: "CodeSession",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		events: Schema.Array(CodeEvent),
