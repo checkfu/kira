@@ -10,9 +10,9 @@ import { Priority, Title } from "./Values.ts"
 import type { Actor, Change } from "./Values.ts"
 
 /**
- * The door: what an agent connected over MCP can ask and do. Five tools,
- * the same however many commands there are: whoami, search, get, describe
- * and act. Agents name things as people do: a task by its key (KIR-12), a
+ * The door: what an agent connected over MCP can ask and do. Six tools,
+ * the same however many commands there are: whoami, search, get, describe,
+ * act and act_many. Agents name things as people do: a task by its key (KIR-12), a
  * project by its name, a person by "me", an email or a name. The door finds
  * the record, fills in `was` from it when the agent leaves it out, and
  * answers in plain fields.
@@ -354,6 +354,30 @@ export interface ActAnswer {
 	readonly task?: TaskSummary
 	readonly project?: ProjectSummary
 }
+
+/** How many commands one actMany call may run. */
+const MANY = 100
+
+/** One command's answer in actMany: what it did to which task or project, or why it was refused. */
+export const ActLine = Schema.Union([
+	Schema.Struct({
+		/** the command's place in the list, from 0 */
+		index: Schema.Int,
+		key: Schema.NullOr(Schema.String),
+		done: Schema.String,
+		/** the task's key, KIR-12 */
+		task: Schema.optional(Schema.String),
+		/** the project's name */
+		project: Schema.optional(Schema.String),
+	}),
+	Schema.Struct({
+		index: Schema.Int,
+		key: Schema.NullOr(Schema.String),
+		refused: Schema.String,
+		reason: Schema.String,
+	}),
+])
+export type ActLine = typeof ActLine.Type
 
 /** The call an agent makes: who it is, and how the door makes links and ids for it. */
 export interface DoorCall {
@@ -852,7 +876,7 @@ export const makeDoor = (board: Board) => {
 		return projectSummaryOf(project, call)
 	}
 
-	return {
+	const door = {
 		whoami: (call: DoorCall) => {
 			const person = call.actor.for ?? call.actor.by
 			return {
@@ -993,6 +1017,45 @@ export const makeDoor = (board: Board) => {
 					? {}
 					: { task: summaryOf(findTask(String(result.task)), call) }),
 			}
+		},
+	}
+	return {
+		...door,
+		/**
+		 * Runs several commands in order, each on its own: a refusal answers for
+		 * that command and the rest still run, since each is written or not by
+		 * itself. Each command's key makes a retry run it once, as act does.
+		 */
+		actMany: (
+			given: {
+				readonly commands: ReadonlyArray<{
+					readonly command: Command
+					readonly input: unknown
+					readonly key?: string | undefined
+				}>
+			},
+			call: DoorCall,
+		): ReadonlyArray<ActLine> => {
+			if (given.commands.length > MANY) {
+				throw refusal("BadInput", `At most ${MANY} commands in one call; send the rest in another.`)
+			}
+			return given.commands.map((one, index) => {
+				// every command makes its own ids: the call's seed, then its place. Unique while a
+				// command makes at most one record of a type, as every command does today.
+				const own: DoorCall = { ...call, newId: (type) => `${call.newId(type)}_${index}` }
+				const result = answering(() => door.act(one, own))
+				const key = one.key ?? null
+				if (Result.isFailure(result)) {
+					return { index, key, refused: result.failure.refused, reason: result.failure.reason }
+				}
+				return {
+					index,
+					key,
+					done: result.success.done,
+					...(result.success.task === undefined ? {} : { task: result.success.task.key }),
+					...(result.success.project === undefined ? {} : { project: result.success.project.name }),
+				}
+			})
 		},
 	}
 }

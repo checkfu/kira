@@ -6,6 +6,7 @@ import {
 	ProjectInFull,
 	ProjectSummary,
 	TaskInFull,
+	ActLine,
 	TaskSummary,
 } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
@@ -25,7 +26,7 @@ import * as Schema from "effect/Schema"
 
 /**
  * The MCP tools that carry the door's answers (see @kira/board/Door): a
- * fixed five, so the list an agent sees stays the same as commands are added.
+ * fixed six, so the list an agent sees stays the same as commands are added.
  */
 
 const Whoami = Tool.make("whoami", {
@@ -143,7 +144,26 @@ const Act = Tool.make("act", {
 	.annotate(Tool.Destructive, false)
 	.annotate(Tool.OpenWorld, false)
 
-export const DoorTools = Toolkit.make(Whoami, Search, Get, Describe, Act)
+const OneCommand = Schema.Struct({
+	command: Schema.Literals(COMMANDS),
+	input: Schema.Record(Schema.String, Schema.Unknown),
+	key: Schema.optional(
+		Schema.String.annotate({ description: "Any string; a retry with the same key runs once" }),
+	),
+})
+
+const ActMany = Tool.make("act_many", {
+	description:
+		"Run up to 100 commands (see describe) one after another. Each stands alone: a refused command answers why, the rest still run, and nothing is rolled back. Answers one short line per command, in the order sent, with its index: what it did and the task's key or project's name, or why it was refused. Sending the list again is safe only for commands that carry a `key`: those run once; a command without one runs again.",
+	parameters: Schema.Struct({ commands: Schema.Array(OneCommand) }),
+	success: Schema.Array(ActLine),
+	failure: DoorRefused,
+	failureMode: "return",
+})
+	.annotate(Tool.Destructive, false)
+	.annotate(Tool.OpenWorld, false)
+
+export const DoorTools = Toolkit.make(Whoami, Search, Get, Describe, Act, ActMany)
 
 /** The door's MCP endpoint over a board: request-scoped, so nothing outlives a request. */
 export const doorMcp = (board: Board, names: CallerHeaders) => {
@@ -182,6 +202,7 @@ export const doorMcp = (board: Board, names: CallerHeaders) => {
 		get: (given) => answer((caller) => door.get(given, caller)),
 		describe: () => Effect.succeed(door.describe()),
 		act: (given) => answer((caller) => door.act(given, caller)),
+		act_many: (given) => answer((caller) => door.actMany(given, caller)),
 	})
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
@@ -189,7 +210,7 @@ export const doorMcp = (board: Board, names: CallerHeaders) => {
 			McpServer.layerHttpRequestScoped({
 				name: "kira",
 				version: "0.1.0",
-				instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things. Every change is recorded as made by this agent for its person, and can be undone.`,
+				instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things (act_many runs a list of them in one call). Every change is recorded as made by this agent for its person, and can be undone.`,
 				path: "/mcp",
 				protocols: [McpProtocol.v2026_07_28],
 			}),
