@@ -280,6 +280,25 @@ describe("history and undo", () => {
 	})
 })
 
+describe("lists", () => {
+	it("reads oldest first, a page at a time", () => {
+		const { tasks } = board()
+		for (const id of ["a", "b", "c"]) {
+			tasks.file({ id, title: id }, ada(), `k${id}`)
+		}
+		const first = tasks.list({}, { order: "oldest", take: 2 })
+		assert.deepStrictEqual(
+			first.entries.map((task) => task.number),
+			[1, 2],
+		)
+		const rest = tasks.list({}, { order: "oldest", take: 2, after: first.cursor ?? "" })
+		assert.deepStrictEqual(
+			rest.entries.map((task) => task.number),
+			[3],
+		)
+	})
+})
+
 describe("undo your last change", () => {
 	it("walks back through the person's own changes since the page opened", () => {
 		const { tasks, undoLast, undo, history } = board()

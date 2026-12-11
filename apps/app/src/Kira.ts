@@ -237,7 +237,10 @@ const TaskPage = Schema.Struct({
 
 /** A list of tasks, a page at a time: more as the reader scrolls. */
 export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
-	args: { filter: TaskFilter, order: Schema.optional(Schema.Literals(["newest", "board"])) },
+	args: {
+		filter: TaskFilter,
+		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
+	},
 	page: TaskPage,
 	items: (page) => page.entries,
 	key: (task) => task.id,

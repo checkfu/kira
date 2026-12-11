@@ -61,7 +61,7 @@ export class Pulse extends Rpc.make("Pulse", { success: Schema.Int }) {}
 export class TaskList extends Rpc.make("TaskList", {
 	payload: {
 		filter: TaskFilter,
-		order: Schema.optional(Schema.Literals(["newest", "board"])),
+		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
 		after: Schema.optional(Schema.String),
 		take: Take,
 	},
