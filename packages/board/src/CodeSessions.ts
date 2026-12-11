@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
+import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -307,7 +308,7 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 		 */
 		terminalOf: (id: string, actor: Actor): CodeTerminal => {
 			// a person's to ask, never an agent's: refused before anything is said of the session
-			machines.all(actor)
+			personOnly("Machine", actor)
 			const session = read(id)
 			if (session === undefined || session.machine === null) {
 				throw refusal("NotFound")
