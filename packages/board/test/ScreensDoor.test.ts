@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { FRAME_HEADERS, fromAnotherSite } from "../src/ScreensDoor.ts"
+import { FRAME_HEADERS, fromAnotherSite, signInRules } from "../src/ScreensDoor.ts"
 
 const URL_ = "https://kira.example/api/rpc"
 const ask = (given: Partial<Parameters<typeof fromAnotherSite>[0]>) =>
@@ -32,5 +32,18 @@ describe("the screens door", () => {
 		assert.isTrue(ask({ method: "GET", upgrade: true }))
 		assert.isFalse(ask({ method: "GET", upgrade: true, origin: "https://kira.example" }))
 		assert.isTrue(ask({ method: "GET", upgrade: true, origin: "https://evil.example" }))
+	})
+
+	it("sign-in lets through the owner and whoever the deployment allows, and a mistake stops it", () => {
+		assert.deepStrictEqual(signInRules("Ada@Example.com", ""), [{ email: "ada@example.com" }])
+		assert.deepStrictEqual(
+			signInRules("ada@example.com", " ben@example.com, @Team.example ,ada@example.com,"),
+			[{ email: "ada@example.com" }, { email: "ben@example.com" }, { emailDomain: "team.example" }],
+		)
+		assert.throws(
+			() => signInRules("ada@example.com", "everyone"),
+			/neither an address nor a domain/u,
+		)
+		assert.throws(() => signInRules("ada@example.com", "@"), /neither/u)
 	})
 })

@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
+import { signInRules } from "@kira/board/ScreensDoor"
 import KiraServer from "@kira/server/KiraServer"
 import * as Alchemy from "alchemy"
 import * as Output from "alchemy/Output"
@@ -23,6 +24,8 @@ export default Alchemy.Stack(
 	},
 	Effect.gen(function* () {
 		const owner = yield* Config.String("KIRA_OWNER_EMAIL")
+		// Who else sign-in lets through to the screens; the board still decides who is in.
+		const allow = yield* Config.String("KIRA_ALLOW").pipe(Config.withDefault(""))
 		// The two databases the board lived in before it moved into the workspace object.
 		// Nothing reads or writes them now. They stay declared, so a deploy keeps them and
 		// what they hold, until the move has been checked on every deployment; then these
@@ -36,7 +39,7 @@ export default Alchemy.Stack(
 			rootDir: "apps/app",
 			main: "worker.ts",
 			env: { KIRA: server, OAUTH_KV: oauth },
-			access: { policies: [{ decision: "allow", include: [{ email: owner }] }] },
+			access: { policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }] },
 			dev: { access: { identity: { email: owner } } },
 			// every answer passes the worker, which marks it never to be framed
 			assets: { runWorkerFirst: true },
