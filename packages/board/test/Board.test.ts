@@ -412,6 +412,10 @@ const tasksLinked = () => {
 const blocks = (source: string, target: string) =>
 	({ sourceType: "task", source, kind: "blocks", targetType: "task", target }) as const
 
+/** Third relates to whichever record has the id "same". */
+const refs = (type: "task" | "project") =>
+	({ sourceType: "task", source: "third", kind: "refs", targetType: type, target: "same" }) as const
+
 describe("links", () => {
 	it("a task blocks another, which sees it as blocked by; both ways is refused", () => {
 		const { links, tasks, history } = tasksLinked()
@@ -428,9 +432,9 @@ describe("links", () => {
 		links.link(blocks("b", "c"), ada(), "l3")
 		links.link(blocks("c", "a"), ada(), "l4")
 		// a retry with the same key writes nothing more
-		const lines = history("link", "a>blocks>b").length
+		const lines = history("link", "task:a>blocks>task:b").length
 		links.link(blocks("a", "b"), ada(), "l1")
-		assert.strictEqual(history("link", "a>blocks>b").length, lines)
+		assert.strictEqual(history("link", "task:a>blocks>task:b").length, lines)
 	})
 
 	it("unlinking turns it off, linking again turns the same link on, and undo does each", () => {
@@ -447,11 +451,11 @@ describe("links", () => {
 		assert.deepStrictEqual(
 			links.of("task", "a").map((link) => [link.id, link.on]),
 			[
-				["a>blocks>b", true],
-				["b>blocks>a", false],
+				["task:a>blocks>task:b", true],
+				["task:b>blocks>task:a", false],
 			],
 		)
-		const last = history("link", "a>blocks>b").at(-1)
+		const last = history("link", "task:a>blocks>task:b").at(-1)
 		undo(last?.seq ?? 0, ada(), "z1")
 		assert.isFalse(links.of("task", "a")[0]?.on)
 	})
@@ -483,6 +487,27 @@ describe("links", () => {
 		assert.deepStrictEqual(
 			links.of("project", "p").map((link) => [link.other.id, link.other.number]),
 			[["a", 1]],
+		)
+	})
+
+	it("tells apart a task and a project that share an id", () => {
+		const { links, tasks, projects } = board()
+		tasks.file({ id: "same", title: "A task" }, ada(), "f1")
+		projects.create({ id: "same", title: "A project" }, ada(), "f2")
+		tasks.file({ id: "third", title: "Third" }, ada(), "f3")
+		links.link(refs("task"), ada(), "l1")
+		links.link(refs("project"), ada(), "l2")
+		assert.deepStrictEqual(
+			links.of("task", "third").map((link) => [link.other.type, link.other.title, link.on]),
+			[
+				["task", "A task", true],
+				["project", "A project", true],
+			],
+		)
+		links.unlink(refs("project"), ada(), "u1")
+		assert.deepStrictEqual(
+			links.of("task", "third").map((link) => link.on),
+			[true, false],
 		)
 	})
 
