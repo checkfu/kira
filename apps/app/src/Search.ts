@@ -114,6 +114,8 @@ export const Search = Html.component({
 				const text = model.query.trim()
 				return model.open ? { input: text === "" ? {} : { text } } : undefined
 			},
+			// One read when the typing pauses, not one a letter.
+			debounce: "150 millis",
 		},
 		// The task a key or number names, however many newer ones match the same text.
 		exact: {
