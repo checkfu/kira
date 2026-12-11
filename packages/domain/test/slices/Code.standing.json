@@ -1,0 +1,11 @@
+{
+	"CodeSession.AnAttachedRunHasNoFailure": "proved",
+	"CodeSession.NothingIsLost": "proved",
+	"CodeSession.TheOwnerNeverChanges": "proved",
+	"CodeSession.ItsCheckfuSessionNeverChanges": "proved",
+	"CodeSession.ArchivedIsFrozen": "proved",
+	"CodeSession.WasGuardsTheWrite": "proved",
+	"Code.ACodeSessionIsOpen": "reached",
+	"Code.ACodeSessionIsInAProject": "reached",
+	"Code.ACodeSessionIsArchived": "reached"
+}

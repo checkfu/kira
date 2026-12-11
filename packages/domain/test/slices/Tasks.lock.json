@@ -1,7 +1,7 @@
 {
 	"version": 1,
 	"rules": {
-		"Kira": {
+		"Tasks": {
 			"Counter.TheCounterNeverGoesBelowZero": {
 				"kind": "invariant",
 				"source": "(counter) => counter.last >= 0"
@@ -50,37 +50,25 @@
 				"kind": "transition",
 				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.task._tag === \"Live\" && before.task.assignee === command.was)"
 			},
-			"Kira.ATaskIsLive": {
+			"Tasks.ATaskIsLive": {
 				"kind": "sometimes",
 				"source": "(kira) => kira.Task.some((task) => task.state._tag === \"Live\")"
 			},
-			"Kira.ATaskIsArchived": {
+			"Tasks.ATaskIsArchived": {
 				"kind": "sometimes",
 				"source": "(kira) => kira.Task.some((task) => task.state._tag === \"Archived\")"
 			},
-			"Kira.ATaskIsAssigned": {
+			"Tasks.ATaskIsAssigned": {
 				"kind": "sometimes",
 				"source": "(kira) =>\n\t\t\tkira.Task.some((task) => task.state._tag === \"Live\" && task.state.assignee !== null)"
 			},
-			"Kira.ATasksNumberWasGivenOut": {
+			"Tasks.ATasksNumberWasGivenOut": {
 				"kind": "relation",
 				"source": "({ counter, task }) =>\n\t\t\t\ttask.state._tag === \"Absent\" ||\n\t\t\t\ttask.state.counter !== counter.id ||\n\t\t\t\ttask.state.number <= counter.state.last"
 			},
-			"Kira.TwoTasksNeverShareANumber": {
+			"Tasks.TwoTasksNeverShareANumber": {
 				"kind": "relation",
 				"source": "({ first, second }) =>\n\t\t\t\tfirst.state._tag === \"Absent\" ||\n\t\t\t\tsecond.state._tag === \"Absent\" ||\n\t\t\t\tfirst.state.counter !== second.state.counter ||\n\t\t\t\tfirst.state.number !== second.state.number"
-			},
-			"Agent.TheOwnerNeverChanges": {
-				"kind": "transition",
-				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.owner === before.owner)"
-			},
-			"Agent.ADisconnectedAgentStaysDisconnected": {
-				"kind": "transition",
-				"source": "({ before, after }) =>\n\t\t\tbefore._tag !== \"Disconnected\" || after._tag === \"Disconnected\""
-			},
-			"Kira.AnAgentIsDisconnected": {
-				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
 			},
 			"Project.StartsBeforeItsTarget": {
 				"kind": "invariant",
@@ -122,49 +110,9 @@
 				"kind": "transition",
 				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.project._tag === \"Live\" && before.project.lead === command.was)"
 			},
-			"Kira.ATaskIsInAProject": {
+			"Tasks.ATaskIsInAProject": {
 				"kind": "sometimes",
 				"source": "(kira) =>\n\t\t\tkira.Task.some(\n\t\t\t\t(task) => task.state._tag === \"Live\" && (task.state.project ?? null) !== null,\n\t\t\t)"
-			},
-			"Kira.AProjectIsLed": {
-				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Live\" && project.state.lead !== null)"
-			},
-			"Kira.AProjectIsArchived": {
-				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Archived\")"
-			},
-			"CodeSession.NothingIsLost": {
-				"kind": "transition",
-				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
-			},
-			"CodeSession.TheOwnerNeverChanges": {
-				"kind": "transition",
-				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.owner === before.owner)"
-			},
-			"CodeSession.ItsCheckfuSessionNeverChanges": {
-				"kind": "transition",
-				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\tbefore.checkfu === null ||\n\t\t\t(after._tag !== \"Absent\" && after.checkfu === before.checkfu)"
-			},
-			"CodeSession.ArchivedIsFrozen": {
-				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"CodeSessionRestore\""
-			},
-			"CodeSession.WasGuardsTheWrite": {
-				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Open\" ||\n\t\t\t((command._tag !== \"CodeSessionRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"CodeSessionMove\" || before.project === command.was))"
-			},
-			"Kira.ACodeSessionIsInAProject": {
-				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.CodeSession.some(\n\t\t\t\t(session) => session.state._tag === \"Open\" && session.state.project !== null,\n\t\t\t)"
-			},
-			"Kira.ACodeSessionIsArchived": {
-				"kind": "sometimes",
-				"source": "(kira) =>\n\t\t\tkira.CodeSession.some((session) => session.state._tag === \"Archived\")"
-			},
-			"CodeSession.AnAttachedRunHasNoFailure": {
-				"kind": "invariant",
-				"source": "(session) =>\n\t\t\tsession._tag === \"Absent\" || session.checkfu === null || session.failure === null"
 			},
 			"TaskImport.AnImportedTaskTakesTheNextNumber": {
 				"kind": "transition",
@@ -205,10 +153,6 @@
 			"Project.FromIsWhatWasThere": {
 				"kind": "transition",
 				"source": "({ before, events }) =>\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\tevents.every(\n\t\t\t\t(event) =>\n\t\t\t\t\t(event._tag !== \"ProjectRenamed\" || event.from.box === before.title) &&\n\t\t\t\t\t(event._tag !== \"ProjectDescribed\" || event.from.box === before.description) &&\n\t\t\t\t\t(event._tag !== \"ProjectStatusSet\" || event.from === before.status) &&\n\t\t\t\t\t(event._tag !== \"ProjectPrioritySet\" || event.from === before.priority) &&\n\t\t\t\t\t(event._tag !== \"ProjectStartSet\" || event.from === before.start) &&\n\t\t\t\t\t(event._tag !== \"ProjectTargetSet\" || event.from === before.target) &&\n\t\t\t\t\t(event._tag !== \"ProjectLeadSet\" || event.from === before.lead),\n\t\t\t)"
-			},
-			"Kira.AProjectIsPurged": {
-				"kind": "sometimes",
-				"source": "(kira) => kira.Project.some((project) => project.state._tag === \"Purged\")"
 			}
 		}
 	}

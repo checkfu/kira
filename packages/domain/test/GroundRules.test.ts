@@ -682,7 +682,7 @@ describe("ground rule 2: every record has the common part", () => {
 	it("knows which records can be archived", () => {
 		expect(
 			records.flatMap((record) => (record.states.includes("Archived") ? [record.name] : [])),
-		).toEqual(["Task", "Project", "CodeSession"])
+		).toEqual(["Project", "Task", "CodeSession"])
 	})
 
 	it("every record names each command, event and rule of the common part it is held to", () => {

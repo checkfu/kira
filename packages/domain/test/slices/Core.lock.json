@@ -1,0 +1,91 @@
+{
+	"version": 1,
+	"rules": {
+		"Core": {
+			"Counter.TheCounterNeverGoesBelowZero": {
+				"kind": "invariant",
+				"source": "(counter) => counter.last >= 0"
+			},
+			"Counter.TheCounterOnlyGoesUp": {
+				"kind": "transition",
+				"source": "({ before, after }) => after.last >= before.last"
+			},
+			"Person.APersonStaysActive": {
+				"kind": "transition",
+				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag === \"Active\""
+			},
+			"Agent.TheOwnerNeverChanges": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.owner === before.owner)"
+			},
+			"Agent.ADisconnectedAgentStaysDisconnected": {
+				"kind": "transition",
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag !== \"Disconnected\" || after._tag === \"Disconnected\""
+			},
+			"Core.AnAgentIsDisconnected": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.Agent.some((agent) => agent.state._tag === \"Disconnected\")"
+			},
+			"Project.StartsBeforeItsTarget": {
+				"kind": "invariant",
+				"source": "(project) =>\n\t\t\tproject._tag === \"Absent\" ||\n\t\t\tproject._tag === \"Purged\" ||\n\t\t\tproject.start === null ||\n\t\t\tproject.target === null ||\n\t\t\tproject.start <= project.target"
+			},
+			"Project.NothingIsLost": {
+				"kind": "transition",
+				"source": "Record.nothingIsLost"
+			},
+			"Project.FollowsLifecycle": {
+				"kind": "transition",
+				"source": "(step) => Record.followsLifecycle(step, lifecycle)"
+			},
+			"Project.ArchivedIsFrozen": {
+				"kind": "transition",
+				"source": "(step) => Record.archivedIsFrozen(step, lifecycle)"
+			},
+			"Project.FinishingArchivesNothing": {
+				"kind": "transition",
+				"source": "({ before, after, events }) =>\n\t\t\tevents.every((event) => event._tag !== \"ProjectStatusSet\") || after._tag === before._tag"
+			},
+			"Project.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\t((command._tag !== \"ProjectRename\" || before.title === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectDescribe\" || before.description === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetStatus\" || before.status === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetPriority\" || before.priority === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetStart\" || before.start === command.was) &&\n\t\t\t\t(command._tag !== \"ProjectSetTarget\" || before.target === command.was))"
+			},
+			"ProjectCreate.OnlyANewProjectIsCreated": {
+				"kind": "transition",
+				"source": "({ before }) => before.project._tag === \"Absent\""
+			},
+			"ProjectSetLead.WasGuardsTheWrite": {
+				"kind": "transition",
+				"source": "({ before, command, events }) =>\n\t\t\tevents.length === 0 ||\n\t\t\t(before.project._tag === \"Live\" && before.project.lead === command.was)"
+			},
+			"Core.AProjectIsLed": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Live\" && project.state.lead !== null)"
+			},
+			"Core.AProjectIsArchived": {
+				"kind": "sometimes",
+				"source": "(kira) =>\n\t\t\tkira.Project.some((project) => project.state._tag === \"Archived\")"
+			},
+			"Project.TopsHaveNoHome": {
+				"kind": "invariant",
+				"source": "Record.topsHaveNoHome"
+			},
+			"Project.TypeNeverChanges": {
+				"kind": "transition",
+				"source": "Record.typeNeverChanges"
+			},
+			"Project.UnlessChangedSinceGuards": {
+				"kind": "transition",
+				"source": "Record.unlessChangedSinceGuards"
+			},
+			"Project.FromIsWhatWasThere": {
+				"kind": "transition",
+				"source": "({ before, events }) =>\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\tevents.every(\n\t\t\t\t(event) =>\n\t\t\t\t\t(event._tag !== \"ProjectRenamed\" || event.from.box === before.title) &&\n\t\t\t\t\t(event._tag !== \"ProjectDescribed\" || event.from.box === before.description) &&\n\t\t\t\t\t(event._tag !== \"ProjectStatusSet\" || event.from === before.status) &&\n\t\t\t\t\t(event._tag !== \"ProjectPrioritySet\" || event.from === before.priority) &&\n\t\t\t\t\t(event._tag !== \"ProjectStartSet\" || event.from === before.start) &&\n\t\t\t\t\t(event._tag !== \"ProjectTargetSet\" || event.from === before.target) &&\n\t\t\t\t\t(event._tag !== \"ProjectLeadSet\" || event.from === before.lead),\n\t\t\t)"
+			},
+			"Core.AProjectIsPurged": {
+				"kind": "sometimes",
+				"source": "(kira) => kira.Project.some((project) => project.state._tag === \"Purged\")"
+			}
+		}
+	}
+}
