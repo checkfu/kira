@@ -1,10 +1,19 @@
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { ageOf, codeSessionsOf, runnerLabel, runStateOf } from "./Code.ts"
-import { CodeSessions, EditCode, failureText, liveProjectsOf, Projects } from "./Kira.ts"
-import { AppRoute, codeHref, codeSessionHref } from "./routes.ts"
+import {
+	EditCode,
+	failureText,
+	GetMe,
+	liveProjectsOf,
+	People,
+	Projects,
+	TeamCodeSessions,
+} from "./Kira.ts"
+import { AppRoute, codeHref, codeMachinesHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -24,6 +33,8 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 // Each row says where its run stands: starting, didn't start, or ready for you.
 
 const OTHERS = ":others"
+/** The group of everyone else's sessions. */
+const TEAM = ":team"
 
 /** The rows show what the run is doing, its model and when it last changed. */
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
@@ -87,14 +98,20 @@ export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
-	props: Schema.Struct({ current: Schema.NullOr(Schema.String), home: Schema.Boolean }),
+	props: Schema.Struct({
+		current: Schema.NullOr(Schema.String),
+		home: Schema.Boolean,
+		machines: Schema.Boolean,
+	}),
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: CodeSidebarMessage,
 	queries: {
-		sessions: { query: CodeSessions, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		sessions: { query: TeamCodeSessions, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
@@ -134,7 +151,12 @@ export const CodeSidebar = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const sessions = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
+		const everyones = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
+		// yours, by project; then everyone else's, to watch
+		const sessions = everyones.filter((s) => s.owner === me?.email)
+		const others = everyones.filter((s) => me !== undefined && s.owner !== me.email)
 		const projects = liveProjectsOf(h.queries.projects)
 		const now = Date.now()
 		const rowOf = (s: (typeof sessions)[number]) => ({
@@ -161,6 +183,19 @@ export const CodeSidebar = Html.component({
 				.map(rowOf),
 			collapsed: model.collapsed.includes(OTHERS),
 		})
+		if (others.length > 0) {
+			groups.push({
+				id: TEAM,
+				name: "Team",
+				// whose it is, where a row of your own says what runs it
+				workspaces: others.map((s) => ({
+					...rowOf(s),
+					branch: people.find((each) => each.email === s.owner)?.name ?? s.owner,
+				})),
+				collapsed: model.collapsed.includes(TEAM),
+				readOnly: true,
+			})
+		}
 		return h.div.attrs(sx(styles.root)).children(
 			h.h2.attrs(sx(styles.heading)).children("Code"),
 			h.a
@@ -170,6 +205,13 @@ export const CodeSidebar = Html.component({
 					...sx(styles.new, h.props.home && styles.current),
 				})
 				.children(FrameIcon(h, "pencil"), "New session"),
+			h.a
+				.attrs({
+					href: codeMachinesHref(),
+					"aria-current": h.props.machines ? "page" : undefined,
+					...sx(styles.new, h.props.machines && styles.current),
+				})
+				.children(FrameIcon(h, "terminal"), "Machines"),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			WorkspaceList(h, {
 				key: "sessions",

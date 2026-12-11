@@ -9,7 +9,7 @@ import { CodeHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
-import { CodeSessions, KiraClient } from "./Kira.ts"
+import { CodeSessions, KiraClient, Machines, TeamCodeSessions } from "./Kira.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // Code's side of the screen: start a session, talk to it, and follow what its agent does. Every call
@@ -209,6 +209,39 @@ export class OpenCode extends Command.Service<OpenCode>()("kira/OpenCode", {
 	)
 }
 
+export const MachineRevoked = Schema.TaggedStruct("MachineRevoked", {
+	error: Schema.NullOr(Schema.String),
+})
+
+/** Disconnect one of your machines: its sign-in ends, and its sessions close to everyone. */
+export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/RevokeMachine", {
+	args: { id: Schema.String },
+	success: MachineRevoked,
+	invalidates: () => [Machines, MachinesOnline, CodeSessions, TeamCodeSessions],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const decodeMachine = Schema.decodeUnknownOption(MachineId)
+			return ({ id }: { readonly id: string }) =>
+				Option.match(decodeMachine(id), {
+					onNone: () => Effect.succeed(MachineRevoked.make({ error: "No such machine." })),
+					onSome: (machine) =>
+						client.MachineRevoke({ id: machine }).pipe(
+							Effect.as(MachineRevoked.make({ error: null })),
+							Effect.catch((error) =>
+								Effect.succeed(
+									MachineRevoked.make({
+										error: error._tag === "Refused" ? error.message : "Couldn't reach the server.",
+									}),
+								),
+							),
+						),
+				})
+		}),
+	)
+}
+
 /** The machines whose line to Kira is up right now. */
 export class MachinesOnline extends Query.Service<MachinesOnline>()("kira/MachinesOnline", {
 	success: Schema.Array(Schema.String),
@@ -290,7 +323,15 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 export const runStateOf = (card: {
 	readonly checkfu: string | null
 	readonly failure: "refused" | "unreachable" | null
-}) => (card.checkfu !== null ? "running" : card.failure === null ? "starting" : "failed")
+	/** on a person's machine, it runs once its terminal has started there */
+	readonly machine?: string | null
+	readonly terminal?: string | null
+}) =>
+	card.checkfu !== null || (typeof card.machine === "string" && typeof card.terminal === "string")
+		? "running"
+		: card.failure === null
+			? "starting"
+			: "failed"
 
 /** Why a start failed, in the person's words. */
 export const failureWords = (failure: "refused" | "unreachable") =>

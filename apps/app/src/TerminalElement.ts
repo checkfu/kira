@@ -30,6 +30,7 @@ export interface LineState {
 }
 
 const RETRY_AFTER = 2000
+const MAX_REFUSALS = 3
 const utf8 = new TextEncoder()
 const isBuffer = Schema.is(Schema.instanceOf(ArrayBuffer))
 
@@ -49,6 +50,8 @@ const define = () => {
 		#sizes: ResizeObserver | undefined
 		#retry: ReturnType<typeof setTimeout> | undefined
 		#state: LineState = { online: false, steer: false, ended: null }
+		/** How many times running the line was refused before it opened. */
+		#refusals = 0
 
 		get session() {
 			return this.#session
@@ -146,6 +149,7 @@ const define = () => {
 			socket.binaryType = "arraybuffer"
 			this.#socket = socket
 			socket.addEventListener("open", () => {
+				this.#refusals = 0
 				this.#fit?.fit()
 				this.#say(terminal.cols, terminal.rows)
 			})
@@ -181,10 +185,17 @@ const define = () => {
 					return
 				}
 				this.#socket = undefined
-				if (this.#state.ended === null) {
-					this.#tell({ online: false })
-					this.#retry = setTimeout(() => this.#dial(), RETRY_AFTER)
+				if (this.#state.ended !== null) {
+					return
 				}
+				// a line Kira keeps refusing is one this person may no longer open: stop asking
+				this.#refusals += 1
+				if (this.#refusals > MAX_REFUSALS) {
+					this.#tell({ online: false, ended: "This session's terminal can't be opened any more." })
+					return
+				}
+				this.#tell({ online: false })
+				this.#retry = setTimeout(() => this.#dial(), RETRY_AFTER)
 			})
 		}
 	}

@@ -14,7 +14,10 @@ import {
 	CodeModels,
 	HARNESSES,
 	harnessLabel,
+	MACHINE_HARNESSES,
+	MachinesOnline,
 	modelLabel,
+	OpenCode,
 	runnerLabel,
 	failureWords,
 	isWorking,
@@ -25,7 +28,7 @@ import {
 	turnsOf,
 } from "./Code.ts"
 import type { Turn } from "./Code.ts"
-import { CodeGet, CodeSessions, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
+import { CodeGet, CodeSessions, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import { AppRoute, codeSessionHref, projectHref } from "./routes.ts"
 import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { DISPLAY, statusOf } from "./CodeSidebar.ts"
@@ -38,6 +41,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
 import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
@@ -48,6 +52,9 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 
 // Code: a coding agent you talk to. The home asks what to build, in a project or on its own; a
 // session shows each message you sent and what the agent did with it, live, with a composer under it.
+
+/** The choice that stands for running in the cloud. */
+const CLOUD = "cloud"
 
 /** How long a start may take before the screen offers to try again. */
 const STALLED_AFTER = 45_000
@@ -212,9 +219,52 @@ const pickers = <M>(
 		readonly model: string | null
 		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
 		readonly pickedProject: (project: string | null) => M
+		/** The caller's own machines, and which are reachable now. */
+		readonly machines: ReadonlyArray<{
+			readonly id: string
+			readonly name: string
+			readonly online: boolean
+		}>
+		/** The machine to run on; null runs in the cloud. */
+		readonly machine: string | null
+		readonly pickedMachine: (machine: string | null) => M
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
+		// where it runs: the cloud, or one of the person's own machines, on their own sign-in there
+		options.machines.length > 0 &&
+			Menu(h, {
+				key: "where",
+				props: {
+					label:
+						options.machines.find((machine) => machine.id === options.machine)?.name ?? "Cloud",
+					title: "Runs on",
+					emphasis: "ghost",
+					size: "sm",
+					entries: [
+						{
+							_tag: "Radio",
+							group: "where",
+							label: "Runs on",
+							value: options.machine ?? CLOUD,
+							options: [
+								{ value: CLOUD, label: "Cloud", description: "Kira's own agent" },
+								...options.machines.map((machine) => ({
+									value: machine.id,
+									label: machine.name,
+									description: machine.online
+										? "Your machine, on the coding tools signed in there"
+										: "Your machine · offline",
+									...(machine.online ? {} : { disabled: true }),
+								})),
+							],
+						},
+					],
+				},
+				onEmit: only({
+					RequestedPickRadio: ({ value }) => options.pickedMachine(value === CLOUD ? null : value),
+				}),
+			}),
 		EnvironmentPicker(h, {
 			key: "project",
 			allowNone: true,
@@ -230,12 +280,20 @@ const pickers = <M>(
 		}),
 		AgentPicker(h, {
 			key: "agent",
-			agents: HARNESSES.map((x) => ({ id: x.id, name: x.label })),
+			// a machine runs the coding agents signed in there; it has no models to pick
+			agents: (options.machine === null ? HARNESSES : MACHINE_HARNESSES).map((x) => ({
+				id: x.id,
+				name: x.label,
+			})),
 			// until the harness's models arrive, the button names the one asked for
-			models: options.models.map((id) => ({ id, name: modelLabel(id) })),
+			models:
+				options.machine === null
+					? options.models.map((id) => ({ id, name: modelLabel(id) }))
+					: // the tool picks its own model there: the button names the tool
+						[{ id: options.harness, name: harnessLabel(options.harness) }],
 			value: {
 				harness: options.harness,
-				model: options.model ?? "",
+				model: options.machine === null ? (options.model ?? "") : options.harness,
 				effort: "default",
 				fast: false,
 			},
@@ -246,6 +304,7 @@ const pickers = <M>(
 const CodeHomeMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
+	PickedMachine: { machine: Schema.NullOr(Schema.String) },
 	Sent: { text: Schema.String, request: Schema.String },
 	CodeStarted: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	RequestedOpen: { href: Schema.String },
@@ -266,17 +325,28 @@ export const CodeHome = Html.component({
 		harness: CodeHarness,
 		/** the model picked; null takes the harness's first */
 		model: Schema.NullOr(Schema.String),
+		/** the machine to run on; null runs in the cloud */
+		machine: Schema.NullOr(Schema.String),
 		outcome: Schema.NullOr(Outcome),
 	}),
 	message: CodeHomeMessage,
 	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		machines: { query: Machines, args: () => ({}) },
+		online: { query: MachinesOnline, args: () => ({}) },
 		models: { query: CodeModels, args: ({ model }) => ({ harness: model.harness }) },
 		projects: { query: Projects, args: () => ({}) },
 		sessions: { query: CodeSessions, args: () => ({}) },
 	},
 })
 	.make({
-		init: ($) => ({ project: $.props.project, harness: "pi" as const, model: null, outcome: null }),
+		init: ($) => ({
+			project: $.props.project,
+			harness: "pi" as const,
+			model: null,
+			machine: null,
+			outcome: null,
+		}),
 		update: ($, message) =>
 			CodeHomeMessage.match(message, {
 				PickedProject: ({ project }) => $.evolve({ project }),
@@ -290,7 +360,25 @@ export const CodeHome = Html.component({
 						? $.evolve({ model })
 						: $.evolve({ harness: next, model: null })
 				},
+				// a machine runs Claude Code or Codex; the cloud keeps whatever was picked
+				PickedMachine: ({ machine }) =>
+					$.evolve({
+						machine,
+						// a model is the cloud agent's to pick, and is asked for again there
+						model: null,
+						harness: machine !== null && $.model.harness === "pi" ? "claude-code" : $.model.harness,
+					}),
 				Sent: ({ text, request }) => {
+					if ($.model.machine !== null && $.model.harness !== "pi") {
+						return $.evolve({ outcome: pending(request) }).run(
+							OpenCode.make({
+								prompt: text,
+								project: $.model.project,
+								machine: $.model.machine,
+								harness: $.model.harness,
+							}),
+						)
+					}
 					const model = modelOf($.queries.models, $.model.model)
 					if (model === null) {
 						return $.evolve({
@@ -337,6 +425,19 @@ export const CodeHome = Html.component({
 			const projects = liveProjectsOf(h.queries.projects)
 			const project = projects.find((p) => p.id === model.project)
 			const now = Date.now()
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+			const online = Option.getOrElse(
+				AsyncResult.value(h.queries.online),
+				(): ReadonlyArray<string> => [],
+			)
+			// only your own machines run your sessions
+			const mine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+				.filter((machine) => machine.owner === me?.email)
+				.map((machine) => ({
+					id: machine.id,
+					name: machine.name,
+					online: online.includes(machine.id),
+				}))
 			// your latest sessions, in this project when one is picked
 			const recent = codeSessionsOf(h.queries.sessions)
 				.filter((s) => !s.archived && (model.project === null || s.project === model.project))
@@ -383,6 +484,9 @@ export const CodeHome = Html.component({
 								model: modelOf(h.queries.models, model.model),
 								picked: (choice) => CodeHomeMessage.PickedAgent(choice),
 								pickedProject: (project) => CodeHomeMessage.PickedProject({ project }),
+								machines: mine,
+								machine: model.machine,
+								pickedMachine: (machine) => CodeHomeMessage.PickedMachine({ machine }),
 							}),
 						},
 					}),
@@ -414,7 +518,10 @@ export const CodeHome = Html.component({
 		},
 	})
 	// its ids come from the browser's crypto, which the app's own layer keeps to itself
-	.pipe(Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))
+	.pipe(
+		Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
+		Component.provide(OpenCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
+	)
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
 	GotEvent: { event: CodeEvent },
