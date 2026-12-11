@@ -130,7 +130,15 @@ export const handlers = (
 					),
 				)
 			}),
-		People: (_, { headers }) => read("People", headers, () => board.people.list()),
+		// everyone the workspace knows, each with their state: the invited and the removed too,
+		// since history still names them
+		People: (_, { headers }) => read("People", headers, (actor) => board.people.everyone(actor.at)),
+		PersonInvite: ({ email }, { headers }) =>
+			change("PersonInvite", headers, (actor) => board.people.invite(email, actor)),
+		PersonWithdraw: ({ email }, { headers }) =>
+			change("PersonWithdraw", headers, (actor) => board.people.withdraw(email, actor)),
+		PersonRemove: ({ email, key }, { headers }) =>
+			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
 		Agents: (_, { headers }) =>
 			read("Agents", headers, (actor) => board.agents.of(actor.for ?? actor.by)),
 		AgentDisconnect: ({ id }, { headers }) =>

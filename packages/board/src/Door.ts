@@ -680,7 +680,7 @@ export const makeDoor = (board: Board) => {
 
 	/** Who did something, as the app names them: "Ada", or "Ada via Claude". */
 	const actors = () => {
-		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return (line: Change) => {
 			const person = names.get(line.for ?? line.by) ?? line.for ?? line.by
 			const via = line.kind === "agent" ? board.agentName(line.by) : undefined
@@ -689,7 +689,7 @@ export const makeDoor = (board: Board) => {
 	}
 	/** Messages with these words, newest first, named as threads name people. */
 	const messagesWith = (words: string): ReadonlyArray<MessageHit> => {
-		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return board.messages.find(words, 50).map((message) => {
 			const person = names.get(message.author) ?? message.author
 			const via = message.by === message.author ? undefined : board.agentName(message.by)
@@ -705,7 +705,7 @@ export const makeDoor = (board: Board) => {
 	/** A record's newest messages, oldest first, named as activity names people. */
 	/** A project's newest updates, each with who wrote it as the thread names them. */
 	const updatesOf = (project: string): ReadonlyArray<UpdateLine> => {
-		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return board.updates
 			.of(project)
 			.slice(0, UPDATES_SHOWN)
@@ -725,7 +725,7 @@ export const makeDoor = (board: Board) => {
 		return fields.length === 0 ? {} : { outside: fields }
 	}
 	const threadOf = (type: "task" | "project", id: string) => {
-		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		const all = board.messages.thread(type, id)
 		return {
 			thread: all.slice(-THREAD_SHOWN).map((message) => {

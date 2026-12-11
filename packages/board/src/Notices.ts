@@ -151,7 +151,7 @@ export const makeNotices = (sql: Sql) => {
 		rows(
 			sql,
 			Schema.Struct({ email: Schema.String, name: Schema.String }),
-			"SELECT email, name FROM people",
+			"SELECT email, name FROM people WHERE state = 'active'",
 		)
 	const followers = (type: string, id: string) =>
 		rows(
@@ -166,7 +166,7 @@ export const makeNotices = (sql: Sql) => {
 		again
 			? sql.run(
 					`INSERT INTO follows (person, subject_type, subject, following, at)
-					SELECT email, ?, ?, 1, ? FROM people WHERE email = ?
+					SELECT email, ?, ?, 1, ? FROM people WHERE email = ? AND state = 'active'
 					ON CONFLICT DO UPDATE SET following = 1, at = excluded.at`,
 					type,
 					id,
@@ -175,7 +175,7 @@ export const makeNotices = (sql: Sql) => {
 				)
 			: sql.run(
 					`INSERT INTO follows (person, subject_type, subject, following, at)
-					SELECT email, ?, ?, 1, ? FROM people WHERE email = ?
+					SELECT email, ?, ?, 1, ? FROM people WHERE email = ? AND state = 'active'
 					ON CONFLICT DO NOTHING`,
 					type,
 					id,
@@ -393,7 +393,7 @@ export const makeNotices = (sql: Sql) => {
 		// only members hear: agents and strangers are not in people
 		sql.run(
 			`INSERT INTO notices (person, subject_type, subject, state)
-			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person'
+			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person' AND people.state = 'active'
 			WHERE true
 			ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
 			subjectType,

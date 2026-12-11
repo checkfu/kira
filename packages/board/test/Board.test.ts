@@ -606,6 +606,7 @@ describe("stars", () => {
 
 	it("are each person's own, listed in the order starred, and go with a purged record", () => {
 		const { tasks, projects, stars, people } = board()
+		people.invite(BEN, person("ada@example.com", 1))
 		people.join(BEN, "Ben", person(BEN, 1))
 		tasks.file({ id: "t", title: "Fix login" }, ada(), "f1")
 		projects.create({ id: "p", title: "Launch" }, ada(), "f2")
@@ -712,6 +713,7 @@ describe("messages", () => {
 	const bob = (at = 1000): Actor => person(BOB, at)
 	const withTask = () => {
 		const made = board()
+		made.people.invite(BOB, person("ada@example.com", 1))
 		made.people.join(BOB, "Bob", person(BOB, 1))
 		made.tasks.file({ id: "t", title: "Task" }, ada(), "k0")
 		return made
@@ -837,6 +839,7 @@ describe("updates", () => {
 	const bob = (at = 1000): Actor => person(BOB, at)
 	const withProject = () => {
 		const made = board()
+		made.people.invite(BOB, person("ada@example.com", 1))
 		made.people.join(BOB, "Bob", person(BOB, 1))
 		made.projects.create({ id: "p", title: "Launch" }, ada(), "k0")
 		return made

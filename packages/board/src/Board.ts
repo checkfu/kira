@@ -9,7 +9,7 @@ import { makeStars } from "./Stars.ts"
 import { makeNotices } from "./Notices.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import { makeUpdates, updateType } from "./Updates.ts"
-import { makePeople, personOnly } from "./People.ts"
+import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
@@ -164,6 +164,46 @@ export const makeBoard = (sql: Sql) => {
 			[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
 				(a, b) => a.seq - b.seq,
 			),
+		/**
+		 * Removes a member, and what follows from it, together: their agents
+		 * are disconnected (and the questions those left open withdrawn), the
+		 * tasks assigned to them are unassigned and lose those agents as
+		 * delegates, and the projects they lead have no lead. Each is a change
+		 * in history by whoever removed them, so each can be put back.
+		 */
+		removePerson: (email: string, actor: Actor, key: string): void =>
+			sql.atomically(() => {
+				people.remove(email, actor)
+				const gone = emailOf(email)
+				const theirs = agents.of(gone)
+				sql.run(
+					"UPDATE agents SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",
+					actor.at,
+					gone,
+				)
+				sql.run(
+					`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
+					WHERE "for" = ? AND state = 'asked'`,
+					actor.at,
+					gone,
+				)
+				const ids = (query: string, ...binds: Array<string>) =>
+					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
+				for (const agent of theirs) {
+					for (const id of ids(
+						"SELECT id FROM tasks WHERE delegate = ? AND archived = 0",
+						agent.id,
+					)) {
+						records.edit("task", id, "delegate", agent.id, null, actor, `${key}:delegate:${id}`)
+					}
+				}
+				for (const id of ids("SELECT id FROM tasks WHERE assignee = ? AND archived = 0", gone)) {
+					records.edit("task", id, "assignee", gone, null, actor, `${key}:assignee:${id}`)
+				}
+				for (const id of ids("SELECT id FROM projects WHERE lead = ? AND archived = 0", gone)) {
+					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)
+				}
+			}),
 		/** The fields of a record whose current words an untrusted agent wrote; see `Records.outside`. */
 		outside: records.outside,
 		/** Which of these records hold words from outside; see `Records.outsideAmong`. */
