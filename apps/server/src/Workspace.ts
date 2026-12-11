@@ -5,7 +5,10 @@ import { makeBoard } from "@kira/board/Board"
 import { answering } from "@kira/board/Door"
 import { ACTOR_HEADER, AGENT_HEADER, callerHeaders, handlers } from "@kira/board/Handlers"
 import type { Bind, Sql } from "@kira/board/Sql"
+import * as Alchemy from "alchemy"
+import type { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Clock from "effect/Clock"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Schema from "effect/Schema"
@@ -20,6 +23,10 @@ import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
+import { makeImportJob } from "./ImportJob.ts"
+import type { JobStore, SourceFor } from "./ImportJob.ts"
+import { IMPORT_START_PATH, makeImportRoutes } from "./ImportRoutes.ts"
+import { trackerApi } from "./TrackerApi.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -93,8 +100,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Cloudflare.R2.ReadWriteBucket(Files).pipe(
 				Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
 			),
+			// where imports from the tracker read; unset, this workspace imports none
+			Effect.orDie(Config.option(Config.String("TRACKER_API_URL"))),
 		]),
-		([checkfu, state, bucket]) =>
+		([checkfu, state, bucket, trackerUrl]) =>
 			Effect.gen(function* () {
 				const board = makeBoard(sqlOf(state.raw.storage))
 				const code = makeCodeRoutes(board, checkfu)
@@ -130,20 +139,63 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 					}
 				})
+				const tracker = Option.flatMap(trackerUrl, (url) =>
+					URL.canParse(url) ? Option.some(trackerApi(new URL(url))) : Option.none(),
+				)
+				const sourceFor: SourceFor = (source, key) =>
+					source === "tracker"
+						? Option.flatMap(tracker, (api) => Option.fromNullishOr(api(key)))
+						: Option.none()
+				// the job's own storage: the object's key-value store, never a table a backup reads
+				const store: JobStore = {
+					get: (key) => Effect.promise(() => state.raw.storage.get(key)),
+					put: (key, value) => Effect.promise(() => state.raw.storage.put(key, value)),
+					delete: (key) => Effect.asVoid(Effect.promise(() => state.raw.storage.delete(key))),
+				}
+				const job = makeImportJob(board, store, sourceFor)
+				const made: StepHolder = {}
+				const again = (id: string, after: number, at: number) =>
+					made.step === undefined
+						? Effect.void
+						: made.step
+								.schedule(id, { after: `${after} millis`, payload: { id }, progress: at })
+								.pipe(Effect.ignore)
+				// One step of an import per delivery, at least once; each step is idempotent.
+				made.step = yield* Alchemy.makeCallback("import-step", (payload: { id: string }) =>
+					Effect.gen(function* () {
+						const at = yield* Clock.currentTimeMillis
+						const next = yield* job.step(payload.id, at)
+						yield* tell
+						if (next._tag !== "Idle") {
+							yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at)
+						}
+					}),
+				)
+				const runtime = yield* Effect.context<RuntimeContext>()
+				/** Something an import's job waits on happened: its next step, now. */
+				const nudge = (id: string) =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) =>
+						again(id, 0, at).pipe(Effect.provideContext(runtime)),
+					)
+				const imports = makeImportRoutes(board, job, sourceFor, nudge)
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
 						Api.toLayer(
-							handlers(board, names, (session, actor) =>
-								// The command answers at once; its run starts behind it.
-								Effect.map(Effect.context<never>(), (context) => {
-									state.raw.waitUntil(
-										Effect.runPromiseWith(context)(
-											Effect.andThen(startRun(board, checkfu, session, actor), tell),
-										),
-									)
-								}),
+							handlers(
+								board,
+								names,
+								(session, actor) =>
+									// The command answers at once; its run starts behind it.
+									Effect.map(Effect.context<never>(), (context) => {
+										state.raw.waitUntil(
+											Effect.runPromiseWith(context)(
+												Effect.andThen(startRun(board, checkfu, session, actor), tell),
+											),
+										)
+									}),
+								nudge,
 							),
 						),
 						RpcSerialization.layerNdjson,
@@ -195,6 +247,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === CONNECT_PATH && request.method === "POST") {
 							return yield* connect
 						}
+						if (path === IMPORT_START_PATH && request.method === "POST") {
+							return yield* Effect.ensuring(imports, tell)
+						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
 							return yield* filed.value
@@ -221,9 +276,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.ignore,
 						),
 				}
-			}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+			}).pipe(Effect.provide([SecureRandom.layerWebCrypto, Cloudflare.DurableObjectCallbacks])),
 	),
 ) {}
+
+/** The import step's callback, once it is made: the callback schedules its own next step. */
+interface StepHolder {
+	step?: Alchemy.Callback<{ id: string }>
+}
 
 /** The one workspace this server holds. */
 export const workspace = Effect.map(Workspace, (objects) => () => objects.getByName("workspace"))

@@ -86,3 +86,4 @@ jobs:
           CHECKFU_URL: ${{ secrets.CHECKFU_URL }}
           CHECKFU_API_KEY: ${{ secrets.CHECKFU_API_KEY }}
           KIRA_LOCATION_HINT: ${{ vars.KIRA_LOCATION_HINT }}
+          TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}

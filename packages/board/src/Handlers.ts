@@ -79,6 +79,8 @@ export const handlers = (
 	names: CallerHeaders,
 	/** Starts a code session's run, after the command that asked for it has answered. */
 	startRun: (session: CodeSession, actor: Actor) => Effect.Effect<void> = () => Effect.void,
+	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
+	importMoved: (id: string) => Effect.Effect<void> = () => Effect.void,
 ) => {
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board)
@@ -375,9 +377,17 @@ export const handlers = (
 				return board.imports.list()
 			}),
 		ImportConfirm: ({ id, people, ticked }, { headers }) =>
-			change("ImportConfirm", headers, (actor) => board.imports.confirm(id, people, ticked, actor)),
+			Effect.tap(
+				change("ImportConfirm", headers, (actor) =>
+					board.imports.confirm(id, people, ticked, actor),
+				),
+				() => importMoved(id),
+			),
 		ImportStop: ({ id }, { headers }) =>
-			change("ImportStop", headers, (actor) => board.imports.stop(id, actor)),
+			Effect.tap(
+				change("ImportStop", headers, (actor) => board.imports.stop(id, actor)),
+				() => importMoved(id),
+			),
 		GroupChanges: ({ group }, { headers }) =>
 			read("GroupChanges", headers, (actor) => board.undoGroups.changes(group, actor)),
 		GroupUndoPlan: ({ group }, { headers }) =>

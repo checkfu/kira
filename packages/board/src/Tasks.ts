@@ -154,6 +154,14 @@ export const numberIn = (text: string): number | undefined => {
 	return match?.[1] === undefined ? undefined : Number(match[1])
 }
 
+/** The workspace's own task prefix, as its settings hold it. */
+const prefixHere = (sql: Sql) =>
+	rows(
+		sql,
+		Schema.Struct({ value: Schema.String }),
+		"SELECT value FROM settings WHERE name = 'prefix'",
+	)[0]?.value ?? FIRST_PREFIX
+
 /** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
@@ -175,7 +183,7 @@ export const containing = (text: string, words: string, title: string, rowid: st
 	return { where, binds }
 }
 
-const whereOf = (filter: TaskFilter) => {
+const whereOf = (filter: TaskFilter, prefix: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
 	if (filter.archived !== true) {
@@ -208,13 +216,20 @@ const whereOf = (filter: TaskFilter) => {
 	const text = filter.text ?? ""
 	const number = numberIn(text)
 	if (number !== undefined) {
-		// a key a task had where it was imported from (ENG-12) finds that task alone; other
-		// text finds the task with that number here
 		const key = text.trim().toUpperCase()
-		where.push(
-			"(old_key = ? OR (number = ? AND NOT EXISTS (SELECT 1 FROM tasks AS t WHERE t.old_key = ?)))",
-		)
-		binds.push(key, number, key)
+		const letters = /^([A-Z]{1,5})-?\d/u.exec(key)?.[1]
+		if (letters === undefined || letters === prefix) {
+			// a bare number, or this workspace's own key: the task with that number here
+			where.push("number = ?")
+			binds.push(number)
+		} else {
+			// a key a task had where it was imported from (ENG-12) finds that task alone;
+			// with no such task, the number here
+			where.push(
+				"(old_key = ? OR (number = ? AND NOT EXISTS (SELECT 1 FROM tasks AS t WHERE t.old_key = ?)))",
+			)
+			binds.push(key, number, key)
+		}
 	} else {
 		const found = containing(
 			text,
@@ -626,7 +641,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 				readonly take: number
 			},
 		): Page<TaskListed> => {
-			const { where, binds } = whereOf(filter)
+			const { where, binds } = whereOf(filter, prefixHere(sql))
 			const board = page.order === "board"
 			if (page.after !== undefined) {
 				const [status, priority, number] = page.after.split(":").map(Number)
@@ -676,7 +691,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 
 		/** How many tasks a filter finds, by status. */
 		counts: (filter: TaskFilter): Readonly<Record<string, number>> => {
-			const { where, binds } = whereOf(filter)
+			const { where, binds } = whereOf(filter, prefixHere(sql))
 			return Object.fromEntries(
 				rows(
 					sql,

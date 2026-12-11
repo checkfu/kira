@@ -80,7 +80,7 @@ export const importKeys = (id: string) => [`import:${id}:`, `import:${id};`] as 
 
 /** Which states each state may move to. */
 const NEXT: ReadonlyMap<ImportState, ReadonlyArray<ImportState>> = new Map([
-	["uploaded", ["running", "stopped"]],
+	["uploaded", ["running", "failed", "stopped"]],
 	["running", ["done", "failed", "stopped"]],
 ])
 
@@ -146,6 +146,7 @@ export const makeImports = (sql: Sql) => {
 		},
 
 		/** The job says who and what in the source needs a person's say, before anything runs. */
+		// The import job's alone: no RPC or door command may ever reach this, so it takes no actor.
 		offer: (id: string, offered: Offered): void => {
 			if (existing(id).state !== "uploaded") {
 				throw refusal("NotAllowedHere", "The import has already started.")
@@ -199,6 +200,7 @@ export const makeImports = (sql: Sql) => {
 		},
 
 		/** The job's progress: it only grows. */
+		// The import job's alone: no RPC or door command may ever reach this, so it takes no actor.
 		progress: (id: string, done: number, total: number): void => {
 			const now = existing(id)
 			if (now.state !== "running") {
@@ -217,6 +219,7 @@ export const makeImports = (sql: Sql) => {
 		 * read mark on each thread it brought messages to up to its newest one,
 		 * so a year of history doesn't arrive as unread.
 		 */
+		// The import job's alone: no RPC or door command may ever reach this, so it takes no actor.
 		finish: (
 			id: string,
 			outcome: { readonly counts: typeof ImportCounts.Type } | { readonly why: string },

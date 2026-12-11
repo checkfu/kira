@@ -8,6 +8,8 @@ import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { makeTrackerImport } from "../src/TrackerImport.ts"
+import type { TrackerIssue } from "../src/TrackerImport.ts"
 
 const ADA = "ada@example.com"
 const ada = (at = 1000): Actor => person(ADA, at)
@@ -1635,9 +1637,144 @@ describe("an import", () => {
 		)
 		const ran = undoGroups.run({ import: "i1" }, ada(301), "undo-import")
 		assert.deepStrictEqual([ran.undone, ran.left], [3, 0])
+		// what is already put back is not taken again
+		assert.deepStrictEqual(undoGroups.changes({ import: "i1" }, ada(302)), [])
+		assert.strictEqual(undoGroups.run({ import: "i1" }, ada(303), "undo-import-2").undone, 0)
 		assert.deepStrictEqual(
 			["tracker:x", "tracker:y", "tracker:z", "near"].map((id) => tasks.get(id)?.archived),
 			[true, true, true, false],
 		)
+	})
+
+	it("a key with this workspace's own prefix finds its own task, not one imported with that key", () => {
+		const made = started()
+		made.settings.setPrefix("ENG")
+		made.tasks.file({ id: "one", title: "One" }, ada(5), "f1")
+		made.tasks.file({ id: "two", title: "Two" }, ada(6), "f2")
+		made.imports.confirm("i1", {}, [], ada(12))
+		made.tasks.import(
+			{ id: "tracker:t", title: "Theirs", oldKey: "ENG-2", filedAt: 50 },
+			door(50),
+			"import:i1:t",
+		)
+		made.tasks.import(
+			{ id: "tracker:o", title: "Ops", oldKey: "OPS-1", filedAt: 60 },
+			door(60),
+			"import:i1:o",
+		)
+		const found = (text: string) =>
+			made.tasks.list({ text }, { take: 5 }).entries.map((task) => task.id)
+		assert.deepStrictEqual(found("ENG-2"), ["two"])
+		assert.deepStrictEqual(found("ops-1"), ["tracker:o"])
+		assert.deepStrictEqual(found("OPS-3"), ["tracker:t"])
+	})
+})
+
+/** An issue as a source reads it, with some fields changed. */
+const issue = (id: string, more: Partial<TrackerIssue>): TrackerIssue => ({
+	id,
+	key: `ENG-${id}`,
+	title: `Issue ${id}`,
+	description: "Words",
+	createdAt: 20,
+	creatorId: "u1",
+	group: "started",
+	priority: 2,
+	assigneeId: "u1",
+	projectId: "p",
+	parentId: null,
+	teamId: "open",
+	...more,
+})
+
+describe("a tracker import's pages", () => {
+	it("maps the source's records, leaves an unticked private team out, and marks outside words", () => {
+		const made = started()
+		made.imports.confirm("i1", { u1: BEN, u2: null }, [], ada(12))
+		const run = makeTrackerImport(made, "i1")
+		assert.deepStrictEqual(
+			run.page("projects", [
+				{
+					id: "p",
+					name: " Launch ",
+					description: "",
+					createdAt: 10,
+					creatorId: "u1",
+					leadId: "u1",
+				},
+			]),
+			{ added: 1, skipped: 0 },
+		)
+		assert.deepStrictEqual(
+			run.page("issues", [
+				issue("1", {}),
+				issue("2", {
+					parentId: "1",
+					assigneeId: "u2",
+					creatorId: "u2",
+					group: "completed",
+					priority: 0,
+				}),
+				issue("3", { teamId: "t9" }),
+				issue("4", { group: "canceled" }),
+			]),
+			{ added: 3, skipped: 0 },
+		)
+		const [one, two, four] = ["1", "2", "4"].map((id) => made.tasks.get(`tracker:${id}`))
+		assert.deepStrictEqual(
+			[one?.status, one?.priority, one?.assignee, one?.project, one?.title],
+			["in_progress", "high", BEN, "tracker:p", "Issue 1"],
+		)
+		assert.deepStrictEqual(
+			[two?.parent, two?.project, two?.status, two?.priority, two?.assignee],
+			["tracker:1", "tracker:p", "done", "none", null],
+		)
+		assert.strictEqual(made.tasks.get("tracker:3"), undefined)
+		assert.strictEqual(four?.status, "canceled")
+		// a member's words are inside; someone else's are outside
+		assert.deepStrictEqual(made.outside("task", "tracker:1"), [])
+		assert.deepStrictEqual(made.outside("task", "tracker:2"), ["created"])
+		assert.deepStrictEqual(
+			run.page("comments", [
+				{ id: "c1", issueId: "1", body: "Mine", authorId: "u1", createdAt: 30, parentId: null },
+				{ id: "c2", issueId: "1", body: "Theirs", authorId: "u2", createdAt: 31, parentId: "c1" },
+				{ id: "c3", issueId: "3", body: "Left out", authorId: "u1", createdAt: 32, parentId: null },
+			]),
+			{ added: 2, skipped: 0 },
+		)
+		const thread = made.messages.thread("task", "tracker:1")
+		assert.deepStrictEqual(
+			thread.map((message) => [message.author, message.parent]),
+			[
+				[BEN, null],
+				["tracker:u2", "tracker:c1"],
+			],
+		)
+		assert.deepStrictEqual(
+			run.page("relations", [
+				{ id: "r1", kind: "blocks", from: "1", to: "4" },
+				{ id: "r2", kind: "duplicate", from: "4", to: "1" },
+			]),
+			{ added: 2, skipped: 0 },
+		)
+		assert.strictEqual(made.tasks.get("tracker:4")?.original, "tracker:1")
+		assert.deepStrictEqual(
+			run.page("updates", [
+				{
+					id: "up",
+					projectId: "p",
+					body: "On track",
+					authorId: "u1",
+					createdAt: 40,
+					health: "on_track",
+				},
+			]),
+			{ added: 1, skipped: 0 },
+		)
+		// every page again: nothing twice
+		assert.deepStrictEqual(run.page("issues", [issue("1", {}), issue("4", {})]), {
+			added: 0,
+			skipped: 0,
+		})
 	})
 })
