@@ -257,6 +257,7 @@ describe("the server's answers", () => {
 				),
 				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
 				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
+				PurgeTask: refusedTag(api.TaskPurge({ id: "t", key: "y" }, CLAUDE)),
 			}
 			for (const operation of PERSON_ONLY) {
 				assert.strictEqual(yield* asAgent[operation], "PeopleOnly", operation)

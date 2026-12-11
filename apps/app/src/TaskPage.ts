@@ -1,5 +1,5 @@
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -47,7 +47,9 @@ import {
 	prefixShown,
 	refusedAs,
 	Thread,
+	PurgeTask,
 } from "./Kira.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { Subtask, TaskRef } from "@kira/board/Tasks"
@@ -73,6 +75,11 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
+	ClickedPurge: {},
+	CanceledPurge: {},
+	ConfirmedPurge: {},
+	Purged: { reason: Schema.NullOr(Schema.String) },
+	Left: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUndo: { seq: Schema.Int },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
@@ -138,6 +145,15 @@ const styles = stylex.create({
 	muted: { color: color.muted, padding: 48 },
 	error: { margin: 0, fontSize: text.base, color: color.danger },
 	archived: { margin: 0, fontSize: text.base, color: color.muted },
+	purge: {
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: color.danger,
+		font: "inherit",
+		textDecoration: { default: "none", ":hover": "underline" },
+		cursor: "pointer",
+	},
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
 	subtasks: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
@@ -254,6 +270,8 @@ export const TaskPage = Html.component({
 			}),
 		),
 		error: Schema.NullOr(Schema.String),
+		/** asking whether to erase the archived task for good */
+		purging: Schema.Boolean,
 		/** the title being typed for a new subtask */
 		subtask: Schema.String,
 	}),
@@ -287,7 +305,7 @@ export const TaskPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ picker: closedPicker, typing: {}, error: null, subtask: "" }),
+		init: () => ({ picker: closedPicker, typing: {}, error: null, subtask: "", purging: false }),
 		// the task's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
 			$.model.picker === null &&
@@ -348,6 +366,33 @@ export const TaskPage = Html.component({
 								archived ? restoreTask(newRequest(), shown) : archiveTask(newRequest(), shown),
 							)
 				},
+				ClickedPurge: () => $.evolve({ purging: true, error: null }),
+				CanceledPurge: () => $.evolve({ purging: false }),
+				ConfirmedPurge: () => {
+					const shown = Option.getOrUndefined(taskOf($.queries.detail))
+					return shown === undefined
+						? $.evolve({ purging: false, error: REFUSALS.NotFound })
+						: $.evolve({ purging: false }).run(
+								PurgeTask.make({ id: shown.id, number: shown.number }).pipe(
+									Command.match({
+										onSuccess: () => TaskPageMessage.Purged({ reason: null }),
+										onFailure: (failure) =>
+											TaskPageMessage.Purged({ reason: failureText(failure) }),
+									}),
+								),
+							)
+				},
+				// the task is gone: say so, and go back to the list
+				Purged: ({ reason }) =>
+					reason === null
+						? $.send(
+								ToastProvider,
+								showToast({ id: "purged", title: "Deleted for good", variant: "success" }),
+							).run(
+								Router.push(AppRoute, AppRoute.Tasks()).pipe(Command.as(TaskPageMessage.Left())),
+							)
+						: $.evolve({ error: reason }),
+				Left: () => $.model,
 				CopySettled: ({ title, copied }) =>
 					$.send(
 						ToastProvider,
@@ -462,6 +507,7 @@ const taskView = (
 		readonly picker: PickerState
 		readonly error: string | null
 		readonly subtask: string
+		readonly purging: boolean
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -510,9 +556,24 @@ const taskView = (
 			h.div.attrs(sx(styles.main)).children(
 				h.div.attrs(sx(styles.column)).children(
 					task.archived &&
-						h.p
-							.attrs({ role: "status", ...sx(styles.archived) })
-							.children("This task is archived. Restore it to change it."),
+						h.p.attrs({ role: "status", ...sx(styles.archived) }).children(
+							"This task is archived. Restore it to change it, or ",
+							h.button
+								.attrs({ type: "button", ...sx(styles.purge) })
+								.on("click", TaskPageMessage.ClickedPurge())
+								.children("delete it for good"),
+							".",
+						),
+					ConfirmDialog(h, {
+						key: "purge",
+						open: model.purging,
+						title: `Delete ${taskKey(prefix, task)} for good?`,
+						description:
+							"Its title, description and thread are erased, and its history keeps only who changed what and when. This can't be undone.",
+						confirmLabel: "Delete for good",
+						onCancel: TaskPageMessage.CanceledPurge(),
+						onConfirm: TaskPageMessage.ConfirmedPurge(),
+					}),
 					links.parent !== null &&
 						h.p
 							.attrs(sx(styles.archived))

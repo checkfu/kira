@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import type { RecordType, Records } from "./Records.ts"
+import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
@@ -495,6 +496,19 @@ export const makeTasks = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/**
+		 * Erases an archived task for good: its row, its words in search, what
+		 * its history lines held, and its thread. Only a person may. Refused as
+		 * HasChildren while subtasks or duplicates still point at it.
+		 */
+		purge: (id: string, actor: Actor, key: string): void => {
+			personOnly("PurgeTask", actor)
+			records.once(key, () => {
+				records.purge("task", id, actor, key)
+				return id
+			})
+		},
 
 		get: (id: string) => read(id),
 		/** The task's own subtasks, archived ones left out, in the order they were filed. */

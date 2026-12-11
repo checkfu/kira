@@ -415,6 +415,22 @@ export class EditTask extends Command.Service<EditTask>()("kira/EditTask", {
 	)
 }
 
+/** Erases an archived task for good: a person's choice, on the task's page. It can't be undone. */
+export class PurgeTask extends Command.Service<PurgeTask>()("kira/PurgeTask", {
+	args: { id: Id, number: Schema.Int },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ number }) => [Tasks, TaskCounts, Projects, TaskGet.entry({ number })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.TaskPurge({ id, key }))),
+		),
+	)
+}
+
 export class CreateProject extends Command.Service<CreateProject>()("kira/CreateProject", {
 	args: { project: NewProject },
 	success: Project,
@@ -564,6 +580,7 @@ export const KiraLayer = Layer.mergeAll(
 	CodeSessions.layer,
 	FileTask.layer,
 	EditTask.layer,
+	PurgeTask.layer,
 	CreateProject.layer,
 	EditProject.layer,
 	DisconnectAgent.layer,

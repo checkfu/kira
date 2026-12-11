@@ -280,6 +280,49 @@ describe("history and undo", () => {
 	})
 })
 
+describe("purging a task", () => {
+	it("erases its words from the row, search, history and its thread", () => {
+		const { tasks, messages, history, backup } = board()
+		tasks.file({ id: "t", title: "Rotate the secret hunter2" }, ada(), "k1")
+		tasks.edit("t", "description", "", "the key is hunter2", ada(), "k2")
+		messages.post(
+			{ id: "m", homeType: "task", home: "t", body: "pasted hunter2 here" },
+			ada(),
+			"k3",
+		)
+		refused("NotArchived", () => tasks.purge("t", ada(), "k4"))
+		tasks.edit("t", "archived", false, true, ada(), "k5")
+		refused("PeopleOnly", () => tasks.purge("t", claude, "k6"))
+		tasks.purge("t", ada(), "k7")
+		assert.strictEqual(tasks.get("t"), undefined)
+		assert.strictEqual(messages.get("m"), undefined)
+		assert.deepStrictEqual(
+			tasks.list({ text: "hunter2", archived: true }, { take: 10 }).entries,
+			[],
+		)
+		assert.isFalse(JSON.stringify(backup()).includes("hunter2"))
+		// its lines stay, saying who changed what and when
+		assert.isTrue(history("task", "t").some((line) => line.field === "purged"))
+		// a retry with the same key does nothing more
+		tasks.purge("t", ada(), "k7")
+		// its number is never given out again
+		assert.strictEqual(tasks.file({ id: "next", title: "Next" }, ada(), "k8").number, 2)
+	})
+
+	it("is refused while subtasks or duplicates point at it", () => {
+		const { tasks } = board()
+		tasks.file({ id: "top", title: "Top" }, ada(), "k1")
+		tasks.file({ id: "sub", title: "Sub", parent: "top" }, ada(), "k2")
+		tasks.file({ id: "dup", title: "Dup" }, ada(), "k3")
+		tasks.file({ id: "orig", title: "Orig" }, ada(), "k4")
+		tasks.edit("dup", "original", null, "orig", ada(), "k5")
+		tasks.edit("top", "archived", false, true, ada(), "k6")
+		tasks.edit("orig", "archived", false, true, ada(), "k7")
+		refused("HasChildren", () => tasks.purge("top", ada(), "k8"))
+		refused("HasChildren", () => tasks.purge("orig", ada(), "k9"))
+	})
+})
+
 describe("filters", () => {
 	it("narrows a list by priority, with status, assignee and project too", () => {
 		const { tasks, projects } = board()
