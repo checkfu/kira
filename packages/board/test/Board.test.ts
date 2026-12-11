@@ -1777,4 +1777,44 @@ describe("a tracker import's pages", () => {
 			skipped: 0,
 		})
 	})
+
+	it("brings a sub-issue too deep in under its nearest ancestor, linked to its old parent; the undo takes all back", () => {
+		const made = started()
+		made.imports.confirm("i1", { u1: BEN }, [], ada(12))
+		const run = makeTrackerImport(made, "i1")
+		run.page("projects", [
+			{
+				id: "p",
+				name: "Launch",
+				description: "Ship it.",
+				createdAt: 10,
+				creatorId: "u1",
+				leadId: null,
+				initiatives: ["Growth", "Q1"],
+			},
+		])
+		assert.strictEqual(
+			made.projects.get("tracker:p")?.description,
+			"Ship it.\n\nInitiative: Growth, Q1",
+		)
+		// a chain seven deep: Kira takes five
+		const chain = ["1", "2", "3", "4", "5", "6", "7"].map((id, at) =>
+			issue(id, { parentId: at === 0 ? null : String(at), createdAt: 20 + at }),
+		)
+		assert.deepStrictEqual(run.page("issues", chain), { added: 7, skipped: 0 })
+		assert.deepStrictEqual(
+			["5", "6", "7"].map((id) => made.tasks.get(`tracker:${id}`)?.parent),
+			["tracker:4", "tracker:4", "tracker:4"],
+		)
+		const moved = (id: string, was: string) =>
+			made.links
+				.of("task", `tracker:${id}`)
+				.some((link) => link.kind === "refs" && link.other.id === `tracker:${was}` && link.on)
+		assert.deepStrictEqual([moved("6", "5"), moved("7", "6"), moved("5", "4")], [true, true, false])
+		// once more: nothing twice
+		assert.deepStrictEqual(run.page("issues", chain), { added: 0, skipped: 0 })
+		made.undoGroups.run({ import: "i1" }, ada(400), "undo-deep")
+		assert.isFalse(moved("6", "5"))
+		assert.strictEqual(made.tasks.get("tracker:7")?.archived, true)
+	})
 })

@@ -37,6 +37,8 @@ export const TrackerProject = Schema.Struct({
 	/** Who made it there: what they wrote is outside unless they are matched to a member. */
 	creatorId: Schema.NullOr(Schema.String),
 	leadId: Schema.NullOr(Schema.String),
+	/** The initiatives it was part of there: their names go at the end of its description. */
+	initiatives: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type TrackerProject = typeof TrackerProject.Type
 
@@ -128,6 +130,12 @@ export interface PageDone {
 }
 
 /** Writes each item on its own; a refusal skips that one only. */
+/** A description with the initiatives it was part of named at its end. */
+const withInitiatives = (description: string, initiatives: ReadonlyArray<string>) =>
+	initiatives.length === 0
+		? description
+		: `${description.trimEnd()}${description.trim() === "" ? "" : "\n\n"}Initiative: ${initiatives.join(", ")}`
+
 const each = <A>(items: ReadonlyArray<A>, write: (item: A) => boolean): PageDone => {
 	let added = 0
 	let skipped = 0
@@ -202,7 +210,10 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				{
 					id: idOf(project.id),
 					title: titleOf(project.name),
-					description: project.description.slice(0, 100_000),
+					description: withInitiatives(project.description, project.initiatives ?? []).slice(
+						0,
+						100_000,
+					),
 					lead: memberOf(project.leadId),
 				},
 				actorAt(project.createdAt, project.creatorId),
@@ -210,6 +221,21 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			)
 			return true
 		})
+
+	/** A task that came in above where it was: linked to the parent it had there. */
+	const movedUp = (issue: TrackerIssue, parent: string) => {
+		board.links.link(
+			{
+				sourceType: "task",
+				source: idOf(issue.id),
+				kind: "refs",
+				targetType: "task",
+				target: parent,
+			},
+			actorAt(issue.createdAt),
+			keyOf("moved", issue.id),
+		)
+	}
 
 	const issues = (items: ReadonlyArray<TrackerIssue>) =>
 		each(items, (issue) => {
@@ -243,15 +269,27 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			if (parent === null) {
 				return filed(null)
 			}
-			try {
-				return filed(parent)
-			} catch (error) {
-				// nested deeper than Kira allows: it comes in at the top instead
-				if (!isRefused(error)) {
-					throw error
+			// nested deeper than Kira allows: it goes under its nearest ancestor that takes it, or
+			// at the top, with a link to the parent it had there
+			for (let under: string | null = parent; under !== null;) {
+				try {
+					const added = filed(under)
+					if (under !== parent && added) {
+						movedUp(issue, parent)
+					}
+					return added
+				} catch (error) {
+					if (!isRefused(error)) {
+						throw error
+					}
+					under = board.tasks.get(under)?.parent ?? null
 				}
-				return filed(null)
 			}
+			const added = filed(null)
+			if (added) {
+				movedUp(issue, parent)
+			}
+			return added
 		})
 
 	const comments = (items: ReadonlyArray<TrackerComment>) =>
