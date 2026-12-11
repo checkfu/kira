@@ -19,6 +19,27 @@ export const ProjectCard = Schema.Struct({
 })
 export type ProjectCard = typeof ProjectCard.Type
 
+/** A card as a list shows it: with its name opened. */
+export const ProjectListed = Schema.Struct({ ...ProjectCard.fields, titleText: Schema.String })
+export type ProjectListed = typeof ProjectListed.Type
+
+/** Which projects a read wants. Every part given must hold. */
+export const ProjectFilter = {
+	/** Include archived projects. */
+	archived: Schema.optional(Schema.Boolean),
+	/** The projects with exactly this name, in any case, or this id. */
+	name: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	/** These words, in any order, somewhere in the name. */
+	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	/** Only these projects. */
+	ids: Schema.optional(Schema.Array(ProjectId).check(Schema.isMaxLength(200))),
+}
+const ProjectFilterStruct = Schema.Struct(ProjectFilter)
+export type ProjectFilter = typeof ProjectFilterStruct.Type
+
+/** A name as names are compared: no case, no spaces around it. */
+export const sameName = (name: string) => name.trim().toLowerCase()
+
 export const ProjectDetails = Schema.Struct({
 	...ProjectCard.fields,
 	description: ProjectDescription,

@@ -11,7 +11,9 @@ import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { TaskId } from "@kira/tasks/Task.id"
 import { TaskDescription, TaskTitle, OPEN, Priority, Status, Title } from "@kira/tasks/Task.values"
 import { taskKey } from "@kira/tasks/TaskCard"
-import type { TaskCard, TaskDetails, TaskListed } from "@kira/tasks/TaskCard"
+import type { TaskDetails, TaskFound } from "@kira/tasks/TaskCard"
+import { sameName } from "@kira/core/Project/ProjectCard"
+import type { ProjectFilter } from "@kira/core/Project/ProjectCard"
 import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
@@ -309,7 +311,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find tasks by words in the title or by key (${TASK_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every task the filters allow, and every project. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find tasks by words in the title or by key (${TASK_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every task the filters allow, and the newest projects. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -527,29 +529,20 @@ const refusing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /** A path in the app as a link a person can open: on the app's origin when the door named it. */
 type Link = (path: string) => string
 
-const summaryOf = (
-	card: TaskCard,
-	texts: Readonly<Record<string, string>>,
-	nameOf: (id: string | null) => string | null,
-	at: Link,
-): TaskSummary => ({
+const summaryOf = (card: TaskFound, at: Link): TaskSummary => ({
 	key: keyOf(card),
-	title: textOf(texts, card.title),
+	title: card.titleText,
 	status: card.status,
 	priority: card.priority,
 	assignee: card.assignee,
-	project: nameOf(card.project),
+	project: card.projectTitle,
 	archived: card.archived,
 	updatedAt: DateTime.formatIso(card.updatedAt),
 	url: at(taskPath(card.number)),
 })
 
-const projectSummaryOf = (
-	project: ProjectWithProgress,
-	texts: Readonly<Record<string, string>>,
-	at: Link,
-): ProjectSummary => ({
-	name: textOf(texts, project.title),
+const projectSummaryOf = (project: ProjectWithProgress, at: Link): ProjectSummary => ({
+	name: project.titleText,
 	status: project.status,
 	priority: project.priority,
 	lead: project.lead,
@@ -565,13 +558,6 @@ class Sent extends Context.Service<Sent, Ref.Ref<ReadonlyArray<AtLeast>>>()("Doo
 
 /** A project read in full lists this many of its tasks. */
 const TASKS_IN_A_PROJECT = 100
-
-/** The titles a page of cards came with, by the box each card's title names. */
-const titlesOf = (cards: ReadonlyArray<TaskListed>): Readonly<Record<string, string>> =>
-	Object.fromEntries(cards.map((card) => [card.title.box, card.titleText]))
-
-/** At most this many pages are read to answer one call. */
-const MAX_PAGES = 25
 
 export const DoorHandlers = DoorTools.toLayer(
 	Effect.gen(function* () {
@@ -615,29 +601,33 @@ export const DoorHandlers = DoorTools.toLayer(
 			})
 
 		/** Every task a filter wants, a page at a time. */
-		const allProjects = Effect.gen(function* () {
-			const h = yield* headers
-			const atLeast = yield* sent
-			const projects: Array<ProjectWithProgress> = []
-			let after: string | undefined
-			for (let pages = 0; pages < MAX_PAGES; pages++) {
-				const page = yield* client.TaskProjectSearch(
-					{ archived: true },
-					{
-						headers: h,
-						take: 200,
-						...(after === undefined ? {} : { after }),
-						...(atLeast.length === 0 ? {} : { atLeast }),
-					},
-				)
-				projects.push(...page.entries)
-				if (page.cursor === null) {
-					break
-				}
-				after = page.cursor
-			}
-			return projects
-		})
+		/** Projects by name, words or id, newest first, including this call's own writes. */
+		const projectsWhere = (filter: ProjectFilter, take = 50) =>
+			Effect.gen(function* () {
+				const h = yield* headers
+				const atLeast = yield* sent
+				const page = yield* client.TaskProjectSearch(filter, {
+					headers: h,
+					take,
+					...(atLeast.length === 0 ? {} : { atLeast }),
+				})
+				return page.entries
+			})
+
+		/** The names of these projects, by id: what a history shows for a move between projects. */
+		const projectNames = (ids: ReadonlyArray<string>) =>
+			ids.length === 0
+				? Effect.succeed(new Map<string, string>())
+				: Effect.map(
+						projectsWhere(
+							{
+								ids: [...new Set(ids)].slice(0, 200).map((id) => ProjectId.make(id)),
+								archived: true,
+							},
+							200,
+						),
+						(projects) => new Map<string, string>(projects.map((p) => [p.id, p.titleText])),
+					)
 
 		const open = (sealed: ReadonlyArray<Sealed>) =>
 			sealed.length === 0
@@ -648,17 +638,6 @@ export const DoorHandlers = DoorTools.toLayer(
 							{ headers: h },
 						),
 					)
-
-		/** Every project, with its title opened, and the name of a project by its id. */
-		const projectsNamed = Effect.gen(function* () {
-			const projects = yield* allProjects
-			const texts = yield* open(projects.map((project) => project.title))
-			const nameOf = (id: string | null) => {
-				const project = id === null ? undefined : projects.find((p) => p.id === id)
-				return project === undefined ? null : textOf(texts, project.title)
-			}
-			return { projects, texts, nameOf }
-		})
 
 		const findCard = (key: string) =>
 			Effect.gen(function* () {
@@ -681,12 +660,7 @@ export const DoorHandlers = DoorTools.toLayer(
 		/** A project by its name (any case) or its id. Two projects with the name is a question back. */
 		const findProject = (name: string) =>
 			Effect.gen(function* () {
-				const { projects, texts } = yield* projectsNamed
-				const wanted = name.trim().toLowerCase()
-				const found = projects.filter(
-					(project) =>
-						project.id === name || textOf(texts, project.title).trim().toLowerCase() === wanted,
-				)
+				const found = yield* projectsWhere({ name, archived: true })
 				const live = found.filter((project) => !project.archived)
 				const [only] = live.length === 1 ? live : found
 				if (only === undefined) {
@@ -744,13 +718,9 @@ export const DoorHandlers = DoorTools.toLayer(
 		 */
 		const nameIsFree = (name: string, except: ProjectId | undefined) =>
 			Effect.gen(function* () {
-				const { projects, texts } = yield* projectsNamed
-				const wanted = name.trim().toLowerCase()
-				const taken = projects.some(
-					(project) =>
-						!project.archived &&
-						project.id !== except &&
-						textOf(texts, project.title).trim().toLowerCase() === wanted,
+				// By name alone: an id that happens to be someone's name is not that name taken.
+				const taken = (yield* projectsWhere({ name })).some(
+					(project) => project.id !== except && sameName(project.titleText) === sameName(name),
 				)
 				if (taken) {
 					return yield* Effect.fail(
@@ -767,12 +737,10 @@ export const DoorHandlers = DoorTools.toLayer(
 				? Effect.succeed(null)
 				: Effect.map(findProject(name), (project) => project.id)
 
-		const inFull = (card: TaskCard) =>
+		const inFull = (card: TaskFound) =>
 			Effect.gen(function* () {
 				const h = yield* headers
 				const at = yield* link
-				const { texts: names, nameOf } = yield* projectsNamed
-				const titles = { ...names, ...(yield* open([card.title])) }
 				const detail = yield* client.TaskDetail.get(card.id, { headers: h })
 				const task: TaskDetails | undefined = detail?.task ?? undefined
 				const activity: ReadonlyArray<ActivityEntry> = detail?.activity ?? []
@@ -780,18 +748,23 @@ export const DoorHandlers = DoorTools.toLayer(
 					...(task === undefined ? [] : [task.description]),
 					...activity.flatMap(({ from, to }) => [from, to].filter(isSealed)),
 				]
-				const texts = { ...titles, ...(yield* open(sealed)) }
+				const texts = yield* open(sealed)
+				const names = yield* projectNames(
+					activity.flatMap(({ kind, from, to }) =>
+						kind === "project" ? [from, to].filter((value) => typeof value === "string") : [],
+					),
+				)
 				const shown = (kind: ActivityEntry["kind"], value: string | Sealed | null) =>
 					value === null
 						? null
 						: isSealed(value)
 							? textOf(texts, value)
 							: kind === "project"
-								? (nameOf(value) ?? value)
+								? (names.get(value) ?? value)
 								: value
 				const who = yield* actors
 				const full: TaskInFull = {
-					...summaryOf(card, texts, nameOf, at),
+					...summaryOf(card, at),
 					description: task === undefined ? "" : textOf(texts, task.description),
 					filedAt: DateTime.formatIso(card.filedAt),
 					activity: activity.map((line) => ({
@@ -837,34 +810,23 @@ export const DoorHandlers = DoorTools.toLayer(
 		 * A task's fields, as an act answers. An agent filing a batch reads this
 		 * after every command, so it leaves out what get is for.
 		 */
-		const inBrief = (card: TaskCard) =>
-			Effect.gen(function* () {
-				const at = yield* link
-				const { texts: names, nameOf } = yield* projectsNamed
-				return summaryOf(card, { ...names, ...(yield* open([card.title])) }, nameOf, at)
-			})
+		const inBrief = (card: TaskFound) => Effect.map(link, (at) => summaryOf(card, at))
 
 		/** A project's fields, as an act answers. */
 		const projectInBrief = (project: ProjectWithProgress) =>
-			Effect.gen(function* () {
-				const at = yield* link
-				return projectSummaryOf(project, yield* open([project.title]), at)
-			})
+			Effect.map(link, (at) => projectSummaryOf(project, at))
 
 		const projectInFull = (project: ProjectWithProgress) =>
 			Effect.gen(function* () {
 				const h = yield* headers
 				const at = yield* link
-				const { texts: names, nameOf } = yield* projectsNamed
 				// Its newest tasks: search reads the rest, a page at a time.
 				const page = yield* taskPage({ project: project.id }, { take: TASKS_IN_A_PROJECT })
 				const cards = page.entries
-				const titles = { ...names, ...titlesOf(cards) }
 				const detail = yield* client.ProjectDetail.get(project.id, { headers: h })
 				const activity: ReadonlyArray<ProjectActivityEntry> = detail?.activity ?? []
 				const description = detail?.project?.description
 				const texts = {
-					...titles,
 					...(yield* open([
 						...(description === undefined ? [] : [description]),
 						...activity.flatMap(({ from, to }) =>
@@ -882,9 +844,9 @@ export const DoorHandlers = DoorTools.toLayer(
 								: value
 				const who = yield* actors
 				const full: ProjectInFull = {
-					...projectSummaryOf(project, texts, at),
+					...projectSummaryOf(project, at),
 					description: description === undefined ? "" : textOf(texts, description),
-					tasks: cards.map((card) => summaryOf(card, texts, nameOf, at)),
+					tasks: cards.map((card) => summaryOf(card, at)),
 					moreTasks: page.cursor !== null,
 					activity: activity.map((line) => ({
 						by: who(line.by),
@@ -1100,7 +1062,7 @@ export const DoorHandlers = DoorTools.toLayer(
 						const given = yield* decode(Acts.ProjectCreate.input, input)
 						const lead = yield* assigneeOf(given.lead, person)
 						const projectId = ProjectId.make(yield* newId("project", key))
-						if ((yield* allProjects).some((project) => project.id === projectId)) {
+						if ((yield* projectsWhere({ ids: [projectId], archived: true })).length > 0) {
 							return { done: `Created the project ${given.name}`, project: projectId }
 						}
 						yield* nameIsFree(given.name, undefined)
@@ -1296,10 +1258,9 @@ export const DoorHandlers = DoorTools.toLayer(
 			})
 
 		const projectById = (id: ProjectId) =>
-			Effect.flatMap(allProjects, (projects) => {
-				const project = projects.find((p) => p.id === id)
-				return project === undefined ? Effect.fail(refusal("NotFound")) : Effect.succeed(project)
-			})
+			Effect.flatMap(projectsWhere({ ids: [id], archived: true }), ([project]) =>
+				project === undefined ? Effect.fail(refusal("NotFound")) : Effect.succeed(project),
+			)
 
 		return {
 			whoami: () =>
@@ -1324,15 +1285,8 @@ export const DoorHandlers = DoorTools.toLayer(
 					Effect.gen(function* () {
 						const { person } = yield* who
 						const at = yield* link
-						const { projects, texts: names, nameOf } = yield* projectsNamed
 						const words = (text ?? "").trim().toLowerCase()
 						const byNumber = numberOfKey(words)
-						// Every word somewhere in the name, in any order: "safari sign in" finds "Sign in does nothing on Safari".
-						const each = words.split(/\s+/u).filter((word) => word !== "")
-						const matches = (title: string) => {
-							const lower = title.toLowerCase()
-							return each.every((word) => lower.includes(word))
-						}
 						if (after !== undefined && !/^\d+$/u.test(after)) {
 							return yield* Effect.fail(
 								refused(
@@ -1361,8 +1315,7 @@ export const DoorHandlers = DoorTools.toLayer(
 							},
 							{ after, take: max },
 						)
-						const texts = { ...names, ...titlesOf(page.entries) }
-						const found = page.entries.map((card) => summaryOf(card, texts, nameOf, at))
+						const found = page.entries.map((card) => summaryOf(card, at))
 						const cursor = page.cursor
 						return {
 							tasks: found,
@@ -1377,10 +1330,10 @@ export const DoorHandlers = DoorTools.toLayer(
 								assignee !== undefined ||
 								byNumber !== undefined
 									? []
-									: projects
-											.filter((p) => archived === true || !p.archived)
-											.filter((p) => matches(textOf(names, p.title)))
-											.map((p) => projectSummaryOf(p, names, at)),
+									: (yield* projectsWhere({
+											...(words === "" ? {} : { text: words }),
+											...(archived === true ? { archived: true } : {}),
+										})).map((p) => projectSummaryOf(p, at)),
 						}
 					}),
 				),

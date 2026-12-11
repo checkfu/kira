@@ -215,6 +215,43 @@ it.effect("projects are listed with their progress, archived ones left out", () 
 	),
 )
 
+it.effect("a project is found by its name in any case, by its words, or by its id", () =>
+	story(
+		joined,
+		Story.given(launch, created(launch, "Spring Launch")),
+		Story.given(later, created(later, "Later"), new ProjectArchived({ stamp })),
+		as(ada),
+		Story.query(TaskProjectSearch, { name: " spring launch " }, [
+			{ id: launch.id, titleText: "Spring Launch" },
+		]),
+		Story.query(TaskProjectSearch, { name: "Spring" }, []),
+		Story.query(TaskProjectSearch, { name: launch.id }, [{ id: launch.id }]),
+		Story.query(TaskProjectSearch, { text: "launch spr" }, [{ id: launch.id }]),
+		Story.query(TaskProjectSearch, { text: "later" }, []),
+		Story.query(TaskProjectSearch, { name: "later", archived: true }, [{ id: later.id }]),
+		Story.query(TaskProjectSearch, { ids: [later.id, launch.id], archived: true }, (page) => {
+			expect(page.entries.map((project) => project.titleText).toSorted()).toEqual([
+				"Later",
+				"Spring Launch",
+			])
+		}),
+	),
+)
+
+it.effect("a task in a list says its project's name", () =>
+	story(
+		joined,
+		Story.given(launch, created(launch, "Launch")),
+		Story.given(task(1), filed(1), new TaskProjectSet({ from: null, to: launch.id, stamp })),
+		Story.given(task(2), filed(2)),
+		as(ada),
+		Story.query(TaskSearch, {}, [
+			{ number: 2, projectTitle: null },
+			{ number: 1, projectTitle: "Launch" },
+		]),
+	),
+)
+
 /** A fold over strings: each step appends itself, and "skip" makes no card. */
 const fold = (step: string) => (card: string | undefined) =>
 	step === "skip" ? undefined : `${card ?? ""}${step}`
