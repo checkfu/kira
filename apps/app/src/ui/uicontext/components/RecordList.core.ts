@@ -96,12 +96,12 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	 * while it's open ("card", the default), or a side sheet that takes focus ("sheet").
 	 */
 	peek: Schema.optional(Schema.Literals(["card", "sheet"])),
-	/** the selection bar shows only the count, the app's actions and ✕, as Linear's "2 selected · Actions"; true by default */
+	/** the selection bar shows only the count, the app's actions and ✕, as in "2 selected · Actions"; true by default */
 	barFields: Schema.optional(Schema.Boolean),
 	/** rows have no peek button: the row's link opens the record */
 	noPeekButton: Schema.optional(Schema.Boolean),
 	/**
-	 * how many start columns come before the record's id: Linear's priority, id, status. The id then
+	 * how many start columns come before the record's id: priority, id, status. The id then
 	 * leaves the title and sits between them, as wide as the longest, so the columns after it line up
 	 */
 	prefixAt: Schema.optional(Schema.Number),
