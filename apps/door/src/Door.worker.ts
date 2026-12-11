@@ -4,8 +4,7 @@ import {
 	OAuthAuthorizationServer,
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
-import { APP_URL_HEADER } from "@kira/core/Address"
-import { ACTOR_HEADER, AGENT_HEADER } from "@kira/core/Session.middleware"
+import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER } from "@kira/board/Handlers"
 import {
 	CONSENT_PATH,
 	newWaitingId,

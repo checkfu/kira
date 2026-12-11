@@ -28,6 +28,7 @@
       "dependencies": {
         "@alchemy.run/domain": "catalog:",
         "@fontsource-variable/inter": "5.3.1",
+        "@kira/board": "workspace:*",
         "@kira/code": "workspace:*",
         "@kira/core": "workspace:*",
         "@kira/domain": "workspace:*",
@@ -48,7 +49,7 @@
       "name": "@kira/door",
       "dependencies": {
         "@cloudflare/workers-oauth-provider": "1.4.2",
-        "@kira/core": "workspace:*",
+        "@kira/board": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {

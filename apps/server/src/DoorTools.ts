@@ -10,6 +10,7 @@ import {
 } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
 import type { Board } from "@kira/board/Board"
+import { APP_URL_HEADER } from "@kira/board/Handlers"
 import type { CallerHeaders } from "@kira/board/Handlers"
 import { Status } from "@kira/board/Tasks"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
@@ -26,9 +27,6 @@ import * as Schema from "effect/Schema"
  * The MCP tools that carry the door's answers (see @kira/board/Door): a
  * fixed five, so the list an agent sees stays the same as commands are added.
  */
-
-/** The header the door's worker names the app's origin in, so links open in the app. */
-export const APP_URL_HEADER = "x-kira-app-url"
 
 const Whoami = Tool.make("whoami", {
 	description: "Which agent this is, the person it acts for, and its session today.",
