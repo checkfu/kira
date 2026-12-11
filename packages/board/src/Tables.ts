@@ -277,5 +277,27 @@ END;
 CREATE TRIGGER causes_update_removed AFTER DELETE ON updates BEGIN
 	DELETE FROM notice_causes WHERE source_type = 'update' AND source = old.id;
 END;
+
+-- A held command and a person's yes or no to it. The command waits here word
+-- for word and is erased (input NULL) once the approval is settled. Not history,
+-- and not in a backup.
+CREATE TABLE approvals (
+	id TEXT PRIMARY KEY,
+	agent TEXT NOT NULL,
+	"for" TEXT NOT NULL,
+	day TEXT NOT NULL,
+	command TEXT NOT NULL,
+	input TEXT,
+	key TEXT NOT NULL,
+	why TEXT NOT NULL,
+	shown TEXT NOT NULL,
+	state TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	answered_by TEXT,
+	answered_at INTEGER,
+	result TEXT
+);
+CREATE INDEX approvals_open ON approvals (state, asked_at);
+CREATE INDEX approvals_session ON approvals (agent, day);
 `,
 ]

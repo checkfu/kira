@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
+import { makeApprovals } from "./Approvals.ts"
 import { makeRefusals } from "./Refusals.ts"
 import { makeSessions } from "./Sessions.ts"
 import { makeStars } from "./Stars.ts"
@@ -70,6 +71,7 @@ export const makeBoard = (sql: Sql) => {
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
 	const refusals = makeRefusals(sql)
+	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 
@@ -109,6 +111,7 @@ export const makeBoard = (sql: Sql) => {
 		links,
 		stars,
 		refusals,
+		approvals,
 		notices,
 		sessions,
 

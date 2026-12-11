@@ -29,6 +29,15 @@ const tagOf = (work: () => void) => {
 	return Result.isFailure(result) ? result.failure.refused : "answered"
 }
 
+/** A batch of new tasks, every other one with a key of its own. */
+const batch = (from: number, count: number) => ({
+	commands: Array.from({ length: count }, (_, i) => ({
+		command: "TaskFile" as const,
+		input: { title: `Task ${from + i}` },
+		...(i % 2 === 0 ? { key: `b${from + i}` } : {}),
+	})),
+})
+
 describe("the door", () => {
 	it("describe lists every refusal, in the words a refused call answers with", () => {
 		const described = makeDoor(makeBoard(memory())).describe()
@@ -315,22 +324,22 @@ describe("the door", () => {
 	it("runs many commands in one call: each on its own, each key once", () => {
 		const { act, actMany, board, call } = door()
 		act({ command: "ProjectCreate", input: { name: "Launch" }, key: "p" }, call)
-		const fifty = Array.from({ length: 50 }, (_, i) => ({
+		const several = Array.from({ length: 15 }, (_, i) => ({
 			command: "TaskFile" as const,
 			input: { title: `Task ${i + 1}`, project: "Launch" },
 			key: `f${i}`,
 		}))
-		const lines = actMany({ commands: fifty }, call)
-		assert.strictEqual(lines.length, 50)
+		const lines = actMany({ commands: several }, call)
+		assert.strictEqual(lines.length, 15)
 		assert.deepStrictEqual(
 			lines.map((line) => line.index),
-			fifty.map((_, i) => i),
+			several.map((_, i) => i),
 		)
 		assert.isTrue(lines.every((line) => "done" in line && line.task !== undefined))
-		assert.strictEqual(board.tasks.counts({})["backlog"], 50)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 15)
 		// sent again, nothing new runs
-		actMany({ commands: fifty }, call)
-		assert.strictEqual(board.tasks.counts({})["backlog"], 50)
+		actMany({ commands: several }, call)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 15)
 		// a refusal answers for its command, and the next still runs
 		const mixed = actMany(
 			{
@@ -346,14 +355,14 @@ describe("the door", () => {
 			mixed.map((line) => ("refused" in line ? line.refused : "done")),
 			["done", "NotFound", "done"],
 		)
-		assert.strictEqual(board.tasks.counts({})["backlog"], 52)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 17)
 		assert.strictEqual(
 			tagOf(() =>
 				actMany(
 					{
 						commands: Array.from(
 							{ length: 101 },
-							() => fifty[0] ?? { command: "TaskFile", input: {} },
+							() => several[0] ?? { command: "TaskFile", input: {} },
 						),
 					},
 					call,
@@ -595,6 +604,120 @@ describe("the door", () => {
 				["TaskArchive", "NotFound", CLAUDE, ADA],
 				["TaskRename", "NotFound", CLAUDE, ADA],
 			],
+		)
+	})
+
+	it("holds an agent's 21st new task of the day for a person's yes, and runs it once after it", () => {
+		const { act, answer, board, call } = door()
+		const file = (n: number) =>
+			tagOf(() => act({ command: "TaskFile", input: { title: `Task ${n}` }, key: `f${n}` }, call))
+		for (let n = 1; n <= 20; n += 1) {
+			assert.strictEqual(file(n), "answered")
+		}
+		// the 21st waits; so does anything else that makes or archives, but not an edit
+		assert.strictEqual(file(21), "NeedsApproval")
+		assert.strictEqual(
+			tagOf(() =>
+				act({ command: "TaskRename", input: { task: "KIR-1", title: "Still fine" } }, call),
+			),
+			"answered",
+		)
+		assert.strictEqual(board.tasks.list({}, { take: 50 }).entries.length, 20)
+		// asked again, it is the same question
+		assert.strictEqual(file(21), "NeedsApproval")
+		const [asked] = board.approvals.open(call.actor.at)
+		assert.strictEqual(board.approvals.open(call.actor.at).length, 1)
+		assert.strictEqual(asked?.shown, "TaskFile\ntitle: Task 21")
+		// only a person answers
+		assert.strictEqual(
+			tagOf(() => answer(asked?.id ?? "", true, call.actor)),
+			"PeopleOnly",
+		)
+		const settled = answer(asked?.id ?? "", true, person(ADA, call.actor.at + 5))
+		assert.deepStrictEqual([settled.state, settled.answeredBy], ["used", ADA])
+		const made = board.tasks.list({ text: "Task 21" }, { take: 5 }).entries
+		assert.strictEqual(made.length, 1)
+		// it ran as the agent, for Ada
+		assert.deepStrictEqual(
+			board.activity("task", made[0]?.id ?? "").map((line) => [line.by, line.for, line.door]),
+			[[CLAUDE, ADA, "mcp"]],
+		)
+		// answered once: a second answer is refused, and the agent's retry of that key makes nothing new
+		assert.strictEqual(
+			tagOf(() => answer(asked?.id ?? "", true, person(ADA, 9))),
+			"Changed",
+		)
+		assert.strictEqual(file(21), "answered")
+		assert.strictEqual(board.tasks.list({}, { take: 50 }).entries.length, 21)
+		// the yes allows 20 more: the next 19 run, then it waits again
+		for (let n = 22; n <= 40; n += 1) {
+			assert.strictEqual(file(n), "answered", String(n))
+		}
+		assert.strictEqual(file(41), "NeedsApproval")
+	})
+
+	it("a no, a day's wait or a disconnect drops a held command, and its words are erased", () => {
+		const { act, answer, board, call } = door()
+		for (let n = 1; n <= 20; n += 1) {
+			act({ command: "TaskFile", input: { title: `Task ${n}` }, key: `f${n}` }, call)
+		}
+		const hold = (title: string) =>
+			tagOf(() => act({ command: "TaskFile", input: { title }, key: title }, call))
+		const held = () =>
+			JSON.stringify(board.backup()) + JSON.stringify(board.approvals.list(call.actor.at, 50))
+		assert.strictEqual(hold("hunter2 one"), "NeedsApproval")
+		const [first] = board.approvals.open(call.actor.at)
+		assert.strictEqual(
+			answer(first?.id ?? "", false, person(ADA, call.actor.at + 1)).state,
+			"denied",
+		)
+		// a person's own command is never held
+		board.tasks.file({ id: "own", title: "Ada's 21st" }, person(ADA, call.actor.at), "own")
+		// nobody answers for a day
+		assert.strictEqual(hold("hunter2 two"), "NeedsApproval")
+		assert.deepStrictEqual(board.approvals.open(call.actor.at + 86_400_000), [])
+		// the agent is disconnected with a question open
+		assert.strictEqual(hold("hunter2 three"), "NeedsApproval")
+		board.agents.disconnect(CLAUDE, person(ADA, call.actor.at + 2))
+		assert.deepStrictEqual(
+			board.approvals
+				.list(call.actor.at + 3, 10)
+				.map((each) => each.state)
+				.toSorted(),
+			["denied", "expired", "withdrawn"],
+		)
+		assert.strictEqual(board.tasks.list({ text: "hunter2" }, { take: 5 }).entries.length, 0)
+		// nothing of what was held is kept anywhere
+		assert.isFalse(held().includes("hunter2"))
+	})
+
+	it("holds a batch that would pass the day's allowance as one question, and runs all of it on a yes", () => {
+		const { actMany, answer, board, call } = door()
+		// 20 in a day is within the allowance
+		assert.strictEqual(actMany(batch(1, 20), call).length, 20)
+		// 30 more is not: nothing runs, and one question is asked for all 30
+		assert.strictEqual(
+			tagOf(() => actMany(batch(21, 30), call)),
+			"NeedsApproval",
+		)
+		assert.strictEqual(
+			tagOf(() => actMany(batch(21, 30), call)),
+			"NeedsApproval",
+		)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 20)
+		const open = board.approvals.open(call.actor.at)
+		assert.strictEqual(open.length, 1)
+		assert.isTrue(open[0]?.shown.startsWith("TaskFile\ntitle: Task 21\n\nTaskFile\ntitle: Task 22"))
+		const settled = answer(open[0]?.id ?? "", true, person(ADA, call.actor.at + 1))
+		assert.deepStrictEqual([settled.state, settled.result], ["used", "Ran 30 of 30 commands."])
+		assert.strictEqual(board.tasks.counts({})["backlog"], 50)
+		// a batch of edits is never held
+		assert.strictEqual(
+			actMany(
+				{ commands: [{ command: "TaskRename", input: { task: "KIR-1", title: "Edited" } }] },
+				call,
+			).length,
+			1,
 		)
 	})
 })

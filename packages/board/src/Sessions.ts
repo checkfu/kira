@@ -60,6 +60,26 @@ export const makeSessions = (sql: Sql, records: Records) => ({
 			take,
 		).map((row) => ({ ...row, day: dayOf(row.day * DAY) })),
 
+	/**
+	 * How many tasks and projects an agent made or archived in a day: what
+	 * the board counts before it holds the next one for a person's yes.
+	 */
+	madeOrArchived: (agent: string, day: string): number => {
+		const start = startOf(day)
+		return (
+			rows(
+				sql,
+				Schema.Struct({ count: Schema.Int }),
+				`SELECT COUNT(*) AS count FROM changes
+				WHERE by = ? AND at >= ? AND at < ? AND type IN ('task', 'project')
+					AND (field = 'created' OR (field = 'archived' AND now = 'true'))`,
+				agent,
+				start,
+				start + DAY,
+			)[0]?.count ?? 0
+		)
+	},
+
 	/** What a session changed, in the order it did. */
 	changes: (agent: string, day: string) => {
 		const start = startOf(day)

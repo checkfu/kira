@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Agent, AgentId } from "./Agents.ts"
+import { Approval } from "./Approvals.ts"
 import {
 	CodeSession,
 	CodeSessionField,
@@ -290,6 +291,26 @@ export class SessionUndo extends Rpc.make("SessionUndo", {
 	error: Refused,
 }) {}
 
+/** The held commands waiting for a person's yes or no, oldest first. Every member sees them. */
+export class Approvals extends Rpc.make("Approvals", {
+	success: Schema.Array(Approval),
+	error: Refused,
+}) {}
+
+/** The latest approvals, whatever became of them. */
+export class ApprovalsPast extends Rpc.make("ApprovalsPast", {
+	payload: { take: Take },
+	success: Schema.Array(Approval),
+	error: Refused,
+}) {}
+
+/** A person's yes or no to a held command. On a yes it runs once, as the agent that sent it. */
+export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
+	payload: { id: Id, yes: Schema.Boolean },
+	success: Approval,
+	error: Refused,
+}) {}
+
 /** What the caller starred, in the order they starred it. */
 export class Stars extends Rpc.make("Stars", {
 	success: Schema.Array(Starred),
@@ -410,6 +431,9 @@ export const Api = RpcGroup.make(
 	Search,
 	LinkSet,
 	Unlink,
+	Approvals,
+	ApprovalsPast,
+	ApprovalAnswer,
 	Refusals,
 	Sessions,
 	SessionChanges,
