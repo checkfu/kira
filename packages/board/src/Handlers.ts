@@ -218,6 +218,13 @@ export const handlers = (
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
+		Thread: ({ homeType, home }, { headers }) =>
+			read(headers, () => board.messages.thread(homeType, home)),
+		MessagePost: ({ message, key }, { headers }) =>
+			change(headers, (actor) => board.messages.post(message, actor, key)),
+		MessageEdit: ({ id, field, was, to, key }, { headers }) =>
+			change(headers, (actor) => board.messages.edit(id, field, was, to, actor, key)),
+
 		Undo: ({ seq, key }, { headers }) => change(headers, (actor) => board.undo(seq, actor, key)),
 		UndoLast: ({ since, key }, { headers }) =>
 			change(headers, (actor) => board.undoLast(actor, since, key)),

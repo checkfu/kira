@@ -19,6 +19,7 @@ const TABLES = [
 	"projects",
 	"tasks",
 	"code_sessions",
+	"messages",
 	"changes",
 ] as const
 

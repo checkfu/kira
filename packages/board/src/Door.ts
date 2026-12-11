@@ -80,11 +80,35 @@ export const ActivityLine = Schema.Struct({
 })
 type ActivityLine = typeof ActivityLine.Type
 
+/** One message in a task's or project's thread. */
+export const ThreadMessage = Schema.Struct({
+	id: Schema.String.annotate({ description: "The message's id: MessageEdit and replyTo take it" }),
+	replyTo: Schema.NullOr(Schema.String),
+	by: Schema.String.annotate({
+		description: 'Who wrote it: a person\'s name, or "Ada via Claude" for an agent acting for Ada',
+	}),
+	body: Schema.NullOr(Schema.String).annotate({ description: "What it says; null once retracted" }),
+	edited: Schema.Boolean,
+	at: Schema.String,
+})
+export type ThreadMessage = typeof ThreadMessage.Type
+
+const THREAD_SHOWN = 50
+const threadFields = {
+	thread: Schema.Array(ThreadMessage).annotate({
+		description: `What people and agents said about it, oldest first: the newest ${THREAD_SHOWN} at most`,
+	}),
+	moreMessages: Schema.Boolean.annotate({
+		description: "Whether older messages came before these",
+	}),
+}
+
 export const TaskInFull = Schema.Struct({
 	...TaskSummary.fields,
 	description: Schema.String,
 	filedAt: Schema.String,
 	activity: Schema.Array(ActivityLine),
+	...threadFields,
 })
 
 export const ProjectSummary = Schema.Struct({
@@ -110,6 +134,7 @@ export const ProjectInFull = Schema.Struct({
 		description: "Whether the project holds more tasks than these",
 	}),
 	activity: Schema.Array(ActivityLine),
+	...threadFields,
 })
 
 /** Why the door refused: the model can read it and try again. */
@@ -173,6 +198,23 @@ export const Acts = {
 	TaskRestore: {
 		does: "Bring an archived task back.",
 		input: Schema.Struct({ task: Key }),
+	},
+	MessagePost: {
+		does: "Say something in a task's or project's thread: give the task's key or the project's name. replyTo answers a message there, by its id; replies go one level deep.",
+		input: Schema.Struct({
+			task: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+			body: Schema.String,
+			replyTo: Schema.optional(Schema.String),
+		}),
+	},
+	MessageEdit: {
+		does: "Change the words of a message this agent wrote. `was` is what you saw; left out, the current words.",
+		input: Schema.Struct({
+			message: Schema.String,
+			body: Schema.String,
+			was: Schema.optional(Schema.String),
+		}),
 	},
 	TaskSetParent: {
 		does: "Make a task a subtask of another, by key, or a top task again with null. A top task again keeps the project it showed.",
@@ -271,6 +313,8 @@ export const COMMANDS = [
 	"TaskRestore",
 	"TaskSetProject",
 	"TaskSetParent",
+	"MessagePost",
+	"MessageEdit",
 	"TaskMarkDuplicate",
 	"TaskUnmarkDuplicate",
 	"ProjectCreate",
@@ -295,6 +339,7 @@ const SAID = new Map(
 		assignee: "assigned it",
 		project: "moved it to a project",
 		original: "marked it a duplicate",
+		body: "edited the message",
 		parent: "moved it under a task",
 		lead: "set the lead",
 		start: "set the start",
@@ -316,7 +361,7 @@ export interface DoorCall {
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** A new record's id. */
-	readonly newId: (type: "task" | "project") => string
+	readonly newId: (type: "task" | "project" | "message") => string
 }
 
 const TASKS_IN_A_PROJECT = 100
@@ -421,6 +466,26 @@ export const makeDoor = (board: Board) => {
 			const person = names.get(line.for ?? line.by) ?? line.for ?? line.by
 			const via = line.kind === "agent" ? board.agentName(line.by) : undefined
 			return via === undefined ? person : `${person} via ${via}`
+		}
+	}
+	/** A record's newest messages, oldest first, named as activity names people. */
+	const threadOf = (type: "task" | "project", id: string) => {
+		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		const all = board.messages.thread(type, id)
+		return {
+			thread: all.slice(-THREAD_SHOWN).map((message) => {
+				const person = names.get(message.author) ?? message.author
+				const via = message.by === message.author ? undefined : board.agentName(message.by)
+				return {
+					id: message.id,
+					replyTo: message.parent,
+					by: via === undefined ? person : `${person} via ${via}`,
+					body: message.archived ? null : message.body,
+					edited: message.updatedAt !== message.createdAt,
+					at: new Date(message.createdAt).toISOString(),
+				}
+			}),
+			moreMessages: all.length > THREAD_SHOWN,
 		}
 	}
 	const activityOf = (type: "task" | "project", id: string): ReadonlyArray<ActivityLine> => {
@@ -605,6 +670,54 @@ export const makeDoor = (board: Board) => {
 					editTask(given.task, "project", projectOrNone(given.project), was, call, key),
 					given.project === null ? "Took out of its project" : `Moved to ${given.project}:`,
 				)
+			}
+			case "MessagePost": {
+				const given = decode(Acts.MessagePost.input, input)
+				const home =
+					given.task !== undefined
+						? { homeType: "task" as const, task: findTask(given.task) }
+						: given.project !== undefined
+							? { homeType: "project" as const, project: findProject(given.project) }
+							: undefined
+				if (home === undefined) {
+					throw refusal("BadInput", "Give the task's key or the project's name to post in.")
+				}
+				board.messages.post(
+					{
+						id: call.newId("message"),
+						homeType: home.homeType,
+						home: home.homeType === "task" ? home.task.id : home.project.id,
+						body: given.body.trim(),
+						...(given.replyTo === undefined ? {} : { parent: given.replyTo }),
+					},
+					call.actor,
+					key,
+				)
+				return home.homeType === "task"
+					? task(home.task.number, "Posted on")
+					: { done: `Posted on ${home.project.title}`, project: home.project.title }
+			}
+			case "MessageEdit": {
+				const given = decode(Acts.MessageEdit.input, input)
+				const message = board.messages.get(given.message)
+				if (message === undefined) {
+					throw refusal(
+						"NotFound",
+						"There is no message with that id. get shows a thread's messages.",
+					)
+				}
+				board.messages.edit(
+					message.id,
+					"body",
+					given.was ?? message.body,
+					given.body.trim(),
+					call.actor,
+					key,
+				)
+				const home = message.homeType === "task" ? board.tasks.get(message.home) : undefined
+				return home === undefined
+					? { done: "Edited the message" }
+					: task(home.number, "Edited a message on")
 			}
 			case "TaskSetParent": {
 				const given = decode(Acts.TaskSetParent.input, input)
@@ -821,6 +934,7 @@ export const makeDoor = (board: Board) => {
 						description: task?.description ?? "",
 						filedAt: new Date(listed.createdAt).toISOString(),
 						activity: activityOf("task", listed.id),
+						...threadOf("task", listed.id),
 					},
 				}
 			}
@@ -834,6 +948,7 @@ export const makeDoor = (board: Board) => {
 						tasks: page.entries.map((task) => summaryOf(task, call)),
 						moreTasks: page.cursor !== null,
 						activity: activityOf("project", listed.id),
+						...threadOf("project", listed.id),
 					},
 				}
 			}

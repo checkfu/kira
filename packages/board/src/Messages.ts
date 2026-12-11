@@ -1,0 +1,174 @@
+import { Schema } from "effect"
+import type { RecordType, Records, Row } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { any, Flag, rows } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
+import { Email, Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+/** What a message says: never empty. */
+export const MessageBody = Schema.String.check(
+	Schema.isTrimmed(),
+	Schema.isMinLength(1),
+	Schema.isMaxLength(100_000),
+)
+
+/** The records a thread hangs on. */
+export const HomeType = Schema.Literals(["task", "project"])
+export type HomeType = typeof HomeType.Type
+
+/** What may change on a message, one field at a time. */
+export const MessageFields = { body: MessageBody }
+export const MessageField = Schema.Literals(["body", "archived"])
+export type MessageField = typeof MessageField.Type
+
+export const Message = Schema.Struct({
+	id: Id,
+	homeType: HomeType,
+	home: Id,
+	/** The message this one replies to, or null. */
+	parent: Schema.NullOr(Id),
+	/** The person it is from. */
+	author: Email,
+	/** Who wrote it: the author, or the agent acting for them. */
+	by: Schema.String,
+	body: MessageBody,
+	/** Retracted: the thread keeps its place, and restoring it brings it back. */
+	archived: Schema.Boolean,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+export type Message = typeof Message.Type
+
+export const NewMessage = Schema.Struct({
+	id: Id,
+	homeType: HomeType,
+	home: Id,
+	parent: Schema.optional(Schema.NullOr(Id)),
+	body: MessageBody,
+})
+export type NewMessage = typeof NewMessage.Type
+
+const MessageRow = Schema.Struct({ ...Message.fields, archived: Flag })
+const COLUMNS =
+	"id, home_type AS homeType, home, parent, author, by, body, archived, created_at AS createdAt, updated_at AS updatedAt"
+const TABLES = { task: "tasks", project: "projects" } as const
+
+/** Only who wrote a message changes or retracts it: a person their own, an agent its own. */
+const writtenBy = (record: Row, actor: Actor) => {
+	if (record["by"] !== actor.by) {
+		throw refusal("NotYours", "Only who wrote a message can change it.")
+	}
+}
+
+export const messageType = (): RecordType => ({
+	name: "message",
+	table: "messages",
+	fields: MessageFields,
+	mayChange: writtenBy,
+})
+
+export const makeMessages = (sql: Sql, records: Records) => {
+	const read = (id: string): Message | undefined => {
+		const [row] = rows(sql, MessageRow, `SELECT ${COLUMNS} FROM messages WHERE id = ?`, id)
+		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
+	}
+	const existing = (id: string): Message => {
+		const message = read(id)
+		if (message === undefined) {
+			throw refusal("NotFound")
+		}
+		return message
+	}
+	return {
+		get: read,
+
+		/** Posts a message into a task's or project's thread, or as a reply in it. */
+		post: (message: NewMessage, actor: Actor, key: string): Message =>
+			existing(
+				records.once(key, () => {
+					if (!Schema.is(NewMessage)(message)) {
+						throw refusal("BadInput", "A message needs some words.")
+					}
+					if (read(message.id) !== undefined) {
+						throw refusal("IdTaken")
+					}
+					if (
+						!any(
+							sql,
+							`SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ? AND archived = 0`,
+							message.home,
+						)
+					) {
+						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
+					}
+					const parent = message.parent ?? null
+					if (parent !== null) {
+						const above = read(parent)
+						if (
+							above === undefined ||
+							above.archived ||
+							above.homeType !== message.homeType ||
+							above.home !== message.home
+						) {
+							throw refusal("NotFound", "There is no message like that to reply to here.")
+						}
+						if (above.parent !== null) {
+							throw refusal(
+								"BadInput",
+								"Reply to the thread's first message: replies go one level deep.",
+							)
+						}
+					}
+					const author = actor.for ?? actor.by
+					sql.run(
+						`INSERT INTO messages (id, home_type, home, parent, author, by, body, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						message.id,
+						message.homeType,
+						message.home,
+						parent,
+						author,
+						actor.by,
+						message.body,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"message",
+						message.id,
+						{ homeType: message.homeType, home: message.home, parent, body: message.body },
+						actor,
+						key,
+					)
+					return message.id
+				}),
+			),
+
+		/** Changes a message's words, or retracts (archives) or restores it. */
+		edit: (
+			id: string,
+			field: MessageField,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): Message =>
+			existing(
+				records.once(key, () => {
+					records.edit("message", id, field, was, to, actor, key)
+					return id
+				}),
+			),
+
+		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
+		thread: (homeType: HomeType, home: string): ReadonlyArray<Message> =>
+			rows(
+				sql,
+				MessageRow,
+				`SELECT ${COLUMNS} FROM messages WHERE home_type = ? AND home = ? ORDER BY created_at, id`,
+				homeType,
+				home,
+			).map((row) => ({ ...row, archived: row.archived === 1 })),
+	}
+}

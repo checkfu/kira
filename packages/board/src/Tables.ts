@@ -106,6 +106,23 @@ CREATE TABLE code_sessions (
 CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at DESC, id);
 CREATE INDEX code_sessions_project ON code_sessions (project);
 
+-- What people and agents say about a task or project: its thread. A reply's parent is a message
+-- with none, so threads go one level deep. Archiving a message retracts it.
+CREATE TABLE messages (
+	id TEXT PRIMARY KEY,
+	home_type TEXT NOT NULL,
+	home TEXT NOT NULL,
+	parent TEXT,
+	-- the person it is from, and who wrote it: that person, or an agent acting for them
+	author TEXT NOT NULL,
+	by TEXT NOT NULL,
+	body TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX messages_home ON messages (home_type, home, created_at, id);
+
 -- Search. The database keeps the words in step with the titles, and drops them with the row.
 CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
 CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN

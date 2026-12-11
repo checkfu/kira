@@ -8,6 +8,7 @@ import {
 	CodeSessionListed,
 	NewCodeSession,
 } from "./CodeSessions.ts"
+import { HomeType, Message, MessageField, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { Refused } from "./Refused.ts"
@@ -223,6 +224,25 @@ export class BackupRestore extends Rpc.make("BackupRestore", {
 	error: Refused,
 }) {}
 
+/** A task's or project's thread, oldest first. */
+export class Thread extends Rpc.make("Thread", {
+	payload: { homeType: HomeType, home: Id },
+	success: Schema.Array(Message),
+	error: Refused,
+}) {}
+
+export class MessagePost extends Rpc.make("MessagePost", {
+	payload: { message: NewMessage, key: Key },
+	success: Message,
+	error: Refused,
+}) {}
+
+export class MessageEdit extends Rpc.make("MessageEdit", {
+	payload: { id: Id, field: MessageField, was: Value, to: Value, key: Key },
+	success: Message,
+	error: Refused,
+}) {}
+
 export const Api = RpcGroup.make(
 	Me,
 	Join,
@@ -246,6 +266,9 @@ export const Api = RpcGroup.make(
 	CodeStart,
 	CodeRetry,
 	CodeEdit,
+	Thread,
+	MessagePost,
+	MessageEdit,
 	Undo,
 	UndoLast,
 	BackupTake,

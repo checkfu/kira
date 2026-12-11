@@ -280,6 +280,82 @@ describe("history and undo", () => {
 	})
 })
 
+describe("messages", () => {
+	const BOB = "bob@example.com"
+	const bob = (at = 1000): Actor => person(BOB, at)
+	const withTask = () => {
+		const made = board()
+		made.people.join(BOB, "Bob", person(BOB, 1))
+		made.tasks.file({ id: "t", title: "Task" }, ada(), "k0")
+		return made
+	}
+
+	it("a thread on a task: posts and one level of replies, oldest first", () => {
+		const { messages } = withTask()
+		messages.post(
+			{ id: "m1", homeType: "task", home: "t", body: "Is this still needed?" },
+			ada(),
+			"k1",
+		)
+		messages.post(
+			{ id: "m2", homeType: "task", home: "t", parent: "m1", body: "Yes" },
+			bob(1100),
+			"k2",
+		)
+		refused("BadInput", () =>
+			messages.post(
+				{ id: "m3", homeType: "task", home: "t", parent: "m2", body: "No" },
+				ada(),
+				"k3",
+			),
+		)
+		refused("BadInput", () =>
+			messages.post({ id: "m4", homeType: "task", home: "t", body: "  " }, ada(), "k4"),
+		)
+		refused("NotFound", () =>
+			messages.post({ id: "m5", homeType: "task", home: "nope", body: "Hi" }, ada(), "k5"),
+		)
+		const thread = messages.thread("task", "t")
+		assert.deepStrictEqual(
+			thread.map((m) => [m.id, m.parent, m.author, m.body]),
+			[
+				["m1", null, ADA, "Is this still needed?"],
+				["m2", "m1", BOB, "Yes"],
+			],
+		)
+	})
+
+	it("only who wrote a message edits or retracts it, and an agent only its own", () => {
+		const { messages, history, undo } = withTask()
+		messages.post({ id: "m1", homeType: "task", home: "t", body: "First" }, ada(), "k1")
+		messages.post({ id: "m2", homeType: "task", home: "t", body: "From Claude" }, claude, "k2")
+		refused("NotYours", () => messages.edit("m1", "body", "First", "Mine now", bob(), "k3"))
+		refused("NotYours", () => messages.edit("m1", "body", "First", "Agent's", claude, "k4"))
+		assert.strictEqual(messages.get("m2")?.author, ADA)
+		messages.edit("m2", "body", "From Claude", "Edited by Claude", claude, "k5")
+		messages.edit("m1", "body", "First", "First, edited", ada(), "k6")
+		messages.edit("m1", "archived", false, true, ada(), "k7")
+		assert.strictEqual(messages.thread("task", "t")[0]?.archived, true)
+		undo(history("message", "m1").at(-1)?.seq ?? 0, ada(), "k8")
+		assert.deepStrictEqual(
+			[messages.get("m1")?.archived, messages.get("m1")?.body],
+			[false, "First, edited"],
+		)
+	})
+
+	it("nothing is posted into an archived task, and messages go with a backup", () => {
+		const made = withTask()
+		made.messages.post({ id: "m1", homeType: "task", home: "t", body: "Kept" }, ada(), "k1")
+		made.tasks.edit("t", "archived", false, true, ada(), "k2")
+		refused("NotFound", () =>
+			made.messages.post({ id: "m2", homeType: "task", home: "t", body: "Late" }, ada(), "k3"),
+		)
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.deepStrictEqual(copy.messages.thread("task", "t"), made.messages.thread("task", "t"))
+	})
+})
+
 describe("subtasks", () => {
 	it("a subtask shows its top's project, which only the top can change", () => {
 		const { tasks, projects } = board()
@@ -527,10 +603,12 @@ describe("backup", () => {
 		const made = board()
 		made.tasks.file({ id: "a", title: "Old" }, ada(), "k1")
 		const taken = made.backup()
+		// from before messages, too: no such key at all
+		const { messages: _m, ...tables } = taken.tables
 		const older = {
 			...taken,
 			tables: {
-				...taken.tables,
+				...tables,
 				tasks: (taken.tables["tasks"] ?? []).map(
 					({ original: _o, status_before: _s, parent: _p, archived_with: _a, ...row }) => row,
 				),
