@@ -921,8 +921,10 @@ const contentWidth = (column: RecordListColumn, property: Property, records: Rea
 	const chars = LABELLED.has(property.kind) ? widestChip(records, property, locale) : records.some((item) => !isEmpty(item.values[property.key])) ? -1 : 0
 	if (chars === 0) return styles.sized("28px")
 	if (chars < 0) return null
-	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's dot
-	return styles.fits(`clamp(48px, calc(${chars} * .85ch + 28px), 200px)`)
+	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's
+	// dot, or an option's glyph and its gap where the field's options carry one
+	const mark = property.options?.some((option) => option.glyph !== undefined) === true ? 40 : 28
+	return styles.fits(`clamp(48px, calc(${chars} * .85ch + ${mark}px), 200px)`)
 }
 
 /** A chip's width by its field's kind, so a list's columns line up from row to row. */

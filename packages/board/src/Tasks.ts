@@ -67,6 +67,9 @@ export type Subtask = typeof Subtask.Type
 export const TaskListed = Schema.Struct({
 	...Task.mapFields(({ description: _, ...fields }) => fields).fields,
 	projectTitle: Schema.NullOr(Schema.String),
+	/** How many subtasks it has that aren't archived, and how many of those are done. */
+	subtasks: Schema.Int,
+	subtasksDone: Schema.Int,
 })
 export type TaskListed = typeof TaskListed.Type
 
@@ -103,7 +106,11 @@ export const ImportedTask = Schema.Struct({
 })
 export type ImportedTask = typeof ImportedTask.Type
 
-const ListedRow = Schema.Struct({ ...TaskListed.fields, archived: Flag })
+const ListedRow = Schema.Struct({
+	...TaskListed.mapFields(({ subtasks: _all, subtasksDone: _done, ...fields }) => fields).fields,
+	archived: Flag,
+})
+const Progress = Schema.Struct({ parent: Schema.String, total: Schema.Int, done: Schema.Int })
 const Row = Schema.Struct({ ...Task.fields, archived: Flag })
 const Ranked = Schema.Struct({
 	...ListedRow.fields,
@@ -544,10 +551,22 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			)
 			const held = found.slice(0, page.take)
 			const last = held.at(-1)
+			// the page's own subtask counts, one look-up by parent for the whole page
+			const progress = new Map(
+				rows(
+					sql,
+					Progress,
+					`SELECT parent, COUNT(*) AS total, COALESCE(SUM(status = 'done'), 0) AS done FROM tasks
+					WHERE parent IN (SELECT value FROM json_each(?)) AND archived = 0 GROUP BY parent`,
+					JSON.stringify(held.map((row) => row.id)),
+				).map((row) => [row.parent, row]),
+			)
 			return {
 				entries: held.map(({ statusRank: _s, priorityRank: _p, archived, ...row }) => ({
 					...row,
 					archived: archived === 1,
+					subtasks: progress.get(row.id)?.total ?? 0,
+					subtasksDone: progress.get(row.id)?.done ?? 0,
 				})),
 				cursor:
 					found.length > page.take && last !== undefined

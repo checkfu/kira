@@ -443,6 +443,7 @@ export const TasksPage = Html.component({
 							{ key: "priority", at: "start", iconOnly: true },
 							{ key: "status", at: "start", iconOnly: true },
 							...(inProject === null ? [{ key: "project" }] : []),
+							{ key: "subtasks" },
 							{ key: "created" },
 							{ key: "assignee", iconOnly: true },
 						],
