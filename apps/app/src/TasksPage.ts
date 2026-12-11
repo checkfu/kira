@@ -54,6 +54,8 @@ import {
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
+	Agents,
+	agentsOf,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -264,6 +266,7 @@ export const TasksPage = Html.component({
 		},
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -490,6 +493,7 @@ export const TasksPage = Html.component({
 					menu: model.filterMenu,
 					people: peopleOf(h.queries.people),
 					projects: projectsOf(h.queries.projects),
+					agents: agentsOf(h.queries.agents),
 					fixed: [
 						...(h.props.list === "triage" ? (["status"] as const) : []),
 						...(h.props.list === "mine" ? (["assignee"] as const) : []),
@@ -542,7 +546,11 @@ export const TasksPage = Html.component({
 									? {}
 									: { totals: countsOf(h.queries.counts) }),
 								loading: AsyncResult.isInitial(h.queries.tasks),
-								fields: listFields(peopleOf(h.queries.people), projectsOf(h.queries.projects)),
+								fields: listFields(
+									peopleOf(h.queries.people),
+									projectsOf(h.queries.projects),
+									agentsOf(h.queries.agents),
+								),
 								view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
 								columns: [
 									{ key: "priority", at: "start", iconOnly: true },
@@ -550,6 +558,7 @@ export const TasksPage = Html.component({
 									...(inProject === null ? [{ key: "project" }] : []),
 									{ key: "subtasks" },
 									{ key: "created" },
+									{ key: "delegate", iconOnly: true },
 									{ key: "assignee", iconOnly: true },
 								],
 								shortcuts: TASK_KEYS,

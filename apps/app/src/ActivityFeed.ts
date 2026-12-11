@@ -39,6 +39,10 @@ export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 		? "no one"
 		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
 
+/** An agent by its app's name: "Claude". Another person's agent isn't listed, so it is "an agent". */
+const agentOf = (actors: ReadonlyArray<Actor>, id: string | null) =>
+	actors.find((actor) => actor.email === id)?.via ?? "an agent"
+
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
 /** A history line's value as text: what a field held. */
@@ -89,6 +93,10 @@ const said = (
 				: to === event.for
 					? `self-assigned the ${what}`
 					: `assigned the ${what} to ${nameOf(people, to)}`
+		case "delegate":
+			return to === null
+				? `took ${agentOf(people, from)} off the ${what}`
+				: `delegated the ${what} to ${agentOf(people, to)}`
 		case "lead":
 			return to === null ? "removed the lead" : `made ${nameOf(people, to)} the lead`
 		case "project":

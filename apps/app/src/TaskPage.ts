@@ -48,7 +48,9 @@ import {
 	refusedAs,
 	Thread,
 	PurgeTask,
+	agentsOf,
 } from "./Kira.ts"
+import type { AgentChoice } from "./Kira.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
@@ -464,6 +466,7 @@ export const TaskPage = Html.component({
 							linksOf(h.queries.detail),
 							loadedTasks(h.queries.candidates).filter((other) => other.id !== loaded.id),
 							liveMessages(h.queries.thread),
+							agentsOf(h.queries.agents),
 						),
 				}),
 			)
@@ -522,6 +525,7 @@ const taskView = (
 	links: Links,
 	candidates: ReadonlyArray<TaskRef>,
 	messages: number,
+	agents: ReadonlyArray<AgentChoice>,
 ) =>
 	h.div
 		.key(task.id)
@@ -621,6 +625,7 @@ const taskView = (
 					priority: task.priority,
 					assignee: task.assignee,
 					project: task.project,
+					delegation: { delegate: task.delegate, agents },
 					related: {
 						parent: links.parent === null ? null : choiceOf(prefix, links.parent),
 						original: links.original === null ? null : choiceOf(prefix, links.original),
