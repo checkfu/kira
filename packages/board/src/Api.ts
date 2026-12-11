@@ -8,7 +8,7 @@ import {
 	CodeSessionListed,
 	NewCodeSession,
 } from "./CodeSessions.ts"
-import { HomeType, Message, MessageField, NewMessage } from "./Messages.ts"
+import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { Refused } from "./Refused.ts"
@@ -229,6 +229,27 @@ export class BackupRestore extends Rpc.make("BackupRestore", {
 	error: Refused,
 }) {}
 
+/**
+ * One search over tasks, projects and messages, at most `take` of each. A
+ * task's number ("KIR-12") finds that task only.
+ */
+/** What one search found: at most `take` of each kind. */
+export const Found = Schema.Struct({
+	tasks: Schema.Array(TaskListed),
+	projects: Schema.Array(ProjectListed),
+	messages: Schema.Array(MessageFound),
+})
+export type Found = typeof Found.Type
+
+export class Search extends Rpc.make("Search", {
+	payload: {
+		text: Schema.String.check(Schema.isMaxLength(200)),
+		take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 })),
+	},
+	success: Found,
+	error: Refused,
+}) {}
+
 /** A task's or project's thread, oldest first. */
 export class Thread extends Rpc.make("Thread", {
 	payload: { homeType: HomeType, home: Id },
@@ -272,6 +293,7 @@ export const Api = RpcGroup.make(
 	CodeStart,
 	CodeRetry,
 	CodeEdit,
+	Search,
 	Thread,
 	MessagePost,
 	MessageEdit,

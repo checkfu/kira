@@ -119,6 +119,18 @@ export const TaskInFull = Schema.Struct({
 	...threadFields,
 })
 
+/** A message search found: where it is, who wrote it, and its words. */
+export const MessageHit = Schema.Struct({
+	in: Schema.String.annotate({
+		description: "The task's key or the project's name whose thread holds it; get reads the thread",
+	}),
+	id: Schema.String,
+	by: Schema.String,
+	said: Schema.String.annotate({ description: "Its words, cut at 300 characters" }),
+	at: Schema.String,
+})
+export type MessageHit = typeof MessageHit.Type
+
 export const ProjectSummary = Schema.Struct({
 	name: Schema.String,
 	status: ProjectStatus,
@@ -543,6 +555,21 @@ export const makeDoor = (board: Board) => {
 			const via = line.kind === "agent" ? board.agentName(line.by) : undefined
 			return via === undefined ? person : `${person} via ${via}`
 		}
+	}
+	/** Messages with these words, newest first, named as threads name people. */
+	const messagesWith = (words: string): ReadonlyArray<MessageHit> => {
+		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		return board.messages.find(words, 50).map((message) => {
+			const person = names.get(message.author) ?? message.author
+			const via = message.by === message.author ? undefined : board.agentName(message.by)
+			return {
+				in: message.homeNumber === null ? message.homeTitle : keyOf(message.homeNumber),
+				id: message.id,
+				by: via === undefined ? person : `${person} via ${via}`,
+				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
+				at: new Date(message.createdAt).toISOString(),
+			}
+		})
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
 	const threadOf = (type: "task" | "project", id: string) => {
@@ -1008,6 +1035,7 @@ export const makeDoor = (board: Board) => {
 							)
 							.entries.map((project) => projectSummaryOf(project, call))
 					: [],
+				messages: onlyWords ? messagesWith(words) : [],
 			}
 		},
 

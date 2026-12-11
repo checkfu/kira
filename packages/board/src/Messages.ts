@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { containing } from "./Tasks.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Email, Id } from "./Values.ts"
@@ -49,7 +50,18 @@ export const NewMessage = Schema.Struct({
 })
 export type NewMessage = typeof NewMessage.Type
 
+/** A message a search found, with the record its thread hangs on. */
+export const MessageFound = Schema.Struct({
+	...Message.fields,
+	/** The task's or project's title. */
+	homeTitle: Schema.String,
+	/** The task's number, for its key; null for a project. */
+	homeNumber: Schema.NullOr(Schema.Int),
+})
+export type MessageFound = typeof MessageFound.Type
+
 const MessageRow = Schema.Struct({ ...Message.fields, archived: Flag })
+const FoundRow = Schema.Struct({ ...MessageFound.fields, archived: Flag })
 const COLUMNS =
 	"id, home_type AS homeType, home, parent, author, by, body, archived, created_at AS createdAt, updated_at AS updatedAt"
 const TABLES = { task: "tasks", project: "projects" } as const
@@ -180,6 +192,32 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/**
+		 * Messages with these words, newest first: not retracted ones, nor ones
+		 * on an archived task or project. No words, no messages.
+		 */
+		find: (text: string, take: number): ReadonlyArray<MessageFound> => {
+			const found = containing(text, "message_words", "messages.body", "messages.rowid")
+			if (found.where.length === 0) {
+				return []
+			}
+			return rows(
+				sql,
+				FoundRow,
+				`SELECT messages.id, home_type AS homeType, home, messages.parent, author, by, body,
+					messages.archived, messages.created_at AS createdAt, messages.updated_at AS updatedAt,
+					COALESCE(tasks.title, projects.title) AS homeTitle, tasks.number AS homeNumber
+				FROM messages
+				LEFT JOIN tasks ON messages.home_type = 'task' AND tasks.id = messages.home
+				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
+				WHERE messages.archived = 0 AND COALESCE(tasks.archived, projects.archived) = 0
+					AND ${found.where.join(" AND ")}
+				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
+				...found.binds,
+				take,
+			).map((row) => ({ ...row, archived: false }))
+		},
 
 		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
 		thread: (homeType: HomeType, home: string): ReadonlyArray<Message> =>

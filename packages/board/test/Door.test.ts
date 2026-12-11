@@ -386,4 +386,24 @@ describe("the door", () => {
 		)
 		assert.strictEqual(off.task?.delegate, null)
 	})
+
+	it("finds messages by their words, saying whose thread they are in", () => {
+		const { act, call, search } = door()
+		act({ command: "TaskFile", input: { title: "Fix login" }, key: "f1" }, call)
+		act(
+			{
+				command: "MessagePost",
+				input: { task: "KIR-1", body: "Happens on Safari only" },
+				key: "m1",
+			},
+			call,
+		)
+		const found = search({ text: "safari" }, call)
+		assert.deepStrictEqual(
+			found.messages.map((hit) => ({ in: hit.in, by: hit.by, said: hit.said })),
+			[{ in: "KIR-1", by: "Ada via Claude", said: "Happens on Safari only" }],
+		)
+		// a filter makes it a question about tasks alone
+		assert.deepStrictEqual(search({ text: "safari", status: "open" }, call).messages, [])
+	})
 })

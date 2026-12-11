@@ -1,7 +1,7 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import type { Cause } from "effect"
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Schema, Stream } from "effect"
+import { commandKey, presses, typing } from "./Keys.ts"
 import { undoLast, undoToast } from "./Kira.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
@@ -14,36 +14,13 @@ const UndoKeyMessage = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
 
-/** Typing somewhere: the key belongs to the field there. */
-const typing = () =>
-	document.activeElement?.matches(
-		"input, textarea, select, [contenteditable]:not([contenteditable='false'])",
-	) === true
-
-const listenerFor = (queue: Queue.Queue<void, Cause.Done>) => (event: KeyboardEvent) => {
-	const mod = navigator.platform.startsWith("Mac") ? event.metaKey : event.ctrlKey
-	if (
-		mod &&
+const undoPresses = presses(
+	(event) =>
+		commandKey(event) &&
 		!event.shiftKey &&
 		!event.altKey &&
 		event.key.toLowerCase() === "z" &&
-		!event.repeat &&
-		!typing()
-	) {
-		event.preventDefault()
-		Queue.offerUnsafe(queue, undefined)
-	}
-}
-
-const presses = Stream.callback<void>((queue) =>
-	Effect.acquireRelease(
-		Effect.sync(() => {
-			const listener = listenerFor(queue)
-			document.addEventListener("keydown", listener)
-			return listener
-		}),
-		(listener) => Effect.sync(() => document.removeEventListener("keydown", listener)),
-	),
+		!typing(),
 )
 
 /** Listens for the undo key. It shows nothing. */
@@ -55,7 +32,7 @@ export const UndoKey = Html.component({
 	init: () => ({ busy: false }),
 	subscriptions: () => [
 		Subscription.make("undo-key", "document", () =>
-			presses.pipe(Stream.map(() => UndoKeyMessage.Pressed())),
+			undoPresses.pipe(Stream.map(() => UndoKeyMessage.Pressed())),
 		),
 	],
 	update: ($, message) =>
