@@ -10,6 +10,7 @@ import {
 	choicePickerStyle,
 	digitPick,
 } from "./ui/uicontext/components/ChoicePicker.ts"
+import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
@@ -22,10 +23,11 @@ import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
 import type { ProjectChange, ProjectStatus } from "./Project.ts"
 import {
-	dayFromInput,
+	dayFromIso,
 	dayLabel,
-	dayToInput,
+	dayToIso,
 	PROJECT_STATUSES,
+	todayIso,
 	projectRing,
 	projectStatusLabel,
 } from "./Project.ts"
@@ -127,27 +129,6 @@ const styles = stylex.create({
 	},
 	empty: { color: color.muted },
 	icon: { display: "grid", placeItems: "center" },
-	date: { position: "relative", overflow: "hidden" },
-	dateInput: {
-		position: "absolute",
-		inset: 0,
-		width: "100%",
-		height: "100%",
-		opacity: 0,
-		cursor: "pointer",
-		border: "none",
-		padding: 0,
-		// Chrome opens its picker only from the calendar icon, so the icon covers the whole button
-		"::-webkit-calendar-picker-indicator": {
-			position: "absolute",
-			inset: 0,
-			width: "auto",
-			height: "auto",
-			margin: 0,
-			padding: 0,
-			cursor: "pointer",
-		},
-	},
 	positioner: {
 		zIndex: 60,
 		margin: 0,
@@ -191,22 +172,30 @@ export const ProjectPickers = <M>(
 	const items = picking === undefined ? [] : choiceItems(picking, current, NONE)
 	const triggerId = h.id("project-picker")
 
-	const dateButton = (key: "start" | "target", day: Day | null, empty: string) =>
-		h.label
-			.attrs({
-				"aria-label": `${key === "start" ? "Start date" : "Target date"}: ${dayLabel(day) ?? empty}`,
-				...sx(styles.button, look === "chips" ? styles.chip : styles.row, styles.date),
-			})
-			.children(
-				h.span
-					.attrs(sx(styles.icon, day === null && styles.empty))
-					.children(FrameIcon(h, key === "start" ? "calendar" : "target", 14)),
-				h.span.attrs(sx(day === null && styles.empty)).children(dayLabel(day) ?? empty),
-				h.input
-					.attrs({ type: "date", ...sx(styles.dateInput) })
-					.value(dayToInput(day))
-					.on("change", ({ value }) => messages.dated(key, dayFromInput(value))),
-			)
+	const today = todayIso()
+	const dateButton = (key: "start" | "target", day: Day | null, empty: string) => {
+		const label = key === "start" ? "Start date" : "Target date"
+		const id = h.id(`project-${key}`)
+		return DatePicker(h, {
+			key,
+			props: { label, id, look: "trigger", value: dayToIso(day), today },
+			onEmit: { Picked: ({ value }) => messages.dated(key, dayFromIso(value)) },
+			slots: {
+				trigger: h.button
+					.attrs({
+						...datePickerTrigger(id),
+						"aria-label": `${label}: ${dayLabel(day) ?? empty}`,
+						...sx(styles.button, look === "chips" ? styles.chip : styles.row),
+					})
+					.children(
+						h.span
+							.attrs(sx(styles.icon, day === null && styles.empty))
+							.children(FrameIcon(h, key === "start" ? "calendar" : "target", 14)),
+						h.span.attrs(sx(day === null && styles.empty)).children(dayLabel(day) ?? empty),
+					),
+			},
+		})
+	}
 
 	return Menu(h, {
 		props: {
