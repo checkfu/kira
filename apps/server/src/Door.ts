@@ -1,4 +1,5 @@
 import { AgentClient } from "@kira/core/Agent/AgentConnect.command"
+import * as Id from "@kira/kit/Id"
 import { AgentId } from "@kira/core/Agent/Agent.id"
 import { Email } from "@kira/core/Email"
 import { APP_URL_HEADER, taskPath, projectPath } from "@kira/core/Address"
@@ -580,7 +581,6 @@ const MAX_PAGES = 25
 export const DoorHandlers = DoorTools.toLayer(
 	Effect.gen(function* () {
 		const client = yield* WorkspaceApi.clientInProcess
-		const random = yield* SecureRandom.SecureRandom
 		const headers = Effect.map(
 			Effect.serviceOption(HttpServerRequest),
 			Option.match({ onNone: () => Headers.empty, onSome: (request) => request.headers }),
@@ -933,20 +933,10 @@ export const DoorHandlers = DoorTools.toLayer(
 		 * A new record's id. With a key it is worked out from the agent and the key, so a retry
 		 * names the same record and runs once even when nothing else it writes is shared.
 		 */
-		const newId = (key: string | undefined) =>
+		const newId = (type: string, key: string | undefined) =>
 			key === undefined
-				? Effect.map(random.uuidV4(), (uuid) => uuid.replaceAll("-", ""))
-				: Effect.flatMap(who, ({ agent }) =>
-						Effect.promise(() =>
-							crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${agent}:${key}`)),
-						).pipe(
-							Effect.map((digest) =>
-								Array.from(new Uint8Array(digest).slice(0, 16), (byte) =>
-									byte.toString(16).padStart(2, "0"),
-								).join(""),
-							),
-						),
-					)
+				? Effect.sync(() => Id.picked(type))
+				: Effect.flatMap(who, ({ agent }) => Id.fromAgentKey(type, agent, key))
 
 		/** The text `was` names: the record's own reference when it matches what the agent saw. */
 		const wasText = (current: Sealed, saw: string | undefined) =>
@@ -967,7 +957,7 @@ export const DoorHandlers = DoorTools.toLayer(
 					case "TaskFile": {
 						const given = yield* decode(Acts.TaskFile.input, input)
 						const assignee = yield* assigneeOf(given.assignee, person)
-						const taskId = TaskId.make(`task_${yield* newId(key)}`)
+						const taskId = TaskId.make(yield* newId("task", key))
 						const project = yield* projectIdOf(given.project)
 						const { reply } = yield* run(
 							(options) =>
@@ -1119,7 +1109,7 @@ export const DoorHandlers = DoorTools.toLayer(
 					case "ProjectCreate": {
 						const given = yield* decode(Acts.ProjectCreate.input, input)
 						const lead = yield* assigneeOf(given.lead, person)
-						const projectId = ProjectId.make(`project_${yield* newId(key)}`)
+						const projectId = ProjectId.make(yield* newId("project", key))
 						if ((yield* allProjects).some((project) => project.id === projectId)) {
 							return { done: `Created the project ${given.name}`, project: projectId }
 						}

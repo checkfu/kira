@@ -1,5 +1,6 @@
 import { Email } from "@kira/core/Email"
 import { Session, Unauthorized } from "@kira/core/Session.middleware"
+import * as Id from "@kira/kit/Id"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
 import { Priority } from "@kira/core/Values"
@@ -65,7 +66,7 @@ const ImportRequest = Schema.Struct({
 const dayOf = (day: string | null) => (day === null ? null : Number(day.replaceAll("-", "")))
 
 /** An imported task's id, from its number in the source: the same task every time. */
-const importedTaskId = (number: number) => TaskId.make(`task_kira_${number}`)
+const importedTaskId = (number: number) => TaskId.make(Id.imported("task", "kira", String(number)))
 
 /** What one item came to: added, already there, or why it failed. */
 type Outcome = "added" | "skipped" | { readonly failed: string }
