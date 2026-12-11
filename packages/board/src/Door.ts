@@ -3,6 +3,7 @@ import { AgentId } from "./Agents.ts"
 import type { Board } from "./Board.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { ProjectListed } from "./Projects.ts"
+import type { LinkShown } from "./Links.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { OPEN, Status } from "./Tasks.ts"
@@ -111,11 +112,30 @@ const threadFields = {
 	}),
 }
 
+/** How the door names a link from one end, the same in what it takes and what it answers. */
+export const LinkWord = Schema.Literals(["blocks", "blocked_by", "relates"])
+export type LinkWord = typeof LinkWord.Type
+
+/** A link as one end shows it: "blocks KIR-5". */
+export const LinkLine = Schema.Struct({
+	kind: LinkWord,
+	to: Schema.String.annotate({ description: "The other task's key, or the project's name" }),
+	archived: Schema.Boolean.annotate({ description: "Whether the other end is archived" }),
+})
+export type LinkLine = typeof LinkLine.Type
+
+const linksField = {
+	links: Schema.Array(LinkLine).annotate({
+		description: "What it blocks, what blocks it, and what it relates to",
+	}),
+}
+
 export const TaskInFull = Schema.Struct({
 	...TaskSummary.fields,
 	description: Schema.String,
 	filedAt: Schema.String,
 	activity: Schema.Array(ActivityLine),
+	...linksField,
 	...threadFields,
 })
 
@@ -154,6 +174,7 @@ export const ProjectInFull = Schema.Struct({
 		description: "Whether the project holds more tasks than these",
 	}),
 	activity: Schema.Array(ActivityLine),
+	...linksField,
 	...threadFields,
 })
 
@@ -243,6 +264,24 @@ export const Acts = {
 	TaskSetParent: {
 		does: "Make a task a subtask of another, by key, or a top task again with null. A top task again keeps the project it showed.",
 		input: Schema.Struct({ task: Key, parent: Schema.NullOr(Key) }),
+	},
+	TaskLink: {
+		does: 'Link a task to another: kind "blocks" (this task must be done first), "blocked_by" (the other must), or "relates" (a loose pointer, also to a project). Give the other task\'s key as to, or a project\'s name as project for relates. Neither task changes; two tasks can\'t block each other. Undone by TaskUnlink.',
+		input: Schema.Struct({
+			task: Key,
+			kind: LinkWord,
+			to: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+		}),
+	},
+	TaskUnlink: {
+		does: "Take a link off, named as TaskLink names it.",
+		input: Schema.Struct({
+			task: Key,
+			kind: LinkWord,
+			to: Schema.optional(Key),
+			project: Schema.optional(ProjectName),
+		}),
 	},
 	TaskMarkDuplicate: {
 		does: "Mark a task a duplicate of another, by key. Its status shows as duplicate until it is unmarked, which brings its status back.",
@@ -338,6 +377,8 @@ export const COMMANDS = [
 	"TaskRestore",
 	"TaskSetProject",
 	"TaskSetParent",
+	"TaskLink",
+	"TaskUnlink",
 	"MessagePost",
 	"MessageEdit",
 	"TaskMarkDuplicate",
@@ -354,6 +395,10 @@ export const COMMANDS = [
 	"ProjectRestore",
 	"Undo",
 ] as const satisfies ReadonlyArray<Command>
+
+/** A link's kind as the door names it, from the end that reads it. */
+const linkWordOf = (link: LinkShown): LinkWord =>
+	link.kind === "refs" ? "relates" : link.direction === "out" ? "blocks" : "blocked_by"
 
 const SAID = new Map(
 	Object.entries({
@@ -622,16 +667,33 @@ export const makeDoor = (board: Board) => {
 						? "archived it"
 						: "restored it"
 					: (SAID.get(line.field) ?? `changed ${line.field}`)
-		return board.history(type, id).map((line) => ({
-			change: line.seq,
-			by: who(line),
-			did: line.undoes === null ? said(line) : `${said(line)}, undoing change ${line.undoes}`,
-			from:
-				line.field === "created" || line.field === "archived" ? null : shown(line.field, line.was),
-			to:
-				line.field === "created" || line.field === "archived" ? null : shown(line.field, line.now),
-			at: new Date(line.at).toISOString(),
-		}))
+		// a link's lines name the other end through the link, which history doesn't hold
+		const links = board.links.of(type, id)
+		const linkSaid = (line: Change) => {
+			const link = links.find((each) => each.id === line.record)
+			const other =
+				link === undefined
+					? "a record"
+					: link.other.number === null
+						? link.other.title
+						: keyOf(link.other.number)
+			const what = link === undefined ? "link" : `${linkWordOf(link)} ${other}`
+			return line.field === "archived" && line.now === true
+				? `unlinked: ${what}`
+				: `linked: ${what}`
+		}
+		return board.activity(type, id).map((line) => {
+			const did = line.type === "link" ? linkSaid(line) : said(line)
+			const bare = line.type === "link" || line.field === "created" || line.field === "archived"
+			return {
+				change: line.seq,
+				by: who(line),
+				did: line.undoes === null ? did : `${did}, undoing change ${line.undoes}`,
+				from: bare ? null : shown(line.field, line.was),
+				to: bare ? null : shown(line.field, line.now),
+				at: new Date(line.at).toISOString(),
+			}
+		})
 	}
 
 	/** Changes one field of a task the agent names by key. `was` left out is the field as it is now. */
@@ -701,6 +763,59 @@ export const makeDoor = (board: Board) => {
 	}
 
 	type Done = { readonly done: string; readonly task?: number; readonly project?: string }
+	/** A link named at the door, as the board stores it. */
+	const linkOf = (given: {
+		readonly task: string
+		readonly kind: LinkWord
+		readonly to?: string | undefined
+		readonly project?: string | undefined
+	}) => {
+		const from = findTask(given.task)
+		if ((given.to === undefined) === (given.project === undefined)) {
+			throw refusal(
+				"BadInput",
+				"Give the other task's key as to, or a project's name as project: one of them.",
+			)
+		}
+		if (given.project !== undefined && given.kind !== "relates") {
+			throw refusal("BadInput", "Only relates joins a task and a project.")
+		}
+		const otherTask = given.to === undefined ? undefined : findTask(given.to)
+		const other =
+			otherTask === undefined
+				? {
+						type: "project" as const,
+						id: findProject(given.project ?? "").id,
+						name: given.project ?? "",
+					}
+				: { type: "task" as const, id: otherTask.id, name: keyOf(otherTask.number) }
+		const here = { type: "task" as const, id: from.id }
+		const [source, target] = given.kind === "blocked_by" ? [other, here] : [here, other]
+		return {
+			number: from.number,
+			said: `${keyOf(from.number)} ${given.kind} ${other.name}`,
+			link: {
+				sourceType: source.type,
+				source: source.id,
+				kind: given.kind === "relates" ? ("refs" as const) : ("blocks" as const),
+				targetType: target.type,
+				target: target.id,
+			},
+		}
+	}
+	/** A record's links that are on, named as TaskLink names them. */
+	const linksOf = (type: "task" | "project", id: string): ReadonlyArray<LinkLine> =>
+		board.links.of(type, id).flatMap((link) =>
+			link.on
+				? [
+						{
+							kind: linkWordOf(link),
+							to: link.other.number === null ? link.other.title : keyOf(link.other.number),
+							archived: link.other.archived,
+						},
+					]
+				: [],
+		)
 	const task = (number: number, done: string): Done => ({
 		done: `${done} ${keyOf(number)}`,
 		task: number,
@@ -838,6 +953,18 @@ export const makeDoor = (board: Board) => {
 					editTask(given.task, "parent", parent?.id ?? null, undefined, call, key),
 					parent === null ? "Moved to the top:" : `Made a subtask of ${keyOf(parent.number)}:`,
 				)
+			}
+			case "TaskLink": {
+				const given = decode(Acts.TaskLink.input, input)
+				const link = linkOf(given)
+				board.links.link(link.link, call.actor, key)
+				return { done: `Linked: ${link.said}`, task: link.number }
+			}
+			case "TaskUnlink": {
+				const given = decode(Acts.TaskUnlink.input, input)
+				const link = linkOf(given)
+				board.links.unlink(link.link, call.actor, key)
+				return { done: `Unlinked: ${link.said}`, task: link.number }
 			}
 			case "TaskMarkDuplicate": {
 				const given = decode(Acts.TaskMarkDuplicate.input, input)
@@ -1052,6 +1179,7 @@ export const makeDoor = (board: Board) => {
 						description: task?.description ?? "",
 						filedAt: new Date(listed.createdAt).toISOString(),
 						activity: activityOf("task", listed.id),
+						links: linksOf("task", listed.id),
 						...threadOf("task", listed.id),
 					},
 				}
@@ -1066,6 +1194,7 @@ export const makeDoor = (board: Board) => {
 						tasks: page.entries.map((task) => summaryOf(task, call)),
 						moreTasks: page.cursor !== null,
 						activity: activityOf("project", listed.id),
+						links: linksOf("project", listed.id),
 						...threadOf("project", listed.id),
 					},
 				}

@@ -401,6 +401,125 @@ describe("searching everything", () => {
 	})
 })
 
+const tasksLinked = () => {
+	const made = board()
+	for (const id of ["a", "b", "c"]) {
+		made.tasks.file({ id, title: `Task ${id}` }, ada(), `f${id}`)
+	}
+	made.projects.create({ id: "p", title: "Launch" }, ada(), "fp")
+	return made
+}
+const blocks = (source: string, target: string) =>
+	({ sourceType: "task", source, kind: "blocks", targetType: "task", target }) as const
+
+describe("links", () => {
+	it("a task blocks another, which sees it as blocked by; both ways is refused", () => {
+		const { links, tasks, history } = tasksLinked()
+		const before = tasks.get("b")
+		links.link(blocks("a", "b"), ada(), "l1")
+		assert.deepStrictEqual(
+			links.of("task", "b").map((link) => [link.kind, link.direction, link.other.id, link.on]),
+			[["blocks", "in", "a", true]],
+		)
+		// linking changes neither end
+		assert.deepStrictEqual(tasks.get("b"), before)
+		refused("BlockingBothWays", () => links.link(blocks("b", "a"), ada(), "l2"))
+		// a longer loop is not looked for
+		links.link(blocks("b", "c"), ada(), "l3")
+		links.link(blocks("c", "a"), ada(), "l4")
+		// a retry with the same key writes nothing more
+		const lines = history("link", "a>blocks>b").length
+		links.link(blocks("a", "b"), ada(), "l1")
+		assert.strictEqual(history("link", "a>blocks>b").length, lines)
+	})
+
+	it("unlinking turns it off, linking again turns the same link on, and undo does each", () => {
+		const { links, history, undo } = tasksLinked()
+		links.link(blocks("a", "b"), ada(), "l1")
+		links.unlink(blocks("a", "b"), ada(), "u1")
+		assert.isFalse(links.of("task", "a")[0]?.on)
+		refused("NotFound", () => links.unlink(blocks("a", "b"), ada(), "u2"))
+		// off, the other way is free; then this way back on is refused
+		links.link(blocks("b", "a"), ada(), "l2")
+		refused("BlockingBothWays", () => links.link(blocks("a", "b"), ada(), "l3"))
+		links.unlink(blocks("b", "a"), ada(), "u3")
+		links.link(blocks("a", "b"), ada(), "l4")
+		assert.deepStrictEqual(
+			links.of("task", "a").map((link) => [link.id, link.on]),
+			[
+				["a>blocks>b", true],
+				["b>blocks>a", false],
+			],
+		)
+		const last = history("link", "a>blocks>b").at(-1)
+		undo(last?.seq ?? 0, ada(), "z1")
+		assert.isFalse(links.of("task", "a")[0]?.on)
+	})
+
+	it("refs is one link from either end, between a task and a project too", () => {
+		const { links } = tasksLinked()
+		links.link(
+			{ sourceType: "task", source: "b", kind: "refs", targetType: "task", target: "a" },
+			ada(),
+			"r1",
+		)
+		links.link(
+			{ sourceType: "task", source: "a", kind: "refs", targetType: "task", target: "b" },
+			ada(),
+			"r2",
+		)
+		assert.strictEqual(links.of("task", "a").length, 1)
+		links.unlink(
+			{ sourceType: "task", source: "b", kind: "refs", targetType: "task", target: "a" },
+			ada(),
+			"r3",
+		)
+		assert.isFalse(links.of("task", "a")[0]?.on)
+		links.link(
+			{ sourceType: "task", source: "a", kind: "refs", targetType: "project", target: "p" },
+			ada(),
+			"r4",
+		)
+		assert.deepStrictEqual(
+			links.of("project", "p").map((link) => [link.other.id, link.other.number]),
+			[["a", 1]],
+		)
+	})
+
+	it("refuses a link to itself, a kind its ends can't have, a missing or archived end", () => {
+		const { links, tasks } = tasksLinked()
+		refused("BadInput", () => links.link(blocks("a", "a"), ada(), "x1"))
+		refused("BadInput", () =>
+			links.link(
+				{ sourceType: "task", source: "a", kind: "blocks", targetType: "project", target: "p" },
+				ada(),
+				"x2",
+			),
+		)
+		refused("NotFound", () => links.link(blocks("a", "nope"), ada(), "x3"))
+		tasks.edit("c", "archived", false, true, ada(), "x4")
+		refused("Archived", () => links.link(blocks("a", "c"), ada(), "x5"))
+	})
+
+	it("shows its lines in both ends' activity, and is erased with a purged end", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.tasks.file({ id: "a", title: "A" }, ada(), "fa")
+		made.tasks.file({ id: "b", title: "B" }, ada(), "fb")
+		made.links.link(blocks("a", "b"), ada(), "l1")
+		made.links.unlink(blocks("a", "b"), ada(), "u1")
+		const linkLines = (id: string) =>
+			made.activity("task", id).flatMap((line) => (line.type === "link" ? [line.field] : []))
+		assert.deepStrictEqual(linkLines("a"), ["created", "archived"])
+		assert.deepStrictEqual(linkLines("b"), ["created", "archived"])
+		made.tasks.edit("a", "archived", false, true, ada(), "x1")
+		made.tasks.purge("a", ada(), "x2")
+		assert.deepStrictEqual(made.links.of("task", "b"), [])
+		assert.deepStrictEqual(sql.all("SELECT id FROM links"), [])
+	})
+})
+
 describe("purging a task", () => {
 	it("erases its words from the row, search, history and its thread", () => {
 		const { tasks, messages, history, backup } = board()
@@ -829,8 +948,8 @@ describe("backup", () => {
 		const made = board()
 		made.tasks.file({ id: "a", title: "Old" }, ada(), "k1")
 		const taken = made.backup()
-		// from before messages, too: no such key at all
-		const { messages: _m, ...tables } = taken.tables
+		// from before messages and links, too: no such keys at all
+		const { messages: _m, links: _l, ...tables } = taken.tables
 		const older = {
 			...taken,
 			tables: {

@@ -8,6 +8,7 @@ import {
 	CodeSessionListed,
 	NewCodeSession,
 } from "./CodeSessions.ts"
+import { LinkShown, NewLink } from "./Links.ts"
 import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
@@ -102,6 +103,8 @@ export class TaskGet extends Rpc.make("TaskGet", {
 		/** what this task is a subtask of, and its own subtasks */
 		parent: Schema.NullOr(TaskRef),
 		subtasks: Schema.Array(Subtask),
+		/** the links it is an end of, on and off: history names the other end through them */
+		links: Schema.Array(LinkShown),
 	}),
 	error: Refused,
 }) {}
@@ -133,7 +136,11 @@ export class ProjectList extends Rpc.make("ProjectList", {
 
 export class ProjectGet extends Rpc.make("ProjectGet", {
 	payload: { id: Id },
-	success: Schema.Struct({ project: Project, history: Schema.Array(Change) }),
+	success: Schema.Struct({
+		project: Project,
+		history: Schema.Array(Change),
+		links: Schema.Array(LinkShown),
+	}),
 	error: Refused,
 }) {}
 
@@ -250,6 +257,20 @@ export class Search extends Rpc.make("Search", {
 	error: Refused,
 }) {}
 
+/** Joins two records; linking them the same way again turns that link back on. */
+export class LinkSet extends Rpc.make("LinkSet", {
+	payload: { link: NewLink, key: Key },
+	success: Schema.String,
+	error: Refused,
+}) {}
+
+/** Turns a link off. */
+export class Unlink extends Rpc.make("Unlink", {
+	payload: { link: NewLink, key: Key },
+	success: Schema.String,
+	error: Refused,
+}) {}
+
 /** A task's or project's thread, oldest first. */
 export class Thread extends Rpc.make("Thread", {
 	payload: { homeType: HomeType, home: Id },
@@ -294,6 +315,8 @@ export const Api = RpcGroup.make(
 	CodeRetry,
 	CodeEdit,
 	Search,
+	LinkSet,
+	Unlink,
 	Thread,
 	MessagePost,
 	MessageEdit,

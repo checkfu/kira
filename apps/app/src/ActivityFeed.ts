@@ -5,6 +5,7 @@ import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Task.ts"
 import { Priority, priorityLabel, Status, statusLabel } from "./Task.ts"
 import { Option, Schema } from "effect"
@@ -65,6 +66,32 @@ export interface Named {
 
 const projectName = (projects: ReadonlyArray<Named>, id: string | null) =>
 	projects.find((project) => project.id === id)?.title ?? "a project"
+
+/** What a link reads as from one of its ends: "blocks KIR-5", "blocked by KIR-3", "relates to Launch". */
+export const linkPhrase = (link: LinkShown, prefix: string) => {
+	const other = link.other.number === null ? link.other.title : `${prefix}-${link.other.number}`
+	return link.kind === "refs"
+		? `relates to ${other}`
+		: link.direction === "out"
+			? `blocks ${other}`
+			: `blocked by ${other}`
+}
+
+/**
+ * A link's line in an end's activity, worded from that end: "linked: blocks
+ * KIR-5", "unlinked: …". The link names the other end; history lines don't.
+ */
+export const linkSaid = (
+	line: ActivityLine,
+	links: ReadonlyArray<LinkShown>,
+	prefix: string,
+): string => {
+	const link = links.find((each) => each.id === line.record)
+	const phrase = link === undefined ? "a link" : linkPhrase(link, prefix)
+	return line.field === "archived" && line.now === true
+		? `unlinked: ${phrase}`
+		: `linked: ${phrase}`
+}
 
 const said = (
 	event: ActivityLine,
@@ -182,20 +209,27 @@ export const ActivityFeed = <M>(
 	projects: ReadonlyArray<Named> = [],
 	what = "task",
 	undo?: (seq: number) => M,
+	linked: { readonly links: ReadonlyArray<LinkShown>; readonly prefix: string } = {
+		links: [],
+		prefix: "",
+	},
 ) =>
 	Feed(
 		h,
-		activity.map((event) => ({
-			seq: event.seq,
-			undoable: event.field !== "purged",
-			by: byOf(event, people),
-			at: event.at,
-			said:
-				event.undoes === null
-					? said(event, people, projects, what)
-					: `${said(event, people, projects, what)}, undoing an earlier change`,
-			glyph: event.field === "status" ? statusGlyph(textOf(event.now)) : undefined,
-		})),
+		activity.map((event) => {
+			const text =
+				event.type === "link"
+					? linkSaid(event, linked.links, linked.prefix)
+					: said(event, people, projects, what)
+			return {
+				seq: event.seq,
+				undoable: event.field !== "purged",
+				by: byOf(event, people),
+				at: event.at,
+				said: event.undoes === null ? text : `${text}, undoing an earlier change`,
+				glyph: event.field === "status" ? statusGlyph(textOf(event.now)) : undefined,
+			}
+		}),
 		people,
 		undo,
 	)

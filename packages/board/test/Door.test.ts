@@ -294,7 +294,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 26)
+		assert.strictEqual(describe().commands.length, 28)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -405,5 +405,72 @@ describe("the door", () => {
 		)
 		// a filter makes it a question about tasks alone
 		assert.deepStrictEqual(search({ text: "safari", status: "open" }, call).messages, [])
+	})
+
+	it("links tasks with one vocabulary in and out, and shows them in get and activity", () => {
+		const { act, board, call, get } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		act({ command: "TaskFile", input: { title: "Schema" }, key: "f1" }, call)
+		act({ command: "TaskFile", input: { title: "API" }, key: "f2" }, call)
+		const linked = act(
+			{ command: "TaskLink", input: { task: "KIR-2", kind: "blocked_by", to: "KIR-1" }, key: "l1" },
+			call,
+		)
+		assert.strictEqual(linked.done, "Linked: KIR-2 blocked_by KIR-1")
+		act(
+			{
+				command: "TaskLink",
+				input: { task: "KIR-1", kind: "relates", project: "Launch" },
+				key: "l2",
+			},
+			call,
+		)
+		const first = get({ key: "KIR-1" }, call).task
+		assert.deepStrictEqual(first?.links, [
+			{ kind: "blocks", to: "KIR-2", archived: false },
+			{ kind: "relates", to: "Launch", archived: false },
+		])
+		assert.deepStrictEqual(get({ key: "KIR-2" }, call).task?.links, [
+			{ kind: "blocked_by", to: "KIR-1", archived: false },
+		])
+		assert.deepStrictEqual(get({ project: "Launch" }, call).project?.links, [
+			{ kind: "relates", to: "KIR-1", archived: false },
+		])
+		assert.include(first?.activity.map((line) => line.did) ?? [], "linked: blocks KIR-2")
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{
+						command: "TaskLink",
+						input: { task: "KIR-1", kind: "blocked_by", to: "KIR-2" },
+						key: "l3",
+					},
+					call,
+				),
+			),
+			"BlockingBothWays",
+		)
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{
+						command: "TaskLink",
+						input: { task: "KIR-1", kind: "blocks", project: "Launch" },
+						key: "l4",
+					},
+					call,
+				),
+			),
+			"BadInput",
+		)
+		act(
+			{ command: "TaskUnlink", input: { task: "KIR-1", kind: "blocks", to: "KIR-2" }, key: "u1" },
+			call,
+		)
+		assert.deepStrictEqual(get({ key: "KIR-2" }, call).task?.links, [])
+		assert.include(
+			get({ key: "KIR-2" }, call).task?.activity.map((line) => line.did) ?? [],
+			"unlinked: blocked_by KIR-1",
+		)
 	})
 })

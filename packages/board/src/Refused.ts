@@ -22,6 +22,7 @@ export const RefusalTag = Schema.Literals([
 	"IsDuplicate",
 	"IsOriginal",
 	"NotAllowedHere",
+	"BlockingBothWays",
 ])
 export type RefusalTag = typeof RefusalTag.Type
 
@@ -43,6 +44,7 @@ export const REFUSALS = {
 	IsDuplicate: "This is a duplicate. Unmark it to change its status.",
 	IsOriginal: "Other tasks are duplicates of this one, so it can't be a duplicate itself.",
 	NotAllowedHere: "That can't be changed here.",
+	BlockingBothWays: "The other task already blocks this one: two tasks can't block each other.",
 } satisfies { readonly [Tag in RefusalTag]: string }
 
 export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(
