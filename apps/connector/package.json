@@ -10,10 +10,11 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@effect/platform-node": "catalog:",
+		"@kira/wire": "workspace:*",
 		"effect": "catalog:"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "catalog:",
 		"@effect/vitest": "catalog:",
 		"@types/node": "26.6.6",
 		"vitest": "catalog:"

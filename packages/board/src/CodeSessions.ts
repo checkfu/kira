@@ -310,7 +310,8 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 			// a person's to ask, never an agent's: refused before anything is said of the session
 			personOnly("Machine", actor)
 			const session = read(id)
-			if (session === undefined || session.machine === null) {
+			// an archived session is put away: nobody looks at its terminal
+			if (session === undefined || session.machine === null || session.archived) {
 				throw refusal("NotFound")
 			}
 			const { machine, steer } = machines.open(session.machine, actor)
@@ -323,6 +324,41 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 				steer: steer && session.owner === actor.by,
 			}
 		},
+
+		/**
+		 * The live sessions on a machine, oldest first, for the machine's own line:
+		 * the terminals it is to start, and the ones it may show.
+		 */
+		onMachine: (machine: string): ReadonlyArray<CodeSessionListed> =>
+			rows(
+				sql,
+				ListedRow,
+				`SELECT ${COLUMNS} FROM code_sessions WHERE machine = ? AND archived = 0
+				ORDER BY created_at, id`,
+				machine,
+			).map((row) => ({ ...row, archived: false })),
+
+		/**
+		 * Every live session on a machine that still stands, with its terminal
+		 * once it has one. What the server reads after each change: a session with
+		 * no terminal is owed one, and a line to a session no longer here is closed.
+		 */
+		live: (): ReadonlyArray<{
+			readonly session: string
+			readonly machine: string
+			readonly terminal: string | null
+		}> =>
+			rows(
+				sql,
+				Schema.Struct({
+					session: Schema.String,
+					machine: Schema.String,
+					terminal: Schema.NullOr(Schema.String),
+				}),
+				`SELECT s.id AS session, s.machine, s.terminal FROM code_sessions s
+				JOIN machines m ON m.id = s.machine AND m.revoked_at IS NULL
+				WHERE s.archived = 0 ORDER BY s.created_at, s.id`,
+			),
 
 		/** Its run started on Checkfu: one Checkfu session, never another. */
 		attach: (id: string, checkfu: string, actor: Actor, key: string): CodeSession =>
