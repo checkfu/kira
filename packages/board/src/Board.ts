@@ -180,6 +180,24 @@ export const makeBoard = (sql: Sql) => {
 			}),
 
 		/**
+		 * Ends an agent's access, and leaves it no work: the open tasks it was
+		 * delegated lose it, each a change in history by its person.
+		 */
+		disconnectAgent: (id: string, actor: Actor) =>
+			sql.atomically(() => {
+				const agent = agents.disconnect(id, actor)
+				for (const row of rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM tasks WHERE delegate = ? AND archived = 0",
+					id,
+				)) {
+					records.edit("task", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
+				}
+				return agent
+			}),
+
+		/**
 		 * Removes a member, and what follows from it, together: their agents
 		 * are disconnected (and the questions those left open withdrawn), the
 		 * tasks assigned to them are unassigned and lose those agents as
@@ -199,6 +217,13 @@ export const makeBoard = (sql: Sql) => {
 				sql.run(
 					`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
 					WHERE "for" = ? AND state = 'asked'`,
+					actor.at,
+					gone,
+				)
+				// an invitation stands on its inviter's word: theirs go with them
+				sql.run(
+					`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
+					WHERE state = 'invited' AND invited_by = ?`,
 					actor.at,
 					gone,
 				)
