@@ -381,7 +381,7 @@ const Describe = Tool.make("describe", {
 
 const Act = Tool.make("act", {
 	description:
-		"Run one command (see describe). Answers with the issue or project as it is now. Send the same `key` again and the command runs once.",
+		"Run one command (see describe). Answers with a summary of the issue or project as it is now: its fields, without the description, activity or a project's issues (get reads those). Send the same `key` again and the command runs once.",
 	parameters: Schema.Struct({
 		command: Schema.Literals(COMMANDS),
 		input: Schema.Record(Schema.String, Schema.Unknown),
@@ -391,8 +391,8 @@ const Act = Tool.make("act", {
 	}),
 	success: Schema.Struct({
 		done: Schema.String,
-		issue: Schema.optional(IssueInFull),
-		project: Schema.optional(ProjectInFull),
+		issue: Schema.optional(IssueSummary),
+		project: Schema.optional(ProjectSummary),
 	}),
 	failure: Refused,
 	failureMode: "return",
@@ -850,6 +850,24 @@ export const DoorHandlers = DoorTools.toLayer(
 				)
 			}
 		})
+
+		/**
+		 * An issue's fields, as an act answers. An agent filing a batch reads this
+		 * after every command, so it leaves out what get is for.
+		 */
+		const inBrief = (card: IssueCard) =>
+			Effect.gen(function* () {
+				const at = yield* link
+				const { texts: names, nameOf } = yield* projectsNamed
+				return summaryOf(card, { ...names, ...(yield* open([card.title])) }, nameOf, at)
+			})
+
+		/** A project's fields, as an act answers. */
+		const projectInBrief = (project: ProjectWithProgress) =>
+			Effect.gen(function* () {
+				const at = yield* link
+				return projectSummaryOf(project, yield* open([project.title]), at)
+			})
 
 		const projectInFull = (project: ProjectWithProgress) =>
 			Effect.gen(function* () {
@@ -1453,14 +1471,14 @@ export const DoorHandlers = DoorTools.toLayer(
 						if (result.project !== undefined) {
 							return {
 								done: result.done,
-								project: yield* projectInFull(yield* projectById(result.project)),
+								project: yield* projectInBrief(yield* projectById(result.project)),
 							}
 						}
 						return {
 							done: result.done,
 							...(result.issue === undefined
 								? {}
-								: { issue: yield* inFull(yield* findCard(result.issue)) }),
+								: { issue: yield* inBrief(yield* findCard(result.issue)) }),
 						}
 					}).pipe(Effect.provideServiceEffect(Sent, Ref.make<ReadonlyArray<AtLeast>>([]))),
 				),
