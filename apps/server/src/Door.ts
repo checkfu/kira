@@ -453,8 +453,21 @@ interface Sealed {
 const isSealed = (value: string | Sealed | null): value is Sealed =>
 	typeof value === "object" && value !== null
 
-/** A refusal of the model's, with the one sentence the screens show for it too. */
-const refusal = (tag: string): Refused => refused(tag, wordsFor(tag))
+/** What an agent can do next about a refusal, where there is something: the door's own, after the shared sentence. */
+const nextStep = new Map([
+	["Archived", "Restore it first with TaskRestore or ProjectRestore."],
+	["Changed", "Read it again with get."],
+	["NotFound", "Search lists what there is."],
+	["Busy", "Send it again with the same key."],
+	["Unauthorized", "Ask its person to connect the agent again."],
+	["TargetBeforeStart", "Pick a target on or after the start."],
+])
+
+/** A refusal of the model's: the one sentence the screens show for it too, then a next step if there is one. */
+const refusal = (tag: string): Refused => {
+	const next = nextStep.get(tag)
+	return refused(tag, next === undefined ? wordsFor(tag) : `${wordsFor(tag)} ${next}`)
+}
 
 /** Why a call failed, in the same words the screens use. */
 const reasonOf = (error: unknown): Refused =>

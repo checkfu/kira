@@ -1,5 +1,6 @@
 import { Email } from "@kira/core/Email"
-import { Session, Unauthorized } from "@kira/core/Session.middleware"
+import { Session } from "@kira/core/Session.middleware"
+import { Unauthorized } from "@kira/kit/Refusal"
 import * as Id from "@kira/kit/Id"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
