@@ -66,6 +66,10 @@
         "alchemy": "catalog:",
         "effect": "catalog:",
       },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "vitest": "catalog:",
+      },
     },
     "packages/core": {
       "name": "@kira/core",
