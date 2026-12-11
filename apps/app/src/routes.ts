@@ -1,5 +1,3 @@
-import { TASK_ROUTE, PROJECT_ROUTE } from "@kira/core/Address"
-import type { TaskPrefix } from "@kira/core/Workspace"
 import { Route } from "effect/ui"
 import { Schema } from "effect"
 import type { Task } from "./Task.ts"
@@ -8,12 +6,12 @@ import { taskKey } from "./Task.ts"
 export const AppRoute = Route.union({
 	Tasks: Route.make("/"),
 	Task: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	TaskByKey: Route.make(TASK_ROUTE, { params: { key: Schema.String } }),
+	TaskByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
 	// links from before tasks had their name, with and without the title after the key
 	OldTask: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
 	OldTaskByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
 	Projects: Route.make("/projects"),
-	Project: Route.make(PROJECT_ROUTE, { params: { id: Schema.String } }),
+	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
 	ProjectTasks: Route.make("/project/:id/tasks", { params: { id: Schema.String } }),
 	Code: Route.make("/code"),
 	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
@@ -30,13 +28,13 @@ const slugOf = (title: string) =>
 		.replace(/-+$/u, "")
 
 /** Where a task opens: its key, then its title, so a link reads as what it names. */
-export const taskRoute = (prefix: TaskPrefix, task: Pick<Task, "number" | "title">) =>
+export const taskRoute = (prefix: string, task: Pick<Task, "number" | "title">) =>
 	AppRoute.Task({ params: { key: taskKey(prefix, task), slug: slugOf(task.title) || "task" } })
 
-export const taskHref = (prefix: TaskPrefix, task: Pick<Task, "number" | "title">) =>
+export const taskHref = (prefix: string, task: Pick<Task, "number" | "title">) =>
 	AppRoute.print(taskRoute(prefix, task))
 
-export { numberOfKey } from "@kira/core/Workspace"
+export { numberOfKey } from "./Task.ts"
 
 export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))
 

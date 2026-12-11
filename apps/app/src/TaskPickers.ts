@@ -15,11 +15,9 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Email } from "@kira/core/Email"
 import type { TaskChange, Person, Priority, Status } from "./Task.ts"
 import { assigneeField, taskFields, projectField } from "./fields.ts"
 import type { Project } from "./Project.ts"
-import { ProjectId } from "@kira/core/Project/Project.id"
 
 const NONE = ":none"
 
@@ -64,10 +62,10 @@ export const pickedChange = (picking: PickerKey | null, value: string): TaskChan
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (picking === "assignee") {
-		return { assignee: value === NONE ? null : Email.make(value) }
+		return { assignee: value === NONE ? null : value }
 	}
 	if (picking === "project") {
-		return { project: value === NONE ? null : ProjectId.make(value) }
+		return { project: value === NONE ? null : value }
 	}
 	return undefined
 }

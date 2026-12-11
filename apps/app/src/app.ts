@@ -19,6 +19,7 @@ import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { Search } from "./Search.ts"
 import { Settings } from "./Settings.ts"
+import { Welcome } from "./Welcome.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
 const styles = stylex.create({
@@ -226,6 +227,7 @@ export const app = createApp({
 									.children(FrameIcon(h, "target"), "Projects"),
 							),
 					h.main.attrs(sx(styles.main)).children(page),
+					Welcome(h, { key: "welcome" }),
 				),
 		})
 	},

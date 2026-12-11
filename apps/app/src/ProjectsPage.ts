@@ -1,14 +1,10 @@
-import { wordsFor } from "@kira/domain/Refusals"
+import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
-import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Email } from "@kira/core/Email"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/core/Project/Project.id"
-import { Day, ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
+import { Day } from "@kira/board/Values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -44,15 +40,13 @@ import {
 	progressByProject,
 	editProject,
 	failureText,
-	Kira,
-	namesOf,
 	peopleOf,
-	projectCardsOf,
 	projectsOf,
-	textsOf,
-	textsToOpen,
 	NOT_LOADED,
 	readFailed,
+	CreateProject,
+	People,
+	Projects,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -70,7 +64,6 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: TabSchema },
 	ChangedComposer: { open: Schema.Boolean },
 	/** The progress read so far stops short of the list. */
-	ProgressHasMore: {},
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
 	UpdatedDescription: { description: Schema.String },
@@ -80,19 +73,19 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
 	SubmittedNewProject: {},
-	CreatedProject: { id: ProjectId },
+	CreatedProject: { id: Schema.String },
 	FailedCreateProject: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 })
 
 const createProject = (draft: ProjectWriting) => {
-	const projectId = ProjectId.make(Id.picked("project"))
-	return Kira.ProjectCreate.make({
-		input: {
-			projectId,
-			title: ProjectTitle.plain(projectId, draft.title.trim()),
-			description: ProjectDescription.plain(projectId, draft.description),
+	const projectId = `project_${crypto.randomUUID().replaceAll("-", "")}`
+	return CreateProject.make({
+		project: {
+			id: projectId,
+			title: draft.title.trim(),
+			description: draft.description,
 			status: draft.status,
 			priority: draft.priority,
 			lead: draft.lead,
@@ -151,7 +144,7 @@ const projectChangeOf = (key: string, value: Value): ProjectChange | undefined =
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (key === "lead" && (value === null || typeof value === "string")) {
-		return { lead: value === null || value === "" ? null : Email.make(value) }
+		return { lead: value === null || value === "" ? null : value }
 	}
 	return undefined
 }
@@ -203,29 +196,8 @@ export const ProjectsPage = Html.component({
 	}),
 	message: ProjectsPageMessage,
 	queries: {
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		// Each project's progress, counted where the tasks are kept.
-		// It comes a page at a time and the list shows every project, so it reads on to the end:
-		// a project past the first page would otherwise say 0%.
-		progress: {
-			query: Kira.TaskProjectSearch,
-			args: () => ({ input: {} }),
-			onChange: (pages) =>
-				Option.match(AsyncResult.value(pages), {
-					onNone: () => undefined,
-					onSome: ({ more }) =>
-						more._tag === "Available" ? ProjectsPageMessage.ProgressHasMore() : undefined,
-				}),
-		},
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...projectCardsOf(queries.projects).map((card) => card.title),
-					...namesOf(queries.directory),
-				]),
-		},
+		projects: { query: Projects, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ tab: "all", draft: closedProjectDraft, fresh: [], outcomes: [] }),
@@ -234,7 +206,6 @@ export const ProjectsPage = Html.component({
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return ProjectsPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
-			ProgressHasMore: () => $.set($.model).loadMore("progress"),
 			ChangedComposer: ({ open }) =>
 				$.evolve({
 					draft: (d) =>
@@ -285,12 +256,10 @@ export const ProjectsPage = Html.component({
 						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
 					})
 				}
-				const shown = projectsOf($.queries.projects, textsOf($.queries.texts)).find(
-					(project) => project.id === item,
-				)
+				const shown = projectsOf($.queries.projects).find((project) => project.id === item)
 				if (shown === undefined) {
 					return $.evolve({
-						outcomes: (o) => [...o, refused(request, wordsFor("NotFound"))],
+						outcomes: (o) => [...o, refused(request, REFUSALS.NotFound)],
 					})
 				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
@@ -312,10 +281,9 @@ export const ProjectsPage = Html.component({
 	},
 	head: () => [Head.title("Projects")],
 	view: (h, model) => {
-		const texts = textsOf(h.queries.texts)
-		const people = peopleOf(h.queries.directory, texts)
-		const progress = progressByProject(h.queries.progress)
-		const projects = projectsOf(h.queries.projects, texts).filter(
+		const people = peopleOf(h.queries.people)
+		const progress = progressByProject(h.queries.projects)
+		const projects = projectsOf(h.queries.projects).filter(
 			(project) =>
 				!project.archived && (model.tab === "all" || projectGroup(project.status) === model.tab),
 		)

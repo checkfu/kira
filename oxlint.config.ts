@@ -2,27 +2,10 @@ import cloudflare from "@cloudflare/oxlint-config"
 import { strict as effectStrict } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
-// Kira's packages may import only the ones listed, and only by package name: an app imports
-// only core and the kit, and core imports only the kit. A file path into another package
-// ("../../tasks/src/...") or into an app is refused too. An app may also import another
-// app's published contract (its *.contract.ts files); AppsImportOnlyTheCore in
-// packages/domain/test checks that only types come through, and covers every app.
-const onlyFrom = (allowed: ReadonlyArray<string>, contracts = false) => [
-	{
-		group: [
-			"@kira/**",
-			...allowed.map((name) => `!@kira/${name}/**`),
-			...(contracts ? ["!@kira/*/*.contract"] : []),
-		],
-		message: "An app imports only @kira/core and @kira/kit; core imports only @kira/kit.",
-	},
-	{
-		group: [
-			...["kit", "core", "tasks", "code", "domain", "apps"].map((name) => `**/${name}/**`),
-			"!@alchemy.run/**",
-		],
-		message: "Import another package by its name, never by a file path into it.",
-	},
+// The board is the bottom of the repo: it imports no other Kira package, by name or by path.
+const boardStandsAlone = [
+	{ group: ["@kira/**"], message: "The board imports no other Kira package." },
+	{ group: ["**/apps/**"], message: "The board imports nothing from an app." },
 ]
 
 export default defineConfig({
@@ -74,18 +57,8 @@ export default defineConfig({
 	overrides: [
 		...(cloudflare.overrides ?? []),
 		{
-			files: ["packages/kit/**"],
-			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom([]) }] },
-		},
-		{
-			files: ["packages/core/**"],
-			rules: { "no-restricted-imports": ["error", { patterns: onlyFrom(["kit"]) }] },
-		},
-		{
-			files: ["packages/tasks/**", "packages/code/**"],
-			rules: {
-				"no-restricted-imports": ["error", { patterns: onlyFrom(["kit", "core"], true) }],
-			},
+			files: ["packages/board/src/**"],
+			rules: { "no-restricted-imports": ["error", { patterns: boardStandsAlone }] },
 		},
 	],
 })

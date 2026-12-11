@@ -1,0 +1,147 @@
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { JoinWorkspace, RestoreBackup, Whoami } from "./Kira.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
+
+// Welcome: the screen someone the gate let in sees until they join. They join under a name, or,
+// while the workspace holds nothing yet, bring a backup in first: a backup is refused once anyone
+// has joined, so this is the one place to restore one (how a workspace moves to a new home).
+
+const WelcomeMessage = UiSchema.TaggedEnum({
+	TypedName: { name: Schema.String },
+	ClickedJoin: {},
+	PickedBackup: { file: Schema.instanceOf(File) },
+	Settled: { error: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	cover: {
+		position: "fixed",
+		inset: 0,
+		display: "grid",
+		placeItems: "center",
+		padding: space.xxl,
+		backgroundColor: color.app,
+		overflowY: "auto",
+	},
+	card: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xl,
+		width: "100%",
+		maxWidth: "420px",
+	},
+	heading: { margin: 0, fontSize: font.xl, color: color.fg },
+	hint: { margin: 0, fontSize: font.sm, color: color.muted },
+	row: { display: "flex", gap: space.md },
+	grow: { flexGrow: 1 },
+	section: { display: "flex", flexDirection: "column", gap: space.md },
+	subheading: { margin: 0, fontSize: font.base, color: color.fg },
+})
+
+/** Covers the app until the person signed in has joined; shows nothing once they have. */
+export const Welcome = Html.component({
+	name: "Welcome",
+	reads: { locale: localeSource },
+	model: Schema.Struct({
+		/** what the person typed; null until they type, so their address's name shows */
+		name: Schema.NullOr(Schema.String),
+		busy: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: WelcomeMessage,
+	queries: { whoami: { query: Whoami, args: () => ({}) } },
+}).make({
+	init: () => ({ name: null, busy: false, error: null }),
+	update: ($, message) => {
+		const settle = Command.map(({ error }: { readonly error: string | null }) =>
+			WelcomeMessage.Settled({ error }),
+		)
+		return WelcomeMessage.match(message, {
+			TypedName: ({ name }) => $.evolve({ name }),
+			ClickedJoin: () => {
+				const suggested = Option.match(AsyncResult.value($.queries.whoami), {
+					onNone: () => "",
+					onSome: ({ email }) => email.split("@")[0] ?? "",
+				})
+				const name = ($.model.name ?? suggested).trim()
+				return $.model.busy || name === ""
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(JoinWorkspace.make({ name }).pipe(settle))
+			},
+			PickedBackup: ({ file }) =>
+				$.model.busy
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(RestoreBackup.make({ file }).pipe(settle)),
+			// success reloads the page; only a failure comes back here
+			Settled: ({ error }) => $.evolve({ busy: false, error }),
+		})
+	},
+	view: (h, model) => {
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
+		if (me === undefined || me.name !== null) {
+			return h.span.attrs({ hidden: "" })
+		}
+		const name = model.name ?? me.email.split("@")[0] ?? ""
+		return h.div.attrs(sx(styles.cover)).children(
+			h.form
+				.attrs({ "aria-label": "Join", ...sx(styles.card) })
+				.on("submit", () => WelcomeMessage.ClickedJoin(), { preventDefault: true })
+				.children(
+					h.h1.attrs(sx(styles.heading)).children("Welcome to Kira"),
+					h.p
+						.attrs(sx(styles.hint))
+						.children(`You're signed in as ${me.email}. Pick the name others will see.`),
+					h.div.attrs(sx(styles.row)).children(
+						Input(h, { style: styles.grow })
+							.attrs({
+								name: "name",
+								"aria-label": "Your name",
+								autofocus: "",
+								readonly: model.busy ? "" : undefined,
+							})
+							.value(name)
+							.on("input", ({ value }) => WelcomeMessage.TypedName({ name: value })),
+						Button(h, { tone: "primary", type: "submit" }).children(
+							model.busy ? "Joining…" : "Join",
+						),
+					),
+					h.div.attrs(sx(styles.section)).children(
+						h.h2.attrs(sx(styles.subheading)).children("Restore from a backup"),
+						h.p
+							.attrs(sx(styles.hint))
+							.children(
+								"Moving a workspace? Bring its backup in before anyone joins: everything comes back as it was, and you join as yourself.",
+							),
+						FileField(h, {
+							key: "backup",
+							props: {
+								label: "Backup file",
+								accept: { types: [".json", "application/json"], typeLabel: "JSON" },
+								value: [],
+								placeholder: model.busy ? "Restoring…" : "Drop a Kira backup, or pick one",
+								disabled: model.busy,
+							},
+							onEmit: only({
+								RequestedPick: ({ files }) => {
+									const [file] = files
+									return file === undefined ? undefined : WelcomeMessage.PickedBackup({ file })
+								},
+							}),
+						}),
+					),
+					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				),
+		)
+	},
+})

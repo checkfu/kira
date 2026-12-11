@@ -9,14 +9,11 @@ import {
 	STATUSES,
 	statusLabel,
 } from "./Task.ts"
-import { DateTime, Schema } from "effect"
-import { Email } from "@kira/core/Email"
-import type { TaskPrefix } from "@kira/core/Workspace"
+import { Schema } from "effect"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskHref } from "./routes.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
-import { ProjectId } from "@kira/core/Project/Project.id"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]
@@ -85,15 +82,15 @@ export const priorityField: Property = {
 
 export const taskFields: ReadonlyArray<Property> = [statusField, priorityField]
 
-const filedOn = (at: DateTime.Utc, now = new Date()) => {
-	const date = DateTime.toDateUtc(at)
+const filedOn = (at: number, now = new Date()) => {
+	const date = new Date(at)
 	return date.getFullYear() === now.getFullYear()
 		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
 		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
 }
 
 export const toItem =
-	(prefix: TaskPrefix) =>
+	(prefix: string) =>
 	(task: Task): Item => ({
 		id: task.id,
 		title: task.title,
@@ -102,7 +99,7 @@ export const toItem =
 		values: {
 			status: task.status,
 			priority: task.priority === "none" ? null : task.priority,
-			created: filedOn(task.filedAt),
+			created: filedOn(task.createdAt),
 			assignee: task.assignee,
 			project: task.project,
 		},
@@ -124,10 +121,10 @@ export const changeOf = (key: string, value: Value): TaskChange | undefined => {
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (key === "assignee" && (value === null || typeof value === "string")) {
-		return { assignee: value === null || value === "" ? null : Email.make(value) }
+		return { assignee: value === null || value === "" ? null : value }
 	}
 	if (key === "project" && (value === null || typeof value === "string")) {
-		return { project: value === null || value === "" ? null : ProjectId.make(value) }
+		return { project: value === null || value === "" ? null : value }
 	}
 	return undefined
 }
