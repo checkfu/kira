@@ -66,12 +66,13 @@ const normal = (link: NewLink): NewLink =>
 		: link
 
 /**
- * A link's id says what it joins, so linking the same two records the same
- * way again finds the one row and turns it back on.
+ * A link's id says what it joins, ends' types and all (a task and a project
+ * may share an id), so linking the same two records the same way again finds
+ * the one row and turns it back on.
  */
 export const linkId = (link: NewLink) => {
-	const { source, kind, target } = normal(link)
-	return `${source}>${kind}>${target}`
+	const { sourceType, source, kind, targetType, target } = normal(link)
+	return `${sourceType}:${source}>${kind}>${targetType}:${target}`
 }
 
 const LinkRow = Schema.Struct({
