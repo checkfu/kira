@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import KiraServer from "@kira/server/KiraServer"
 import * as Alchemy from "alchemy"
+import * as Output from "alchemy/Output"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
@@ -31,7 +32,9 @@ export default Alchemy.Stack(
 			assets: { runWorkerFirst: ["/api", "/api/*", "/connect"] },
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
+		// Named after the app, so the app's settings can show where the door is.
 		const door = yield* Cloudflare.Worker("Door", {
+			name: app.workerName.pipe(Output.map((name) => name.replace(/^kira-app-/u, "kira-door-"))),
 			main: "apps/door/src/Door.worker.ts",
 			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
 			compatibility: { flags: ["global_fetch_strictly_public"] },

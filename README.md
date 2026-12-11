@@ -15,7 +15,7 @@ bun run deploy          # to your Cloudflare account, behind Access
 
 ## Connect an agent
 
-Kira has an MCP server, the door, at the `door` URL that `bun run dev` and `bun run deploy` print, under `/mcp`. To add it to Claude Code:
+Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). To add it to Claude Code:
 
 ```sh
 claude mcp add --transport http kira <door URL>/mcp

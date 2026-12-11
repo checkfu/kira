@@ -23,12 +23,27 @@ const emailOf = async (request: Request, ctx: { readonly access?: Access }) =>
 	request.headers.get("cf-access-authenticated-user-email") ??
 	undefined
 
+/**
+ * The agent door's origin. Deployed, the door's worker is named after this one ("kira-app-…" is
+ * "kira-door-…") on the same workers.dev subdomain. Anywhere else the app can't tell.
+ */
+const doorOf = (request: Request) => {
+	const { protocol, hostname } = new URL(request.url)
+	const [name = "", ...rest] = hostname.split(".")
+	return hostname.endsWith(".workers.dev") && name.startsWith("kira-app-")
+		? `${protocol}//${name.replace("kira-app-", "kira-door-")}.${rest.join(".")}`
+		: null
+}
+
 export default {
 	async fetch(request: Request, env: Env, ctx: { readonly access?: Access }) {
 		const path = new URL(request.url).pathname
 		if (path === CONSENT_PATH) {
 			const email = await emailOf(request, ctx)
 			return handleConsent(request, env.OAUTH_KV, email?.toLowerCase())
+		}
+		if (path === "/api/door") {
+			return Response.json({ url: doorOf(request) })
 		}
 		if (!path.startsWith("/api")) {
 			return env.ASSETS.fetch(request)

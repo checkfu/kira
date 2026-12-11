@@ -11,6 +11,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { Search } from "./Search.ts"
+import { Settings } from "./Settings.ts"
 import { AppRoute, numberOfKey } from "./routes.ts"
 
 const styles = stylex.create({
@@ -150,6 +151,7 @@ export const app = createApp({
 					})
 					.children(homeIcon(h)),
 				Search(h, { key: "search" }),
+				Settings(h, { key: "settings" }),
 			),
 			h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
 				h.h2.attrs(sx(styles.heading)).children("Home"),
