@@ -3,7 +3,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Email, Id } from "./Values.ts"
+import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 import { MessageBody, writerOrTheirPerson } from "./Messages.ts"
 
@@ -22,8 +22,8 @@ export type UpdateField = typeof UpdateField.Type
 export const Update = Schema.Struct({
 	id: Id,
 	project: Id,
-	/** The person it is from. */
-	author: Email,
+	/** Who it is from: a member's address, or the id of a contact an import brought in. */
+	author: Schema.String,
 	/** Who wrote it: the author, or the agent acting for them. */
 	by: Schema.String,
 	health: Health,
@@ -41,6 +41,15 @@ export const NewUpdate = Schema.Struct({
 	description: MessageBody,
 })
 export type NewUpdate = typeof NewUpdate.Type
+
+/** An update as an import brings it: with who wrote it there, and when. */
+export const ImportedUpdate = Schema.Struct({
+	...NewUpdate.fields,
+	/** A member's address, or a contact's id (see Contacts). */
+	author: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(320)),
+	postedAt: Schema.Int,
+})
+export type ImportedUpdate = typeof ImportedUpdate.Type
 
 const UpdateRow = Schema.Struct({ ...Update.fields, archived: Flag })
 const COLUMNS =
@@ -126,6 +135,62 @@ export const makeUpdates = (sql: Sql, records: Records) => {
 					return update.id
 				}),
 			),
+
+		/**
+		 * Brings in an update from elsewhere, as its author wrote it and when.
+		 * Its id comes from the source, so a second run adds nothing. The
+		 * author is a member or a contact. The caller makes the actor the
+		 * import's, so nobody is told. An archived project takes it too: what
+		 * is brought over is its past.
+		 */
+		import: (update: ImportedUpdate, actor: Actor, key: string) => {
+			if (!Schema.is(ImportedUpdate)(update)) {
+				throw refusal(
+					"BadInput",
+					"An imported update needs a health, its words, its author and its time.",
+				)
+			}
+			if (read(update.id) !== undefined) {
+				return { update: existing(update.id), added: false }
+			}
+			return sql.atomically(() => {
+				if (!any(sql, "SELECT 1 FROM projects WHERE id = ?", update.project)) {
+					throw refusal("NotFound", "There is no project like that to import an update into.")
+				}
+				if (
+					!any(
+						sql,
+						"SELECT 1 FROM people WHERE email = ?1 UNION ALL SELECT 1 FROM contacts WHERE id = ?1",
+						update.author,
+					)
+				) {
+					throw refusal(
+						"NotFound",
+						"Its author is neither a member nor a contact. Mirror the contact first.",
+					)
+				}
+				sql.run(
+					`INSERT INTO updates (id, project, author, by, health, description, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					update.id,
+					update.project,
+					update.author,
+					update.author,
+					update.health,
+					update.description,
+					update.postedAt,
+					update.postedAt,
+				)
+				records.created(
+					"update",
+					update.id,
+					{ project: update.project, health: update.health, description: update.description },
+					{ ...actor, at: update.postedAt },
+					key,
+				)
+				return { update: existing(update.id), added: true }
+			})
+		},
 
 		/** Archives or restores an update: the one change it takes. */
 		edit: (

@@ -95,6 +95,7 @@ const REACH = {
 	TaskImport: { person: "ImportTask" },
 	ContactMirror: { person: "ImportTask" },
 	MessageImport: { person: "ImportTask" },
+	UpdateImport: { person: "ImportTask" },
 	TaskPurge: { person: "PurgeTask" },
 	ProjectPurge: { person: "PurgeProject" },
 	ContactPurge: { person: "PurgeContact" },

@@ -228,6 +228,33 @@ describe("members", () => {
 })
 
 describe("contacts", () => {
+	it("an import brings in a project's update with its author and time, once, and it sets the health", () => {
+		const made = board()
+		const { contacts, projects, updates } = made
+		const importing = { ...person(ADA, 50), door: "import" as const }
+		projects.create({ id: "p", title: "Brought over" }, person(ADA, 2), "k")
+		contacts.mirror({ source: "tracker", sourceId: "u_17", name: "Dana" }, person(ADA, 3), "c")
+		const said = {
+			id: "tracker:up_4",
+			project: "p",
+			health: "at_risk" as const,
+			description: "Two weeks behind.",
+			author: "tracker:u_17",
+			postedAt: 1_700_000_000_000,
+		}
+		refused("NotFound", () =>
+			updates.import({ ...said, author: "tracker:nobody" }, importing, "u0"),
+		)
+		const first = updates.import(said, importing, "u1")
+		assert.deepStrictEqual(
+			[first.added, first.update.author, first.update.createdAt],
+			[true, "tracker:u_17", 1_700_000_000_000],
+		)
+		assert.isFalse(updates.import(said, importing, "u2").added)
+		assert.strictEqual(updates.of("p").length, 1)
+		assert.strictEqual(projects.list({}, { take: 5 }).entries[0]?.health, "at_risk")
+	})
+
 	it("an import brings in a message as its author wrote it: a contact's, once, and nobody is told", () => {
 		const made = board()
 		const { contacts, messages, tasks } = made
