@@ -173,7 +173,7 @@ it.live(
 			)
 			assert.deepStrictEqual(
 				read.issue.activity.map((line) => line.by),
-				["Claude for Ada Lovelace", "Claude for Ada Lovelace"],
+				["Ada Lovelace via Claude", "Ada Lovelace via Claude"],
 			)
 
 			const refused = yield* call(client, "act", Refused, {
