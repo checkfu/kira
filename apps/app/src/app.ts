@@ -22,6 +22,7 @@ import { Settings } from "./Settings.ts"
 import { Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
+import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
@@ -149,6 +150,11 @@ export const app = createApp({
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
 				return ProjectPage(h, { key: `project:${route.params.id}`, props: { id: route.params.id } })
+			case "ProjectUpdates":
+				return ProjectUpdates(h, {
+					key: `project-updates:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "ProjectTasks":
 				return TasksPage(h, {
 					key: `project-tasks:${route.params.id}`,
@@ -181,7 +187,10 @@ export const app = createApp({
 		const onMine = route._tag === "MyTasks"
 		const onTriage = route._tag === "Triage"
 		const onProjects =
-			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectTasks"
+			route._tag === "Projects" ||
+			route._tag === "Project" ||
+			route._tag === "ProjectTasks" ||
+			route._tag === "ProjectUpdates"
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
