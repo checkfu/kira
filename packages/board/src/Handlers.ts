@@ -3,6 +3,7 @@ import { Headers } from "effect/http"
 import { actorOf } from "./Agents.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
+import type { CodeSession } from "./CodeSessions.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
@@ -54,7 +55,12 @@ const found = <A>(record: A | undefined): A => {
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
  */
-export const handlers = (board: Board, names: CallerHeaders) => {
+export const handlers = (
+	board: Board,
+	names: CallerHeaders,
+	/** Starts a code session's run, after the command that asked for it has answered. */
+	startRun: (session: CodeSession, actor: Actor) => Effect.Effect<void> = () => Effect.void,
+) => {
 	const signedIn = (headers: Headers.Headers) =>
 		Effect.mapError(Effect.fromOption(Headers.get(headers, names.actor)), () =>
 			refusal("SignedOut"),
@@ -177,8 +183,19 @@ export const handlers = (board: Board, names: CallerHeaders) => {
 				return { session, history: board.history("code_session", id) }
 			}),
 		CodeStart: ({ session, key }, { headers }) =>
-			change(headers, (actor) => board.code.start(session, actor, key)),
-		CodeRetry: ({ id }, { headers }) => change(headers, (actor) => board.code.retry(id, actor)),
+			Effect.flatMap(member(headers), (actor) =>
+				Effect.tap(
+					run(() => board.code.start(session, actor, key)),
+					(started) => startRun(started, actor),
+				),
+			),
+		CodeRetry: ({ id }, { headers }) =>
+			Effect.flatMap(member(headers), (actor) =>
+				Effect.tap(
+					run(() => board.code.retry(id, actor)),
+					(session) => startRun(session, actor),
+				),
+			),
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 

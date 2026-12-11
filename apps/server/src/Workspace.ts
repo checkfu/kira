@@ -15,6 +15,9 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { makeCheckfu } from "./Checkfu.ts"
+import { makeCodeRoutes } from "./CodeRoutes.ts"
+import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
 
 export const RPC_PATH = "/api/rpc"
@@ -73,97 +76,125 @@ const sqlOf = (storage: Storage): Sql => {
  */
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
-	Effect.map(Effect.service(Cloudflare.DurableObjectState), (state) =>
-		Effect.gen(function* () {
-			const board = makeBoard(sqlOf(state.raw.storage))
-			// Who is calling reaches the handlers under names made up here, so nothing a
-			// caller puts in an RPC message can pass for the gate's word.
-			const names = callerHeaders(yield* (yield* SecureRandom.SecureRandom).ulid)
-			const trusted = (headers: Headers.Headers) =>
-				[
-					[ACTOR_HEADER, names.actor],
-					[AGENT_HEADER, names.agent],
-				].reduce(
-					(kept, [from, to]) =>
-						Option.match(Headers.get(headers, from ?? ""), {
-							onNone: () => kept,
-							onSome: (value) => Headers.set(kept, to ?? "", value),
-						}),
-					headers,
-				)
-			const rpc = yield* RpcServer.toHttpEffect(Api).pipe(
-				Effect.provide([Api.toLayer(handlers(board, names)), RpcSerialization.layerNdjson]),
-			)
-			const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
-			/**
-			 * The person allowed an app on the consent page, so connect a new agent
-			 * for them. From the door's worker only, which names the person.
-			 */
-			const connect = Effect.gen(function* () {
-				const request = yield* HttpServerRequest
-				const person = yield* Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER))
-				const body = yield* Effect.flatMap(request.json, Schema.decodeUnknownEffect(ConnectRequest))
-				const at = yield* Clock.currentTimeMillis
-				const connected = yield* Effect.fromResult(
-					answering(() =>
-						board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at)),
-					),
-				)
-				return HttpServerResponse.jsonUnsafe({ agent: connected.id })
-			}).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("Refused", { status: 403 })))
-			let sent = board.pulse()
-			/** Tells every open page the pulse, if it moved since they were last told. */
-			const tell = Effect.gen(function* () {
-				const pulse = board.pulse()
-				if (pulse === sent) {
-					return
-				}
-				sent = pulse
-				for (const socket of yield* state.getWebSockets()) {
-					yield* Effect.ignoreCause(socket.send(String(pulse)))
-				}
-			})
-			return {
-				fetch: Effect.gen(function* () {
-					const request = yield* HttpServerRequest
-					const path = pathOf(request.url)
-					if (path === LIVE_PATH) {
-						if (Option.getOrUndefined(Headers.get(request.headers, "upgrade")) !== "websocket") {
-							return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
+	Effect.map(
+		Effect.all([Effect.orDie(makeCheckfu), Effect.service(Cloudflare.DurableObjectState)]),
+		([checkfu, state]) =>
+			Effect.gen(function* () {
+				const board = makeBoard(sqlOf(state.raw.storage))
+				const code = makeCodeRoutes(board, checkfu)
+				// Who is calling reaches the handlers under names made up here, so nothing a
+				// caller puts in an RPC message can pass for the gate's word.
+				const names = callerHeaders(yield* (yield* SecureRandom.SecureRandom).ulid)
+				const trusted = (headers: Headers.Headers) =>
+					[
+						[ACTOR_HEADER, names.actor],
+						[AGENT_HEADER, names.agent],
+					].reduce(
+						(kept, [from, to]) =>
+							Option.match(Headers.get(headers, from ?? ""), {
+								onNone: () => kept,
+								onSome: (value) => Headers.set(kept, to ?? "", value),
+							}),
+						headers,
+					)
+				let sent = board.pulse()
+				/** Tells every open page the pulse, if it moved since they were last told. */
+				const tell = Effect.sync(() => {
+					const pulse = board.pulse()
+					if (pulse === sent) {
+						return
+					}
+					sent = pulse
+					for (const socket of state.raw.getWebSockets()) {
+						try {
+							socket.send(String(pulse))
+						} catch {
+							// A page that has gone is told nothing; its socket closes on its own.
 						}
-						const [response, socket] = yield* Cloudflare.upgrade()
-						yield* socket.send(String(board.pulse()))
-						return response
 					}
-					if (path === MCP_PATH) {
-						return yield* Effect.ensuring(Effect.scoped(door), tell).pipe(
-							Effect.provideService(
-								HttpServerRequest,
-								request.modify({ headers: trusted(request.headers) }),
+				})
+				const rpc = yield* RpcServer.toHttpEffect(Api).pipe(
+					Effect.provide([
+						Api.toLayer(
+							handlers(board, names, (session, actor) =>
+								// The command answers at once; its run starts behind it.
+								Effect.map(Effect.context<never>(), (context) => {
+									state.raw.waitUntil(
+										Effect.runPromiseWith(context)(
+											Effect.andThen(startRun(board, checkfu, session, actor), tell),
+										),
+									)
+								}),
 							),
-						)
-					}
-					if (path === CONNECT_PATH && request.method === "POST") {
-						return yield* connect
-					}
-					if (path === RPC_PATH) {
-						return yield* Effect.ensuring(rpc, tell).pipe(
-							Effect.provideService(
-								HttpServerRequest,
-								request.modify({ headers: trusted(request.headers) }),
-							),
-						)
-					}
-					return HttpServerResponse.text("Not Found", { status: 404 })
-				}),
-				// Pages send nothing; a stray message is dropped.
-				webSocketMessage: () => Effect.void,
-				webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
-					Effect.try({ try: () => socket.ws.close(code, reason), catch: () => undefined }).pipe(
-						Effect.ignore,
-					),
-			}
-		}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+						),
+						RpcSerialization.layerNdjson,
+					]),
+				)
+				const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
+				/**
+				 * The person allowed an app on the consent page, so connect a new agent
+				 * for them. From the door's worker only, which names the person.
+				 */
+				const connect = Effect.gen(function* () {
+					const request = yield* HttpServerRequest
+					const person = yield* Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER))
+					const body = yield* Effect.flatMap(
+						request.json,
+						Schema.decodeUnknownEffect(ConnectRequest),
+					)
+					const at = yield* Clock.currentTimeMillis
+					const connected = yield* Effect.fromResult(
+						answering(() =>
+							board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at)),
+						),
+					)
+					return HttpServerResponse.jsonUnsafe({ agent: connected.id })
+				}).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("Refused", { status: 403 })))
+				return {
+					fetch: Effect.gen(function* () {
+						const request = yield* HttpServerRequest
+						const path = pathOf(request.url)
+						if (path === LIVE_PATH) {
+							if (Option.getOrUndefined(Headers.get(request.headers, "upgrade")) !== "websocket") {
+								return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
+							}
+							const [response, socket] = yield* Cloudflare.upgrade()
+							yield* socket.send(String(board.pulse()))
+							return response
+						}
+						if (path === MCP_PATH) {
+							return yield* Effect.ensuring(Effect.scoped(door), tell).pipe(
+								Effect.provideService(
+									HttpServerRequest,
+									request.modify({ headers: trusted(request.headers) }),
+								),
+							)
+						}
+						if (path === CONNECT_PATH && request.method === "POST") {
+							return yield* connect
+						}
+						const coded = code(path, request.method)
+						if (Option.isSome(coded)) {
+							return yield* coded.value
+						}
+						if (path === RPC_PATH) {
+							return yield* Effect.ensuring(rpc, tell).pipe(
+								Effect.provideService(
+									HttpServerRequest,
+									request.modify({ headers: trusted(request.headers) }),
+								),
+							)
+						}
+						return HttpServerResponse.text("Not Found", { status: 404 })
+					}),
+					// Pages send nothing; a stray message is dropped.
+					webSocketMessage: () => Effect.void,
+					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
+						Effect.try({ try: () => socket.ws.close(code, reason), catch: () => undefined }).pipe(
+							Effect.ignore,
+						),
+				}
+			}).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
 	),
 ) {}
 
