@@ -2,7 +2,8 @@ import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Layer, Option, Schema, Stream } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import {
 	ageOf,
@@ -406,7 +407,8 @@ export const CodeHome = Html.component({
 			)
 		},
 	})
-	.pipe(Component.provide(StartCode.layer))
+	// its ids come from the browser's crypto, which the app's own layer keeps to itself
+	.pipe(Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
 	GotEvent: { event: CodeEvent },
