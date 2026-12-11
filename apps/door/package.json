@@ -9,6 +9,7 @@
 	"dependencies": {
 		"@cloudflare/workers-oauth-provider": "1.4.2",
 		"@kira/board": "workspace:*",
+		"@kira/wire": "workspace:*",
 		"effect": "catalog:"
 	},
 	"devDependencies": {

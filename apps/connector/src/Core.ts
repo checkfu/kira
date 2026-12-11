@@ -43,10 +43,26 @@ export const Terminal = Schema.Struct({
 	cwd: Schema.optionalKey(Schema.String),
 	argv: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.optionalKey(Schema.String),
-	/** What its program last reported of itself: `working`, `blocked`, `done`. Null when it reports nothing. */
-	status: Schema.optionalKey(Schema.NullOr(Schema.String)),
+	/**
+	 * What its program last reported of itself: `working`, `blocked` (on a
+	 * question, with what it asks in `msg`), `done`. Null when it reports nothing.
+	 */
+	status: Schema.optionalKey(
+		Schema.NullOr(
+			Schema.Struct({
+				state: Schema.String,
+				app: Schema.optionalKey(Schema.NullOr(Schema.String)),
+				kind: Schema.optionalKey(Schema.NullOr(Schema.String)),
+				msg: Schema.optionalKey(Schema.NullOr(Schema.String)),
+			}),
+		),
+	),
 	title: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	turn: Schema.optionalKey(Schema.Finite),
+	/** What whoever started it wrote on it. Kira's sessions are marked this way. */
+	labels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+	cols: Schema.optionalKey(Schema.Finite),
+	rows: Schema.optionalKey(Schema.Finite),
 })
 export type Terminal = typeof Terminal.Type
 
@@ -320,6 +336,8 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 				readonly cwd: string
 				readonly name?: string
 				readonly labels?: Record<string, string>
+				/** Bring it back in place if the machine restarts under it. */
+				readonly keep?: boolean
 			}) => Effect.flatMap(call("terminal.run", { ...input }), shaped(Terminal, "terminal.run")),
 
 			/** End a terminal's program. */
@@ -328,11 +346,19 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 			/** Forget a terminal that has ended. */
 			remove: (terminal: string) => Effect.asVoid(call("terminal.rm", { terminal })),
 
-			/** Look at a terminal and type into it, until the scope closes. */
-			attach: (terminal: string, size: { readonly cols: number; readonly rows: number }) =>
+			/**
+			 * Look at a terminal and type into it, until the scope closes. With
+			 * `observe` the core itself takes no keys and no resizing from this
+			 * viewer: it only watches.
+			 */
+			attach: (
+				terminal: string,
+				size: { readonly cols: number; readonly rows: number },
+				options: { readonly observe?: boolean } = {},
+			) =>
 				Effect.gen(function* () {
 					const attached = yield* Effect.flatMap(
-						call("terminal.attach", { terminal, ...size }),
+						call("terminal.attach", { terminal, ...size, observe: options.observe === true }),
 						shaped(Attachment, "terminal.attach"),
 					)
 					const { channel } = attached

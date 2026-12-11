@@ -43,10 +43,11 @@
     "apps/connector": {
       "name": "@kira/connector",
       "dependencies": {
+        "@effect/platform-node": "catalog:",
+        "@kira/wire": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-node": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/node": "26.6.6",
         "vitest": "catalog:",
@@ -57,6 +58,7 @@
       "dependencies": {
         "@cloudflare/workers-oauth-provider": "1.4.2",
         "@kira/board": "workspace:*",
+        "@kira/wire": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -68,6 +70,7 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@kira/board": "workspace:*",
+        "@kira/wire": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",
       },
@@ -84,6 +87,12 @@
       "devDependencies": {
         "@effect/vitest": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/wire": {
+      "name": "@kira/wire",
+      "dependencies": {
+        "effect": "catalog:",
       },
     },
   },
@@ -389,6 +398,8 @@
     "@kira/door": ["@kira/door@workspace:apps/door"],
 
     "@kira/server": ["@kira/server@workspace:apps/server"],
+
+    "@kira/wire": ["@kira/wire@workspace:packages/wire"],
 
     "@napi-rs/wasm-runtime": ["@napi-rs/wasm-runtime@1.2.6", "", { "dependencies": { "@tybys/wasm-util": "^0.10.3" }, "peerDependencies": { "@emnapi/core": "^1.7.1 || 2.0.0-beta.2", "@emnapi/runtime": "^1.7.1 || 2.0.0-beta.2" } }, "sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw=="],
 

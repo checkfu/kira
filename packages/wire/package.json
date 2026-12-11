@@ -1,0 +1,12 @@
+{
+	"name": "@kira/wire",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"dependencies": {
+		"effect": "catalog:"
+	}
+}
