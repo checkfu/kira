@@ -295,4 +295,55 @@ describe("the door", () => {
 		})
 		assert.strictEqual(describe().commands.length, 25)
 	})
+
+	it("runs many commands in one call: each on its own, each key once", () => {
+		const { act, actMany, board, call } = door()
+		act({ command: "ProjectCreate", input: { name: "Launch" }, key: "p" }, call)
+		const fifty = Array.from({ length: 50 }, (_, i) => ({
+			command: "TaskFile" as const,
+			input: { title: `Task ${i + 1}`, project: "Launch" },
+			key: `f${i}`,
+		}))
+		const lines = actMany({ commands: fifty }, call)
+		assert.strictEqual(lines.length, 50)
+		assert.deepStrictEqual(
+			lines.map((line) => line.index),
+			fifty.map((_, i) => i),
+		)
+		assert.isTrue(lines.every((line) => "done" in line && line.task !== undefined))
+		assert.strictEqual(board.tasks.counts({})["backlog"], 50)
+		// sent again, nothing new runs
+		actMany({ commands: fifty }, call)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 50)
+		// a refusal answers for its command, and the next still runs
+		const mixed = actMany(
+			{
+				commands: [
+					{ command: "TaskFile", input: { title: "Before" }, key: "m1" },
+					{ command: "TaskFile", input: { title: "Lost", project: "Nowhere" }, key: "m2" },
+					{ command: "TaskFile", input: { title: "After" }, key: "m3" },
+				],
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			mixed.map((line) => ("refused" in line ? line.refused : "done")),
+			["done", "NotFound", "done"],
+		)
+		assert.strictEqual(board.tasks.counts({})["backlog"], 52)
+		assert.strictEqual(
+			tagOf(() =>
+				actMany(
+					{
+						commands: Array.from(
+							{ length: 101 },
+							() => fifty[0] ?? { command: "TaskFile", input: {} },
+						),
+					},
+					call,
+				),
+			),
+			"BadInput",
+		)
+	})
 })
