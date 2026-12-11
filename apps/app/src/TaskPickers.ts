@@ -37,9 +37,17 @@ export const PickerKey = Schema.Literals([
 	"project",
 	"original",
 	"parent",
+	// a link to add: what the other task is to this one
+	"blocks",
+	"blocked_by",
+	"relates",
 ])
+/** The pickers that add a link rather than set a field. */
+export const linking = (key: PickerKey | undefined) =>
+	key === "blocks" || key === "blocked_by" || key === "relates"
 /** The pickers that name another task, found by a search as one types. */
-export const pickingTask = (key: PickerKey | undefined) => key === "original" || key === "parent"
+export const pickingTask = (key: PickerKey | undefined) =>
+	key === "original" || key === "parent" || linking(key)
 export type PickerKey = typeof PickerKey.Type
 
 export const PickerState = Schema.NullOr(Schema.Struct({ key: PickerKey, query: Schema.String }))
@@ -222,6 +230,7 @@ export const TaskPickers = <M>(
 	const triggerId = h.id("picker")
 
 	return Menu(h, {
+		key: "pickers-menu",
 		props: {
 			open: picking !== undefined,
 			triggerId: picking === undefined ? null : triggerId,
