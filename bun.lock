@@ -10,6 +10,7 @@
         "@alchemy.run/frontend-frameworks": "catalog:",
         "@effect/platform-bun": "catalog:",
         "@effect/platform-node": "catalog:",
+        "@kira/board": "workspace:*",
         "@kira/server": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",

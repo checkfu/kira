@@ -35,3 +35,37 @@ export const fromAnotherSite = (request: {
 	const reads = request.method === "GET" || request.method === "HEAD"
 	return !(reads && !request.upgrade) && request.site === null
 }
+
+const ADDRESS = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/u
+const DOMAIN = /^@[^\s@,]+\.[^\s@,]+$/u
+
+/**
+ * Who the sign-in in front of the screens lets through: the owner, and
+ * whoever the deployment's KIRA_ALLOW names, as addresses and `@domain`s
+ * separated by commas. It only opens the way to the screens. Whether someone
+ * is in the workspace is the board's to say: a person nobody invited is let
+ * through here and told so there. An entry that is neither an address nor a
+ * domain stops the deploy, so a typing mistake never lets in the wrong people.
+ */
+export const signInRules = (
+	owner: string,
+	allow: string,
+): ReadonlyArray<{ readonly email: string } | { readonly emailDomain: string }> => {
+	const entries = allow
+		.split(",")
+		.map((entry) => entry.trim().toLowerCase())
+		.filter((entry) => entry !== "")
+	const wrong = entries.find((entry) => !ADDRESS.test(entry) && !DOMAIN.test(entry))
+	if (wrong !== undefined) {
+		throw new Error(`KIRA_ALLOW: "${wrong}" is neither an address nor a domain like @example.com.`)
+	}
+	const emails = new Set([
+		owner.trim().toLowerCase(),
+		...entries.filter((entry) => ADDRESS.test(entry)),
+	])
+	const domains = new Set(entries.flatMap((entry) => (DOMAIN.test(entry) ? [entry.slice(1)] : [])))
+	return [
+		...[...emails].map((email) => ({ email })),
+		...[...domains].map((emailDomain) => ({ emailDomain })),
+	]
+}
