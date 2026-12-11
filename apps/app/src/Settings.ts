@@ -273,12 +273,20 @@ export const Settings = Html.component({
 	message: SettingsMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		door: { query: GetDoor, args: () => ({}) },
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
-		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
+		// Settings sits in the shell on every screen: it reads these only while it is open.
+		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
+		directory: {
+			query: Kira.Directory,
+			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
+		},
+		agents: {
+			query: Kira.Agents,
+			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
+		},
 		texts: {
 			query: Kira.OpenTexts,
-			args: ({ queries }) => textsToOpen(namesOf(queries.directory, queries.agents)),
+			args: ({ model, queries }) =>
+				model.open ? textsToOpen(namesOf(queries.directory, queries.agents)) : undefined,
 		},
 	},
 })
