@@ -357,10 +357,13 @@ export const makeRecords = (
 				throw refusal("HasChildren")
 			}
 			// what lives on it goes with it: its words stay nowhere
-			for (const other of types) {
-				for (const belonging of other.belongingTo?.(type.name, id) ?? []) {
-					erase(other, belonging)
-				}
+			// found first, erased after: one kind may find its own through another's rows
+			// (a file on a message of this task), which must still be there to be found
+			const belongings = types.flatMap((other) =>
+				(other.belongingTo?.(type.name, id) ?? []).map((belonging) => [other, belonging] as const),
+			)
+			for (const [other, belonging] of belongings) {
+				erase(other, belonging)
 			}
 			record(key, type, id, "purged", null, null, actor, null)
 			erase(type, id)

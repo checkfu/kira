@@ -19,6 +19,10 @@ import { makeCheckfu } from "./Checkfu.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
+import { makeFileRoutes } from "./FileRoutes.ts"
+
+/** Where files' bytes are kept. It has no public address: only the workspace reads it. */
+export const Files = Cloudflare.R2.Bucket("Files")
 
 export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
@@ -83,11 +87,18 @@ const sqlOf = (storage: Storage): Sql => {
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
 	Effect.map(
-		Effect.all([Effect.orDie(makeCheckfu), Effect.service(Cloudflare.DurableObjectState)]),
-		([checkfu, state]) =>
+		Effect.all([
+			Effect.orDie(makeCheckfu),
+			Effect.service(Cloudflare.DurableObjectState),
+			Cloudflare.R2.ReadWriteBucket(Files).pipe(
+				Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
+			),
+		]),
+		([checkfu, state, bucket]) =>
 			Effect.gen(function* () {
 				const board = makeBoard(sqlOf(state.raw.storage))
 				const code = makeCodeRoutes(board, checkfu)
+				const files = makeFileRoutes(board, bucket)
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
 				const names = callerHeaders(yield* (yield* SecureRandom.SecureRandom).ulid)
@@ -184,12 +195,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === CONNECT_PATH && request.method === "POST") {
 							return yield* connect
 						}
+						const filed = files.route(path, request.method)
+						if (Option.isSome(filed)) {
+							return yield* filed.value
+						}
 						const coded = code(path, request.method)
 						if (Option.isSome(coded)) {
 							return yield* coded.value
 						}
 						if (path === RPC_PATH) {
-							return yield* Effect.ensuring(rpc, tell).pipe(
+							// a purge leaves bytes behind: they are deleted before the call is over
+							return yield* Effect.ensuring(rpc, Effect.andThen(tell, files.sweep)).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),

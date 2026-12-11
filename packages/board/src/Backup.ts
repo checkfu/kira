@@ -23,6 +23,7 @@ const TABLES = [
 	"links",
 	"updates",
 	"stars",
+	"files",
 	"follows",
 	"read_marks",
 	"notices",

@@ -1,0 +1,106 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const HOUR = 3_600_000
+const DIGEST = "a".repeat(64)
+const refused = (tag: RefusalTag, work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BEN, person(ADA, 1))
+	made.people.join(BEN, "Ben", person(BEN, 1))
+	made.tasks.file({ id: "t", title: "Ship" }, person(ADA, 2), "k0")
+	return made
+}
+const png = (id: string, size = 1000) => ({
+	id,
+	name: `${id}.png`,
+	kind: "image/png",
+	size,
+	digest: DIGEST,
+})
+const at = (who: string, when: number): Actor => person(who, when)
+
+describe("files", () => {
+	it("are uploaded first, within their kind's limit, then attached by whoever uploaded them", () => {
+		const { files, tasks } = board()
+		refused("BadInput", () => files.begin(png("big", 21 * 1024 * 1024), "blob-big", at(ADA, 10)))
+		refused("BadInput", () =>
+			files.begin({ ...png("bad"), digest: "nope" }, "blob-bad", at(ADA, 10)),
+		)
+		assert.strictEqual(files.begin(png("f"), "blob-f", at(ADA, 10)), "blob-f")
+		refused("IdTaken", () => files.begin(png("f"), "blob-other", at(ADA, 11)))
+		// until it is attached it is its uploader's alone
+		refused("NotFound", () => files.bytesOf("f", at(BEN, 12)))
+		assert.strictEqual(files.bytesOf("f", at(ADA, 12)).blob, "blob-f")
+		refused("NotYours", () => files.attach("f", "task", "t", at(BEN, 13), "a0"))
+		refused("NotFound", () => files.attach("f", "task", "missing", at(ADA, 13), "a1"))
+		const attached = files.attach("f", "task", "t", at(ADA, 14), "a2")
+		assert.deepStrictEqual([attached.homeType, attached.home], ["task", "t"])
+		// a retry attaches nothing twice, and a second home is refused
+		assert.strictEqual(files.attach("f", "task", "t", at(ADA, 15), "a2").id, "f")
+		refused("IdTaken", () => files.attach("f", "task", "t", at(ADA, 16), "a3"))
+		assert.deepStrictEqual(
+			files.of("task", "t").map((file) => file.name),
+			["f.png"],
+		)
+		assert.strictEqual(files.bytesOf("f", at(BEN, 17)).file.kind, "image/png")
+		// archived, it is no longer served or listed; nothing attaches to an archived task
+		files.edit("f", false, true, at(ADA, 18), "e1")
+		refused("NotFound", () => files.bytesOf("f", at(ADA, 19)))
+		assert.deepStrictEqual(files.of("task", "t"), [])
+		tasks.edit("t", "archived", false, true, at(ADA, 20), "e2")
+		files.begin(png("g"), "blob-g", at(ADA, 21))
+		refused("NotFound", () => files.attach("g", "task", "t", at(ADA, 22), "a4"))
+	})
+
+	it("an upload nobody attaches within the hour is forgotten, and its bytes are handed over to delete", () => {
+		const { files } = board()
+		files.begin(png("late"), "blob-late", at(ADA, 10))
+		files.begin(png("kept"), "blob-kept", at(ADA, 10))
+		files.attach("kept", "task", "t", at(ADA, 11), "a")
+		refused("NotFound", () => files.attach("late", "task", "t", at(ADA, 12 + HOUR), "b"))
+		assert.deepStrictEqual(files.sweep(10 + HOUR), ["blob-late"])
+		// each key is answered once
+		assert.deepStrictEqual(files.sweep(11 + HOUR), [])
+		assert.isUndefined(files.get("late"))
+		assert.strictEqual(files.get("kept")?.home, "t")
+	})
+
+	it("a message carries at most ten, and purging the task takes its files and its messages' files", () => {
+		const made = board()
+		const { files, messages, tasks } = made
+		messages.post({ id: "m", homeType: "task", home: "t", body: "See these." }, at(ADA, 5), "m")
+		for (let n = 0; n < 10; n += 1) {
+			files.begin(png(`m${n}`), `blob-m${n}`, at(ADA, 10))
+			files.attach(`m${n}`, "message", "m", at(ADA, 11), `am${n}`)
+		}
+		files.begin(png("m10"), "blob-m10", at(ADA, 10))
+		refused("BadInput", () => files.attach("m10", "message", "m", at(ADA, 11), "am10"))
+		files.abandon("m10")
+		files.begin(png("onTask"), "blob-task", at(ADA, 10))
+		files.attach("onTask", "task", "t", at(ADA, 11), "at")
+		made.files.sweep(12)
+		tasks.edit("t", "archived", false, true, at(ADA, 20), "x")
+		tasks.purge("t", at(ADA, 21), "p")
+		assert.isUndefined(files.get("onTask"))
+		assert.isUndefined(files.get("m3"))
+		assert.strictEqual(files.sweep(22).length, 11)
+		assert.isFalse(JSON.stringify(made.backup()).includes("m3.png"))
+	})
+})
