@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { TaskFilter } from "@kira/board/Tasks"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -103,6 +104,31 @@ const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
 /** Which tasks the page lists: a project's, or every one. */
 const within = (project: string | null) => (project === null ? {} : { project })
 
+/** The lists the page shows: every task, the ones assigned to me, or triage. */
+const TaskList = Schema.Literals(["all", "mine", "triage"])
+type TaskList = typeof TaskList.Type
+
+const TITLES: Record<TaskList, string> = { all: "Tasks", mine: "My tasks", triage: "Triage" }
+
+/**
+ * The filter a list reads with, before its tab: undefined while "mine" waits
+ * to know who I am.
+ */
+const listFilter = (
+	props: { readonly project: string | null; readonly list: TaskList },
+	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
+): TaskFilter | undefined => {
+	const base = within(props.project)
+	switch (props.list) {
+		case "all":
+			return base
+		case "triage":
+			return { ...base, statuses: ["triage"] }
+		case "mine":
+			return AsyncResult.isSuccess(me) ? { ...base, assignee: me.value.email } : undefined
+	}
+}
+
 const styles = stylex.create({
 	newTask: {
 		color: { default: color.muted, ":hover": color.fg },
@@ -150,7 +176,7 @@ export const TasksPage = Html.component({
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
 	/** The project whose tasks to list, or null for every task. */
-	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({ project: Schema.NullOr(Schema.String), list: TaskList }),
 	model: Schema.Struct({
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		draft: DraftSchema,
@@ -160,25 +186,32 @@ export const TasksPage = Html.component({
 	}),
 	message: TasksPageMessage,
 	queries: {
+		me: { query: GetMe, args: () => ({}) },
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
 		tasks: {
 			query: Tasks,
-			args: ({ props, model }) => {
-				const statuses = statusesOf(model.tab)
-				return {
-					order: "board" as const,
-					filter: {
-						...within(props.project),
-						...(statuses === undefined ? {} : { statuses }),
-					},
-				}
+			args: ({ props, model, queries }) => {
+				const filter = listFilter(props, queries.me)
+				// triage is one status, oldest first; the other lists take the tab's statuses
+				const statuses = props.list === "triage" ? undefined : statusesOf(model.tab)
+				return filter === undefined
+					? undefined
+					: {
+							order: props.list === "triage" ? ("oldest" as const) : ("board" as const),
+							filter: { ...filter, ...(statuses === undefined ? {} : { statuses }) },
+						}
 			},
 		},
 		// What each group's header says: the list holds only its first pages.
-		counts: { query: TaskCounts, args: ({ props }) => ({ filter: within(props.project) }) },
+		counts: {
+			query: TaskCounts,
+			args: ({ props, queries }) => {
+				const filter = listFilter(props, queries.me)
+				return filter === undefined ? undefined : { filter }
+			},
+		},
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -311,7 +344,7 @@ export const TasksPage = Html.component({
 	head: ({ props, queries }) => [
 		Head.title(
 			props.project === null
-				? "Tasks"
+				? TITLES[props.list]
 				: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Tasks`,
 		),
 	],
@@ -327,7 +360,7 @@ export const TasksPage = Html.component({
 			PageBar(h, {
 				trail:
 					inProject === null
-						? [{ label: "Tasks" }]
+						? [{ label: TITLES[h.props.list] }]
 						: [
 								{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 								{ label: project?.title ?? "Project", href: projectHref(inProject) },
@@ -356,20 +389,21 @@ export const TasksPage = Html.component({
 			}),
 			inProject !== null &&
 				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
-			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
-				TABS.map(({ tab, label }) =>
-					h.button
-						.key(tab)
-						.attrs({
-							type: "button",
-							role: "tab",
-							"aria-selected": tab === model.tab ? "true" : "false",
-							...sx(styles.tab, tab === model.tab && styles.tabCurrent),
-						})
-						.on("click", TasksPageMessage.ChoseTab({ tab }))
-						.children(label),
+			h.props.list !== "triage" &&
+				h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
+					TABS.map(({ tab, label }) =>
+						h.button
+							.key(tab)
+							.attrs({
+								type: "button",
+								role: "tab",
+								"aria-selected": tab === model.tab ? "true" : "false",
+								...sx(styles.tab, tab === model.tab && styles.tabCurrent),
+							})
+							.on("click", TasksPageMessage.ChoseTab({ tab }))
+							.children(label),
+					),
 				),
-			),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {

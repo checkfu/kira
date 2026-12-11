@@ -21,6 +21,7 @@ import { Search } from "./Search.ts"
 import { Settings } from "./Settings.ts"
 import { Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
+import { TriageCount } from "./TriageCount.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
 const styles = stylex.create({
@@ -138,7 +139,11 @@ export const app = createApp({
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
 			case "Tasks":
-				return TasksPage(h, { key: "tasks", props: { project: null } })
+				return TasksPage(h, { key: "tasks", props: { project: null, list: "all" } })
+			case "MyTasks":
+				return TasksPage(h, { key: "my-tasks", props: { project: null, list: "mine" } })
+			case "Triage":
+				return TasksPage(h, { key: "triage", props: { project: null, list: "triage" } })
 			case "Projects":
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
@@ -146,7 +151,7 @@ export const app = createApp({
 			case "ProjectTasks":
 				return TasksPage(h, {
 					key: `project-tasks:${route.params.id}`,
-					props: { project: route.params.id },
+					props: { project: route.params.id, list: "all" },
 				})
 			case "Task":
 			case "TaskByKey":
@@ -172,6 +177,8 @@ export const app = createApp({
 		const onCode =
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
 		const onTasks = route._tag === "Tasks"
+		const onMine = route._tag === "MyTasks"
+		const onTriage = route._tag === "Triage"
 		const onProjects =
 			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectTasks"
 		return LocaleProvider(h, {
@@ -213,6 +220,24 @@ export const app = createApp({
 							)
 						: h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
 								h.h2.attrs(sx(styles.heading)).children("Home"),
+								h.a
+									.attrs({
+										href: AppRoute.print(AppRoute.MyTasks()),
+										"aria-current": onMine ? "page" : undefined,
+										...sx(styles.link, onMine && styles.current),
+									})
+									.children(FrameIcon(h, "person"), "My tasks"),
+								h.a
+									.attrs({
+										href: AppRoute.print(AppRoute.Triage()),
+										"aria-current": onTriage ? "page" : undefined,
+										...sx(styles.link, onTriage && styles.current),
+									})
+									.children(
+										FrameIcon(h, "inbox"),
+										"Triage",
+										TriageCount(h, { key: "triage-count" }),
+									),
 								h.a
 									.attrs({
 										href: home,

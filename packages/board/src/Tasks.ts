@@ -306,10 +306,14 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			return row === undefined ? undefined : read(row.id)
 		},
 
-		/** A page of tasks: newest first, or in the board's order. */
+		/** A page of tasks: newest first, oldest first (triage), or in the board's order. */
 		list: (
 			filter: TaskFilter,
-			page: { readonly order?: "newest" | "board"; readonly after?: string; readonly take: number },
+			page: {
+				readonly order?: "newest" | "oldest" | "board"
+				readonly after?: string
+				readonly take: number
+			},
 		): Page<TaskListed> => {
 			const { where, binds } = whereOf(filter)
 			const board = page.order === "board"
@@ -319,7 +323,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 					where.push("(status_rank, priority_rank, -number) > (?, ?, ?)")
 					binds.push(status ?? 0, priority ?? 0, -(number ?? 0))
 				} else {
-					where.push("number < ?")
+					where.push(page.order === "oldest" ? "number > ?" : "number < ?")
 					binds.push(number ?? 0)
 				}
 			}
@@ -329,7 +333,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 				`SELECT ${LISTED}, status_rank AS statusRank, priority_rank AS priorityRank, projects.title AS projectTitle
 				FROM tasks LEFT JOIN projects ON projects.id = tasks.project
 				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
-				ORDER BY ${board ? "status_rank, priority_rank, number DESC" : "number DESC"} LIMIT ?`,
+				ORDER BY ${board ? "status_rank, priority_rank, number DESC" : page.order === "oldest" ? "number" : "number DESC"} LIMIT ?`,
 				...binds,
 				page.take + 1,
 			)
