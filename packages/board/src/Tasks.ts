@@ -524,11 +524,16 @@ export const makeTasks = (sql: Sql, records: Records) => {
 	}
 
 	return {
-		/** Files a task with the next number. */
+		/**
+		 * Files a task with the next number. One filed from outside the team (by an
+		 * agent its person doesn't trust) starts in triage whatever status it asked
+		 * for, so a person sorts it before it counts as work. Imports don't file.
+		 */
 		file: (task: NewTask, actor: Actor, key: string): Task =>
 			existing(
 				records.once(key, () => {
-					const fields = insert(task, nextNumber(), actor.at)
+					const filed = actor.outside === true ? { ...task, status: "triage" as const } : task
+					const fields = insert(filed, nextNumber(), actor.at)
 					records.created("task", task.id, fields, actor, key)
 					return task.id
 				}),
