@@ -418,18 +418,40 @@ export class ArchiveUpdate extends Command.Service<ArchiveUpdate>()("kira/Archiv
 	)
 }
 
+/**
+ * Posts a message with the files picked for it: each goes up first, then
+ * one post names them all, so the message and its files arrive together.
+ */
 export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessage", {
-	args: { message: NewMessage },
+	args: {
+		message: NewMessage,
+		uploads: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+	},
 	success: Message,
 	error: Failure,
 	invalidates: ({ message }) => [Thread.entry({ homeType: message.homeType, home: message.home })],
 }) {
 	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) =>
-				({ message }) =>
-					UiRpc.wrap(keyed((key) => client.MessagePost({ message, key }))),
-		),
+		Effect.gen(function* () {
+			const upload = yield* makeUpload
+			const random = yield* SecureRandom.SecureRandom
+			const client = yield* KiraClient
+			return ({ message, uploads = [] }) =>
+				Effect.gen(function* () {
+					const files = yield* Effect.forEach(uploads, (file) =>
+						Effect.promise(() => file.arrayBuffer()).pipe(
+							Effect.flatMap((bytes) => upload(file.name, file.type, bytes)),
+						),
+					)
+					const key = yield* random.uuidV4()
+					return yield* UiRpc.wrap(
+						client.MessagePost({
+							message: files.length === 0 ? message : { ...message, files },
+							key,
+						}),
+					)
+				})
+		}),
 	)
 }
 
@@ -638,9 +660,54 @@ const digestOf = (bytes: ArrayBuffer) =>
 const uploadRefused = (message: string) => new Refused({ tag: "BadInput", message })
 
 /**
- * Uploads files and attaches each to a task, a project or a message: the
- * bytes go up first, under a new id, then the board attaches them. `uri` is
- * where the browser holds each one now.
+ * Sends bytes up under a new id and answers the id: they wait an hour for
+ * whoever sent them to attach them, or to post a message naming them.
+ */
+const makeUpload = Effect.gen(function* () {
+	const random = yield* SecureRandom.SecureRandom
+	const http = yield* HttpClient.HttpClient
+	return (name: string, type: string, bytes: ArrayBuffer) =>
+		Effect.gen(function* () {
+			const id = `file_${(yield* random.uuidV4()).replaceAll("-", "")}`
+			const digest = yield* digestOf(bytes)
+			const answer = yield* http
+				.execute(
+					HttpClientRequest.put(`/api/files/${id}`).pipe(
+						HttpClientRequest.setUrlParams({
+							name,
+							kind: type === "" ? "application/octet-stream" : type,
+							digest,
+						}),
+						HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
+					),
+				)
+				.pipe(
+					Effect.mapError(() =>
+						uploadRefused(`${name} couldn't be sent. Check your connection and try again.`),
+					),
+				)
+			if (answer.status >= 400) {
+				const said = yield* answer.json.pipe(
+					Effect.map((body) =>
+						typeof body === "object" &&
+						body !== null &&
+						"error" in body &&
+						typeof body.error === "string"
+							? body.error
+							: null,
+					),
+					Effect.orElseSucceed(() => null),
+				)
+				return yield* uploadRefused(`${name}: ${said ?? "it couldn't be uploaded."}`)
+			}
+			return id
+		})
+})
+
+/**
+ * Uploads files and attaches each to a task or a project: the bytes go up
+ * first, under a new id, then the board attaches them. `uri` is where the
+ * browser holds each one now.
  */
 export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFiles", {
 	args: {
@@ -659,50 +726,18 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 			const random = yield* SecureRandom.SecureRandom
 			const client = yield* KiraClient
 			const http = yield* HttpClient.HttpClient
+			const upload = yield* makeUpload
 			return ({ homeType, home, files }) =>
 				Effect.forEach(
 					files,
 					(file) =>
 						Effect.gen(function* () {
-							const id = `file_${(yield* random.uuidV4()).replaceAll("-", "")}`
 							// the browser holds the file at its uri until it goes up
 							const bytes = yield* http.get(file.uri).pipe(
 								Effect.flatMap((answer) => answer.arrayBuffer),
 								Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
 							)
-							const digest = yield* digestOf(bytes)
-							const answer = yield* http
-								.execute(
-									HttpClientRequest.put(`/api/files/${id}`).pipe(
-										HttpClientRequest.setUrlParams({
-											name: file.name,
-											kind: file.type === "" ? "application/octet-stream" : file.type,
-											digest,
-										}),
-										HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
-									),
-								)
-								.pipe(
-									Effect.mapError(() =>
-										uploadRefused(
-											`${file.name} couldn't be sent. Check your connection and try again.`,
-										),
-									),
-								)
-							if (answer.status >= 400) {
-								const said = yield* answer.json.pipe(
-									Effect.map((body) =>
-										typeof body === "object" &&
-										body !== null &&
-										"error" in body &&
-										typeof body.error === "string"
-											? body.error
-											: null,
-									),
-									Effect.orElseSucceed(() => null),
-								)
-								return yield* uploadRefused(`${file.name}: ${said ?? "it couldn't be uploaded."}`)
-							}
+							const id = yield* upload(file.name, file.type, bytes)
 							const key = yield* random.uuidV4()
 							yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
 						}),
