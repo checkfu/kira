@@ -1,29 +1,22 @@
-import type { Email } from "@kira/core/Email"
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
-import type { ProjectCard } from "@kira/core/Project/ProjectCard"
-import type { Day, ProjectDescription, ProjectStatus } from "@kira/core/Project/Project.values"
-import type { Priority, Title } from "@kira/tasks/Task.values"
+import type { Project as BoardProject, ProjectListed, ProjectStatus } from "@kira/board/Projects"
+import type { Day, Priority } from "@kira/board/Values"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-export { ProjectStatus } from "@kira/core/Project/Project.values"
+export { ProjectStatus } from "@kira/board/Projects"
 
-/** A project with its name opened. */
-export interface Project extends Omit<ProjectCard, "title"> {
-	readonly title: string
-	readonly card: ProjectCard
-}
+/** A project as lists show it, with how far along its tasks are. */
+export type Project = ProjectListed
 
-export interface DetailedProject extends Project {
-	readonly description: string
-	readonly described: ProjectDescription
-}
+/** A project with its description. */
+export type DetailedProject = BoardProject
 
 export interface ProjectChange {
-	readonly title?: Title
+	readonly title?: string
 	readonly description?: string
 	readonly status?: ProjectStatus
 	readonly priority?: Priority
-	readonly lead?: Email | null
+	readonly lead?: string | null
 	readonly start?: Day | null
 	readonly target?: Day | null
 }

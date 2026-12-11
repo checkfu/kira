@@ -1,12 +1,9 @@
-import { wordsFor } from "@kira/domain/Refusals"
+import { REFUSALS } from "@kira/board/Refused"
 import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
-import type { TaskPrefix } from "@kira/core/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -14,9 +11,6 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import type { ActivityLine, Actor, DetailedTask, TaskChange, Person } from "./Task.ts"
-import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
-import { TaskId } from "@kira/tasks/Task.id"
-import type { TaskDetails } from "@kira/tasks/TaskCard"
 import { taskKey } from "./Task.ts"
 import {
 	closedPicker,
@@ -27,27 +21,24 @@ import {
 	pickedChange,
 } from "./TaskPickers.ts"
 import {
-	loadedTasks,
 	editTask,
-	Kira,
 	actorsOf,
-	namesOf,
+	Agents,
 	peopleOf,
+	People,
 	archiveTask,
 	restoreTask,
-	shownActivity,
-	detailedTask,
 	describeTask,
-	textsOf,
-	textsToOpen,
-	projectCardsOf,
+	GetMe,
+	Projects,
 	projectsOf,
+	TaskGet,
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
+	refusedAs,
 } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import type { Texts } from "./Kira.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, taskHref } from "./routes.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -160,49 +151,24 @@ export const TaskPage = Html.component({
 	}),
 	message: TaskPageMessage,
 	queries: {
-		// The page is named by the task's number: find which task has it, archived or not.
-		found: {
-			query: Kira.TaskSearch,
-			args: ({ props }) =>
-				props.number === null ? undefined : { input: { number: props.number, archived: true } },
-		},
-		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
+		me: { query: GetMe, args: () => ({}) },
+		// The page is named by the task's number, archived or not.
 		detail: {
-			query: Kira.TaskDetail,
-			args: ({ queries }) => {
-				const card = loadedTasks(queries.found)[0]
-				return card === undefined ? undefined : { key: card.id }
-			},
+			query: TaskGet,
+			args: ({ props }) => (props.number === null ? undefined : { number: props.number }),
 		},
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
-		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...projectCardsOf(queries.projects).map((card) => card.title),
-					...namesOf(queries.directory, queries.agents),
-					...Option.match(detailOf(queries.detail), {
-						onNone: () => [],
-						onSome: ({ task, activity }) => [
-							...(task === null ? [] : [task.title, task.description]),
-							...activity.flatMap(({ from, to }) =>
-								[from, to].filter((value) => value !== null && typeof value !== "string"),
-							),
-						],
-					}),
-				]),
-		},
+		projects: { query: Projects, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		agents: { query: Agents, args: () => ({}) },
 	},
 })
 	.make({
 		init: () => ({ picker: closedPicker, typing: {}, error: null }),
 		update: ($, message) => {
 			const save = (_id: string, change: TaskChange) => {
-				const shown = Option.getOrUndefined(taskOf($.queries.detail, textsOf($.queries.texts)))
+				const shown = Option.getOrUndefined(taskOf($.queries.detail))
 				if (shown === undefined) {
-					return $.evolve({ error: wordsFor("NotFound") })
+					return $.evolve({ error: REFUSALS.NotFound })
 				}
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedPicker, error: null }).run(
@@ -240,12 +206,14 @@ export const TaskPage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
-				ClickedArchive: ({ id, archived }) =>
-					$.evolve({ error: null }).run(
-						archived
-							? restoreTask(newRequest(), TaskId.make(id))
-							: archiveTask(newRequest(), TaskId.make(id)),
-					),
+				ClickedArchive: ({ archived }) => {
+					const shown = Option.getOrUndefined(taskOf($.queries.detail))
+					return shown === undefined
+						? $.evolve({ error: REFUSALS.NotFound })
+						: $.evolve({ error: null }).run(
+								archived ? restoreTask(newRequest(), shown) : archiveTask(newRequest(), shown),
+							)
+				},
 				CopySettled: ({ title, copied }) =>
 					$.send(
 						ToastProvider,
@@ -256,17 +224,15 @@ export const TaskPage = Html.component({
 		},
 		head: ({ props, queries }) => [
 			Head.title(
-				Option.getOrUndefined(taskOf(queries.detail, textsOf(queries.texts)))?.title ??
+				Option.getOrUndefined(taskOf(queries.detail))?.title ??
 					(props.number === null
 						? "Task"
-						: keyOfTask(prefixShown(queries.workspace), props.number)),
+						: taskKey(prefixShown(queries.me), { number: props.number })),
 			),
 		],
 		view: (h, model) => {
-			const texts = textsOf(h.queries.texts)
-			const task = taskOf(h.queries.detail, texts)
-			const card = loadedTasks(h.queries.found)[0]
-			const prefix = prefixShown(h.queries.workspace)
+			const task = taskOf(h.queries.detail)
+			const prefix = prefixShown(h.queries.me)
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
 					trail: [
@@ -274,7 +240,7 @@ export const TaskPage = Html.component({
 						{
 							label: Option.match(task, {
 								onNone: () =>
-									h.props.number === null ? "Task" : keyOfTask(prefix, h.props.number),
+									h.props.number === null ? "Task" : taskKey(prefix, { number: h.props.number }),
 								onSome: (loaded) => `${taskKey(prefix, loaded)} ${loaded.title}`,
 							}),
 						},
@@ -285,11 +251,10 @@ export const TaskPage = Html.component({
 						h.p
 							.attrs(sx(styles.muted))
 							.children(
-								readFailed(h.queries.found) || readFailed(h.queries.detail)
-									? NOT_LOADED
-									: (h.props.number === null || AsyncResult.isSuccess(h.queries.found)) &&
-										  card === undefined
-										? "There's no such task."
+								h.props.number === null || refusedAs(h.queries.detail, "NotFound")
+									? "There's no such task."
+									: readFailed(h.queries.detail)
+										? NOT_LOADED
 										: "Loading…",
 							),
 					onSome: (loaded) =>
@@ -298,10 +263,10 @@ export const TaskPage = Html.component({
 							prefix,
 							loaded,
 							model,
-							peopleOf(h.queries.directory, texts),
-							actorsOf(h.queries.directory, h.queries.agents, texts),
-							shownActivity(texts, activityOf(h.queries.detail)),
-							projectsOf(h.queries.projects, texts),
+							peopleOf(h.queries.people),
+							actorsOf(h.queries.people, h.queries.agents),
+							activityOf(h.queries.detail),
+							projectsOf(h.queries.projects),
 						),
 				}),
 			)
@@ -310,26 +275,19 @@ export const TaskPage = Html.component({
 	.pipe(Component.provide(CopyText.layer))
 
 type Detail = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{
-		readonly task: TaskDetails | null
-		readonly activity: ReadonlyArray<ActivityEntry>
-	}>,
-	unknown
+	{ readonly task: DetailedTask; readonly history: ReadonlyArray<ActivityLine> },
+	{ readonly _tag: string }
 >
 
-const detailOf = (detail: Detail) => Option.flatMap(AsyncResult.value(detail), ({ state }) => state)
+const taskOf = (detail: Detail): Option.Option<DetailedTask> =>
+	Option.map(AsyncResult.value(detail), ({ task }) => task)
 
-const taskOf = (detail: Detail, texts: Texts): Option.Option<DetailedTask> =>
-	Option.flatMap(detailOf(detail), (d) =>
-		Option.map(Option.fromNullishOr(d.task), (details) => detailedTask(texts, details)),
-	)
-
-const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
-	Option.match(detailOf(detail), { onNone: () => [], onSome: (d) => d.activity })
+const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
+	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
 const taskView = (
 	h: Html.H<TaskPageMessage>,
-	prefix: TaskPrefix,
+	prefix: string,
 	task: DetailedTask,
 	model: {
 		readonly picker: PickerState

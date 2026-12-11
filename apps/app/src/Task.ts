@@ -1,38 +1,51 @@
-import type { ActorName } from "@kira/core/Agent/Actor"
-import type { Email } from "@kira/core/Email"
-import type { TaskCard } from "@kira/tasks/TaskCard"
-import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
-import type { TaskDescription, Priority, Status, Title } from "@kira/tasks/Task.values"
-import type { ProjectId } from "@kira/core/Project/Project.id"
+import type { Change, Priority } from "@kira/board/Values"
+import { Id } from "@kira/board/Values"
+import type { Status, Task as BoardTask, TaskListed } from "@kira/board/Tasks"
 
-export { taskKey } from "@kira/tasks/TaskCard"
-export { Priority, Status } from "@kira/tasks/Task.values"
+export { Status } from "@kira/board/Tasks"
+export { Priority } from "@kira/board/Values"
+export { Day, Email } from "@kira/board/Values"
+export type { Day as DayType } from "@kira/board/Values"
 
-/** Someone in the directory, with their name opened. */
+/** Ids as the screens hold them: plain strings the board checks. */
+export const ProjectId = Id
+export type ProjectId = string
+export const TaskId = Id
+export type TaskId = string
+export const CodeSessionId = Id
+export type CodeSessionId = string
+
+/** How people name a task: the workspace's prefix and its number, such as KIR-12. */
+export const taskKey = (prefix: string, task: { readonly number: number }) =>
+	`${prefix}-${task.number}`
+
+/** The number a key names: "KIR-12", or "12" alone. Any prefix is read, so an old link still finds its task. */
+export const numberOfKey = (key: string) => {
+	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
+	return digits === undefined ? undefined : Number(digits)
+}
+
+/** Someone in the workspace. */
 export interface Person {
-	readonly email: Email
+	readonly email: string
 	readonly name: string
 }
 
-/** Whoever appears in activity: a person (by email), or an agent (by id) as its person via it. */
-export interface Actor extends ActorName {
+/** Whoever appears in history: a person (by email), or an agent (by id) as its person via it. */
+export interface Actor {
 	readonly email: string
+	readonly name: string
+	readonly via?: string
 }
 
-export interface ActivityLine extends Omit<ActivityEntry, "from" | "to"> {
-	readonly from: string | null
-	readonly to: string | null
-}
+/** One line of a record's history. */
+export type ActivityLine = Change
 
-export interface Task extends Omit<TaskCard, "title"> {
-	readonly title: string
-	readonly card: TaskCard
-}
+/** A task as lists show it. */
+export type Task = TaskListed
 
-export interface DetailedTask extends Task {
-	readonly description: string
-	readonly described: TaskDescription
-}
+/** A task with its description. */
+export type DetailedTask = BoardTask
 
 export const STATUSES: ReadonlyArray<Status> = [
 	"backlog",
@@ -65,10 +78,10 @@ export const priorityLabel: Record<Priority, string> = {
 }
 
 export interface TaskChange {
-	readonly title?: Title
+	readonly title?: string
 	readonly description?: string
 	readonly status?: Status
 	readonly priority?: Priority
-	readonly assignee?: Email | null
-	readonly project?: ProjectId | null
+	readonly assignee?: string | null
+	readonly project?: string | null
 }

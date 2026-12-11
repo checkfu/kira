@@ -11,8 +11,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskFields } from "./fields.ts"
 import type { Task } from "./Task.ts"
 import { taskKey } from "./Task.ts"
-import { Kira, loadedTasks, NOT_LOADED, prefixShown, readFailed } from "./Kira.ts"
-import { WORKSPACE } from "@kira/core/Workspace"
+import { GetMe, loadedTasks, NOT_LOADED, prefixShown, readFailed, Tasks } from "./Kira.ts"
 import { AppRoute, taskHref, taskRoute, numberOfKey } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -108,23 +107,23 @@ export const Search = Html.component({
 	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
 	message: SearchMessage,
 	queries: {
-		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
+		me: { query: GetMe, args: () => ({}) },
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
-			query: Kira.TaskSearch,
+			query: Tasks,
 			args: ({ model }) => {
 				const text = model.query.trim()
-				return model.open ? { input: text === "" ? {} : { text } } : undefined
+				return model.open ? { filter: text === "" ? {} : { text } } : undefined
 			},
 			// One read when the typing pauses, not one a letter.
 			debounce: "150 millis",
 		},
 		// The task a key or number names, however many newer ones match the same text.
 		exact: {
-			query: Kira.TaskSearch,
+			query: Tasks,
 			args: ({ model }) => {
 				const number = numberIn(model.query)
-				return model.open && number !== undefined ? { input: { number } } : undefined
+				return model.open && number !== undefined ? { filter: { text: String(number) } } : undefined
 			},
 		},
 	},
@@ -144,7 +143,7 @@ export const Search = Html.component({
 					return $.model
 				}
 				return $.evolve({ open: false, query: "" }).run(
-					Router.push(AppRoute, taskRoute(prefixShown($.queries.workspace), first)).pipe(
+					Router.push(AppRoute, taskRoute(prefixShown($.queries.me), first)).pipe(
 						Command.as(SearchMessage.Navigated()),
 					),
 				)
@@ -152,7 +151,7 @@ export const Search = Html.component({
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
-		const prefix = prefixShown(h.queries.workspace)
+		const prefix = prefixShown(h.queries.me)
 		const found = searchTasks(
 			loadedTasks(h.queries.exact),
 			loadedTasks(h.queries.found),

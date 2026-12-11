@@ -6,11 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { AgentId } from "@kira/core/Agent/Agent.id"
-import type { AgentEntry } from "@kira/core/Agent/Agents.view"
-import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
-import type { TaskPrefix } from "@kira/core/Workspace"
+import type { Agent } from "@kira/board/Agents"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -24,16 +20,14 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
 import {
 	failureText,
+	Agents,
+	DisconnectAgent,
 	GetMe,
-	Kira,
-	namesOf,
+	People,
 	peopleOf,
 	prefixShown,
-	textOf,
-	textsOf,
-	textsToOpen,
 } from "./Kira.ts"
-import type { Texts } from "./Kira.ts"
+import { taskKey } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -226,16 +220,13 @@ const styles = stylex.create({
 /** The workspace's name, until it is chosen at claim. */
 const WORKSPACE_NAME = "Kira"
 
-type DirectoryQuery = Parameters<typeof namesOf>[0]
-type AgentsQuery = NonNullable<Parameters<typeof namesOf>[1]>
+type DirectoryQuery = Parameters<typeof peopleOf>[0]
+type AgentsQuery = AsyncResult.AsyncResult<ReadonlyArray<Agent>, unknown>
 
-const agentsOf = (agents: AgentsQuery): ReadonlyArray<readonly [string, AgentEntry]> =>
+const agentsOf = (agents: AgentsQuery): ReadonlyArray<readonly [string, Agent]> =>
 	Option.match(AsyncResult.value(agents), {
 		onNone: () => [],
-		onSome: ({
-			state,
-		}: DomainEffectUI.Snapshot<{ readonly agents: Readonly<Record<string, AgentEntry>> }>) =>
-			Option.match(state, { onNone: () => [], onSome: ({ agents }) => Object.entries(agents) }),
+		onSome: (all) => all.map((agent) => [agent.id, agent] as const),
 	})
 
 const mcpUrlOf = (door: AsyncResult.AsyncResult<{ readonly url: string | null }, unknown>) =>
@@ -282,23 +273,8 @@ export const Settings = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		// Settings sits in the shell on every screen: it reads these only while it is open.
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
-		workspace: {
-			query: Kira.WorkspaceProfile,
-			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
-		},
-		directory: {
-			query: Kira.Directory,
-			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
-		},
-		agents: {
-			query: Kira.Agents,
-			args: ({ model }) => (model.open ? { key: WORKSPACE } : undefined),
-		},
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ model, queries }) =>
-				model.open ? textsToOpen(namesOf(queries.directory, queries.agents)) : undefined,
-		},
+		directory: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
+		agents: { query: Agents, args: ({ model }) => (model.open ? {} : undefined) },
 	},
 })
 	.make({
@@ -324,10 +300,10 @@ export const Settings = Html.component({
 					),
 				ClickedDisconnect: ({ agentId }) =>
 					$.evolve({ error: null }).run(
-						Kira.AgentDisconnect.make({ input: { agentId: AgentId.make(agentId) } }).pipe(
+						DisconnectAgent.make({ id: agentId }).pipe(
 							Command.match({
 								onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
-								onFailure: (failure: Parameters<typeof failureText>[0]) =>
+								onFailure: (failure) =>
 									SettingsMessage.Disconnected({ reason: failureText(failure) }),
 							}),
 						),
@@ -336,11 +312,9 @@ export const Settings = Html.component({
 				Noop: () => $.model,
 			}),
 		view: (h, model) => {
-			const texts = textsOf(h.queries.texts)
 			const page = pageOf(h, model.section, model.scheme, {
-				texts,
 				me: Option.getOrUndefined(AsyncResult.value(h.queries.me)),
-				prefix: prefixShown(h.queries.workspace),
+				prefix: prefixShown(h.queries.me),
 				directory: h.queries.directory,
 				agents: h.queries.agents,
 				mcp: mcpUrlOf(h.queries.door),
@@ -406,9 +380,8 @@ export const Settings = Html.component({
 	.pipe(Component.provide(CopyText.layer))
 
 interface PageData {
-	readonly texts: Texts
 	readonly me: { readonly email: string; readonly name: string } | undefined
-	readonly prefix: TaskPrefix
+	readonly prefix: string
 	readonly directory: DirectoryQuery
 	readonly agents: AgentsQuery
 	readonly mcp: string | null
@@ -451,8 +424,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			const name =
 				me === undefined
 					? ""
-					: (peopleOf(data.directory, data.texts).find((p) => p.email === me.email)?.name ??
-						me.name)
+					: (peopleOf(data.directory).find((p) => p.email === me.email)?.name ?? me.name)
 			return [
 				...header("Profile", "You sign in to Kira with Cloudflare Access."),
 				h.div
@@ -491,7 +463,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 							h.div
 								.attrs(sx(styles.named))
 								.children(
-									Avatar(h, { id: WORKSPACE, name: WORKSPACE_NAME, app: true }, 20),
+									Avatar(h, { id: "workspace", name: WORKSPACE_NAME, app: true }, 20),
 									h.span.attrs(sx(styles.value)).children(WORKSPACE_NAME),
 								),
 						),
@@ -500,7 +472,9 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 							"Task prefix",
 							h.span
 								.attrs(sx(styles.hint))
-								.children(`Before each task's number, as in ${keyOfTask(data.prefix, 12)}`),
+								.children(
+									`Before each task's number, as in ${taskKey(data.prefix, { number: 12 })}`,
+								),
 							h.span.attrs(sx(styles.value)).children(data.prefix),
 						),
 					),
@@ -511,7 +485,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 				ImportData(h, { key: "import" }),
 			]
 		case "members": {
-			const people = peopleOf(data.directory, data.texts)
+			const people = peopleOf(data.directory)
 			return [
 				...header("Members", "Everyone who has signed in to this workspace."),
 				h.div.attrs(sx(styles.card)).children(
@@ -535,7 +509,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			]
 		}
 		case "mcp": {
-			const people = peopleOf(data.directory, data.texts)
+			const people = peopleOf(data.directory)
 			const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
 			const agents = agentsOf(data.agents).filter(([, agent]) => agent.connected)
 			const command = data.mcp === null ? null : `claude mcp add --transport http kira ${data.mcp}`
@@ -579,7 +553,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 									"No agents yet. Add the server to your agent; its first call opens a page to sign in and allow it.",
 								)
 						: agents.map(([id, agent]) => {
-								const client = textOf(data.texts, agent.client) || "Agent"
+								const client = agent.client
 								return h.div
 									.key(id)
 									.attrs(sx(styles.row))

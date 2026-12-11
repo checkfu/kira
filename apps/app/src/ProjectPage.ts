@@ -1,15 +1,11 @@
-import { wordsFor } from "@kira/domain/Refusals"
+import { REFUSALS } from "@kira/board/Refused"
 import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/core/Project/Project.id"
-import type { ProjectDetails } from "@kira/core/Project/ProjectCard"
-import type { ProjectActivityEntry } from "@kira/core/Project/ProjectDetail.view"
-import { Day } from "@kira/core/Project/Project.values"
+import type { Change } from "@kira/board/Values"
+import { Day } from "@kira/board/Values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -45,20 +41,18 @@ import {
 	countsOf,
 	totalOf,
 	describeProject,
-	detailedProject,
 	editProject,
-	Kira,
-	namesOf,
 	peopleOf,
-	projectCardsOf,
 	restoreProject,
-	textOf,
-	textsOf,
-	textsToOpen,
 	NOT_LOADED,
 	readFailed,
+	Agents,
+	People,
+	ProjectGet,
+	Projects,
+	refusedAs,
+	TaskCounts,
 } from "./Kira.ts"
-import type { Texts } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
@@ -188,40 +182,37 @@ const fillWidth = stylex.create({
 const newRequest = () => `edit_${crypto.randomUUID()}`
 
 type Detail = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{
-		readonly project: ProjectDetails | null
-		readonly activity: ReadonlyArray<ProjectActivityEntry>
-	}>,
+	{ readonly project: DetailedProject; readonly history: ReadonlyArray<Change> },
 	unknown
 >
 
-const detailOf = (detail: Detail) => Option.flatMap(AsyncResult.value(detail), ({ state }) => state)
+const projectOf = (detail: Detail): Option.Option<DetailedProject> =>
+	Option.map(AsyncResult.value(detail), ({ project }) => project)
 
-const projectOf = (detail: Detail, texts: Texts): Option.Option<DetailedProject> =>
-	Option.flatMap(detailOf(detail), (d) =>
-		Option.map(Option.fromNullishOr(d.project), (details) => detailedProject(texts, details)),
-	)
-
-const activityOf = (detail: Detail): ReadonlyArray<ProjectActivityEntry> =>
-	Option.match(detailOf(detail), { onNone: () => [], onSome: (d) => d.activity })
+const activityOf = (detail: Detail): ReadonlyArray<Change> =>
+	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
 const decodeStatus = Schema.decodeUnknownOption(ProjectStatus)
 
-const plain = (texts: Texts, value: ProjectActivityEntry["to"]) =>
-	value === null ? null : typeof value === "object" ? textOf(texts, value) : value
+const plain = (value: Change["now"]) =>
+	value === null ||
+	typeof value === "string" ||
+	typeof value === "number" ||
+	typeof value === "boolean"
+		? value
+		: JSON.stringify(value)
 
 const decodePriority = Schema.decodeUnknownOption(Priority)
 
 /** What happened to the project, in words. */
 const happened = (
-	texts: Texts,
 	people: ReadonlyArray<Actor>,
-	activity: ReadonlyArray<ProjectActivityEntry>,
+	activity: ReadonlyArray<Change>,
 ): ReadonlyArray<Happened> =>
 	activity.map((entry) => {
-		const to = plain(texts, entry.to)
+		const to = plain(entry.now)
 		const said = (() => {
-			switch (entry.kind) {
+			switch (entry.field) {
 				case "created":
 					return "created the project"
 				case "title":
@@ -238,10 +229,14 @@ const happened = (
 							? "removed the priority"
 							: `set the priority to ${priorityLabel[priority.value]}`
 				}
+				case "description":
+					return "changed the description"
+				case "purged":
+					return "erased the project"
 				case "lead":
 					return to === null
 						? "removed the lead"
-						: to === entry.by
+						: to === entry.for
 							? "made themselves the lead"
 							: `made ${nameOf(people, String(to))} the lead`
 				case "start":
@@ -253,15 +248,15 @@ const happened = (
 						? "removed the target date"
 						: `set the target date to ${dayLabel(Number(to))}`
 				case "archived":
-					return "archived the project"
-				case "restored":
-					return "restored the project"
+					return to === true ? "archived the project" : "restored the project"
+				default:
+					return `changed the ${entry.field}`
 			}
 		})()
-		const status = entry.kind === "status" ? decodeStatus(to) : Option.none()
+		const status = entry.field === "status" ? decodeStatus(to) : Option.none()
 		return {
 			seq: entry.seq,
-			by: entry.by,
+			by: people.some((p) => p.email === entry.by) ? entry.by : (entry.for ?? entry.by),
 			at: entry.at,
 			said,
 			glyph: status._tag === "Some" ? projectRing(status.value) : undefined,
@@ -283,49 +278,22 @@ export const ProjectPage = Html.component({
 	}),
 	message: ProjectPageMessage,
 	queries: {
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		detail: {
-			query: Kira.ProjectDetail,
-			args: ({ props }) => ({ key: ProjectId.make(props.id) }),
-		},
+		projects: { query: Projects, args: () => ({}) },
+		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		// How many of the project's tasks have each status: its progress, without its tasks.
-		counts: {
-			query: Kira.TaskCounts,
-			args: ({ props }) => ({ input: { project: ProjectId.make(props.id) } }),
-		},
-		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
-		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...projectCardsOf(queries.projects).map((card) => card.title),
-					...namesOf(queries.directory, queries.agents),
-					...Option.match(detailOf(queries.detail), {
-						onNone: () => [],
-						onSome: ({ project, activity }) => [
-							...(project === null ? [] : [project.title, project.description]),
-							...activity.flatMap(({ from, to }) =>
-								[from, to].filter(
-									(value): value is Exclude<typeof value, string | number | null> =>
-										value !== null && typeof value === "object",
-								),
-							),
-						],
-					}),
-				]),
-		},
+		counts: { query: TaskCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
+		people: { query: People, args: () => ({}) },
+		agents: { query: Agents, args: () => ({}) },
 	},
 })
 	.make({
 		init: () => ({ picker: closedProjectPicker, typing: {}, error: null }),
 		update: ($, message) => {
-			const shown = () =>
-				Option.getOrUndefined(projectOf($.queries.detail, textsOf($.queries.texts)))
+			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 			const save = (change: ProjectChange) => {
 				const project = shown()
 				if (project === undefined) {
-					return $.evolve({ error: wordsFor("NotFound") })
+					return $.evolve({ error: REFUSALS.NotFound })
 				}
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedProjectPicker, error: null }).run(
@@ -357,7 +325,7 @@ export const ProjectPage = Html.component({
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				ClickedArchive: ({ archived }) => {
-					const projectId = ProjectId.make($.props.id)
+					const projectId = $.props.id
 					return $.evolve({ error: null }).run(
 						archived
 							? restoreProject(newRequest(), projectId)
@@ -373,14 +341,10 @@ export const ProjectPage = Html.component({
 			})
 		},
 		head: ({ queries }) => [
-			Head.title(
-				Option.getOrUndefined(projectOf(queries.detail, textsOf(queries.texts)))?.title ??
-					"Project",
-			),
+			Head.title(Option.getOrUndefined(projectOf(queries.detail))?.title ?? "Project"),
 		],
 		view: (h, model) => {
-			const texts = textsOf(h.queries.texts)
-			const project = projectOf(h.queries.detail, texts)
+			const project = projectOf(h.queries.detail)
 			const byStatus = countsOf(h.queries.counts) ?? {}
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
@@ -400,10 +364,10 @@ export const ProjectPage = Html.component({
 						h.p
 							.attrs(sx(styles.muted))
 							.children(
-								readFailed(h.queries.detail)
-									? NOT_LOADED
-									: AsyncResult.isSuccess(h.queries.detail)
-										? "There's no such project."
+								refusedAs(h.queries.detail, "NotFound")
+									? "There's no such project."
+									: readFailed(h.queries.detail)
+										? NOT_LOADED
 										: "Loading…",
 							),
 					onSome: (loaded) =>
@@ -411,13 +375,9 @@ export const ProjectPage = Html.component({
 							h,
 							loaded,
 							model,
-							peopleOf(h.queries.directory, texts),
-							actorsOf(h.queries.directory, h.queries.agents, texts),
-							happened(
-								texts,
-								actorsOf(h.queries.directory, h.queries.agents, texts),
-								activityOf(h.queries.detail),
-							),
+							peopleOf(h.queries.people),
+							actorsOf(h.queries.people, h.queries.agents),
+							happened(actorsOf(h.queries.people, h.queries.agents), activityOf(h.queries.detail)),
 							byStatus,
 						),
 				}),

@@ -1,12 +1,9 @@
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { DateTime, Option, Schema } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { CodeSessionId } from "@kira/code/CodeSession.id"
-import { WORKSPACE } from "@kira/core/Workspace"
+import { Schema } from "effect"
 import { ageOf, codeSessionsOf, modelLabel, runStateOf } from "./Code.ts"
-import { failureText, GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
+import { CodeSessions, EditCode, failureText, liveProjectsOf, Projects } from "./Kira.ts"
 import { AppRoute, codeHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -97,24 +94,8 @@ export const CodeSidebar = Html.component({
 	}),
 	message: CodeSidebarMessage,
 	queries: {
-		me: { query: GetMe, args: () => ({}) },
-		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
-		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
-		texts: {
-			query: Kira.OpenTexts,
-			args: ({ queries }) =>
-				textsToOpen([
-					...codeSessionsOf(queries.sessions, null, true).map((s) => s.title),
-					...Option.match(AsyncResult.value(queries.projects), {
-						onNone: () => [],
-						onSome: ({ state }) =>
-							Option.match(state, {
-								onNone: () => [],
-								onSome: ({ projects }) => Object.values(projects).map((p) => p.title),
-							}),
-					}),
-				]),
-		},
+		sessions: { query: CodeSessions, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ collapsed: [], error: null }),
@@ -141,11 +122,10 @@ export const CodeSidebar = Html.component({
 				),
 			RequestedArchive: ({ id }) =>
 				$.evolve({ error: null }).run(
-					Kira.CodeSessionArchive.make({ input: { sessionId: CodeSessionId.make(id) } }).pipe(
+					EditCode.make({ id, field: "archived", was: false, to: true }).pipe(
 						Command.match({
 							onSuccess: () => CodeSidebarMessage.Archived({ reason: null }),
-							onFailure: (failure: Parameters<typeof failureText>[0]) =>
-								CodeSidebarMessage.Archived({ reason: failureText(failure) }),
+							onFailure: (failure) => CodeSidebarMessage.Archived({ reason: failureText(failure) }),
 						}),
 					),
 				),
@@ -154,20 +134,16 @@ export const CodeSidebar = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const texts = textsOf(h.queries.texts)
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const sessions = codeSessionsOf(h.queries.sessions, me?.email ?? null).filter(
-			(s) => !s.archived,
-		)
-		const projects = liveProjectsOf(h.queries.projects, texts)
+		const sessions = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
+		const projects = liveProjectsOf(h.queries.projects)
 		const now = Date.now()
 		const rowOf = (s: (typeof sessions)[number]) => ({
 			id: s.id,
-			title: textOf(texts, s.title) || "Session",
+			title: s.title || "Session",
 			branch: modelLabel(s.model),
 			href: codeSessionHref(s.id),
 			...statusOf(s),
-			age: ageOf(DateTime.toEpochMillis(s.updatedAt), now),
+			age: ageOf(s.updatedAt, now),
 		})
 		const groups: Array<WorkspaceGroup> = projects
 			.map((project) => ({

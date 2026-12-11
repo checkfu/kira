@@ -1,247 +1,438 @@
-import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { Email } from "@kira/core/Email"
-import type { TaskId } from "@kira/tasks/Task.id"
-import type { TaskCard, TaskDetails, TaskListed } from "@kira/tasks/TaskCard"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { wordsFor } from "@kira/domain/Refusals"
-import type { TaskPrefix } from "@kira/core/Workspace"
-import { prefixOf } from "@kira/core/Workspace/WorkspaceProfile.view"
-import type { WorkspaceProfileState } from "@kira/core/Workspace/WorkspaceProfile.view"
-import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
-import { Command, Query } from "effect/ui"
-import { DateTime, Effect, Option, Schema } from "effect"
-import { HttpClient, HttpClientResponse } from "effect/http"
+import { Api } from "@kira/board/Api"
+import { AgentId } from "@kira/board/Agents"
+import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
+import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
+import { Refused } from "@kira/board/Refused"
+import { Value } from "@kira/board/Sql"
+import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
+import type { Change } from "@kira/board/Values"
+import { Id } from "@kira/board/Values"
+import { Cause, Context, Effect, Layer, Option, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import type { ActivityLine, Actor, DetailedTask, Task, TaskChange, Person } from "./Task.ts"
-import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
-import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
-import type { AgentEntry } from "@kira/core/Agent/Agents.view"
-import type { DirectoryEntry } from "@kira/core/Person/Directory.view"
-import { PersonName } from "@kira/core/Person/JoinWorkspace.command"
-import type { ProjectId } from "@kira/core/Project/Project.id"
-import type { ProjectCard, ProjectDetails } from "@kira/core/Project/ProjectCard"
-import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
-import type { DetailedProject, Project, ProjectChange } from "./Project.ts"
+import { RpcClient, RpcSerialization } from "effect/rpc"
+import type { RpcClientError } from "effect/rpc"
+import { Command, Query, UiRpc } from "effect/ui"
+import type { Actor, DetailedTask, Person, TaskChange } from "./Task.ts"
+import type { DetailedProject, Project as ShownProject, ProjectChange } from "./Project.ts"
 
-type Queries = Parameters<
-	NonNullable<
-		NonNullable<
-			NonNullable<DomainEffectUI.MakeOptions<typeof WorkspaceApi>["commands"]>["TaskRename"]
-		>["optimistic"]
-	>
->[1]
+/**
+ * The screens' data: every read and change goes to the workspace's board
+ * through one typed client of its contract (`@kira/board/Api`). Reads are
+ * queries the screens hold; changes are commands that patch what the screen
+ * shows at once and read again when the server answers.
+ */
+
+/** The one client of the board's contract. */
+export class KiraClient extends Context.Service<
+	KiraClient,
+	RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>
+>()("kira/Client") {
+	static readonly layer = Layer.effect(KiraClient, RpcClient.make(Api)).pipe(
+		Layer.provide(RpcClient.layerProtocolHttp({ url: "/api/rpc" })),
+		Layer.provide(RpcSerialization.layerNdjson),
+	)
+}
+
+/** Builds something from the client, as a layer's build step. */
+const withClient = <A>(
+	build: (
+		client: RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>,
+		keyed: Keyed,
+	) => A,
+) =>
+	Effect.gen(function* () {
+		const random = yield* SecureRandom.SecureRandom
+		const keyed: Keyed = (send) => Effect.flatMap(random.uuidV4(), send)
+		return build(yield* KiraClient, keyed)
+	})
+
+/** Sends a command with a key made once per intent, so the board runs it once whatever happens on the way. */
+type Keyed = <A, E>(send: (key: string) => Effect.Effect<A, E>) => Effect.Effect<A, E>
 
 /** How many tasks a list asks for at a time. */
 export const TASKS_A_PAGE = 100
+/** How many projects or sessions are read at a time when a screen needs them all. */
+const ALL_A_PAGE = 200
 
-const showing = (queries: Queries, taskId: TaskId, change: Partial<TaskDetails>) => {
-	const { description: _, ...onTheList } = change
-	const listed =
-		onTheList.title === undefined
-			? onTheList
-			: { ...onTheList, titleText: textOf({}, onTheList.title) }
-	return [
-		queries.TaskSearch.patchAll((page) => ({
-			...page,
-			entries: page.entries.map((entry) => (entry.id === taskId ? { ...entry, ...listed } : entry)),
-		})),
-		queries.TaskDetail.patch({ key: taskId }, (snapshot) => ({
-			...snapshot,
-			state: Option.map(snapshot.state, (detail) =>
-				detail.task === null ? detail : { ...detail, task: { ...detail.task, ...change } },
-			),
-		})),
-	]
+/** What a read or a change fails with: the board said no, or it could not be reached. */
+const Failure = Schema.Union([Refused, UiRpc.UiRpcError])
+
+export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(
+	"SignedOut",
+	{},
+) {}
+
+/**
+ * The person signed in, and the workspace's prefix. Someone the gate let in
+ * who hasn't joined yet joins here, named by their address until they change it.
+ */
+export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
+	success: Schema.Struct({ email: Schema.String, name: Schema.String, prefix: Schema.String }),
+	error: SignedOut,
+	staleTime: "1 hour",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				Effect.gen(function* () {
+					const me = yield* client.Me()
+					if (me.name !== null) {
+						return { email: me.email, name: me.name, prefix: me.prefix }
+					}
+					const name = me.email.split("@")[0] ?? me.email
+					yield* client.Join({ name })
+					return { email: me.email, name, prefix: me.prefix }
+				}).pipe(Effect.mapError(() => new SignedOut())),
+		),
+	)
 }
 
-const showingProject = (
-	queries: Queries,
-	projectId: ProjectId,
-	change: Partial<ProjectDetails>,
-) => {
-	const { description: _, ...onTheList } = change
-	return [
-		queries.Projects.patch({ key: WORKSPACE }, (snapshot) => ({
-			...snapshot,
-			state: Option.map(snapshot.state, (list) => {
-				const card = list.projects[projectId]
-				return card === undefined
-					? list
-					: { projects: { ...list.projects, [projectId]: { ...card, ...onTheList } } }
-			}),
-		})),
-		queries.ProjectDetail.patch({ key: projectId }, (snapshot) => ({
-			...snapshot,
-			state: Option.map(snapshot.state, (detail) =>
-				detail.project === null ? detail : { ...detail, project: { ...detail.project, ...change } },
-			),
-		})),
-	]
-}
+export class People extends UiRpc.QueryService<People>()("kira/People", {
+	group: Api,
+	client: KiraClient,
+	tag: "People",
+	staleTime: "1 minute",
+}) {}
 
-export const Kira = DomainEffectUI.make(WorkspaceApi, {
-	queries: {
-		TaskSearch: { key: (task) => task.id, take: TASKS_A_PAGE },
-		TaskProjectSearch: { key: (project) => project.id, take: 200 },
-	},
-	commands: {
-		TaskSetProject: {
-			optimistic: ({ input }, queries) =>
-				showing(queries, input.taskId, { project: input.project }),
-		},
-		ProjectRename: {
-			optimistic: ({ input }, queries) =>
-				showingProject(queries, input.projectId, { title: input.title }),
-		},
-		ProjectDescribe: {
-			optimistic: ({ input }, queries) =>
-				showingProject(queries, input.projectId, { description: input.description }),
-		},
-		ProjectSetStatus: {
-			optimistic: ({ input }, queries) =>
-				showingProject(queries, input.projectId, { status: input.status }),
-		},
-		ProjectSetPriority: {
-			optimistic: ({ input }, queries) =>
-				showingProject(queries, input.projectId, { priority: input.priority }),
-		},
-		ProjectSetLead: {
-			optimistic: ({ input }, queries) =>
-				showingProject(queries, input.projectId, { lead: input.lead }),
-		},
-		TaskRename: {
-			optimistic: ({ input }, queries) => showing(queries, input.taskId, { title: input.title }),
-		},
-		TaskDescribe: {
-			optimistic: ({ input }, queries) =>
-				showing(queries, input.taskId, { description: input.description }),
-		},
-		TaskSetStatus: {
-			optimistic: ({ input }, queries) => showing(queries, input.taskId, { status: input.status }),
-		},
-		TaskSetPriority: {
-			optimistic: ({ input }, queries) =>
-				showing(queries, input.taskId, { priority: input.priority }),
-		},
-		TaskAssign: {
-			optimistic: ({ input }, queries) =>
-				showing(queries, input.taskId, { assignee: input.assignee }),
-		},
-	},
+export class Agents extends UiRpc.QueryService<Agents>()("kira/Agents", {
+	group: Api,
+	client: KiraClient,
+	tag: "Agents",
+	staleTime: "1 minute",
+}) {}
+
+export class TaskCounts extends UiRpc.QueryService<TaskCounts>()("kira/TaskCounts", {
+	group: Api,
+	client: KiraClient,
+	tag: "TaskCounts",
+	staleTime: "30 seconds",
+}) {}
+
+export class TaskGet extends UiRpc.QueryService<TaskGet>()("kira/TaskGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "TaskGet",
+	staleTime: "30 seconds",
+}) {}
+
+export class ProjectGet extends UiRpc.QueryService<ProjectGet>()("kira/ProjectGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "ProjectGet",
+	staleTime: "30 seconds",
+}) {}
+
+export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodeGet",
+	staleTime: "30 seconds",
+}) {}
+
+const TaskPage = Schema.Struct({
+	entries: Schema.Array(TaskListed),
+	cursor: Schema.NullOr(Schema.String),
 })
 
-interface Sealed {
-	readonly subject: string
-	readonly box: string
+/** A list of tasks, a page at a time: more as the reader scrolls. */
+export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
+	args: { filter: TaskFilter, order: Schema.optional(Schema.Literals(["newest", "board"])) },
+	page: TaskPage,
+	items: (page) => page.entries,
+	key: (task) => task.id,
+	error: UiRpc.UiRpcError,
+	cursor: Schema.String,
+	next: (page) => Option.fromNullishOr(page.cursor),
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ filter, order }, cursor) =>
+					UiRpc.wrap(
+						client.TaskList({
+							filter,
+							take: TASKS_A_PAGE,
+							...(order === undefined ? {} : { order }),
+							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
+						}),
+					),
+		),
+	)
 }
 
-export type Texts = Readonly<Record<string, string>>
+/** Every page of a list, for the lists a screen needs whole: a workspace has few projects and sessions. */
+const allPages = <A>(
+	read: (
+		after: string | undefined,
+	) => Effect.Effect<
+		{ readonly entries: ReadonlyArray<A>; readonly cursor: string | null },
+		RpcClientError.RpcClientError
+	>,
+) =>
+	Effect.gen(function* () {
+		const all: Array<A> = []
+		let after: string | undefined
+		do {
+			const page = yield* read(after)
+			all.push(...page.entries)
+			after = page.cursor ?? undefined
+		} while (after !== undefined)
+		return all
+	}).pipe(UiRpc.wrap)
 
-const PLAIN = "plain."
-const decodePlain = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.String))
-
-export const textOf = (texts: Texts, sealed: Sealed): string =>
-	sealed.box.startsWith(PLAIN)
-		? Option.getOrElse(decodePlain(sealed.box.slice(PLAIN.length)), () => "")
-		: (texts[sealed.box] ?? "")
-
-export const textsToOpen = (sealed: ReadonlyArray<Sealed>) => {
-	const texts = sealed.filter((text) => !text.box.startsWith(PLAIN))
-	return texts.length === 0
-		? undefined
-		: { input: { texts: texts.map(({ subject, box }) => ({ subject, box })) } }
+/** Every project, archived ones too, newest first. Lists leave archived ones out themselves. */
+export class Projects extends Query.Service<Projects>()("kira/Projects", {
+	success: Schema.Array(ProjectListed),
+	error: UiRpc.UiRpcError,
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				allPages((after) =>
+					client.ProjectList({
+						filter: { archived: true },
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+		),
+	)
 }
 
-export const textsOf = (opened: AsyncResult.AsyncResult<Texts, unknown>): Texts =>
-	Option.getOrElse(AsyncResult.value(opened), () => ({}))
+/** The caller's coding sessions, archived ones too, newest first. */
+export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessions", {
+	success: Schema.Array(CodeSessionListed),
+	error: UiRpc.UiRpcError,
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				allPages((after) =>
+					client.CodeList({
+						filter: { archived: true },
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+		),
+	)
+}
 
-export const shownTask = (texts: Texts, card: TaskCard): Task => ({
-	...card,
-	title: textOf(texts, card.title),
-	card,
+const changeOf = <S extends { readonly entries: ReadonlyArray<{ readonly id: string }> }>(
+	page: S,
+	id: string,
+	change: Readonly<Record<string, Value>>,
+): S => ({
+	...page,
+	entries: page.entries.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)),
 })
 
-export const detailedTask = (texts: Texts, details: TaskDetails): DetailedTask => {
-	const { description, ...card } = details
-	return {
-		...shownTask(texts, card),
-		description: textOf(texts, description),
-		described: description,
-	}
+export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
+	args: { task: NewTask },
+	success: Task,
+	error: Failure,
+	invalidates: () => [Tasks, TaskCounts, Projects],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ task }) =>
+					UiRpc.wrap(keyed((key) => client.TaskFile({ task, key }))),
+		),
+	)
 }
 
-export const shownActivity = (
-	texts: Texts,
-	activity: ReadonlyArray<ActivityEntry>,
-): ReadonlyArray<ActivityLine> =>
-	activity.map((entry) => ({
-		...entry,
-		from:
-			entry.from === null || typeof entry.from === "string"
-				? entry.from
-				: textOf(texts, entry.from),
-		to: entry.to === null || typeof entry.to === "string" ? entry.to : textOf(texts, entry.to),
-	}))
-
-/** A task as a list shows it, from a page of the list: its title comes opened. */
-export const listedTask = (listed: TaskListed): Task => {
-	const { titleText, ...card } = listed
-	return { ...card, title: titleText, card }
+export class EditTask extends Command.Service<EditTask>()("kira/EditTask", {
+	args: { id: Id, number: Schema.Int, field: TaskField, was: Value, to: Value },
+	success: Task,
+	error: Failure,
+	optimistic: ({ id, number, field, to }) => [
+		Tasks.patchAll((page) => changeOf(page, id, { [field]: to })),
+		TaskGet.patch({ number }, (detail) => ({ ...detail, task: { ...detail.task, [field]: to } })),
+	],
+	invalidates: ({ number }) => [Tasks, TaskCounts, Projects, TaskGet.entry({ number })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.TaskEdit({ id, field, was, to, key }))),
+		),
+	)
 }
 
-type TaskPages = AsyncResult.AsyncResult<
-	{ readonly items: ReadonlyArray<TaskListed>; readonly more: { readonly _tag: string } },
-	unknown
->
+export class CreateProject extends Command.Service<CreateProject>()("kira/CreateProject", {
+	args: { project: NewProject },
+	success: Project,
+	error: Failure,
+	invalidates: () => [Projects],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ project }) =>
+					UiRpc.wrap(keyed((key) => client.ProjectCreate({ project, key }))),
+		),
+	)
+}
+
+export class EditProject extends Command.Service<EditProject>()("kira/EditProject", {
+	args: { id: Id, field: ProjectField, was: Value, to: Value },
+	success: Project,
+	error: Failure,
+	optimistic: ({ id, field, to }) => [
+		Projects.patchAll((list) =>
+			list.map((project) => (project.id === id ? { ...project, [field]: to } : project)),
+		),
+		ProjectGet.patch({ id }, (detail) => ({
+			...detail,
+			project: { ...detail.project, [field]: to },
+		})),
+	],
+	invalidates: ({ id }) => [Projects, ProjectGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.ProjectEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
+export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
+	"kira/DisconnectAgent",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "AgentDisconnect",
+		invalidates: () => [Agents],
+	},
+) {}
+
+export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
+	args: { id: Id, field: CodeSessionField, was: Value, to: Value },
+	success: CodeSession,
+	error: Failure,
+	optimistic: ({ id, field, to }) => [
+		CodeSessions.patchAll((list) =>
+			list.map((session) => (session.id === id ? { ...session, [field]: to } : session)),
+		),
+	],
+	invalidates: ({ id }) => [CodeSessions, CodeGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.CodeEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
+export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange", {
+	args: { seq: Schema.Int },
+	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	error: Failure,
+	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ seq }) =>
+					UiRpc.wrap(keyed((key) => client.Undo({ seq, key }))),
+		),
+	)
+}
+
+export class Join extends UiRpc.CommandService<Join>()("kira/Join", {
+	group: Api,
+	client: KiraClient,
+	tag: "Join",
+	invalidates: () => [GetMe, People],
+}) {}
+
+/**
+ * Reads every list again: the pages a screen holds, the counts, the projects
+ * and the open records. Run when the pulse says someone changed something.
+ */
+export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			Effect.all(
+				[
+					Tasks.invalidate(),
+					TaskCounts.invalidate(),
+					Projects.invalidate(),
+					TaskGet.invalidate(),
+					ProjectGet.invalidate(),
+					CodeSessions.invalidate(),
+					People.invalidate(),
+				],
+				{ discard: true },
+			),
+		),
+	)
+}
+
+/** Everything the screens' data needs, given an HTTP client. */
+export const KiraLayer = Layer.mergeAll(
+	GetMe.layer,
+	People.layer,
+	Agents.layer,
+	TaskCounts.layer,
+	TaskGet.layer,
+	ProjectGet.layer,
+	CodeGet.layer,
+	Tasks.layer,
+	Projects.layer,
+	CodeSessions.layer,
+	FileTask.layer,
+	EditTask.layer,
+	CreateProject.layer,
+	EditProject.layer,
+	DisconnectAgent.layer,
+	EditCode.layer,
+	UndoChange.layer,
+	Join.layer,
+	RefreshAll.layer,
+).pipe(Layer.provideMerge(KiraClient.layer), Layer.provide(SecureRandom.layerWebCrypto))
+
+/* What the screens read off their queries. */
+
+type Loaded<A> = AsyncResult.AsyncResult<A, unknown>
+
+const valueOr = <A, B>(result: Loaded<A>, none: B, some: (value: A) => B): B =>
+	Option.match(AsyncResult.value(result), { onNone: () => none, onSome: some })
+
+type TaskPages = Loaded<{
+	readonly items: ReadonlyArray<TaskListed>
+	readonly more: { readonly _tag: string }
+}>
 
 /** The tasks a list has loaded so far, in the order the list asked for. */
-export const loadedTasks = (pages: TaskPages): ReadonlyArray<Task> =>
-	Option.match(AsyncResult.value(pages), {
-		onNone: () => [],
-		onSome: ({ items }) => items.map(listedTask),
-	})
+export const loadedTasks = (pages: TaskPages): ReadonlyArray<TaskListed> =>
+	valueOr(pages, [], ({ items }) => items)
 
 /** Whether a list has more pages to ask for, and isn't asking already. */
 export const hasMoreTasks = (pages: TaskPages): boolean =>
-	Option.match(AsyncResult.value(pages), {
-		onNone: () => false,
-		onSome: ({ more }) => more._tag === "Available",
-	})
+	valueOr(pages, false, ({ more }) => more._tag === "Available")
 
-type Counts = AsyncResult.AsyncResult<
-	{ readonly byStatus: Readonly<Partial<Record<string, number | undefined>>> },
-	unknown
->
+type Counts = Loaded<Readonly<Record<string, number>>>
 
 /** How many tasks a list has in all, by status; undefined until the counts arrive. */
 export const countsOf = (counts: Counts): Readonly<Record<string, number>> | undefined =>
-	Option.match(AsyncResult.value(counts), {
-		onNone: () => undefined,
-		onSome: ({ byStatus }) =>
-			Object.fromEntries(
-				Object.entries(byStatus).flatMap(([status, count]) =>
-					count === undefined ? [] : [[status, count] as const],
-				),
-			),
-	})
-
-type ProjectPages = AsyncResult.AsyncResult<
-	{
-		readonly items: ReadonlyArray<{
-			readonly id: ProjectId
-			readonly progress: { readonly done: number; readonly total: number }
-		}>
-	},
-	unknown
->
-
-/** Each listed project's progress, by its id. */
-export const progressByProject = (pages: ProjectPages) =>
-	new Map(
-		Option.match(AsyncResult.value(pages), {
-			onNone: () => [],
-			onSome: ({ items }) => items.map((project) => [project.id, project.progress] as const),
-		}),
+	valueOr<Readonly<Record<string, number>>, Readonly<Record<string, number>> | undefined>(
+		counts,
+		undefined,
+		(byStatus) => byStatus,
 	)
 
 /** Every task a filter finds, from its counts. */
@@ -252,113 +443,72 @@ export const totalOf = (counts: Counts): number | undefined => {
 		: Object.values(byStatus).reduce((sum, count) => sum + count, 0)
 }
 
-type ProjectsResult = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{ readonly projects: Readonly<Record<string, ProjectCard>> }>,
-	unknown
->
+type ProjectsResult = Loaded<ReadonlyArray<ProjectListed>>
 
-export const projectCardsOf = (projects: ProjectsResult): ReadonlyArray<ProjectCard> =>
-	Option.match(AsyncResult.value(projects), {
-		onNone: () => [],
-		onSome: ({ state }) =>
-			Option.match(state, {
-				onNone: () => [],
-				onSome: ({ projects }) =>
-					Object.values(projects).toSorted(
-						(a, b) => DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt),
-					),
-			}),
-	})
-
-export const shownProject = (texts: Texts, card: ProjectCard): Project => ({
-	...card,
-	title: textOf(texts, card.title),
-	card,
-})
-
-export const detailedProject = (texts: Texts, details: ProjectDetails): DetailedProject => {
-	const { description, ...card } = details
-	return {
-		...shownProject(texts, card),
-		description: textOf(texts, description),
-		described: description,
-	}
-}
-
-/** Every project, archived ones too, with names opened. Lists leave archived ones out themselves. */
-export const projectsOf = (projects: ProjectsResult, texts: Texts): ReadonlyArray<Project> =>
-	projectCardsOf(projects).map((card) => shownProject(texts, card))
+/** Every project, archived ones too. */
+export const projectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
+	valueOr(projects, [], (all) => all)
 
 /** The projects a task can join: the ones that aren't archived. */
-export const liveProjectsOf = (projects: ProjectsResult, texts: Texts): ReadonlyArray<Project> =>
-	projectsOf(projects, texts).filter((project) => !project.archived)
+export const liveProjectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
+	projectsOf(projects).filter((project) => !project.archived)
 
-type DirectoryResult = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{ readonly people: Readonly<Record<string, DirectoryEntry>> }>,
-	unknown
+/** Each project's progress, by its id: done tasks out of its live ones. */
+export const progressByProject = (projects: ProjectsResult) =>
+	new Map(
+		projectsOf(projects).map(
+			(project) => [project.id, { done: project.done, total: project.tasks }] as const,
+		),
+	)
+
+type MeResult = Loaded<{ readonly email: string; readonly name: string; readonly prefix: string }>
+
+/** The prefix before every task's number: KIR until the workspace has answered. */
+export const prefixShown = (me: MeResult): string => valueOr(me, "KIR", ({ prefix }) => prefix)
+
+/** The person signed in, once they have joined. */
+export const meOf = (me: MeResult): Person | undefined =>
+	valueOr<{ readonly email: string; readonly name: string }, Person | undefined>(
+		me,
+		undefined,
+		({ email, name }) => ({ email, name }),
+	)
+
+type PeopleResult = Loaded<ReadonlyArray<Person>>
+
+export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
+	valueOr(people, [], (all) => all.toSorted((a, b) => a.name.localeCompare(b.name)))
+
+type AgentsResult = Loaded<
+	ReadonlyArray<{ readonly id: string; readonly client: string; readonly owner: string }>
 >
-
-type AgentsResult = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{ readonly agents: Readonly<Record<string, AgentEntry>> }>,
-	unknown
->
-
-type ProfileResult = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<WorkspaceProfileState>,
-	unknown
->
-
-/** The prefix before every task's number: the first prefix until the workspace's profile has loaded. */
-export const prefixShown = (profile: ProfileResult): TaskPrefix =>
-	prefixOf(Option.getOrUndefined(Option.flatMap(AsyncResult.value(profile), ({ state }) => state)))
-
-const agentsOf = (agents: AgentsResult): ReadonlyArray<readonly [string, AgentEntry]> =>
-	Option.match(AsyncResult.value(agents), {
-		onNone: () => [],
-		onSome: ({ state }) =>
-			Option.match(state, { onNone: () => [], onSome: ({ agents }) => Object.entries(agents) }),
-	})
-
-const entriesOf = (directory: DirectoryResult): ReadonlyArray<DirectoryEntry> =>
-	Option.match(AsyncResult.value(directory), {
-		onNone: () => [],
-		onSome: ({ state }) =>
-			Option.match(state, { onNone: () => [], onSome: ({ people }) => Object.values(people) }),
-	})
-
-/** The sealed names in the directory, to open with the page's other texts. */
-export const namesOf = (directory: DirectoryResult, agents?: AgentsResult) => [
-	...entriesOf(directory).map((entry) => entry.name),
-	...(agents === undefined ? [] : agentsOf(agents).map(([, agent]) => agent.client)),
-]
 
 /**
- * Everyone who can appear in a task's activity: people, and the agents
- * they connected, as the person they act for via the agent.
+ * Everyone who can appear in a record's history: people, and the agents
+ * connected by the person signed in, as that person via the agent. Someone
+ * else's agent shows as the person it acted for.
  */
-export const actorsOf = (
-	directory: DirectoryResult,
-	agents: AgentsResult,
-	texts: Texts,
-): ReadonlyArray<Actor> => {
-	const people = peopleOf(directory, texts)
-	const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
+export const actorsOf = (people: PeopleResult, agents: AgentsResult): ReadonlyArray<Actor> => {
+	const everyone = peopleOf(people)
+	const nameOf = (email: string) => everyone.find((p) => p.email === email)?.name ?? email
 	return [
-		...people,
-		...agentsOf(agents).map(([id, agent]) => ({
-			email: id,
-			name: nameOf(agent.owner),
-			via: textOf(texts, agent.client),
-		})),
+		...everyone,
+		...valueOr(agents, [], (all) =>
+			all.map((agent) => ({ email: agent.id, name: nameOf(agent.owner), via: agent.client })),
+		),
 	]
 }
 
-export const peopleOf = (directory: DirectoryResult, texts: Texts): ReadonlyArray<Person> =>
-	entriesOf(directory)
-		.map((entry) => ({ email: entry.email, name: textOf(texts, entry.name) }))
-		.toSorted((a, b) => a.name.localeCompare(b.name))
+/** Who made a change, as history says it: "Ada", or "Ada via Claude". */
+export const actorName = (actors: ReadonlyArray<Actor>, line: Change): string => {
+	const known = actors.find((actor) => actor.email === line.by)
+	if (known !== undefined) {
+		return known.via === undefined ? known.name : `${known.name} via ${known.via}`
+	}
+	const person = actors.find((actor) => actor.email === line.for)?.name ?? line.for ?? line.by
+	return line.kind === "agent" ? `${person} via an agent` : person
+}
 
-/** Why an edit failed, in the same words the door gives an agent for the same refusal. */
 /** What a screen says in place of what it could not read. */
 export const NOT_LOADED = "This couldn't be loaded. Check your connection, then reload the page."
 
@@ -370,19 +520,19 @@ export const NOT_LOADED = "This couldn't be loaded. Check your connection, then 
 export const readFailed = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
 	AsyncResult.isFailure(result)
 
-export const failureText = (failure: {
-	readonly _tag: string
-	readonly rejection?: { readonly _tag: string }
-}) => {
-	switch (failure._tag) {
-		case "Denied":
-			return wordsFor("Unauthorized")
-		case "Rejected":
-			return wordsFor(failure.rejection?._tag ?? "Failed")
-		default:
-			return "This change couldn't be saved. Check your connection and try again."
-	}
-}
+/** Whether a read failed because the board refused it with this tag: NotFound, NotYours. */
+export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag: string) =>
+	AsyncResult.isFailure(result) &&
+	Option.match(Cause.findErrorOption(result.cause), {
+		onNone: () => false,
+		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
+	})
+
+/** Why a change failed, in the same words the door gives an agent for the same refusal. */
+export const failureText = (failure: typeof Failure.Type) =>
+	failure._tag === "Refused"
+		? failure.message
+		: "This change couldn't be saved. Check your connection and try again."
 
 export const EditSettled = Schema.TaggedStruct("EditSettled", {
 	request: Schema.String,
@@ -392,154 +542,83 @@ export const EditSettled = Schema.TaggedStruct("EditSettled", {
 const settled = (request: string) =>
 	Command.match({
 		onSuccess: () => EditSettled.make({ request, reason: null }),
-		onFailure: (failure: Parameters<typeof failureText>[0]) =>
+		onFailure: (failure: typeof Failure.Type) =>
 			EditSettled.make({ request, reason: failureText(failure) }),
 	})
 
 export const describeTask = (request: string, shown: DetailedTask, description: string) =>
-	Kira.TaskDescribe.make({
-		input: {
-			taskId: shown.id,
-			was: shown.described.box,
-			description: TaskDescription.plain(shown.id, description),
-		},
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "description",
+		was: shown.description,
+		to: description,
 	}).pipe(settled(request))
 
-export const archiveTask = (request: string, taskId: TaskId) =>
-	Kira.TaskArchive.make({ input: { taskId } }).pipe(settled(request))
-
-export const restoreTask = (request: string, taskId: TaskId) =>
-	Kira.TaskRestore.make({ input: { taskId } }).pipe(settled(request))
-
-export const editTask = (request: string, shown: Task, change: Omit<TaskChange, "description">) => {
-	const taskId = shown.id
-	if (change.title !== undefined) {
-		return Kira.TaskRename.make({
-			input: { taskId, was: shown.card.title.box, title: TaskTitle.plain(taskId, change.title) },
-		}).pipe(settled(request))
-	}
-	if (change.status !== undefined) {
-		return Kira.TaskSetStatus.make({
-			input: { taskId, was: shown.status, status: change.status },
-		}).pipe(settled(request))
-	}
-	if (change.priority !== undefined) {
-		return Kira.TaskSetPriority.make({
-			input: { taskId, was: shown.priority, priority: change.priority },
-		}).pipe(settled(request))
-	}
-	if (change.project !== undefined) {
-		return Kira.TaskSetProject.make({
-			input: { taskId, was: shown.project, project: change.project },
-		}).pipe(settled(request))
-	}
-	return Kira.TaskAssign.make({
-		input: { taskId, was: shown.assignee, assignee: change.assignee ?? null },
+export const archiveTask = (
+	request: string,
+	shown: { readonly id: string; readonly number: number },
+) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "archived",
+		was: false,
+		to: true,
 	}).pipe(settled(request))
+
+export const restoreTask = (
+	request: string,
+	shown: { readonly id: string; readonly number: number },
+) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "archived",
+		was: true,
+		to: false,
+	}).pipe(settled(request))
+
+const TASK_FIELDS = ["title", "status", "priority", "project", "assignee"] as const
+const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
+
+/** One field of a task, from what the screen showed to what the person chose. */
+export const editTask = (
+	request: string,
+	shown: Omit<TaskListed, "projectTitle">,
+	change: Omit<TaskChange, "description">,
+) => {
+	// One field at a time: the first the change names. Clearing the assignee names none.
+	const field = TASK_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
+	const to = change[field] ?? null
+	return EditTask.make({ id: shown.id, number: shown.number, field, was: shown[field], to }).pipe(
+		settled(request),
+	)
 }
 
 export const describeProject = (request: string, shown: DetailedProject, description: string) =>
-	Kira.ProjectDescribe.make({
-		input: {
-			projectId: shown.id,
-			was: shown.described.box,
-			description: ProjectDescription.plain(shown.id, description),
-		},
+	EditProject.make({
+		id: shown.id,
+		field: "description",
+		was: shown.description,
+		to: description,
 	}).pipe(settled(request))
 
-export const archiveProject = (request: string, projectId: ProjectId) =>
-	Kira.ProjectArchive.make({ input: { projectId } }).pipe(settled(request))
+export const archiveProject = (request: string, id: string) =>
+	EditProject.make({ id, field: "archived", was: false, to: true }).pipe(settled(request))
 
-export const restoreProject = (request: string, projectId: ProjectId) =>
-	Kira.ProjectRestore.make({ input: { projectId } }).pipe(settled(request))
+export const restoreProject = (request: string, id: string) =>
+	EditProject.make({ id, field: "archived", was: true, to: false }).pipe(settled(request))
 
+/** One field of a project, from what the screen showed to what the person chose. */
 export const editProject = (
 	request: string,
-	shown: Project,
+	shown: Omit<ShownProject, "tasks" | "done">,
 	change: Omit<ProjectChange, "description">,
 ) => {
-	const projectId = shown.id
-	if (change.title !== undefined) {
-		return Kira.ProjectRename.make({
-			input: {
-				projectId,
-				was: shown.card.title.box,
-				title: ProjectTitle.plain(projectId, change.title),
-			},
-		}).pipe(settled(request))
-	}
-	if (change.status !== undefined) {
-		return Kira.ProjectSetStatus.make({
-			input: { projectId, was: shown.status, status: change.status },
-		}).pipe(settled(request))
-	}
-	if (change.priority !== undefined) {
-		return Kira.ProjectSetPriority.make({
-			input: { projectId, was: shown.priority, priority: change.priority },
-		}).pipe(settled(request))
-	}
-	if (change.start !== undefined) {
-		return Kira.ProjectSetStart.make({
-			input: { projectId, was: shown.start, start: change.start },
-		}).pipe(settled(request))
-	}
-	if (change.target !== undefined) {
-		return Kira.ProjectSetTarget.make({
-			input: { projectId, was: shown.target, target: change.target },
-		}).pipe(settled(request))
-	}
-	return Kira.ProjectSetLead.make({
-		input: { projectId, was: shown.lead, lead: change.lead ?? null },
-	}).pipe(settled(request))
+	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"
+	const to = change[field] ?? null
+	return EditProject.make({ id: shown.id, field, was: shown[field], to }).pipe(settled(request))
 }
 
-export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(
-	"SignedOut",
-	{},
-) {}
-
-export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
-	success: Schema.Struct({ email: Email, name: Schema.String }),
-	error: SignedOut,
-	staleTime: "1 hour",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
-			const api = yield* WorkspaceApi.Client
-			return () =>
-				Effect.gen(function* () {
-					const { email } = yield* http
-						.get("/api/me")
-						.pipe(
-							Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ email: Email }))),
-						)
-					const name = email.split("@")[0] ?? email
-					yield* api.JoinWorkspace({ email, name: PersonName.plain(email, name) })
-					return { email, name }
-				}).pipe(Effect.mapError(() => new SignedOut()))
-		}),
-	)
-}
-
-/**
- * Reads every list of tasks again: the pages a screen holds, the counts and
- * the projects' progress. Run when the pulse says someone changed a task.
- */
-export class RefreshTasks extends Command.Service<RefreshTasks>()("kira/RefreshTasks", {
-	args: {},
-	success: Schema.Void,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.succeed(() =>
-			Effect.all(
-				[
-					Kira.TaskSearch.invalidate(),
-					Kira.TaskCounts.invalidate(),
-					Kira.TaskProjectSearch.invalidate(),
-				],
-				{ discard: true },
-			),
-		),
-	)
-}
+export { AgentId }
