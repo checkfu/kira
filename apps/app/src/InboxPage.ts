@@ -18,7 +18,8 @@ import {
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { projectHref, taskHref } from "./routes.ts"
+import { AppRoute } from "./routes.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import type { Actor } from "./Task.ts"
 import { PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
@@ -28,6 +29,15 @@ import { ListPageKeys } from "./ui/uicontext/components/CollectionFocus.ts"
 
 const styles = stylex.create({
 	page: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%" },
+	filters: {
+		display: "flex",
+		width: "100%",
+		maxWidth: 820,
+		marginInline: "auto",
+		paddingBlockStart: 12,
+		paddingInline: 8,
+		boxSizing: "border-box",
+	},
 	body: {
 		display: "flex",
 		flexDirection: "column",
@@ -66,15 +76,22 @@ const rowOf = (notice: InboxNotice, prefix: string, actors: ReadonlyArray<Actor>
 		summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
 		...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
 		...(task ? { prefix: `${prefix}-${notice.number}` } : {}),
-		href: task
-			? taskHref(prefix, { number: notice.number ?? 0, title: notice.title })
-			: projectHref(notice.subject),
+		// it opens beside the inbox; the panel links to its own page
+		href: AppRoute.print(AppRoute.InboxNotice({ params: { notice: String(notice.id) } })),
 		at: new Date(notice.at).toISOString(),
 		read: notice.state !== "unread",
 	}
 }
 
+/** A filter's unread count after its name; nothing when none. */
+const counted = (count: number) => (count === 0 ? "" : ` ${count}`)
+
+/** Which rows the inbox shows: all, or one reason's. */
+const InboxFilter = Schema.Literals(["all", "mention", "assigned"])
+type InboxFilter = typeof InboxFilter.Type
+
 const InboxPageMessage = UiSchema.TaggedEnum({
+	PickedFilter: { filter: Schema.String },
 	Opened: { item: Schema.String },
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
 	Done: { item: Schema.String },
@@ -88,7 +105,8 @@ const InboxPageMessage = UiSchema.TaggedEnum({
  */
 export const InboxPage = Html.component({
 	name: "InboxPage",
-	model: Schema.Struct({}),
+	props: Schema.Struct({ open: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({ filter: InboxFilter }),
 	message: InboxPageMessage,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
@@ -97,7 +115,7 @@ export const InboxPage = Html.component({
 		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
-	init: () => ({}),
+	init: () => ({ filter: "all" as const }),
 	update: ($, message) => {
 		const mark = (item: string, state: "read" | "unread" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(
@@ -107,6 +125,8 @@ export const InboxPage = Html.component({
 				}),
 			)
 		return InboxPageMessage.match(message, {
+			PickedFilter: ({ filter }) =>
+				$.evolve({ filter: Schema.is(InboxFilter)(filter) ? filter : "all" }),
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
 			Read: ({ items, read }) => {
@@ -121,13 +141,30 @@ export const InboxPage = Html.component({
 		})
 	},
 	head: () => [Head.title("Inbox")],
-	view: (h) => {
+	view: (h, model) => {
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
+		const shown = (inbox?.entries ?? []).filter(
+			(notice) => model.filter === "all" || notice.reason === model.filter,
+		)
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
 		const actors = actorsOf(h.queries.people, h.queries.agents)
 		return h.div.attrs(sx(styles.page)).children(
 			PageBar(h, { trail: [{ label: "Inbox" }] }),
+			h.div.attrs(sx(styles.filters)).children(
+				SegmentedControl(h, {
+					key: "inbox-filter",
+					label: "Show",
+					value: model.filter,
+					size: "sm",
+					options: [
+						{ value: "all", label: `All${counted(inbox?.unread.all ?? 0)}` },
+						{ value: "mention", label: `Mentions${counted(inbox?.unread.mention ?? 0)}` },
+						{ value: "assigned", label: `Assigned${counted(inbox?.unread.assigned ?? 0)}` },
+					],
+					onChange: (filter) => InboxPageMessage.PickedFilter({ filter }),
+				}),
+			),
 			h.div
 				.attrs(sx(styles.body))
 				.onMount(ListPageKeys())
@@ -138,7 +175,8 @@ export const InboxPage = Html.component({
 								key: "inbox",
 								props: {
 									label: "Inbox",
-									items: (inbox?.entries ?? []).map((notice) => rowOf(notice, prefix, actors)),
+									items: shown.map((notice) => rowOf(notice, prefix, actors)),
+									current: h.props.open,
 									now: new Date().toISOString(),
 									loading: inbox === undefined,
 									preview: "two-lines",
