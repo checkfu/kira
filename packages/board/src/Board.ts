@@ -174,6 +174,11 @@ export const makeBoard = (sql: Sql) => {
 
 		/** A record's history, oldest first. */
 		history: records.history,
+		/** The records, for what runs many changes as one: a group undo. */
+		records,
+		standingBy: records.standingBy,
+		/** One change, by its number. */
+		line: records.line,
 		/**
 		 * What a task or project shows as its activity: its own lines, and those
 		 * of the links it is an end of, in the order they were made.

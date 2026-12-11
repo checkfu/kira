@@ -10,7 +10,7 @@ import type { ProjectListed } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
-import { dayOf as utcDayOf } from "./Sessions.ts"
+import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
 import { OPEN, SettableStatus, Status } from "./Tasks.ts"
 import type { TaskListed } from "./Tasks.ts"
 import { Priority, Title } from "./Values.ts"
@@ -419,6 +419,10 @@ export const Acts = {
 		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since, or if what it would put back is no longer allowed (a duplicate with no original). Undoing a filed task or a created project archives it.",
 		input: Schema.Struct({ change: Schema.Int }),
 	},
+	UndoSession: {
+		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
+		input: Schema.Struct({}),
+	},
 } as const
 export type Command = keyof typeof Acts
 export const COMMANDS = [
@@ -451,6 +455,7 @@ export const COMMANDS = [
 	"ProjectArchive",
 	"ProjectRestore",
 	"Undo",
+	"UndoSession",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
@@ -963,10 +968,37 @@ export const makeDoor = (board: Board) => {
 		) {
 			throw refusal("ReadOnlyAgent")
 		}
-		if (actor.kind !== "agent" || actor.for === null || !MAKES_OR_ARCHIVES.has(command)) {
+		if (actor.kind !== "agent" || actor.for === null) {
 			return
 		}
 		const day = utcDayOf(actor.at)
+		if (command === "UndoSession") {
+			// an agent's big undo waits, as its big making does
+			const start = Date.parse(`${day}T00:00:00.000Z`)
+			const standing = board.standingBy(actor.by, start, start + 86_400_000).length
+			if (standing <= ALLOWANCE) {
+				return
+			}
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					agent: actor.by,
+					for: actor.for,
+					day,
+					why: `${board.agentName(actor.by) ?? "This agent"} asks to undo ${standing} of its changes today. More than ${ALLOWANCE} at once waits for a person's yes.`,
+					held: { command, input: JSON.stringify(input), key },
+					shown: `Undo ${standing} changes it made today`,
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for a person's yes: undoing ${standing} changes at once (approval ${approval.id}).`,
+			)
+		}
+		if (!MAKES_OR_ARCHIVES.has(command)) {
+			return
+		}
 		const allowed = ALLOWANCE * (1 + board.approvals.used(actor.by, day))
 		if (board.sessions.madeOrArchived(actor.by, day) < allowed) {
 			return
@@ -1326,8 +1358,33 @@ export const makeDoor = (board: Board) => {
 				const { id } = editProject(given.project, "archived", false, true, call, key)
 				return { done: `Restored ${given.project}`, project: id }
 			}
+			case "UndoSession": {
+				decode(Acts.UndoSession.input, input)
+				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)
+				const ran = undoLines(
+					board.records,
+					board.standingBy(call.actor.by, start, start + 86_400_000),
+					call.actor,
+					key,
+				)
+				return {
+					done: `Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be, because they have changed since`}`,
+				}
+			}
 			case "Undo": {
 				const given = decode(Acts.Undo.input, input)
+				// an agent puts back only what it changed itself, today: its own session's work
+				const line = board.line(given.change)
+				if (
+					call.actor.kind === "agent" &&
+					line !== undefined &&
+					(line.by !== call.actor.by || utcDayOf(line.at) !== utcDayOf(call.actor.at))
+				) {
+					throw refusal(
+						"NotYours",
+						"An agent can undo only what it changed itself today. Ask a person to undo this one.",
+					)
+				}
 				const undone = board.undo(given.change, call.actor, key)
 				const done = `Undid change ${given.change}`
 				if (undone.type === "project") {
