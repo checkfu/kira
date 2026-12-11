@@ -22,7 +22,7 @@ gh workflow run deploy              # main
 gh workflow run deploy -f ref=<sha> # one commit
 ```
 
-It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `KIRA_OWNER_EMAIL`.
+It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`, `CHECKFU_URL` and `CHECKFU_API_KEY`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
 
 Before starting it, read what has merged since the last deploy. A change that says it needs a step after its deploy, such as an import, is deployed by whoever will take that step. Don't run `bun run deploy` against that stage from a working tree: it ships whatever the tree holds.
 
