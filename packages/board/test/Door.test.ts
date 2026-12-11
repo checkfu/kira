@@ -388,7 +388,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 32)
+		assert.strictEqual(describe().commands.length, 34)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -516,8 +516,10 @@ describe("the door", () => {
 		assert.strictEqual(posted.done, "Posted an update on Launch")
 		assert.strictEqual(posted.project?.health, "at_risk")
 		const project = get({ project: "Launch" }, call).project
+		const [update] = project?.updates ?? []
 		assert.deepStrictEqual(project?.updates, [
 			{
+				id: update?.id ?? "",
 				health: "at_risk",
 				by: "Ada via Claude",
 				said: "Waiting on review",
@@ -525,6 +527,19 @@ describe("the door", () => {
 			},
 		])
 		assert.strictEqual(search({ text: "launch" }, call).projects[0]?.health, "at_risk")
+		// it takes its update back, and the health goes with it; then brings it back
+		const taken = act(
+			{ command: "UpdateRetract", input: { update: update?.id ?? "" }, key: "r1" },
+			call,
+		)
+		assert.strictEqual(taken.done, "Took back an update on Launch")
+		assert.isNull(get({ project: "Launch" }, call).project?.health)
+		act({ command: "UpdateRestore", input: { update: update?.id ?? "" }, key: "r2" }, call)
+		assert.strictEqual(get({ project: "Launch" }, call).project?.health, "at_risk")
+		assert.strictEqual(
+			tagOf(() => act({ command: "UpdateRetract", input: { update: "nope" }, key: "r3" }, call)),
+			"NotFound",
+		)
 		assert.strictEqual(
 			tagOf(() =>
 				act(

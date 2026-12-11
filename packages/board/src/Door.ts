@@ -237,6 +237,9 @@ export type ProjectSummary = typeof ProjectSummary.Type
 
 /** An update on a project, as get shows it. */
 export const UpdateLine = Schema.Struct({
+	id: Schema.String.annotate({
+		description: "The update's id: UpdateRetract and UpdateRestore take it",
+	}),
 	health: Health,
 	by: Schema.String,
 	said: Schema.String,
@@ -441,6 +444,14 @@ export const Acts = {
 		does: 'Post an update on a project: its health ("on_track", "at_risk" or "off_track") and what to say. An update never changes; post a new one to correct it. An agent posts it for its person, shown as theirs via the agent.',
 		input: Schema.Struct({ project: ProjectName, health: Health, description: Schema.String }),
 	},
+	UpdateRetract: {
+		does: "Take back a project update this agent posted for its person, or its person posted. The project's health goes back to the update before it. Undone by UpdateRestore.",
+		input: Schema.Struct({ update: Schema.String }),
+	},
+	UpdateRestore: {
+		does: "Bring back a project update that was taken back.",
+		input: Schema.Struct({ update: Schema.String }),
+	},
 	ProjectArchive: {
 		does: "Put a project away. Its tasks stay where they are. Undone by ProjectRestore.",
 		input: Schema.Struct({ project: ProjectName }),
@@ -503,6 +514,8 @@ export const COMMANDS = [
 	"ProjectSetStart",
 	"ProjectSetTarget",
 	"ProjectPostUpdate",
+	"UpdateRetract",
+	"UpdateRestore",
 	"ProjectArchive",
 	"ProjectRestore",
 	"LinkAttach",
@@ -785,6 +798,7 @@ export const makeDoor = (board: Board) => {
 				const person = names.get(update.author) ?? update.author
 				const via = update.by === update.author ? undefined : board.agentName(update.by)
 				return {
+					id: update.id,
 					health: update.health,
 					by: via === undefined ? person : `${person} via ${via}`,
 					said: update.description,
@@ -1454,6 +1468,24 @@ export const makeDoor = (board: Board) => {
 					key,
 				)
 				return { done: `Posted an update on ${project.title}`, project: project.id }
+			}
+			case "UpdateRetract":
+			case "UpdateRestore": {
+				const given = decode(Acts[command].input, input)
+				const update = board.updates.get(given.update)
+				if (update === undefined) {
+					throw refusal(
+						"NotFound",
+						"There is no update with that id. get on the project shows its updates.",
+					)
+				}
+				const retract = command === "UpdateRetract"
+				board.updates.edit(update.id, "archived", !retract, retract, call.actor, key)
+				const title = board.projects.get(update.project)?.title ?? "the project"
+				return {
+					done: `${retract ? "Took back" : "Brought back"} an update on ${title}`,
+					project: update.project,
+				}
 			}
 			case "ProjectArchive": {
 				const given = decode(Acts.ProjectArchive.input, input)
