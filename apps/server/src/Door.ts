@@ -9,7 +9,7 @@ import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { TaskId } from "@kira/tasks/Task.id"
 import { TaskDescription, TaskTitle, OPEN, Priority, Status, Title } from "@kira/tasks/Task.values"
 import { taskKey } from "@kira/tasks/TaskCard"
-import type { TaskCard, TaskDetails } from "@kira/tasks/TaskCard"
+import type { TaskCard, TaskDetails, TaskListed } from "@kira/tasks/TaskCard"
 import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
@@ -111,7 +111,12 @@ type ProjectSummary = typeof ProjectSummary.Type
 const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
 	description: Schema.String,
-	tasks: Schema.Array(TaskSummary),
+	tasks: Schema.Array(TaskSummary).annotate({
+		description: "Its newest tasks, at most 100. Search with project reads the rest.",
+	}),
+	moreTasks: Schema.Boolean.annotate({
+		description: "Whether the project holds more tasks than these",
+	}),
 	activity: Schema.Array(ActivityLine),
 })
 type ProjectInFull = typeof ProjectInFull.Type
@@ -562,6 +567,13 @@ const projectSummaryOf = (
 /** The writes this call has made, so what it reads next includes them. */
 class Sent extends Context.Service<Sent, Ref.Ref<ReadonlyArray<AtLeast>>>()("Door/Sent") {}
 
+/** A project read in full lists this many of its tasks. */
+const TASKS_IN_A_PROJECT = 100
+
+/** The titles a page of cards came with, by the box each card's title names. */
+const titlesOf = (cards: ReadonlyArray<TaskListed>): Readonly<Record<string, string>> =>
+	Object.fromEntries(cards.map((card) => [card.title.box, card.titleText]))
+
 /** At most this many pages are read to answer one call. */
 const MAX_PAGES = 25
 
@@ -608,22 +620,6 @@ export const DoorHandlers = DoorTools.toLayer(
 			})
 
 		/** Every task a filter wants, a page at a time. */
-		const allTasks = (filter: TaskCardFilter) =>
-			Effect.gen(function* () {
-				const cards: Array<TaskCard> = []
-				let after: string | undefined
-				for (let pages = 0; pages < MAX_PAGES; pages++) {
-					const page = yield* taskPage(filter, { after, take: 200 })
-					cards.push(...page.entries)
-					if (page.cursor === null) {
-						break
-					}
-					after = page.cursor
-				}
-				return cards
-			})
-
-		/** Every project, archived ones included, with its progress. */
 		const allProjects = Effect.gen(function* () {
 			const h = yield* headers
 			const atLeast = yield* sent
@@ -868,8 +864,10 @@ export const DoorHandlers = DoorTools.toLayer(
 				const h = yield* headers
 				const at = yield* link
 				const { texts: names, nameOf } = yield* projectsNamed
-				const cards = yield* allTasks({ project: project.id })
-				const titles = { ...names, ...(yield* open(cards.map((card) => card.title))) }
+				// Its newest tasks: search reads the rest, a page at a time.
+				const page = yield* taskPage({ project: project.id }, { take: TASKS_IN_A_PROJECT })
+				const cards = page.entries
+				const titles = { ...names, ...titlesOf(cards) }
 				const detail = yield* client.ProjectDetail.get(project.id, { headers: h })
 				const activity: ReadonlyArray<ProjectActivityEntry> = detail?.activity ?? []
 				const description = detail?.project?.description
@@ -895,6 +893,7 @@ export const DoorHandlers = DoorTools.toLayer(
 					...projectSummaryOf(project, texts, at),
 					description: description === undefined ? "" : textOf(texts, description),
 					tasks: cards.map((card) => summaryOf(card, texts, nameOf, at)),
+					moreTasks: page.cursor !== null,
 					activity: activity.map((line) => ({
 						by: who(line.by),
 						did: saidOfProject[line.kind],
@@ -1352,7 +1351,7 @@ export const DoorHandlers = DoorTools.toLayer(
 						const { projects, texts: names, nameOf } = yield* projectsNamed
 						const words = (text ?? "").trim().toLowerCase()
 						const byNumber = numberOfKey(words)
-						// Every word somewhere in the title, in any order: "safari sign in" finds "Sign in does nothing on Safari".
+						// Every word somewhere in the name, in any order: "safari sign in" finds "Sign in does nothing on Safari".
 						const each = words.split(/\s+/u).filter((word) => word !== "")
 						const matches = (title: string) => {
 							const lower = title.toLowerCase()
@@ -1378,29 +1377,17 @@ export const DoorHandlers = DoorTools.toLayer(
 							...(archived === true ? { archived: true } : {}),
 							...(byNumber === undefined ? {} : { number: byNumber }),
 						}
-						const found: Array<TaskSummary> = []
-						const matchesAll = words === "" || byNumber !== undefined
-						// The number of the last task read: the cursor of the next page.
-						let cursor: string | null = null
-						let from = after
-						reading: for (let pages = 0; pages < MAX_PAGES; pages++) {
-							const page = yield* taskPage(filter, { after: from, take: matchesAll ? max : 200 })
-							const texts = { ...names, ...(yield* open(page.entries.map((card) => card.title))) }
-							for (const card of page.entries) {
-								if (found.length === max) {
-									break reading
-								}
-								cursor = String(card.number)
-								if (matchesAll || matches(textOf(texts, card.title))) {
-									found.push(summaryOf(card, texts, nameOf, at))
-								}
-							}
-							if (page.cursor === null) {
-								cursor = null
-								break
-							}
-							from = page.cursor
-						}
+						// One page, found by the card tables: by number, or by every word through their index.
+						const page = yield* taskPage(
+							{
+								...filter,
+								...(byNumber === undefined && words !== "" ? { text: words } : {}),
+							},
+							{ after, take: max },
+						)
+						const texts = { ...names, ...titlesOf(page.entries) }
+						const found = page.entries.map((card) => summaryOf(card, texts, nameOf, at))
+						const cursor = page.cursor
 						return {
 							tasks: found,
 							more: cursor !== null,
