@@ -9,6 +9,7 @@ import {
 	NewCodeSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
+import { Starred, StarType } from "./Stars.ts"
 import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
@@ -257,6 +258,19 @@ export class Search extends Rpc.make("Search", {
 	error: Refused,
 }) {}
 
+/** What the caller starred, in the order they starred it. */
+export class Stars extends Rpc.make("Stars", {
+	success: Schema.Array(Starred),
+	error: Refused,
+}) {}
+
+/** Stars a record for the caller, or takes the star off. Personal state: no history. */
+export class StarSet extends Rpc.make("StarSet", {
+	payload: { type: StarType, id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Joins two records; linking them the same way again turns that link back on. */
 export class LinkSet extends Rpc.make("LinkSet", {
 	payload: { link: NewLink, key: Key },
@@ -317,6 +331,8 @@ export const Api = RpcGroup.make(
 	Search,
 	LinkSet,
 	Unlink,
+	Stars,
+	StarSet,
 	Thread,
 	MessagePost,
 	MessageEdit,

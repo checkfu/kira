@@ -171,5 +171,21 @@ END;
 CREATE TRIGGER project_words_removed AFTER DELETE ON projects BEGIN
 	DELETE FROM project_words WHERE rowid = old.rowid;
 END;
+
+-- Personal state: a person's own marks on records, not history, never undone.
+-- A star lists a record in its person's sidebar; it goes when the record does.
+CREATE TABLE stars (
+	person TEXT NOT NULL,
+	record_type TEXT NOT NULL,
+	record TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, record_type, record)
+);
+CREATE TRIGGER stars_task_removed AFTER DELETE ON tasks BEGIN
+	DELETE FROM stars WHERE record_type = 'task' AND record = old.id;
+END;
+CREATE TRIGGER stars_project_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM stars WHERE record_type = 'project' AND record = old.id;
+END;
 `,
 ]

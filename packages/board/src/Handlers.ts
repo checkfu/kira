@@ -218,6 +218,12 @@ export const handlers = (
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
 		Search: ({ text, take }, { headers }) => read(headers, () => board.search(text, take)),
+		Stars: (_, { headers }) =>
+			Effect.flatMap(member(headers), (actor) => run(() => board.stars.of(actor.for ?? actor.by))),
+		StarSet: ({ type, id, on }, { headers }) =>
+			change(headers, (actor) =>
+				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
+			),
 		LinkSet: ({ link, key }, { headers }) =>
 			change(headers, (actor) => board.links.link(link, actor, key)),
 		Unlink: ({ link, key }, { headers }) =>
