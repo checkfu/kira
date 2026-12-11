@@ -1,3 +1,4 @@
+import { OutsideMark } from "./Outside.ts"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -196,6 +197,8 @@ export interface Happened {
 	readonly at: number
 	readonly said: string
 	readonly glyph?: Glyph | undefined
+	/** an agent that isn't trusted wrote it */
+	readonly outside?: boolean | undefined
 }
 
 /** The mark a line shows: the glyph of the option the field now holds, such as a status ring. */
@@ -242,6 +245,7 @@ export const ActivityFeed = <M>(
 				at: line.at,
 				said: line.undoes === null ? said : `${said}, undoing an earlier change`,
 				glyph: line.type === "link" ? undefined : glyphOf(line, options.record),
+				outside: line.outside,
 			}
 		}),
 		options.actors,
@@ -283,6 +287,8 @@ export const Feed = <M>(
 									title: new Date(event.at).toLocaleString(),
 								})
 								.children(ago(event.at)),
+							event.outside === true && " ",
+							event.outside === true && OutsideMark(h),
 						),
 						undo !== undefined &&
 							event.undoable === true &&
