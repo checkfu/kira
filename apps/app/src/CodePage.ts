@@ -15,6 +15,7 @@ import {
 	HARNESSES,
 	harnessLabel,
 	modelLabel,
+	runnerLabel,
 	failureWords,
 	isWorking,
 	RetryCode,
@@ -338,7 +339,7 @@ export const CodeHome = Html.component({
 				.map((s) => ({
 					id: s.id,
 					title: s.title || "Session",
-					branch: modelLabel(s.model),
+					branch: runnerLabel(s),
 					href: codeSessionHref(s.id),
 					...statusOf(s),
 					age: ageOf(s.updatedAt, now),
@@ -529,7 +530,7 @@ export const CodeSession = Html.component({
 				model.now - card.updatedAt > STALLED_AFTER
 			const working = isWorking(turns) || starting
 			const prompt = card?.prompt ?? ""
-			const label = card === undefined ? "" : modelLabel(card.model)
+			const label = card === undefined ? "" : runnerLabel(card)
 			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 			const person =
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]

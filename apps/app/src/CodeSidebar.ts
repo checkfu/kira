@@ -2,7 +2,7 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { ageOf, codeSessionsOf, modelLabel, runStateOf } from "./Code.ts"
+import { ageOf, codeSessionsOf, runnerLabel, runStateOf } from "./Code.ts"
 import { CodeSessions, EditCode, failureText, liveProjectsOf, Projects } from "./Kira.ts"
 import { AppRoute, codeHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -140,7 +140,7 @@ export const CodeSidebar = Html.component({
 		const rowOf = (s: (typeof sessions)[number]) => ({
 			id: s.id,
 			title: s.title || "Session",
-			branch: modelLabel(s.model),
+			branch: runnerLabel(s),
 			href: codeSessionHref(s.id),
 			...statusOf(s),
 			age: ageOf(s.updatedAt, now),

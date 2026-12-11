@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { MachineId } from "./Machines.ts"
+import type { Machines } from "./Machines.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -13,7 +15,7 @@ export const CodeTitle = Schema.String.check(
 	Schema.isMaxLength(200),
 )
 
-/** Which coding agent runs the session on Checkfu. */
+/** Which coding agent runs the session: on Checkfu, or in a terminal on a person's machine. */
 export const CodeHarness = Schema.Literals(["pi", "claude-code", "codex"])
 export type CodeHarness = typeof CodeHarness.Type
 
@@ -30,6 +32,13 @@ export const CheckfuId = Schema.String.check(Schema.isMinLength(1), Schema.isMax
 export const CodeStartFailure = Schema.Literals(["refused", "unreachable"])
 export type CodeStartFailure = typeof CodeStartFailure.Type
 
+/** The coding agents a person runs on their own machine, with their own login. */
+export const MachineHarness = Schema.Literals(["claude-code", "codex"])
+export type MachineHarness = typeof MachineHarness.Type
+
+/** The terminal a session runs in, as its machine names it: "t7". */
+export const TerminalAddress = Schema.String.check(Schema.isPattern(/^[a-z0-9._-]{1,64}$/u))
+
 /** What the owner may change, one field at a time. */
 export const CodeSessionFields = {
 	title: CodeTitle,
@@ -38,7 +47,11 @@ export const CodeSessionFields = {
 export const CodeSessionField = Schema.Literals(["title", "project", "archived"])
 export type CodeSessionField = typeof CodeSessionField.Type
 
-/** A coding session. Kira holds what it is for and whose it is; Checkfu runs it. */
+/**
+ * A coding session. Kira holds what it is for and whose it is. It runs on
+ * Checkfu, or in a terminal on its owner's machine: then `machine` is set,
+ * and there is no prompt, model or Checkfu run.
+ */
 export const CodeSession = Schema.Struct({
 	id: Id,
 	owner: Email,
@@ -46,9 +59,14 @@ export const CodeSession = Schema.Struct({
 	/** Null for sessions from before prompts were kept. */
 	prompt: Schema.NullOr(CodePrompt),
 	harness: CodeHarness,
-	model: CodeModel,
+	/** Null on a machine: the person's own tool picks its model. */
+	model: Schema.NullOr(CodeModel),
 	/** Null until its run has started. */
 	checkfu: Schema.NullOr(CheckfuId),
+	/** The machine it runs on; null when it runs on Checkfu. */
+	machine: Schema.NullOr(MachineId),
+	/** Its terminal there; null until the machine has started it. */
+	terminal: Schema.NullOr(TerminalAddress),
 	/** Why its run did not start; null once it has, or while it is starting. */
 	failure: Schema.NullOr(CodeStartFailure),
 	archived: Schema.Boolean,
@@ -71,7 +89,27 @@ export const NewCodeSession = Schema.Struct({
 })
 export type NewCodeSession = typeof NewCodeSession.Type
 
+/** A session to run in a terminal on one of the caller's own machines. */
+export const NewMachineSession = Schema.Struct({
+	id: Id,
+	title: CodeTitle,
+	project: Schema.optional(Schema.NullOr(Id)),
+	machine: MachineId,
+	harness: MachineHarness,
+})
+export type NewMachineSession = typeof NewMachineSession.Type
+
+/** How to reach a session's terminal, and whether the caller may type into it. */
+export const CodeTerminal = Schema.Struct({
+	machine: MachineId,
+	terminal: TerminalAddress,
+	steer: Schema.Boolean,
+})
+export type CodeTerminal = typeof CodeTerminal.Type
+
 export const CodeSessionFilter = Schema.Struct({
+	/** Everyone's sessions, not only the caller's own. */
+	everyone: Schema.optional(Schema.Boolean),
 	/** Archived sessions too. */
 	archived: Schema.optional(Schema.Boolean),
 	project: Schema.optional(Schema.NullOr(Id)),
@@ -81,7 +119,7 @@ export type CodeSessionFilter = typeof CodeSessionFilter.Type
 const Row = Schema.Struct({ ...CodeSession.fields, archived: Flag })
 const ListedRow = Schema.Struct({ ...CodeSessionListed.fields, archived: Flag })
 const COLUMNS =
-	"id, owner, title, project, harness, model, checkfu, failure, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, model, checkfu, machine, terminal, failure, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
@@ -97,7 +135,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
 	fields: CodeSessionFields,
-	facts: ["checkfu", "failure"],
+	facts: ["checkfu", "failure", "terminal"],
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -110,7 +148,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	mayChange: (record, actor) => ownedBy(record["owner"] ?? null, actor),
 })
 
-export const makeCodeSessions = (sql: Sql, records: Records) => {
+export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines) => {
 	const type = codeSessionType(sql)
 	const read = (id: string): CodeSession | undefined => {
 		const [row] = rows(sql, Row, `SELECT ${COLUMNS}, prompt FROM code_sessions WHERE id = ?`, id)
@@ -198,6 +236,93 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 				}),
 			),
 
+		/**
+		 * Starts a session in a terminal on one of the person's own machines.
+		 * Only a person, and only on a machine that is theirs and still stands.
+		 * The machine then starts its terminal and says which (see `placed`).
+		 */
+		open: (session: NewMachineSession, actor: Actor, key: string): CodeSession =>
+			existing(
+				records.once(key, () => {
+					if (!Schema.is(NewMachineSession)(session)) {
+						throw refusal("BadInput")
+					}
+					if (!machines.open(session.machine, actor).steer) {
+						throw refusal("NotYours", "A session runs on your own machine, not someone else's.")
+					}
+					const before = read(session.id)
+					if (before !== undefined) {
+						ownedBy(before.owner, actor)
+						return before.id
+					}
+					const project = session.project ?? null
+					type.check?.("project", project)
+					sql.run(
+						`INSERT INTO code_sessions (id, owner, title, project, harness, machine, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+						session.id,
+						actor.by,
+						session.title,
+						project,
+						session.harness,
+						session.machine,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"code_session",
+						session.id,
+						{ title: session.title, project, harness: session.harness, machine: session.machine },
+						actor,
+						key,
+					)
+					return session.id
+				}),
+			),
+
+		/** Its machine started its terminal: one terminal, never another. */
+		placed: (id: string, terminal: string, actor: Actor, key: string): CodeSession =>
+			existing(
+				records.once(key, () => {
+					const session = existing(id)
+					ownedBy(session.owner, actor)
+					if (session.machine === null || !Schema.is(TerminalAddress)(terminal)) {
+						throw refusal("BadInput")
+					}
+					if (session.terminal !== null && session.terminal !== terminal) {
+						throw refusal("IdTaken", "This session already has its terminal.")
+					}
+					if (session.terminal === null) {
+						records.set("code_session", id, "terminal", terminal, actor, key)
+					}
+					return id
+				}),
+			),
+
+		/**
+		 * The one way to a terminal: through its session. Anyone in the
+		 * workspace may watch; only the person who owns both the session and
+		 * its machine may type. A terminal that is no session's has no way in,
+		 * and a session whose machine was revoked is closed to everyone.
+		 */
+		terminalOf: (id: string, actor: Actor): CodeTerminal => {
+			// a person's to ask, never an agent's: refused before anything is said of the session
+			machines.all(actor)
+			const session = read(id)
+			if (session === undefined || session.machine === null) {
+				throw refusal("NotFound")
+			}
+			const { machine, steer } = machines.open(session.machine, actor)
+			if (session.terminal === null) {
+				throw refusal("Unavailable", "This session's terminal is still starting.")
+			}
+			return {
+				machine: machine.id,
+				terminal: session.terminal,
+				steer: steer && session.owner === actor.by,
+			}
+		},
+
 		/** Its run started on Checkfu: one Checkfu session, never another. */
 		attach: (id: string, checkfu: string, actor: Actor, key: string): CodeSession =>
 			learned(id, "checkfu", checkfu, actor, key),
@@ -243,14 +368,18 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 
 		get: (id: string) => read(id),
 
-		/** A page of a person's sessions, newest first. */
+		/** A page of sessions, newest first: one person's, or everyone's when `owner` is null. */
 		list: (
-			owner: string,
+			owner: string | null,
 			filter: CodeSessionFilter,
 			page: { readonly after?: string; readonly take: number },
 		): Page<CodeSessionListed> => {
-			const where: Array<string> = ["owner = ?"]
-			const binds: Array<Bind> = [owner]
+			const where: Array<string> = []
+			const binds: Array<Bind> = []
+			if (owner !== null) {
+				where.push("owner = ?")
+				binds.push(owner)
+			}
 			if (filter.archived !== true) {
 				where.push("archived = 0")
 			}
@@ -268,7 +397,7 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT ${COLUMNS} FROM code_sessions WHERE ${where.join(" AND ")}
+				`SELECT ${COLUMNS} FROM code_sessions${where.length === 0 ? "" : ` WHERE ${where.join(" AND ")}`}
 				ORDER BY created_at DESC, id DESC LIMIT ?`,
 				...binds,
 				page.take + 1,

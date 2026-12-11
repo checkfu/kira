@@ -115,7 +115,7 @@ CREATE TABLE machines (
 );
 CREATE INDEX machines_owner ON machines (owner, connected_at DESC, id);
 
--- Coding sessions: Kira holds what each is for and whose it is; Checkfu runs it.
+-- Coding sessions: Kira holds what each is for and whose it is. Checkfu runs it, or a terminal on its owner's machine.
 CREATE TABLE code_sessions (
 	id TEXT PRIMARY KEY,
 	owner TEXT NOT NULL,
@@ -123,8 +123,11 @@ CREATE TABLE code_sessions (
 	prompt TEXT,
 	project TEXT,
 	harness TEXT NOT NULL,
-	model TEXT NOT NULL,
+	model TEXT,
 	checkfu TEXT UNIQUE,
+	-- on a person's machine: which, and its terminal there once the machine has started it
+	machine TEXT REFERENCES machines (id),
+	terminal TEXT,
 	failure TEXT,
 	archived INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
@@ -132,6 +135,7 @@ CREATE TABLE code_sessions (
 );
 CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at DESC, id);
 CREATE INDEX code_sessions_project ON code_sessions (project);
+CREATE UNIQUE INDEX code_sessions_terminal ON code_sessions (machine, terminal) WHERE terminal IS NOT NULL;
 
 -- What people and agents say about a task or project: its thread. A reply's parent is a message
 -- with none, so threads go one level deep. Archiving a message retracts it.

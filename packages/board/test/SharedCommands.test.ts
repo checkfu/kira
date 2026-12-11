@@ -112,6 +112,8 @@ const REACH = {
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },
+	CodeOpen: { person: "Machine" },
+	CodeTerminal: { person: "Machine" },
 	StarSet: { person: "Star" },
 	NotificationsSet: { person: "Notifications" },
 	NoticeMark: { person: "Notice" },

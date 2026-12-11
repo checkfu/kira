@@ -223,19 +223,20 @@ export const handlers = (
 			),
 		CodeList: ({ filter, after, take }, { headers }) =>
 			read("CodeList", headers, (actor) =>
-				board.code.list(actor.for ?? actor.by, filter, {
+				board.code.list(filter.everyone === true ? null : (actor.for ?? actor.by), filter, {
 					take,
 					...(after === undefined ? {} : { after }),
 				}),
 			),
 		CodeGet: ({ id }, { headers }) =>
-			read("CodeGet", headers, (actor) => {
-				const session = found(board.code.get(id))
-				if (session.owner !== (actor.for ?? actor.by)) {
-					throw refusal("NotYours")
-				}
-				return { session, history: board.history("code_session", id) }
-			}),
+			read("CodeGet", headers, () => ({
+				session: found(board.code.get(id)),
+				history: board.history("code_session", id),
+			})),
+		CodeOpen: ({ session, key }, { headers }) =>
+			change("CodeOpen", headers, (actor) => board.code.open(session, actor, key)),
+		CodeTerminal: ({ id }, { headers }) =>
+			read("CodeTerminal", headers, (actor) => board.code.terminalOf(id, actor)),
 		CodeStart: ({ session, key }, { headers }) =>
 			Effect.flatMap(member(headers), (actor) =>
 				Effect.tap(

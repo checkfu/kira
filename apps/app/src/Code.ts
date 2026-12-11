@@ -75,6 +75,12 @@ export class CodeModels extends Query.Service<CodeModels>()("kira/CodeModels", {
 export const harnessLabel = (harness: CodeHarness) =>
 	HARNESSES.find((h) => h.id === harness)?.label ?? harness
 
+/** What runs a session, in a word or two: its model, or on a person's machine its coding agent. */
+export const runnerLabel = (session: {
+	readonly model: string | null
+	readonly harness: CodeHarness
+}) => (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model))
+
 const Problem = Schema.Struct({ error: Schema.String })
 
 /** Sends a request; a refusal becomes the server's words for it. */
