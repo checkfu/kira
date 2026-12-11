@@ -119,12 +119,33 @@
 	"event TaskStatusSet": {
 		"shape": "5b8c0a54a2c7f495"
 	},
+	"event WorkspaceClaimed": {
+		"shape": "cd93c8756f02ead5"
+	},
+	"id Agent": {
+		"shape": "b7c8fbfb4afb250e"
+	},
+	"id CodeSession": {
+		"shape": "b7c8fbfb4afb250e"
+	},
+	"id Counter": {
+		"shape": "cda132d28eb9bdaf"
+	},
+	"id Person": {
+		"shape": "b7c8fbfb4afb250e"
+	},
+	"id Project": {
+		"shape": "d676906612953bf4"
+	},
+	"id Task": {
+		"shape": "d676906612953bf4"
+	},
+	"id WorkspaceSettings": {
+		"shape": "63745a04621cdda0"
+	},
 	"projection History": {
 		"version": 0,
 		"shape": "14bb332a3134f112"
-	},
-	"event WorkspaceClaimed": {
-		"shape": "cd93c8756f02ead5"
 	},
 	"projection ProjectCards": {
 		"version": 0,

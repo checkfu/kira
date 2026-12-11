@@ -58,10 +58,13 @@ const shapeOf = (schema: Schema.Top) => {
 const stored = (): Record<string, Locked> => {
 	const entries: Array<readonly [string, Locked]> = []
 	for (const aggregate of Kira.aggregates) {
-		entries.push([
-			`aggregate ${aggregate.aggregateName}`,
-			{ shape: shapeOf(aggregate.definition.state) },
-		])
+		entries.push(
+			[`aggregate ${aggregate.aggregateName}`, { shape: shapeOf(aggregate.definition.state) }],
+			// The id too: every record ever stored is found by its id, and a consumer fed by
+			// every record (History) stops at the first id the schema no longer reads. A
+			// counter kept under "issue" stopped a deploy that way once its key read only "task".
+			[`id ${aggregate.aggregateName}`, { shape: shapeOf(aggregate.definition.id) }],
+		)
 		for (const event of aggregate.definition.events) {
 			entries.push([`event ${event.tag}`, { shape: shapeOf(event) }])
 		}
