@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { makeTrackerImport, PAGED } from "@kira/board/TrackerImport"
 import type { Paged, TrackerPerson, TrackerTeam } from "@kira/board/TrackerImport"
+import * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -13,7 +14,11 @@ import * as Schema from "effect/Schema"
 // step that is cut off and run again adds nothing twice.
 
 /** What a source could not do, in words that never hold its key. */
-export class SourceError extends Data.TaggedError("SourceError")<{ readonly why: string }> {}
+export class SourceError extends Data.TaggedError("SourceError")<{
+	readonly why: string
+	/** The source said no to the key itself: trying again won't help. */
+	readonly refused?: boolean
+}> {}
 
 /** One page of a kind, and where the next starts; null when it was the last. */
 export interface SourcePage {
@@ -52,6 +57,13 @@ const BACK_OFF: ReadonlyArray<number> = [30_000, 120_000]
 
 /** What the importing person is told when the source stopped answering. */
 const GAVE_UP = "The source stopped answering, three times in a row. What came in stays."
+const UNCONFIRMED = "Nobody confirmed it within a day."
+const KEY_REFUSED = "The source refused that key."
+const KEY_GONE = "Kira no longer holds this import's key. Start it again."
+const BROKE = "One record couldn't be brought in. What came in stays."
+
+/** How long an import waits for the person's say before it ends and its key is let go. */
+export const CONFIRM_WITHIN = 24 * 3_600_000
 
 const JobState = Schema.Struct({
 	/** offer: read people and teams; waiting: for the person's say; then each paged kind. */
@@ -69,6 +81,16 @@ const FIRST: JobState = { phase: "offer", after: null, failures: 0, done: 0, cou
 export const keyName = (id: string) => `import-key:${id}`
 const jobName = (id: string) => `import-job:${id}`
 
+/** What kind of thing broke, by its name or tag alone: never its message, which may hold text. */
+const nameOf = (thing: unknown): string => {
+	if (typeof thing !== "object" || thing === null) {
+		return typeof thing
+	}
+	const tag = "_tag" in thing && typeof thing._tag === "string" ? thing._tag : undefined
+	const refusal = "tag" in thing && typeof thing.tag === "string" ? thing.tag : undefined
+	return refusal ?? tag ?? thing.constructor.name
+}
+
 export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFor) => {
 	const forget = (id: string) =>
 		Effect.andThen(store.delete(keyName(id)), store.delete(jobName(id)))
@@ -79,24 +101,36 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 	const keyOf = (id: string) =>
 		Effect.map(store.get(keyName(id)), (found) => (typeof found === "string" ? found : undefined))
 
+	/** Fails an import that is still open, and lets its key go. */
+	const end = (id: string, why: string, at: number) =>
+		Effect.gen(function* () {
+			const running = board.imports.get(id)
+			if (running !== undefined && (running.state === "uploaded" || running.state === "running")) {
+				board.imports.finish(id, { why }, at)
+			}
+			yield* forget(id)
+			return IDLE
+		})
+
 	/** One bounded piece of work for one import. It never fails: a failure is counted. */
 	const step = (id: string, at: number): Effect.Effect<Next> =>
 		Effect.gen(function* () {
 			const running = board.imports.get(id)
-			const key = yield* keyOf(id)
-			if (
-				running === undefined ||
-				(running.state !== "uploaded" && running.state !== "running") ||
-				key === undefined
-			) {
+			if (running === undefined || (running.state !== "uploaded" && running.state !== "running")) {
 				yield* forget(id)
 				return IDLE
 			}
+			if (running.state === "uploaded" && at - running.startedAt >= CONFIRM_WITHIN) {
+				return yield* end(id, UNCONFIRMED, at)
+			}
+			const key = yield* keyOf(id)
+			if (key === undefined) {
+				// a restored backup, or storage lost: the import can't go on without its key
+				return yield* end(id, KEY_GONE, at)
+			}
 			const source = Option.getOrUndefined(sourceFor(running.source, key))
 			if (source === undefined) {
-				board.imports.finish(id, { why: "This workspace can't read from that source." }, at)
-				yield* forget(id)
-				return IDLE
+				return yield* end(id, "This workspace can't read from that source.", at)
 			}
 			const state = yield* stateOf(id)
 			const tracker = makeTrackerImport(board, id)
@@ -110,6 +144,9 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 				yield* store.put(jobName(id), { ...state, phase: "waiting", failures: 0 })
 				return IDLE
 			}
+			// What a page added is the board's own count, so a page read again adds nothing to it.
+			// `done` counts what was read: a page cut off after its write and before its state is
+			// saved is read again and counted twice, so the screen can be a page ahead.
 			const phase = state.phase === "offer" || state.phase === "waiting" ? PAGED[0] : state.phase
 			const page = yield* source.page(phase, state.after)
 			const wrote = tracker.page(phase, page.items)
@@ -132,8 +169,21 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			})
 			return NOW
 		}).pipe(
-			Effect.catchCause(() =>
+			Effect.catchCause((cause) =>
 				Effect.gen(function* () {
+					const failure = Option.getOrUndefined(Cause.findErrorOption(cause))
+					if (failure === undefined) {
+						// our own fault, not the source's: say which kind, never the key or a record's text
+						yield* Effect.logError("import step broke", {
+							import: id,
+							kind: Cause.hasDies(cause) ? "defect" : "interrupt",
+							name: nameOf(Cause.squash(cause)),
+						})
+						return yield* end(id, BROKE, at)
+					}
+					if (failure.refused === true) {
+						return yield* end(id, KEY_REFUSED, at)
+					}
 					const state = yield* stateOf(id)
 					const failures = state.failures + 1
 					const wait = BACK_OFF[failures - 1]
@@ -141,21 +191,20 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 						yield* store.put(jobName(id), { ...state, failures })
 						return { _tag: "After", ms: wait } satisfies Next
 					}
-					const running = board.imports.get(id)
-					if (
-						running !== undefined &&
-						(running.state === "uploaded" || running.state === "running")
-					) {
-						board.imports.finish(id, { why: GAVE_UP }, at)
-					}
-					yield* forget(id)
-					return IDLE
+					return yield* end(id, GAVE_UP, at)
 				}).pipe(Effect.orElseSucceed(() => IDLE)),
 			),
 		)
 
 	return {
 		step,
+		/** A day after the start: ends the import if nobody has confirmed it. Runs no step. */
+		expire: (id: string, at: number) => {
+			const waiting = board.imports.get(id)
+			return waiting?.state === "uploaded" && at - waiting.startedAt >= CONFIRM_WITHIN
+				? Effect.asVoid(end(id, UNCONFIRMED, at))
+				: Effect.void
+		},
 		/** Takes the key and starts the job. Refused when this import already holds a key. */
 		begin: (id: string, key: string) =>
 			Effect.gen(function* () {
