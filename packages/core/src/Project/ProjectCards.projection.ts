@@ -11,6 +11,7 @@ import {
 	ProjectDescribed,
 	ProjectLeadSet,
 	ProjectPrioritySet,
+	ProjectPurged,
 	ProjectRenamed,
 	ProjectRestored,
 	ProjectStartSet,
@@ -42,6 +43,8 @@ export class ProjectCardStore extends Context.Service<
 	{
 		readonly read: (id: ProjectId) => Effect.Effect<Option.Option<StoredProjectCard>>
 		readonly write: (row: StoredProjectCard) => Effect.Effect<void>
+		/** Take a purged project's card out: nothing of it is listed again. */
+		readonly remove: (id: ProjectId) => Effect.Effect<void>
 		readonly find: (
 			filter: ProjectFilter,
 			page: { readonly after: string | undefined; readonly take: number },
@@ -64,6 +67,7 @@ export class ProjectCards extends Domain.Projection("ProjectCards", {
 		ProjectLeadSet,
 		ProjectArchived,
 		ProjectRestored,
+		ProjectPurged,
 	],
 }) {}
 
@@ -80,6 +84,10 @@ export const ProjectCardsLive = ProjectCards.toLayer(
 			const before = Option.getOrUndefined(yield* store.read(id))
 			let row = before
 			for (const { event, envelope } of batch) {
+				if (event._tag === "ProjectPurged") {
+					// Nothing follows a purge: the card goes, and nothing of the project is listed again.
+					return yield* store.remove(id)
+				}
 				row = foldRow(row, PROJECT_CARDS_VERSION, envelope.seq, (card) =>
 					foldProjectCard(card, id, event, envelope.at),
 				)
@@ -160,6 +168,10 @@ export const ProjectCardStoreInMemory = Layer.effect(
 			write: (row) =>
 				Effect.sync(() => {
 					rows.set(row.card.id, row)
+				}),
+			remove: (id) =>
+				Effect.sync(() => {
+					rows.delete(id)
 				}),
 			find: (filter, page) => Effect.map(listed, (found) => projectPageOf(found, filter, page)),
 		}

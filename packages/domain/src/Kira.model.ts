@@ -95,6 +95,7 @@ export class Kira extends Domain.Model("Kira", {
 		AProjectIsLed: (kira) =>
 			kira.Project.some((project) => project.state._tag === "Live" && project.state.lead !== null),
 		AProjectIsArchived: (kira) => kira.Project.some((project) => project.state._tag === "Archived"),
+		AProjectIsPurged: (kira) => kira.Project.some((project) => project.state._tag === "Purged"),
 		ACodeSessionIsInAProject: (kira) =>
 			kira.CodeSession.some(
 				(session) => session.state._tag === "Open" && session.state.project !== null,

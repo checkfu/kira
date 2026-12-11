@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { CounterKey } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
-import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
+import { Changed } from "@kira/kit/Refusal"
+import * as Record from "@kira/kit/Record"
 import { CurrentStamp } from "@kira/kit/Stamp"
-import { TextReference } from "@kira/kit/Text"
 import { TaskArchive, TaskArchived, TaskRestore, TaskRestored } from "./TaskArchive.command.ts"
 import { TaskAssigned } from "./TaskAssign.command.ts"
 import { TaskDescribe, TaskDescribed } from "./TaskDescribe.command.ts"
@@ -20,10 +20,9 @@ import { TaskProjectSet } from "./TaskSetProject.command.ts"
 import { ProjectId } from "@kira/core/Project/Project.id"
 
 const TaskFields = {
+	...Record.common("Task"),
 	counter: CounterKey,
 	number: Schema.Int,
-	title: TextReference,
-	description: TextReference,
 	status: Status,
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
@@ -31,39 +30,41 @@ const TaskFields = {
 	project: Schema.optionalKey(Schema.NullOr(ProjectId)),
 }
 
-const Live = Schema.TaggedStruct("Live", TaskFields)
-type Live = typeof Live.Type
-
 export const TaskState = Schema.Union([
 	Schema.TaggedStruct("Absent", {}),
-	Live,
+	Schema.TaggedStruct("Live", TaskFields),
 	Schema.TaggedStruct("Archived", TaskFields),
 ])
 export type TaskState = typeof TaskState.Type
 
-/** The task, if a member's edit may change it: it is filed and not archived. */
-const liveOr = (task: TaskState): Live | NotFound | Archived =>
-	task._tag === "Live" ? task : task._tag === "Absent" ? new NotFound() : new Archived()
-
-const edited = (task: TaskState, change: Partial<Live>): TaskState =>
-	task._tag === "Live" ? { ...task, ...change } : task
+/** The commands that move a task between stages. Tasks cannot be purged yet. */
+const lifecycle: Record.Lifecycle = { archive: "TaskArchive", restore: "TaskRestore" }
 
 export class Task extends Domain.Aggregate("Task", {
 	id: TaskId,
 	state: TaskState,
 	initial: { _tag: "Absent" },
 	invariants: {
+		TopsHaveNoHome: Record.topsHaveNoHome,
 		ATaskHasANumber: (task) => task._tag === "Absent" || task.number >= 1,
 	},
 	transitions: {
-		NothingIsLost: ({ before, after }) => before._tag === "Absent" || after._tag !== "Absent",
-		FollowsLifecycle: ({ before, after, command }) =>
-			before._tag === after._tag ||
-			before._tag === "Absent" ||
-			(command._tag === "TaskArchive" && after._tag === "Archived") ||
-			(command._tag === "TaskRestore" && after._tag === "Live"),
-		ArchivedIsFrozen: ({ before, command, events }) =>
-			before._tag !== "Archived" || events.length === 0 || command._tag === "TaskRestore",
+		NothingIsLost: Record.nothingIsLost,
+		TypeNeverChanges: Record.typeNeverChanges,
+		FollowsLifecycle: (step) => Record.followsLifecycle(step, lifecycle),
+		ArchivedIsFrozen: (step) => Record.archivedIsFrozen(step, lifecycle),
+		UnlessChangedSinceGuards: Record.unlessChangedSinceGuards,
+		FromIsWhatWasThere: ({ before, events }) =>
+			before._tag !== "Live" ||
+			events.every(
+				(event) =>
+					(event._tag !== "TaskRenamed" || event.from.box === before.title) &&
+					(event._tag !== "TaskDescribed" || event.from.box === before.description) &&
+					(event._tag !== "TaskStatusSet" || event.from === before.status) &&
+					(event._tag !== "TaskPrioritySet" || event.from === before.priority) &&
+					(event._tag !== "TaskAssigned" || event.from === before.assignee) &&
+					(event._tag !== "TaskProjectSet" || event.from === (before.project ?? null)),
+			),
 		WasGuardsTheWrite: ({ before, command, events }) =>
 			events.length === 0 ||
 			before._tag !== "Live" ||
@@ -80,46 +81,32 @@ export class Task extends Domain.Aggregate("Task", {
 	events: [TaskFiled, TaskImported, TaskAssigned, TaskProjectSet],
 	keyOf: (command) => command.taskId,
 	decide: {
-		TaskRename: Effect.fn(function* (task, command) {
-			const live = liveOr(task)
-			if (live._tag !== "Live") {
-				return yield* live
-			}
-			if (live.title !== command.was) {
-				return yield* new Changed({ found: live.title })
-			}
-			const stamp = yield* CurrentStamp
-			return live.title === command.title.box
-				? []
-				: [
-						new TaskRenamed({
-							from: { subject: command.taskId, box: live.title },
-							to: command.title,
-							stamp,
-						}),
-					]
-		}),
-		TaskDescribe: Effect.fn(function* (task, command) {
-			const live = liveOr(task)
-			if (live._tag !== "Live") {
-				return yield* live
-			}
-			if (live.description !== command.was) {
-				return yield* new Changed({ found: live.description })
-			}
-			const stamp = yield* CurrentStamp
-			return live.description === command.description.box
-				? []
-				: [
-						new TaskDescribed({
-							from: { subject: command.taskId, box: live.description },
-							to: command.description,
-							stamp,
-						}),
-					]
-		}),
+		TaskRename: (task, command) =>
+			Record.rename(
+				task,
+				command.was,
+				command.title.box,
+				(from, stamp) =>
+					new TaskRenamed({
+						from: { subject: command.taskId, box: from },
+						to: command.title,
+						stamp,
+					}),
+			),
+		TaskDescribe: (task, command) =>
+			Record.describe(
+				task,
+				command.was,
+				command.description.box,
+				(from, stamp) =>
+					new TaskDescribed({
+						from: { subject: command.taskId, box: from },
+						to: command.description,
+						stamp,
+					}),
+			),
 		TaskSetStatus: Effect.fn(function* (task, command) {
-			const live = liveOr(task)
+			const live = Record.liveOr(task)
 			if (live._tag !== "Live") {
 				return yield* live
 			}
@@ -132,7 +119,7 @@ export class Task extends Domain.Aggregate("Task", {
 				: [new TaskStatusSet({ from: live.status, to: command.status, stamp })]
 		}),
 		TaskSetPriority: Effect.fn(function* (task, command) {
-			const live = liveOr(task)
+			const live = Record.liveOr(task)
 			if (live._tag !== "Live") {
 				return yield* live
 			}
@@ -144,51 +131,59 @@ export class Task extends Domain.Aggregate("Task", {
 				? []
 				: [new TaskPrioritySet({ from: live.priority, to: command.priority, stamp })]
 		}),
-		TaskArchive: Effect.fn(function* (task) {
-			if (task._tag === "Absent") {
-				return yield* new NotFound()
-			}
-			const stamp = yield* CurrentStamp
-			return task._tag === "Archived" ? [] : [new TaskArchived({ stamp })]
-		}),
-		TaskRestore: Effect.fn(function* (task) {
-			if (task._tag === "Absent") {
-				return yield* new NotFound()
-			}
-			const stamp = yield* CurrentStamp
-			return task._tag === "Live" ? [] : [new TaskRestored({ stamp })]
-		}),
+		TaskArchive: (task, command, { version }) =>
+			Record.archive(
+				task,
+				command.unlessChangedSince,
+				version,
+				(stamp) => new TaskArchived({ stamp }),
+			),
+		TaskRestore: (task, command, { version }) =>
+			Record.restore(
+				task,
+				command.unlessChangedSince,
+				version,
+				(stamp) => new TaskRestored({ stamp }),
+			),
 	},
 	evolve: {
-		TaskFiled: (_, event) => ({
-			_tag: "Live" as const,
-			counter: event.counter,
-			number: event.number,
-			title: event.title.box,
-			description: event.description.box,
-			status: event.status,
-			priority: event.priority,
-			assignee: event.assignee,
-			project: null,
-		}),
-		TaskImported: (_, event) => ({
-			_tag: "Live" as const,
-			counter: event.counter,
-			number: event.number,
-			title: event.title.box,
-			description: event.description.box,
-			status: event.status,
-			priority: event.priority,
-			assignee: event.assignee,
-			project: null,
-		}),
-		TaskRenamed: (task, event) => edited(task, { title: event.to.box }),
-		TaskDescribed: (task, event) => edited(task, { description: event.to.box }),
-		TaskStatusSet: (task, event) => edited(task, { status: event.to }),
-		TaskPrioritySet: (task, event) => edited(task, { priority: event.to }),
-		TaskAssigned: (task, event) => edited(task, { assignee: event.to }),
-		TaskProjectSet: (task, event) => edited(task, { project: event.to }),
-		TaskArchived: (task) => (task._tag === "Live" ? { ...task, _tag: "Archived" as const } : task),
-		TaskRestored: (task) => (task._tag === "Archived" ? { ...task, _tag: "Live" as const } : task),
+		TaskFiled: (_, event, at) =>
+			Record.created(
+				"Task",
+				{
+					counter: event.counter,
+					number: event.number,
+					title: event.title.box,
+					description: event.description.box,
+					status: event.status,
+					priority: event.priority,
+					assignee: event.assignee,
+					project: null,
+				},
+				at,
+			),
+		TaskImported: (_, event, at) =>
+			Record.created(
+				"Task",
+				{
+					counter: event.counter,
+					number: event.number,
+					title: event.title.box,
+					description: event.description.box,
+					status: event.status,
+					priority: event.priority,
+					assignee: event.assignee,
+					project: null,
+				},
+				at,
+			),
+		TaskRenamed: (task, event, at) => Record.edited(task, { title: event.to.box }, at),
+		TaskDescribed: (task, event, at) => Record.edited(task, { description: event.to.box }, at),
+		TaskStatusSet: (task, event, at) => Record.edited(task, { status: event.to }, at),
+		TaskPrioritySet: (task, event, at) => Record.edited(task, { priority: event.to }, at),
+		TaskAssigned: (task, event, at) => Record.edited(task, { assignee: event.to }, at),
+		TaskProjectSet: (task, event, at) => Record.edited(task, { project: event.to }, at),
+		TaskArchived: (task, _, at) => Record.archived(task, at),
+		TaskRestored: (task, _, at) => Record.restored(task, at),
 	},
 }) {}

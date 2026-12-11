@@ -2,9 +2,9 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { Email } from "../Email.ts"
-import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
+import { Changed } from "@kira/kit/Refusal"
+import * as Record from "@kira/kit/Record"
 import { CurrentStamp } from "@kira/kit/Stamp"
-import { TextReference } from "@kira/kit/Text"
 import { Priority } from "../Values.ts"
 import { ProjectId } from "./Project.id.ts"
 import { Day, ProjectStatus } from "./Project.values.ts"
@@ -16,6 +16,8 @@ import {
 	ProjectDescribed,
 	ProjectLeadSet,
 	ProjectPrioritySet,
+	ProjectPurge,
+	ProjectPurged,
 	ProjectRename,
 	ProjectRenamed,
 	ProjectRestore,
@@ -30,8 +32,7 @@ import {
 } from "./ProjectEdit.command.ts"
 
 const ProjectFields = {
-	title: TextReference,
-	description: TextReference,
+	...Record.common("Project"),
 	status: ProjectStatus,
 	priority: Priority,
 	lead: Schema.NullOr(Email),
@@ -39,43 +40,52 @@ const ProjectFields = {
 	target: Schema.NullOr(Day),
 }
 
-const Live = Schema.TaggedStruct("Live", ProjectFields)
-type Live = typeof Live.Type
-
 export const ProjectState = Schema.Union([
 	Schema.TaggedStruct("Absent", {}),
-	Live,
+	Schema.TaggedStruct("Live", ProjectFields),
 	Schema.TaggedStruct("Archived", ProjectFields),
+	Schema.TaggedStruct("Purged", Record.kept("Project")),
 ])
 export type ProjectState = typeof ProjectState.Type
 
-/** The project, if a member's edit may change it: it exists and is not archived. */
-const liveOr = (project: ProjectState): Live | NotFound | Archived =>
-	project._tag === "Live" ? project : project._tag === "Absent" ? new NotFound() : new Archived()
-
-const edited = (project: ProjectState, change: Partial<Live>): ProjectState =>
-	project._tag === "Live" ? { ...project, ...change } : project
+/** The commands that move a project between stages. */
+const lifecycle: Record.Lifecycle = {
+	archive: "ProjectArchive",
+	restore: "ProjectRestore",
+	purge: "ProjectPurge",
+}
 
 export class Project extends Domain.Aggregate("Project", {
 	id: ProjectId,
 	state: ProjectState,
 	initial: { _tag: "Absent" },
 	invariants: {
+		TopsHaveNoHome: Record.topsHaveNoHome,
 		StartsBeforeItsTarget: (project) =>
 			project._tag === "Absent" ||
+			project._tag === "Purged" ||
 			project.start === null ||
 			project.target === null ||
 			project.start <= project.target,
 	},
 	transitions: {
-		NothingIsLost: ({ before, after }) => before._tag === "Absent" || after._tag !== "Absent",
-		FollowsLifecycle: ({ before, after, command }) =>
-			before._tag === after._tag ||
-			before._tag === "Absent" ||
-			(command._tag === "ProjectArchive" && after._tag === "Archived") ||
-			(command._tag === "ProjectRestore" && after._tag === "Live"),
-		ArchivedIsFrozen: ({ before, command, events }) =>
-			before._tag !== "Archived" || events.length === 0 || command._tag === "ProjectRestore",
+		NothingIsLost: Record.nothingIsLost,
+		TypeNeverChanges: Record.typeNeverChanges,
+		FollowsLifecycle: (step) => Record.followsLifecycle(step, lifecycle),
+		ArchivedIsFrozen: (step) => Record.archivedIsFrozen(step, lifecycle),
+		UnlessChangedSinceGuards: Record.unlessChangedSinceGuards,
+		FromIsWhatWasThere: ({ before, events }) =>
+			before._tag !== "Live" ||
+			events.every(
+				(event) =>
+					(event._tag !== "ProjectRenamed" || event.from.box === before.title) &&
+					(event._tag !== "ProjectDescribed" || event.from.box === before.description) &&
+					(event._tag !== "ProjectStatusSet" || event.from === before.status) &&
+					(event._tag !== "ProjectPrioritySet" || event.from === before.priority) &&
+					(event._tag !== "ProjectStartSet" || event.from === before.start) &&
+					(event._tag !== "ProjectTargetSet" || event.from === before.target) &&
+					(event._tag !== "ProjectLeadSet" || event.from === before.lead),
+			),
 		FinishingArchivesNothing: ({ before, after, events }) =>
 			events.every((event) => event._tag !== "ProjectStatusSet") || after._tag === before._tag,
 		WasGuardsTheWrite: ({ before, command, events }) =>
@@ -97,50 +107,37 @@ export class Project extends Domain.Aggregate("Project", {
 		ProjectSetTarget,
 		ProjectArchive,
 		ProjectRestore,
+		ProjectPurge,
 	],
 	events: [ProjectCreated, ProjectLeadSet],
 	keyOf: (command) => command.projectId,
 	decide: {
-		ProjectRename: Effect.fn(function* (project, command) {
-			const live = liveOr(project)
-			if (live._tag !== "Live") {
-				return yield* live
-			}
-			if (live.title !== command.was) {
-				return yield* new Changed({ found: live.title })
-			}
-			const stamp = yield* CurrentStamp
-			return live.title === command.title.box
-				? []
-				: [
-						new ProjectRenamed({
-							from: { subject: command.projectId, box: live.title },
-							to: command.title,
-							stamp,
-						}),
-					]
-		}),
-		ProjectDescribe: Effect.fn(function* (project, command) {
-			const live = liveOr(project)
-			if (live._tag !== "Live") {
-				return yield* live
-			}
-			if (live.description !== command.was) {
-				return yield* new Changed({ found: live.description })
-			}
-			const stamp = yield* CurrentStamp
-			return live.description === command.description.box
-				? []
-				: [
-						new ProjectDescribed({
-							from: { subject: command.projectId, box: live.description },
-							to: command.description,
-							stamp,
-						}),
-					]
-		}),
+		ProjectRename: (project, command) =>
+			Record.rename(
+				project,
+				command.was,
+				command.title.box,
+				(from, stamp) =>
+					new ProjectRenamed({
+						from: { subject: command.projectId, box: from },
+						to: command.title,
+						stamp,
+					}),
+			),
+		ProjectDescribe: (project, command) =>
+			Record.describe(
+				project,
+				command.was,
+				command.description.box,
+				(from, stamp) =>
+					new ProjectDescribed({
+						from: { subject: command.projectId, box: from },
+						to: command.description,
+						stamp,
+					}),
+			),
 		ProjectSetStatus: Effect.fn(function* (project, command) {
-			const live = liveOr(project)
+			const live = Record.liveOr(project)
 			if (live._tag !== "Live") {
 				return yield* live
 			}
@@ -153,7 +150,7 @@ export class Project extends Domain.Aggregate("Project", {
 				: [new ProjectStatusSet({ from: live.status, to: command.status, stamp })]
 		}),
 		ProjectSetPriority: Effect.fn(function* (project, command) {
-			const live = liveOr(project)
+			const live = Record.liveOr(project)
 			if (live._tag !== "Live") {
 				return yield* live
 			}
@@ -166,7 +163,7 @@ export class Project extends Domain.Aggregate("Project", {
 				: [new ProjectPrioritySet({ from: live.priority, to: command.priority, stamp })]
 		}),
 		ProjectSetStart: Effect.fn(function* (project, command) {
-			const live = liveOr(project)
+			const live = Record.liveOr(project)
 			if (live._tag !== "Live") {
 				return yield* live
 			}
@@ -185,7 +182,7 @@ export class Project extends Domain.Aggregate("Project", {
 			return [new ProjectStartSet({ from: live.start, to: command.start, stamp }), ...target]
 		}),
 		ProjectSetTarget: Effect.fn(function* (project, command) {
-			const live = liveOr(project)
+			const live = Record.liveOr(project)
 			if (live._tag !== "Live") {
 				return yield* live
 			}
@@ -203,42 +200,47 @@ export class Project extends Domain.Aggregate("Project", {
 					: []
 			return [new ProjectTargetSet({ from: live.target, to: command.target, stamp }), ...start]
 		}),
-		ProjectArchive: Effect.fn(function* (project) {
-			if (project._tag === "Absent") {
-				return yield* new NotFound()
-			}
-			const stamp = yield* CurrentStamp
-			return project._tag === "Archived" ? [] : [new ProjectArchived({ stamp })]
-		}),
-		ProjectRestore: Effect.fn(function* (project) {
-			if (project._tag === "Absent") {
-				return yield* new NotFound()
-			}
-			const stamp = yield* CurrentStamp
-			return project._tag === "Live" ? [] : [new ProjectRestored({ stamp })]
-		}),
+		ProjectArchive: (project, command, { version }) =>
+			Record.archive(
+				project,
+				command.unlessChangedSince,
+				version,
+				(stamp) => new ProjectArchived({ stamp }),
+			),
+		ProjectRestore: (project, command, { version }) =>
+			Record.restore(
+				project,
+				command.unlessChangedSince,
+				version,
+				(stamp) => new ProjectRestored({ stamp }),
+			),
+		ProjectPurge: (project) => Record.purge(project, (stamp) => new ProjectPurged({ stamp })),
 	},
 	evolve: {
-		ProjectCreated: (_, event) => ({
-			_tag: "Live" as const,
-			title: event.title.box,
-			description: event.description.box,
-			status: event.status,
-			priority: event.priority,
-			lead: event.lead,
-			start: event.start,
-			target: event.target,
-		}),
-		ProjectRenamed: (project, event) => edited(project, { title: event.to.box }),
-		ProjectDescribed: (project, event) => edited(project, { description: event.to.box }),
-		ProjectStatusSet: (project, event) => edited(project, { status: event.to }),
-		ProjectPrioritySet: (project, event) => edited(project, { priority: event.to }),
-		ProjectStartSet: (project, event) => edited(project, { start: event.to }),
-		ProjectTargetSet: (project, event) => edited(project, { target: event.to }),
-		ProjectLeadSet: (project, event) => edited(project, { lead: event.to }),
-		ProjectArchived: (project) =>
-			project._tag === "Live" ? { ...project, _tag: "Archived" as const } : project,
-		ProjectRestored: (project) =>
-			project._tag === "Archived" ? { ...project, _tag: "Live" as const } : project,
+		ProjectCreated: (_, event, at) =>
+			Record.created(
+				"Project",
+				{
+					title: event.title.box,
+					description: event.description.box,
+					status: event.status,
+					priority: event.priority,
+					lead: event.lead,
+					start: event.start,
+					target: event.target,
+				},
+				at,
+			),
+		ProjectRenamed: (project, event, at) => Record.edited(project, { title: event.to.box }, at),
+		ProjectDescribed: (project, event, at) =>
+			Record.edited(project, { description: event.to.box }, at),
+		ProjectStatusSet: (project, event, at) => Record.edited(project, { status: event.to }, at),
+		ProjectPrioritySet: (project, event, at) => Record.edited(project, { priority: event.to }, at),
+		ProjectStartSet: (project, event, at) => Record.edited(project, { start: event.to }, at),
+		ProjectTargetSet: (project, event, at) => Record.edited(project, { target: event.to }, at),
+		ProjectLeadSet: (project, event, at) => Record.edited(project, { lead: event.to }, at),
+		ProjectArchived: (project, _, at) => Record.archived(project, at),
+		ProjectRestored: (project, _, at) => Record.restored(project, at),
+		ProjectPurged: (project, _, at) => Record.purged(project, "Project", at),
 	},
 }) {}

@@ -1,4 +1,4 @@
-import { undoneBy } from "@kira/kit/Opposite"
+import { cannotBeUndone, undoneBy } from "@kira/kit/Opposite"
 import type { Opposites } from "@kira/kit/Opposite"
 import { ProjectId } from "./Project.id.ts"
 import type { ProjectCreated } from "./ProjectCreate.command.ts"
@@ -18,6 +18,7 @@ import type {
 	ProjectDescribed,
 	ProjectLeadSet,
 	ProjectPrioritySet,
+	ProjectPurged,
 	ProjectRenamed,
 	ProjectRestored,
 	ProjectStartSet,
@@ -35,6 +36,9 @@ export const ProjectOpposites = {
 	),
 	ProjectRestored: undoneBy(
 		(_: ProjectRestored, project) => new ProjectArchive({ projectId: ProjectId.make(project) }),
+	),
+	ProjectPurged: cannotBeUndone(
+		"A purged project is erased: only that it was there is kept, so nothing can bring it back.",
 	),
 	ProjectRenamed: undoneBy(
 		(event: ProjectRenamed, project) =>
@@ -96,6 +100,7 @@ export const ProjectOpposites = {
 	| ProjectCreated
 	| ProjectArchived
 	| ProjectRestored
+	| ProjectPurged
 	| ProjectRenamed
 	| ProjectDescribed
 	| ProjectStatusSet

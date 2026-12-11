@@ -20,15 +20,15 @@
 			},
 			"Task.NothingIsLost": {
 				"kind": "transition",
-				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
+				"source": "Record.nothingIsLost"
 			},
 			"Task.FollowsLifecycle": {
 				"kind": "transition",
-				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"TaskArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"TaskRestore\" && after._tag === \"Live\")"
+				"source": "(step) => Record.followsLifecycle(step, lifecycle)"
 			},
 			"Task.ArchivedIsFrozen": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"TaskRestore\""
+				"source": "(step) => Record.archivedIsFrozen(step, lifecycle)"
 			},
 			"Task.WasGuardsTheWrite": {
 				"kind": "transition",
@@ -84,19 +84,19 @@
 			},
 			"Project.StartsBeforeItsTarget": {
 				"kind": "invariant",
-				"source": "(project) =>\n\t\t\tproject._tag === \"Absent\" ||\n\t\t\tproject.start === null ||\n\t\t\tproject.target === null ||\n\t\t\tproject.start <= project.target"
+				"source": "(project) =>\n\t\t\tproject._tag === \"Absent\" ||\n\t\t\tproject._tag === \"Purged\" ||\n\t\t\tproject.start === null ||\n\t\t\tproject.target === null ||\n\t\t\tproject.start <= project.target"
 			},
 			"Project.NothingIsLost": {
 				"kind": "transition",
-				"source": "({ before, after }) => before._tag === \"Absent\" || after._tag !== \"Absent\""
+				"source": "Record.nothingIsLost"
 			},
 			"Project.FollowsLifecycle": {
 				"kind": "transition",
-				"source": "({ before, after, command }) =>\n\t\t\tbefore._tag === after._tag ||\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\t(command._tag === \"ProjectArchive\" && after._tag === \"Archived\") ||\n\t\t\t(command._tag === \"ProjectRestore\" && after._tag === \"Live\")"
+				"source": "(step) => Record.followsLifecycle(step, lifecycle)"
 			},
 			"Project.ArchivedIsFrozen": {
 				"kind": "transition",
-				"source": "({ before, command, events }) =>\n\t\t\tbefore._tag !== \"Archived\" || events.length === 0 || command._tag === \"ProjectRestore\""
+				"source": "(step) => Record.archivedIsFrozen(step, lifecycle)"
 			},
 			"Project.FinishingArchivesNothing": {
 				"kind": "transition",
@@ -173,6 +173,42 @@
 			"TaskImport.OnlyANewTaskIsImported": {
 				"kind": "transition",
 				"source": "({ before }) => before.task._tag === \"Absent\""
+			},
+			"Task.TopsHaveNoHome": {
+				"kind": "invariant",
+				"source": "Record.topsHaveNoHome"
+			},
+			"Task.TypeNeverChanges": {
+				"kind": "transition",
+				"source": "Record.typeNeverChanges"
+			},
+			"Task.UnlessChangedSinceGuards": {
+				"kind": "transition",
+				"source": "Record.unlessChangedSinceGuards"
+			},
+			"Task.FromIsWhatWasThere": {
+				"kind": "transition",
+				"source": "({ before, events }) =>\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\tevents.every(\n\t\t\t\t(event) =>\n\t\t\t\t\t(event._tag !== \"TaskRenamed\" || event.from.box === before.title) &&\n\t\t\t\t\t(event._tag !== \"TaskDescribed\" || event.from.box === before.description) &&\n\t\t\t\t\t(event._tag !== \"TaskStatusSet\" || event.from === before.status) &&\n\t\t\t\t\t(event._tag !== \"TaskPrioritySet\" || event.from === before.priority) &&\n\t\t\t\t\t(event._tag !== \"TaskAssigned\" || event.from === before.assignee) &&\n\t\t\t\t\t(event._tag !== \"TaskProjectSet\" || event.from === (before.project ?? null)),\n\t\t\t)"
+			},
+			"Project.TopsHaveNoHome": {
+				"kind": "invariant",
+				"source": "Record.topsHaveNoHome"
+			},
+			"Project.TypeNeverChanges": {
+				"kind": "transition",
+				"source": "Record.typeNeverChanges"
+			},
+			"Project.UnlessChangedSinceGuards": {
+				"kind": "transition",
+				"source": "Record.unlessChangedSinceGuards"
+			},
+			"Project.FromIsWhatWasThere": {
+				"kind": "transition",
+				"source": "({ before, events }) =>\n\t\t\tbefore._tag !== \"Live\" ||\n\t\t\tevents.every(\n\t\t\t\t(event) =>\n\t\t\t\t\t(event._tag !== \"ProjectRenamed\" || event.from.box === before.title) &&\n\t\t\t\t\t(event._tag !== \"ProjectDescribed\" || event.from.box === before.description) &&\n\t\t\t\t\t(event._tag !== \"ProjectStatusSet\" || event.from === before.status) &&\n\t\t\t\t\t(event._tag !== \"ProjectPrioritySet\" || event.from === before.priority) &&\n\t\t\t\t\t(event._tag !== \"ProjectStartSet\" || event.from === before.start) &&\n\t\t\t\t\t(event._tag !== \"ProjectTargetSet\" || event.from === before.target) &&\n\t\t\t\t\t(event._tag !== \"ProjectLeadSet\" || event.from === before.lead),\n\t\t\t)"
+			},
+			"Kira.AProjectIsPurged": {
+				"kind": "sometimes",
+				"source": "(kira) => kira.Project.some((project) => project.state._tag === \"Purged\")"
 			}
 		}
 	}

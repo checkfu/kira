@@ -12,10 +12,10 @@
 		"shape": "1319a0181b1eb7f8"
 	},
 	"aggregate Project": {
-		"shape": "c4faf4cc943e9172"
+		"shape": "7aa300f44e9dec6f"
 	},
 	"aggregate Task": {
-		"shape": "d43c0db4cec82827"
+		"shape": "623e93657a465843"
 	},
 	"aggregate WorkspaceSettings": {
 		"shape": "adc52a0f2d8bccd5"
@@ -70,6 +70,9 @@
 	},
 	"event ProjectPrioritySet": {
 		"shape": "1a630d183418692a"
+	},
+	"event ProjectPurged": {
+		"shape": "41a1439b52c45597"
 	},
 	"event ProjectRenamed": {
 		"shape": "2091fea049710f6b"

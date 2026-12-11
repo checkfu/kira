@@ -27,7 +27,7 @@ export class ProjectLeading extends Domain.Decision(ProjectSetLead, {
 		if (project.state._tag === "Absent") {
 			return yield* new NotFound()
 		}
-		if (project.state._tag === "Archived") {
+		if (project.state._tag !== "Live") {
 			return yield* new Archived()
 		}
 		for (const person of lead) {
