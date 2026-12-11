@@ -449,6 +449,23 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	)
 }
 
+/** When this page opened: Ctrl+Z reaches back no further than that. */
+const PAGE_OPENED = Date.now()
+
+export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
+	args: {},
+	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	error: Failure,
+	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) => () =>
+				UiRpc.wrap(keyed((key) => client.UndoLast({ since: PAGE_OPENED, key }))),
+		),
+	)
+}
+
 /**
  * Reads every list again: the pages a screen holds, the counts, the projects
  * and the open records. Run when the pulse says someone changed something.
@@ -498,6 +515,7 @@ export const KiraLayer = Layer.mergeAll(
 	DisconnectAgent.layer,
 	EditCode.layer,
 	UndoChange.layer,
+	UndoLastChange.layer,
 	RefreshAll.layer,
 ).pipe(Layer.provideMerge(KiraClient.layer), Layer.provide(SecureRandom.layerWebCrypto))
 
@@ -649,6 +667,16 @@ export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
 /** Puts back one change from a record's activity; the page says how it went in a toast. */
 export const undoChange = (seq: number) =>
 	UndoChange.make({ seq }).pipe(
+		Command.match({
+			onSuccess: () => UndoSettled.make({ reason: null }),
+			onFailure: (failure: typeof Failure.Type) =>
+				UndoSettled.make({ reason: failureText(failure) }),
+		}),
+	)
+
+/** Ctrl+Z: puts back your own latest change; the page says how it went in a toast. */
+export const undoLast = () =>
+	UndoLastChange.make({}).pipe(
 		Command.match({
 			onSuccess: () => UndoSettled.make({ reason: null }),
 			onFailure: (failure: typeof Failure.Type) =>

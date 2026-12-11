@@ -20,6 +20,7 @@ import { ProjectsPage } from "./ProjectsPage.ts"
 import { Search } from "./Search.ts"
 import { Settings } from "./Settings.ts"
 import { Welcome } from "./Welcome.ts"
+import { UndoKey } from "./UndoKey.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
 const styles = stylex.create({
@@ -197,6 +198,7 @@ export const app = createApp({
 							.children(FrameIcon(h, "terminal", 16)),
 						Search(h, { key: "search" }),
 						LiveTasks(h, { key: "live-tasks" }),
+						UndoKey(h, { key: "undo-key" }),
 						Settings(h, { key: "settings" }),
 					),
 					onCode

@@ -1,15 +1,17 @@
 import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
-import { makePeople } from "./People.ts"
+import { makePeople, peopleOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
 import { makeRecords } from "./Records.ts"
-import { refusal } from "./Refused.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import type { RefusalTag } from "./Refused.ts"
 import { migrate, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
+import type { Actor, Change } from "./Values.ts"
 import { makeTasks, taskType } from "./Tasks.ts"
 
 export const FIRST_PREFIX = "KIR"
@@ -36,17 +38,49 @@ export const makeBoard = (sql: Sql) => {
 			name,
 		)[0]?.value
 
+	const tasks = makeTasks(sql, records)
+	const projects = makeProjects(sql, records)
+	const code = makeCodeSessions(sql, records)
+	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
+
+	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
+	const yourChange = (line: Change) => {
+		const what =
+			line.field === "created"
+				? "new"
+				: line.field === "archived"
+					? line.now === true
+						? "archive of"
+						: "restore of"
+					: `${line.field} change on`
+		const task = line.type === "task" ? tasks.get(line.record) : undefined
+		const project = line.type === "project" ? projects.get(line.record) : undefined
+		const record =
+			task !== undefined
+				? `${prefix()}-${task.number}`
+				: project !== undefined
+					? project.title
+					: line.type.replace("_", " ")
+		return line.field === "created" ? `your new ${record}` : `your ${what} ${record}`
+	}
+	const why: Partial<Record<RefusalTag, string>> = {
+		Changed: "it changed since",
+		Archived: "it is archived",
+		CannotUndo: "that kind of change can't be put back",
+		NotYours: "it isn't yours to change",
+	}
+
 	return {
-		tasks: makeTasks(sql, records),
-		projects: makeProjects(sql, records),
-		code: makeCodeSessions(sql, records),
+		tasks,
+		projects,
+		code,
 
 		people,
 		agents,
 
 		settings: {
 			/** The letters before a task's number: KIR-12. */
-			prefix: (): string => setting("prefix") ?? FIRST_PREFIX,
+			prefix,
 			setPrefix: (prefix: string) => {
 				if (!/^[A-Z]{1,5}$/u.test(prefix)) {
 					throw refusal("BadInput")
@@ -70,6 +104,36 @@ export const makeBoard = (sql: Sql) => {
 		history: records.history,
 		/** Puts back one change; see `Records.undo`. */
 		undo: records.undo,
+		/**
+		 * Ctrl+Z: puts back the person's own latest change made on a screen
+		 * since `since` (when their page opened) that nothing has put back.
+		 * Pressed again, it walks further back. If that change can't be put
+		 * back, the refusal names it, so they can look at it.
+		 */
+		undoLast: (actor: Actor, since: number, key: string) => {
+			peopleOnly(actor)
+			return sql.atomically(() => {
+				const before = records.ran(key)
+				if (before !== undefined) {
+					return before
+				}
+				const line = records.lastOwn(actor.by, since)
+				if (line === undefined) {
+					throw refusal("NotFound", "Nothing of yours to undo here.")
+				}
+				try {
+					return records.undo(line.seq, actor, key)
+				} catch (error) {
+					if (isRefused(error)) {
+						throw refusal(
+							error.tag,
+							`Can't undo ${yourChange(line)}: ${why[error.tag] ?? error.message}.`,
+						)
+					}
+					throw error
+				}
+			})
+		},
 		/** The last change's number. A screen holding an older one reads again. */
 		pulse: records.pulse,
 	}

@@ -123,6 +123,41 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 	const ranBefore = (key: string) =>
 		rows(sql, Touched, "SELECT type, record FROM changes WHERE key = ?", key)[0]
 
+	/**
+	 * Puts back what one change changed, as a new change, so an undo can be
+	 * undone. Refused if the field has moved on since. A record's creation
+	 * is undone by archiving it.
+	 */
+	const undo = (
+		seq: number,
+		actor: Actor,
+		key: string,
+	): { readonly type: string; readonly record: string } =>
+		sql.atomically(() => {
+			const before = ranBefore(key)
+			if (before !== undefined) {
+				return before
+			}
+			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
+			if (line === undefined) {
+				throw refusal("NotFound")
+			}
+			const type = typeOf(line.type)
+			if (line.field === "created") {
+				change(type, line.record, "archived", false, true, actor, key, seq)
+			} else if (
+				(line.field === "archived" || line.field in type.fields) &&
+				Schema.is(Value)(line.was) &&
+				Schema.is(Value)(line.now) &&
+				line.field !== "purged"
+			) {
+				change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+			} else {
+				throw refusal("CannotUndo")
+			}
+			return { type: line.type, record: line.record }
+		})
+
 	return {
 		/**
 		 * Runs a command once. Sent again with the same key (a retry after a
@@ -154,36 +189,26 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 			key: string,
 		) => change(typeOf(typeName), id, field, was, to, actor, key, null),
 
+		/** Puts back one change; see `undo` above. */
+		undo,
+
 		/**
-		 * Puts back what one change changed, as a new change, so an undo can be
-		 * undone. Refused if the field has moved on since. A record's creation
-		 * is undone by archiving it.
+		 * The person's own latest change made on a screen since `since` that
+		 * nothing has put back, and that is not itself an undo: what Ctrl+Z
+		 * puts back. Imported and restored changes, and agents', are never it.
 		 */
-		undo: (seq: number, actor: Actor, key: string) =>
-			sql.atomically(() => {
-				const before = ranBefore(key)
-				if (before !== undefined) {
-					return before
-				}
-				const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
-				if (line === undefined) {
-					throw refusal("NotFound")
-				}
-				const type = typeOf(line.type)
-				if (line.field === "created") {
-					change(type, line.record, "archived", false, true, actor, key, seq)
-				} else if (
-					(line.field === "archived" || line.field in type.fields) &&
-					Schema.is(Value)(line.was) &&
-					Schema.is(Value)(line.now) &&
-					line.field !== "purged"
-				) {
-					change(type, line.record, line.field, line.now, line.was, actor, key, seq)
-				} else {
-					throw refusal("CannotUndo")
-				}
-				return { type: line.type, record: line.record }
-			}),
+		lastOwn: (by: string, since: number): Change | undefined =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} AS c
+				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
+				   AND undoes IS NULL AND field != 'purged'
+				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				 ORDER BY seq DESC LIMIT 1`,
+				by,
+				since,
+			)[0],
 
 		/**
 		 * Records a fact the server learned about a record, such as the run that
