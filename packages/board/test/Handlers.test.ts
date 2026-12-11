@@ -312,6 +312,8 @@ describe("the server's answers", () => {
 				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
 				PurgeTask: refusedTag(api.TaskPurge({ id: "t", key: "y" }, CLAUDE)),
 				Star: refusedTag(api.StarSet({ type: "task", id: "t", on: true }, CLAUDE)),
+				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),
+				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
 			}
 			for (const operation of PERSON_ONLY) {
 				assert.strictEqual(yield* asAgent[operation], "PeopleOnly", operation)

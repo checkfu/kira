@@ -4,6 +4,7 @@ import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeRefusals } from "./Refusals.ts"
 import { makeStars } from "./Stars.ts"
+import { makeNotices } from "./Notices.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import { makeUpdates, updateType } from "./Updates.ts"
 import { makePeople, personOnly } from "./People.ts"
@@ -39,14 +40,19 @@ export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	const agents = makeAgents(sql, people)
-	const records = makeRecords(sql, [
-		taskType(sql),
-		projectType(sql),
-		codeSessionType(sql),
-		messageType(sql),
-		updateType(sql),
-		linkType(sql),
-	])
+	const notices = makeNotices(sql)
+	const records = makeRecords(
+		sql,
+		[
+			taskType(sql),
+			projectType(sql),
+			codeSessionType(sql),
+			messageType(sql),
+			updateType(sql),
+			linkType(sql),
+		],
+		notices.tell,
+	)
 	const setting = (name: string): string | undefined =>
 		rows(
 			sql,
@@ -101,6 +107,7 @@ export const makeBoard = (sql: Sql) => {
 		links,
 		stars,
 		refusals,
+		notices,
 
 		people,
 		agents,

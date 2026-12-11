@@ -23,6 +23,10 @@ const TABLES = [
 	"links",
 	"updates",
 	"stars",
+	"follows",
+	"read_marks",
+	"notices",
+	"notice_causes",
 	"changes",
 ] as const
 

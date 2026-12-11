@@ -36,6 +36,8 @@ export const PERSON_ONLY = [
 	"PurgeProject",
 	"PurgeTask",
 	"Star",
+	"Notice",
+	"Follow",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

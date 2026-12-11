@@ -10,6 +10,7 @@ import {
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Starred, StarType } from "./Stars.ts"
+import { Inbox, NoticeState, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
 import { HomeType, Message, MessageField, MessageFound, NewMessage } from "./Messages.ts"
 import { Person } from "./People.ts"
@@ -280,6 +281,33 @@ export class StarSet extends Rpc.make("StarSet", {
 	error: Refused,
 }) {}
 
+/** The caller's inbox: their notices, newest first, and how many are unread. */
+export class InboxRead extends Rpc.make("InboxRead", {
+	success: Inbox,
+	error: Refused,
+}) {}
+
+/** Marks one of the caller's notices read, unread or done. Personal state: no history. */
+export class NoticeMark extends Rpc.make("NoticeMark", {
+	payload: { id: Schema.Int, state: NoticeState },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Whether the caller follows a task's or project's thread. */
+export class Following extends Rpc.make("Following", {
+	payload: { type: SubjectType, id: Id },
+	success: Schema.Boolean,
+	error: Refused,
+}) {}
+
+/** Follows a thread for the caller, or stops. Personal state: no history. */
+export class FollowSet extends Rpc.make("FollowSet", {
+	payload: { type: SubjectType, id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Joins two records; linking them the same way again turns that link back on. */
 export class LinkSet extends Rpc.make("LinkSet", {
 	payload: { link: NewLink, key: Key },
@@ -363,6 +391,10 @@ export const Api = RpcGroup.make(
 	Refusals,
 	Stars,
 	StarSet,
+	InboxRead,
+	NoticeMark,
+	Following,
+	FollowSet,
 	Updates,
 	UpdatePost,
 	UpdateEdit,

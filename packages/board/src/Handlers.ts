@@ -248,6 +248,16 @@ export const handlers = (
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
 			),
+		InboxRead: (_, { headers }) =>
+			read("InboxRead", headers, (actor) => board.notices.inbox(actor.for ?? actor.by)),
+		NoticeMark: ({ id, state }, { headers }) =>
+			change("NoticeMark", headers, (actor) => board.notices.mark(id, state, actor)),
+		Following: ({ type, id }, { headers }) =>
+			read("Following", headers, (actor) =>
+				board.notices.following(actor.for ?? actor.by, type, id),
+			),
+		FollowSet: ({ type, id, on }, { headers }) =>
+			change("FollowSet", headers, (actor) => board.notices.follow(type, id, on, actor)),
 		LinkSet: ({ link, key }, { headers }) =>
 			change("LinkSet", headers, (actor) => board.links.link(link, actor, key)),
 		Unlink: ({ link, key }, { headers }) =>
