@@ -12,6 +12,8 @@ export type DirectoryEntry = typeof DirectoryEntry.Type
 
 export class Directory extends Domain.View("Directory", {
 	from: [Person],
+	// 1: reads Person, which was Member.
+	version: 1,
 	key: Workspace,
 	middleware: [Session],
 	keyOf: { Person: () => WORKSPACE },

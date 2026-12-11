@@ -17,11 +17,17 @@ interface Access {
 	getIdentity(): Promise<{ readonly email?: string } | undefined>
 }
 
+// Cloudflare Access names the person in this header on every request it lets through.
+const emailOf = async (request: Request, ctx: { readonly access?: Access }) =>
+	(await ctx.access?.getIdentity())?.email ??
+	request.headers.get("cf-access-authenticated-user-email") ??
+	undefined
+
 export default {
 	async fetch(request: Request, env: Env, ctx: { readonly access?: Access }) {
 		const path = new URL(request.url).pathname
 		if (path === CONSENT_PATH) {
-			const email = (await ctx.access?.getIdentity())?.email
+			const email = await emailOf(request, ctx)
 			return handleConsent(request, env.OAUTH_KV, email?.toLowerCase())
 		}
 		if (!path.startsWith("/api")) {
@@ -30,7 +36,7 @@ export default {
 		const forwarded = new Request(request)
 		forwarded.headers.delete(ACTOR_HEADER)
 		forwarded.headers.delete(AGENT_HEADER)
-		const email = (await ctx.access?.getIdentity())?.email
+		const email = await emailOf(request, ctx)
 		if (email !== undefined) {
 			forwarded.headers.set(ACTOR_HEADER, email.toLowerCase())
 		}
