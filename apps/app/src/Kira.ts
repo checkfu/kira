@@ -672,6 +672,39 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	)
 }
 
+/** Agents' sessions: what each connected agent changed in one day. */
+export class SessionsOf extends UiRpc.QueryService<SessionsOf>()("kira/Sessions", {
+	group: Api,
+	client: KiraClient,
+	tag: "Sessions",
+	staleTime: "10 seconds",
+}) {}
+
+/** Puts back everything one agent's session changed that still stands. */
+export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSession", {
+	args: { agent: AgentId, day: Schema.String },
+	success: Schema.Struct({ undone: Schema.Int, left: Schema.Int }),
+	error: Failure,
+	invalidates: () => [
+		SessionsOf,
+		Tasks,
+		TaskCounts,
+		Projects,
+		TaskGet,
+		ProjectGet,
+		CodeSessions,
+		CodeGet,
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ agent, day }) =>
+					UiRpc.wrap(keyed((key) => client.SessionUndo({ agent, day, key }))),
+		),
+	)
+}
+
 /** When this page opened: Ctrl+Z reaches back no further than that. */
 const PAGE_OPENED = Date.now()
 
@@ -716,6 +749,7 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					InboxOf.invalidate(),
 					FollowingOf.invalidate(),
 					RefusalsOf.invalidate(),
+					SessionsOf.invalidate(),
 					Everything.invalidate(),
 					CodeGet.invalidate(),
 				],
@@ -747,6 +781,8 @@ export const KiraLayer = Layer.mergeAll(
 	People.layer,
 	Agents.layer,
 	RefusalsOf.layer,
+	SessionsOf.layer,
+	UndoSession.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
 	ProjectGet.layer,
