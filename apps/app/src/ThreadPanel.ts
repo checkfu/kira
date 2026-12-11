@@ -1,8 +1,9 @@
 import { OutsideMark } from "./Outside.ts"
+import type { File as StoredFile } from "@kira/board/Files"
 import type { Message as Stored } from "@kira/board/Messages"
 
-/** A message as the Thread read gives it: whether its words are from outside comes with it. */
-type Message = Stored & { readonly outside?: boolean }
+/** A message as the Thread read gives it: whether its words are from outside, and its files, come with it. */
+type Message = Stored & { readonly outside?: boolean; readonly files?: ReadonlyArray<StoredFile> }
 import { HomeType } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -28,6 +29,7 @@ import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
+import { FileList } from "./ui/uicontext/components/FileList.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -38,7 +40,14 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 // its writer can bring it back.
 
 const ThreadMessage = UiSchema.TaggedEnum({
-	Sent: { text: Schema.String, request: Schema.String },
+	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
+	/** the composer's files now, and the browser's `File`s for any just added */
+	Attached: {
+		ids: Schema.Array(Schema.String),
+		added: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
+	},
 	Posted: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ClickedReply: { id: Schema.String },
 	CanceledReply: {},
@@ -83,6 +92,18 @@ const styles = stylex.create({
 		minHeight: 60,
 	},
 	replying: { display: "flex", gap: 8, alignItems: "center", color: color.muted },
+	files: { display: "flex", flexDirection: "column", gap: 6, marginBlockStart: 4 },
+	pictures: { display: "flex", flexWrap: "wrap", gap: 6 },
+	picture: {
+		display: "block",
+		maxWidth: 240,
+		maxHeight: 160,
+		borderRadius: 6,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		objectFit: "cover",
+	},
 	error: { margin: 0, color: color.danger },
 })
 
@@ -108,6 +129,10 @@ export const ThreadPanel = Html.component({
 		editing: Schema.NullOr(Schema.Struct({ id: Schema.String, body: Schema.String })),
 		outcome: Schema.NullOr(Outcome),
 		error: Schema.NullOr(Schema.String),
+		/** the files picked in the composer, by its ids for them, until the message goes */
+		held: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
 	}),
 	message: ThreadMessage,
 	queries: {
@@ -120,13 +145,16 @@ export const ThreadPanel = Html.component({
 		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ replyTo: null, editing: null, outcome: null, error: null }),
+	init: () => ({ replyTo: null, editing: null, outcome: null, error: null, held: [] }),
 	update: ($, message) => {
 		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 		const shown = (id: string) => messages.find((m) => m.id === id)
 		return ThreadMessage.match(message, {
-			Sent: ({ text: words, request }) =>
-				words.trim() === ""
+			Sent: ({ text: words, request, files }) => {
+				const uploads = files.flatMap(
+					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
+				)
+				return words.trim() === "" && uploads.length === 0
 					? $.model
 					: $.evolve({ outcome: pending(request), error: null }).run(
 							PostMessage.make({
@@ -137,12 +165,16 @@ export const ThreadPanel = Html.component({
 									body: words.trim(),
 									parent: $.model.replyTo,
 								},
+								uploads,
 							}).pipe(settle(request)),
-						),
+						)
+			},
+			Attached: ({ ids, added }) =>
+				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			Posted: ({ request, reason }) =>
 				$.evolve(
 					reason === null
-						? { outcome: accepted(request), replyTo: null }
+						? { outcome: accepted(request), replyTo: null, held: [] }
 						: { outcome: refused(request, reason) },
 				),
 			ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
@@ -239,14 +271,21 @@ export const ThreadPanel = Html.component({
 						outcome: model.outcome,
 						hints: false,
 						mentionables: mentionablesOf(peopleOf(h.queries.people)),
+						attachments: true,
 					},
 					onEmit: (event) =>
 						event._tag === "Sent"
 							? ThreadMessage.Sent({
 									text: storedMentions(event.text, event.mentions ?? []),
 									request: event.request ?? newRequest(),
+									files: (event.files ?? []).map((file) => file.id),
 								})
-							: undefined,
+							: event._tag === "Attached"
+								? ThreadMessage.Attached({
+										ids: (event.files ?? []).map((file) => file.id),
+										added: event.added ?? [],
+									})
+								: undefined,
 				}),
 		)
 	},
@@ -261,6 +300,51 @@ interface Shown {
 	readonly editing: { readonly id: string; readonly body: string } | null
 	/** the workspace's key prefix, for links to tasks named in a message */
 	readonly prefix: string
+}
+
+const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
+
+/** A message's files: pictures as thumbnails that open them, anything else as a row that does. */
+const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) => {
+	const shown = files.filter((file) => !file.archived)
+	const pictures = shown.filter((file) => PICTURES.has(file.kind))
+	const others = shown.filter((file) => !PICTURES.has(file.kind))
+	return (
+		shown.length > 0 &&
+		h.div.attrs(sx(styles.files)).children(
+			pictures.length > 0 &&
+				h.div.attrs(sx(styles.pictures)).children(
+					pictures.map((file) =>
+						h.a
+							.key(file.id)
+							.attrs({
+								href: `/api/files/${file.id}`,
+								target: "_blank",
+								rel: "noopener",
+								title: file.name,
+							})
+							.children(
+								h.img.attrs({
+									src: `/api/files/${file.id}`,
+									alt: file.name,
+									loading: "lazy",
+									...sx(styles.picture),
+								}),
+							),
+					),
+				),
+			others.length > 0 &&
+				FileList(h, {
+					label: "Files",
+					files: others.map((file) => ({
+						id: file.id,
+						name: file.name,
+						size: file.size,
+						href: `/api/files/${file.id}`,
+					})),
+				}),
+		)
+	)
 }
 
 const messageView = (
@@ -331,6 +415,7 @@ const messageView = (
 											: h.span.children(...withKeyLinks(h, run.text, prefix)),
 									),
 								),
+				!message.archived && filesView(h, message.files ?? []),
 				editing?.id !== message.id &&
 					h.div.attrs(sx(styles.actions)).children(
 						canReply &&
