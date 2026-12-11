@@ -1,3 +1,4 @@
+import { FilesOn } from "./FilesOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -660,6 +661,7 @@ const taskView = (
 						.on("change", ({ value }) =>
 							TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
 						),
+					FilesOn(h, { key: `files:${task.id}`, props: { homeType: "task", home: task.id } }),
 					Subtasks(h, prefix, task, links.subtasks, model.subtask),
 					LinksPanel(h, {
 						prefix,

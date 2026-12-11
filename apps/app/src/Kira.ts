@@ -8,6 +8,7 @@ import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
 import { NoticeState, SubjectType } from "@kira/board/Notices"
 import { Approval } from "@kira/board/Approvals"
+import { FileHome } from "@kira/board/Files"
 import { NewUpdate, Update } from "@kira/board/Updates"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
@@ -19,6 +20,7 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcClientError } from "effect/rpc"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, Query, UiRpc } from "effect/ui"
 import type { Actor, DetailedTask, Person, TaskChange } from "./Task.ts"
 import type { DetailedProject, Project as ShownProject, ProjectChange } from "./Project.ts"
@@ -616,6 +618,118 @@ export class ShowBrowserNotice extends Command.Service<ShowBrowserNotice>()(
 	)
 }
 
+/** The files on a task, a project or a message, oldest first. */
+export class FilesOf extends UiRpc.QueryService<FilesOf>()("kira/Files", {
+	group: Api,
+	client: KiraClient,
+	tag: "Files",
+	staleTime: "1 minute",
+}) {}
+
+/** SHA-256 of some bytes, in hex: what the board checks an upload against. */
+const digestOf = (bytes: ArrayBuffer) =>
+	Effect.promise(() => crypto.subtle.digest("SHA-256", bytes)).pipe(
+		Effect.map((hash) =>
+			[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
+		),
+	)
+
+/** Says what an upload the server turned away was refused for, as the board would. */
+const uploadRefused = (message: string) => new Refused({ tag: "BadInput", message })
+
+/**
+ * Uploads files and attaches each to a task, a project or a message: the
+ * bytes go up first, under a new id, then the board attaches them. `uri` is
+ * where the browser holds each one now.
+ */
+export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFiles", {
+	args: {
+		homeType: FileHome,
+		home: Schema.String,
+		files: Schema.Array(
+			Schema.Struct({ name: Schema.String, type: Schema.String, uri: Schema.String }),
+		),
+	},
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [FilesOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const random = yield* SecureRandom.SecureRandom
+			const client = yield* KiraClient
+			const http = yield* HttpClient.HttpClient
+			return ({ homeType, home, files }) =>
+				Effect.forEach(
+					files,
+					(file) =>
+						Effect.gen(function* () {
+							const id = `file_${(yield* random.uuidV4()).replaceAll("-", "")}`
+							// the browser holds the file at its uri until it goes up
+							const bytes = yield* http.get(file.uri).pipe(
+								Effect.flatMap((answer) => answer.arrayBuffer),
+								Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
+							)
+							const digest = yield* digestOf(bytes)
+							const answer = yield* http
+								.execute(
+									HttpClientRequest.put(`/api/files/${id}`).pipe(
+										HttpClientRequest.setUrlParams({
+											name: file.name,
+											kind: file.type === "" ? "application/octet-stream" : file.type,
+											digest,
+										}),
+										HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
+									),
+								)
+								.pipe(
+									Effect.mapError(() =>
+										uploadRefused(
+											`${file.name} couldn't be sent. Check your connection and try again.`,
+										),
+									),
+								)
+							if (answer.status >= 400) {
+								const said = yield* answer.json.pipe(
+									Effect.map((body) =>
+										typeof body === "object" &&
+										body !== null &&
+										"error" in body &&
+										typeof body.error === "string"
+											? body.error
+											: null,
+									),
+									Effect.orElseSucceed(() => null),
+								)
+								return yield* uploadRefused(`${file.name}: ${said ?? "it couldn't be uploaded."}`)
+							}
+							const key = yield* random.uuidV4()
+							yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
+						}),
+					{ discard: true },
+				)
+		}),
+	)
+}
+
+/** Takes a file off what it is on, or puts it back: it stays in history either way. */
+export class ArchiveFile extends Command.Service<ArchiveFile>()("kira/ArchiveFile", {
+	args: { id: Schema.String, homeType: FileHome, home: Schema.String, archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [FilesOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					UiRpc.wrap(
+						keyed((key) => client.FileEdit({ id, was: !archived, to: archived, key })),
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /** Commands held for a person's yes, oldest first. Every member sees them. */
 export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approvals", {
 	group: Api,
@@ -949,6 +1063,9 @@ export const KiraLayer = Layer.mergeAll(
 	InboxOf.layer,
 	MarkNotice.layer,
 	ApprovalsOf.layer,
+	FilesOf.layer,
+	AttachFiles.layer,
+	ArchiveFile.layer,
 	AnswerApproval.layer,
 	NotifySettingsOf.layer,
 	SetNotifySettings.layer,
