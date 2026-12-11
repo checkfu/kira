@@ -116,6 +116,7 @@ export const handlers = (
 				email,
 				name: board.people.get(email)?.name ?? null,
 				prefix: board.settings.prefix(),
+				mayJoin: board.people.mayJoin(email, Date.now()),
 			})),
 		Join: ({ name }, { headers }) =>
 			Effect.gen(function* () {

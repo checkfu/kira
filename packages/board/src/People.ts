@@ -85,6 +85,22 @@ export const makePeople = (sql: Sql) => {
 
 	return {
 		/**
+		 * Whether this address may join now, by the rule `join` keeps: a
+		 * member, an invitation not yet run out, or the first to sign in to a
+		 * workspace nobody has joined. Reads only.
+		 */
+		mayJoin: (email: string, at: number): boolean => {
+			const before = get(emailOf(email))
+			if (before?.state === "active") {
+				return true
+			}
+			if (before?.state === "invited") {
+				return before.invitedAt !== null && before.invitedAt > at - INVITE_LASTS
+			}
+			return before === undefined && !any(sql, "SELECT 1 FROM people WHERE state = 'active'")
+		},
+
+		/**
 		 * Joins the workspace. A person joins only as themselves, on a screen;
 		 * joining again changes nothing and answers with who they already are.
 		 */

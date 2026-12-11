@@ -604,6 +604,16 @@ describe("stars", () => {
 		assert.deepStrictEqual(links.of("task", "t"), [])
 	})
 
+	it("may join: the first to sign in, an invitation until it runs out, never a stranger", () => {
+		assert.strictEqual(makeBoard(memory()).people.mayJoin(BEN, 1), true)
+		const { people } = board()
+		assert.strictEqual(people.mayJoin(ADA, 1), true)
+		assert.strictEqual(people.mayJoin(BEN, 1), false)
+		people.invite(BEN, person("ada@example.com", 10))
+		assert.strictEqual(people.mayJoin(BEN, 10 + 7 * 86_400_000 - 1), true)
+		assert.strictEqual(people.mayJoin(BEN, 10 + 7 * 86_400_000), false)
+	})
+
 	it("are each person's own, listed in the order starred, and go with a purged record", () => {
 		const { tasks, projects, stars, people } = board()
 		people.invite(BEN, person("ada@example.com", 1))

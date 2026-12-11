@@ -25,10 +25,14 @@ export const numberOfKey = (key: string) => {
 	return digits === undefined ? undefined : Number(digits)
 }
 
-/** Someone in the workspace. */
+/** Someone the workspace knows: a member, or someone invited or removed, named in history all the same. */
 export interface Person {
 	readonly email: string
 	readonly name: string
+	readonly state?: "active" | "invited" | "removed"
+	/** who invited them and when, while they are invited */
+	readonly invitedBy?: string | null
+	readonly invitedAt?: number | null
 }
 
 /** Whoever appears in history: a person (by email), or an agent (by id) as its person via it. */

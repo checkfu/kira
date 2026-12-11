@@ -1,4 +1,5 @@
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
+import { isMember } from "./Members.ts"
 import type { Task, TaskChange, Person } from "./Task.ts"
 import {
 	taskKey,
@@ -203,10 +204,12 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 	kind: "person",
 	empty: "No assignee",
 	emptyAs: "ring",
+	// someone invited or removed still names the tasks they hold; no picker offers them
 	options: people.map((person) => ({
 		value: person.email,
 		label: person.name,
 		glyph: personGlyph(person),
+		offered: isMember(person),
 	})),
 })
 

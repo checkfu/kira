@@ -52,6 +52,8 @@ export class Me extends Rpc.make("Me", {
 		name: Schema.NullOr(Schema.String),
 		/** The letters before a task's number. */
 		prefix: Schema.String,
+		/** Whether they may join: false for someone signed in who hasn't been invited. */
+		mayJoin: Schema.Boolean,
 	}),
 }) {}
 
