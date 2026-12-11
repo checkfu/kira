@@ -98,18 +98,8 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	current: { backgroundColor: color.hover, color: color.fg },
-	main: {
-		minWidth: 0,
-		minHeight: 0,
-		margin: { default: 8, [NARROW_SHELL]: 4 },
-		marginInlineStart: 4,
-		borderRadius: 12,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: color.panel,
-		overflow: "hidden",
-	},
+	// the shell's main region is the page's card already: this only fills it
+	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden" },
 	notFound: { padding: space.lg, fontSize: font.base },
 })
 
@@ -238,6 +228,8 @@ export const app = createApp({
 						label: onCode ? "Code" : "Home",
 						title: "Kira",
 						storageKey: "kira",
+						// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
+						sidebarToggle: false,
 						// an inbox row opens beside the list; the panel draws its own way back
 						panelOpen: notice !== null,
 						panelLabel: "Notice",
