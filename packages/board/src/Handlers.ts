@@ -348,6 +348,11 @@ export const handlers = (
 					),
 				}))
 			}),
+		UpdateImport: ({ update, key }, { headers }) =>
+			change("UpdateImport", headers, (actor) => {
+				personOnly("ImportTask", actor)
+				return board.updates.import(update, { ...actor, door: "import" }, key)
+			}),
 		MessageImport: ({ message, key }, { headers }) =>
 			change("MessageImport", headers, (actor) => {
 				personOnly("ImportTask", actor)

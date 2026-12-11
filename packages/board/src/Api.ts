@@ -21,7 +21,7 @@ import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
-import { NewUpdate, Update, UpdateField } from "./Updates.ts"
+import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
 import {
 	HomeType,
 	ImportedMessage,
@@ -547,6 +547,17 @@ export class Thread extends Rpc.make("Thread", {
 }) {}
 
 /**
+ * Brings in a project update from elsewhere, with its author (a member or a
+ * contact) and its time. The id comes from the source, so a second run adds
+ * nothing. Nobody is told. People only.
+ */
+export class UpdateImport extends Rpc.make("UpdateImport", {
+	payload: { update: ImportedUpdate, key: Key },
+	success: Schema.Struct({ update: Update, added: Schema.Boolean }),
+	error: Refused,
+}) {}
+
+/**
  * Brings in a message from elsewhere, with its author (a member or a
  * contact) and its time. The id comes from the source, so a second run adds
  * nothing. Nobody is told. People only.
@@ -731,6 +742,7 @@ export const Api = RpcGroup.make(
 	UpdatePost,
 	UpdateEdit,
 	Thread,
+	UpdateImport,
 	MessageImport,
 	EmojiSet,
 	MessagePost,
