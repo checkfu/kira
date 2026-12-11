@@ -1,6 +1,6 @@
 # Kira
 
-Open source alternative to Linear that runs in your Cloudflare account.
+An open source task tracker, with agents, that runs in your Cloudflare account.
 
 ## Run it
 
@@ -35,6 +35,20 @@ claude mcp add --transport http kira <door URL>/mcp
 ```
 
 The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own agent: whatever it does is recorded as that agent, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The agent gets five tools: `whoami`, `search`, `get`, `describe` and `act`.
+
+## How it is built
+
+- `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: tasks, projects, people, agents, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what an agent can ask and do.
+- `apps/server`: one Durable Object, `Workspace`, holds that database and answers the contract, the MCP door, the live socket and Code. The worker in front of it is only the way in.
+- `apps/app`: the screens, and the worker that lets a signed-in person through.
+- `apps/door`: the worker agents sign in through.
+- `alchemy.run.ts`: the deployment.
+
+A change to a record is one row in `changes` and one field in the record, written together. Add a table or a column as a new entry at the end of `MIGRATIONS` in `packages/board/src/Tables.ts`; never edit an entry a deployment has already run.
+
+## Back up and restore
+
+Settings can download a backup: every table as one JSON file. A workspace that holds nothing yet can be restored from one, on the screen you see before joining. That is also how a board moves to another deployment.
 
 ## Check
 
