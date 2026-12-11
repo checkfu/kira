@@ -47,6 +47,7 @@ export const projectStatusField: Property = {
 	key: "status",
 	label: "Status",
 	kind: "select",
+	required: true,
 	options: PROJECT_STATUSES.map((status) => ({
 		value: status,
 		label: projectStatusLabel[status],

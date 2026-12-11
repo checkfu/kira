@@ -112,7 +112,7 @@ export const choiceItems = (
 	const many = picksMany(field)
 	const list = Array.isArray(value) ? value : []
 	return [
-		...(!many && field.kind !== "rating" && !isEmpty(value)
+		...(!many && field.kind !== "rating" && field.required !== true && !isEmpty(value)
 			? [{ value: none, label: field.empty ?? `No ${field.label.toLowerCase()}` }]
 			: []),
 		...choicesOf(field).map((o) => ({

@@ -55,6 +55,7 @@ export const statusField: Property = {
 	key: "status",
 	label: "Status",
 	kind: "select",
+	required: true,
 	options: STATUSES.map((status) => ({
 		value: status,
 		label: statusLabel[status],
