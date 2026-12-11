@@ -6,6 +6,7 @@ import { taskKey } from "./Task.ts"
 export const AppRoute = Route.union({
 	Tasks: Route.make("/"),
 	MyTasks: Route.make("/my-tasks"),
+	Inbox: Route.make("/inbox"),
 	Triage: Route.make("/triage"),
 	Task: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
 	TaskByKey: Route.make("/task/:key", { params: { key: Schema.String } }),

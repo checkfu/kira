@@ -68,7 +68,7 @@ export const RestoreCollectionFocus = /* @__PURE__ */ Mount.makeStream("Collecti
  * The page's main list takes the list keys while nothing has focus: on a fresh page, j, k, ↓ or ↑
  * move focus into the grid at its current cell, as if it had been tabbed to.
  */
-const pageKeys = (node: HTMLElement) =>
+const pageKeys = (node: HTMLElement, find: (node: HTMLElement) => HTMLElement | undefined) =>
 	Stream.callback<never>(() =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
@@ -77,9 +77,7 @@ const pageKeys = (node: HTMLElement) =>
 					if (doc.activeElement !== doc.body || event.repeat || event.isComposing) return
 					if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 					if (!["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) return
-					const target = [...node.querySelectorAll<HTMLElement>(`${cell}[tabindex="0"]`)].find(
-						(each) => each.closest(collection) === node,
-					)
+					const target = find(node)
 					if (target === undefined) return
 					event.preventDefault()
 					target.focus()
@@ -95,5 +93,21 @@ const pageKeys = (node: HTMLElement) =>
 export const RestoreCollectionFocusWithPageKeys = /* @__PURE__ */ Mount.makeStream(
 	"Collection.RestoreFocusWithPageKeys",
 	{},
-	(node: HTMLElement) => Stream.merge(restoreFocus(node), pageKeys(node)),
+	(node: HTMLElement) =>
+		Stream.merge(
+			restoreFocus(node),
+			pageKeys(node, (grid) =>
+				[...grid.querySelectorAll<HTMLElement>(`${cell}[tabindex="0"]`)].find(
+					(each) => each.closest(collection) === grid,
+				),
+			),
+		),
+)
+
+/**
+ * The list keys for a page whose main list keeps one tab stop of its own (a roving
+ * `tabindex="0"`, as the inbox's rows do): j, k, ↓ or ↑ on a fresh page move focus to it.
+ */
+export const ListPageKeys = /* @__PURE__ */ Mount.makeStream("Collection.ListPageKeys", {}, (node: HTMLElement) =>
+	pageKeys(node, (list) => list.querySelector<HTMLElement>('[tabindex="0"]') ?? undefined),
 )

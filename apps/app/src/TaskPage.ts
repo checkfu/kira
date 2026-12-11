@@ -65,6 +65,7 @@ import { AppRoute, taskHref } from "./routes.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { FollowButton } from "./Follow.ts"
 
 export const TaskPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { id: Schema.String, title: Schema.String },
@@ -584,6 +585,7 @@ const taskView = (
 		.children(
 			h.div.attrs({ role: "toolbar", "aria-label": "Task", ...sx(styles.toolbar) }).children(
 				StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
+				FollowButton(h, { key: `follow:${task.id}`, props: { type: "task", id: task.id } }),
 				iconButton(
 					h,
 					"link",

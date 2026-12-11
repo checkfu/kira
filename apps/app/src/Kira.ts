@@ -6,6 +6,7 @@ import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Pr
 import { Refused } from "@kira/board/Refused"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
+import { NoticeState, SubjectType } from "@kira/board/Notices"
 import { NewUpdate, Update } from "@kira/board/Updates"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
 import { Value } from "@kira/board/Sql"
@@ -519,6 +520,55 @@ export class SetStar extends Command.Service<SetStar>()("kira/SetStar", {
 	)
 }
 
+/** The signed-in person's inbox: their notices and how many are unread. */
+export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
+	group: Api,
+	client: KiraClient,
+	tag: "InboxRead",
+	staleTime: "1 minute",
+}) {}
+
+/** Marks one of the signed-in person's notices read, unread or done: their own, not history. */
+export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice", {
+	args: { id: Schema.Int, state: NoticeState },
+	success: Schema.Void,
+	error: Failure,
+	// no pulse moves for it: this read is the one that shows it
+	invalidates: () => [InboxOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, state }) =>
+					UiRpc.wrap(client.NoticeMark({ id, state })),
+		),
+	)
+}
+
+/** Whether the signed-in person follows a task's or project's thread. */
+export class FollowingOf extends UiRpc.QueryService<FollowingOf>()("kira/Following", {
+	group: Api,
+	client: KiraClient,
+	tag: "Following",
+	staleTime: "1 minute",
+}) {}
+
+/** Follows a thread for the signed-in person, or stops. */
+export class SetFollow extends Command.Service<SetFollow>()("kira/SetFollow", {
+	args: { type: SubjectType, id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [FollowingOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ type, id, on }) =>
+					UiRpc.wrap(client.FollowSet({ type, id, on })),
+		),
+	)
+}
+
 /** Turns a link between two records on or off. */
 export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
 	args: { link: NewLink, on: Schema.Boolean },
@@ -663,6 +713,8 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					Thread.invalidate(),
 					UpdatesOf.invalidate(),
 					StarsOf.invalidate(),
+					InboxOf.invalidate(),
+					FollowingOf.invalidate(),
 					RefusalsOf.invalidate(),
 					Everything.invalidate(),
 					CodeGet.invalidate(),
@@ -681,6 +733,10 @@ export const KiraLayer = Layer.mergeAll(
 	UpdatesOf.layer,
 	Everything.layer,
 	StarsOf.layer,
+	InboxOf.layer,
+	MarkNotice.layer,
+	FollowingOf.layer,
+	SetFollow.layer,
 	PostMessage.layer,
 	PostUpdate.layer,
 	ArchiveUpdate.layer,
