@@ -94,7 +94,10 @@ export const ProjectRecords = Effect.gen(function* () {
 				return Option.some({
 					row,
 					version: stored.value.seq,
-					body: state._tag === "Absent" ? null : { subject: id, box: state.description },
+					body:
+						state._tag === "Absent" || state._tag === "Purged"
+							? null
+							: { subject: id, box: state.description },
 				})
 			}),
 		readMany,
