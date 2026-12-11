@@ -6,6 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { CodeSessionId } from "@kira/code/CodeSession.id"
 import { WORKSPACE } from "@kira/core/Workspace"
 import {
+	ageOf,
 	CodeEvent,
 	CodeFeed,
 	CodeHarness,
@@ -24,7 +25,10 @@ import {
 } from "./Code.ts"
 import type { Turn } from "./Code.ts"
 import { GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
-import { AppRoute, projectHref } from "./routes.ts"
+import { AppRoute, codeSessionHref, projectHref } from "./routes.ts"
+import { DISPLAY, statusOf } from "./CodeSidebar.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -67,6 +71,7 @@ const styles = stylex.create({
 		letterSpacing: "-0.01em",
 	},
 	homeComposer: { width: "100%", maxInlineSize: 720 },
+	recent: { maxBlockSize: "40vh", overflow: "auto" },
 	tools: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	session: {
 		display: "grid",
@@ -109,6 +114,8 @@ const styles = stylex.create({
 		textDecoration: "none",
 	},
 	grow: { flexGrow: 1 },
+	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
+	person: { color: color.fg, fontWeight: 500 },
 	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
 	transcript: {
 		display: "flex",
@@ -231,8 +238,12 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 	PickedAgent: { harness: Schema.String, model: Schema.String },
 	Sent: { text: Schema.String, request: Schema.String },
 	CodeStarted: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	RequestedOpen: { href: Schema.String },
 	Navigated: {},
 })
+
+/** How many of your latest sessions home lists under the composer. */
+const RECENT = 6
 
 /** Where a session starts: what to build, in which project, by which agent. */
 export const CodeHome = Html.component({
@@ -251,11 +262,13 @@ export const CodeHome = Html.component({
 	queries: {
 		models: { query: CodeModels, args: ({ model }) => ({ harness: model.harness }) },
 		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
+		me: { query: GetMe, args: () => ({}) },
+		sessions: { query: Kira.CodeSessions, args: () => ({ key: WORKSPACE }) },
 		texts: {
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
-				textsToOpen(
-					Option.match(AsyncResult.value(queries.projects), {
+				textsToOpen([
+					...Option.match(AsyncResult.value(queries.projects), {
 						onNone: () => [],
 						onSome: ({ state }) =>
 							Option.match(state, {
@@ -263,7 +276,10 @@ export const CodeHome = Html.component({
 								onSome: ({ projects }) => Object.values(projects).map((p) => p.title),
 							}),
 					}),
-				),
+					...codeSessionsOf(queries.sessions, null, true)
+						.slice(0, RECENT)
+						.map((s) => s.title),
+				]),
 		},
 	},
 })
@@ -312,6 +328,16 @@ export const CodeHome = Html.component({
 						),
 					)
 				},
+				RequestedOpen: ({ href }) => {
+					const id = /^\/code\/([^/]+)$/u.exec(href)?.[1]
+					return id === undefined
+						? $.model
+						: $.run(
+								Router.push(AppRoute, AppRoute.CodeSession({ params: { id } })).pipe(
+									Command.as(CodeHomeMessage.Navigated()),
+								),
+							)
+				},
 				Navigated: () => $.model,
 			}),
 		head: () => [Head.title("Code")],
@@ -319,6 +345,20 @@ export const CodeHome = Html.component({
 			const texts = textsOf(h.queries.texts)
 			const projects = liveProjectsOf(h.queries.projects, texts)
 			const project = projects.find((p) => p.id === model.project)
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+			const now = Date.now()
+			// your latest sessions, in this project when one is picked
+			const recent = codeSessionsOf(h.queries.sessions, me?.email ?? null)
+				.filter((s) => !s.archived && (model.project === null || s.project === model.project))
+				.slice(0, RECENT)
+				.map((s) => ({
+					id: s.id,
+					title: textOf(texts, s.title) || "Session",
+					branch: modelLabel(s.model),
+					href: codeSessionHref(s.id),
+					...statusOf(s),
+					age: ageOf(DateTime.toEpochMillis(s.updatedAt), now),
+				}))
 			return h.div.attrs(sx(styles.home)).children(
 				h.h1
 					.attrs(sx(styles.headline))
@@ -357,6 +397,29 @@ export const CodeHome = Html.component({
 						},
 					}),
 				),
+				recent.length > 0 &&
+					h.div.attrs(sx(styles.homeComposer, styles.recent)).children(
+						WorkspaceList(h, {
+							key: "recent",
+							props: {
+								label: "Recent sessions",
+								groups: [
+									{
+										id: "recent",
+										name: "Recent",
+										workspaces: recent,
+										collapsed: false,
+										readOnly: true,
+									},
+								],
+								display: DISPLAY,
+								agentId: "code-recent",
+							},
+							onEmit: only({
+								RequestedOpen: ({ href }) => CodeHomeMessage.RequestedOpen({ href }),
+							}),
+						}),
+					),
 			)
 		},
 	})
@@ -501,8 +564,11 @@ export const CodeSession = Html.component({
 				model.now - DateTime.toEpochMillis(card.updatedAt) > STALLED_AFTER
 			const working = isWorking(turns) || starting
 			const prompt = card?.prompt === null || card === undefined ? "" : textOf(texts, card.prompt)
-			const label =
-				card === undefined ? "" : `${harnessLabel(card.harness)} · ${modelLabel(card.model)}`
+			const label = card === undefined ? "" : modelLabel(card.model)
+			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
+			const person =
+				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
+			const state = working ? "working" : run === "failed" ? "didn't start" : "ready for you"
 			return h.div.attrs(sx(styles.session)).children(
 				h.header
 					.attrs(sx(styles.header))
@@ -515,6 +581,13 @@ export const CodeSession = Html.component({
 								.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
 								.children(FrameIcon(h, "target", 12), project.title),
 						h.span.attrs(sx(styles.grow)),
+						card !== undefined &&
+							h.span
+								.attrs(sx(styles.byline))
+								.children(
+									h.span.attrs(sx(styles.person)).children(person),
+									` via ${harnessLabel(card.harness)}, ${state}`,
+								),
 						label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
 					),
 				h.div.attrs(sx(styles.viewport)).children(
