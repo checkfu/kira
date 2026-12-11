@@ -850,4 +850,52 @@ describe("the door", () => {
 		act({ command: "TaskFile", input: { title: "Plain" }, key: "g" }, trusted)
 		assert.isUndefined(get({ key: "KIR-2" }, call).task?.outside)
 	})
+
+	it("activity answers what changed after a position: everywhere, on one task, or in the caller's session", () => {
+		const { act, activity, call } = door()
+		act({ command: "TaskFile", input: { title: "One" } }, call)
+		act({ command: "TaskFile", input: { title: "Two" } }, call)
+		const first = activity({}, call)
+		assert.deepStrictEqual(
+			first.lines.map((line) => [line.on, line.did]),
+			[
+				["KIR-1", "filed the task"],
+				["KIR-2", "filed the task"],
+			],
+		)
+		assert.isFalse(first.more)
+		// from the position, only what came after
+		act({ command: "TaskRename", input: { task: "KIR-1", title: "One, renamed" } }, call)
+		const next = activity({ after: first.position }, call)
+		assert.deepStrictEqual(
+			next.lines.map((line) => [line.on, line.did, line.to]),
+			[["KIR-1", "renamed it", "One, renamed"]],
+		)
+		// nothing new: the same position comes back
+		assert.strictEqual(activity({ after: next.position }, call).position, next.position)
+		// one task's lines, paged
+		const paged = activity({ task: "KIR-1", after: 0, take: 1 }, call)
+		assert.deepStrictEqual(
+			paged.lines.map((line) => line.did),
+			["filed the task"],
+		)
+		assert.isTrue(paged.more)
+		// another agent's session holds none of these
+		const other = { ...call, actor: { ...call.actor, by: OTHER } }
+		assert.deepStrictEqual(activity({ mine: true }, other).lines, [])
+		assert.strictEqual(activity({ mine: true }, call).lines.length, 3)
+	})
+
+	it("approvals lists what this session holds for a yes, and nothing of another session's", () => {
+		const { act, approvals, call } = door()
+		assert.deepStrictEqual(approvals(call), [])
+		for (let n = 1; n <= 21; n += 1) {
+			tagOf(() => act({ command: "TaskFile", input: { title: `Task ${n}` }, key: `f${n}` }, call))
+		}
+		const [held] = approvals(call)
+		assert.strictEqual(held?.state, "asked")
+		assert.strictEqual(held?.shown, "TaskFile\ntitle: Task 21")
+		const tomorrow = { ...call, actor: { ...call.actor, at: call.actor.at + 86_400_000 } }
+		assert.deepStrictEqual(approvals(tomorrow), [])
+	})
 })
