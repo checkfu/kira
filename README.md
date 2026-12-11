@@ -23,6 +23,8 @@ gh workflow run deploy -f ref=<sha> # one commit
 gh workflow run deploy -f ref=<branch> -f rehearsal=try1 # a separate stage, rehearsal_try1
 ```
 
+For now a deploy of the live board stops unless it is started with `-f move="backed up"`: this build moves the board to new storage and removes the old, so its first deploy there needs a fresh backup in hand. A rehearsal is not held.
+
 A rehearsal is a second, empty board with its own workers, database and bucket: for trying a build, or a restore, without touching the board people use. Remove it with `bun run destroy --stage rehearsal_try1` when done.
 
 It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`, `CHECKFU_URL` and `CHECKFU_API_KEY`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
