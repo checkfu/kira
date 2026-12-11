@@ -10,7 +10,8 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { assigneeField, projectField, taskFields } from "./fields.ts"
+import { assigneeField, delegateField, projectField, taskFields } from "./fields.ts"
+import type { AgentChoice } from "./Kira.ts"
 import type { Person, Priority, Status } from "./Task.ts"
 import type { Project } from "./Project.ts"
 
@@ -20,7 +21,13 @@ import type { Project } from "./Project.ts"
 
 const NONE = ":none"
 
-export const FilterField = Schema.Literals(["status", "priority", "assignee", "project"])
+export const FilterField = Schema.Literals([
+	"status",
+	"priority",
+	"assignee",
+	"delegate",
+	"project",
+])
 export type FilterField = typeof FilterField.Type
 
 /** What the filter keeps: each field's values, empty when the field doesn't narrow the list. */
@@ -28,10 +35,17 @@ export const Chosen = Schema.Struct({
 	status: Schema.Array(Schema.String),
 	priority: Schema.Array(Schema.String),
 	assignee: Schema.Array(Schema.String),
+	delegate: Schema.Array(Schema.String),
 	project: Schema.Array(Schema.String),
 })
 export type Chosen = typeof Chosen.Type
-export const nothingChosen: Chosen = { status: [], priority: [], assignee: [], project: [] }
+export const nothingChosen: Chosen = {
+	status: [],
+	priority: [],
+	assignee: [],
+	delegate: [],
+	project: [],
+}
 
 /** The menu: closed, choosing a field, or choosing that field's values. */
 export const FilterMenu = Schema.NullOr(
@@ -108,6 +122,7 @@ export const filterOf = (chosen: Chosen) => {
 			? { priorities: priorities.value satisfies ReadonlyArray<Priority> }
 			: {}),
 		...(chosen.assignee.length > 0 ? { assignee: one(chosen.assignee) ?? null } : {}),
+		...(chosen.delegate.length > 0 ? { delegate: one(chosen.delegate) ?? null } : {}),
 		...(chosen.project.length > 0 ? { project: one(chosen.project) ?? null } : {}),
 	}
 }
@@ -177,6 +192,7 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	status: "Status",
 	priority: "Priority",
 	assignee: "Assignee",
+	delegate: "Delegate",
 	project: "Project",
 }
 
@@ -186,6 +202,7 @@ export const FilterBar = <M>(
 		readonly chosen: Chosen
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
+		readonly agents: ReadonlyArray<AgentChoice>
 		readonly menu: FilterMenu
 		readonly messages: FilterMessages<M>
 		/** fields the list already decides, such as status on Triage */
@@ -197,6 +214,7 @@ export const FilterBar = <M>(
 	const fields: ReadonlyArray<Property> = [
 		...taskFields,
 		assigneeField(options.people),
+		delegateField(options.agents, "all"),
 		projectField(options.projects),
 	]
 	const fieldOf = (key: FilterField) => fields.find((f) => f.key === key)

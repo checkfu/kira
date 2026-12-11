@@ -16,7 +16,15 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { TaskChange, Person, Priority, Status } from "./Task.ts"
-import { assigneeField, originalField, parentField, taskFields, projectField } from "./fields.ts"
+import type { AgentChoice } from "./Kira.ts"
+import {
+	assigneeField,
+	delegateField,
+	originalField,
+	parentField,
+	taskFields,
+	projectField,
+} from "./fields.ts"
 import type { Project } from "./Project.ts"
 
 const NONE = ":none"
@@ -25,6 +33,7 @@ export const PickerKey = Schema.Literals([
 	"status",
 	"priority",
 	"assignee",
+	"delegate",
 	"project",
 	"original",
 	"parent",
@@ -72,6 +81,9 @@ export const pickedChange = (picking: PickerKey | null, value: string): TaskChan
 	}
 	if (picking === "assignee") {
 		return { assignee: value === NONE ? null : value }
+	}
+	if (picking === "delegate") {
+		return { delegate: value === NONE ? null : value }
 	}
 	if (picking === "project") {
 		return { project: value === NONE ? null : value }
@@ -145,6 +157,14 @@ export const TaskPickers = <M>(
 		readonly assignee: string | null
 		readonly project: string | null
 		/**
+		 * Where the page offers an agent to do the task: the agents that can
+		 * be given work, and the one doing it now.
+		 */
+		readonly delegation?: {
+			readonly delegate: string | null
+			readonly agents: ReadonlyArray<AgentChoice>
+		}
+		/**
 		 * Where the page offers "Parent" and "Duplicate of": the tasks named
 		 * now, and the tasks the picker's search found.
 		 */
@@ -175,6 +195,7 @@ export const TaskPickers = <M>(
 	const fields = [
 		...taskFields,
 		assigneeField(options.people),
+		delegateField(options.delegation?.agents ?? [], options.delegation?.delegate ?? null),
 		projectField(options.projects),
 		parentField(choices(related?.parent)),
 		originalField(choices(related?.original)),
@@ -186,15 +207,17 @@ export const TaskPickers = <M>(
 			? options.status
 			: state?.key === "assignee"
 				? options.assignee
-				: state?.key === "project"
-					? options.project
-					: state?.key === "original"
-						? (related?.original?.id ?? null)
-						: state?.key === "parent"
-							? (related?.parent?.id ?? null)
-							: options.priority === "none"
-								? null
-								: options.priority
+				: state?.key === "delegate"
+					? (options.delegation?.delegate ?? null)
+					: state?.key === "project"
+						? options.project
+						: state?.key === "original"
+							? (related?.original?.id ?? null)
+							: state?.key === "parent"
+								? (related?.parent?.id ?? null)
+								: options.priority === "none"
+									? null
+									: options.priority
 	const items = picking === undefined ? [] : choiceItems(picking, current, NONE)
 	const triggerId = h.id("picker")
 
@@ -247,6 +270,8 @@ export const TaskPickers = <M>(
 				trigger("status", options.status, "Status"),
 				trigger("priority", options.priority, "Priority"),
 				trigger("assignee", options.assignee ?? "", "Assign"),
+				options.delegation !== undefined &&
+					trigger("delegate", options.delegation.delegate ?? "", "Delegate to an agent"),
 				trigger("project", options.project ?? "", "Project"),
 				related !== undefined && trigger("parent", related.parent?.id ?? "", "No parent"),
 				related !== undefined && trigger("original", related.original?.id ?? "", "Not a duplicate"),

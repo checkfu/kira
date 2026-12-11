@@ -664,9 +664,19 @@ type PeopleResult = Loaded<ReadonlyArray<Person>>
 export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
 	valueOr(people, [], (all) => all.toSorted((a, b) => a.name.localeCompare(b.name)))
 
-type AgentsResult = Loaded<
-	ReadonlyArray<{ readonly id: string; readonly client: string; readonly owner: string }>
->
+/** An agent as screens offer it: its app's name, and whether it can still be given work. */
+export interface AgentChoice {
+	readonly id: string
+	readonly client: string
+	readonly owner: string
+	readonly connected: boolean
+}
+
+type AgentsResult = Loaded<ReadonlyArray<AgentChoice>>
+
+/** The signed-in person's agents, connected ones first. */
+export const agentsOf = (agents: AgentsResult): ReadonlyArray<AgentChoice> =>
+	valueOr(agents, [], (all) => all.toSorted((a, b) => Number(b.connected) - Number(a.connected)))
 
 /**
  * Everyone who can appear in a record's history: people, and the agents
@@ -804,6 +814,7 @@ const TASK_FIELDS = [
 	"original",
 	"parent",
 	"assignee",
+	"delegate",
 ] as const
 const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
 

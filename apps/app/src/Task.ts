@@ -88,4 +88,6 @@ export interface TaskChange {
 	readonly original?: string | null
 	/** the task this one is a subtask of; null makes it a top task */
 	readonly parent?: string | null
+	/** the agent doing the task for its assignee; null takes the agent off */
+	readonly delegate?: string | null
 }

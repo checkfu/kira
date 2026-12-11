@@ -12,6 +12,7 @@ import {
 import { Schema } from "effect"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskHref } from "./routes.ts"
+import type { AgentChoice } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 
@@ -102,6 +103,7 @@ export const toItem =
 			priority: task.priority === "none" ? null : task.priority,
 			created: filedOn(task.createdAt),
 			assignee: task.assignee,
+			delegate: task.delegate,
 			project: task.project,
 			subtasks: task.subtasks === 0 ? null : task.subtasksDone / task.subtasks,
 		},
@@ -127,6 +129,9 @@ export const changeOf = (key: string, value: Value): TaskChange | undefined => {
 	}
 	if (key === "project" && (value === null || typeof value === "string")) {
 		return { project: value === null || value === "" ? null : value }
+	}
+	if (key === "delegate" && (value === null || typeof value === "string")) {
+		return { delegate: value === null || value === "" ? null : value }
 	}
 	return undefined
 }
@@ -180,12 +185,41 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 	})),
 })
 
+/**
+ * The delegate field. A picker offers the agents that can be given work, and
+ * keeps the one named now (`current`) even if it was disconnected, so its name
+ * still shows; a list shows every agent ever named (`current: "all"`).
+ */
+export const delegateField = (
+	agents: ReadonlyArray<AgentChoice>,
+	current: string | null | "all" = null,
+): Property => ({
+	key: "delegate",
+	label: "Delegate",
+	kind: "person",
+	empty: "No agent",
+	emptyAs: "dash",
+	options: agents.flatMap((agent) =>
+		current === "all" || agent.connected || agent.id === current
+			? [
+					{
+						value: agent.id,
+						label: agent.client,
+						glyph: { _tag: "Person" as const, id: agent.id, name: agent.client, agent: true },
+					},
+				]
+			: [],
+	),
+})
+
 export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
+	agents: ReadonlyArray<AgentChoice> = [],
 ): ReadonlyArray<Property> => [
 	...taskFields,
 	assigneeField(people),
+	delegateField(agents, "all"),
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
 	{
