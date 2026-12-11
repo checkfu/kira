@@ -314,7 +314,14 @@ describe("the server's answers", () => {
 				history.map((line) => line.field),
 				["created", "title"],
 			)
-			assert.strictEqual((yield* Effect.flip(api.CodeGet({ id: "s1" }, BOB))).tag, "NotYours")
+			// everyone may read a session; the list is the caller's own unless they ask for everyone's
+			assert.strictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).session.owner, "ada@example.com")
+			assert.deepStrictEqual(
+				(yield* api.CodeList({ filter: { everyone: true }, take: 10 }, BOB)).entries.map(
+					(each) => each.title,
+				),
+				["Sign-in"],
+			)
 			assert.deepStrictEqual((yield* api.CodeList({ filter: {}, take: 10 }, BOB)).entries, [])
 			assert.deepStrictEqual(
 				(yield* api.CodeList({ filter: {}, take: 10 }, ADA)).entries.map((each) => each.title),

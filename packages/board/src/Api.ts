@@ -7,7 +7,9 @@ import {
 	CodeSessionField,
 	CodeSessionFilter,
 	CodeSessionListed,
+	CodeTerminal as CodeTerminalReach,
 	NewCodeSession,
+	NewMachineSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
@@ -189,14 +191,14 @@ export class ProjectPurge extends Rpc.make("ProjectPurge", {
 	error: Refused,
 }) {}
 
-/** The caller's coding sessions, newest first. */
+/** Coding sessions, newest first: the caller's own, or everyone's with `filter.everyone`. */
 export class CodeList extends Rpc.make("CodeList", {
 	payload: { filter: CodeSessionFilter, after: Schema.optional(Schema.String), take: Take },
 	success: page(CodeSessionListed),
 	error: Refused,
 }) {}
 
-/** One of the caller's sessions, with its history. Someone else's is NotYours. */
+/** A session, with its history. Everyone in the workspace may read one; only its owner changes it. */
 export class CodeGet extends Rpc.make("CodeGet", {
 	payload: { id: Id },
 	success: Schema.Struct({ session: CodeSession, history: Schema.Array(Change) }),
@@ -210,6 +212,26 @@ export class CodeGet extends Rpc.make("CodeGet", {
 export class CodeStart extends Rpc.make("CodeStart", {
 	payload: { session: NewCodeSession, key: Key },
 	success: CodeSession,
+	error: Refused,
+}) {}
+
+/**
+ * Starts a session in a terminal on one of the caller's own machines. A
+ * person's to do, never an agent's. The machine then starts its terminal.
+ */
+export class CodeOpen extends Rpc.make("CodeOpen", {
+	payload: { session: NewMachineSession, key: Key },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/**
+ * How to reach a session's terminal: anyone in the workspace may watch, and
+ * `steer` says whether the caller may type. The only way to a terminal.
+ */
+export class CodeTerminal extends Rpc.make("CodeTerminal", {
+	payload: { id: Id },
+	success: CodeTerminalReach,
 	error: Refused,
 }) {}
 
@@ -635,6 +657,8 @@ export const Api = RpcGroup.make(
 	CodeList,
 	CodeGet,
 	CodeStart,
+	CodeOpen,
+	CodeTerminal,
 	CodeRetry,
 	CodeEdit,
 	Search,

@@ -107,4 +107,105 @@ describe("code sessions", () => {
 		code.attach("s1", "cf_1", ada(), "k3")
 		refused("IdTaken", () => code.retry("s1", ada()))
 	})
+
+	describe("on a machine", () => {
+		const MINI = { id: `machine_${"a".repeat(32)}`, name: "Studio Mac mini" } as const
+		const LAPTOP = { id: `machine_${"b".repeat(32)}`, name: "Laptop" } as const
+		const ON_MINI = {
+			id: "m1",
+			title: "Fix login",
+			machine: MINI.id,
+			harness: "claude-code",
+		} as const
+		const withMachines = () => {
+			const made = board()
+			made.machines.connect(MINI, ada())
+			made.machines.connect(LAPTOP, bob)
+			return made
+		}
+
+		it("opens on the person's own machine, with no prompt, model or run, and only for a person", () => {
+			const { code } = withMachines()
+			const opened = code.open(ON_MINI, ada(), "k1")
+			assert.deepStrictEqual(
+				[
+					opened.owner,
+					opened.machine,
+					opened.terminal,
+					opened.model,
+					opened.prompt,
+					opened.checkfu,
+				],
+				[ADA, MINI.id, null, null, null, null],
+			)
+			assert.deepStrictEqual(code.open(ON_MINI, ada(), "k2"), opened)
+			refused("PeopleOnly", () => code.open({ ...ON_MINI, id: "m2" }, claude, "k3"))
+			refused("NotYours", () => code.open({ ...ON_MINI, id: "m3" }, bob, "k4"))
+			refused("BadInput", () => code.open({ ...ON_MINI, id: "m4", title: " " }, ada(), "k5"))
+		})
+
+		it("takes its terminal once, from its owner's machine", () => {
+			const { code } = withMachines()
+			code.open(ON_MINI, ada(), "k1")
+			refused("NotYours", () => code.placed("m1", "t7", bob, "k2"))
+			refused("BadInput", () => code.placed("m1", "not a terminal", ada(), "k3"))
+			assert.strictEqual(code.placed("m1", "t7", ada(), "k4").terminal, "t7")
+			assert.strictEqual(code.placed("m1", "t7", ada(), "k5").terminal, "t7")
+			refused("IdTaken", () => code.placed("m1", "t8", ada(), "k6"))
+			// a session on Checkfu has no terminal to take
+			code.start(NEW, ada(), "k7")
+			refused("BadInput", () => code.placed("s1", "t9", ada(), "k8"))
+		})
+
+		it("is the only way to a terminal: anyone watches, only its owner types", () => {
+			const { code } = withMachines()
+			code.open(ON_MINI, ada(), "k1")
+			refused("Unavailable", () => code.terminalOf("m1", ada()))
+			code.placed("m1", "t7", ada(), "k2")
+			assert.deepStrictEqual(code.terminalOf("m1", ada()), {
+				machine: MINI.id,
+				terminal: "t7",
+				steer: true,
+			})
+			assert.deepStrictEqual(code.terminalOf("m1", bob), {
+				machine: MINI.id,
+				terminal: "t7",
+				steer: false,
+			})
+			refused("PeopleOnly", () => code.terminalOf("m1", claude))
+			// no session, no way in: a terminal is never asked for by its name
+			refused("NotFound", () => code.terminalOf("t7", ada()))
+			refused("NotFound", () => code.terminalOf("missing", bob))
+			// a session on Checkfu has no terminal
+			code.start(NEW, ada(), "k3")
+			refused("NotFound", () => code.terminalOf("s1", ada()))
+		})
+
+		it("is closed to everyone once its machine is revoked", () => {
+			const { code, machines } = withMachines()
+			code.open(ON_MINI, ada(), "k1")
+			code.placed("m1", "t7", ada(), "k2")
+			machines.revoke(MINI.id, ada())
+			refused("NotFound", () => code.terminalOf("m1", ada()))
+			refused("NotFound", () => code.terminalOf("m1", bob))
+			refused("NotFound", () => code.open({ ...ON_MINI, id: "m2" }, ada(), "k3"))
+		})
+
+		it("lists everyone's sessions when asked, and a person's own otherwise", () => {
+			const { code } = withMachines()
+			code.open(ON_MINI, ada(), "k1")
+			code.open({ id: "m2", title: "Bob's", machine: LAPTOP.id, harness: "codex" }, bob, "k2")
+			assert.deepStrictEqual(
+				code.list(ADA, {}, { take: 10 }).entries.map((each) => each.id),
+				["m1"],
+			)
+			assert.deepStrictEqual(
+				code.list(null, {}, { take: 10 }).entries.map((each) => [each.id, each.owner]),
+				[
+					["m2", BOB],
+					["m1", ADA],
+				],
+			)
+		})
+	})
 })

@@ -59,7 +59,14 @@ export const attemptOf = (board: Board, session: string): string => {
  */
 export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, actor: Actor) =>
 	Effect.gen(function* () {
-		if (session.checkfu !== null || session.prompt === null || session.archived) {
+		// a session on a person's machine has no run on Checkfu to start
+		if (
+			session.checkfu !== null ||
+			session.prompt === null ||
+			session.model === null ||
+			session.machine !== null ||
+			session.archived
+		) {
 			return
 		}
 		const attempt = attemptOf(board, session.id)
