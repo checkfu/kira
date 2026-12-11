@@ -4,6 +4,7 @@ import {
 	OAuthAuthorizationServer,
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
+import { APP_URL_HEADER } from "@kira/core/Address"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/core/Session.middleware"
 import {
 	CONSENT_PATH,
@@ -72,6 +73,7 @@ const rolesFor = (origin: string) => {
 				const forwarded = new Request(request)
 				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
 				forwarded.headers.set(AGENT_HEADER, ctx.props.agent)
+				forwarded.headers.set(APP_URL_HEADER, env.APP_URL)
 				return env.KIRA.fetch(forwarded)
 			},
 		},
@@ -161,6 +163,7 @@ export default {
 		const clean = new Request(request)
 		clean.headers.delete(ACTOR_HEADER)
 		clean.headers.delete(AGENT_HEADER)
+		clean.headers.delete(APP_URL_HEADER)
 		try {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)
