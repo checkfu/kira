@@ -80,7 +80,7 @@ export const importKeys = (id: string) => [`import:${id}:`, `import:${id};`] as 
 
 /** Which states each state may move to. */
 const NEXT: ReadonlyMap<ImportState, ReadonlyArray<ImportState>> = new Map([
-	["uploaded", ["running", "stopped"]],
+	["uploaded", ["running", "failed", "stopped"]],
 	["running", ["done", "failed", "stopped"]],
 ])
 
