@@ -5,7 +5,8 @@ import type { CodeSessionCard } from "@kira/code/CodeSessions.view"
 import { CodeHarness, CodeModel, CodePrompt, CodeTitle } from "@kira/code/CodeSession.values"
 import { Email } from "@kira/core/Email"
 import { ACTOR_HEADER } from "@kira/core/Session.middleware"
-import { TASK_PREFIX, WORKSPACE } from "@kira/core/Workspace"
+import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
+import { prefixOf } from "@kira/core/Workspace/WorkspaceProfile.view"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import * as SecureRandom from "effect/crypto/SecureRandom"
@@ -116,8 +117,9 @@ export const makeCode = Effect.gen(function* () {
 			}))
 			const texts = yield* client.OpenTexts({ texts: sealed }, { headers })
 			const open = (text: { readonly box: string }) => texts[text.box] ?? ""
+			const prefix = prefixOf(yield* client.WorkspaceProfile.get(WORKSPACE, { headers }))
 			const tasks = cards.map(
-				(card) => `- ${TASK_PREFIX}-${card.number} ${card.titleText} (${card.status})`,
+				(card) => `- ${keyOfTask(prefix, card.number)} ${card.titleText} (${card.status})`,
 			)
 			return [
 				`This session is for the project "${open(detail.project.title)}" in Kira, the team's tracker.`,

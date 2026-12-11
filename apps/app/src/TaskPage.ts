@@ -5,7 +5,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { WORKSPACE } from "@kira/core/Workspace"
+import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
+import type { TaskPrefix } from "@kira/core/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -43,6 +44,7 @@ import {
 	projectsOf,
 	NOT_LOADED,
 	readFailed,
+	prefixShown,
 } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import type { Texts } from "./Kira.ts"
@@ -164,6 +166,7 @@ export const TaskPage = Html.component({
 			args: ({ props }) =>
 				props.number === null ? undefined : { input: { number: props.number, archived: true } },
 		},
+		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
 		detail: {
 			query: Kira.TaskDetail,
 			args: ({ queries }) => {
@@ -254,21 +257,25 @@ export const TaskPage = Html.component({
 		head: ({ props, queries }) => [
 			Head.title(
 				Option.getOrUndefined(taskOf(queries.detail, textsOf(queries.texts)))?.title ??
-					(props.number === null ? "Task" : `KIR-${props.number}`),
+					(props.number === null
+						? "Task"
+						: keyOfTask(prefixShown(queries.workspace), props.number)),
 			),
 		],
 		view: (h, model) => {
 			const texts = textsOf(h.queries.texts)
 			const task = taskOf(h.queries.detail, texts)
 			const card = loadedTasks(h.queries.found)[0]
+			const prefix = prefixShown(h.queries.workspace)
 			return h.div.attrs(sx(styles.page)).children(
 				PageBar(h, {
 					trail: [
 						{ label: "Tasks", href: AppRoute.print(AppRoute.Tasks()) },
 						{
 							label: Option.match(task, {
-								onNone: () => (h.props.number === null ? "Task" : `KIR-${h.props.number}`),
-								onSome: (loaded) => `${taskKey(loaded)} ${loaded.title}`,
+								onNone: () =>
+									h.props.number === null ? "Task" : keyOfTask(prefix, h.props.number),
+								onSome: (loaded) => `${taskKey(prefix, loaded)} ${loaded.title}`,
 							}),
 						},
 					],
@@ -288,6 +295,7 @@ export const TaskPage = Html.component({
 					onSome: (loaded) =>
 						taskView(
 							h,
+							prefix,
 							loaded,
 							model,
 							peopleOf(h.queries.directory, texts),
@@ -321,6 +329,7 @@ const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
 
 const taskView = (
 	h: Html.H<TaskPageMessage>,
+	prefix: TaskPrefix,
 	task: DetailedTask,
 	model: {
 		readonly picker: PickerState
@@ -347,8 +356,8 @@ const taskView = (
 					"link",
 					"Copy task link",
 					TaskPageMessage.ClickedCopy({
-						text: `${location.origin}${taskHref(task)}`,
-						title: `Copied the link to ${taskKey(task)}`,
+						text: `${location.origin}${taskHref(prefix, task)}`,
+						title: `Copied the link to ${taskKey(prefix, task)}`,
 					}),
 				),
 				iconButton(
@@ -356,8 +365,8 @@ const taskView = (
 					"copy",
 					"Copy task ID",
 					TaskPageMessage.ClickedCopy({
-						text: taskKey(task),
-						title: `Copied ${taskKey(task)}`,
+						text: taskKey(prefix, task),
+						title: `Copied ${taskKey(prefix, task)}`,
 					}),
 				),
 				iconButton(

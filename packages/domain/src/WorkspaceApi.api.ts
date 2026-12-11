@@ -36,6 +36,7 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"CodeSessionRestore",
 	],
 	views: [
+		"WorkspaceProfile",
 		"TaskPulse",
 		"TaskDetail",
 		"Projects",

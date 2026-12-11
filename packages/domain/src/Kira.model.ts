@@ -35,6 +35,10 @@ import { Counter } from "../../core/src/Counter/Counter.aggregate.ts"
 import { OpenTexts, OpenTextsLive } from "../../core/src/OpenTexts.query.ts"
 import { Agents, AgentsLive } from "../../core/src/Agent/Agents.view.ts"
 import { Directory, DirectoryLive } from "../../core/src/Person/Directory.view.ts"
+import {
+	WorkspaceProfile,
+	WorkspaceProfileLive,
+} from "../../core/src/Workspace/WorkspaceProfile.view.ts"
 import { CodeSessions, CodeSessionsLive } from "../../code/src/CodeSessions.view.ts"
 import { HistoryStoreInMemory } from "../../core/src/History/HistoryStore.ts"
 import { History, HistoryLive } from "./History.projection.ts"
@@ -50,7 +54,16 @@ export class Kira extends Domain.Model("Kira", {
 		ProjectCreation,
 		ProjectLeading,
 	],
-	views: [TaskPulse, TaskDetail, Projects, ProjectDetail, Directory, Agents, CodeSessions],
+	views: [
+		WorkspaceProfile,
+		TaskPulse,
+		TaskDetail,
+		Projects,
+		ProjectDetail,
+		Directory,
+		Agents,
+		CodeSessions,
+	],
 	projections: [TaskCards, ProjectCards, History],
 	queries: [OpenTexts, TaskSearch, TaskCounts, TaskProjectSearch],
 	relations: {
@@ -108,6 +121,7 @@ export const KiraHandlers = Layer.mergeAll(
 	ProjectsLive,
 	ProjectDetailLive,
 	DirectoryLive,
+	WorkspaceProfileLive,
 	AgentsLive,
 	CodeSessionsLive,
 	OpenTextsLive,

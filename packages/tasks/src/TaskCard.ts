@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema"
 import { CounterKey } from "@kira/core/Counter/Counter.aggregate"
 import { Email } from "@kira/core/Email"
-import { TASK_PREFIX } from "@kira/core/Workspace"
+import { keyOfTask } from "@kira/core/Workspace"
+import type { TaskPrefix } from "@kira/core/Workspace"
 import { TaskId } from "./Task.id.ts"
 import { TaskDescription, TaskTitle, Priority, Status } from "./Task.values.ts"
 import { ProjectId } from "@kira/core/Project/Project.id"
@@ -35,5 +36,6 @@ export type TaskFound = typeof TaskFound.Type
 export const TaskDetails = Schema.Struct({ ...TaskCard.fields, description: TaskDescription })
 export type TaskDetails = typeof TaskDetails.Type
 
-/** How people name a task: the counter's prefix and the number, such as KIR-12. */
-export const taskKey = (task: Pick<TaskCard, "number">) => `${TASK_PREFIX}-${task.number}`
+/** How people name a task: the workspace's prefix and the number, such as KIR-12. */
+export const taskKey = (prefix: TaskPrefix, task: Pick<TaskCard, "number">) =>
+	keyOfTask(prefix, task.number)
