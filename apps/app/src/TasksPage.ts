@@ -7,7 +7,6 @@ import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { TaskId } from "@kira/tasks/Task.id"
 import { TaskDescription, TaskTitle } from "@kira/tasks/Task.values"
-import { WORKSPACE } from "@kira/core/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -25,7 +24,7 @@ import { closedDraft, DraftSchema, NewTaskDialog, pick, writing } from "./NewTas
 import { closedPicker, openPicker, PickerKey } from "./TaskPickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
-import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectId } from "./Task.ts"
 import { AppRoute, projectHref } from "./routes.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
@@ -106,8 +105,7 @@ const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
 	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
 
 /** Which tasks the page lists: a project's, or every one. */
-const within = (project: string | null) =>
-	project === null ? {} : { project: ProjectId.make(project) }
+const within = (project: string | null) => (project === null ? {} : { project: project })
 
 const styles = stylex.create({
 	newTask: {
@@ -149,7 +147,7 @@ const styles = stylex.create({
 	},
 })
 
-const projectOf = (id: string | null) => (id === null ? null : ProjectId.make(id))
+const projectOf = (id: string | null) => (id === null ? null : id)
 
 export const TasksPage = Html.component({
 	name: "TasksPage",

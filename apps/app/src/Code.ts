@@ -1,20 +1,21 @@
 import { Command, Query } from "effect/ui"
-import { Context, DateTime, Effect, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Option, Ref, Schedule, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import type { CodeEvent } from "@kira/code/CodeFeed"
-import { CodeFeedItem } from "@kira/code/CodeFeed"
-import { CodeHarness } from "@kira/code/CodeSession.values"
-import type { CodeSessionCard } from "@kira/code/CodeSessions.view"
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { CodeFeedItem } from "@kira/board/CodeFeed"
+import { CodeHarness } from "@kira/board/CodeSessions"
+import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import { SecureRandom } from "effect/crypto"
+import { CodeSessions, KiraClient } from "./Kira.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // Code's side of the screen: start a session, talk to it, and follow what its agent does. Every call
 // goes to Kira's server, which checks the session is yours and passes it on to the agent's host.
 
 export { CodeHarness }
-export { CodeEvent } from "@kira/code/CodeFeed"
+export { CodeEvent } from "@kira/board/CodeFeed"
 
 export const HARNESSES: ReadonlyArray<{ readonly id: CodeHarness; readonly label: string }> = [
 	{ id: "pi", label: "Pi" },
@@ -105,7 +106,13 @@ export const CodeStarted = Schema.TaggedStruct("CodeStarted", {
 	error: Schema.NullOr(Schema.String),
 })
 
-/** Start a session: Kira asks the host to run it and records it as yours. */
+/** A title from the first line of the prompt, as the session is first called. */
+export const titleOf = (prompt: string) => {
+	const line = prompt.trim().split("\n")[0]?.trim() ?? ""
+	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
+}
+
+/** Start a session: it is recorded as yours, then the server asks the host to run it. */
 export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 	args: {
 		prompt: Schema.String,
@@ -114,22 +121,30 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		model: Schema.String,
 	},
 	success: CodeStarted,
+	invalidates: () => [CodeSessions],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => (args) =>
-				call(
-					http,
-					HttpClientRequest.post("/api/code/sessions").pipe(HttpClientRequest.bodyJsonUnsafe(args)),
-					Schema.Struct({ id: Schema.String }),
-				).pipe(
-					Effect.match({
-						onSuccess: ({ id }) => CodeStarted.make({ id, error: null }),
-						onFailure: (error) => CodeStarted.make({ id: null, error }),
-					}),
-				),
-		),
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ prompt, project, harness, model }) =>
+				Effect.gen(function* () {
+					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const key = yield* random.uuidV4()
+					const session = { id, title: titleOf(prompt), prompt, project, harness, model }
+					yield* client.CodeStart({ session, key })
+					return CodeStarted.make({ id, error: null })
+				}).pipe(
+					Effect.catch((failure) =>
+						Effect.succeed(
+							CodeStarted.make({
+								id: null,
+								error: failure._tag === "Refused" ? failure.message : "Couldn't reach the server.",
+							}),
+						),
+					),
+				)
+		}),
 	)
 }
 
@@ -171,30 +186,23 @@ export const CodeRetried = Schema.TaggedStruct("CodeRetried", {
 export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 	args: { id: Schema.String },
 	success: CodeRetried,
+	invalidates: () => [CodeSessions],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
-				({ id }) =>
-					http.execute(HttpClientRequest.post(`/api/code/sessions/${id}/retry`)).pipe(
-						Effect.flatMap((response) =>
-							response.status < 300
-								? Effect.succeed(CodeRetried.make({ error: null }))
-								: Effect.map(
-										Effect.orElseSucceed(
-											Effect.map(
-												HttpClientResponse.schemaBodyJson(Problem)(response),
-												(p) => p.error,
-											),
-											() => `The server answered ${response.status}.`,
-										),
-										(error) => CodeRetried.make({ error }),
-									),
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			return ({ id }: { readonly id: string }) =>
+				client.CodeRetry({ id }).pipe(
+					Effect.as(CodeRetried.make({ error: null })),
+					Effect.catch((failure) =>
+						Effect.succeed(
+							CodeRetried.make({
+								error: failure._tag === "Refused" ? failure.message : "Couldn't reach the server.",
+							}),
 						),
-						Effect.orElseSucceed(() => CodeRetried.make({ error: "Couldn't reach the server." })),
 					),
-		),
+				)
+		}),
 	)
 }
 
@@ -472,27 +480,11 @@ export const ageOf = (at: number, now: number) => {
 	return `${Math.round(hours / 24)}d`
 }
 
-type SessionsResult = AsyncResult.AsyncResult<
-	DomainEffectUI.Snapshot<{ readonly sessions: Readonly<Record<string, CodeSessionCard>> }>,
-	unknown
->
+type SessionsResult = AsyncResult.AsyncResult<ReadonlyArray<CodeSessionListed>, unknown>
 
-/** The signed-in person's sessions (or, for opening their titles, everyone's), newest first. */
-export const codeSessionsOf = (
-	result: SessionsResult,
-	owner: string | null,
-	everyone = false,
-): ReadonlyArray<CodeSessionCard> =>
+/** The signed-in person's sessions, the last changed first. */
+export const codeSessionsOf = (result: SessionsResult): ReadonlyArray<CodeSessionListed> =>
 	Option.match(AsyncResult.value(result), {
 		onNone: () => [],
-		onSome: ({ state }) =>
-			Option.match(state, {
-				onNone: () => [],
-				onSome: ({ sessions }) =>
-					Object.values(sessions)
-						.filter((session) => everyone || (owner !== null && session.owner === owner))
-						.toSorted(
-							(a, b) => DateTime.toEpochMillis(b.updatedAt) - DateTime.toEpochMillis(a.updatedAt),
-						),
-			}),
+		onSome: (sessions) => sessions.toSorted((a, b) => b.updatedAt - a.updatedAt),
 	})

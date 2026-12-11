@@ -3,8 +3,8 @@ import type { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { Email } from "@kira/core/Email"
-import type { Day } from "@kira/core/Project/Project.values"
+import { Email } from "./Task.ts"
+import type { Day } from "@kira/board/Values"
 import {
 	ChoicePicker,
 	choicePickerStyle,
@@ -82,7 +82,7 @@ export const pickedProjectChange = (
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (picking === "lead") {
-		return { lead: value === NONE ? null : Email.make(value) }
+		return { lead: value === NONE ? null : value }
 	}
 	return undefined
 }

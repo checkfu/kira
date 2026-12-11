@@ -3,8 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { DateTime, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CodeSessionId } from "@kira/code/CodeSession.id"
-import { WORKSPACE } from "@kira/core/Workspace"
+import { CodeSessionId } from "./Task.ts"
 import { ageOf, codeSessionsOf, modelLabel, runStateOf } from "./Code.ts"
 import { failureText, GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
 import { AppRoute, codeHref, codeSessionHref } from "./routes.ts"
@@ -141,7 +140,7 @@ export const CodeSidebar = Html.component({
 				),
 			RequestedArchive: ({ id }) =>
 				$.evolve({ error: null }).run(
-					Kira.CodeSessionArchive.make({ input: { sessionId: CodeSessionId.make(id) } }).pipe(
+					Kira.CodeSessionArchive.make({ input: { sessionId: id } }).pipe(
 						Command.match({
 							onSuccess: () => CodeSidebarMessage.Archived({ reason: null }),
 							onFailure: (failure: Parameters<typeof failureText>[0]) =>

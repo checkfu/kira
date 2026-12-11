@@ -5,11 +5,10 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectId } from "./Task.ts"
 import type { ProjectDetails } from "@kira/core/Project/ProjectCard"
 import type { ProjectActivityEntry } from "@kira/core/Project/ProjectDetail.view"
-import { Day } from "@kira/core/Project/Project.values"
+import { Day } from "@kira/board/Values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -286,12 +285,12 @@ export const ProjectPage = Html.component({
 		projects: { query: Kira.Projects, args: () => ({ key: WORKSPACE }) },
 		detail: {
 			query: Kira.ProjectDetail,
-			args: ({ props }) => ({ key: ProjectId.make(props.id) }),
+			args: ({ props }) => ({ key: props.id }),
 		},
 		// How many of the project's tasks have each status: its progress, without its tasks.
 		counts: {
 			query: Kira.TaskCounts,
-			args: ({ props }) => ({ input: { project: ProjectId.make(props.id) } }),
+			args: ({ props }) => ({ input: { project: props.id } }),
 		},
 		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
 		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
@@ -357,7 +356,7 @@ export const ProjectPage = Html.component({
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				ClickedArchive: ({ archived }) => {
-					const projectId = ProjectId.make($.props.id)
+					const projectId = $.props.id
 					return $.evolve({ error: null }).run(
 						archived
 							? restoreProject(newRequest(), projectId)

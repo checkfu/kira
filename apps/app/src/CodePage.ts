@@ -3,8 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { DateTime, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CodeSessionId } from "@kira/code/CodeSession.id"
-import { WORKSPACE } from "@kira/core/Workspace"
+import { CodeSessionId } from "./Task.ts"
 import {
 	ageOf,
 	CodeEvent,
@@ -547,7 +546,7 @@ export const CodeSession = Html.component({
 			const texts = textsOf(h.queries.texts)
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const card = codeSessionsOf(h.queries.sessions, me?.email ?? null).find(
-				(s) => s.id === CodeSessionId.make(h.props.id),
+				(s) => s.id === h.props.id,
 			)
 			const project =
 				card?.project === null || card === undefined

@@ -5,9 +5,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Email } from "@kira/core/Email"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { ProjectId } from "@kira/core/Project/Project.id"
+import { Email } from "./Task.ts"
+import { ProjectId } from "./Task.ts"
 import { Day, ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -151,7 +150,7 @@ const projectChangeOf = (key: string, value: Value): ProjectChange | undefined =
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (key === "lead" && (value === null || typeof value === "string")) {
-		return { lead: value === null || value === "" ? null : Email.make(value) }
+		return { lead: value === null || value === "" ? null : value }
 	}
 	return undefined
 }

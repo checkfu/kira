@@ -5,8 +5,6 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
-import type { TaskPrefix } from "@kira/core/Workspace"
 import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -242,9 +240,7 @@ export const TaskPage = Html.component({
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				ClickedArchive: ({ id, archived }) =>
 					$.evolve({ error: null }).run(
-						archived
-							? restoreTask(newRequest(), TaskId.make(id))
-							: archiveTask(newRequest(), TaskId.make(id)),
+						archived ? restoreTask(newRequest(), id) : archiveTask(newRequest(), id),
 					),
 				CopySettled: ({ title, copied }) =>
 					$.send(
@@ -259,7 +255,7 @@ export const TaskPage = Html.component({
 				Option.getOrUndefined(taskOf(queries.detail, textsOf(queries.texts)))?.title ??
 					(props.number === null
 						? "Task"
-						: keyOfTask(prefixShown(queries.workspace), props.number)),
+						: taskKey(prefixShown(queries.me), { number: props.number })),
 			),
 		],
 		view: (h, model) => {
@@ -274,7 +270,7 @@ export const TaskPage = Html.component({
 						{
 							label: Option.match(task, {
 								onNone: () =>
-									h.props.number === null ? "Task" : keyOfTask(prefix, h.props.number),
+									h.props.number === null ? "Task" : taskKey(prefix, { number: h.props.number }),
 								onSome: (loaded) => `${taskKey(prefix, loaded)} ${loaded.title}`,
 							}),
 						},
@@ -329,7 +325,7 @@ const activityOf = (detail: Detail): ReadonlyArray<ActivityEntry> =>
 
 const taskView = (
 	h: Html.H<TaskPageMessage>,
-	prefix: TaskPrefix,
+	prefix: string,
 	task: DetailedTask,
 	model: {
 		readonly picker: PickerState

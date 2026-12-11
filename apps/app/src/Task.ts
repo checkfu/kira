@@ -1,13 +1,31 @@
 import type { Change } from "@kira/board/Values"
+import { Id } from "@kira/board/Values"
 import type { Task as BoardTask, TaskListed } from "@kira/board/Tasks"
 import type { Status } from "@kira/board/Tasks"
 import type { Priority } from "@kira/board/Values"
 
 export { Status } from "@kira/board/Tasks"
 export { Priority } from "@kira/board/Values"
+export { Day, Email } from "@kira/board/Values"
+export type { Day as DayType } from "@kira/board/Values"
+
+/** Ids as the screens hold them: plain strings the board checks. */
+export const ProjectId = Id
+export type ProjectId = string
+export const TaskId = Id
+export type TaskId = string
+export const CodeSessionId = Id
+export type CodeSessionId = string
 
 /** How people name a task: the workspace's prefix and its number, such as KIR-12. */
-export const taskKey = (prefix: string, number: number) => `${prefix}-${number}`
+export const taskKey = (prefix: string, task: { readonly number: number }) =>
+	`${prefix}-${task.number}`
+
+/** The number a key names: "KIR-12", or "12" alone. Any prefix is read, so an old link still finds its task. */
+export const numberOfKey = (key: string) => {
+	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
+	return digits === undefined ? undefined : Number(digits)
+}
 
 /** Someone in the workspace. */
 export interface Person {

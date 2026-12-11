@@ -7,10 +7,8 @@ import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
-import { AgentId } from "@kira/core/Agent/Agent.id"
+import { AgentId } from "@kira/board/Agents"
 import type { AgentEntry } from "@kira/core/Agent/Agents.view"
-import { keyOfTask, WORKSPACE } from "@kira/core/Workspace"
-import type { TaskPrefix } from "@kira/core/Workspace"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -324,7 +322,7 @@ export const Settings = Html.component({
 					),
 				ClickedDisconnect: ({ agentId }) =>
 					$.evolve({ error: null }).run(
-						Kira.AgentDisconnect.make({ input: { agentId: AgentId.make(agentId) } }).pipe(
+						Kira.AgentDisconnect.make({ input: { agentId: agentId } }).pipe(
 							Command.match({
 								onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
 								onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -408,7 +406,7 @@ export const Settings = Html.component({
 interface PageData {
 	readonly texts: Texts
 	readonly me: { readonly email: string; readonly name: string } | undefined
-	readonly prefix: TaskPrefix
+	readonly prefix: string
 	readonly directory: DirectoryQuery
 	readonly agents: AgentsQuery
 	readonly mcp: string | null
@@ -500,7 +498,9 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 							"Task prefix",
 							h.span
 								.attrs(sx(styles.hint))
-								.children(`Before each task's number, as in ${keyOfTask(data.prefix, 12)}`),
+								.children(
+									`Before each task's number, as in ${taskKey(data.prefix, { number: 12 })}`,
+								),
 							h.span.attrs(sx(styles.value)).children(data.prefix),
 						),
 					),

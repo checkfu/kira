@@ -1,11 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { AgentId } from "@kira/board/Agents"
-import {
-	CodeSession,
-	CodeSessionField,
-	CodeSessionListed,
-	NewCodeSession,
-} from "@kira/board/CodeSessions"
+import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import { Value } from "@kira/board/Sql"
@@ -38,6 +33,22 @@ export class KiraClient extends Context.Service<
 	)
 }
 
+/** Builds something from the client, as a layer's build step. */
+const withClient = <A>(
+	build: (
+		client: RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>,
+		keyed: Keyed,
+	) => A,
+) =>
+	Effect.gen(function* () {
+		const random = yield* SecureRandom.SecureRandom
+		const keyed: Keyed = (send) => Effect.flatMap(random.uuidV4(), send)
+		return build(yield* KiraClient, keyed)
+	})
+
+/** Sends a command with a key made once per intent, so the board runs it once whatever happens on the way. */
+type Keyed = <A, E>(send: (key: string) => Effect.Effect<A, E>) => Effect.Effect<A, E>
+
 /** How many tasks a list asks for at a time. */
 export const TASKS_A_PAGE = 100
 /** How many projects or sessions are read at a time when a screen needs them all. */
@@ -46,12 +57,35 @@ const ALL_A_PAGE = 200
 /** What a read or a change fails with: the board said no, or it could not be reached. */
 const Failure = Schema.Union([Refused, UiRpc.UiRpcError])
 
-export class Me extends UiRpc.QueryService<Me>()("kira/Me", {
-	group: Api,
-	client: KiraClient,
-	tag: "Me",
+export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(
+	"SignedOut",
+	{},
+) {}
+
+/**
+ * The person signed in, and the workspace's prefix. Someone the gate let in
+ * who hasn't joined yet joins here, named by their address until they change it.
+ */
+export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
+	success: Schema.Struct({ email: Schema.String, name: Schema.String, prefix: Schema.String }),
+	error: SignedOut,
 	staleTime: "1 hour",
-}) {}
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				Effect.gen(function* () {
+					const me = yield* client.Me()
+					if (me.name !== null) {
+						return { email: me.email, name: me.name, prefix: me.prefix }
+					}
+					const name = me.email.split("@")[0] ?? me.email
+					yield* client.Join({ name })
+					return { email: me.email, name, prefix: me.prefix }
+				}).pipe(Effect.mapError(() => new SignedOut())),
+		),
+	)
+}
 
 export class People extends UiRpc.QueryService<People>()("kira/People", {
 	group: Api,
@@ -112,8 +146,7 @@ export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
 	staleTime: "30 seconds",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			KiraClient.asEffect(),
+		withClient(
 			(client) =>
 				({ filter, order }, cursor) =>
 					UiRpc.wrap(
@@ -130,7 +163,9 @@ export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
 
 /** Every page of a list, for the lists a screen needs whole: a workspace has few projects and sessions. */
 const allPages = <A>(
-	read: (after: string | undefined) => Effect.Effect<
+	read: (
+		after: string | undefined,
+	) => Effect.Effect<
 		{ readonly entries: ReadonlyArray<A>; readonly cursor: string | null },
 		RpcClientError.RpcClientError
 	>,
@@ -153,8 +188,7 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			KiraClient.asEffect(),
+		withClient(
 			(client) => () =>
 				allPages((after) =>
 					client.ProjectList({
@@ -174,8 +208,7 @@ export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessio
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			KiraClient.asEffect(),
+		withClient(
 			(client) => () =>
 				allPages((after) =>
 					client.CodeList({
@@ -187,13 +220,6 @@ export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessio
 		),
 	)
 }
-
-/** A command's key: made once per intent, so the board runs it once whatever happens on the way. */
-const keyed = <A, E, R>(send: (key: string) => Effect.Effect<A, E, R>) =>
-	Effect.flatMap(
-		Effect.map(SecureRandom.SecureRandom.asEffect(), (random) => random),
-		(random) => Effect.flatMap(random.uuid, send),
-	)
 
 const changeOf = <S extends { readonly entries: ReadonlyArray<{ readonly id: string }> }>(
 	page: S,
@@ -211,8 +237,10 @@ export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
 	invalidates: () => [Tasks, TaskCounts, Projects],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ task }) =>
-			UiRpc.wrap(keyed((key) => client.TaskFile({ task, key }))),
+		withClient(
+			(client, keyed) =>
+				({ task }) =>
+					UiRpc.wrap(keyed((key) => client.TaskFile({ task, key }))),
 		),
 	)
 }
@@ -228,8 +256,10 @@ export class EditTask extends Command.Service<EditTask>()("kira/EditTask", {
 	invalidates: ({ number }) => [Tasks, TaskCounts, Projects, TaskGet.entry({ number })],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ id, field, was, to }) =>
-			UiRpc.wrap(keyed((key) => client.TaskEdit({ id, field, was, to, key }))),
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.TaskEdit({ id, field, was, to, key }))),
 		),
 	)
 }
@@ -241,8 +271,10 @@ export class CreateProject extends Command.Service<CreateProject>()("kira/Create
 	invalidates: () => [Projects],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ project }) =>
-			UiRpc.wrap(keyed((key) => client.ProjectCreate({ project, key }))),
+		withClient(
+			(client, keyed) =>
+				({ project }) =>
+					UiRpc.wrap(keyed((key) => client.ProjectCreate({ project, key }))),
 		),
 	)
 }
@@ -263,8 +295,10 @@ export class EditProject extends Command.Service<EditProject>()("kira/EditProjec
 	invalidates: ({ id }) => [Projects, ProjectGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ id, field, was, to }) =>
-			UiRpc.wrap(keyed((key) => client.ProjectEdit({ id, field, was, to, key }))),
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.ProjectEdit({ id, field, was, to, key }))),
 		),
 	)
 }
@@ -279,19 +313,6 @@ export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
 	},
 ) {}
 
-export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
-	args: { session: NewCodeSession },
-	success: CodeSession,
-	error: Failure,
-	invalidates: () => [CodeSessions],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ session }) =>
-			UiRpc.wrap(keyed((key) => client.CodeStart({ session, key }))),
-		),
-	)
-}
-
 export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 	args: { id: Id, field: CodeSessionField, was: Value, to: Value },
 	success: CodeSession,
@@ -304,8 +325,10 @@ export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 	invalidates: ({ id }) => [CodeSessions, CodeGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ id, field, was, to }) =>
-			UiRpc.wrap(keyed((key) => client.CodeEdit({ id, field, was, to, key }))),
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.CodeEdit({ id, field, was, to, key }))),
 		),
 	)
 }
@@ -317,8 +340,10 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(KiraClient.asEffect(), (client) => ({ seq }) =>
-			UiRpc.wrap(keyed((key) => client.Undo({ seq, key }))),
+		withClient(
+			(client, keyed) =>
+				({ seq }) =>
+					UiRpc.wrap(keyed((key) => client.Undo({ seq, key }))),
 		),
 	)
 }
@@ -327,7 +352,7 @@ export class Join extends UiRpc.CommandService<Join>()("kira/Join", {
 	group: Api,
 	client: KiraClient,
 	tag: "Join",
-	invalidates: () => [Me, People],
+	invalidates: () => [GetMe, People],
 }) {}
 
 /**
@@ -356,9 +381,9 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 	)
 }
 
-/** Everything the screens' data needs, given an HTTP client and secure randomness. */
+/** Everything the screens' data needs, given an HTTP client. */
 export const KiraLayer = Layer.mergeAll(
-	Me.layer,
+	GetMe.layer,
 	People.layer,
 	Agents.layer,
 	TaskCounts.layer,
@@ -373,12 +398,11 @@ export const KiraLayer = Layer.mergeAll(
 	CreateProject.layer,
 	EditProject.layer,
 	DisconnectAgent.layer,
-	StartCode.layer,
 	EditCode.layer,
 	UndoChange.layer,
 	Join.layer,
 	RefreshAll.layer,
-).pipe(Layer.provide(KiraClient.layer))
+).pipe(Layer.provideMerge(KiraClient.layer), Layer.provide(SecureRandom.layerWebCrypto))
 
 /* What the screens read off their queries. */
 
@@ -436,17 +460,18 @@ export const progressByProject = (projects: ProjectsResult) =>
 		),
 	)
 
-type MeResult = Loaded<{ readonly email: string; readonly name: string | null; readonly prefix: string }>
+type MeResult = Loaded<{ readonly email: string; readonly name: string; readonly prefix: string }>
 
 /** The prefix before every task's number: KIR until the workspace has answered. */
 export const prefixShown = (me: MeResult): string => valueOr(me, "KIR", ({ prefix }) => prefix)
 
 /** The person signed in, once they have joined. */
 export const meOf = (me: MeResult): Person | undefined =>
-	valueOr<
-		{ readonly email: string; readonly name: string | null },
-		Person | undefined
-	>(me, undefined, ({ email, name }) => (name === null ? undefined : { email, name }))
+	valueOr<{ readonly email: string; readonly name: string }, Person | undefined>(
+		me,
+		undefined,
+		({ email, name }) => ({ email, name }),
+	)
 
 type PeopleResult = Loaded<ReadonlyArray<Person>>
 
@@ -521,15 +546,29 @@ export const describeTask = (request: string, shown: DetailedTask, description: 
 		to: description,
 	}).pipe(settled(request))
 
-export const archiveTask = (request: string, shown: { readonly id: string; readonly number: number }) =>
-	EditTask.make({ id: shown.id, number: shown.number, field: "archived", was: false, to: true }).pipe(
-		settled(request),
-	)
+export const archiveTask = (
+	request: string,
+	shown: { readonly id: string; readonly number: number },
+) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "archived",
+		was: false,
+		to: true,
+	}).pipe(settled(request))
 
-export const restoreTask = (request: string, shown: { readonly id: string; readonly number: number }) =>
-	EditTask.make({ id: shown.id, number: shown.number, field: "archived", was: true, to: false }).pipe(
-		settled(request),
-	)
+export const restoreTask = (
+	request: string,
+	shown: { readonly id: string; readonly number: number },
+) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "archived",
+		was: true,
+		to: false,
+	}).pipe(settled(request))
 
 /** One field of a task, from what the screen showed to what the person chose. */
 export const editTask = (
