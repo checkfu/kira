@@ -156,6 +156,27 @@ export const handlers = (board: Board, names: CallerHeaders) => {
 				signedIn(headers),
 				run(() => board.restore(backup)),
 			),
+		CodeList: ({ filter, after, take }, { headers }) =>
+			Effect.flatMap(member(headers), (actor) =>
+				run(() =>
+					board.code.list(actor.for ?? actor.by, filter, {
+						take,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+			).pipe(Effect.orDie),
+		CodeGet: ({ id }, { headers }) =>
+			change(headers, (actor) => {
+				const session = found(board.code.get(id))
+				if (session.owner !== (actor.for ?? actor.by)) {
+					throw refusal("NotYours")
+				}
+				return { session, history: board.history("code_session", id) }
+			}),
+		CodeStart: ({ session, key }, { headers }) =>
+			change(headers, (actor) => board.code.start(session, actor, key)),
+		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
+			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
 		Undo: ({ seq, key }, { headers }) => change(headers, (actor) => board.undo(seq, actor, key)),
 	})

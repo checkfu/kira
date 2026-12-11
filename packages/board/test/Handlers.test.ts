@@ -130,4 +130,37 @@ describe("the server's answers", () => {
 			assert.strictEqual(after.tag, "SignedOut")
 		}),
 	)
+
+	it.effect("a person starts a coding session and sees only their own", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			board.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
+			const BOB = { headers: { [ACTOR_HEADER]: "bob@example.com" } }
+			const api = yield* clientOf(board)
+			const session = {
+				id: "s1",
+				title: "Fix login",
+				prompt: "Fix it",
+				harness: "pi",
+				model: "m",
+			} as const
+			const started = yield* api.CodeStart({ session, key: "k1" }, CLAUDE)
+			assert.strictEqual(started.owner, "ada@example.com")
+			yield* api.CodeEdit(
+				{ id: "s1", field: "title", was: "Fix login", to: "Sign-in", key: "k2" },
+				ADA,
+			)
+			const { history } = yield* api.CodeGet({ id: "s1" }, ADA)
+			assert.deepStrictEqual(
+				history.map((line) => line.field),
+				["created", "title"],
+			)
+			assert.strictEqual((yield* Effect.flip(api.CodeGet({ id: "s1" }, BOB))).tag, "NotYours")
+			assert.deepStrictEqual((yield* api.CodeList({ filter: {}, take: 10 }, BOB)).entries, [])
+			assert.deepStrictEqual(
+				(yield* api.CodeList({ filter: {}, take: 10 }, ADA)).entries.map((each) => each.title),
+				["Sign-in"],
+			)
+		}),
+	)
 })

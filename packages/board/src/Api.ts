@@ -1,6 +1,13 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Agent, AgentId } from "./Agents.ts"
+import {
+	CodeSession,
+	CodeSessionField,
+	CodeSessionFilter,
+	CodeSessionListed,
+	NewCodeSession,
+} from "./CodeSessions.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { Refused } from "./Refused.ts"
@@ -119,6 +126,36 @@ export class ProjectPurge extends Rpc.make("ProjectPurge", {
 	error: Refused,
 }) {}
 
+/** The caller's coding sessions, newest first. */
+export class CodeList extends Rpc.make("CodeList", {
+	payload: { filter: CodeSessionFilter, after: Schema.optional(Schema.String), take: Take },
+	success: page(CodeSessionListed),
+}) {}
+
+/** One of the caller's sessions, with its history. Someone else's is NotYours. */
+export class CodeGet extends Rpc.make("CodeGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ session: CodeSession, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+/**
+ * Starts a session for the caller's person. The server then asks Checkfu for
+ * its run, keyed by the session's id, and records what Checkfu answered.
+ */
+export class CodeStart extends Rpc.make("CodeStart", {
+	payload: { session: NewCodeSession, key: Key },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/** Renames, moves, archives or restores one of the caller's sessions. */
+export class CodeEdit extends Rpc.make("CodeEdit", {
+	payload: { id: Id, field: CodeSessionField, was: Value, to: Value, key: Key },
+	success: CodeSession,
+	error: Refused,
+}) {}
+
 /** Puts back one change, by its number in a record's history. */
 export class Undo extends Rpc.make("Undo", {
 	payload: { seq: Schema.Int, key: Key },
@@ -156,6 +193,10 @@ export const Api = RpcGroup.make(
 	ProjectCreate,
 	ProjectEdit,
 	ProjectPurge,
+	CodeList,
+	CodeGet,
+	CodeStart,
+	CodeEdit,
 	Undo,
 	BackupTake,
 	BackupRestore,

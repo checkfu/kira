@@ -9,6 +9,7 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const ada = (at = 1000): Actor => person(ADA, at)
+const CLAUDE_ID = `agent_${"c".repeat(32)}`
 const claude: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 2000 }
 
 const timed = (work: () => void) => {
@@ -287,6 +288,12 @@ describe("backup", () => {
 		made.projects.create({ id: "p1", title: "Launch" }, ada(), "k1")
 		made.tasks.file({ id: "a", title: "Fix the login page", project: "p1" }, ada(), "k2")
 		made.tasks.edit("a", "status", "backlog", "todo", claude, "k3")
+		made.agents.connect(CLAUDE_ID, "Claude", ada())
+		made.code.start(
+			{ id: "s1", title: "Fix it", prompt: "Fix the login page", harness: "pi", model: "m" },
+			ada(),
+			"k5",
+		)
 		const taken = backup(first)
 
 		const second = memory()
@@ -295,6 +302,8 @@ describe("backup", () => {
 		assert.deepStrictEqual(backup(second), taken)
 		assert.deepStrictEqual(copy.tasks.get("a"), made.tasks.get("a"))
 		assert.deepStrictEqual(copy.history("task", "a"), made.history("task", "a"))
+		assert.deepStrictEqual(copy.agents.get(CLAUDE_ID), made.agents.get(CLAUDE_ID))
+		assert.deepStrictEqual(copy.code.get("s1"), made.code.get("s1"))
 		assert.deepStrictEqual(
 			copy.tasks.list({ text: "login" }, { take: 5 }).entries.map((task) => task.id),
 			["a"],

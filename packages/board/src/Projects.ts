@@ -94,7 +94,9 @@ export const projectType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound", "Nobody here has that email.")
 		}
 	},
-	hasChildren: (id) => any(sql, "SELECT 1 FROM tasks WHERE project = ? LIMIT 1", id),
+	hasChildren: (id) =>
+		any(sql, "SELECT 1 FROM tasks WHERE project = ? LIMIT 1", id) ||
+		any(sql, "SELECT 1 FROM code_sessions WHERE project = ? LIMIT 1", id),
 })
 
 export const makeProjects = (sql: Sql, records: Records) => {
