@@ -5,16 +5,26 @@ import { AGENT_HEADER, ACTOR_HEADER } from "@kira/core/Session.middleware"
 import { ISSUE_PREFIX, WORKSPACE } from "@kira/core/Workspace"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { IssueId } from "@kira/issues/Issue.id"
-import { IssueDescription, IssueTitle, Priority, Status, Title } from "@kira/issues/Issue.values"
+import {
+	IssueDescription,
+	IssueTitle,
+	OPEN,
+	Priority,
+	Status,
+	Title,
+} from "@kira/issues/Issue.values"
 import { issueKey } from "@kira/issues/IssueCard"
 import type { IssueCard, IssueDetails } from "@kira/issues/IssueCard"
 import type { ActivityEntry } from "@kira/issues/IssueDetail.view"
 import { ProjectId } from "@kira/issues/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/issues/Project.values"
 import type { Day } from "@kira/issues/Project.values"
-import type { ProjectCard } from "@kira/issues/ProjectCard"
+import type { IssueCardFilter } from "@kira/issues/IssueCards.projection"
+import type { ProjectWithProgress } from "@kira/issues/IssueProjectSearch.query"
+import type { AtLeast } from "@alchemy.run/domain/Query"
 import type { IssueProjectActivityEntry } from "@kira/issues/IssueProjectDetail.view"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
+import * as Context from "effect/Context"
 import * as SecureRandom from "effect/crypto/SecureRandom"
 import * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
@@ -23,6 +33,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Ref from "effect/Ref"
 import * as Schema from "effect/Schema"
 
 /**
@@ -49,6 +60,7 @@ const IssueSummary = Schema.Struct({
 	assignee: Schema.NullOr(Schema.String),
 	project: Schema.NullOr(Schema.String),
 	archived: Schema.Boolean,
+	updatedAt: Schema.String,
 })
 type IssueSummary = typeof IssueSummary.Type
 
@@ -64,7 +76,6 @@ const IssueInFull = Schema.Struct({
 	...IssueSummary.fields,
 	description: Schema.String,
 	filedAt: Schema.String,
-	updatedAt: Schema.String,
 	activity: Schema.Array(ActivityLine),
 })
 type IssueInFull = typeof IssueInFull.Type
@@ -259,10 +270,14 @@ const Whoami = Tool.make("whoami", {
 }).annotate(Tool.Readonly, true)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or by key (${ISSUE_PREFIX}-12), newest first, and the projects whose names match.`,
+	description: `Find issues by words in the title or by key (${ISSUE_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every issue the filters allow. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
-		status: Schema.optional(Status),
+		status: Schema.optional(
+			Schema.Union([Status, Schema.Literal("open")]).annotate({
+				description: 'One status, or "open" for every issue not done, canceled or a duplicate',
+			}),
+		),
 		project: Schema.optional(
 			ProjectName.annotate({ description: 'Only issues in this project, or "none"' }),
 		),
@@ -271,10 +286,18 @@ const Search = Tool.make("search", {
 			Schema.Boolean.annotate({ description: "Include archived issues. Default false." }),
 		),
 		limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+		after: Schema.optional(
+			Schema.String.annotate({
+				description: "The cursor an earlier answer gave, for its next page",
+			}),
+		),
 	}),
 	success: Schema.Struct({
 		issues: Schema.Array(IssueSummary),
 		more: Schema.Boolean,
+		cursor: Schema.NullOr(Schema.String).annotate({
+			description: "Pass as after for the next page; null on the last",
+		}),
 		projects: Schema.Array(ProjectSummary),
 	}),
 	failure: Refused,
@@ -369,10 +392,6 @@ const dayText = (day: Day | null) => {
 const dayOf = (text: string | null | undefined): Day | null =>
 	text === null || text === undefined ? null : Number(text.replaceAll("-", ""))
 
-const DONE: ReadonlySet<Status> = new Set(["done"])
-const COUNTED: (status: Status) => boolean = (status) =>
-	status !== "canceled" && status !== "duplicate"
-
 interface Sealed {
 	readonly subject: string
 	readonly box: string
@@ -422,6 +441,32 @@ const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
 
 const isRefused = Schema.is(Refused)
 
+const isWrite = (value: unknown): value is AtLeast =>
+	typeof value === "object" &&
+	value !== null &&
+	"stream" in value &&
+	typeof value.stream === "string" &&
+	"version" in value &&
+	typeof value.version === "number"
+
+/**
+ * The writes a command's receipt names: its own stream and version, or for a
+ * decision, one commit per record it wrote.
+ */
+const writesOf = (receipt: unknown): ReadonlyArray<AtLeast> => {
+	const commits =
+		typeof receipt === "object" && receipt !== null && "commits" in receipt
+			? receipt.commits
+			: undefined
+	const listed: ReadonlyArray<unknown> = Array.isArray(commits) ? commits : []
+	const all = [receipt, ...listed].filter(isWrite)
+	return all.map(({ stream, version, sig }) => ({
+		stream,
+		version,
+		...(sig === undefined ? {} : { sig }),
+	}))
+}
+
 /** Every failure becomes a refusal with a reason. */
 const refusing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	effect.pipe(Effect.mapError((error) => (isRefused(error) ? error : reasonOf(error))))
@@ -438,30 +483,28 @@ const summaryOf = (
 	assignee: card.assignee,
 	project: nameOf(card.project),
 	archived: card.archived,
+	updatedAt: DateTime.formatIso(card.updatedAt),
 })
 
 const projectSummaryOf = (
-	project: ProjectCard,
+	project: ProjectWithProgress,
 	texts: Readonly<Record<string, string>>,
-	cards: ReadonlyArray<IssueCard>,
-): ProjectSummary => {
-	const counted = cards.filter(
-		(card) => card.project === project.id && !card.archived && COUNTED(card.status),
-	)
-	return {
-		name: textOf(texts, project.title),
-		status: project.status,
-		priority: project.priority,
-		lead: project.lead,
-		start: dayText(project.start),
-		target: dayText(project.target),
-		archived: project.archived,
-		progress: {
-			done: counted.filter((card) => DONE.has(card.status)).length,
-			total: counted.length,
-		},
-	}
-}
+): ProjectSummary => ({
+	name: textOf(texts, project.title),
+	status: project.status,
+	priority: project.priority,
+	lead: project.lead,
+	start: dayText(project.start),
+	target: dayText(project.target),
+	archived: project.archived,
+	progress: project.progress,
+})
+
+/** The writes this call has made, so what it reads next includes them. */
+class Sent extends Context.Service<Sent, Ref.Ref<ReadonlyArray<AtLeast>>>()("Door/Sent") {}
+
+/** At most this many pages are read to answer one call. */
+const MAX_PAGES = 25
 
 export const DoorHandlers = DoorTools.toLayer(
 	Effect.gen(function* () {
@@ -480,17 +523,67 @@ export const DoorHandlers = DoorTools.toLayer(
 			).pipe(Effect.mapError(() => refused("Unauthorized", "This call has no agent."))),
 		)
 
-		const board = Effect.flatMap(headers, (h) =>
-			Effect.map(client.IssueBoard.get(WORKSPACE, { headers: h }), (state) =>
-				Object.values(state?.issues ?? {}),
-			),
+		/** The receipts of the writes this call has made, for reads to wait on. */
+		const sent = Effect.flatMap(Effect.serviceOption(Sent), (ref) =>
+			Option.isSome(ref) ? Ref.get(ref.value) : Effect.succeed<ReadonlyArray<AtLeast>>([]),
 		)
 
-		const projectCards = Effect.flatMap(headers, (h) =>
-			Effect.map(client.IssueProjects.get(WORKSPACE, { headers: h }), (state) =>
-				Object.values(state?.projects ?? {}),
-			),
-		)
+		/** One page of issues, newest first, including this call's own writes. */
+		const issuePage = (
+			filter: IssueCardFilter,
+			page: { readonly after?: string | undefined; readonly take: number },
+		) =>
+			Effect.gen(function* () {
+				const h = yield* headers
+				const atLeast = yield* sent
+				return yield* client.IssueSearch(filter, {
+					headers: h,
+					take: page.take,
+					...(page.after === undefined ? {} : { after: page.after }),
+					...(atLeast.length === 0 ? {} : { atLeast }),
+				})
+			})
+
+		/** Every issue a filter wants, a page at a time. */
+		const allIssues = (filter: IssueCardFilter) =>
+			Effect.gen(function* () {
+				const cards: Array<IssueCard> = []
+				let after: string | undefined
+				for (let pages = 0; pages < MAX_PAGES; pages++) {
+					const page = yield* issuePage(filter, { after, take: 200 })
+					cards.push(...page.entries)
+					if (page.cursor === null) {
+						break
+					}
+					after = page.cursor
+				}
+				return cards
+			})
+
+		/** Every project, archived ones included, with its progress. */
+		const allProjects = Effect.gen(function* () {
+			const h = yield* headers
+			const atLeast = yield* sent
+			const projects: Array<ProjectWithProgress> = []
+			let after: string | undefined
+			for (let pages = 0; pages < MAX_PAGES; pages++) {
+				const page = yield* client.IssueProjectSearch(
+					{ archived: true },
+					{
+						headers: h,
+						take: 200,
+						...(after === undefined ? {} : { after }),
+						...(atLeast.length === 0 ? {} : { atLeast }),
+					},
+				)
+				projects.push(...page.entries)
+				if (page.cursor === null) {
+					break
+				}
+				after = page.cursor
+			}
+			return projects
+		})
 
 		const open = (sealed: ReadonlyArray<Sealed>) =>
 			sealed.length === 0
@@ -502,34 +595,34 @@ export const DoorHandlers = DoorTools.toLayer(
 						),
 					)
 
-		/** Every issue and project, with their titles opened. */
-		const everything = Effect.gen(function* () {
-			const cards = (yield* board).toSorted((a, b) => b.number - a.number)
-			const projects = yield* projectCards
-			const texts = yield* open([
-				...cards.map((card) => card.title),
-				...projects.map((project) => project.title),
-			])
+		/** Every project, with its title opened, and the name of a project by its id. */
+		const projectsNamed = Effect.gen(function* () {
+			const projects = yield* allProjects
+			const texts = yield* open(projects.map((project) => project.title))
 			const nameOf = (id: string | null) => {
 				const project = id === null ? undefined : projects.find((p) => p.id === id)
 				return project === undefined ? null : textOf(texts, project.title)
 			}
-			return { cards, projects, texts, nameOf }
+			return { projects, texts, nameOf }
 		})
 
 		const findCard = (key: string) =>
-			Effect.flatMap(board, (cards) => {
+			Effect.gen(function* () {
 				const number = numberOfKey(key)
-				const card = cards.find((c) => c.number === number)
+				const page =
+					number === undefined
+						? undefined
+						: yield* issuePage({ number, archived: true }, { take: 1 })
+				const card = page?.entries[0]
 				return card === undefined
-					? Effect.fail(refused("IssueNotFiled", `There's no issue ${key}.`))
-					: Effect.succeed(card)
+					? yield* Effect.fail(refused("IssueNotFiled", `There's no issue ${key}.`))
+					: card
 			})
 
 		/** A project by its name (any case) or its id. Two projects with the name is a question back. */
 		const findProject = (name: string) =>
 			Effect.gen(function* () {
-				const { projects, texts } = yield* everything
+				const { projects, texts } = yield* projectsNamed
 				const wanted = name.trim().toLowerCase()
 				const found = projects.filter(
 					(project) =>
@@ -558,7 +651,8 @@ export const DoorHandlers = DoorTools.toLayer(
 		const inFull = (card: IssueCard) =>
 			Effect.gen(function* () {
 				const h = yield* headers
-				const { texts: titles, nameOf } = yield* everything
+				const { texts: names, nameOf } = yield* projectsNamed
+				const titles = { ...names, ...(yield* open([card.title])) }
 				const detail = yield* client.IssueDetail.get(card.id, { headers: h })
 				const issue: IssueDetails | undefined = detail?.issue ?? undefined
 				const activity: ReadonlyArray<ActivityEntry> = detail?.activity ?? []
@@ -579,7 +673,6 @@ export const DoorHandlers = DoorTools.toLayer(
 					...summaryOf(card, texts, nameOf),
 					description: issue === undefined ? "" : textOf(texts, issue.description),
 					filedAt: DateTime.formatIso(card.filedAt),
-					updatedAt: DateTime.formatIso(card.updatedAt),
 					activity: activity.map((line) => ({
 						by: line.by,
 						did: said[line.kind],
@@ -591,10 +684,12 @@ export const DoorHandlers = DoorTools.toLayer(
 				return full
 			})
 
-		const projectInFull = (project: ProjectCard) =>
+		const projectInFull = (project: ProjectWithProgress) =>
 			Effect.gen(function* () {
 				const h = yield* headers
-				const { cards, texts: titles, nameOf } = yield* everything
+				const { texts: names, nameOf } = yield* projectsNamed
+				const cards = yield* allIssues({ project: project.id })
+				const titles = { ...names, ...(yield* open(cards.map((card) => card.title))) }
 				const detail = yield* client.IssueProjectDetail.get(project.id, { headers: h })
 				const activity: ReadonlyArray<IssueProjectActivityEntry> = detail?.activity ?? []
 				const description = detail?.project?.description
@@ -616,11 +711,9 @@ export const DoorHandlers = DoorTools.toLayer(
 								? textOf(texts, value)
 								: value
 				const full: ProjectInFull = {
-					...projectSummaryOf(project, texts, cards),
+					...projectSummaryOf(project, texts),
 					description: description === undefined ? "" : textOf(texts, description),
-					issues: cards
-						.filter((card) => card.project === project.id && !card.archived)
-						.map((card) => summaryOf(card, texts, nameOf)),
+					issues: cards.map((card) => summaryOf(card, texts, nameOf)),
 					activity: activity.map((line) => ({
 						by: line.by,
 						did: saidOfProject[line.kind],
@@ -644,11 +737,16 @@ export const DoorHandlers = DoorTools.toLayer(
 			Effect.gen(function* () {
 				const h = yield* headers
 				const { agent } = yield* who
-				return yield* send({
+				const receipt = yield* send({
 					headers: h,
 					consistency: "strong",
 					...(key === undefined ? {} : { commandId: `${agent}:${key}` }),
 				})
+				const ref = yield* Effect.serviceOption(Sent)
+				if (Option.isSome(ref)) {
+					yield* Ref.update(ref.value, (receipts) => [...receipts, ...writesOf(receipt)])
+				}
+				return receipt
 			}).pipe(Effect.mapError(reasonOf))
 
 		/**
@@ -993,7 +1091,7 @@ export const DoorHandlers = DoorTools.toLayer(
 			})
 
 		const projectById = (id: ProjectId) =>
-			Effect.flatMap(projectCards, (projects) => {
+			Effect.flatMap(allProjects, (projects) => {
 				const project = projects.find((p) => p.id === id)
 				return project === undefined
 					? Effect.fail(refused("IssueProjectNotCreated", "There's no such project."))
@@ -1018,44 +1116,68 @@ export const DoorHandlers = DoorTools.toLayer(
 						}
 					}),
 				),
-			search: ({ text, status, project, assignee, archived, limit }) =>
+			search: ({ text, status, project, assignee, archived, limit, after }) =>
 				refusing(
 					Effect.gen(function* () {
 						const { person } = yield* who
-						const { cards, projects, texts, nameOf } = yield* everything
+						const { projects, texts: names, nameOf } = yield* projectsNamed
 						const words = (text ?? "").trim().toLowerCase()
 						const byNumber = numberOfKey(words)
-						const wanted = assignee === "me" ? person : assignee
-						const inProject =
-							project === undefined || project === "none" ? null : (yield* findProject(project)).id
-						const found: Array<IssueSummary> = cards
-							.filter((card) => archived === true || !card.archived)
-							.filter((card) => status === undefined || card.status === status)
-							.filter(
-								(card) =>
-									project === undefined ||
-									(project === "none" ? card.project === null : card.project === inProject),
-							)
-							.filter(
-								(card) =>
-									wanted === undefined ||
-									(wanted === "none" ? card.assignee === null : card.assignee === wanted),
-							)
-							.filter(
-								(card) =>
-									words === "" ||
-									card.number === byNumber ||
-									textOf(texts, card.title).toLowerCase().includes(words),
-							)
-							.map((card) => summaryOf(card, texts, nameOf))
 						const max = limit ?? 50
+						const filter: IssueCardFilter = {
+							...(status === undefined ? {} : { statuses: status === "open" ? OPEN : [status] }),
+							...(project === undefined
+								? {}
+								: { project: project === "none" ? null : (yield* findProject(project)).id }),
+							...(assignee === undefined
+								? {}
+								: {
+										assignee:
+											assignee === "none"
+												? null
+												: assignee === "me"
+													? person
+													: Email.make(assignee),
+									}),
+							...(archived === true ? { archived: true } : {}),
+							...(byNumber === undefined ? {} : { number: byNumber }),
+						}
+						const found: Array<IssueSummary> = []
+						const matchesAll = words === "" || byNumber !== undefined
+						// The number of the last issue read: the cursor of the next page.
+						let cursor: string | null = null
+						let from = after
+						reading: for (let pages = 0; pages < MAX_PAGES; pages++) {
+							const page = yield* issuePage(filter, { after: from, take: matchesAll ? max : 200 })
+							const texts = { ...names, ...(yield* open(page.entries.map((card) => card.title))) }
+							for (const card of page.entries) {
+								if (found.length === max) {
+									break reading
+								}
+								cursor = String(card.number)
+								if (matchesAll || textOf(texts, card.title).toLowerCase().includes(words)) {
+									found.push(summaryOf(card, texts, nameOf))
+								}
+							}
+							if (page.cursor === null) {
+								cursor = null
+								break
+							}
+							from = page.cursor
+						}
 						return {
-							issues: found.slice(0, max),
-							more: found.length > max,
-							projects: projects
-								.filter((p) => archived === true || !p.archived)
-								.filter((p) => words === "" || textOf(texts, p.title).toLowerCase().includes(words))
-								.map((p) => projectSummaryOf(p, texts, cards)),
+							issues: found,
+							more: cursor !== null,
+							cursor,
+							projects:
+								after !== undefined
+									? []
+									: projects
+											.filter((p) => archived === true || !p.archived)
+											.filter(
+												(p) => words === "" || textOf(names, p.title).toLowerCase().includes(words),
+											)
+											.map((p) => projectSummaryOf(p, names)),
 						}
 					}),
 				),
@@ -1097,7 +1219,7 @@ export const DoorHandlers = DoorTools.toLayer(
 								? {}
 								: { issue: yield* inFull(yield* findCard(result.issue)) }),
 						}
-					}),
+					}).pipe(Effect.provideServiceEffect(Sent, Ref.make<ReadonlyArray<AtLeast>>([]))),
 				),
 		}
 	}),

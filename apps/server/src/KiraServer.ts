@@ -12,12 +12,13 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { connectAgent, DoorMcp } from "./Door.ts"
 import { actorOf, SessionLive } from "./Session.ts"
+import { CardStoresD1 } from "./CardDatabase.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
 
 const KiraLive = Layer.mergeAll(SessionLive, MembershipLive).pipe(
 	Layer.provideMerge(Kira.layer(KiraHandlers)),
 	Layer.provideMerge(TextVault),
-	Layer.provide(TextStoreD1),
+	Layer.provide(Layer.mergeAll(TextStoreD1, CardStoresD1)),
 	Layer.provide(
 		Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding),
 	),

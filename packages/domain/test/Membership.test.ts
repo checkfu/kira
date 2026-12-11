@@ -7,7 +7,7 @@ import { AgentClient, AgentConnect, AgentDisconnect } from "@kira/core/Agent/Age
 import { Agent } from "@kira/core/Agent/Agent.aggregate"
 import { AgentId } from "@kira/core/Agent/Agent.id"
 import { Email } from "@kira/core/Email"
-import { Kira, KiraHandlers } from "../src/Kira.model.ts"
+import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 import { JoinWorkspace, PersonName } from "@kira/core/Person/JoinWorkspace.command"
 import { Membership } from "@kira/core/Person/Membership.middleware"
 import { requireActive } from "@kira/core/Person/Membership.live"
@@ -34,7 +34,7 @@ it.effect("only an active person gets past the gate", () =>
 		yield* requireActive.pipe(asAda)
 	}).pipe(
 		Effect.provide(
-			Kira.layer(KiraHandlers).pipe(
+			Kira.layer(KiraInMemory).pipe(
 				Layer.provide(Domain.VaultTest),
 				Layer.provide(Domain.InMemory),
 			),
@@ -79,7 +79,7 @@ it.effect("an agent gets past the gate only while it is connected, for its own p
 		assert.strictEqual((yield* requireActive.pipe(asAdasAgent, Effect.flip))._tag, "Unauthorized")
 	}).pipe(
 		Effect.provide(
-			Kira.layer(KiraHandlers).pipe(
+			Kira.layer(KiraInMemory).pipe(
 				Layer.provide(Domain.VaultTest),
 				Layer.provide(Domain.InMemory),
 			),

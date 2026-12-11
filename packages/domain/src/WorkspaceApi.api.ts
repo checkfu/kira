@@ -35,5 +35,5 @@ export class WorkspaceApi extends Domain.Api("WorkspaceApi", {
 		"Directory",
 		"Agents",
 	],
-	queries: ["OpenTexts"],
+	queries: ["OpenTexts", "IssueSearch", "IssueProjectSearch"],
 }) {}
