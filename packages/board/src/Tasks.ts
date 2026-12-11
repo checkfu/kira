@@ -75,6 +75,7 @@ export type TaskListed = typeof TaskListed.Type
 
 export const TaskFilter = Schema.Struct({
 	statuses: Schema.optional(Schema.Array(Status)),
+	priorities: Schema.optional(Schema.Array(Priority)),
 	/** A project's id, or null for tasks in no project. */
 	project: Schema.optional(Schema.NullOr(Id)),
 	assignee: Schema.optional(Schema.NullOr(Email)),
@@ -156,6 +157,10 @@ const whereOf = (filter: TaskFilter) => {
 	if (filter.statuses !== undefined) {
 		where.push("tasks.status IN (SELECT value FROM json_each(?))")
 		binds.push(JSON.stringify(filter.statuses))
+	}
+	if (filter.priorities !== undefined) {
+		where.push("tasks.priority IN (SELECT value FROM json_each(?))")
+		binds.push(JSON.stringify(filter.priorities))
 	}
 	for (const field of ["project", "assignee"] as const) {
 		const value = filter[field]

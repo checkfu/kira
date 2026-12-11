@@ -15,6 +15,15 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import {
+	Chosen,
+	FilterBar,
+	FilterField,
+	FilterMenu,
+	filterOf,
+	nothingChosen,
+	picked,
+} from "./FilterBar.ts"
 import { changeOf, listFields, TASK_KEYS, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Task.ts"
 import { Status, taskKey } from "./Task.ts"
@@ -69,6 +78,11 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	ChosePalette: { id: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	RequestedMore: {},
+	OpenedFilter: {},
+	ClosedFilter: {},
+	TypedFilter: { query: Schema.String },
+	PickedFilter: { value: Schema.String },
+	RemovedFilter: { field: FilterField },
 })
 
 /** How long a row the page just added stays tinted before it fades back. */
@@ -128,8 +142,10 @@ const TITLES: Record<TaskList, string> = { all: "Tasks", mine: "My tasks", triag
 const listFilter = (
 	props: { readonly project: string | null; readonly list: TaskList },
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
+	chosen: Chosen,
 ): TaskFilter | undefined => {
-	const base = within(props.project)
+	// what the reader chose narrows the list; what the list itself is (a project, mine, triage) holds
+	const base = { ...filterOf(chosen), ...within(props.project) }
 	switch (props.list) {
 		case "all":
 			return base
@@ -141,6 +157,7 @@ const listFilter = (
 }
 
 const styles = stylex.create({
+	filters: { paddingInline: 16, paddingBlock: 6 },
 	newTask: {
 		color: { default: color.muted, ":hover": color.fg },
 		fontSize: text.base,
@@ -194,6 +211,8 @@ export const TasksPage = Html.component({
 		fresh: Schema.Array(Schema.String),
 		outcomes: Schema.Array(Outcome),
 		palette: Schema.NullOr(PaletteState),
+		chosen: Chosen,
+		filterMenu: FilterMenu,
 	}),
 	message: TasksPageMessage,
 	queries: {
@@ -202,9 +221,15 @@ export const TasksPage = Html.component({
 		tasks: {
 			query: Tasks,
 			args: ({ props, model, queries }) => {
-				const filter = listFilter(props, queries.me)
+				const filter = listFilter(props, queries.me, model.chosen)
 				// triage is one status, oldest first; the other lists take the tab's statuses
-				const statuses = props.list === "triage" ? undefined : statusesOf(model.tab)
+				const tab = props.list === "triage" ? undefined : statusesOf(model.tab)
+				const statuses =
+					tab === undefined
+						? filter?.statuses
+						: filter?.statuses === undefined
+							? tab
+							: tab.filter((status) => filter.statuses?.includes(status))
 				return filter === undefined
 					? undefined
 					: {
@@ -216,8 +241,8 @@ export const TasksPage = Html.component({
 		// What each group's header says: the list holds only its first pages.
 		counts: {
 			query: TaskCounts,
-			args: ({ props, queries }) => {
-				const filter = listFilter(props, queries.me)
+			args: ({ props, model, queries }) => {
+				const filter = listFilter(props, queries.me, model.chosen)
 				return filter === undefined ? undefined : { filter }
 			},
 		},
@@ -231,6 +256,8 @@ export const TasksPage = Html.component({
 		fresh: [],
 		outcomes: [],
 		palette: null,
+		chosen: nothingChosen,
+		filterMenu: null,
 	}),
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
@@ -245,6 +272,15 @@ export const TasksPage = Html.component({
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return TasksPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
+			ClosedFilter: () => $.evolve({ filterMenu: null }),
+			TypedFilter: ({ query }) =>
+				$.evolve({ filterMenu: (menu) => (menu === null ? null : { ...menu, query }) }),
+			PickedFilter: ({ value }) => {
+				const next = picked($.model.filterMenu, $.model.chosen, value)
+				return $.evolve({ filterMenu: next.menu, chosen: next.chosen })
+			},
+			RemovedFilter: ({ field }) => $.evolve({ chosen: (chosen) => ({ ...chosen, [field]: [] }) }),
 			ChangedComposer: ({ open }) =>
 				$.evolve({
 					draft: (d) =>
@@ -412,6 +448,26 @@ export const TasksPage = Html.component({
 			}),
 			inProject !== null &&
 				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
+			h.div.attrs(sx(styles.filters)).children(
+				FilterBar(h, {
+					chosen: model.chosen,
+					menu: model.filterMenu,
+					people: peopleOf(h.queries.people),
+					projects: projectsOf(h.queries.projects),
+					fixed: [
+						...(h.props.list === "triage" ? (["status"] as const) : []),
+						...(h.props.list === "mine" ? (["assignee"] as const) : []),
+						...(h.props.project === null ? [] : (["project"] as const)),
+					],
+					messages: {
+						opened: TasksPageMessage.OpenedFilter(),
+						closed: TasksPageMessage.ClosedFilter(),
+						typed: (query) => TasksPageMessage.TypedFilter({ query }),
+						picked: (value) => TasksPageMessage.PickedFilter({ value }),
+						removed: (field) => TasksPageMessage.RemovedFilter({ field }),
+					},
+				}),
+			),
 			h.props.list !== "triage" &&
 				h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
 					TABS.map(({ tab, label }) =>
