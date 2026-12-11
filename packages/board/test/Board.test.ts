@@ -280,6 +280,31 @@ describe("history and undo", () => {
 	})
 })
 
+describe("filters", () => {
+	it("narrows a list by priority, with status, assignee and project too", () => {
+		const { tasks, projects } = board()
+		projects.create({ id: "p", title: "P" }, ada(), "k0")
+		tasks.file(
+			{ id: "a", title: "A", priority: "urgent", project: "p", assignee: ADA },
+			ada(),
+			"k1",
+		)
+		tasks.file({ id: "b", title: "B", priority: "urgent", status: "done" }, ada(), "k2")
+		tasks.file({ id: "c", title: "C", priority: "low", project: "p" }, ada(), "k3")
+		const ids = (filter: Parameters<typeof tasks.list>[0]) =>
+			tasks
+				.list(filter, { take: 10 })
+				.entries.map((t) => t.id)
+				.toSorted()
+		assert.deepStrictEqual(ids({ priorities: ["urgent"] }), ["a", "b"])
+		assert.deepStrictEqual(ids({ priorities: ["urgent", "low"], project: "p" }), ["a", "c"])
+		assert.deepStrictEqual(ids({ priorities: ["urgent"], statuses: ["backlog"], assignee: ADA }), [
+			"a",
+		])
+		assert.strictEqual(tasks.counts({ priorities: ["low"] }).backlog, 1)
+	})
+})
+
 describe("messages", () => {
 	const BOB = "bob@example.com"
 	const bob = (at = 1000): Actor => person(BOB, at)
