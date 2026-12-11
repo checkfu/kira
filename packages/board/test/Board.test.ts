@@ -547,6 +547,27 @@ describe("links", () => {
 })
 
 describe("stars", () => {
+	it("leave out a star or link whose record isn't there, as a restored backup can carry", () => {
+		const sql = memory()
+		const { tasks, stars, links, people } = makeBoard(sql)
+		people.join(ADA, "Ada", person(ADA, 1))
+		tasks.file({ id: "t", title: "Here" }, ada(), "f1")
+		stars.star("task", "t", ada())
+		sql.run(
+			"INSERT INTO stars (person, record_type, record, at) VALUES (?, 'task', 'gone', 5)",
+			ADA,
+		)
+		sql.run(
+			`INSERT INTO links (id, source_type, source, kind, target_type, target, created_at, updated_at)
+			VALUES ('task:t>refs>task:gone', 'task', 't', 'refs', 'task', 'gone', 5, 5)`,
+		)
+		assert.deepStrictEqual(
+			stars.of(ADA).map((star) => star.id),
+			["t"],
+		)
+		assert.deepStrictEqual(links.of("task", "t"), [])
+	})
+
 	it("are each person's own, listed in the order starred, and go with a purged record", () => {
 		const { tasks, projects, stars, people } = board()
 		people.join(BEN, "Ben", person(BEN, 1))

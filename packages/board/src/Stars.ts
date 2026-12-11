@@ -71,7 +71,8 @@ export const makeStars = (sql: Sql) => {
 				FROM stars
 				LEFT JOIN tasks ON stars.record_type = 'task' AND tasks.id = stars.record
 				LEFT JOIN projects ON stars.record_type = 'project' AND projects.id = stars.record
-				WHERE stars.person = ?
+				-- a star whose record isn't there (a restored backup can carry one) is left out
+				WHERE stars.person = ? AND COALESCE(tasks.id, projects.id) IS NOT NULL
 				ORDER BY stars.at, stars.rowid`,
 				person,
 			).map((row) => ({ ...row, archived: row.archived === 1 })),
