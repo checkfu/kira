@@ -40,6 +40,8 @@ CREATE TABLE changes (
 	undoes INTEGER
 );
 CREATE INDEX changes_record ON changes (type, record, seq);
+-- an agent's day of changes, read as its session
+CREATE INDEX changes_by ON changes (by, at);
 
 CREATE TABLE projects (
 	id TEXT PRIMARY KEY,

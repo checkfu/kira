@@ -6,7 +6,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
+import { AgentId } from "@kira/board/Agents"
 import type { Agent } from "@kira/board/Agents"
+import type { Session } from "@kira/board/Sessions"
 import type { RefusalNoted } from "@kira/board/Refusals"
 import { REFUSALS } from "@kira/board/Refused"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
@@ -30,6 +32,8 @@ import {
 	peopleOf,
 	prefixShown,
 	RefusalsOf,
+	SessionsOf,
+	UndoSession,
 } from "./Kira.ts"
 import { ago } from "./ActivityFeed.ts"
 import { taskKey } from "./Task.ts"
@@ -64,6 +68,7 @@ const Section = Schema.Literals([
 	"backup",
 	"mcp",
 	"refused",
+	"sessions",
 ])
 type Section = typeof Section.Type
 
@@ -95,6 +100,7 @@ const groups: ReadonlyArray<{
 		label: "Agents",
 		items: [
 			{ id: "mcp", label: "MCP server", icon: "plug" },
+			{ id: "sessions", label: "Sessions", icon: "clock" },
 			{ id: "refused", label: "Refused commands", icon: "alert" },
 		],
 	},
@@ -108,6 +114,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedDisconnect: { agentId: Schema.String },
 	Disconnected: { reason: Schema.NullOr(Schema.String) },
+	ClickedUndoSession: { agent: Schema.String, day: Schema.String },
+	UndidSession: { undone: Schema.Int, left: Schema.Int },
 	ClickedBackup: {},
 	BackedUp: { error: Schema.NullOr(Schema.String) },
 	Noop: {},
@@ -298,6 +306,10 @@ export const Settings = Html.component({
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
 		directory: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		agents: { query: Agents, args: ({ model }) => (model.open ? {} : undefined) },
+		sessions: {
+			query: SessionsOf,
+			args: ({ model }) => (model.open && model.section === "sessions" ? { take: 100 } : undefined),
+		},
 		// read only while its page shows
 		refusals: {
 			query: RefusalsOf,
@@ -337,6 +349,23 @@ export const Settings = Html.component({
 						),
 					),
 				Disconnected: ({ reason }) => $.evolve({ error: reason }),
+				ClickedUndoSession: ({ agent, day }) =>
+					$.evolve({ error: null }).run(
+						UndoSession.make({ agent: AgentId.make(agent), day }).pipe(
+							Command.match({
+								onSuccess: (done) => SettingsMessage.UndidSession(done),
+								onFailure: (failure) =>
+									SettingsMessage.Disconnected({ reason: failureText(failure) }),
+							}),
+						),
+					),
+				UndidSession: ({ undone, left }) =>
+					$.evolve({
+						error:
+							left === 0
+								? null
+								: `${undone} put back. ${left} couldn't be: they have changed since.`,
+					}),
 				ClickedBackup: () =>
 					$.evolve({ error: null }).run(
 						DownloadBackup.make({}).pipe(
@@ -353,6 +382,8 @@ export const Settings = Html.component({
 				directory: h.queries.directory,
 				agents: h.queries.agents,
 				refusals: h.queries.refusals,
+				sessions: h.queries.sessions,
+				error: model.error,
 				mcp: mcpUrlOf(h.queries.door),
 			})
 			return Dialog(h, {
@@ -421,6 +452,8 @@ interface PageData {
 	readonly directory: DirectoryQuery
 	readonly agents: AgentsQuery
 	readonly refusals: AsyncResult.AsyncResult<ReadonlyArray<RefusalNoted>, unknown>
+	readonly sessions: AsyncResult.AsyncResult<ReadonlyArray<Session>, unknown>
+	readonly error: string | null
 	readonly mcp: string | null
 }
 
@@ -561,6 +594,62 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 											),
 									),
 							),
+				),
+			]
+		}
+		case "sessions": {
+			const people = peopleOf(data.directory)
+			const agents = new Map(agentsOf(data.agents))
+			const nameOf = (email: string | null) =>
+				email === null ? "someone" : (people.find((p) => p.email === email)?.name ?? email)
+			const sessions = Option.getOrUndefined(AsyncResult.value(data.sessions))
+			return [
+				...header(
+					"Sessions",
+					"What each connected agent changed, a day at a time. Undo puts back everything from that day that still stands; a change someone has since changed again is left as it is.",
+				),
+				data.error === null ? null : h.p.attrs(sx(styles.empty)).children(data.error),
+				h.div.attrs(sx(styles.card)).children(
+					sessions === undefined
+						? h.p
+								.attrs(sx(styles.empty))
+								.children(
+									AsyncResult.isFailure(data.sessions) ? "Couldn't load these." : "Loading…",
+								)
+						: sessions.length === 0
+							? h.p.attrs(sx(styles.empty)).children("No agent has changed anything yet.")
+							: sessions.map((session) => {
+									const client = agents.get(session.agent)?.client ?? "An agent"
+									return h.div
+										.key(`${session.agent}:${session.day}`)
+										.attrs(sx(styles.row))
+										.children(
+											Avatar(h, { id: session.agent, name: client, agent: true }, 24),
+											h.div
+												.attrs(sx(styles.rowText))
+												.children(
+													h.span
+														.attrs(sx(styles.label))
+														.children(`${client} for ${nameOf(session.for)} · ${session.day}`),
+													h.span
+														.attrs(sx(styles.hint))
+														.children(
+															`${session.changes} ${session.changes === 1 ? "change" : "changes"}, ${session.standing} still standing`,
+														),
+												),
+											session.standing === 0
+												? null
+												: Button(h, { size: "sm", emphasis: "outline" })
+														.on(
+															"click",
+															SettingsMessage.ClickedUndoSession({
+																agent: session.agent,
+																day: session.day,
+															}),
+														)
+														.children("Undo"),
+										)
+								}),
 				),
 			]
 		}

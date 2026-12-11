@@ -9,6 +9,7 @@ import {
 	NewCodeSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
+import { Day, Session } from "./Sessions.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -268,6 +269,27 @@ export class Refusals extends Rpc.make("Refusals", {
 	error: Refused,
 }) {}
 
+/** Agents' sessions, the latest first: what each connected agent changed in one day. */
+export class Sessions extends Rpc.make("Sessions", {
+	payload: { take: Take },
+	success: Schema.Array(Session),
+	error: Refused,
+}) {}
+
+/** What one session changed, in the order it did. */
+export class SessionChanges extends Rpc.make("SessionChanges", {
+	payload: { agent: AgentId, day: Day },
+	success: Schema.Array(Change),
+	error: Refused,
+}) {}
+
+/** Puts back everything a session changed that still stands. People only. */
+export class SessionUndo extends Rpc.make("SessionUndo", {
+	payload: { agent: AgentId, day: Day, key: Key },
+	success: Schema.Struct({ undone: Schema.Int, left: Schema.Int }),
+	error: Refused,
+}) {}
+
 /** What the caller starred, in the order they starred it. */
 export class Stars extends Rpc.make("Stars", {
 	success: Schema.Array(Starred),
@@ -389,6 +411,9 @@ export const Api = RpcGroup.make(
 	LinkSet,
 	Unlink,
 	Refusals,
+	Sessions,
+	SessionChanges,
+	SessionUndo,
 	Stars,
 	StarSet,
 	InboxRead,

@@ -242,6 +242,11 @@ export const handlers = (
 		Search: ({ text, take }, { headers }) =>
 			read("Search", headers, () => board.search(text, take)),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
+		Sessions: ({ take }, { headers }) => read("Sessions", headers, () => board.sessions.list(take)),
+		SessionChanges: ({ agent, day }, { headers }) =>
+			read("SessionChanges", headers, () => board.sessions.changes(agent, day)),
+		SessionUndo: ({ agent, day, key }, { headers }) =>
+			change("SessionUndo", headers, (actor) => board.sessions.undo(agent, day, actor, key)),
 		Stars: (_, { headers }) =>
 			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
 		StarSet: ({ type, id, on }, { headers }) =>

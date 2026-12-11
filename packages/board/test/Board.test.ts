@@ -1274,3 +1274,57 @@ describe("backup", () => {
 		)
 	})
 })
+
+/** Claude, acting for Ada at a moment. */
+const agent = (at: number): Actor => ({ by: CLAUDE_ID, kind: "agent", for: ADA, door: "mcp", at })
+describe("an agent's session", () => {
+	const DAY = 86_400_000
+	const D1 = Date.parse("2026-12-10T00:00:00Z")
+
+	it("is what one agent changed in one day: a call after midnight is in the next", () => {
+		const { tasks, sessions } = board()
+		tasks.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
+		tasks.edit("a", "title", "First", "First!", agent(D1 + DAY - 1), "k2")
+		tasks.file({ id: "b", title: "Second" }, agent(D1 + DAY), "k3")
+		tasks.file({ id: "c", title: "Ada's own" }, ada(D1 + 20), "k4")
+		assert.deepStrictEqual(
+			sessions.list(10).map((s) => [s.agent, s.day, s.for, s.changes, s.standing]),
+			[
+				[CLAUDE_ID, "2026-12-11", ADA, 1, 1],
+				[CLAUDE_ID, "2026-12-10", ADA, 2, 2],
+			],
+		)
+		assert.deepStrictEqual(
+			sessions.changes(CLAUDE_ID, "2026-12-10").map((line) => [line.record, line.field]),
+			[
+				["a", "created"],
+				["a", "title"],
+			],
+		)
+		refused("BadInput", () => sessions.changes(CLAUDE_ID, "yesterday"))
+	})
+
+	it("is undone as a group by a person: what moved on since is left, and a retry undoes nothing twice", () => {
+		const { tasks, sessions } = board()
+		tasks.file({ id: "a", title: "Old" }, ada(D1 - 5), "k0")
+		tasks.edit("a", "title", "Old", "Agent's", agent(D1 + 1), "k1")
+		tasks.edit("a", "priority", "none", "high", agent(D1 + 2), "k2")
+		tasks.file({ id: "b", title: "Made by the agent" }, agent(D1 + 3), "k3")
+		// Ada has since changed the priority herself: that one can't be put back
+		tasks.edit("a", "priority", "high", "low", ada(D1 + 4), "k4")
+		refused("PeopleOnly", () => sessions.undo(CLAUDE_ID, "2026-12-10", agent(D1 + 5), "u0"))
+		assert.deepStrictEqual(sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 6), "u1"), {
+			undone: 2,
+			left: 1,
+		})
+		assert.strictEqual(tasks.get("a")?.title, "Old")
+		assert.strictEqual(tasks.get("a")?.priority, "low")
+		assert.strictEqual(tasks.get("b")?.archived, true)
+		// the same again: the two are already put back, the one still can't be
+		assert.deepStrictEqual(sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 7), "u1"), {
+			undone: 0,
+			left: 1,
+		})
+		assert.strictEqual(sessions.list(10)[0]?.standing, 1)
+	})
+})
