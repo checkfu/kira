@@ -7,6 +7,8 @@ import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import type { Agent } from "@kira/board/Agents"
+import type { RefusalNoted } from "@kira/board/Refusals"
+import { REFUSALS } from "@kira/board/Refused"
 import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -27,7 +29,9 @@ import {
 	People,
 	peopleOf,
 	prefixShown,
+	RefusalsOf,
 } from "./Kira.ts"
+import { ago } from "./ActivityFeed.ts"
 import { taskKey } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -59,6 +63,7 @@ const Section = Schema.Literals([
 	"import",
 	"backup",
 	"mcp",
+	"refused",
 ])
 type Section = typeof Section.Type
 
@@ -86,7 +91,13 @@ const groups: ReadonlyArray<{
 			{ id: "backup", label: "Backup", icon: "archive" },
 		],
 	},
-	{ label: "Agents", items: [{ id: "mcp", label: "MCP server", icon: "plug" }] },
+	{
+		label: "Agents",
+		items: [
+			{ id: "mcp", label: "MCP server", icon: "plug" },
+			{ id: "refused", label: "Refused commands", icon: "alert" },
+		],
+	},
 ]
 
 export const SettingsMessage = UiSchema.TaggedEnum({
@@ -287,6 +298,11 @@ export const Settings = Html.component({
 		door: { query: GetDoor, args: ({ model }) => (model.open ? {} : undefined) },
 		directory: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		agents: { query: Agents, args: ({ model }) => (model.open ? {} : undefined) },
+		// read only while its page shows
+		refusals: {
+			query: RefusalsOf,
+			args: ({ model }) => (model.open && model.section === "refused" ? { take: 100 } : undefined),
+		},
 	},
 })
 	.make({
@@ -336,6 +352,7 @@ export const Settings = Html.component({
 				prefix: prefixShown(h.queries.me),
 				directory: h.queries.directory,
 				agents: h.queries.agents,
+				refusals: h.queries.refusals,
 				mcp: mcpUrlOf(h.queries.door),
 			})
 			return Dialog(h, {
@@ -403,6 +420,7 @@ interface PageData {
 	readonly prefix: string
 	readonly directory: DirectoryQuery
 	readonly agents: AgentsQuery
+	readonly refusals: AsyncResult.AsyncResult<ReadonlyArray<RefusalNoted>, unknown>
 	readonly mcp: string | null
 }
 
@@ -543,6 +561,49 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 											),
 									),
 							),
+				),
+			]
+		}
+		case "refused": {
+			const people = peopleOf(data.directory)
+			const agents = new Map(agentsOf(data.agents))
+			const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
+			// "Ada", or "Ada via Claude" when an agent sent it for her
+			const whoOf = (line: RefusalNoted) => {
+				const person = nameOf(line.for ?? line.by ?? "Someone signed out")
+				const agent = line.kind === "agent" && line.by !== null ? agents.get(line.by) : undefined
+				return agent === undefined ? person : `${person} via ${agent.client}`
+			}
+			const lines = Option.getOrUndefined(AsyncResult.value(data.refusals))
+			return [
+				...header(
+					"Refused commands",
+					"Commands that did nothing, newest first: who sent each one and why it was refused. What a command was sent with is never kept.",
+				),
+				h.div.attrs(sx(styles.card)).children(
+					lines === undefined
+						? h.p
+								.attrs(sx(styles.empty))
+								.children(
+									AsyncResult.isFailure(data.refusals) ? "Couldn't load these." : "Loading…",
+								)
+						: lines.length === 0
+							? h.p.attrs(sx(styles.empty)).children("Nothing has been refused.")
+							: lines.map((line) =>
+									h.div
+										.key(String(line.seq))
+										.attrs(sx(styles.row))
+										.children(
+											h.div
+												.attrs(sx(styles.rowText))
+												.children(
+													h.span.attrs(sx(styles.label)).children(REFUSALS[line.refused]),
+													h.span
+														.attrs(sx(styles.hint))
+														.children(`${whoOf(line)} · ${line.command} · ${ago(line.at)}`),
+												),
+										),
+								),
 				),
 			]
 		}

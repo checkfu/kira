@@ -486,6 +486,14 @@ export class PurgeTask extends Command.Service<PurgeTask>()("kira/PurgeTask", {
 	)
 }
 
+/** The newest refused commands: who sent each, which command and why. */
+export class RefusalsOf extends UiRpc.QueryService<RefusalsOf>()("kira/Refusals", {
+	group: Api,
+	client: KiraClient,
+	tag: "Refusals",
+	staleTime: "10 seconds",
+}) {}
+
 /** What the signed-in person starred. */
 export class StarsOf extends UiRpc.QueryService<StarsOf>()("kira/Stars", {
 	group: Api,
@@ -655,6 +663,7 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					Thread.invalidate(),
 					UpdatesOf.invalidate(),
 					StarsOf.invalidate(),
+					RefusalsOf.invalidate(),
 					Everything.invalidate(),
 					CodeGet.invalidate(),
 				],
@@ -681,6 +690,7 @@ export const KiraLayer = Layer.mergeAll(
 	DownloadBackup.layer,
 	People.layer,
 	Agents.layer,
+	RefusalsOf.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
 	ProjectGet.layer,
