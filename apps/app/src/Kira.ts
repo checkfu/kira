@@ -675,6 +675,38 @@ export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
 	},
 ) {}
 
+/** Invites an address: it may join within 7 days. */
+export class InvitePerson extends UiRpc.CommandService<InvitePerson>()("kira/InvitePerson", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonInvite",
+	invalidates: () => [People],
+}) {}
+
+/** Takes an invitation back before its person signs in. */
+export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira/WithdrawInvite", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonWithdraw",
+	invalidates: () => [People],
+}) {}
+
+/** Removes a member: their agents disconnect, their tasks are unassigned, their projects left without a lead. */
+export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePerson", {
+	args: { email: Schema.String },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [People, Agents, Tasks, TaskCounts, Projects, TaskGet, ProjectGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ email }) =>
+					UiRpc.wrap(keyed((key) => client.PersonRemove({ email, key }))),
+		),
+	)
+}
+
 /** Changes one of a person's choices about their own agent: paused, may write, trusted. */
 export class SetAgent extends UiRpc.CommandService<SetAgent>()("kira/SetAgent", {
 	group: Api,
@@ -832,6 +864,9 @@ export const KiraLayer = Layer.mergeAll(
 	Agents.layer,
 	RefusalsOf.layer,
 	SetAgent.layer,
+	InvitePerson.layer,
+	WithdrawInvite.layer,
+	RemovePerson.layer,
 	SessionsOf.layer,
 	UndoSession.layer,
 	TaskCounts.layer,

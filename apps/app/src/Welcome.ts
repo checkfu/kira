@@ -3,6 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { REFUSALS } from "@kira/board/Refused"
 import { JoinWorkspace, RestoreBackup, Whoami } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -91,6 +92,21 @@ export const Welcome = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
 		if (me === undefined || me.name !== null) {
 			return h.span.attrs({ hidden: "" })
+		}
+		if (!me.mayJoin) {
+			// signed in, but not invited: say so, and offer nothing to fill in
+			return h.div
+				.attrs(sx(styles.cover))
+				.children(
+					h.section
+						.attrs({ "aria-label": "Not invited", ...sx(styles.card) })
+						.children(
+							h.h1.attrs(sx(styles.heading)).children("Welcome to Kira"),
+							h.p
+								.attrs(sx(styles.hint))
+								.children(`You're signed in as ${me.email}. ${REFUSALS.NotInvited}`),
+						),
+				)
 		}
 		const name = model.name ?? me.email.split("@")[0] ?? ""
 		return h.div.attrs(sx(styles.cover)).children(

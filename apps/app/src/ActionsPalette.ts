@@ -7,6 +7,7 @@ import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { isMember } from "./Members.ts"
 import type { Task, TaskChange, Person } from "./Task.ts"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Task.ts"
 import { taskFields, personGlyph, taskKeyFor } from "./fields.ts"
@@ -151,13 +152,19 @@ export const paletteEntries = (
 					key: undefined,
 					does: { change: { assignee: null } },
 				},
-				...people.map((person) => ({
-					id: person.email,
-					label: person.name,
-					glyph: personGlyph(person),
-					key: undefined,
-					does: { change: { assignee: person.email } },
-				})),
+				...people.flatMap((person) =>
+					isMember(person)
+						? [
+								{
+									id: person.email,
+									label: person.name,
+									glyph: personGlyph(person),
+									key: undefined,
+									does: { change: { assignee: person.email } },
+								},
+							]
+						: [],
+				),
 			]
 	}
 }

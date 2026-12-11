@@ -2,6 +2,7 @@
 interface Person {
 	readonly email: string
 	readonly name: string
+	readonly state?: "active" | "invited" | "removed"
 }
 import type { Actor as Mentionable } from "./ui/uicontext/components/domain/Actor.ts"
 import { mentionSegments } from "./ui/uicontext/components/Mention.ts"
@@ -12,8 +13,13 @@ import { mentionSegments } from "./ui/uicontext/components/Mention.ts"
 const EMAIL_MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]*[^\s@,;:!?)\].])/gu
 
 /** The people a message can mention, as the composer offers them. */
+/** Who a message can mention: members only, not someone invited or removed. */
 export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> =>
-	people.map((person) => ({ id: person.email, name: person.name, kind: "person" as const }))
+	people.flatMap((person) =>
+		person.state === undefined || person.state === "active"
+			? [{ id: person.email, name: person.name, kind: "person" as const }]
+			: [],
+	)
 
 /** Text as typed ("@Ada"), stored: each mention of `mentioned` becomes its email. */
 export const storedMentions = (text: string, mentioned: ReadonlyArray<Mentionable>): string =>

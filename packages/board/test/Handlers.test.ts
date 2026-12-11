@@ -117,7 +117,13 @@ describe("the server's answers", () => {
 				for (const refused of [list, agents, code, stars]) {
 					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
 				}
-				assert.deepStrictEqual(me, { email: "new@example.com", name: null, prefix: "KIR" })
+				// nobody has joined this board: the first to sign in may start it
+				assert.deepStrictEqual(me, {
+					email: "new@example.com",
+					name: null,
+					prefix: "KIR",
+					mayJoin: true,
+				})
 			}),
 	)
 
@@ -128,6 +134,7 @@ describe("the server's answers", () => {
 				email: "ada@example.com",
 				name: "Ada",
 				prefix: "KIR",
+				mayJoin: true,
 			})
 			const filed = yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
