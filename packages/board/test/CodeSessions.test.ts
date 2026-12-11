@@ -198,6 +198,22 @@ describe("code sessions", () => {
 			refused("NotFound", () => code.open({ ...ON_MINI, id: "m2" }, ada(), "k3"))
 		})
 
+		it("keeps how a session stands as its machine says, and ended stays ended", () => {
+			const { code, history } = withMachines()
+			code.open(ON_MINI, ada(), "k1")
+			// nothing to say of a session with no terminal
+			refused("BadInput", () => code.told("m1", "working", ada(), 5))
+			code.placed("m1", "t7", ada(), "k2")
+			assert.strictEqual(code.get("m1")?.state, null)
+			assert.strictEqual(code.told("m1", "waiting", ada(), 6).state, "waiting")
+			// the session's own person only
+			refused("NotYours", () => code.told("m1", "idle", bob, 7))
+			assert.strictEqual(code.told("m1", "ended", ada(), 8).state, "ended")
+			assert.strictEqual(code.told("m1", "working", ada(), 9).state, "ended")
+			// a reading, not a change: no history line
+			assert.ok(!history("code_session", "m1").some((line) => line.field === "state"))
+		})
+
 		it("tells a machine its live sessions, and the server every live session", () => {
 			const { code, machines } = withMachines()
 			code.open(ON_MINI, ada(), "k1")

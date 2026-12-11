@@ -40,8 +40,23 @@ const TEAM = ":team"
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
 export const statusOf = (
-	card: Parameters<typeof runStateOf>[0],
+	card: Parameters<typeof runStateOf>[0] & { readonly state?: string | null },
 ): Pick<WorkspaceRow, "status" | "activity"> => {
+	// on a machine, the machine says how its coding agent stands
+	switch (card.state) {
+		case "working": {
+			return { status: "running" }
+		}
+		case "waiting": {
+			return { status: "waiting" }
+		}
+		case "ended": {
+			return { status: "stopped", activity: "Ended" }
+		}
+		default: {
+			break
+		}
+	}
 	switch (runStateOf(card)) {
 		case "starting": {
 			return { status: "setup", activity: "Starting the agent" }
