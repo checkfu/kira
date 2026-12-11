@@ -1,3 +1,4 @@
+import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
@@ -663,6 +664,10 @@ const taskView = (
 						),
 					FilesOn(h, { key: `files:${task.id}`, props: { homeType: "task", home: task.id } }),
 					Subtasks(h, prefix, task, links.subtasks, model.subtask),
+					AttachmentsOn(h, {
+						key: `attachments:${task.id}`,
+						props: { homeType: "task", home: task.id },
+					}),
 					LinksPanel(h, {
 						prefix,
 						task,

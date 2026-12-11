@@ -1,3 +1,4 @@
+import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, UiSchema } from "effect/ui"
@@ -614,6 +615,10 @@ const projectView = (
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					FilesOn(h, {
 						key: `files:${project.id}`,
+						props: { homeType: "project", home: project.id },
+					}),
+					AttachmentsOn(h, {
+						key: `attachments:${project.id}`,
 						props: { homeType: "project", home: project.id },
 					}),
 					latestView(h, project.id, latest, actors),

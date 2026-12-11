@@ -8,6 +8,7 @@ import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
 import { NoticeState, SubjectType } from "@kira/board/Notices"
 import { Approval } from "@kira/board/Approvals"
+import { AttachmentHome, NewAttachment } from "@kira/board/Attachments"
 import { FileHome } from "@kira/board/Files"
 import { NewUpdate, Update } from "@kira/board/Updates"
 import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
@@ -765,6 +766,52 @@ export class ArchiveFile extends Command.Service<ArchiveFile>()("kira/ArchiveFil
 	)
 }
 
+/** The addresses attached to a task or a project: another app's thing, shown here. */
+export class AttachmentsOf extends UiRpc.QueryService<AttachmentsOf>()("kira/Attachments", {
+	group: Api,
+	client: KiraClient,
+	tag: "Attachments",
+	staleTime: "1 minute",
+}) {}
+
+/** Attaches a web address to a task or a project. */
+export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink", {
+	args: { attachment: NewAttachment },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ attachment }) => [
+		AttachmentsOf.entry({ homeType: attachment.homeType, home: attachment.home }),
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ attachment }) =>
+					UiRpc.wrap(keyed((key) => client.AttachmentAttach({ attachment, key }))).pipe(
+						Effect.asVoid,
+					),
+		),
+	)
+}
+
+/** Detaches an address, or puts it back. */
+export class DetachLink extends Command.Service<DetachLink>()("kira/DetachLink", {
+	args: { id: Id, homeType: AttachmentHome, home: Id, archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [AttachmentsOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					UiRpc.wrap(
+						keyed((key) => client.AttachmentEdit({ id, was: !archived, to: archived, key })),
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /** Commands held for a person's yes, oldest first. Every member sees them. */
 export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approvals", {
 	group: Api,
@@ -1101,6 +1148,9 @@ export const KiraLayer = Layer.mergeAll(
 	FilesOf.layer,
 	AttachFiles.layer,
 	ArchiveFile.layer,
+	AttachmentsOf.layer,
+	AttachLink.layer,
+	DetachLink.layer,
 	AnswerApproval.layer,
 	NotifySettingsOf.layer,
 	SetNotifySettings.layer,
