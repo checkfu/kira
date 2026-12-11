@@ -310,5 +310,29 @@ CREATE TABLE approvals (
 );
 CREATE INDEX approvals_open ON approvals (state, asked_at);
 CREATE INDEX approvals_session ON approvals (agent, day);
+
+-- A file: a record whose bytes are in the blob store under its blob key, which nobody can guess
+-- and that belongs to this one file. It has no home until its uploader attaches it.
+CREATE TABLE files (
+	id TEXT PRIMARY KEY,
+	blob TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	digest TEXT NOT NULL,
+	uploader TEXT NOT NULL,
+	uploaded_at INTEGER NOT NULL,
+	home_type TEXT,
+	home TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX files_home ON files (home_type, home, uploaded_at);
+-- The keys of bytes whose file row is gone (purged, or never attached): the server deletes them.
+CREATE TABLE blobs_gone (blob TEXT PRIMARY KEY);
+CREATE TRIGGER files_removed AFTER DELETE ON files BEGIN
+	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
+END;
 `,
 ]

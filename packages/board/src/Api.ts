@@ -11,6 +11,7 @@ import {
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Day, Session, SessionLine } from "./Sessions.ts"
+import { File, FileHome } from "./Files.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { Inbox, NoticeState, SubjectType } from "./Notices.ts"
 import { NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -424,6 +425,27 @@ export class MessageEdit extends Rpc.make("MessageEdit", {
 	error: Refused,
 }) {}
 
+/** The files on a task, a project or a message, oldest first. Their bytes are at /api/files/:id. */
+export class Files extends Rpc.make("Files", {
+	payload: { homeType: FileHome, home: Id },
+	success: Schema.Array(File),
+	error: Refused,
+}) {}
+
+/** Attaches bytes the caller uploaded within the hour to a task, a project or a message. */
+export class FileAttach extends Rpc.make("FileAttach", {
+	payload: { id: Id, homeType: FileHome, home: Id, key: Key },
+	success: File,
+	error: Refused,
+}) {}
+
+/** Archives or restores a file: the one change a file takes. */
+export class FileEdit extends Rpc.make("FileEdit", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: File,
+	error: Refused,
+}) {}
+
 /** A project's updates, newest first. */
 export class Updates extends Rpc.make("Updates", {
 	payload: { project: Id },
@@ -488,6 +510,9 @@ export const Api = RpcGroup.make(
 	NoticeMark,
 	Following,
 	FollowSet,
+	Files,
+	FileAttach,
+	FileEdit,
 	Updates,
 	UpdatePost,
 	UpdateEdit,
