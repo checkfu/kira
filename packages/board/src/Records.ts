@@ -35,7 +35,6 @@ const Row = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Fin
 export type Row = typeof Row.Type
 
 const JsonText = Schema.fromJsonString(Schema.Json)
-const Seq = Schema.Struct({ seq: Schema.Int })
 const ChangeRow = Schema.Struct({
 	...Change.fields,
 	was: Schema.NullOr(JsonText),
@@ -194,30 +193,22 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		undo,
 
 		/**
-		 * Puts back the person's own latest change that nothing has put back
-		 * yet, so pressing it again walks further back. Their undos are skipped:
-		 * undoing one is done from its activity line.
+		 * The person's own latest change made on a screen since `since` that
+		 * nothing has put back, and that is not itself an undo: what Ctrl+Z
+		 * puts back. Imported and restored changes, and agents', are never it.
 		 */
-		undoLast: (actor: Actor, key: string) =>
-			sql.atomically(() => {
-				const before = ranBefore(key)
-				if (before !== undefined) {
-					return before
-				}
-				const [last] = rows(
-					sql,
-					Seq,
-					`SELECT seq FROM changes AS c
-					 WHERE by = ? AND kind = 'person' AND undoes IS NULL AND field != 'purged'
-					   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
-					 ORDER BY seq DESC LIMIT 1`,
-					actor.by,
-				)
-				if (last === undefined) {
-					throw refusal("NotFound", "Nothing of yours to undo.")
-				}
-				return undo(last.seq, actor, key)
-			}),
+		lastOwn: (by: string, since: number): Change | undefined =>
+			rows(
+				sql,
+				ChangeRow,
+				`SELECT ${CHANGE} AS c
+				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
+				   AND undoes IS NULL AND field != 'purged'
+				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				 ORDER BY seq DESC LIMIT 1`,
+				by,
+				since,
+			)[0],
 
 		/**
 		 * Records a fact the server learned about a record, such as the run that

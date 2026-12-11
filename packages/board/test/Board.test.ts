@@ -281,28 +281,59 @@ describe("history and undo", () => {
 })
 
 describe("undo your last change", () => {
-	it("walks back through the person's own changes, and skips what is already put back", () => {
+	it("walks back through the person's own changes since the page opened", () => {
 		const { tasks, undoLast, undo, history } = board()
-		tasks.file({ id: "a", title: "First" }, ada(1), "k1")
-		tasks.edit("a", "status", "backlog", "todo", ada(2), "k2")
+		tasks.file({ id: "old", title: "Before the page opened" }, ada(1), "k0")
+		tasks.file({ id: "a", title: "First" }, ada(10), "k1")
+		tasks.edit("a", "status", "backlog", "todo", ada(20), "k2")
 		tasks.edit("a", "priority", "none", "high", claude, "k3")
-		tasks.edit("a", "title", "First", "Renamed", ada(4), "k4")
-		undoLast(ada(5), "u1")
+		tasks.edit("a", "title", "First", "Renamed", ada(40), "k4")
+		const opened = 5
+		undoLast(ada(50), opened, "u1")
 		assert.strictEqual(tasks.get("a")?.title, "First")
+		// the same key again runs once
+		undoLast(ada(51), opened, "u1")
+		assert.strictEqual(tasks.get("a")?.status, "todo")
 		// the agent's change is not the person's own
-		undoLast(ada(6), "u2")
+		undoLast(ada(60), opened, "u2")
 		assert.deepStrictEqual([tasks.get("a")?.status, tasks.get("a")?.priority], ["backlog", "high"])
-		// a change already put back from its activity line is skipped
-		undoLast(ada(7), "u3")
+		undoLast(ada(70), opened, "u3")
 		assert.strictEqual(tasks.get("a")?.archived, true)
-		refused("NotFound", () => undoLast(ada(8), "u4"))
-		refused("PeopleOnly", () => undoLast(claude, "u5"))
+		// nothing from before the page opened
+		refused("NotFound", () => undoLast(ada(80), opened, "u4"))
+		assert.strictEqual(tasks.get("old")?.archived, false)
+		refused("PeopleOnly", () => undoLast(claude, opened, "u5"))
 		// the undos are changes too, and undoing one is redo
-		const lines = history("task", "a")
-		const lastUndo = lines.at(-1)
-		assert.strictEqual(lastUndo?.undoes, lines[0]?.seq)
-		undo(lastUndo?.seq ?? 0, ada(9), "r1")
+		const lastUndo = history("task", "a").at(-1)
+		undo(lastUndo?.seq ?? 0, ada(90), "r1")
 		assert.strictEqual(tasks.get("a")?.archived, false)
+	})
+
+	it("names the change it can't put back, so the person can look at it", () => {
+		const { tasks, undoLast } = board()
+		tasks.file({ id: "a", title: "First" }, ada(10), "k1")
+		tasks.edit("a", "status", "backlog", "todo", ada(20), "k2")
+		tasks.edit("a", "status", "todo", "done", claude, "k3")
+		try {
+			undoLast(ada(30), 0, "u1")
+			assert.fail("expected a refusal")
+		} catch (error) {
+			assert.isTrue(isRefused(error))
+			assert.deepStrictEqual(isRefused(error) ? [error.tag, error.message] : [], [
+				"Changed",
+				"Can't undo your status change on KIR-1: it changed since.",
+			])
+		}
+	})
+
+	it("never reaches imported or restored changes", () => {
+		const { tasks, undoLast } = board()
+		tasks.import(
+			{ id: "a", title: "Imported", number: 7, filedAt: 10 },
+			{ ...ada(10), door: "import" },
+			"i1",
+		)
+		refused("NotFound", () => undoLast(ada(20), 0, "u1"))
 	})
 })
 

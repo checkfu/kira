@@ -173,9 +173,12 @@ export class Undo extends Rpc.make("Undo", {
 	error: Refused,
 }) {}
 
-/** Ctrl+Z: puts back the person's own latest change that nothing has put back yet. People only. */
+/**
+ * Ctrl+Z: puts back the person's own latest change, made on a screen since
+ * `since` (when the page opened), that nothing has put back yet. People only.
+ */
 export class UndoLast extends Rpc.make("UndoLast", {
-	payload: { key: Key },
+	payload: { since: Schema.Int, key: Key },
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
 	error: Refused,
 }) {}

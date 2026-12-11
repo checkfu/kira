@@ -449,6 +449,9 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	)
 }
 
+/** When this page opened: Ctrl+Z reaches back no further than that. */
+const PAGE_OPENED = Date.now()
+
 export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
 	args: {},
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
@@ -456,7 +459,10 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
 }) {
 	static readonly layer = this.toLayer(
-		withClient((client, keyed) => () => UiRpc.wrap(keyed((key) => client.UndoLast({ key })))),
+		withClient(
+			(client, keyed) => () =>
+				UiRpc.wrap(keyed((key) => client.UndoLast({ since: PAGE_OPENED, key }))),
+		),
 	)
 }
 
