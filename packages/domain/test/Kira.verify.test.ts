@@ -33,6 +33,11 @@ const STANDING = {
 	"IssueProject.WasGuardsTheWrite": "proved",
 	"IssueProjectCreate.OnlyANewProjectIsCreated": "proved",
 	"IssueProjectSetLead.WasGuardsTheWrite": "proved",
+	"CodeSession.NothingIsLost": "proved",
+	"CodeSession.TheOwnerNeverChanges": "proved",
+	"CodeSession.ItsCheckfuSessionNeverChanges": "proved",
+	"CodeSession.ArchivedIsFrozen": "proved",
+	"CodeSession.WasGuardsTheWrite": "proved",
 	"Kira.AnIssuesNumberWasGivenOut": "proved",
 	"Kira.TwoIssuesNeverShareANumber": "proved",
 	"Kira.AnIssueIsLive": "reached",
@@ -42,6 +47,8 @@ const STANDING = {
 	"Kira.AProjectIsLed": "reached",
 	"Kira.AProjectIsArchived": "reached",
 	"Kira.AnAgentIsDisconnected": "reached",
+	"Kira.ACodeSessionIsInAProject": "reached",
+	"Kira.ACodeSessionIsArchived": "reached",
 } as const
 
 const PROVED = Object.entries(STANDING).flatMap(([name, standing]) =>

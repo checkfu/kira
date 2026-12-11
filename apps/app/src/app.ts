@@ -8,13 +8,15 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { CodeHome, CodeSession } from "./CodePage.ts"
+import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { Search } from "./Search.ts"
 import { Settings } from "./Settings.ts"
-import { AppRoute, numberOfKey } from "./routes.ts"
+import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
 
 const styles = stylex.create({
 	frame: {
@@ -144,6 +146,15 @@ export const app = createApp({
 			case "Issue":
 			case "IssueByKey":
 				return issuePage(h, route.params.key)
+			case "Code":
+				return CodeHome(h, { key: "code", props: { project: null } })
+			case "CodeInProject":
+				return CodeHome(h, {
+					key: `code:${route.params.project}`,
+					props: { project: route.params.project },
+				})
+			case "CodeSession":
+				return CodeSession(h, { key: `code:${route.params.id}`, props: { id: route.params.id } })
 			case "NotFound":
 				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
 		}
@@ -151,6 +162,8 @@ export const app = createApp({
 	shell: (h, { page, route }) => {
 		const home = AppRoute.print(AppRoute.Issues())
 		const projects = AppRoute.print(AppRoute.Projects())
+		const onCode =
+			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
 		const onIssues = route._tag === "Issues"
 		const onProjects =
 			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectIssues"
@@ -161,29 +174,48 @@ export const app = createApp({
 						href: home,
 						"aria-label": "Home",
 						title: "Home",
-						...sx(styles.railButton, styles.railCurrent),
+						...sx(styles.railButton, !onCode && styles.railCurrent),
 					})
 					.children(homeIcon(h)),
+				h.a
+					.attrs({
+						href: codeHref(),
+						"aria-label": "Code",
+						title: "Code",
+						"aria-current": onCode ? "page" : undefined,
+						...sx(styles.railButton, onCode && styles.railCurrent),
+					})
+					.children(FrameIcon(h, "terminal", 16)),
 				Search(h, { key: "search" }),
 				Settings(h, { key: "settings" }),
 			),
-			h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
-				h.h2.attrs(sx(styles.heading)).children("Home"),
-				h.a
-					.attrs({
-						href: home,
-						"aria-current": onIssues ? "page" : undefined,
-						...sx(styles.link, onIssues && styles.current),
-					})
-					.children(FrameIcon(h, "issues"), "Issues"),
-				h.a
-					.attrs({
-						href: projects,
-						"aria-current": onProjects ? "page" : undefined,
-						...sx(styles.link, onProjects && styles.current),
-					})
-					.children(FrameIcon(h, "target"), "Projects"),
-			),
+			onCode
+				? h.nav.attrs({ "aria-label": "Code", ...sx(styles.sidebar) }).children(
+						CodeSidebar(h, {
+							key: "code-sidebar",
+							props: {
+								current: route._tag === "CodeSession" ? route.params.id : null,
+								home: route._tag !== "CodeSession",
+							},
+						}),
+					)
+				: h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
+						h.h2.attrs(sx(styles.heading)).children("Home"),
+						h.a
+							.attrs({
+								href: home,
+								"aria-current": onIssues ? "page" : undefined,
+								...sx(styles.link, onIssues && styles.current),
+							})
+							.children(FrameIcon(h, "issues"), "Issues"),
+						h.a
+							.attrs({
+								href: projects,
+								"aria-current": onProjects ? "page" : undefined,
+								...sx(styles.link, onProjects && styles.current),
+							})
+							.children(FrameIcon(h, "target"), "Projects"),
+					),
 			h.main.attrs(sx(styles.main)).children(page),
 		)
 	},

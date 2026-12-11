@@ -42,6 +42,7 @@ import { Identifier, isIdentifier } from "@kira/kit/Identifier"
 import { IssueOpposites } from "@kira/issues/Issue.opposites"
 import { CoreOpposites } from "@kira/core/Core.opposites"
 import { IssueProjectOpposites } from "@kira/issues/IssueProject.opposites"
+import { CodeSessionOpposites } from "@kira/code/CodeSession.opposites"
 import { Kira, KiraInMemory } from "../src/Kira.model.ts"
 
 /**
@@ -136,7 +137,12 @@ describe("ground rule 11: a record's state holds no lists", () => {
 
 describe("ground rule 6: every event names its opposite", () => {
 	const named = new Set(
-		Object.keys({ ...CoreOpposites, ...IssueOpposites, ...IssueProjectOpposites }),
+		Object.keys({
+			...CoreOpposites,
+			...IssueOpposites,
+			...IssueProjectOpposites,
+			...CodeSessionOpposites,
+		}),
 	)
 	const tags = new Set(events.map((event) => event.tag))
 
