@@ -74,6 +74,8 @@ CREATE TABLE tasks (
 	parent TEXT,
 	-- The task whose archiving hid this one; restoring that task brings this one back.
 	archived_with TEXT,
+	-- The agent doing the work, an agents id; the assignee stays responsible.
+	delegate TEXT,
 	archived INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,

@@ -111,6 +111,14 @@ export const makeAgents = (sql: Sql, people: People) => {
 		},
 
 		get,
+		/** The connected agents an app calls by this name ("Claude"), whatever the case. */
+		connectedNamed: (client: string): ReadonlyArray<Agent> =>
+			rows(
+				sql,
+				Row,
+				`${SELECT} WHERE connected = 1 AND lower(client) = lower(?) ORDER BY connected_at DESC, id`,
+				client.trim(),
+			).map((row) => ({ ...row, connected: true })),
 		/** A person's agents, newest first. */
 		of: (owner: string): ReadonlyArray<Agent> =>
 			rows(

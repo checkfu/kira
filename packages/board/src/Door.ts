@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import { AgentId } from "./Agents.ts"
 import type { Board } from "./Board.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { ProjectListed } from "./Projects.ts"
@@ -25,6 +26,10 @@ const Key = Schema.String.annotate({
 	description: "A task's key: the workspace's prefix and the task's number, such as KIR-12",
 })
 const ProjectName = Schema.String.annotate({ description: "A project's name, as search shows it" })
+const DelegateName = Schema.NullOr(Schema.String).annotate({
+	description:
+		'"me" (this agent), an agent\'s id, or its name among connected agents; null for none',
+})
 const Assignee = Schema.NullOr(Schema.String).annotate({
 	description: '"me", a person\'s email or name, or null for nobody',
 })
@@ -61,6 +66,9 @@ export const TaskSummary = Schema.Struct({
 	}),
 	parent: Schema.NullOr(Schema.String).annotate({
 		description: "The key of the task this one is a subtask of, or null",
+	}),
+	delegate: Schema.NullOr(Schema.String).annotate({
+		description: "The name of the agent doing the task for its assignee, or null",
 	}),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
@@ -191,6 +199,10 @@ export const Acts = {
 		does: 'Assign a task to a person: "me", their email, or null to unassign.',
 		input: Schema.Struct({ task: Key, assignee: Assignee, was: Schema.optional(Assignee) }),
 	},
+	TaskDelegate: {
+		does: 'Have an agent do a task while its assignee stays responsible: "me" (this agent), an agent\'s id, or its name among connected agents; null to stop. A task nobody is assigned goes to the person the agent acts for.',
+		input: Schema.Struct({ task: Key, agent: DelegateName, was: Schema.optional(DelegateName) }),
+	},
 	TaskArchive: {
 		does: "Put a task away. Its number is never reused. Undone by TaskRestore.",
 		input: Schema.Struct({ task: Key }),
@@ -309,6 +321,7 @@ export const COMMANDS = [
 	"TaskSetStatus",
 	"TaskSetPriority",
 	"TaskAssign",
+	"TaskDelegate",
 	"TaskArchive",
 	"TaskRestore",
 	"TaskSetProject",
@@ -421,6 +434,8 @@ export const makeDoor = (board: Board) => {
 		project: task.projectTitle,
 		duplicateOf: keyOfTask(task.original),
 		parent: keyOfTask(task.parent),
+		// a disconnected agent's name, as it was
+		delegate: task.delegate === null ? null : (board.agents.get(task.delegate)?.client ?? null),
 		archived: task.archived,
 		updatedAt: new Date(task.updatedAt).toISOString(),
 		url: call.link(`/task/${keyOf(task.number)}`),
@@ -478,6 +493,43 @@ export const makeDoor = (board: Board) => {
 			? refusal("NotAMember", `No one in the workspace is ${value}. The people here: ${everyone}.`)
 			: refusal("Ambiguous", `More than one person is ${value}. Give an email: ${everyone}.`)
 	}
+	/**
+	 * An agent named as an agent would: "me" (the agent calling), an agent's
+	 * id, or the name its app goes by among connected agents. Every sign-in
+	 * is its own agent, so a name that fits more than one asks which.
+	 */
+	const agentNamed = (value: string, call: DoorCall): string => {
+		const said = value.trim()
+		if (said.toLowerCase() === "me") {
+			if (call.actor.kind !== "agent") {
+				throw refusal("BadInput", '"me" names an agent only when an agent calls.')
+			}
+			return call.actor.by
+		}
+		if (Schema.is(AgentId)(said)) {
+			if (board.agents.get(said) === undefined) {
+				throw refusal("NotFound", "No agent has that id.")
+			}
+			return said
+		}
+		const named = board.agents.connectedNamed(said)
+		const [only, ...others] = named
+		if (only === undefined) {
+			throw refusal("NotFound", "No connected agent by that name.")
+		}
+		if (others.length > 0) {
+			throw refusal(
+				"Ambiguous",
+				`More than one connected agent is called that: ${named
+					.map((agent) => `${agent.client} (${agent.id}, for ${agent.owner})`)
+					.join(", ")}. Name one by its id.`,
+			)
+		}
+		return only.id
+	}
+	const agentOrNone = (value: string | null, call: DoorCall) =>
+		value === null ? null : agentNamed(value, call)
+
 	const personOrNone = (value: string | null | undefined, call: DoorCall) =>
 		value === null || value === undefined ? null : personNamed(value, call)
 	const projectOrNone = (name: string | null | undefined) =>
@@ -567,6 +619,7 @@ export const makeDoor = (board: Board) => {
 			| "project"
 			| "original"
 			| "parent"
+			| "delegate"
 			| "archived",
 		to: Value,
 		was: Value | undefined,
@@ -677,6 +730,14 @@ export const makeDoor = (board: Board) => {
 				return task(
 					editTask(given.task, "assignee", personOrNone(given.assignee, call), was, call, key),
 					given.assignee === null ? "Unassigned" : "Assigned",
+				)
+			}
+			case "TaskDelegate": {
+				const given = decode(Acts.TaskDelegate.input, input)
+				const was = given.was === undefined ? undefined : agentOrNone(given.was, call)
+				return task(
+					editTask(given.task, "delegate", agentOrNone(given.agent, call), was, call, key),
+					given.agent === null ? "Took the agent off" : "Delegated",
 				)
 			}
 			case "TaskArchive": {
@@ -896,6 +957,7 @@ export const makeDoor = (board: Board) => {
 				readonly status?: Status | "open" | undefined
 				readonly project?: string | undefined
 				readonly assignee?: string | undefined
+				readonly delegate?: string | undefined
 				readonly archived?: boolean | undefined
 				readonly limit?: number | undefined
 				readonly after?: string | undefined
@@ -914,6 +976,9 @@ export const makeDoor = (board: Board) => {
 					...(given.assignee === undefined
 						? {}
 						: { assignee: given.assignee === "none" ? null : personNamed(given.assignee, call) }),
+					...(given.delegate === undefined
+						? {}
+						: { delegate: given.delegate === "none" ? null : agentNamed(given.delegate, call) }),
 					...(given.archived === true ? { archived: true } : {}),
 					...(words === "" ? {} : { text: words }),
 				},
@@ -926,6 +991,7 @@ export const makeDoor = (board: Board) => {
 				given.status === undefined &&
 				given.project === undefined &&
 				given.assignee === undefined &&
+				given.delegate === undefined &&
 				!/^(?:[A-Za-z]+-)?\d+$/u.test(words)
 			return {
 				tasks: page.entries.map((task) => summaryOf(task, call)),
