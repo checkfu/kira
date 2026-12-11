@@ -15,7 +15,7 @@ export type Edit = typeof Edit.Type
 export const ItemAction = /* @__PURE__ */ Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
-	/** a mark before the label on its button, as Linear's "⌘ Actions" */
+	/** a mark before the label on its button, as in "⌘ Actions" */
 	hint: Schema.optional(Schema.String),
 	tone: Schema.optional(Schema.Literals(["neutral", "accent", "danger"])),
 	/** destructive or irreversible: an agent must name the items it applies to, and a person confirms */

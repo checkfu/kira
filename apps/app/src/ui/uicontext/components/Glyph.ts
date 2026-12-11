@@ -167,7 +167,7 @@ export const AgentMark = <M>(h: Html.H<M>, size = 16) =>
 		.attrs({ width: String(size), height: String(size), viewBox: "0 0 24 24", "aria-hidden": "true", ...sx(styles.agentMark) })
 		.children(h.path.attrs({ d: AGENT_MARK, fill: "currentColor" }), h.path.attrs({ d: AGENT_SPARK, fill: "currentColor", opacity: "0.5" }))
 
-/** No one: Linear's dashed circle with a figure in it, where an avatar would be. */
+/** No one: a dashed circle with a figure in it, where an avatar would be. */
 export const NoOne = <M>(h: Html.H<M>, label: string, size = 14) =>
 	h.svg
 		.attrs({ width: String(size), height: String(size), viewBox: "0 0 14 14", role: "img", "aria-label": label, ...sx(styles.noOne) })
