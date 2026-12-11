@@ -1,6 +1,7 @@
 import type { RefusalNoted } from "@kira/board/Refusals"
 import { AgentId } from "@kira/board/Agents"
 import { REFUSALS } from "@kira/board/Refused"
+import { UndoRun } from "@kira/board/Sessions"
 import type { Session, SessionLine } from "@kira/board/Sessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -27,6 +28,7 @@ import {
 	SessionsOf,
 	UndoChange,
 	UndoSession,
+	PlanSessionUndo,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { projectFields } from "./ProjectPage.ts"
@@ -35,6 +37,7 @@ import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
 import { PageBar } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Badge } from "./ui/uicontext/components/Badge.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -120,6 +123,9 @@ export type AgentsShows = typeof AgentsShows.Type
 const AgentsMessage = UiSchema.TaggedEnum({
 	ClickedUndo: { seq: Schema.Int },
 	ClickedUndoAll: {},
+	/** what Undo all would do, line by line: shown until it runs or the preview closes */
+	Planned: { plan: UndoRun },
+	Ran: { run: UndoRun },
 	ClickedReviewed: { on: Schema.Boolean },
 	CanceledUndoAll: {},
 	ConfirmedUndoAll: {},
@@ -166,10 +172,62 @@ const groupsOf = (lines: ReadonlyArray<SessionLine>) => {
  * refused. A session opens to every change it made, under the task or project
  * each is on, with Undo for one and Undo all for what still stands.
  */
+type Ending = UndoRun["lines"][number]
+
+/** How a line will end in the open preview, or how it ended once Undo all ran. */
+const endingOf = (
+	model: { readonly plan: UndoRun | null; readonly ran: UndoRun | null },
+	seq: number,
+): Ending | undefined => (model.plan ?? model.ran)?.lines.find((line) => line.seq === seq)
+
+/** A line's end, worded for the preview ("will be") or for after the run. */
+const endingMark = <M>(h: Html.H<M>, ending: Ending, ahead: boolean) =>
+	ending.outcome === "reverted"
+		? Badge(h, { size: "sm", tone: "success", emphasis: "soft" }).children(
+				ahead ? "Will be put back" : "Put back",
+			)
+		: Badge(h, {
+				size: "sm",
+				tone: ending.outcome === "conflict" ? "warning" : "neutral",
+				emphasis: "outline",
+			})
+				.attrs({ title: ending.why ?? undefined })
+				// the board's reason on hover: the line already shows what is there now
+				.children(ending.outcome === "conflict" ? "Changed since" : "Can't be put back")
+
+const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`
+
+/** The preview in one sentence: what goes back, and what is left and why. */
+const planSentence = (plan: UndoRun) => {
+	const conflicts = plan.lines.filter((line) => line.outcome === "conflict").length
+	const cannot = plan.lines.filter((line) => line.outcome === "cannot").length
+	const left = [
+		...(conflicts > 0 ? [`${changes(conflicts)} someone has changed since`] : []),
+		...(cannot > 0 ? [`${changes(cannot)} nothing can put back`] : []),
+	]
+	return [
+		plan.undone === 0
+			? "Nothing here can be put back."
+			: `${changes(plan.undone)} will be put back, newest first.`,
+		...(left.length > 0
+			? [
+					`Left as ${conflicts + cannot === 1 ? "it is" : "they are"}: ${left.join(", and ")}. Each is marked in the list.`,
+				]
+			: []),
+		"The undo is recorded, and can be undone in turn.",
+	].join(" ")
+}
+
 export const AgentsPage = Html.component({
 	name: "AgentsPage",
 	props: Schema.Struct({ shows: AgentsShows }),
-	model: Schema.Struct({ confirming: Schema.Boolean }),
+	model: Schema.Struct({
+		confirming: Schema.Boolean,
+		/** the preview's plan, once read; dropped when the preview closes */
+		plan: Schema.NullOr(UndoRun),
+		/** how each line ended, after Undo all ran */
+		ran: Schema.NullOr(UndoRun),
+	}),
 	message: AgentsMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
@@ -190,7 +248,7 @@ export const AgentsPage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ confirming: false }),
+	init: () => ({ confirming: false, plan: null, ran: null }),
 	head: ({ props, queries }) => {
 		const shows = props.shows
 		if (shows._tag !== "Session") {
@@ -203,14 +261,7 @@ export const AgentsPage = Html.component({
 	},
 	update: ($, message) => {
 		const settled = Command.match({
-			onSuccess: ({ undone, left }: { readonly undone: number; readonly left: number }) =>
-				AgentsMessage.Settled({
-					title:
-						left === 0
-							? `Put back ${undone} ${undone === 1 ? "change" : "changes"}.`
-							: `Put back ${undone}; ${left} left as they are: someone has changed them since.`,
-					failed: false,
-				}),
+			onSuccess: (run: UndoRun) => AgentsMessage.Ran({ run }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
 				AgentsMessage.Settled({ title: failureText(failure), failed: true }),
 		})
@@ -225,7 +276,34 @@ export const AgentsPage = Html.component({
 						}),
 					),
 				),
-			ClickedUndoAll: () => $.evolve({ confirming: true }),
+			ClickedUndoAll: () => {
+				const shows = $.props.shows
+				return shows._tag !== "Session"
+					? $.model
+					: $.evolve({ confirming: true, plan: null, ran: null }).run(
+							PlanSessionUndo.make({ agent: shows.agent, day: shows.day }).pipe(
+								Command.match({
+									onSuccess: (plan) => AgentsMessage.Planned({ plan }),
+									onFailure: (failure) =>
+										AgentsMessage.Settled({ title: failureText(failure), failed: true }),
+								}),
+							),
+						)
+			},
+			// a plan that comes back after the preview closed is dropped with it
+			Planned: ({ plan }) => ($.model.confirming ? $.evolve({ plan }) : $.model),
+			Ran: ({ run }) =>
+				$.evolve({ ran: run }).send(
+					ToastProvider,
+					showToast({
+						id: `agents:ran:${run.undone}:${run.left}`,
+						title:
+							run.left === 0
+								? `Put back ${run.undone} ${run.undone === 1 ? "change" : "changes"}.`
+								: `Put back ${run.undone}; ${run.left} left as ${run.left === 1 ? "it is" : "they are"}.`,
+						variant: "success",
+					}),
+				),
 			ClickedReviewed: ({ on }) => {
 				const shows = $.props.shows
 				return shows._tag !== "Session"
@@ -244,12 +322,12 @@ export const AgentsPage = Html.component({
 							),
 						)
 			},
-			CanceledUndoAll: () => $.evolve({ confirming: false }),
+			CanceledUndoAll: () => $.evolve({ confirming: false, plan: null }),
 			ConfirmedUndoAll: () => {
 				const shows = $.props.shows
 				return shows._tag !== "Session"
-					? $.evolve({ confirming: false })
-					: $.evolve({ confirming: false }).run(
+					? $.evolve({ confirming: false, plan: null })
+					: $.evolve({ confirming: false, plan: null }).run(
 							UndoSession.make({ agent: shows.agent, day: shows.day }).pipe(settled),
 						)
 			},
@@ -333,6 +411,7 @@ export const AgentsPage = Html.component({
 							: otherSaid(line)
 				// put back since, by anyone: it stays in the session, struck through
 				const undone = line.undoes === null && !line.standing
+				const ending = endingOf(model, line.seq)
 				return h.li
 					.key(String(line.seq))
 					.attrs(sx(styles.line))
@@ -343,6 +422,7 @@ export const AgentsPage = Html.component({
 								line.undoes === null ? said : `${said}, undoing an earlier change`,
 								` · ${ago(line.at)}`,
 							),
+						ending !== undefined && endingMark(h, ending, model.plan !== null),
 						line.standing &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ "aria-label": `Undo: ${said}`, title: "Undo this change" })
@@ -406,10 +486,11 @@ export const AgentsPage = Html.component({
 				ConfirmDialog(h, {
 					key: "undo-session",
 					open: model.confirming,
-					title: `Undo all ${session?.standing ?? ""} from ${title}?`,
+					title: `Undo all from ${title}?`,
 					description:
-						"Each change this session made that still stands is put back, newest first. One someone has changed since is left as it is. The undo itself is recorded, and can be undone in turn.",
-					confirmLabel: "Undo all",
+						model.plan === null ? "Working out what can be put back…" : planSentence(model.plan),
+					confirmLabel: model.plan === null ? "Undo all" : `Put back ${model.plan.undone}`,
+					confirmDisabled: model.plan === null || model.plan.undone === 0,
 					onCancel: AgentsMessage.CanceledUndoAll(),
 					onConfirm: AgentsMessage.ConfirmedUndoAll(),
 				}),

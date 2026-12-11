@@ -4,6 +4,7 @@ import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
+import { UndoRun } from "@kira/board/Sessions"
 import { NewLink } from "@kira/board/Links"
 import { StarType } from "@kira/board/Stars"
 import { NoticeState, SubjectType } from "@kira/board/Notices"
@@ -1054,9 +1055,24 @@ export class SessionChangesOf extends UiRpc.QueryService<SessionChangesOf>()(
 ) {}
 
 /** Puts back everything one agent's session changed that still stands. */
+/** What Undo all would do to a session, line by line, without doing it. */
+export class PlanSessionUndo extends Command.Service<PlanSessionUndo>()("kira/PlanSessionUndo", {
+	args: { agent: AgentId, day: Schema.String },
+	success: UndoRun,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ agent, day }) =>
+					UiRpc.wrap(client.SessionUndoPlan({ agent, day })),
+		),
+	)
+}
+
 export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSession", {
 	args: { agent: AgentId, day: Schema.String },
-	success: Schema.Struct({ undone: Schema.Int, left: Schema.Int }),
+	success: UndoRun,
 	error: Failure,
 	invalidates: () => [
 		SessionsOf,
@@ -1177,6 +1193,7 @@ export const KiraLayer = Layer.mergeAll(
 	SessionChangesOf.layer,
 	ReviewSession.layer,
 	UndoSession.layer,
+	PlanSessionUndo.layer,
 	TaskCounts.layer,
 	TaskGet.layer,
 	ProjectGet.layer,
