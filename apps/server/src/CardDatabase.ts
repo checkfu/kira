@@ -15,7 +15,7 @@ import { Priority, Status } from "@kira/tasks/Task.values"
 import type { TaskId } from "@kira/tasks/Task.id"
 import { ProjectCardStore, projectCursorOf } from "@kira/core/Project/ProjectCards.projection"
 import type { ProjectId } from "@kira/core/Project/Project.id"
-import { ProjectCard } from "@kira/core/Project/ProjectCard"
+import { ProjectCard, sameName } from "@kira/core/Project/ProjectCard"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
@@ -44,6 +44,9 @@ export const PRIORITY_RANK = rankOf("json_extract(card, '$.priority')", Priority
  * beside it. The table keeps a text as the vault sealed it, a JSON string.
  */
 const TITLE = `(SELECT json_extract(body, '$') FROM text WHERE text.record = task_cards.id AND 'text.' || text.digest = json_extract(task_cards.card, '$.title.box'))`
+
+/** A project's name, opened: the same join. */
+const PROJECT_TITLE = `(SELECT json_extract(body, '$') FROM text WHERE text.record = project_cards.id AND 'text.' || text.digest = json_extract(project_cards.card, '$.title.box'))`
 
 /** What search finds a task by: its key, then its title. */
 const SEARCH_WORDS = `'${TASK_PREFIX}-' || number || ' ' || COALESCE(${TITLE}, '')`
@@ -255,10 +258,10 @@ export const TaskCardStoreD1 = Layer.effect(
 								.prepare(
 									`SELECT project, SUM(CASE WHEN status IN (${marks(DONE.length)}) THEN 1 ELSE 0 END) AS done, COUNT(*) AS total
 									FROM task_cards
-									WHERE archived = 0 AND status NOT IN (${marks(LEFT_OUT_OF_PROGRESS.length)}) AND project IN (${marks(projects.length)})
+									WHERE archived = 0 AND status NOT IN (${marks(LEFT_OUT_OF_PROGRESS.length)}) AND project IN (SELECT value FROM json_each(?))
 									GROUP BY project`,
 								)
-								.bind(...DONE, ...LEFT_OUT_OF_PROGRESS, ...projects)
+								.bind(...DONE, ...LEFT_OUT_OF_PROGRESS, JSON.stringify(projects))
 								.all<{
 									readonly project: ProjectId
 									readonly done: number
@@ -329,6 +332,21 @@ export const ProjectCardStoreD1 = Layer.effect(
 				if (filter.archived !== true) {
 					where.push("archived = 0")
 				}
+				if (filter.ids !== undefined) {
+					// One bind however many: D1 takes at most 100 a statement.
+					where.push("id IN (SELECT value FROM json_each(?))")
+					binds.push(JSON.stringify(filter.ids))
+				}
+				if (filter.name !== undefined) {
+					where.push(`(id = ? OR lower(trim(COALESCE(${PROJECT_TITLE}, ''))) = ?)`)
+					binds.push(filter.name, sameName(filter.name))
+				}
+				for (const word of filter.text === undefined ? [] : sameName(filter.text).split(/\s+/u)) {
+					if (word !== "") {
+						where.push(String.raw`lower(COALESCE(${PROJECT_TITLE}, '')) LIKE ? ESCAPE '\'`)
+						binds.push(containing(word))
+					}
+				}
 				if (page.after !== undefined) {
 					where.push("cursor < ?")
 					binds.push(page.after)
@@ -336,12 +354,17 @@ export const ProjectCardStoreD1 = Layer.effect(
 				const clause = where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`
 				return run(
 					db
-						.prepare(`SELECT card FROM project_cards ${clause} ORDER BY cursor DESC LIMIT ?`)
+						.prepare(
+							`SELECT card, ${PROJECT_TITLE} AS title FROM project_cards ${clause} ORDER BY cursor DESC LIMIT ?`,
+						)
 						.bind(...binds, page.take + 1)
-						.all<{ readonly card: string }>(),
+						.all<{ readonly card: string; readonly title: string | null }>(),
 				).pipe(
 					Effect.map(({ results }) => {
-						const cards = results.map((row) => decodeProjectCard(row.card))
+						const cards = results.map((row) => ({
+							...decodeProjectCard(row.card),
+							titleText: row.title ?? "",
+						}))
 						const entries = cards.slice(0, page.take)
 						const last = entries.at(-1)
 						return {

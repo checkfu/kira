@@ -5,9 +5,10 @@ import { Email } from "@kira/core/Email"
 import { Membership } from "@kira/core/Person/Membership.middleware"
 import { Session } from "@kira/core/Session.middleware"
 import { Status } from "./Task.values.ts"
-import { TaskListed } from "./TaskCard.ts"
+import { TaskFound } from "./TaskCard.ts"
 import { TaskCards, TaskCardStore } from "./TaskCards.projection.ts"
 import { ProjectId } from "@kira/core/Project/Project.id"
+import { ProjectCards, ProjectCardStore } from "@kira/core/Project/ProjectCards.projection"
 
 const Filter = {
 	/** Any of these statuses. Leave it out for every status. */
@@ -25,7 +26,8 @@ const Filter = {
 }
 
 /**
- * Tasks by their fields, a page at a time, each with its title opened. Every task
+ * Tasks by their fields, a page at a time, each with its title and its
+ * project's name opened, so a list needs nothing else to draw a row. Every task
  * is visible to every active person today; the check that the caller may see
  * each one comes with audiences (private teams).
  */
@@ -35,17 +37,33 @@ export class TaskSearch extends Domain.Query("TaskSearch", {
 		/** `newest` (the default): by number, newest first. `board`: by status, then priority, then newest. */
 		order: Schema.optional(Schema.Literals(["newest", "board"])),
 	},
-	success: TaskListed,
+	success: TaskFound,
 	paged: true,
-	waitsFor: [TaskCards],
+	waitsFor: [TaskCards, ProjectCards],
 	middleware: [Session, Membership],
 }) {}
 
 export const TaskSearchLive = TaskSearch.toLayer(
 	Effect.gen(function* () {
 		const store = yield* TaskCardStore
+		const projects = yield* ProjectCardStore
 		return Effect.fn(function* (filter, page) {
-			return yield* store.find(filter, page)
+			const found = yield* store.find(filter, page)
+			const ids = [...new Set(found.entries.flatMap(({ project }) => project ?? []))]
+			// The page's projects, in one read.
+			const named =
+				ids.length === 0
+					? []
+					: (yield* projects.find({ ids, archived: true }, { after: undefined, take: ids.length }))
+							.entries
+			const names = new Map(named.map((project) => [project.id, project.titleText]))
+			return {
+				entries: found.entries.map((card) => ({
+					...card,
+					projectTitle: card.project === null ? null : (names.get(card.project) ?? ""),
+				})),
+				cursor: found.cursor,
+			}
 		})
 	}),
 	{ take: { default: 50, max: 200 } },

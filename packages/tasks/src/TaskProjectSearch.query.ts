@@ -5,24 +5,21 @@ import { Membership } from "@kira/core/Person/Membership.middleware"
 import { Session } from "@kira/core/Session.middleware"
 import { TaskCards, TaskCardStore } from "./TaskCards.projection.ts"
 import { ProjectCards, ProjectCardStore } from "@kira/core/Project/ProjectCards.projection"
-import { ProjectCard } from "@kira/core/Project/ProjectCard"
+import { ProjectFilter, ProjectListed } from "@kira/core/Project/ProjectCard"
 
 /** A project as a list shows it, with how far along it is. */
 export const ProjectWithProgress = Schema.Struct({
-	...ProjectCard.fields,
+	...ProjectListed.fields,
 	progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }),
 })
 export type ProjectWithProgress = typeof ProjectWithProgress.Type
 
 /**
- * Projects, newest first, a page at a time, each with its progress worked out
- * from the tasks that point at it.
+ * Projects by name, words or id, newest first, a page at a time, each with its
+ * name opened and its progress worked out from the tasks that point at it.
  */
 export class TaskProjectSearch extends Domain.Query("TaskProjectSearch", {
-	input: {
-		/** Include archived projects. */
-		archived: Schema.optional(Schema.Boolean),
-	},
+	input: ProjectFilter,
 	success: ProjectWithProgress,
 	paged: true,
 	waitsFor: [ProjectCards, TaskCards],
