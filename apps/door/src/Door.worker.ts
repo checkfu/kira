@@ -4,7 +4,7 @@ import {
 	OAuthAuthorizationServer,
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
-import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import {
 	MACHINE_HEADER,
 	MACHINE_NAME_HEADER,
@@ -68,6 +68,43 @@ const roles = new Map<
 
 const forbidden = () => new Response("Forbidden", { status: 403 })
 
+/**
+ * Kira said this app's sign-in has ended: it was disconnected, or its person
+ * was removed. Its grant is ended here, so its next refresh fails with
+ * invalid_grant, and it is answered 401 with where to sign in again. A grant
+ * can look alive in the store for a while; Kira's own read is what decided.
+ */
+const signedOutEnds = async (
+	response: Response,
+	env: Env,
+	auth: OAuthAuthorizationServer<Env>,
+	origin: string,
+	person: string,
+	agent: string,
+) => {
+	if (response.status !== 401 || !response.headers.has(SIGNED_OUT_HEADER)) {
+		return response
+	}
+	const oauth = auth.getOAuthApi(env)
+	try {
+		const grants = await oauth.listUserGrants(person, { limit: 1000 })
+		for (const grant of grants.items) {
+			const made: unknown = grant.metadata
+			if (typeof made === "object" && made !== null && "agent" in made && made.agent === agent) {
+				await oauth.revokeGrant(grant.id, person)
+			}
+		}
+	} catch {
+		// the answer below stands either way: the call is refused whether or not the store answered
+	}
+	return new Response("This app's sign-in has ended. Connect it again.", {
+		status: 401,
+		headers: {
+			"WWW-Authenticate": `Bearer error="invalid_token", error_description="This app's sign-in has ended", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
+		},
+	})
+}
+
 /** The door's issuer is its own origin, so it needs no config naming itself. */
 const rolesFor = (origin: string) => {
 	const known = roles.get(origin)
@@ -93,7 +130,7 @@ const rolesFor = (origin: string) => {
 		requiredScopes: ["kira"],
 		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
 		handler: {
-			fetch: (request, env, ctx) => {
+			fetch: async (request, env, ctx) => {
 				if (ctx.props.agent === undefined) {
 					return forbidden()
 				}
@@ -101,7 +138,14 @@ const rolesFor = (origin: string) => {
 				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
 				forwarded.headers.set(AGENT_HEADER, ctx.props.agent)
 				forwarded.headers.set(APP_URL_HEADER, env.APP_URL)
-				return env.KIRA.fetch(forwarded)
+				return signedOutEnds(
+					await env.KIRA.fetch(forwarded),
+					env,
+					auth,
+					origin,
+					ctx.props.person,
+					ctx.props.agent,
+				)
 			},
 		},
 	})
