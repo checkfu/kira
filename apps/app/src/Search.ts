@@ -1,21 +1,25 @@
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Option, Schema, Stream } from "effect"
+import type { Found } from "@kira/board/Api"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskFields } from "./fields.ts"
 import type { Task } from "./Task.ts"
 import { taskKey } from "./Task.ts"
-import { Kira, loadedTasks, NOT_LOADED, prefixShown, readFailed } from "./Kira.ts"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { AppRoute, taskHref, taskRoute, numberOfKey } from "./routes.ts"
+import { commandKey, presses } from "./Keys.ts"
+import { Everything, GetMe, prefixShown, readFailed } from "./Kira.ts"
+import { projectRing } from "./Project.ts"
+import { AppRoute, taskRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -24,24 +28,87 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 })
 
-const LIMIT = 8
+/** How many of each kind the palette shows. */
+const EACH = 6
 
-/** The task number a query names outright: "KIR-12" or "12". */
-export const numberIn = (query: string) => numberOfKey(query.trim())
+/** One line of the palette: where it opens, and what it shows. */
+interface Hit {
+	readonly id: string
+	readonly route: ReturnType<typeof taskRoute> | ReturnType<typeof AppRoute.Project>
+	/** A task's key; empty for the rest. */
+	readonly key: string
+	readonly glyph: Glyph | undefined
+	readonly title: string
+	/** Where a message was said, and its words around the first one asked for. */
+	readonly context: string | undefined
+}
 
 /**
- * The first few of the tasks the server found, with the one whose key or
- * number the query names ahead of the rest.
+ * A message's words around the first word asked for, so the result shows why
+ * it was found: "…on Safari only, not…".
  */
-export const searchTasks = (
-	exact: ReadonlyArray<Task>,
-	tasks: ReadonlyArray<Task>,
-	query: string,
-): ReadonlyArray<Task> => {
-	const number = numberIn(query)
-	const byKey = [...exact, ...tasks].filter((task) => task.number === number).slice(0, 1)
-	return [...byKey, ...tasks.filter((task) => task.number !== number)].slice(0, LIMIT)
+export const excerpt = (body: string, query: string, around = 40): string => {
+	const words = query
+		.trim()
+		.toLowerCase()
+		.split(/\s+/u)
+		.filter((word) => word !== "")
+	const lower = body.toLowerCase()
+	const at = Math.max(
+		0,
+		Math.min(...words.map((word) => lower.indexOf(word)).filter((i) => i >= 0)),
+	)
+	const from = Math.max(0, at - around)
+	const to = Math.min(body.length, at + around * 2)
+	const flat = body.slice(from, to).replaceAll(/\s+/gu, " ").trim()
+	return `${from > 0 ? "…" : ""}${flat}${to < body.length ? "…" : ""}`
 }
+
+const groupsOf = (
+	found: Found | undefined,
+	prefix: string,
+	query: string,
+): ReadonlyArray<{ readonly name: string; readonly hits: ReadonlyArray<Hit> }> =>
+	found === undefined
+		? []
+		: [
+				{
+					name: "Tasks",
+					hits: found.tasks.map((task) => ({
+						id: task.id,
+						route: taskRoute(prefix, task),
+						key: taskKey(prefix, task),
+						glyph: statusGlyph(task),
+						title: task.title,
+						context: task.projectTitle ?? undefined,
+					})),
+				},
+				{
+					name: "Projects",
+					hits: found.projects.map((project) => ({
+						id: project.id,
+						route: AppRoute.Project({ params: { id: project.id } }),
+						key: "",
+						glyph: projectRing(project.status),
+						title: project.title,
+						context: undefined,
+					})),
+				},
+				{
+					name: "Messages",
+					hits: found.messages.map((message) => ({
+						id: message.id,
+						route:
+							message.homeNumber === null
+								? AppRoute.Project({ params: { id: message.home } })
+								: taskRoute(prefix, { number: message.homeNumber, title: message.homeTitle }),
+						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
+						glyph: undefined,
+						title: excerpt(message.body, query),
+						context: message.homeTitle,
+					})),
+				},
+			].filter((group) => group.hits.length > 0)
 
 const styles = stylex.create({
 	railButton: {
@@ -95,6 +162,25 @@ const styles = stylex.create({
 	first: { backgroundColor: color.hover },
 	key: { color: color.muted, minWidth: 48, fontVariantNumeric: "tabular-nums" },
 	title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	context: {
+		marginInlineStart: "auto",
+		flexShrink: 0,
+		maxWidth: "40%",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.muted,
+		fontWeight: 400,
+	},
+	groups: { display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" },
+	group: {
+		margin: 0,
+		paddingBlockStart: 10,
+		paddingInline: 16,
+		color: color.muted,
+		fontSize: text.base,
+		fontWeight: 500,
+	},
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: text.base },
 })
 
@@ -108,61 +194,74 @@ export const Search = Html.component({
 	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
 	message: SearchMessage,
 	queries: {
-		workspace: { query: Kira.WorkspaceProfile, args: () => ({ key: WORKSPACE }) },
+		me: { query: GetMe, args: () => ({}) },
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
-			query: Kira.TaskSearch,
-			args: ({ model }) => {
-				const text = model.query.trim()
-				return model.open ? { input: text === "" ? {} : { text } } : undefined
-			},
+			query: Everything,
+			args: ({ model }) => (model.open ? { text: model.query.trim(), take: EACH } : undefined),
 			// One read when the typing pauses, not one a letter.
 			debounce: "150 millis",
-		},
-		// The task a key or number names, however many newer ones match the same text.
-		exact: {
-			query: Kira.TaskSearch,
-			args: ({ model }) => {
-				const number = numberIn(model.query)
-				return model.open && number !== undefined ? { input: { number } } : undefined
-			},
 		},
 	},
 }).make({
 	init: () => ({ open: false, query: "" }),
+	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
+	subscriptions: () => [
+		Subscription.make("search-key", "document", () =>
+			presses(
+				(event) =>
+					commandKey(event) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k",
+			).pipe(Stream.map(() => SearchMessage.ChangedOpen({ open: true }))),
+		),
+	],
 	update: ($, message) =>
 		SearchMessage.match(message, {
 			ChangedOpen: ({ open }) => $.evolve({ open, query: "" }),
 			Typed: ({ query }) => $.evolve({ query }),
 			Submitted: () => {
-				const first = searchTasks(
-					loadedTasks($.queries.exact),
-					loadedTasks($.queries.found),
+				const [first] = groupsOf(
+					Option.getOrUndefined(AsyncResult.value($.queries.found)),
+					prefixShown($.queries.me),
 					$.model.query,
-				)[0]
+				).flatMap((group) => group.hits)
 				if (first === undefined) {
 					return $.model
 				}
 				return $.evolve({ open: false, query: "" }).run(
-					Router.push(AppRoute, taskRoute(prefixShown($.queries.workspace), first)).pipe(
-						Command.as(SearchMessage.Navigated()),
-					),
+					Router.push(AppRoute, first.route).pipe(Command.as(SearchMessage.Navigated())),
 				)
 			},
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
-		const prefix = prefixShown(h.queries.workspace)
-		const found = searchTasks(
-			loadedTasks(h.queries.exact),
-			loadedTasks(h.queries.found),
+		const groups = groupsOf(
+			Option.getOrUndefined(AsyncResult.value(h.queries.found)),
+			prefixShown(h.queries.me),
 			model.query,
 		)
+		const firstId = groups[0]?.hits[0]?.id
+		const hitView = (hit: Hit) =>
+			h.li.key(hit.id).children(
+				h.a
+					.attrs({
+						href: AppRoute.print(hit.route),
+						...sx(styles.result, hit.id === firstId && styles.first),
+					})
+					.on("click", SearchMessage.ChangedOpen({ open: false }))
+					.children(
+						h.span.attrs(sx(styles.key)).children(hit.key),
+						hit.glyph === undefined ? null : GlyphView(h, hit.glyph, 14),
+						h.span.attrs(sx(styles.title)).children(hit.title),
+						hit.context === undefined
+							? null
+							: h.span.attrs(sx(styles.context)).children(hit.context),
+					),
+			)
 		return Dialog(h, {
 			key: "search",
 			open: model.open,
 			onOpenChange: (open) => SearchMessage.ChangedOpen({ open }),
-			title: "Search tasks",
+			title: "Search",
 			hideTitle: true,
 			size: "md",
 			style: styles.dialog,
@@ -183,43 +282,36 @@ export const Search = Html.component({
 					.attrs({
 						type: "search",
 						name: "query",
-						placeholder: "Search tasks…",
-						"aria-label": "Search tasks",
+						placeholder: "Search tasks, projects and messages…",
+						"aria-label": "Search",
 						autocomplete: "off",
 						autofocus: "",
 						...sx(styles.input),
 					})
 					.value(model.query)
 					.on("input", ({ value }) => SearchMessage.Typed({ query: value })),
-				found.length === 0
+				groups.length === 0
 					? h.p
 							.attrs(sx(styles.note))
 							.children(
 								readFailed(h.queries.found)
-									? NOT_LOADED
+									? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
 									: AsyncResult.isInitial(h.queries.found)
 										? "Searching…"
 										: model.query.trim() === ""
 											? "No tasks yet."
-											: "No tasks match.",
+											: "Nothing matches.",
 							)
-					: h.ul.attrs({ "aria-label": "Results", ...sx(styles.results) }).children(
-							found.map((task, index) => {
-								const glyph = statusGlyph(task)
-								return h.li.key(task.id).children(
-									h.a
-										.attrs({
-											href: taskHref(prefix, task),
-											...sx(styles.result, index === 0 && styles.first),
-										})
-										.on("click", SearchMessage.ChangedOpen({ open: false }))
-										.children(
-											h.span.attrs(sx(styles.key)).children(taskKey(prefix, task)),
-											glyph === undefined ? null : GlyphView(h, glyph, 14),
-											h.span.attrs(sx(styles.title)).children(task.title),
-										),
-								)
-							}),
+					: h.div.attrs(sx(styles.groups)).children(
+							groups.map((group) =>
+								h.section
+									.key(group.name)
+									.attrs({ "aria-label": group.name })
+									.children(
+										h.h3.attrs(sx(styles.group)).children(group.name),
+										h.ul.attrs(sx(styles.results)).children(group.hits.map(hitView)),
+									),
+							),
 						),
 			],
 		})

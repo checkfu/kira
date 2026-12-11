@@ -22,7 +22,15 @@ export const Waiting = Schema.Struct({
 	}),
 	scope: Schema.Array(Schema.String),
 	/** Set by the consent page. */
-	answer: Schema.optionalKey(Schema.Struct({ approved: Schema.Boolean, person: Schema.String })),
+	answer: Schema.optionalKey(
+		Schema.Struct({
+			approved: Schema.Boolean,
+			person: Schema.String,
+			/** The person's two choices on the page: may it change things, and is it trusted. */
+			mayWrite: Schema.optionalKey(Schema.Boolean),
+			trusted: Schema.optionalKey(Schema.Boolean),
+		}),
+	),
 })
 export type Waiting = typeof Waiting.Type
 

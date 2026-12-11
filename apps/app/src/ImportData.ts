@@ -2,8 +2,11 @@ import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
-import { call } from "./Code.ts"
+import type { RpcClientError } from "effect/rpc"
+import { NewProject } from "@kira/board/Projects"
+import { Refused } from "@kira/board/Refused"
+import { ImportedTask } from "@kira/board/Tasks"
+import { KiraClient } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -11,27 +14,13 @@ import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
-// Import: bring another Kira's projects and tasks into this one, from its export file. The file
-// goes to the server's import door a page at a time, oldest task first, so each task keeps its
-// number. Sending the same file again adds nothing.
-
-/** A page of tasks per request: each is a command, and a page answers in seconds. */
-const PAGE = 20
+// Import: bring another Kira's projects and tasks into this one, from its export file. Each
+// project and task goes over the RPC on its own, oldest task first, so each keeps its number.
+// Sending the same file again adds nothing: a project or task already here is skipped.
 
 const Export = Schema.Struct({
-	projects: Schema.Array(Schema.Unknown),
-	// a task's other fields go to the server as they are: it checks them, so keep every key here
-	tasks: Schema.Array(
-		Schema.StructWithRest(Schema.Struct({ number: Schema.Int }), [
-			Schema.Record(Schema.String, Schema.Unknown),
-		]),
-	),
-})
-
-const Summary = Schema.Struct({
-	added: Schema.Int,
-	skipped: Schema.Int,
-	failed: Schema.Array(Schema.Struct({ item: Schema.String })),
+	projects: Schema.Array(NewProject),
+	tasks: Schema.Array(ImportedTask),
 })
 
 export const Imported = Schema.TaggedStruct("Imported", {
@@ -41,15 +30,41 @@ export const Imported = Schema.TaggedStruct("Imported", {
 	error: Schema.NullOr(Schema.String),
 })
 
-/** Send an export file to the import door, a page at a time. */
+const NOT_AN_EXPORT = "This isn't a Kira export: it needs projects and tasks."
+const UNREACHABLE = "Couldn't reach the workspace. Try again."
+
+/** What became of one row: added, already here, or refused with the board's reason. */
+type Outcome = "added" | "skipped" | { readonly failed: string }
+
+const outcomeOf = <A>(
+	sent: Effect.Effect<A, Refused | RpcClientError.RpcClientError>,
+	added: (answer: A) => boolean,
+	what: string,
+	/** a project already here answers IdTaken: importing twice skips it */
+	takenIsHere: boolean,
+): Effect.Effect<Outcome, string> =>
+	sent.pipe(
+		Effect.map((answer): Outcome => (added(answer) ? "added" : "skipped")),
+		Effect.catch((error) =>
+			Schema.is(Refused)(error)
+				? Effect.succeed<Outcome>(
+						takenIsHere && error.tag === "IdTaken"
+							? "skipped"
+							: { failed: `${what}: ${error.message}` },
+					)
+				: Effect.fail(UNREACHABLE),
+		),
+	)
+
+/** Sends an export file's projects, then its tasks, one at a time. */
 export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile", {
 	args: { file: Schema.instanceOf(File) },
 	success: Imported,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
+			Effect.service(KiraClient),
+			(client) =>
 				({ file }) =>
 					Effect.gen(function* () {
 						const text = yield* Effect.tryPromise({
@@ -58,29 +73,38 @@ export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile",
 						})
 						const parsed = yield* Effect.mapError(
 							Schema.decodeEffect(Schema.fromJsonString(Export))(text),
-							() => "This isn't a Kira export: it needs projects and tasks.",
+							() => NOT_AN_EXPORT,
 						)
-						const tasks = parsed.tasks.toSorted((a, b) => a.number - b.number)
-						let added = 0
-						let skipped = 0
-						const failed: Array<string> = []
-						for (let start = 0; start === 0 || start < tasks.length; start += PAGE) {
-							const page = yield* call(
-								http,
-								HttpClientRequest.post("/api/import/kira").pipe(
-									HttpClientRequest.bodyJsonUnsafe({
-										// projects go with the first page, so every task finds its project
-										projects: start === 0 ? parsed.projects : [],
-										tasks: tasks.slice(start, start + PAGE),
-									}),
+						const outcomes: Array<Outcome> = []
+						// projects first, so every task finds its project
+						for (const project of parsed.projects) {
+							outcomes.push(
+								yield* outcomeOf(
+									client.ProjectCreate({ project, key: `import:${project.id}` }),
+									() => true,
+									`project ${project.title}`,
+									true,
 								),
-								Summary,
 							)
-							added += page.added
-							skipped += page.skipped
-							failed.push(...page.failed.map((f) => f.item))
 						}
-						return Imported.make({ added, skipped, failed, error: null })
+						for (const task of parsed.tasks.toSorted(
+							(a, b) => (a.number ?? 0) - (b.number ?? 0) || a.filedAt - b.filedAt,
+						)) {
+							outcomes.push(
+								yield* outcomeOf(
+									client.TaskImport({ task, key: `import:${task.id}` }),
+									({ added }) => added,
+									`task ${task.number}`,
+									false,
+								),
+							)
+						}
+						return Imported.make({
+							added: outcomes.filter((o) => o === "added").length,
+							skipped: outcomes.filter((o) => o === "skipped").length,
+							failed: outcomes.flatMap((o) => (typeof o === "string" ? [] : [o.failed])),
+							error: null,
+						})
 					}).pipe(
 						Effect.catch((error: string) =>
 							Effect.succeed(Imported.make({ added: 0, skipped: 0, failed: [], error })),

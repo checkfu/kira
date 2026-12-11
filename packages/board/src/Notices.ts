@@ -1,0 +1,586 @@
+import { Schema } from "effect"
+import { personOnly } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { any, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import type { Actor } from "./Values.ts"
+
+/** What a thread or a notice hangs on. */
+export const SubjectType = Schema.Literals(["task", "project"])
+export type SubjectType = typeof SubjectType.Type
+
+/**
+ * Why a person got a notice, strongest first: a notice shows the strongest
+ * reason among the causes it still has.
+ */
+export const NoticeReason = Schema.Literals([
+	"mention",
+	"assigned",
+	"lead",
+	"update",
+	"status",
+	"reply",
+])
+export type NoticeReason = typeof NoticeReason.Type
+
+/** Where a person has a notice: unread until opened, done once cleared. */
+export const NoticeState = Schema.Literals(["unread", "read", "done"])
+export type NoticeState = typeof NoticeState.Type
+
+/** One row of a person's inbox: a notice about one task or project. */
+export const InboxNotice = Schema.Struct({
+	/** What kind of row it is: approvals will be another. */
+	kind: Schema.Literal("notice"),
+	id: Schema.Int,
+	subjectType: SubjectType,
+	subject: Schema.String,
+	/** The task's or project's title. */
+	title: Schema.String,
+	/** A task's number, for its key; null for a project. */
+	number: Schema.NullOr(Schema.Int),
+	state: NoticeState,
+	reason: NoticeReason,
+	/** How many changes caused it and still stand. */
+	count: Schema.Int,
+	/** Who made the latest of them: the person, and the agent if one acted for them. */
+	by: Schema.String,
+	via: Schema.NullOr(Schema.String),
+	at: Schema.Int,
+	/** The start of the message or update behind the latest, if words caused it. */
+	excerpt: Schema.NullOr(Schema.String),
+})
+export type InboxNotice = typeof InboxNotice.Type
+
+/** How a person hears of what needs them. */
+export const NotifySettings = Schema.Struct({
+	/** a notice from the browser while Kira is open in a tab that isn't in front */
+	browser: Schema.Boolean,
+})
+export type NotifySettings = typeof NotifySettings.Type
+
+const SettingsRow = Schema.Struct({ browser: Schema.Int })
+
+export const Inbox = Schema.Struct({
+	entries: Schema.Array(InboxNotice),
+	/** Unread rows, for the rail's dot and the sidebar's filters. */
+	unread: Schema.Struct({ all: Schema.Int, mention: Schema.Int, assigned: Schema.Int }),
+})
+export type Inbox = typeof Inbox.Type
+
+/** One line of history as it is written: what `tell` reads to know who hears of it. */
+export interface Line {
+	readonly key: string
+	readonly type: string
+	readonly record: string
+	readonly field: string
+	readonly was: unknown
+	readonly now: unknown
+	readonly actor: Actor
+}
+
+interface Hears {
+	readonly person: string
+	readonly reason: NoticeReason
+}
+
+const RANK = NoticeReason.literals
+const rankSql = `CASE c.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
+const MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]+)/gu
+const EXCERPT = 140
+const INBOX_TAKE = 200
+const Person = Schema.Struct({ person: Schema.String })
+
+const InboxRow = Schema.Struct({
+	...InboxNotice.fields,
+	kind: Schema.String,
+	reason: Schema.Int,
+})
+
+/** The person an actor is: an agent counts as the person it acts for. */
+const personOf = (actor: Actor) => actor.for ?? actor.by
+
+/** A member as a mention can name them. */
+export interface Member {
+	readonly email: string
+	readonly name: string
+}
+
+const NAME_CHAR = /[\p{L}\p{N}_]/u
+
+/**
+ * Who a message mentions, each once, in the order written. The editor writes
+ * a mention as the member's email ("@ada@example.com"); an agent may write a
+ * name ("@Ada"), which counts only when exactly one member has it.
+ */
+export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
+	const emails = new Set(members.map((member) => member.email))
+	const found: Array<{ readonly at: number; readonly email: string }> = []
+	for (const match of body.matchAll(MENTION)) {
+		const email = (match[1] ?? "").replace(/\.+$/u, "").toLowerCase()
+		if (emails.has(email)) {
+			found.push({ at: match.index, email })
+		}
+	}
+	const byName = new Map<string, Array<Member>>()
+	for (const member of members) {
+		const name = member.name.toLowerCase()
+		byName.set(name, [...(byName.get(name) ?? []), member])
+	}
+	const lower = body.toLowerCase()
+	for (const [name, named] of byName) {
+		const [only, ...others] = named
+		if (only === undefined || others.length > 0 || name === "") {
+			continue
+		}
+		for (let at = lower.indexOf(`@${name}`); at !== -1; at = lower.indexOf(`@${name}`, at + 1)) {
+			const before = at === 0 ? "" : (body[at - 1] ?? "")
+			const after = body[at + 1 + name.length]
+			if (
+				(before === "" || /[\s([{"'“‘]/u.test(before)) &&
+				(after === undefined || !NAME_CHAR.test(after))
+			) {
+				found.push({ at, email: only.email })
+			}
+		}
+	}
+	return [...new Set(found.toSorted((a, b) => a.at - b.at).map((each) => each.email))]
+}
+
+/**
+ * Notices, follows and read marks: a person's own state about threads.
+ * Plain rows beside history, never in it and never undone; only people have
+ * them.
+ *
+ * A notice is made in one place, `tell`, which Records calls for every line
+ * of history in the same transaction as the change: whoever the change
+ * concerns hears of it then, or the change doesn't happen.
+ */
+export const makeNotices = (sql: Sql) => {
+	const members = () =>
+		rows(
+			sql,
+			Schema.Struct({ email: Schema.String, name: Schema.String }),
+			"SELECT email, name FROM people WHERE state = 'active'",
+		)
+	const followers = (type: string, id: string) =>
+		rows(
+			sql,
+			Person,
+			"SELECT person FROM follows WHERE subject_type = ? AND subject = ? AND following = 1",
+			type,
+			id,
+		).map((row) => row.person)
+	/** Follows a thread for a person who is a member; `again` clears an unfollow. */
+	const follow = (person: string, type: string, id: string, at: number, again: boolean) =>
+		again
+			? sql.run(
+					`INSERT INTO follows (person, subject_type, subject, following, at)
+					SELECT email, ?, ?, 1, ? FROM people WHERE email = ? AND state = 'active'
+					ON CONFLICT DO UPDATE SET following = 1, at = excluded.at`,
+					type,
+					id,
+					at,
+					person,
+				)
+			: sql.run(
+					`INSERT INTO follows (person, subject_type, subject, following, at)
+					SELECT email, ?, ?, 1, ? FROM people WHERE email = ? AND state = 'active'
+					ON CONFLICT DO NOTHING`,
+					type,
+					id,
+					at,
+					person,
+				)
+	const one = <A>(schema: Schema.Codec<A, unknown>, query: string, ...binds: Array<string>) =>
+		rows(sql, schema, query, ...binds)[0]
+
+	/** Who a line of history concerns, and what about. Reads only for the lines that can concern someone. */
+	const concerns = (
+		line: Line,
+	):
+		| {
+				readonly subject: readonly [SubjectType, string]
+				readonly hear: ReadonlyArray<Hears>
+				readonly source: readonly [string, string]
+		  }
+		| undefined => {
+		const { type, field, record } = line
+		if (type === "message" && field === "created") {
+			const message = one(
+				Schema.Struct({
+					home_type: SubjectType,
+					home: Schema.String,
+					author: Schema.String,
+					body: Schema.String,
+				}),
+				"SELECT home_type, home, author, body FROM messages WHERE id = ?",
+				record,
+			)
+			if (message === undefined) {
+				return undefined
+			}
+			// posting in a thread follows it, even after an unfollow
+			follow(message.author, message.home_type, message.home, line.actor.at, true)
+			return {
+				subject: [message.home_type, message.home],
+				source: ["message", record],
+				hear: [
+					...mentionsIn(message.body, members()).map((person) => ({
+						person,
+						reason: "mention" as const,
+					})),
+					...followers(message.home_type, message.home).map((person) => ({
+						person,
+						reason: "reply" as const,
+					})),
+				],
+			}
+		}
+		if (type === "message" && field === "body" && typeof line.now === "string") {
+			// an edit tells only whom it newly mentions: who was mentioned already heard
+			const message = one(
+				Schema.Struct({ home_type: SubjectType, home: Schema.String }),
+				"SELECT home_type, home FROM messages WHERE id = ?",
+				record,
+			)
+			const everyone = members()
+			const before = new Set(typeof line.was === "string" ? mentionsIn(line.was, everyone) : [])
+			const added = mentionsIn(line.now, everyone).filter((person) => !before.has(person))
+			return message === undefined || added.length === 0
+				? undefined
+				: {
+						subject: [message.home_type, message.home],
+						source: ["message", record],
+						hear: added.map((person) => ({ person, reason: "mention" as const })),
+					}
+		}
+		if (type === "task" && field === "created") {
+			// whoever files a task follows it
+			follow(personOf(line.actor), "task", record, line.actor.at, false)
+			const assignee = one(
+				Schema.Struct({ assignee: Schema.NullOr(Schema.String) }),
+				"SELECT assignee FROM tasks WHERE id = ?",
+				record,
+			)
+			if (typeof assignee?.assignee !== "string") {
+				return undefined
+			}
+			follow(assignee.assignee, "task", record, line.actor.at, false)
+			return {
+				subject: ["task", record],
+				source: ["task", record],
+				hear: [{ person: assignee.assignee, reason: "assigned" }],
+			}
+		}
+		if (type === "task" && field === "assignee") {
+			// the one it was taken from hears no more of the assignment
+			if (typeof line.was === "string") {
+				sql.run(
+					`UPDATE notice_causes SET live = 0
+					WHERE reason = 'assigned' AND source_type = 'task' AND source = ?
+						AND notice IN (SELECT id FROM notices WHERE person = ? AND subject_type = 'task' AND subject = ?)`,
+					record,
+					line.was,
+					record,
+				)
+			}
+			if (typeof line.now !== "string") {
+				return undefined
+			}
+			// whoever is assigned follows it
+			follow(line.now, "task", record, line.actor.at, false)
+			return {
+				subject: ["task", record],
+				source: ["task", record],
+				hear: [{ person: line.now, reason: "assigned" }],
+			}
+		}
+		if (type === "task" && field === "status" && (line.now === "done" || line.now === "canceled")) {
+			// the last open task of a project is done: its lead hears of it
+			const project = one(
+				Schema.Struct({ id: Schema.String, lead: Schema.NullOr(Schema.String) }),
+				`SELECT projects.id, projects.lead FROM tasks JOIN projects ON projects.id = tasks.project
+				WHERE tasks.id = ? AND projects.lead IS NOT NULL`,
+				record,
+			)
+			if (
+				project === undefined ||
+				project.lead === null ||
+				any(
+					sql,
+					"SELECT 1 FROM tasks WHERE project = ? AND archived = 0 AND status NOT IN ('done', 'canceled', 'duplicate')",
+					project.id,
+				)
+			) {
+				return undefined
+			}
+			return {
+				subject: ["project", project.id],
+				source: ["task", record],
+				hear: [{ person: project.lead, reason: "lead" }],
+			}
+		}
+		if (type === "update" && field === "created") {
+			const update = one(
+				Schema.Struct({ project: Schema.String }),
+				"SELECT project FROM updates WHERE id = ?",
+				record,
+			)
+			return update === undefined
+				? undefined
+				: {
+						subject: ["project", update.project],
+						source: ["update", record],
+						hear: followers("project", update.project).map((person) => ({
+							person,
+							reason: "update" as const,
+						})),
+					}
+		}
+		if (type === "project" && field === "status") {
+			return {
+				subject: ["project", record],
+				source: ["project", record],
+				hear: followers("project", record).map((person) => ({ person, reason: "status" as const })),
+			}
+		}
+		if (type === "project" && field === "created") {
+			follow(personOf(line.actor), "project", record, line.actor.at, false)
+			const lead = one(
+				Schema.Struct({ lead: Schema.NullOr(Schema.String) }),
+				"SELECT lead FROM projects WHERE id = ?",
+				record,
+			)
+			if (typeof lead?.lead === "string") {
+				follow(lead.lead, "project", record, line.actor.at, false)
+			}
+			return undefined
+		}
+		if (type === "project" && field === "lead" && typeof line.now === "string") {
+			follow(line.now, "project", record, line.actor.at, false)
+			return undefined
+		}
+		return undefined
+	}
+
+	/** Takes the notices a message or update caused back while it is down, and gives them back when it is up. */
+	const retracted = (line: Line) => {
+		if ((line.type === "message" || line.type === "update") && line.field === "archived") {
+			sql.run(
+				"UPDATE notice_causes SET live = ? WHERE source_type = ? AND source = ?",
+				line.now === true ? 0 : 1,
+				line.type,
+				line.record,
+			)
+		}
+	}
+
+	const tell = (line: Line) => {
+		// history brought in or written by Kira itself tells nobody
+		if (line.actor.door === "import" || line.actor.door === "system") {
+			return
+		}
+		retracted(line)
+		const told = concerns(line)
+		if (told === undefined) {
+			return
+		}
+		const self = personOf(line.actor)
+		// one cause per person for a line: the strongest reason it gives them
+		const strongest = new Map<string, NoticeReason>()
+		for (const { person, reason } of told.hear) {
+			const was = strongest.get(person)
+			if (person !== self && (was === undefined || RANK.indexOf(reason) < RANK.indexOf(was))) {
+				strongest.set(person, reason)
+			}
+		}
+		if (strongest.size === 0) {
+			return
+		}
+		const hear = JSON.stringify([...strongest].map(([person, reason]) => ({ person, reason })))
+		const [subjectType, subject] = told.subject
+		// only members hear: agents and strangers are not in people
+		sql.run(
+			`INSERT INTO notices (person, subject_type, subject, state)
+			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person' AND people.state = 'active'
+			WHERE true
+			ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+			subjectType,
+			subject,
+			hear,
+		)
+		sql.run(
+			`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live)
+			SELECT notices.id, (SELECT seq FROM changes WHERE key = ?), j.value ->> 'reason', ?, ?, 1
+			FROM json_each(?) AS j
+			JOIN notices ON notices.person = j.value ->> 'person' AND notices.subject_type = ? AND notices.subject = ?`,
+			line.key,
+			told.source[0],
+			told.source[1],
+			hear,
+			subjectType,
+			subject,
+		)
+	}
+
+	const mine = (id: number, actor: Actor) => {
+		personOnly("Notice", actor)
+		if (!any(sql, "SELECT 1 FROM notices WHERE id = ? AND person = ?", id, personOf(actor))) {
+			throw refusal("NotFound")
+		}
+	}
+
+	return {
+		tell,
+
+		/**
+		 * One person's inbox: their notices that still have a cause standing,
+		 * on a task or project that isn't archived, newest first; done ones aren't in it.
+		 */
+		inbox: (person: string): Inbox => {
+			const entries = rows(
+				sql,
+				InboxRow,
+				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
+					COALESCE(tasks.title, projects.title) AS title, tasks.number AS number, n.state,
+					MIN(${rankSql}) AS reason, COUNT(*) AS count,
+					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
+					substr(COALESCE(messages.body, updates.description), 1, ${EXCERPT}) AS excerpt
+				FROM notices AS n
+				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
+				LEFT JOIN tasks ON n.subject_type = 'task' AND tasks.id = n.subject
+				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
+				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
+				JOIN changes AS latest ON latest.seq = last.seq
+				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
+				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
+				WHERE n.person = ? AND n.state != 'done' AND COALESCE(tasks.archived, projects.archived) = 0
+				GROUP BY n.id
+				ORDER BY latest.seq DESC
+				LIMIT ${INBOX_TAKE}`,
+				person,
+			).map((row) => ({ ...row, kind: "notice" as const, reason: RANK[row.reason] ?? "reply" }))
+			const unread = entries.filter((entry) => entry.state === "unread")
+			return {
+				entries,
+				unread: {
+					all: unread.length,
+					mention: unread.filter((entry) => entry.reason === "mention").length,
+					assigned: unread.filter((entry) => entry.reason === "assigned").length,
+				},
+			}
+		},
+
+		/**
+		 * Marks a notice read, unread or done. Reading one moves the read mark
+		 * of its thread up to now; marking it unread doesn't move it back.
+		 */
+		mark: (id: number, state: NoticeState, actor: Actor) => {
+			mine(id, actor)
+			sql.atomically(() => {
+				sql.run("UPDATE notices SET state = ? WHERE id = ?", state, id)
+				if (state === "read") {
+					sql.run(
+						`INSERT INTO read_marks (person, subject_type, subject, at)
+						SELECT person, subject_type, subject, ? FROM notices WHERE id = ?
+						ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)`,
+						actor.at,
+						id,
+					)
+				}
+			})
+		},
+
+		/** Follows a task's or project's thread, or stops: an unfollow stands until the person posts there. */
+		follow: (type: SubjectType, id: string, on: boolean, actor: Actor) => {
+			personOnly("Follow", actor)
+			const table = type === "task" ? "tasks" : "projects"
+			if (!any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {
+				throw refusal("NotFound")
+			}
+			if (on) {
+				follow(personOf(actor), type, id, actor.at, true)
+			} else {
+				sql.run(
+					`INSERT INTO follows (person, subject_type, subject, following, at) VALUES (?, ?, ?, 0, ?)
+					ON CONFLICT DO UPDATE SET following = 0, at = excluded.at`,
+					personOf(actor),
+					type,
+					id,
+					actor.at,
+				)
+			}
+		},
+
+		/** How the person hears of things: on, unless they turned it off. */
+		settings: (person: string): NotifySettings => {
+			const [row] = rows(
+				sql,
+				SettingsRow,
+				"SELECT notify_browser AS browser FROM person_settings WHERE person = ?",
+				person,
+			)
+			return { browser: row === undefined || row.browser === 1 }
+		},
+
+		/** Changes the caller's own choice. Personal: no history. */
+		setSettings: (settings: NotifySettings, actor: Actor): NotifySettings => {
+			personOnly("Notifications", actor)
+			sql.run(
+				`INSERT INTO person_settings (person, notify_browser) VALUES (?, ?)
+				ON CONFLICT DO UPDATE SET notify_browser = excluded.notify_browser`,
+				personOf(actor),
+				settings.browser ? 1 : 0,
+			)
+			return settings
+		},
+
+		/** Whether the person follows the thread. */
+		following: (person: string, type: SubjectType, id: string): boolean =>
+			any(
+				sql,
+				"SELECT 1 FROM follows WHERE person = ? AND subject_type = ? AND subject = ? AND following = 1",
+				person,
+				type,
+				id,
+			),
+
+		/** Moves the person's read mark on a thread up to `at`; it never moves back. */
+		seen: (type: SubjectType, id: string, actor: Actor) => {
+			personOnly("Follow", actor)
+			sql.run(
+				`INSERT INTO read_marks (person, subject_type, subject, at) VALUES (?, ?, ?, ?)
+				ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)`,
+				personOf(actor),
+				type,
+				id,
+				actor.at,
+			)
+		},
+
+		/**
+		 * A thread's unread count for a person: its messages after their read
+		 * mark that aren't their own and aren't retracted. With no mark, what
+		 * came before they joined is not news to them: a thread an import
+		 * brought in, or one that was there already, starts read.
+		 */
+		unreadIn: (person: string, type: SubjectType, id: string): number =>
+			rows(
+				sql,
+				Schema.Struct({ count: Schema.Int }),
+				`SELECT COUNT(*) AS count FROM messages
+				WHERE home_type = ? AND home = ? AND archived = 0 AND author != ?
+					AND created_at > COALESCE(
+						(SELECT at FROM read_marks WHERE person = ? AND subject_type = ? AND subject = ?),
+						(SELECT joined_at FROM people WHERE email = ?), -1)`,
+				type,
+				id,
+				person,
+				person,
+				type,
+				id,
+				person,
+			)[0]?.count ?? 0,
+	}
+}
+export type Notices = ReturnType<typeof makeNotices>

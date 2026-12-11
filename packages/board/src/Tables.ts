@@ -1,0 +1,428 @@
+/**
+ * The workspace's tables. Each entry runs once, in order (see `migrate`).
+ * Never edit one that has shipped: add another.
+ */
+export const MIGRATIONS: ReadonlyArray<string> = [
+	`
+CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- The last number handed out, by what is numbered. A number is never used twice.
+CREATE TABLE counters (name TEXT PRIMARY KEY, last INTEGER NOT NULL);
+CREATE TABLE people (
+	email TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	joined_at INTEGER NOT NULL,
+	-- active, invited (until they sign in, for 7 days) or removed
+	state TEXT NOT NULL DEFAULT 'active',
+	invited_by TEXT,
+	invited_at INTEGER,
+	removed_at INTEGER
+);
+-- Apps a person connected over MCP. An agent acts for its owner while connected.
+CREATE TABLE agents (
+	id TEXT PRIMARY KEY,
+	client TEXT NOT NULL,
+	owner TEXT NOT NULL REFERENCES people (email),
+	connected INTEGER NOT NULL,
+	connected_at INTEGER NOT NULL,
+	disconnected_at INTEGER,
+	-- its person's choices: stopped for now, allowed to change things, and trusted
+	paused INTEGER NOT NULL DEFAULT 0,
+	may_write INTEGER NOT NULL DEFAULT 1,
+	trusted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX agents_owner ON agents (owner, connected_at DESC);
+
+-- Every change anyone made: a record's history, who did it, and what undo puts back.
+CREATE TABLE changes (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	key TEXT NOT NULL UNIQUE,
+	type TEXT NOT NULL,
+	record TEXT NOT NULL,
+	field TEXT NOT NULL,
+	was TEXT,
+	now TEXT,
+	by TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	on_behalf TEXT,
+	door TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	undoes INTEGER,
+	-- written by an agent its person doesn't trust: outside content until a person changes it
+	outside INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX changes_record ON changes (type, record, seq);
+-- an agent's day of changes, read as its session
+CREATE INDEX changes_by ON changes (by, at);
+
+CREATE TABLE projects (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL,
+	priority TEXT NOT NULL,
+	lead TEXT,
+	start INTEGER,
+	target INTEGER,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	name TEXT GENERATED ALWAYS AS (lower(trim(title))) STORED
+);
+CREATE INDEX projects_listed ON projects (archived, created_at DESC, id);
+CREATE INDEX projects_name ON projects (name);
+
+CREATE TABLE tasks (
+	id TEXT PRIMARY KEY,
+	number INTEGER NOT NULL UNIQUE,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL,
+	priority TEXT NOT NULL,
+	assignee TEXT,
+	project TEXT,
+	-- The task this one duplicates; while set, its status is 'duplicate' and the one it had waits in status_before.
+	original TEXT,
+	status_before TEXT,
+	-- The task this one is a subtask of. A subtask's project is kept the same as its top task's.
+	parent TEXT,
+	-- The task whose archiving hid this one; restoring that task brings this one back.
+	archived_with TEXT,
+	-- The agent doing the work, an agents id; the assignee stays responsible.
+	delegate TEXT,
+	-- The key it had where it was imported from, such as ENG-12: still found by it.
+	old_key TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	-- Where a status and a priority sit on the board, so the board's order is an index's order.
+	status_rank INTEGER GENERATED ALWAYS AS (CASE status WHEN 'in_progress' THEN 0 WHEN 'in_review' THEN 1 WHEN 'todo' THEN 2 WHEN 'backlog' THEN 3 WHEN 'triage' THEN 4 WHEN 'done' THEN 5 WHEN 'canceled' THEN 6 ELSE 7 END) STORED,
+	priority_rank INTEGER GENERATED ALWAYS AS (CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) STORED
+);
+CREATE INDEX tasks_board ON tasks (archived, status_rank, priority_rank, number DESC);
+CREATE INDEX tasks_project ON tasks (project, archived, status_rank, priority_rank, number DESC);
+CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
+CREATE INDEX tasks_counts ON tasks (archived, status);
+CREATE INDEX tasks_original ON tasks (original) WHERE original IS NOT NULL;
+CREATE INDEX tasks_parent ON tasks (parent, number) WHERE parent IS NOT NULL;
+CREATE INDEX tasks_old_key ON tasks (old_key) WHERE old_key IS NOT NULL;
+
+-- Computers people connected to run coding sessions on, with their own tools and logins.
+-- Whether one is reachable now is not kept here. Nothing typed or shown in a terminal is kept at all.
+CREATE TABLE machines (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL REFERENCES people (email),
+	name TEXT NOT NULL,
+	connected_at INTEGER NOT NULL,
+	last_seen_at INTEGER,
+	revoked_at INTEGER
+);
+CREATE INDEX machines_owner ON machines (owner, connected_at DESC, id);
+
+-- Coding sessions: Kira holds what each is for and whose it is. Checkfu runs it, or a terminal on its owner's machine.
+CREATE TABLE code_sessions (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	title TEXT NOT NULL,
+	prompt TEXT,
+	project TEXT,
+	harness TEXT NOT NULL,
+	model TEXT,
+	checkfu TEXT UNIQUE,
+	-- on a person's machine: which, and its terminal there once the machine has started it
+	machine TEXT REFERENCES machines (id),
+	terminal TEXT,
+	failure TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at DESC, id);
+CREATE INDEX code_sessions_project ON code_sessions (project);
+CREATE UNIQUE INDEX code_sessions_terminal ON code_sessions (machine, terminal) WHERE terminal IS NOT NULL;
+
+-- What people and agents say about a task or project: its thread. A reply's parent is a message
+-- with none, so threads go one level deep. Archiving a message retracts it.
+CREATE TABLE messages (
+	id TEXT PRIMARY KEY,
+	home_type TEXT NOT NULL,
+	home TEXT NOT NULL,
+	parent TEXT,
+	-- the person it is from, and who wrote it: that person, or an agent acting for them
+	author TEXT NOT NULL,
+	by TEXT NOT NULL,
+	body TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX messages_home ON messages (home_type, home, created_at, id);
+
+-- An update reports on a project: a health and its words. It never changes;
+-- a project's health is its latest live update's, worked out when read.
+CREATE TABLE updates (
+	id TEXT PRIMARY KEY,
+	project TEXT NOT NULL,
+	author TEXT NOT NULL,
+	by TEXT NOT NULL,
+	health TEXT NOT NULL,
+	description TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX updates_project ON updates (project, created_at, id);
+
+-- A link joins two records: neither changes. Its id says what it joins; archived means off.
+CREATE TABLE links (
+	id TEXT PRIMARY KEY,
+	source_type TEXT NOT NULL,
+	source TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	target_type TEXT NOT NULL,
+	target TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX links_source ON links (source_type, source);
+CREATE INDEX links_target ON links (target_type, target);
+
+-- Search. The database keeps the words in step with the records, and drops them with the row.
+CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN
+	INSERT INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
+END;
+CREATE TRIGGER task_words_changed AFTER UPDATE OF title, description ON tasks BEGIN
+	INSERT OR REPLACE INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
+END;
+CREATE TRIGGER task_words_removed AFTER DELETE ON tasks BEGIN
+	DELETE FROM task_words WHERE rowid = old.number;
+END;
+CREATE VIRTUAL TABLE message_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER message_words_added AFTER INSERT ON messages BEGIN
+	INSERT INTO message_words (rowid, words) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER message_words_changed AFTER UPDATE OF body ON messages BEGIN
+	INSERT OR REPLACE INTO message_words (rowid, words) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER message_words_removed AFTER DELETE ON messages BEGIN
+	DELETE FROM message_words WHERE rowid = old.rowid;
+END;
+CREATE VIRTUAL TABLE project_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER project_words_added AFTER INSERT ON projects BEGIN
+	INSERT INTO project_words (rowid, words) VALUES (new.rowid, new.title);
+END;
+CREATE TRIGGER project_words_renamed AFTER UPDATE OF title ON projects BEGIN
+	INSERT OR REPLACE INTO project_words (rowid, words) VALUES (new.rowid, new.title);
+END;
+CREATE TRIGGER project_words_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM project_words WHERE rowid = old.rowid;
+END;
+
+-- Personal state: a person's own marks on records, not history, never undone.
+-- A star lists a record in its person's sidebar; it goes when the record does.
+CREATE TABLE stars (
+	person TEXT NOT NULL,
+	record_type TEXT NOT NULL,
+	record TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, record_type, record)
+);
+CREATE TRIGGER stars_task_removed AFTER DELETE ON tasks BEGIN
+	DELETE FROM stars WHERE record_type = 'task' AND record = old.id;
+END;
+CREATE TRIGGER stars_project_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM stars WHERE record_type = 'project' AND record = old.id;
+END;
+
+-- The gate log: a refused command leaves a line saying who, which command and why,
+-- never what it was sent with. Not history, and not in a backup.
+CREATE TABLE refusals (
+	seq INTEGER PRIMARY KEY AUTOINCREMENT,
+	at INTEGER NOT NULL,
+	by TEXT,
+	kind TEXT,
+	"for" TEXT,
+	door TEXT,
+	command TEXT NOT NULL,
+	refused TEXT NOT NULL
+);
+
+-- Personal state about threads. A follow says the person hears of a task's or project's
+-- thread; following 0 is an unfollow, which stands until they post there again.
+CREATE TABLE follows (
+	person TEXT NOT NULL,
+	subject_type TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	following INTEGER NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, subject_type, subject)
+);
+CREATE INDEX follows_subject ON follows (subject_type, subject, following);
+-- The time of the last message a person saw in a thread. It only moves forward.
+-- A person's own choices about how they hear of things. No row means every default: on.
+CREATE TABLE person_settings (
+	person TEXT PRIMARY KEY,
+	-- show a notice from the browser while Kira is open in a tab that isn't in front
+	notify_browser INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE read_marks (
+	person TEXT NOT NULL,
+	subject_type TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, subject_type, subject)
+);
+-- One notice per person and subject: unread, read or done. A new cause makes it unread again.
+CREATE TABLE notices (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	person TEXT NOT NULL,
+	subject_type TEXT NOT NULL,
+	subject TEXT NOT NULL,
+	state TEXT NOT NULL,
+	UNIQUE (person, subject_type, subject)
+);
+-- Each change that caused a notice, and the message or update behind it. Retracting that
+-- takes the cause down (live 0); a notice with no cause standing is withdrawn.
+CREATE TABLE notice_causes (
+	notice INTEGER NOT NULL REFERENCES notices (id),
+	seq INTEGER NOT NULL,
+	reason TEXT NOT NULL,
+	source_type TEXT NOT NULL,
+	source TEXT NOT NULL,
+	live INTEGER NOT NULL,
+	PRIMARY KEY (notice, seq)
+);
+CREATE INDEX notice_causes_source ON notice_causes (source_type, source);
+CREATE TRIGGER notices_removed AFTER DELETE ON notices BEGIN
+	DELETE FROM notice_causes WHERE notice = old.id;
+END;
+CREATE TRIGGER thread_task_removed AFTER DELETE ON tasks BEGIN
+	DELETE FROM follows WHERE subject_type = 'task' AND subject = old.id;
+	DELETE FROM read_marks WHERE subject_type = 'task' AND subject = old.id;
+	DELETE FROM notices WHERE subject_type = 'task' AND subject = old.id;
+END;
+CREATE TRIGGER thread_project_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM follows WHERE subject_type = 'project' AND subject = old.id;
+	DELETE FROM read_marks WHERE subject_type = 'project' AND subject = old.id;
+	DELETE FROM notices WHERE subject_type = 'project' AND subject = old.id;
+END;
+CREATE TRIGGER causes_message_removed AFTER DELETE ON messages BEGIN
+	DELETE FROM notice_causes WHERE source_type = 'message' AND source = old.id;
+END;
+CREATE TRIGGER causes_update_removed AFTER DELETE ON updates BEGIN
+	DELETE FROM notice_causes WHERE source_type = 'update' AND source = old.id;
+END;
+
+-- A held command and a person's yes or no to it. The command waits here word
+-- for word and is erased (input NULL) once the approval is settled. Not history,
+-- and not in a backup.
+CREATE TABLE approvals (
+	id TEXT PRIMARY KEY,
+	agent TEXT NOT NULL,
+	"for" TEXT NOT NULL,
+	day TEXT NOT NULL,
+	command TEXT NOT NULL,
+	input TEXT,
+	key TEXT NOT NULL,
+	why TEXT NOT NULL,
+	shown TEXT NOT NULL,
+	state TEXT NOT NULL,
+	asked_at INTEGER NOT NULL,
+	answered_by TEXT,
+	answered_at INTEGER,
+	result TEXT
+);
+CREATE INDEX approvals_open ON approvals (state, asked_at);
+CREATE INDEX approvals_session ON approvals (agent, day);
+
+-- A file: a record whose bytes are in the blob store under its blob key, which nobody can guess
+-- and that belongs to this one file. It has no home until its uploader attaches it.
+CREATE TABLE files (
+	id TEXT PRIMARY KEY,
+	blob TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	digest TEXT NOT NULL,
+	uploader TEXT NOT NULL,
+	uploaded_at INTEGER NOT NULL,
+	home_type TEXT,
+	home TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX files_home ON files (home_type, home, uploaded_at);
+-- The keys of bytes whose file row is gone (purged, or never attached): the server deletes them.
+CREATE TABLE blobs_gone (blob TEXT PRIMARY KEY);
+CREATE TRIGGER files_removed AFTER DELETE ON files BEGIN
+	INSERT OR IGNORE INTO blobs_gone (blob) VALUES (old.blob);
+END;
+-- A member's emoji on a message. It goes when the message is erased.
+CREATE TABLE emoji (
+	message TEXT NOT NULL,
+	emoji TEXT NOT NULL,
+	member TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (message, emoji, member)
+);
+CREATE TRIGGER emoji_with_message AFTER DELETE ON messages BEGIN
+	DELETE FROM emoji WHERE message = old.id;
+END;
+-- A thing in another app shown on a task or a project: an address, attached once per record.
+CREATE TABLE attachments (
+	id TEXT PRIMARY KEY,
+	home_type TEXT NOT NULL,
+	home TEXT NOT NULL,
+	address TEXT NOT NULL,
+	app TEXT NOT NULL,
+	title TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	UNIQUE (home_type, home, address)
+);
+-- A person outside the team, as an import or a mirror met them. Its id is its source and its id there.
+CREATE TABLE contacts (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	source_id TEXT NOT NULL,
+	name TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+-- A person has looked over an agent's day of work, up to its change at this moment.
+-- A change the agent makes later leaves the day unreviewed again.
+CREATE TABLE session_reviews (
+	agent TEXT NOT NULL,
+	day INTEGER NOT NULL,
+	through INTEGER NOT NULL,
+	by TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (agent, day)
+);
+-- An import from another tool, and its own small state. Everything it writes is a change
+-- keyed 'import:<id>:...', so one group undo takes it back. Its source's key is never here.
+CREATE TABLE imports (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	by TEXT NOT NULL,
+	-- uploaded, running, done, failed or stopped
+	state TEXT NOT NULL,
+	done INTEGER NOT NULL DEFAULT 0,
+	total INTEGER NOT NULL DEFAULT 0,
+	-- what the source holds that needs a person's say: its people, and its private parts
+	offered TEXT NOT NULL DEFAULT '{"people":[],"private":[]}',
+	-- each outside person's member address, or null to keep them a contact
+	people TEXT NOT NULL DEFAULT '{}',
+	-- the private parts the importing person ticked in
+	ticked TEXT NOT NULL DEFAULT '[]',
+	counts TEXT NOT NULL DEFAULT '{}',
+	why TEXT,
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER
+);
+`,
+]

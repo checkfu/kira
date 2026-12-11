@@ -1,10 +1,8 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Clock, Effect, Ref, Schema, Stream } from "effect"
-import { pulses } from "@kira/core/Pulse"
-import { WORKSPACE } from "@kira/core/Workspace"
-import { RefreshTasks } from "./Kira.ts"
-import { browserPulseLine } from "./PulseLine.ts"
+import { RefreshAll } from "./Kira.ts"
+import { pulses } from "./PulseLine.ts"
 
 const LiveTasksMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
 
@@ -45,11 +43,11 @@ const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 	)
 
 /**
- * Keeps every list of tasks fresh. Lists hold a few pages, not the whole
- * workspace, so nothing pushes them a change someone else made. The pulse
- * room pushes the member's pulse when History moves (or the page asks for it
- * while its socket is down); a moment after it moves, the lists on screen
- * read their pages again, less often while changes keep coming. It shows nothing.
+ * Keeps what the screens show fresh. Lists hold a few pages, not the whole
+ * workspace, so nothing pushes them a change someone else made. The
+ * workspace pushes its pulse when anything changes (or the page asks for it
+ * while its socket is down); a moment after it moves, the screens read again,
+ * less often while changes keep coming. It shows nothing.
  */
 export const LiveTasks = Html.component({
 	name: "LiveTasks",
@@ -58,8 +56,8 @@ export const LiveTasks = Html.component({
 }).make({
 	init: () => ({}),
 	subscriptions: () => [
-		Subscription.make("pulse", WORKSPACE, () =>
-			Stream.unwrap(Effect.map(browserPulseLine, pulses)).pipe(
+		Subscription.make("pulse", "workspace", () =>
+			Stream.unwrap(pulses).pipe(
 				// The first is where the pulse stands now, not a change.
 				Stream.drop(1),
 				paced,
@@ -70,7 +68,7 @@ export const LiveTasks = Html.component({
 	update: ($, message) =>
 		LiveTasksMessage.match(message, {
 			Pulsed: () =>
-				$.set($.model).run(RefreshTasks.make({}).pipe(Command.as(LiveTasksMessage.Refreshed()))),
+				$.set($.model).run(RefreshAll.make({}).pipe(Command.as(LiveTasksMessage.Refreshed()))),
 			Refreshed: () => $.model,
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),

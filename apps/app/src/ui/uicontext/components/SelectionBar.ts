@@ -78,7 +78,7 @@ const styles = stylex.create({
 	pill: { borderRadius: corner.pill, flexShrink: 0 },
 	icon: { width: 14, height: 14, flexShrink: 0 },
 	notice: { color: color.danger, fontSize: font.sm },
-	// Linear's bar, when it holds only the app's actions: "1 selected  [⌘ Actions]  ✕"
+	// The bar, when it holds only the app's actions: "1 selected  [⌘ Actions]  ✕"
 	compactBar: { gap: 10, minHeight: 44, padding: 6, paddingInlineStart: 20 },
 	compactCount: { fontWeight: weight.medium, color: color.fg },
 	compactAction: {
@@ -119,7 +119,7 @@ const Close = <M>(h: Html.H<M>) =>
 		.attrs({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "aria-hidden": "true", ...sx(styles.icon) })
 		.children(h.path.attr("d", iconPaths.close))
 
-/** Linear's bar: the count, the app's actions as pills, and ✕ last. */
+/** The bar: the count, the app's actions as pills, and ✕ last. */
 const CompactBar = <M>(h: Html.H<M>, options: SelectionBarOptions<M>) =>
 	h.div.attrs({ role: "toolbar", "aria-label": options.label, ...sx(styles.bar, styles.compactBar) }).children(
 		h.span.attrs(sx(styles.count, styles.compactCount)).children(options.count),

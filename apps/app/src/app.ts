@@ -5,6 +5,7 @@ import { createApp } from "./ui/uicontext/components/app/createApp.ts"
 import type { AppMessage } from "./ui/uicontext/components/app/createApp.ts"
 import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -19,25 +20,35 @@ import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { Search } from "./Search.ts"
 import { Settings } from "./Settings.ts"
-import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
+import { Welcome } from "./Welcome.ts"
+import { UndoKey } from "./UndoKey.ts"
+import { TriageCount } from "./TriageCount.ts"
+import { InboxCount, InboxDot } from "./InboxCount.ts"
+import { AgentsPage } from "./AgentsPage.ts"
+import { InboxPage } from "./InboxPage.ts"
+import { InboxSubject } from "./InboxSubject.ts"
+import { ProjectUpdates } from "./ProjectUpdates.ts"
+import { StarredLinks } from "./Stars.ts"
+import { AppRoute, codeHref, inboxHref, numberOfKey } from "./routes.ts"
+import type { InboxShows } from "./routes.ts"
+
+/** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
+const NARROW_SHELL = "@container shell (max-width: 639px)"
 
 const styles = stylex.create({
-	frame: {
-		display: "grid",
-		gridTemplateColumns: "48px 226px minmax(0, 1fr)",
-		height: "100%",
-		minHeight: 0,
-		backgroundColor: color.app,
-	},
+	// a column at the start; a bar along the bottom when the shell is narrow, as the shell's rail region is
 	rail: {
 		display: "flex",
-		flexDirection: "column",
+		flexGrow: 1,
+		flexDirection: { default: "column", [NARROW_SHELL]: "row" },
 		alignItems: "center",
+		justifyContent: { default: "flex-start", [NARROW_SHELL]: "space-around" },
 		gap: 6,
-		paddingBlockStart: 14,
-		borderInlineEndWidth: 1,
-		borderInlineEndStyle: "solid",
-		borderInlineEndColor: color.line,
+		paddingBlock: { default: "14px 12px", [NARROW_SHELL]: 6 },
+		borderInlineEndWidth: { default: 1, [NARROW_SHELL]: 0 },
+		borderBlockStartWidth: { default: 0, [NARROW_SHELL]: 1 },
+		borderStyle: "solid",
+		borderColor: color.line,
 	},
 	railButton: {
 		display: "grid",
@@ -51,8 +62,12 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		cursor: "pointer",
+		// the inbox's dot sits on its corner
+		position: "relative",
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
+	// what follows sits at the rail's foot: Search, Settings and the account
+	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	sidebar: {
 		display: "flex",
 		flexDirection: "column",
@@ -86,18 +101,8 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	current: { backgroundColor: color.hover, color: color.fg },
-	main: {
-		minWidth: 0,
-		minHeight: 0,
-		margin: 8,
-		marginInlineStart: 4,
-		borderRadius: 12,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: color.panel,
-		overflow: "hidden",
-	},
+	// the shell's main region is the page's card already: this only fills it
+	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden" },
 	notFound: { padding: space.lg, fontSize: font.base },
 })
 
@@ -136,15 +141,33 @@ export const app = createApp({
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
 			case "Tasks":
-				return TasksPage(h, { key: "tasks", props: { project: null } })
+				return TasksPage(h, { key: "tasks", props: { project: null, list: "all" } })
+			case "MyTasks":
+				return TasksPage(h, { key: "my-tasks", props: { project: null, list: "mine" } })
+			case "Inbox":
+				return InboxPage(h, { key: "inbox", props: { shows: "all", open: null } })
+			case "InboxFilter":
+				return InboxPage(h, { key: "inbox", props: { shows: route.params.filter, open: null } })
+			case "InboxNotice":
+				return InboxPage(h, {
+					key: "inbox",
+					props: { shows: route.params.filter, open: route.params.notice },
+				})
+			case "Triage":
+				return TasksPage(h, { key: "triage", props: { project: null, list: "triage" } })
 			case "Projects":
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
 				return ProjectPage(h, { key: `project:${route.params.id}`, props: { id: route.params.id } })
+			case "ProjectUpdates":
+				return ProjectUpdates(h, {
+					key: `project-updates:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "ProjectTasks":
 				return TasksPage(h, {
 					key: `project-tasks:${route.params.id}`,
-					props: { project: route.params.id },
+					props: { project: route.params.id, list: "all" },
 				})
 			case "Task":
 			case "TaskByKey":
@@ -160,6 +183,24 @@ export const app = createApp({
 				})
 			case "CodeSession":
 				return CodeSession(h, { key: `code:${route.params.id}`, props: { id: route.params.id } })
+			case "Agents":
+				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Sessions" } } })
+			case "AgentSession":
+				return AgentsPage(h, {
+					key: "agents",
+					props: {
+						shows: { _tag: "Session", agent: route.params.agent, day: route.params.day },
+					},
+				})
+			case "AgentsRefused":
+				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Refused" } } })
+			case "AgentsChanges":
+				return AgentsPage(h, {
+					key: "agents",
+					props: {
+						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
+					},
+				})
 			case "NotFound":
 				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
 		}
@@ -169,64 +210,190 @@ export const app = createApp({
 		const projects = AppRoute.print(AppRoute.Projects())
 		const onCode =
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
+		const onAgents =
+			route._tag === "Agents" ||
+			route._tag === "AgentSession" ||
+			route._tag === "AgentsRefused" ||
+			route._tag === "AgentsChanges"
+		const agentsLink = (
+			to: "Agents" | "AgentsRefused",
+			label: string,
+			icon: Parameters<typeof FrameIcon>[1],
+		) => {
+			const current =
+				to === "Agents"
+					? route._tag === "Agents" || route._tag === "AgentSession"
+					: route._tag === to
+			return h.a
+				.attrs({
+					href: AppRoute.print(to === "Agents" ? AppRoute.Agents() : AppRoute.AgentsRefused()),
+					"aria-current": current ? "page" : undefined,
+					...sx(styles.link, current && styles.current),
+				})
+				.children(FrameIcon(h, icon), label)
+		}
 		const onTasks = route._tag === "Tasks"
+		const onMine = route._tag === "MyTasks"
+		const onInbox =
+			route._tag === "Inbox" || route._tag === "InboxFilter" || route._tag === "InboxNotice"
+		const notice = route._tag === "InboxNotice" ? route.params.notice : null
+		const shows: InboxShows =
+			route._tag === "InboxFilter" || route._tag === "InboxNotice" ? route.params.filter : "all"
+		const inboxLink = (
+			to: InboxShows,
+			label: string,
+			icon: Parameters<typeof FrameIcon>[1],
+			which: "all" | "mention" | "assigned",
+		) =>
+			h.a
+				.attrs({
+					href: inboxHref(to),
+					"aria-current": onInbox && shows === to ? "page" : undefined,
+					...sx(styles.link, onInbox && shows === to && styles.current),
+				})
+				.children(
+					FrameIcon(h, icon),
+					label,
+					InboxCount(h, { key: `inbox-count:${to}`, props: { which } }),
+				)
+		const onTriage = route._tag === "Triage"
 		const onProjects =
-			route._tag === "Projects" || route._tag === "Project" || route._tag === "ProjectTasks"
+			route._tag === "Projects" ||
+			route._tag === "Project" ||
+			route._tag === "ProjectTasks" ||
+			route._tag === "ProjectUpdates"
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
-				h.div.attrs(sx(styles.frame)).children(
-					h.nav.attrs({ "aria-label": "Places", ...sx(styles.rail) }).children(
-						h.a
-							.attrs({
-								href: home,
-								"aria-label": "Home",
-								title: "Home",
-								...sx(styles.railButton, !onCode && styles.railCurrent),
-							})
-							.children(homeIcon(h)),
-						h.a
-							.attrs({
-								href: codeHref(),
-								"aria-label": "Code",
-								title: "Code",
-								"aria-current": onCode ? "page" : undefined,
-								...sx(styles.railButton, onCode && styles.railCurrent),
-							})
-							.children(FrameIcon(h, "terminal", 16)),
-						Search(h, { key: "search" }),
-						LiveTasks(h, { key: "live-tasks" }),
-						Settings(h, { key: "settings" }),
-					),
-					onCode
-						? h.nav.attrs({ "aria-label": "Code", ...sx(styles.sidebar) }).children(
-								CodeSidebar(h, {
-									key: "code-sidebar",
-									props: {
-										current: route._tag === "CodeSession" ? route.params.id : null,
-										home: route._tag !== "CodeSession",
-									},
-								}),
-							)
-						: h.nav.attrs({ "aria-label": "Home", ...sx(styles.sidebar) }).children(
-								h.h2.attrs(sx(styles.heading)).children("Home"),
-								h.a
-									.attrs({
-										href: home,
-										"aria-current": onTasks ? "page" : undefined,
-										...sx(styles.link, onTasks && styles.current),
-									})
-									.children(FrameIcon(h, "issues"), "Tasks"),
-								h.a
-									.attrs({
-										href: projects,
-										"aria-current": onProjects ? "page" : undefined,
-										...sx(styles.link, onProjects && styles.current),
-									})
-									.children(FrameIcon(h, "target"), "Projects"),
-							),
-					h.main.attrs(sx(styles.main)).children(page),
-				),
+				AppShell(h, {
+					key: "shell",
+					props: {
+						label: onCode ? "Code" : onInbox ? "Inbox" : onAgents ? "Agents" : "Home",
+						title: "Kira",
+						storageKey: "kira",
+						// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
+						sidebarToggle: false,
+						// an inbox row opens beside the list; the panel draws its own way back
+						panelOpen: notice !== null,
+						panelLabel: "Notice",
+						panelHeader: false,
+						panelWidth: 640,
+					},
+					onEmit: {},
+					slots: {
+						rail: h.div.attrs(sx(styles.rail)).children(
+							h.a
+								.attrs({
+									href: home,
+									"aria-label": "Home",
+									title: "Home",
+									"aria-current": !onCode && !onInbox && !onAgents ? "page" : undefined,
+									...sx(styles.railButton, !onCode && !onInbox && !onAgents && styles.railCurrent),
+								})
+								.children(homeIcon(h)),
+							h.a
+								.attrs({
+									href: inboxHref("all"),
+									"aria-label": "Inbox",
+									title: "Inbox",
+									"aria-current": onInbox ? "page" : undefined,
+									...sx(styles.railButton, onInbox && styles.railCurrent),
+								})
+								.children(FrameIcon(h, "bell", 16), InboxDot(h, { key: "inbox-dot" })),
+							h.a
+								.attrs({
+									href: codeHref(),
+									"aria-label": "Code",
+									title: "Code",
+									"aria-current": onCode ? "page" : undefined,
+									...sx(styles.railButton, onCode && styles.railCurrent),
+								})
+								.children(FrameIcon(h, "terminal", 16)),
+							h.a
+								.attrs({
+									href: AppRoute.print(AppRoute.Agents()),
+									"aria-label": "Agents",
+									title: "Agents",
+									"aria-current": onAgents ? "page" : undefined,
+									...sx(styles.railButton, onAgents && styles.railCurrent),
+								})
+								.children(FrameIcon(h, "bot", 16)),
+							h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
+							Search(h, { key: "search" }),
+							LiveTasks(h, { key: "live-tasks" }),
+							UndoKey(h, { key: "undo-key" }),
+							Settings(h, { key: "settings" }),
+						),
+						sidebar: onCode
+							? h.div.attrs(sx(styles.sidebar)).children(
+									CodeSidebar(h, {
+										key: "code-sidebar",
+										props: {
+											current: route._tag === "CodeSession" ? route.params.id : null,
+											home: route._tag !== "CodeSession",
+										},
+									}),
+								)
+							: onAgents
+								? h.div
+										.attrs(sx(styles.sidebar))
+										.children(
+											h.h2.attrs(sx(styles.heading)).children("Agents"),
+											agentsLink("Agents", "Sessions", "clock"),
+											agentsLink("AgentsRefused", "Refused", "alert"),
+										)
+								: onInbox
+									? h.div
+											.attrs(sx(styles.sidebar))
+											.children(
+												h.h2.attrs(sx(styles.heading)).children("Inbox"),
+												inboxLink("all", "All", "inbox", "all"),
+												inboxLink("mentions", "Mentions", "chat", "mention"),
+												inboxLink("assigned", "Assigned", "person", "assigned"),
+											)
+									: h.div.attrs(sx(styles.sidebar)).children(
+											h.h2.attrs(sx(styles.heading)).children("Home"),
+											h.a
+												.attrs({
+													href: AppRoute.print(AppRoute.MyTasks()),
+													"aria-current": onMine ? "page" : undefined,
+													...sx(styles.link, onMine && styles.current),
+												})
+												.children(FrameIcon(h, "person"), "My tasks"),
+											h.a
+												.attrs({
+													href: AppRoute.print(AppRoute.Triage()),
+													"aria-current": onTriage ? "page" : undefined,
+													...sx(styles.link, onTriage && styles.current),
+												})
+												.children(
+													FrameIcon(h, "inbox"),
+													"Triage",
+													TriageCount(h, { key: "triage-count" }),
+												),
+											h.a
+												.attrs({
+													href: home,
+													"aria-current": onTasks ? "page" : undefined,
+													...sx(styles.link, onTasks && styles.current),
+												})
+												.children(FrameIcon(h, "issues"), "Tasks"),
+											h.a
+												.attrs({
+													href: projects,
+													"aria-current": onProjects ? "page" : undefined,
+													...sx(styles.link, onProjects && styles.current),
+												})
+												.children(FrameIcon(h, "target"), "Projects"),
+											StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
+										),
+						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
+						panel:
+							notice === null
+								? null
+								: InboxSubject(h, { key: `inbox-subject:${notice}`, props: { notice, shows } }),
+					},
+				}),
 		})
 	},
 })

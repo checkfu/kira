@@ -4,7 +4,8 @@ pre-commit:
   commands:
     lint:
       glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
-      run: bun run lint {staged_files}
+      # a commit of only ignored files (the vendored kit) leaves lint nothing to check: not an error
+      run: bun run lint --no-error-on-unmatched-pattern {staged_files}
     format:
       run: bun run format:check --no-error-on-unmatched-pattern {staged_files}
       fail_text: run 'bun run format' and stage the result

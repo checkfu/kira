@@ -109,6 +109,11 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	 * a phone gets one header row instead of the shell's bar above the page's. Give `sidebarId` too.
 	 */
 	headerToggle: Schema.optional(Schema.Boolean),
+	/**
+	 * false: no collapse button above the sidebar, so its first line sits level with the rail's
+	 * first item and the page's title. ⌘B still collapses it, and the rail's button shows while it is.
+	 */
+	sidebarToggle: Schema.optional(Schema.Boolean),
 	/** the sidebar's element id, for a `SidebarButton` the page draws; generated when left out */
 	sidebarId: Schema.optional(Schema.String),
 	/**
@@ -1124,10 +1129,11 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 						.on("toggle", ({ open }) => ShellMessage.ToggledDrawer({ open }))
 						.onMount(CloseOnLink({}))
 						.children(
-							h.div.attrs(sx(styles.sidebarHeader)).children(
-								h.div.attrs(sx(styles.sidebarHeaderContent)).children(h.slots.sidebarHeader),
-								toggle("sidebar"),
-							),
+							props.sidebarToggle !== false &&
+								h.div.attrs(sx(styles.sidebarHeader)).children(
+									h.div.attrs(sx(styles.sidebarHeaderContent)).children(h.slots.sidebarHeader),
+									toggle("sidebar"),
+								),
 							h.div.attrs(sx(styles.sidebarBody)).children(h.slots.sidebar),
 							// a phone has no room for the status bar under the page: it sits at the drawer's foot
 							statusInDrawer && statusRegion(styles.statusDrawer),

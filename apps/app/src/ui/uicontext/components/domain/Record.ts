@@ -68,6 +68,8 @@ export const PropertyOption = /* @__PURE__ */ Schema.Struct({
 	glyph: Schema.optional(Glyph),
 	/** shows the choice as a colored pill (a database's select) instead of a glyph and a label */
 	tone: Schema.optional(OptionTone),
+	/** false: a value a record may hold (it comes with another change) that no picker offers; still shown, grouped and filtered by */
+	offered: Schema.optional(Schema.Boolean),
 })
 export type PropertyOption = typeof PropertyOption.Type
 
@@ -106,6 +108,8 @@ export const Property = /* @__PURE__ */ Schema.Struct({
 	readOnly: Schema.optional(Schema.String),
 	/** what an empty value reads as: "No assignee" */
 	empty: Schema.optional(Schema.String),
+	/** a single choice that always holds a value: its menu offers no "No …" to clear it */
+	required: Schema.optional(Schema.Boolean),
 	/**
 	 * select and multiSelect: a name typed into the picker that no choice has can become one. The
 	 * picker's row reads this and the name ("New label “perf”"), and picking it asks the app for

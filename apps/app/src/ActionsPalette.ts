@@ -7,9 +7,10 @@ import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { isMember } from "./Members.ts"
 import type { Task, TaskChange, Person } from "./Task.ts"
 import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Task.ts"
-import { taskFields, personGlyph } from "./fields.ts"
+import { taskFields, personGlyph, taskKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 import { text } from "./text.stylex.ts"
@@ -64,7 +65,13 @@ export const paletteEntries = (
 		case "commands": {
 			const allMine = me !== undefined && selected.every((task) => task.assignee === me.email)
 			return [
-				{ id: "assign", label: "Assign to…", glyph: "none", key: "a", does: { step: "assignee" } },
+				{
+					id: "assign",
+					label: "Assign to…",
+					glyph: "none",
+					key: taskKeyFor("assignee"),
+					does: { step: "assignee" },
+				},
 				...(me === undefined
 					? []
 					: [
@@ -80,21 +87,21 @@ export const paletteEntries = (
 					id: "status",
 					label: "Change status…",
 					glyph: glyphOf("status", "in_progress"),
-					key: "s",
+					key: taskKeyFor("status"),
 					does: { step: "status" },
 				},
 				{
 					id: "priority",
 					label: "Set priority…",
 					glyph: glyphOf("priority", "high"),
-					key: "p",
+					key: taskKeyFor("priority"),
 					does: { step: "priority" },
 				},
 				{
 					id: "project",
 					label: "Move to project…",
 					glyph: projectRing("started"),
-					key: "m",
+					key: taskKeyFor("project"),
 					does: { step: "project" },
 				},
 			]
@@ -119,7 +126,7 @@ export const paletteEntries = (
 				})),
 			]
 		case "status":
-			return STATUSES.map((status, index) => ({
+			return STATUSES.filter((status) => status !== "duplicate").map((status, index) => ({
 				id: status,
 				label: statusLabel[status],
 				glyph: glyphOf("status", status),
@@ -145,13 +152,19 @@ export const paletteEntries = (
 					key: undefined,
 					does: { change: { assignee: null } },
 				},
-				...people.map((person) => ({
-					id: person.email,
-					label: person.name,
-					glyph: personGlyph(person),
-					key: undefined,
-					does: { change: { assignee: person.email } },
-				})),
+				...people.flatMap((person) =>
+					isMember(person)
+						? [
+								{
+									id: person.email,
+									label: person.name,
+									glyph: personGlyph(person),
+									key: undefined,
+									does: { change: { assignee: person.email } },
+								},
+							]
+						: [],
+				),
 			]
 	}
 }

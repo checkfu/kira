@@ -1,0 +1,352 @@
+import { Schema } from "effect"
+import { makeAgents } from "./Agents.ts"
+import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
+import { linkType, makeLinks } from "./Links.ts"
+import { makeMachines } from "./Machines.ts"
+import { makeApprovals } from "./Approvals.ts"
+import { attachmentType, makeAttachments } from "./Attachments.ts"
+import { contactType, makeContacts } from "./Contacts.ts"
+import { fileType, makeFiles } from "./Files.ts"
+import { makeGoBack } from "./GoBack.ts"
+import { makeRefusals } from "./Refusals.ts"
+import { makeImports } from "./Imports.ts"
+import { makeSessions, makeUndoGroups } from "./Sessions.ts"
+import { makeEmoji } from "./Emoji.ts"
+import { makeStars } from "./Stars.ts"
+import { makeNotices } from "./Notices.ts"
+import { makeMessages, messageType } from "./Messages.ts"
+import type { Message, NewMessage } from "./Messages.ts"
+import { makeUpdates, updateType } from "./Updates.ts"
+import { emailOf, makePeople, personOnly } from "./People.ts"
+import { backup, restore } from "./Backup.ts"
+import type { Backup } from "./Backup.ts"
+import { makeProjects, projectType } from "./Projects.ts"
+import { makeRecords } from "./Records.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import type { RefusalTag } from "./Refused.ts"
+import { migrate, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { MIGRATIONS } from "./Tables.ts"
+import type { Actor, Change } from "./Values.ts"
+import { makeTasks, numberIn, taskType } from "./Tasks.ts"
+
+export { FIRST_PREFIX } from "./Values.ts"
+import { FIRST_PREFIX } from "./Values.ts"
+
+/**
+ * A workspace: everything it holds, in one SQLite database.
+ *
+ * On Cloudflare the database is a Durable Object's own: one object for the
+ * workspace, one writer at a time, real transactions. A command reads the
+ * row, checks it, changes it and writes one line of history, together. What
+ * a list reads is what a command wrote: there is no second copy to keep in
+ * step.
+ */
+/** A sentence as the clause after a colon: lower-case first letter, no closing period. */
+const asClause = (sentence: string) =>
+	`${sentence.charAt(0).toLowerCase()}${sentence.slice(1)}`.replace(/\.$/u, "")
+
+/**
+ * What an import brought in shows as one line: the first it wrote of the
+ * record, and none of the rest. What anyone did after stays as it was.
+ */
+const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArray<A>) => {
+	let imported = false
+	return lines.filter((line) => {
+		if (line.door !== "import") {
+			return true
+		}
+		const first = !imported
+		imported = true
+		return first
+	})
+}
+
+export const makeBoard = (sql: Sql) => {
+	migrate(sql, MIGRATIONS)
+	const people = makePeople(sql)
+	const agents = makeAgents(sql, people)
+	const notices = makeNotices(sql)
+	const records = makeRecords(
+		sql,
+		[
+			taskType(sql),
+			projectType(sql),
+			codeSessionType(sql),
+			messageType(sql),
+			updateType(sql),
+			linkType(sql),
+			fileType(sql),
+			contactType,
+			attachmentType(sql),
+		],
+		notices.tell,
+	)
+	const setting = (name: string): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ value: Schema.String }),
+			"SELECT value FROM settings WHERE name = ?",
+			name,
+		)[0]?.value
+
+	const tasks = makeTasks(sql, records)
+	const projects = makeProjects(sql, records)
+	const machines = makeMachines(sql)
+	const code = makeCodeSessions(sql, records, machines)
+	const messages = makeMessages(sql, records)
+	const updates = makeUpdates(sql, records)
+	const links = makeLinks(sql, records)
+	const stars = makeStars(sql)
+	const emoji = makeEmoji(sql)
+	const refusals = makeRefusals(sql)
+	const files = makeFiles(sql, records)
+	const contacts = makeContacts(sql, records)
+	const goBack = makeGoBack(sql, records)
+	const attachments = makeAttachments(sql, records)
+	const approvals = makeApprovals(sql)
+	const sessions = makeSessions(sql, records)
+	const undoGroups = makeUndoGroups(sql, records)
+	const imports = makeImports(sql)
+	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
+	const setPrefix = (to: string) => {
+		if (!/^[A-Z]{1,5}$/u.test(to)) {
+			throw refusal("BadInput", "A prefix is one to five capital letters, like KIR.")
+		}
+		sql.run(
+			"INSERT INTO settings (name, value) VALUES ('prefix', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+			to,
+		)
+	}
+
+	/** A change in words, to name it in a refusal: "your status change on KIR-12". */
+	const yourChange = (line: Change) => {
+		const what =
+			line.field === "created"
+				? "new"
+				: line.field === "archived"
+					? line.now === true
+						? "archive of"
+						: "restore of"
+					: `${line.field} change on`
+		const task = line.type === "task" ? tasks.get(line.record) : undefined
+		const project = line.type === "project" ? projects.get(line.record) : undefined
+		const record =
+			task !== undefined
+				? `${prefix()}-${task.number}`
+				: project !== undefined
+					? project.title
+					: line.type.replace("_", " ")
+		return line.field === "created" ? `your new ${record}` : `your ${what} ${record}`
+	}
+	const why: Partial<Record<RefusalTag, string>> = {
+		Changed: "it changed since",
+		Archived: "it is archived",
+		CannotUndo: "that kind of change can't be put back",
+		NotYours: "it isn't yours to change",
+	}
+
+	return {
+		tasks,
+		projects,
+		code,
+		messages,
+		updates,
+		links,
+		stars,
+		emoji,
+		machines,
+		refusals,
+		files,
+		contacts,
+		goBack,
+		attachments,
+		imports,
+		approvals,
+		notices,
+		sessions,
+		undoGroups,
+
+		people,
+		agents,
+
+		/**
+		 * Joins as the workspace's first person and picks its task prefix, as one
+		 * change: a refused join leaves the prefix as it was. The prefix is chosen
+		 * once; from anyone but the claimer it is refused, so a screen bug shows.
+		 */
+		claim: (prefix: string, email: string, name: string, actor: Actor) =>
+			sql.atomically(() => {
+				if (!people.claiming()) {
+					throw refusal("BadInput", "Only the person claiming the workspace picks its prefix.")
+				}
+				setPrefix(prefix)
+				return people.join(email, name, actor)
+			}),
+
+		settings: {
+			/** The letters before a task's number: KIR-12. */
+			prefix,
+			setPrefix,
+		},
+
+		/**
+		 * One search over tasks, projects and messages. A task's number
+		 * ("KIR-12", "12") finds that task only; each kind gives at most `take`.
+		 */
+		search: (text: string, take: number) => {
+			const words = text.trim()
+			const byNumber = numberIn(words) !== undefined
+			return {
+				tasks: tasks.list({ text: words }, { take }).entries,
+				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
+				messages: byNumber ? [] : messages.find(words, take),
+			}
+		},
+
+		backup: () => backup(sql),
+		restore: (from: Backup) => restore(sql, from),
+
+		/** The record a command with this key touched, if one ran. */
+		ran: records.ran,
+		/** An agent's own name for itself ("Claude"), for "Ada via Claude". */
+		agentName: (id: string): string | undefined => agents.get(id)?.client,
+
+		/** A record's history, oldest first. */
+		history: records.history,
+		/** The records, for what runs many changes as one: a group undo. */
+		records,
+		standingBy: records.standingBy,
+		/** One change, by its number. */
+		line: records.line,
+		/** Changes after a position, everywhere or one caller's in a window. */
+		changesSince: records.since,
+		/**
+		 * What a task or project shows as its activity: its own lines, and those
+		 * of the links it is an end of, in the order they were made.
+		 */
+		activity: (type: "task" | "project", id: string) =>
+			collapseImports(
+				[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
+					(a, b) => a.seq - b.seq,
+				),
+			),
+		/** Posts a message and attaches the files it names, or does neither. */
+		postMessage: (message: NewMessage, actor: Actor, key: string): Message =>
+			sql.atomically(() => {
+				const posted = messages.post(message, actor, key)
+				for (const [index, file] of (message.files ?? []).entries()) {
+					files.attach(file, "message", posted.id, actor, `${key}:file:${index}`)
+				}
+				return posted
+			}),
+
+		/**
+		 * Ends an agent's access, and leaves it no work: the open tasks it was
+		 * delegated lose it, each a change in history by its person.
+		 */
+		disconnectAgent: (id: string, actor: Actor) =>
+			sql.atomically(() => {
+				const agent = agents.disconnect(id, actor)
+				for (const row of rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM tasks WHERE delegate = ? AND archived = 0",
+					id,
+				)) {
+					records.edit("task", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
+				}
+				return agent
+			}),
+
+		/**
+		 * Removes a member, and what follows from it, together: their agents
+		 * are disconnected (and the questions those left open withdrawn), their
+		 * machines are revoked, the
+		 * tasks assigned to them are unassigned and lose those agents as
+		 * delegates, and the projects they lead have no lead. Each is a change
+		 * in history by whoever removed them, so each can be put back.
+		 */
+		removePerson: (email: string, actor: Actor, key: string): void =>
+			sql.atomically(() => {
+				people.remove(email, actor)
+				const gone = emailOf(email)
+				const theirs = agents.of(gone)
+				sql.run(
+					"UPDATE agents SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",
+					actor.at,
+					gone,
+				)
+				sql.run(
+					`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
+					WHERE "for" = ? AND state = 'asked'`,
+					actor.at,
+					gone,
+				)
+				// a machine is a shell on their computer: none stays connected
+				machines.revokeAllOf(gone, actor.at)
+				// an invitation stands on its inviter's word: theirs go with them
+				sql.run(
+					`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
+					WHERE state = 'invited' AND invited_by = ?`,
+					actor.at,
+					gone,
+				)
+				const ids = (query: string, ...binds: Array<string>) =>
+					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
+				for (const agent of theirs) {
+					for (const id of ids(
+						"SELECT id FROM tasks WHERE delegate = ? AND archived = 0",
+						agent.id,
+					)) {
+						records.edit("task", id, "delegate", agent.id, null, actor, `${key}:delegate:${id}`)
+					}
+				}
+				for (const id of ids("SELECT id FROM tasks WHERE assignee = ? AND archived = 0", gone)) {
+					records.edit("task", id, "assignee", gone, null, actor, `${key}:assignee:${id}`)
+				}
+				for (const id of ids("SELECT id FROM projects WHERE lead = ? AND archived = 0", gone)) {
+					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)
+				}
+			}),
+		/** The fields of a record whose current words an untrusted agent wrote; see `Records.outside`. */
+		outside: records.outside,
+		/** Which of these records hold words from outside; see `Records.outsideAmong`. */
+		outsideAmong: records.outsideAmong,
+		/** Puts back one change; see `Records.undo`. */
+		undo: records.undo,
+		/**
+		 * Ctrl+Z: puts back the person's own latest change made on a screen
+		 * since `since` (when their page opened) that nothing has put back.
+		 * Pressed again, it walks further back. If that change can't be put
+		 * back, the refusal names it, so they can look at it.
+		 */
+		undoLast: (actor: Actor, since: number, key: string) => {
+			personOnly("UndoLast", actor)
+			return sql.atomically(() => {
+				const before = records.ran(key)
+				if (before !== undefined) {
+					return before
+				}
+				const line = records.lastOwn(actor.by, since)
+				if (line === undefined) {
+					throw refusal("NotFound", "Nothing of yours to undo here.")
+				}
+				try {
+					return records.undo(line.seq, actor, key)
+				} catch (error) {
+					if (isRefused(error)) {
+						throw refusal(
+							error.tag,
+							`Can't undo ${yourChange(line)}: ${asClause(why[error.tag] ?? error.message)}.`,
+						)
+					}
+					throw error
+				}
+			})
+		},
+		/** The last change's number. A screen holding an older one reads again. */
+		pulse: records.pulse,
+	}
+}
+export type Board = ReturnType<typeof makeBoard>

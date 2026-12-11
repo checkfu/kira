@@ -32,6 +32,8 @@ const shell = (title: string, body: string) => `<!doctype html>
 	p { font-size: 14px; line-height: 1.5; margin: 0 0 12px; color: light-dark(#4a4a55, #b4b4bf); }
 	strong { color: light-dark(#1b1b1f, #ececf0); font-weight: 600; }
 	.warn { border-radius: 8px; padding: 10px 12px; background: light-dark(#fff6e5, #2b2210); color: light-dark(#7a4b00, #f3c26b); }
+	.choice { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; margin: 0 0 10px; color: light-dark(#4a4a55, #b4b4bf); }
+	.choice input { margin-top: 4px; }
 	.row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
 	button { font: inherit; font-size: 14px; border-radius: 8px; padding: 8px 14px; border: 1px solid light-dark(#d9d9df, #33333a); background: transparent; color: inherit; cursor: pointer; }
 	button[value="allow"] { background: #5e6ad2; border-color: #5e6ad2; color: #fff; }
@@ -59,11 +61,13 @@ const consent = (id: string, waiting: Waiting, person: string) => {
 		`Allow ${waiting.client.name}?`,
 		`<h1>Allow ${name} to use Kira as you?</h1>
 ${origin}
-<p>It will read and change tasks for <strong>${escape(person)}</strong>. Everything it does is recorded as this app, acting for you, and can be undone.</p>
+<p>It can read everything in this workspace, as <strong>${escape(person)}</strong>. Everything it does is recorded as this app, acting for you, and can be undone.</p>
 <p>Access goes to <strong>${escape(waiting.client.redirectHost)}</strong>.</p>
 ${local}
 <form method="post" action="${CONSENT_PATH}">
 	<input type="hidden" name="sign-in" value="${escape(id)}">
+	<label class="choice"><input type="checkbox" name="may-write" checked> <span><strong>Let it change things.</strong> Off, it only reads and posts messages.</span></label>
+	<label class="choice"><input type="checkbox" name="trusted"> <span><strong>Trust it.</strong> Off, what it writes is marked as coming from outside until a person takes it over.</span></label>
 	<div class="row">
 		<button name="answer" value="deny">Deny</button>
 		<button name="answer" value="allow" autofocus>Allow</button>
@@ -116,7 +120,12 @@ export const handleConsent = async (
 	}
 	await writeWaiting(kv, id, {
 		...waiting,
-		answer: { approved: form.get("answer") === "allow", person },
+		answer: {
+			approved: form.get("answer") === "allow",
+			person,
+			mayWrite: form.get("may-write") !== null,
+			trusted: form.get("trusted") !== null,
+		},
 	})
 	const back = new URL(RETURN_PATH, waiting.door)
 	back.searchParams.set("sign-in", id)

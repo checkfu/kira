@@ -1,0 +1,440 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Cause, Effect, Exit, Logger, Schema } from "effect"
+import { RpcTest } from "effect/rpc"
+import { Api } from "../src/Api.ts"
+import { Backup } from "../src/Backup.ts"
+import { makeBoard } from "../src/Board.ts"
+import type { Board } from "../src/Board.ts"
+import {
+	ACTOR_HEADER,
+	AGENT_HEADER,
+	callerHeaders,
+	handlers,
+	PLAIN_HEADERS,
+} from "../src/Handlers.ts"
+import { PERSON_ONLY } from "../src/People.ts"
+import type { PersonOnly } from "../src/People.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = { headers: { [ACTOR_HEADER]: "ada@example.com" } }
+const AGENT = `agent_${"c".repeat(32)}`
+const CLAUDE = { headers: { [ACTOR_HEADER]: "ada@example.com", [AGENT_HEADER]: AGENT } }
+
+/** A board where Ada has joined and connected Claude, as the consent page does on the server. */
+const joined = () => {
+	const board = makeBoard(memory())
+	board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+	board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
+	return board
+}
+const clientOf = (board: Board) =>
+	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+	)
+
+/** The tag a call was refused with, or "ran". */
+const refusedTag = <A, E extends { readonly tag: string }>(call: Effect.Effect<A, E>) =>
+	Effect.match(call, { onFailure: (error) => error.tag, onSuccess: () => "ran" })
+
+/** The tag a board call threw, or "ran". */
+const thrown = (work: () => void) =>
+	Effect.sync(() => {
+		try {
+			work()
+			return "ran"
+		} catch (error) {
+			return isRefused(error) ? error.tag : "threw"
+		}
+	})
+
+describe("the server's answers", () => {
+	it.effect(
+		"a read the database can't answer is Unavailable, and the call beside it still answers",
+		() =>
+			Effect.gen(function* () {
+				const sql = memory()
+				const board = makeBoard(sql)
+				board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+				sql.run("DROP TABLE stars")
+				const logged: Array<string> = []
+				const api = yield* clientOf(board)
+				const [stars, people] = yield* Effect.all(
+					[refusedTag(api.Stars(undefined, ADA)), refusedTag(api.People(undefined, ADA))],
+					{ concurrency: "unbounded" },
+				).pipe(
+					Effect.provide(
+						Logger.layer([Logger.make(({ message }) => logged.push(JSON.stringify(message)))]),
+					),
+				)
+				assert.deepStrictEqual([stars, people], ["Unavailable", "ran"])
+				// still a bug to fix: the log names the read
+				assert.isTrue(logged.some((line) => line.includes("Stars could not be read")))
+			}),
+	)
+
+	it.effect("a command that fails mid-way fails that call only, and writes nothing", () =>
+		Effect.gen(function* () {
+			const sql = memory()
+			const board = makeBoard(sql)
+			board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+			// the task row goes in, then its change line can't be written
+			sql.run(
+				"CREATE TRIGGER broken AFTER INSERT ON changes WHEN NEW.type = 'task' BEGIN SELECT RAISE(ABORT, 'disk gone'); END",
+			)
+			const api = yield* clientOf(board)
+			const [filed, people] = yield* Effect.all(
+				[
+					Effect.exit(api.TaskFile({ task: { id: "a", title: "Fix it" }, key: "k1" }, ADA)),
+					refusedTag(api.People(undefined, ADA)),
+				],
+				{ concurrency: "unbounded" },
+			)
+			assert.isTrue(Exit.isFailure(filed) && Cause.hasDies(filed.cause))
+			assert.strictEqual(people, "ran")
+			assert.isUndefined(board.tasks.get("a"))
+			assert.deepStrictEqual(board.history("task", "a"), [])
+		}),
+	)
+
+	it.effect(
+		"someone signed in who hasn't joined is refused a read, and Me still answers beside it",
+		() =>
+			Effect.gen(function* () {
+				const api = yield* clientOf(makeBoard(memory()))
+				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
+				const [list, agents, code, stars, me] = yield* Effect.all(
+					[
+						Effect.flip(api.TaskList({ filter: {}, order: "board", take: 10 }, stranger)),
+						Effect.flip(api.Agents(undefined, stranger)),
+						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
+						Effect.flip(api.Stars(undefined, stranger)),
+						api.Me(undefined, stranger),
+					],
+					{ concurrency: "unbounded" },
+				)
+				for (const refused of [list, agents, code, stars]) {
+					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
+				}
+				// nobody has joined this board: the first to sign in may start it
+				assert.deepStrictEqual(me, {
+					email: "new@example.com",
+					name: null,
+					prefix: "KIR",
+					mayJoin: true,
+					claiming: true,
+				})
+			}),
+	)
+
+	it.effect("whoever claims the workspace picks its prefix; nobody else may", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const api = yield* clientOf(board)
+			const bad = yield* Effect.flip(api.Join({ name: "Ada", prefix: "kira" }, ADA))
+			assert.strictEqual(bad.tag, "BadInput")
+			// a refused join leaves the prefix as it was
+			const blank = yield* Effect.flip(api.Join({ name: " ", prefix: "ACME" }, ADA))
+			assert.strictEqual(blank.tag, "BadInput")
+			assert.strictEqual(board.settings.prefix(), "KIR")
+			assert.isTrue((yield* api.Me(undefined, ADA)).claiming)
+			yield* api.Join({ name: "Ada", prefix: "ACME" }, ADA)
+			const me = yield* api.Me(undefined, ADA)
+			assert.strictEqual(me.prefix, "ACME")
+			assert.isFalse(me.claiming)
+			board.people.invite("ben@example.com", person("ada@example.com", 3))
+			const late = yield* Effect.flip(
+				api.Join(
+					{ name: "Ben", prefix: "BEN" },
+					{ headers: { [ACTOR_HEADER]: "ben@example.com" } },
+				),
+			)
+			assert.strictEqual(late.tag, "BadInput")
+			assert.strictEqual(board.settings.prefix(), "ACME")
+		}),
+	)
+
+	it.effect("a person joins, files a task, an agent edits it, and history says who", () =>
+		Effect.gen(function* () {
+			const api = yield* clientOf(joined())
+			assert.deepStrictEqual(yield* api.Me(undefined, ADA), {
+				email: "ada@example.com",
+				name: "Ada",
+				prefix: "KIR",
+				mayJoin: true,
+				claiming: false,
+			})
+			const filed = yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
+			assert.strictEqual(filed.number, 1)
+			const edited = yield* api.TaskEdit(
+				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" },
+				CLAUDE,
+			)
+			assert.strictEqual(edited.status, "todo")
+			const { history } = yield* api.TaskGet({ number: 1 }, ADA)
+			assert.deepStrictEqual(
+				history.map((line) => [line.field, line.by, line.kind, line.for]),
+				[
+					["created", "ada@example.com", "person", "ada@example.com"],
+					["status", AGENT, "agent", "ada@example.com"],
+				],
+			)
+			const page = yield* api.TaskList({ filter: {}, order: "board", take: 10 }, ADA)
+			assert.deepStrictEqual(
+				page.entries.map((task) => task.id),
+				["a"],
+			)
+			assert.strictEqual(yield* api.Pulse(undefined, ADA), 2)
+		}),
+	)
+
+	it.effect("refusals reach the caller with their tag", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const api = yield* clientOf(board)
+			const stranger = yield* Effect.flip(
+				api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA),
+			)
+			assert.strictEqual(stranger.tag, "NotAMember")
+			yield* api.Join({ name: "Ada" }, ADA)
+			board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
+			yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
+			yield* api.TaskEdit({ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" }, ADA)
+			const stale = yield* Effect.flip(
+				api.TaskEdit({ id: "a", field: "status", was: "backlog", to: "done", key: "k3" }, ADA),
+			)
+			assert.strictEqual(stale.tag, "Changed")
+			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k4" }, ADA)
+			yield* api.ProjectEdit({ id: "p", field: "archived", was: false, to: true, key: "k5" }, ADA)
+			const signedOut = yield* Effect.flip(
+				api.TaskFile({ task: { id: "b", title: "B" }, key: "k7" }),
+			)
+			assert.strictEqual(signedOut.tag, "SignedOut")
+			const taken = yield* api.BackupTake(undefined, ADA)
+			assert.strictEqual(taken.tables["tasks"]?.length, 1)
+			assert.strictEqual((yield* Effect.flip(api.BackupTake(undefined, CLAUDE))).tag, "PeopleOnly")
+			assert.strictEqual(
+				(yield* Effect.flip(api.BackupRestore({ backup: taken }, ADA))).tag,
+				"IdTaken",
+			)
+			const undone = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
+			assert.deepStrictEqual(undone, { type: "task", record: "a" })
+		}),
+	)
+
+	it.effect("a backup saved as a file and restored into a new workspace matches the old one", () =>
+		Effect.gen(function* () {
+			const old = yield* clientOf(joined())
+			yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
+			yield* old.TaskFile(
+				{ task: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
+				ADA,
+			)
+			yield* old.TaskEdit(
+				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k3" },
+				CLAUDE,
+			)
+			const taken = yield* old.BackupTake(undefined, ADA)
+			// what the app saves, and what it reads back from the file the owner picks
+			const file = JSON.stringify(taken)
+			const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
+
+			const fresh = yield* clientOf(makeBoard(memory()))
+			// before anyone joins: the welcome screen's restore
+			yield* fresh.BackupRestore({ backup: read }, ADA)
+			assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
+			assert.deepStrictEqual(
+				yield* fresh.TaskGet({ number: 1 }, ADA),
+				yield* old.TaskGet({ number: 1 }, ADA),
+			)
+			assert.deepStrictEqual(
+				yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
+				yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
+			)
+		}),
+	)
+
+	it.effect("given names of its own, the server takes no caller's word under the plain ones", () =>
+		Effect.gen(function* () {
+			const names = callerHeaders("made-up-by-the-server")
+			const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+				Effect.provide(Api.toLayer(Effect.sync(() => handlers(makeBoard(memory()), names)))),
+			)
+			const spoofed = yield* Effect.flip(api.Join({ name: "Mallory" }, ADA))
+			assert.strictEqual(spoofed.tag, "SignedOut")
+			yield* api.Join({ name: "Ada" }, { headers: { [names.actor]: "ada@example.com" } })
+		}),
+	)
+
+	it.effect("a person sees the apps they connected and disconnects one; it is let in no more", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			assert.deepStrictEqual(
+				(yield* api.Agents(undefined, ADA)).map((agent) => [agent.client, agent.connected]),
+				[["Claude", true]],
+			)
+			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
+			yield* api.ProjectEdit({ id: "p", field: "archived", was: false, to: true, key: "k2" }, ADA)
+			const agent = yield* Effect.flip(api.ProjectPurge({ id: "p", key: "k3" }, CLAUDE))
+			assert.strictEqual(agent.tag, "PeopleOnly")
+			const itself = yield* Effect.flip(api.AgentDisconnect({ id: AGENT }, CLAUDE))
+			assert.strictEqual(itself.tag, "PeopleOnly")
+			assert.isFalse((yield* api.AgentDisconnect({ id: AGENT }, ADA)).connected)
+			const after = yield* Effect.flip(
+				api.TaskFile({ task: { id: "a", title: "First" }, key: "k4" }, CLAUDE),
+			)
+			assert.strictEqual(after.tag, "SignedOut")
+		}),
+	)
+
+	it.effect("a person starts a coding session and sees only their own", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			board.people.invite("bob@example.com", person("ada@example.com", 3))
+			board.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
+			const BOB = { headers: { [ACTOR_HEADER]: "bob@example.com" } }
+			const api = yield* clientOf(board)
+			const session = {
+				id: "s1",
+				title: "Fix login",
+				prompt: "Fix it",
+				harness: "pi",
+				model: "m",
+			} as const
+			const started = yield* api.CodeStart({ session, key: "k1" }, CLAUDE)
+			assert.strictEqual(started.owner, "ada@example.com")
+			yield* api.CodeEdit(
+				{ id: "s1", field: "title", was: "Fix login", to: "Sign-in", key: "k2" },
+				ADA,
+			)
+			const { history } = yield* api.CodeGet({ id: "s1" }, ADA)
+			assert.deepStrictEqual(
+				history.map((line) => line.field),
+				["created", "title"],
+			)
+			// everyone may read a session; the list is the caller's own unless they ask for everyone's
+			assert.strictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).session.owner, "ada@example.com")
+			assert.deepStrictEqual(
+				(yield* api.CodeList({ filter: { everyone: true }, take: 10 }, BOB)).entries.map(
+					(each) => each.title,
+				),
+				["Sign-in"],
+			)
+			assert.deepStrictEqual((yield* api.CodeList({ filter: {}, take: 10 }, BOB)).entries, [])
+			assert.deepStrictEqual(
+				(yield* api.CodeList({ filter: {}, take: 10 }, ADA)).entries.map((each) => each.title),
+				["Sign-in"],
+			)
+		}),
+	)
+
+	it.effect("every person-only operation is refused to an agent acting for its person", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const ada = person("ada@example.com", 3)
+			board.projects.create({ id: "p", title: "Old" }, ada, "k0")
+			board.projects.edit("p", "archived", false, true, ada, "k1")
+			const api = yield* clientOf(board)
+			const claude = board.agents.admit("ada@example.com", AGENT, "mcp", 4)
+			// one call per entry: a new entry on the list without one here fails to compile
+			const asAgent: Record<PersonOnly, Effect.Effect<string>> = {
+				Join: refusedTag(api.Join({ name: "Claude" }, CLAUDE)),
+				ConnectAgent: thrown(() =>
+					board.agents.connect(`agent_${"d".repeat(32)}`, "Other", claude),
+				),
+				DisconnectAgent: refusedTag(api.AgentDisconnect({ id: AGENT }, CLAUDE)),
+				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
+				ImportTask: refusedTag(
+					api.TaskImport(
+						{ task: { id: "i", title: "Old", number: 9, filedAt: 1 }, key: "i" },
+						CLAUDE,
+					),
+				),
+				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
+				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
+				PurgeTask: refusedTag(api.TaskPurge({ id: "t", key: "y" }, CLAUDE)),
+				PurgeContact: refusedTag(api.ContactPurge({ id: "c", key: "z" }, CLAUDE)),
+				Emoji: refusedTag(api.EmojiSet({ message: "m", emoji: "👍", on: true }, CLAUDE)),
+				Star: refusedTag(api.StarSet({ type: "task", id: "t", on: true }, CLAUDE)),
+				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),
+				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
+				AnswerApproval: refusedTag(api.ApprovalAnswer({ id: "none", yes: true }, CLAUDE)),
+				ChangeAgent: refusedTag(api.AgentSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
+				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
+				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
+				Machine: refusedTag(api.Machines(undefined, CLAUDE)),
+				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
+				ReviewSession: refusedTag(
+					api.SessionReview({ agent: AGENT, day: "2026-12-11", on: true }, CLAUDE),
+				),
+				GoBack: refusedTag(api.GoBack({ type: "task", id: "t", seq: 1, key: "g" }, CLAUDE)),
+				UndoGroup: refusedTag(api.GroupUndo({ group: { from: 0, until: 1 }, key: "gu" }, CLAUDE)),
+				UndoSession: refusedTag(
+					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
+				),
+			}
+			for (const operation of PERSON_ONLY) {
+				assert.strictEqual(yield* asAgent[operation], "PeopleOnly", operation)
+			}
+		}),
+	)
+
+	it.effect(
+		"a refused command leaves a line in the gate log: who, which command, why, and none of its words",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const api = yield* clientOf(board)
+				const secret = "hunter2 is the password"
+				const edit = { id: "missing", field: "title", was: "", to: secret, key: "k1" } as const
+				assert.strictEqual(yield* refusedTag(api.TaskEdit(edit, ADA)), "NotFound")
+				assert.strictEqual(
+					yield* refusedTag(api.TaskEdit({ ...edit, key: "k2" }, CLAUDE)),
+					"NotFound",
+				)
+				// a command that runs leaves nothing
+				yield* api.TaskFile({ task: { id: "t", title: "Ship" }, key: "k3" }, ADA)
+				const noted = yield* api.Refusals({ take: 10 }, ADA)
+				assert.deepStrictEqual(
+					noted.map((line) => [
+						line.command,
+						line.refused,
+						line.by,
+						line.kind,
+						line.for,
+						line.door,
+					]),
+					[
+						["TaskEdit", "NotFound", AGENT, "agent", "ada@example.com", "mcp"],
+						["TaskEdit", "NotFound", "ada@example.com", "person", "ada@example.com", "screen"],
+					],
+				)
+				assert.isFalse(JSON.stringify(noted).includes("hunter2"))
+				assert.isFalse(JSON.stringify(board.backup()).includes("refusals"))
+			}),
+	)
+
+	it.effect("the screens' reads say which words are from outside", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			// Claude isn't trusted: what it files and says is marked
+			yield* api.TaskFile({ task: { id: "t", title: "From the agent" }, key: "k1" }, CLAUDE)
+			yield* api.MessagePost(
+				{ message: { id: "m1", homeType: "task", home: "t", body: "Agent's words" }, key: "k2" },
+				CLAUDE,
+			)
+			yield* api.MessagePost(
+				{ message: { id: "m2", homeType: "task", home: "t", body: "Ada's words" }, key: "k3" },
+				ADA,
+			)
+			assert.deepStrictEqual((yield* api.TaskGet({ number: 1 }, ADA)).outside, ["created"])
+			assert.deepStrictEqual(
+				(yield* api.Thread({ homeType: "task", home: "t" }, ADA)).map((message) => message.outside),
+				[true, false],
+			)
+		}),
+	)
+})
