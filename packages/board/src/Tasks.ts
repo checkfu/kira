@@ -19,6 +19,16 @@ export const Status = Schema.Literals([
 	"duplicate",
 ])
 export type Status = typeof Status.Type
+/** The statuses a task can be given: duplicate comes only with naming the original. */
+export const SettableStatus = Schema.Literals([
+	"triage",
+	"backlog",
+	"todo",
+	"in_progress",
+	"in_review",
+	"done",
+	"canceled",
+])
 export const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]
 
 /** What a task's fields may be changed to, one at a time. */
@@ -265,6 +275,13 @@ export const taskType = (sql: Sql): RecordType => ({
 	table: "tasks",
 	fields: TaskFields,
 	check: (field, value) => {
+		// a duplicate always names its original: the status comes with marking one, never alone
+		if (field === "status" && value === "duplicate") {
+			throw refusal(
+				"BadInput",
+				"Mark it a duplicate of a task instead: the status comes with that.",
+			)
+		}
 		if (value === null) {
 			return
 		}
@@ -430,6 +447,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			checkParent(sql, null, fields.parent)
 			fields.project = projectUnder(sql, fields.parent)
 		}
+		type.check?.("status", fields.status)
 		type.check?.("project", fields.project)
 		type.check?.("assignee", fields.assignee)
 		if (read(task.id) !== undefined) {

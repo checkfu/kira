@@ -125,7 +125,7 @@ export const paletteEntries = (
 				})),
 			]
 		case "status":
-			return STATUSES.map((status, index) => ({
+			return STATUSES.filter((status) => status !== "duplicate").map((status, index) => ({
 				id: status,
 				label: statusLabel[status],
 				glyph: glyphOf("status", status),

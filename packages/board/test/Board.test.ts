@@ -1056,6 +1056,16 @@ describe("subtasks", () => {
 })
 
 describe("duplicates", () => {
+	it("a task gets the duplicate status only by naming its original", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "Original" }, ada(), "k1")
+		refused("BadInput", () => tasks.edit("a", "status", "backlog", "duplicate", ada(), "k2"))
+		refused("BadInput", () =>
+			tasks.file({ id: "b", title: "Copy", status: "duplicate" }, ada(), "k3"),
+		)
+		assert.strictEqual(tasks.get("a")?.status, "backlog")
+	})
+
 	it("marking a duplicate keeps its status for when it is unmarked, and undo does the same", () => {
 		const { tasks, history, undo } = board()
 		tasks.file({ id: "a", title: "Original" }, ada(), "k1")
@@ -1073,12 +1083,14 @@ describe("duplicates", () => {
 		assert.strictEqual(tasks.get("b")?.status, "todo")
 	})
 
-	it("a task set to duplicate by hand, with no original, still changes status freely", () => {
-		const { tasks } = board()
-		tasks.file({ id: "a", title: "A", status: "duplicate" }, ada(), "k1")
+	it("a task kept as duplicate with no original, from before, still changes status", () => {
+		const sql = memory()
+		const { tasks, people } = makeBoard(sql)
+		people.join(ADA, "Ada", person(ADA, 1))
+		tasks.file({ id: "a", title: "A" }, ada(), "k1")
+		sql.run("UPDATE tasks SET status = 'duplicate' WHERE id = 'a'")
 		tasks.edit("a", "status", "duplicate", "todo", ada(), "k2")
-		tasks.edit("a", "status", "todo", "duplicate", ada(), "k3")
-		assert.deepStrictEqual([tasks.get("a")?.status, tasks.get("a")?.original], ["duplicate", null])
+		assert.deepStrictEqual([tasks.get("a")?.status, tasks.get("a")?.original], ["todo", null])
 	})
 
 	it("refuses a duplicate of itself, of a duplicate, or of what has duplicates", () => {

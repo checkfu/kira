@@ -68,6 +68,8 @@ export const PropertyOption = /* @__PURE__ */ Schema.Struct({
 	glyph: Schema.optional(Glyph),
 	/** shows the choice as a colored pill (a database's select) instead of a glyph and a label */
 	tone: Schema.optional(OptionTone),
+	/** false: a value a record may hold (it comes with another change) that no picker offers; still shown, grouped and filtered by */
+	offered: Schema.optional(Schema.Boolean),
 })
 export type PropertyOption = typeof PropertyOption.Type
 

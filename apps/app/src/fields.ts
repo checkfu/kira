@@ -61,6 +61,8 @@ export const statusField: Property = {
 		value: status,
 		label: statusLabel[status],
 		glyph: ring(status),
+		// a duplicate names its original: "Duplicate of" in the properties gives the status
+		...(status === "duplicate" ? { offered: false } : {}),
 	})),
 }
 

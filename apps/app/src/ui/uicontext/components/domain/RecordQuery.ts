@@ -361,7 +361,7 @@ export const choicesOf = (property: Property): ReadonlyArray<PropertyOption> =>
 				value: String(n),
 				label: n === 0 ? "No rating" : `${"★".repeat(n)}${"☆".repeat(ratingMax(property) - n)}`,
 			}))
-		: (property.options ?? [])
+		: (property.options ?? []).filter((option) => option.offered !== false)
 
 /** A menu's picked value as the field's value: a rating's number, or the choice itself. */
 export const choiceValue = (property: Property, choice: string): Value =>
