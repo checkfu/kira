@@ -38,7 +38,8 @@ export default Alchemy.Stack(
 			env: { KIRA: server, OAUTH_KV: oauth },
 			access: { policies: [{ decision: "allow", include: [{ email: owner }] }] },
 			dev: { access: { identity: { email: owner } } },
-			assets: { runWorkerFirst: ["/api", "/api/*", "/connect"] },
+			// every answer passes the worker, which marks it never to be framed
+			assets: { runWorkerFirst: true },
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
 		// Named after the app, so the app's settings can show where the door is.
