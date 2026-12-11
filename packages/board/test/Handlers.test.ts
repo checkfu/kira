@@ -12,6 +12,9 @@ import {
 	handlers,
 	PLAIN_HEADERS,
 } from "../src/Handlers.ts"
+import { PERSON_ONLY } from "../src/People.ts"
+import type { PersonOnly } from "../src/People.ts"
+import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -30,6 +33,21 @@ const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
+
+/** The tag a call was refused with, or "ran". */
+const refusedTag = <A, E extends { readonly tag: string }>(call: Effect.Effect<A, E>) =>
+	Effect.match(call, { onFailure: (error) => error.tag, onSuccess: () => "ran" })
+
+/** The tag a board call threw, or "ran". */
+const thrown = (work: () => void) =>
+	Effect.sync(() => {
+		try {
+			work()
+			return "ran"
+		} catch (error) {
+			return isRefused(error) ? error.tag : "threw"
+		}
+	})
 
 describe("the server's answers", () => {
 	it.effect(
@@ -212,6 +230,37 @@ describe("the server's answers", () => {
 				(yield* api.CodeList({ filter: {}, take: 10 }, ADA)).entries.map((each) => each.title),
 				["Sign-in"],
 			)
+		}),
+	)
+
+	it.effect("every person-only operation is refused to an agent acting for its person", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const ada = person("ada@example.com", 3)
+			board.projects.create({ id: "p", title: "Old" }, ada, "k0")
+			board.projects.edit("p", "archived", false, true, ada, "k1")
+			const api = yield* clientOf(board)
+			const claude = board.agents.admit("ada@example.com", AGENT, "mcp", 4)
+			// one call per entry: a new entry on the list without one here fails to compile
+			const asAgent: Record<PersonOnly, Effect.Effect<string>> = {
+				Join: refusedTag(api.Join({ name: "Claude" }, CLAUDE)),
+				ConnectAgent: thrown(() =>
+					board.agents.connect(`agent_${"d".repeat(32)}`, "Other", claude),
+				),
+				DisconnectAgent: refusedTag(api.AgentDisconnect({ id: AGENT }, CLAUDE)),
+				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
+				ImportTask: refusedTag(
+					api.TaskImport(
+						{ task: { id: "i", title: "Old", number: 9, filedAt: 1 }, key: "i" },
+						CLAUDE,
+					),
+				),
+				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
+				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
+			}
+			for (const operation of PERSON_ONLY) {
+				assert.strictEqual(yield* asAgent[operation], "PeopleOnly", operation)
+			}
 		}),
 	)
 })

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
-import { makePeople, peopleOnly } from "./People.ts"
+import { makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
@@ -120,7 +120,7 @@ export const makeBoard = (sql: Sql) => {
 		 * back, the refusal names it, so they can look at it.
 		 */
 		undoLast: (actor: Actor, since: number, key: string) => {
-			peopleOnly(actor)
+			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
 				const before = records.ran(key)
 				if (before !== undefined) {

@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { emailOf, peopleOnly } from "./People.ts"
+import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { Flag, rows } from "./Sql.ts"
@@ -63,7 +63,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 		 * disconnected agent stays disconnected, and the app signs in anew.
 		 */
 		connect: (id: string, client: string, actor: Actor): Agent => {
-			peopleOnly(actor)
+			personOnly("ConnectAgent", actor)
 			if (!Schema.is(AgentId)(id) || !Schema.is(ClientName)(client)) {
 				throw refusal("BadInput")
 			}
@@ -96,7 +96,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 
 		/** Ends an agent's access. Only its person; disconnecting again changes nothing. */
 		disconnect: (id: string, actor: Actor): Agent => {
-			peopleOnly(actor)
+			personOnly("DisconnectAgent", actor)
 			const agent = get(id)
 			if (agent === undefined) {
 				throw refusal("NotFound")
