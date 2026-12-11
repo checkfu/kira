@@ -371,6 +371,10 @@ export const makeRecords = (
 			record(key, type, id, field, before[field] ?? null, to, actor, null)
 		},
 
+		/** One change, by its number. */
+		line: (seq: number): Change | undefined =>
+			rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)[0],
+
 		/** A record's history, oldest first. */
 		history: (typeName: string, id: string) =>
 			rows(

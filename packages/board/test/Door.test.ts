@@ -219,6 +219,47 @@ describe("the door", () => {
 		)
 	})
 
+	it("an agent undoes only what it changed itself today; its undo of more than 20 waits for a yes", () => {
+		const { board, call, act, get, answer } = door()
+		board.tasks.file({ id: "p", title: "A person's" }, person(ADA, call.actor.at - 10), "p1")
+		board.tasks.edit("p", "title", "A person's", "Ada's", person(ADA, call.actor.at - 5), "p2")
+		const theirs = get({ key: "KIR-1" }, call).task?.activity.at(-1)?.change
+		assert.strictEqual(
+			tagOf(() => act({ command: "Undo", input: { change: theirs }, key: "u1" }, call)),
+			"NotYours",
+		)
+		// its own change, but yesterday's: that session is over
+		act({ command: "TaskRename", input: { task: "KIR-1", title: "Mine" }, key: "r" }, call)
+		const mine = get({ key: "KIR-1" }, call).task?.activity.at(-1)?.change
+		const tomorrow = { ...call, actor: { ...call.actor, at: call.actor.at + 86_400_000 } }
+		assert.strictEqual(
+			tagOf(() => act({ command: "Undo", input: { change: mine }, key: "u2" }, tomorrow)),
+			"NotYours",
+		)
+		// a few changes: the session undo runs at once
+		assert.match(act({ command: "UndoSession", input: {}, key: "s1" }, call).done, /Put back 1 /u)
+		assert.strictEqual(board.tasks.get("p")?.title, "Ada's")
+		// 21 changes: it waits, and runs on a person's yes
+		for (let index = 0; index < 21; index += 1) {
+			act(
+				{
+					command: "TaskSetPriority",
+					input: { task: "KIR-1", priority: index % 2 === 0 ? "high" : "low" },
+					key: `q${index}`,
+				},
+				call,
+			)
+		}
+		assert.strictEqual(
+			tagOf(() => act({ command: "UndoSession", input: {}, key: "s2" }, call)),
+			"NeedsApproval",
+		)
+		const [asked] = board.approvals.open(call.actor.at)
+		assert.match(asked?.shown ?? "", /Undo 21 changes/u)
+		answer(asked?.id ?? "", true, person(ADA, call.actor.at + 1))
+		assert.strictEqual(board.tasks.get("p")?.priority, "none")
+	})
+
 	it("undoes one change by the number its activity line shows, and says so in the activity", () => {
 		const { call, act, get } = door()
 		act({ command: "TaskFile", input: { title: "Fix login" }, key: "a" }, call)
@@ -347,7 +388,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 29)
+		assert.strictEqual(describe().commands.length, 30)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
