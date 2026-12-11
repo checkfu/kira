@@ -12,7 +12,6 @@
 	"dependencies": {
 		"@alchemy.run/cloudflare": "catalog:",
 		"@kira/board": "workspace:*",
-		"@kira/code": "workspace:*",
 		"alchemy": "catalog:",
 		"effect": "catalog:"
 	},
