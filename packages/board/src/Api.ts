@@ -11,6 +11,7 @@ import {
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Day, Session, SessionLine } from "./Sessions.ts"
+import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { File, FileHome } from "./Files.ts"
 import { Starred, StarType } from "./Stars.ts"
@@ -447,6 +448,27 @@ export class MessageEdit extends Rpc.make("MessageEdit", {
 	error: Refused,
 }) {}
 
+/** What is attached to a task or a project from other apps, oldest first. */
+export class Attachments extends Rpc.make("Attachments", {
+	payload: { homeType: AttachmentHome, home: Id },
+	success: Schema.Array(Attachment),
+	error: Refused,
+}) {}
+
+/** Attaches a web address to a task or a project: once per address. */
+export class AttachmentAttach extends Rpc.make("AttachmentAttach", {
+	payload: { attachment: NewAttachment, key: Key },
+	success: Attachment,
+	error: Refused,
+}) {}
+
+/** Detaches an attachment, or puts it back. */
+export class AttachmentEdit extends Rpc.make("AttachmentEdit", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: Attachment,
+	error: Refused,
+}) {}
+
 /** People outside the team, by name. */
 export class Contacts extends Rpc.make("Contacts", {
 	payload: { take: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })) },
@@ -562,6 +584,9 @@ export const Api = RpcGroup.make(
 	NoticeMark,
 	Following,
 	FollowSet,
+	Attachments,
+	AttachmentAttach,
+	AttachmentEdit,
 	Contacts,
 	ContactMirror,
 	ContactEdit,

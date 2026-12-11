@@ -25,6 +25,7 @@ const TABLES = [
 	"stars",
 	"files",
 	"contacts",
+	"attachments",
 	"follows",
 	"person_settings",
 	"session_reviews",
