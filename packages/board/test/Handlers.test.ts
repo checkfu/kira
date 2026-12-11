@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
+import { Backup } from "../src/Backup.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import {
@@ -94,6 +95,38 @@ describe("the server's answers", () => {
 			)
 			const undone = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
 			assert.deepStrictEqual(undone, { type: "task", record: "a" })
+		}),
+	)
+
+	it.effect("a backup saved as a file and restored into a new workspace matches the old one", () =>
+		Effect.gen(function* () {
+			const old = yield* clientOf(joined())
+			yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
+			yield* old.TaskFile(
+				{ task: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
+				ADA,
+			)
+			yield* old.TaskEdit(
+				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k3" },
+				CLAUDE,
+			)
+			const taken = yield* old.BackupTake(undefined, ADA)
+			// what the app saves, and what it reads back from the file the owner picks
+			const file = JSON.stringify(taken)
+			const read = yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(file)
+
+			const fresh = yield* clientOf(makeBoard(memory()))
+			// before anyone joins: the welcome screen's restore
+			yield* fresh.BackupRestore({ backup: read }, ADA)
+			assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
+			assert.deepStrictEqual(
+				yield* fresh.TaskGet({ number: 1 }, ADA),
+				yield* old.TaskGet({ number: 1 }, ADA),
+			)
+			assert.deepStrictEqual(
+				yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
+				yield* old.ProjectList({ filter: {}, take: 10 }, ADA),
+			)
 		}),
 	)
 
