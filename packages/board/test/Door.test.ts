@@ -83,6 +83,35 @@ describe("the door", () => {
 		})
 	})
 
+	it("get lists a task's files and what other apps show on it, never the bytes' key", () => {
+		const { board, act, get, call } = door()
+		act({ command: "TaskFile", input: { title: "With things on it" }, key: "f" }, call)
+		const id = board.tasks.list({}, { take: 1 }).entries[0]?.id ?? ""
+		board.files.begin(
+			{ id: "f1", name: "plan.pdf", kind: "application/pdf", size: 10, digest: "a".repeat(64) },
+			"files/secret-key",
+			person(ADA, 2),
+		)
+		board.files.attach("f1", "task", id, person(ADA, 3), "fa")
+		board.attachments.attach(
+			{
+				id: "a1",
+				homeType: "task",
+				home: id,
+				address: "https://design.example/f/1",
+				title: "Frame",
+			},
+			person(ADA, 4),
+			"aa",
+		)
+		const { task } = get({ key: "KIR-1" }, call)
+		assert.deepStrictEqual(task?.files, [{ name: "plan.pdf", kind: "application/pdf", size: 10 }])
+		assert.deepStrictEqual(task?.attachments, [
+			{ title: "Frame", address: "https://design.example/f/1", app: "design.example" },
+		])
+		assert.isFalse(JSON.stringify(task).includes("secret-key"))
+	})
+
 	it("a key sent again runs once, and two agents' keys don't collide", () => {
 		const { board, call, act } = door()
 		act({ command: "TaskFile", input: { title: "One" }, key: "a" }, call)
