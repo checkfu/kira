@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
+import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Tasks.ts"
 import { makeBoard } from "../src/Board.ts"
 import { updateType } from "../src/Updates.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -1056,6 +1057,16 @@ describe("subtasks", () => {
 })
 
 describe("duplicates", () => {
+	it("a task gets the duplicate status only by naming its original", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "Original" }, ada(), "k1")
+		refused("BadInput", () => tasks.edit("a", "status", "backlog", "duplicate", ada(), "k2"))
+		refused("BadInput", () =>
+			tasks.file({ id: "b", title: "Copy", status: "duplicate" }, ada(), "k3"),
+		)
+		assert.strictEqual(tasks.get("a")?.status, "backlog")
+	})
+
 	it("marking a duplicate keeps its status for when it is unmarked, and undo does the same", () => {
 		const { tasks, history, undo } = board()
 		tasks.file({ id: "a", title: "Original" }, ada(), "k1")
@@ -1073,12 +1084,37 @@ describe("duplicates", () => {
 		assert.strictEqual(tasks.get("b")?.status, "todo")
 	})
 
-	it("a task set to duplicate by hand, with no original, still changes status freely", () => {
+	it("a task kept as duplicate with no original, from before, still changes status", () => {
+		const sql = memory()
+		const { tasks, people, history, undo, undoLast } = makeBoard(sql)
+		people.join(ADA, "Ada", person(ADA, 1))
+		tasks.file({ id: "a", title: "A" }, ada(), "k1")
+		sql.run("UPDATE tasks SET status = 'duplicate' WHERE id = 'a'")
+		const moved = tasks.edit("a", "status", "duplicate", "todo", ada(), "k2")
+		assert.deepStrictEqual([moved.status, moved.original], ["todo", null])
+		// undoing that would make it a duplicate of nothing again: refused, with the same words
+		const line = history("task", "a").at(-1)
+		assert.throws(() => undo(line?.seq ?? 0, ada(), "k3"), DUPLICATE_NEEDS_ORIGINAL)
+		assert.strictEqual(tasks.get("a")?.status, "todo")
+		// and Ctrl+Z, in a sentence of its own
+		assert.throws(
+			() => undoLast(ada(), 0, "k4"),
+			"Can't undo your status change on KIR-1: a duplicate needs the task it duplicates, and this has none: mark it a duplicate of a task instead.",
+		)
+	})
+
+	it("an import can't bring a duplicate with no original", () => {
 		const { tasks } = board()
-		tasks.file({ id: "a", title: "A", status: "duplicate" }, ada(), "k1")
-		tasks.edit("a", "status", "duplicate", "todo", ada(), "k2")
-		tasks.edit("a", "status", "todo", "duplicate", ada(), "k3")
-		assert.deepStrictEqual([tasks.get("a")?.status, tasks.get("a")?.original], ["duplicate", null])
+		assert.throws(
+			() =>
+				tasks.import(
+					{ id: "a", number: 7, title: "Old", status: "duplicate", filedAt: 1 },
+					ada(),
+					"k1",
+				),
+			DUPLICATE_NEEDS_ORIGINAL,
+		)
+		assert.isUndefined(tasks.get("a"))
 	})
 
 	it("refuses a duplicate of itself, of a duplicate, or of what has duplicates", () => {
@@ -1208,6 +1244,7 @@ describe("backup", () => {
 	it("restores a backup taken before a column was added", () => {
 		const made = board()
 		made.tasks.file({ id: "a", title: "Old" }, ada(), "k1")
+		made.tasks.file({ id: "b", title: "Old duplicate" }, ada(), "k2")
 		const taken = made.backup()
 		// from before messages, links, updates and stars, too: no such keys at all
 		const { messages: _m, links: _l, stars: _s, updates: _u, ...tables } = taken.tables
@@ -1223,12 +1260,17 @@ describe("backup", () => {
 						archived_with: _a,
 						delegate: _d,
 						...row
-					}) => row,
+					}) => (row["id"] === "b" ? { ...row, status: "duplicate" } : row),
 				),
 			},
 		}
 		const copy = makeBoard(memory())
 		copy.restore(older)
 		assert.deepStrictEqual(copy.tasks.get("a"), made.tasks.get("a"))
+		// a duplicate with no original, as older boards could hold: restored row by row, as it is
+		assert.deepStrictEqual(
+			[copy.tasks.get("b")?.status, copy.tasks.get("b")?.original],
+			["duplicate", null],
+		)
 	})
 })

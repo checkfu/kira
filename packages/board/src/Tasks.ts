@@ -19,6 +19,16 @@ export const Status = Schema.Literals([
 	"duplicate",
 ])
 export type Status = typeof Status.Type
+/** The statuses a task can be given: duplicate comes only with naming the original. */
+export const SettableStatus = Schema.Literals([
+	"triage",
+	"backlog",
+	"todo",
+	"in_progress",
+	"in_review",
+	"done",
+	"canceled",
+])
 export const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]
 
 /** What a task's fields may be changed to, one at a time. */
@@ -260,11 +270,19 @@ export const checkParent = (sql: Sql, child: string | null, parent: string) => {
 /** The project a task under `parent` shows: its top task's. */
 export const projectUnder = (sql: Sql, parent: string) => topOf(sql, parent)?.project ?? null
 
+/** Why a task can't be given the duplicate status alone: the words for a status change, an undo and an import. */
+export const DUPLICATE_NEEDS_ORIGINAL =
+	"A duplicate needs the task it duplicates, and this has none: mark it a duplicate of a task instead."
+
 export const taskType = (sql: Sql): RecordType => ({
 	name: "task",
 	table: "tasks",
 	fields: TaskFields,
 	check: (field, value) => {
+		// a duplicate always names its original: the status comes with marking one, never alone
+		if (field === "status" && value === "duplicate") {
+			throw refusal("BadInput", DUPLICATE_NEEDS_ORIGINAL)
+		}
 		if (value === null) {
 			return
 		}
@@ -430,6 +448,7 @@ export const makeTasks = (sql: Sql, records: Records) => {
 			checkParent(sql, null, fields.parent)
 			fields.project = projectUnder(sql, fields.parent)
 		}
+		type.check?.("status", fields.status)
 		type.check?.("project", fields.project)
 		type.check?.("assignee", fields.assignee)
 		if (read(task.id) !== undefined) {

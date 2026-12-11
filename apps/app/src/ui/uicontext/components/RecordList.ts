@@ -1164,6 +1164,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			const view = viewOf(props.view, "list")
 			const groupBy = layout.grouped?.key
 			const into = group ?? (groupBy === undefined ? null : groupValue(shownValue(model, props, item, groupBy)))
+			// a group no picker offers (a value that comes with another change) takes no drops
+			const closed = props.fields.find((f) => f.key === groupBy)?.options?.some((o) => o.value === into && o.offered === false) === true
+			if (closed && into !== groupValue(shownValue(model, props, item, groupBy ?? ""))) return $.evolve({ dragging: null })
 			const shown: Item = { ...item, values: { ...item.values, ...Object.fromEntries(view.sort.map((s) => [s.key, shownValue(model, props, item, s.key)])) } }
 			const others = layout.entries.flatMap((e) => (e._tag === "Row" && e.item.id !== itemId && (into === null || e.group === into) ? [e.item] : []))
 			const values: Record<string, Value> = {

@@ -7,7 +7,7 @@ import type { ProjectListed } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
-import { OPEN, Status } from "./Tasks.ts"
+import { OPEN, SettableStatus, Status } from "./Tasks.ts"
 import type { TaskListed } from "./Tasks.ts"
 import { Priority, Title } from "./Values.ts"
 import type { Actor, Change } from "./Values.ts"
@@ -214,7 +214,7 @@ export const Acts = {
 		input: Schema.Struct({
 			title: Title,
 			description: Schema.optional(Schema.String),
-			status: Schema.optional(Status),
+			status: Schema.optional(SettableStatus),
 			priority: Schema.optional(Priority),
 			assignee: Schema.optional(Assignee),
 			project: Schema.optional(ProjectName),
@@ -238,7 +238,7 @@ export const Acts = {
 	},
 	TaskSetStatus: {
 		does: "Set a task's status.",
-		input: Schema.Struct({ task: Key, status: Status, was: Schema.optional(Status) }),
+		input: Schema.Struct({ task: Key, status: SettableStatus, was: Schema.optional(Status) }),
 	},
 	TaskSetPriority: {
 		does: "Set a task's priority.",
