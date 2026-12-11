@@ -507,3 +507,395 @@ describe("ground rule 6: an undo puts back what a project event changed", () => 
 			: Effect.die("TaskProjectSet has no undo")
 	})
 })
+
+/** The fields of a struct or of a class built on one, such as an event. */
+const fieldsOf = (ast: SchemaAST.AST): ReadonlyArray<SchemaAST.PropertySignature> => {
+	switch (ast._tag) {
+		case "Objects":
+			return ast.propertySignatures
+		case "Declaration":
+			return ast.typeParameters.flatMap(fieldsOf)
+		default:
+			return []
+	}
+}
+
+/** The tags a record's state can carry: Absent, Live, Archived and so on. */
+const tagsOf = (ast: SchemaAST.AST): ReadonlyArray<string> => {
+	switch (ast._tag) {
+		case "Union":
+			return ast.types.flatMap(tagsOf)
+		case "Objects":
+			return ast.propertySignatures.flatMap((field) =>
+				field.name === "_tag" && field.type._tag === "Literal" ? [String(field.type.literal)] : [],
+			)
+		default:
+			return []
+	}
+}
+
+/** What ground rule 2 reads of a record: its name, the tags of its state, its commands, events and rules. */
+export interface RecordParts {
+	readonly name: string
+	readonly states: ReadonlyArray<string>
+	readonly commands: ReadonlyArray<string>
+	readonly events: ReadonlyArray<string>
+	readonly rules: ReadonlyArray<string>
+}
+
+/**
+ * The common part of a record (ground rule 2), in one place. Each entry says
+ * which records it holds for, and the commands, events and rules (invariants
+ * and transitions) each of them names, after the record's own name. The kit
+ * does not build the common part yet (KIR-56): when it does, it extends this
+ * list. Every record also keeps its opposites in one table (checked below).
+ */
+export const COMMON_PARTS: ReadonlyArray<{
+	readonly holdsFor: string
+	readonly applies: (record: RecordParts) => boolean
+	readonly commands: ReadonlyArray<string>
+	readonly events: ReadonlyArray<string>
+	readonly rules: ReadonlyArray<string>
+}> = [
+	{
+		holdsFor: "a record that can be archived",
+		applies: (record) => record.states.includes("Archived"),
+		commands: ["Archive", "Restore"],
+		events: ["Archived", "Restored"],
+		rules: ["NothingIsLost", "ArchivedIsFrozen", "WasGuardsTheWrite"],
+	},
+]
+
+/** The parts of the common part a record lacks. */
+export const missingCommonParts = (record: RecordParts): ReadonlyArray<string> =>
+	COMMON_PARTS.flatMap((part) => {
+		if (!part.applies(record)) {
+			return []
+		}
+		const lacks = (what: string, names: ReadonlyArray<string>, has: ReadonlyArray<string>) =>
+			names.flatMap((name) =>
+				has.includes(name) ? [] : [`${record.name} lacks the ${what} ${name} (${part.holdsFor})`],
+			)
+		return [
+			...lacks(
+				"command",
+				part.commands.map((command) => `${record.name}${command}`),
+				record.commands,
+			),
+			...lacks(
+				"event",
+				part.events.map((event) => `${record.name}${event}`),
+				record.events,
+			),
+			...lacks("rule", part.rules, record.rules),
+		]
+	})
+
+/** A record whose events are not all in one opposites table, or are in more than one. */
+export const scatteredOpposites = (
+	record: RecordParts,
+	tables: Readonly<Record<string, ReadonlyArray<string>>>,
+): ReadonlyArray<string> => {
+	const holding = Object.entries(tables).filter(([, table]) =>
+		record.events.some((event) => table.includes(event)),
+	)
+	const [only] = holding
+	return holding.length === 1 &&
+		only !== undefined &&
+		record.events.every((event) => only[1].includes(event))
+		? []
+		: [
+				`${record.name}'s opposites are in ${holding.map(([name]) => name).join(", ") || "no table"}`,
+			]
+}
+
+const OPPOSITES = {
+	CoreOpposites: Object.keys(CoreOpposites),
+	TaskOpposites: Object.keys(TaskOpposites),
+	ProjectOpposites: Object.keys(ProjectOpposites),
+	CodeSessionOpposites: Object.keys(CodeSessionOpposites),
+}
+
+const records: ReadonlyArray<RecordParts> = Kira.aggregates.map((aggregate) => ({
+	name: aggregate.aggregateName,
+	states: tagsOf(aggregate.definition.state.ast),
+	commands: (aggregate.definition.commands ?? []).map((command) => command.tag),
+	events: aggregate.definition.events.map((event) => event.tag),
+	rules: [
+		...Object.keys(aggregate.definition.invariants ?? {}),
+		...Object.keys(aggregate.definition.transitions ?? {}),
+	],
+}))
+
+describe("ground rule 2: every record has the common part", () => {
+	it("knows which records can be archived", () => {
+		expect(
+			records.flatMap((record) => (record.states.includes("Archived") ? [record.name] : [])),
+		).toEqual(["Task", "Project", "CodeSession"])
+	})
+
+	it("every record names each command, event and rule of the common part it is held to", () => {
+		expect(records.flatMap(missingCommonParts)).toEqual([])
+	})
+
+	it("every record keeps all its opposites in one table", () => {
+		expect(records.flatMap((record) => scatteredOpposites(record, OPPOSITES))).toEqual([])
+	})
+
+	it("finds a planted record without its restore, its frozen rule or its opposites", () => {
+		const widget: RecordParts = {
+			name: "Widget",
+			states: ["Absent", "Live", "Archived"],
+			commands: ["WidgetArchive"],
+			events: ["WidgetArchived", "WidgetRestored"],
+			rules: ["NothingIsLost", "WasGuardsTheWrite"],
+		}
+		expect(missingCommonParts(widget)).toEqual([
+			"Widget lacks the command WidgetRestore (a record that can be archived)",
+			"Widget lacks the rule ArchivedIsFrozen (a record that can be archived)",
+		])
+		expect(
+			scatteredOpposites(widget, {
+				A: ["WidgetArchived"],
+				B: ["WidgetRestored"],
+			}),
+		).toEqual(["Widget's opposites are in A, B"])
+		expect(scatteredOpposites(widget, { A: ["WidgetArchived"] })).toEqual([
+			"Widget's opposites are in A",
+		])
+		expect(missingCommonParts({ ...widget, states: ["Absent", "Live"] })).toEqual([])
+	})
+})
+
+/** What ground rule 4 reads of a record: where it starts, its events, and how each changes it. */
+export interface RecordHistory {
+	readonly initial: unknown
+	readonly events: ReadonlyArray<{ readonly tag: string; readonly ast: SchemaAST.AST }>
+	readonly evolve: { readonly [tag: string]: Evolve }
+}
+
+/**
+ * How a record's evolve handler is called here: with its state, a stand-in
+ * event and a stand-in envelope. Declared as a method, so that every record's
+ * own handler, which takes its own state and event, is one.
+ */
+interface Handlers {
+	evolve(state: unknown, event: unknown, envelope: unknown): object
+}
+type Evolve = Handlers["evolve"]
+
+/** A stand-in for any value an event carries: each is new, so a field set from one is seen to change. */
+const anyValue = () =>
+	new Proxy(
+		{},
+		{
+			get: (_, key) =>
+				key === Symbol.toPrimitive ? () => "any" : typeof key === "symbol" ? undefined : anyValue(),
+		},
+	)
+
+/** A state as it is, and its fields by name. */
+interface Snapshot {
+	readonly state: unknown
+	readonly fields: ReadonlyMap<string, unknown>
+}
+
+const snapshot = (state: unknown): Snapshot => ({
+	state,
+	fields: new Map(typeof state === "object" && state !== null ? Object.entries(state) : []),
+})
+
+const changesAField = (before: Snapshot, after: Snapshot) =>
+	[...new Set([...before.fields.keys(), ...after.fields.keys()])].some(
+		(key) => key !== "_tag" && !Object.is(before.fields.get(key), after.fields.get(key)),
+	)
+
+/**
+ * The events of a record that change a value and do not carry from and to
+ * (ground rule 4). Each event is applied, with stand-in values, to the record
+ * as each of its first events leaves it: an event that changes a field other
+ * than the state's tag changes a value. A first event (one that moves the
+ * record out of its initial tag) has nothing to change from.
+ */
+export const changesWithoutFromAndTo = (record: RecordHistory): ReadonlyArray<string> => {
+	const apply = (tag: string, before: Snapshot): Snapshot => {
+		const handler = record.evolve[tag]
+		const event = new Proxy({}, { get: (_, key) => (key === "_tag" ? tag : anyValue()) })
+		return handler === undefined ? before : snapshot(handler(before.state, event, anyValue()))
+	}
+	const initial = snapshot(record.initial)
+	const initialTag = initial.fields.get("_tag")
+	const firsts = new Set(
+		record.events.flatMap((event) =>
+			initialTag !== undefined && apply(event.tag, initial).fields.get("_tag") !== initialTag
+				? [event.tag]
+				: [],
+		),
+	)
+	const started = firsts.size === 0 ? [initial] : [...firsts].map((tag) => apply(tag, initial))
+	return record.events.flatMap((event) => {
+		const names = new Set(fieldsOf(event.ast).map((field) => field.name))
+		const changes =
+			!firsts.has(event.tag) &&
+			started.some((state) => changesAField(state, apply(event.tag, state)))
+		return changes && (!names.has("from") || !names.has("to")) ? [event.tag] : []
+	})
+}
+
+/**
+ * Events that change a value without from and to, each with why. They are
+ * stored as they are: carrying from and to would change what is stored.
+ */
+const CHANGES_WITHOUT_FROM = {
+	CodeSessionPrompted:
+		"sets the prompt once, from none, right after the start; it cannot be undone",
+	CodeSessionAttached:
+		"attaches the run once, from none (a session's run never changes), and clears a failure",
+	CodeSessionFailedToStart: "records why the start failed, from none; an attach clears it",
+} as const
+
+describe("ground rule 4: an event that changes a value carries from and to", () => {
+	const found = Kira.aggregates.flatMap((aggregate) =>
+		changesWithoutFromAndTo({
+			initial: aggregate.definition.initial,
+			events: aggregate.definition.events,
+			evolve: aggregate.definition.evolve,
+		}),
+	)
+
+	it("every event that changes a value carries from and to, but the ones allowed, each for its reason", () => {
+		expect(found.toSorted()).toEqual(Object.keys(CHANGES_WITHOUT_FROM).toSorted())
+	})
+
+	it("finds a planted change without from, and passes a first event, a move and an archive", () => {
+		interface Widget {
+			readonly _tag: "Absent" | "Live" | "Archived"
+			readonly size: number
+			readonly place: number
+		}
+		const stamp = Schema.Struct({ by: Schema.String })
+		const planted: RecordHistory = {
+			initial: { _tag: "Absent", size: 0, place: 0 },
+			events: [
+				{ tag: "Made", ast: Schema.Struct({ size: Schema.Int, stamp }).ast },
+				{ tag: "Resized", ast: Schema.Struct({ to: Schema.Int, stamp }).ast },
+				{ tag: "Moved", ast: Schema.Struct({ from: Schema.Int, to: Schema.Int, stamp }).ast },
+				{ tag: "Archived", ast: Schema.Struct({ stamp }).ast },
+			],
+			evolve: {
+				Made: (_: Widget, event: { readonly size: number }): Widget => ({
+					_tag: "Live",
+					size: event.size,
+					place: 0,
+				}),
+				Resized: (widget: Widget, event: { readonly to: number }): Widget => ({
+					...widget,
+					size: event.to,
+				}),
+				Moved: (widget: Widget, event: { readonly to: number }): Widget => ({
+					...widget,
+					place: event.to,
+				}),
+				Archived: (widget: Widget): Widget => ({ ...widget, _tag: "Archived" }),
+			},
+		}
+		expect(changesWithoutFromAndTo(planted)).toEqual(["Resized"])
+	})
+})
+/**
+ * The words of a field's name that say it holds a credential, a secret or a
+ * tool's input (NoSecretInHistory). A name is split into its words: apiKey is
+ * "api" and "key", tool_input is "tool" and "input".
+ */
+const SECRET_WORDS = new Set([
+	"token",
+	"tokens",
+	"secret",
+	"secrets",
+	"password",
+	"passwords",
+	"passwd",
+	"passphrase",
+	"credential",
+	"credentials",
+	"key",
+	"keys",
+	"cookie",
+	"cookies",
+	"bearer",
+	"authorization",
+	"otp",
+	"input",
+	"inputs",
+	"args",
+	"arguments",
+])
+
+const wordsOf = (name: string) =>
+	name
+		.replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
+		.toLowerCase()
+		.split(/[^a-z0-9]+/)
+		.filter((word) => word.length > 0)
+
+/**
+ * The places in a schema that could hold a credential, a secret or a tool's
+ * input: a field whose name says so, or a value marked Redacted. A sealed
+ * reference holds a reference, not the text.
+ */
+export const secrets = (ast: SchemaAST.AST, at: string): ReadonlyArray<string> => {
+	switch (ast._tag) {
+		case "Objects":
+			return [
+				...ast.propertySignatures.flatMap((field) => {
+					const path = `${at}.${String(field.name)}`
+					return [
+						...(wordsOf(String(field.name)).some((word) => SECRET_WORDS.has(word)) ? [path] : []),
+						...secrets(field.type, path),
+					]
+				}),
+				...ast.indexSignatures.flatMap((index) => secrets(index.type, `${at}[]`)),
+			]
+		case "Union":
+			return [...new Set(ast.types.flatMap((type) => secrets(type, at)))]
+		case "Declaration":
+			return ast.annotations?.["expected"] === "Redacted"
+				? [at]
+				: ast.typeParameters.flatMap((type) => secrets(type, at))
+		case "Arrays":
+			return [...ast.elements, ...ast.rest].flatMap((type) => secrets(type, `${at}[]`))
+		default:
+			return []
+	}
+}
+
+/** Fields whose names read like a secret but hold none, each with why. None yet. */
+const NOT_SECRETS: Readonly<Record<string, string>> = {}
+
+describe("NoSecretInHistory: no credential, secret or tool input in an event", () => {
+	const found = events.flatMap((event) => secrets(event.ast, event.tag))
+
+	it("no event has a field that could hold one, but the ones allowed, each for its reason", () => {
+		expect(found.toSorted()).toEqual(Object.keys(NOT_SECRETS).toSorted())
+	})
+
+	it("finds a planted key, token, password, tool input or redacted value", () => {
+		const planted = Schema.Struct({
+			apiKey: Schema.String,
+			auth: Schema.Struct({ refresh_token: Schema.String, user: Schema.String }),
+			password: Schema.NullOr(Schema.String),
+			toolInput: Schema.Unknown,
+			pin: Schema.Redacted(Schema.String),
+			monkey: Schema.String,
+			session: Schema.String,
+			stamp: Schema.Struct({ by: Schema.String }),
+		})
+		expect(secrets(planted.ast, "Planted")).toEqual([
+			"Planted.apiKey",
+			"Planted.auth.refresh_token",
+			"Planted.password",
+			"Planted.toolInput",
+			"Planted.pin",
+		])
+	})
+})
