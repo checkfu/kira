@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { pageOfRows } from "./Rows.ts"
 import { database } from "./TextDatabase.ts"
 
 /**
@@ -57,9 +58,11 @@ const INDEXED_FROM = 3
 const TaskCardJson = Schema.fromJsonString(Schema.toCodecJson(TaskCard))
 const encodeTaskCard = Schema.encodeSync(TaskCardJson)
 const decodeTaskCard = Schema.decodeUnknownSync(TaskCardJson)
+const readTaskCard = Schema.decodeUnknownOption(TaskCardJson)
 const ProjectCardJson = Schema.fromJsonString(Schema.toCodecJson(ProjectCard))
 const encodeProjectCard = Schema.encodeSync(ProjectCardJson)
 const decodeProjectCard = Schema.decodeUnknownSync(ProjectCardJson)
+const readProjectCard = Schema.decodeUnknownOption(ProjectCardJson)
 
 /** A replay's card while it catches up, as the pending column keeps it. */
 const PendingTaskJson = Schema.fromJsonString(
@@ -222,18 +225,19 @@ export const TaskCardStoreD1 = Layer.effect(
 						.bind(...binds, page.take + 1)
 						.all<{ readonly card: string; readonly title: string | null }>(),
 				).pipe(
-					Effect.map(({ results }) => {
-						const cards = results.map((row) => ({
-							...decodeTaskCard(row.card),
-							titleText: row.title ?? "",
-						}))
-						const entries = cards.slice(0, page.take)
-						const last = entries.at(-1)
-						return {
-							entries,
-							cursor: cards.length > page.take && last !== undefined ? cursorOf(last, order) : null,
-						}
-					}),
+					Effect.flatMap(({ results }) =>
+						pageOfRows(
+							"task_cards",
+							results,
+							page.take,
+							(row) =>
+								Option.map(readTaskCard(row.card), (card) => ({
+									...card,
+									titleText: row.title ?? "",
+								})),
+							(card) => cursorOf(card, order),
+						),
+					),
 				)
 			},
 			counts: (filter) => {
@@ -360,18 +364,19 @@ export const ProjectCardStoreD1 = Layer.effect(
 						.bind(...binds, page.take + 1)
 						.all<{ readonly card: string; readonly title: string | null }>(),
 				).pipe(
-					Effect.map(({ results }) => {
-						const cards = results.map((row) => ({
-							...decodeProjectCard(row.card),
-							titleText: row.title ?? "",
-						}))
-						const entries = cards.slice(0, page.take)
-						const last = entries.at(-1)
-						return {
-							entries,
-							cursor: cards.length > page.take && last !== undefined ? projectCursorOf(last) : null,
-						}
-					}),
+					Effect.flatMap(({ results }) =>
+						pageOfRows(
+							"project_cards",
+							results,
+							page.take,
+							(row) =>
+								Option.map(readProjectCard(row.card), (card) => ({
+									...card,
+									titleText: row.title ?? "",
+								})),
+							projectCursorOf,
+						),
+					),
 				)
 			},
 		}
