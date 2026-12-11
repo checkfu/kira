@@ -1,3 +1,4 @@
+import { wordsFor } from "@kira/domain/Refusals"
 import { Command, Head, UiSchema } from "effect/ui"
 import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
@@ -273,7 +274,7 @@ export const ProjectsPage = Html.component({
 				)
 				if (shown === undefined) {
 					return $.evolve({
-						outcomes: (o) => [...o, refused(request, "This project doesn't exist.")],
+						outcomes: (o) => [...o, refused(request, wordsFor("NotFound"))],
 					})
 				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(

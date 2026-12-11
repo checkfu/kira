@@ -1,3 +1,4 @@
+import { wordsFor } from "@kira/domain/Refusals"
 import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -196,7 +197,7 @@ export const TaskPage = Html.component({
 			const save = (_id: string, change: TaskChange) => {
 				const shown = Option.getOrUndefined(taskOf($.queries.detail, textsOf($.queries.texts)))
 				if (shown === undefined) {
-					return $.evolve({ error: "This task doesn't exist." })
+					return $.evolve({ error: wordsFor("NotFound") })
 				}
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedPicker, error: null }).run(

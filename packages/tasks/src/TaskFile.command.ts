@@ -8,10 +8,9 @@ import { Session } from "@kira/core/Session.middleware"
 import { Stamp } from "@kira/kit/Stamp"
 import { TaskId } from "./Task.id.ts"
 import { TaskDescription, TaskTitle, Priority, Status } from "./Task.values.ts"
-import { TaskAlreadyFiled } from "./TaskRejections.ts"
+import { Archived, IdTaken, NotFound } from "@kira/kit/Refusal"
 import { TaskProjectSet } from "./TaskSetProject.command.ts"
 import { ProjectId } from "@kira/core/Project/Project.id"
-import { ProjectIsArchived, ProjectNotCreated } from "@kira/core/Project/ProjectRejections"
 
 export class TaskFiled extends Domain.Event("TaskFiled", {
 	counter: CounterKey,
@@ -38,5 +37,5 @@ export class TaskFile extends Domain.Command("TaskFile", {
 	},
 	events: [NumberTaken, TaskFiled, TaskProjectSet],
 	reply: { number: Schema.Int },
-	rejects: [TaskAlreadyFiled, NotActive, ProjectNotCreated, ProjectIsArchived],
+	rejects: [IdTaken, NotActive, NotFound, Archived],
 }) {}

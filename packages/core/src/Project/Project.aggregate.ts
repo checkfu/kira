@@ -2,8 +2,7 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { Email } from "../Email.ts"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { Priority } from "../Values.ts"
@@ -29,7 +28,6 @@ import {
 	ProjectStatusSet,
 	ProjectTargetSet,
 } from "./ProjectEdit.command.ts"
-import { ProjectNotCreated } from "./ProjectRejections.ts"
 
 const ProjectFields = {
 	title: TextReference,
@@ -52,12 +50,8 @@ export const ProjectState = Schema.Union([
 export type ProjectState = typeof ProjectState.Type
 
 /** The project, if a member's edit may change it: it exists and is not archived. */
-const liveOr = (project: ProjectState): Live | ProjectNotCreated | Archived =>
-	project._tag === "Live"
-		? project
-		: project._tag === "Absent"
-			? new ProjectNotCreated()
-			: new Archived()
+const liveOr = (project: ProjectState): Live | NotFound | Archived =>
+	project._tag === "Live" ? project : project._tag === "Absent" ? new NotFound() : new Archived()
 
 const edited = (project: ProjectState, change: Partial<Live>): ProjectState =>
 	project._tag === "Live" ? { ...project, ...change } : project
@@ -211,14 +205,14 @@ export class Project extends Domain.Aggregate("Project", {
 		}),
 		ProjectArchive: Effect.fn(function* (project) {
 			if (project._tag === "Absent") {
-				return yield* new ProjectNotCreated()
+				return yield* new NotFound()
 			}
 			const stamp = yield* CurrentStamp
 			return project._tag === "Archived" ? [] : [new ProjectArchived({ stamp })]
 		}),
 		ProjectRestore: Effect.fn(function* (project) {
 			if (project._tag === "Absent") {
-				return yield* new ProjectNotCreated()
+				return yield* new NotFound()
 			}
 			const stamp = yield* CurrentStamp
 			return project._tag === "Live" ? [] : [new ProjectRestored({ stamp })]

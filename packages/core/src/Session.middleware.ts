@@ -1,11 +1,6 @@
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware"
-import * as Schema from "effect/Schema"
+import { Unauthorized } from "@kira/kit/Refusal"
 import type { CurrentStamp } from "@kira/kit/Stamp"
-
-export class Unauthorized extends Schema.TaggedError<
-	Unauthorized,
-	{ readonly brand: unique symbol }
->()("Unauthorized", {}) {}
 
 export class Session extends RpcMiddleware.Service<Session, { provides: CurrentStamp }>()(
 	"Kira/Session",

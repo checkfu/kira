@@ -1,5 +1,6 @@
 import { Email } from "@kira/core/Email"
-import { Session, Unauthorized } from "@kira/core/Session.middleware"
+import { Session } from "@kira/core/Session.middleware"
+import { Unauthorized } from "@kira/kit/Refusal"
 import * as Id from "@kira/kit/Id"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectStatus, ProjectTitle } from "@kira/core/Project/Project.values"
@@ -71,18 +72,17 @@ const importedTaskId = (number: number) => TaskId.make(Id.imported("task", "kira
 /** What one item came to: added, already there, or why it failed. */
 type Outcome = "added" | "skipped" | { readonly failed: string }
 
-const ALREADY = new Set(["TaskAlreadyFiled", "ProjectAlreadyCreated"])
-
 const tagOf = (error: unknown) =>
 	typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string"
 		? error._tag
 		: "Failed"
 
+/** An id already taken means the item came in before: it is skipped, not failed. */
 const outcomeOf = <E>(effect: Effect.Effect<unknown, E>) =>
 	effect.pipe(
 		Effect.as<Outcome>("added"),
 		Effect.catch((error) =>
-			Effect.succeed<Outcome>(ALREADY.has(tagOf(error)) ? "skipped" : { failed: tagOf(error) }),
+			Effect.succeed<Outcome>(tagOf(error) === "IdTaken" ? "skipped" : { failed: tagOf(error) }),
 		),
 		Effect.catchDefect(() => Effect.succeed<Outcome>({ failed: "Defect" })),
 	)

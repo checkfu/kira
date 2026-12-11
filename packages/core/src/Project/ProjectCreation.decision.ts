@@ -5,7 +5,8 @@ import { Person } from "../Person/Person.aggregate.ts"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { Project } from "./Project.aggregate.ts"
 import { ProjectCreate, ProjectCreated } from "./ProjectCreate.command.ts"
-import { ProjectAlreadyCreated, TaskTargetBeforeStart } from "./ProjectRejections.ts"
+import { IdTaken } from "@kira/kit/Refusal"
+import { TargetBeforeStart } from "./ProjectRejections.ts"
 
 /** Creating a project reads the project and its lead, who must have joined (LeadsArePeople). */
 export class ProjectCreation extends Domain.Decision(ProjectCreate, {
@@ -25,7 +26,7 @@ export class ProjectCreation extends Domain.Decision(ProjectCreate, {
 		command: ProjectCreate,
 	) {
 		if (project.state._tag !== "Absent") {
-			return yield* new ProjectAlreadyCreated()
+			return yield* new IdTaken()
 		}
 		for (const person of lead) {
 			if (person.state._tag !== "Active") {
@@ -33,7 +34,7 @@ export class ProjectCreation extends Domain.Decision(ProjectCreate, {
 			}
 		}
 		if (command.start !== null && command.target !== null && command.start > command.target) {
-			return yield* new TaskTargetBeforeStart()
+			return yield* new TargetBeforeStart()
 		}
 		const stamp = yield* CurrentStamp
 		return [

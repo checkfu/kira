@@ -11,7 +11,14 @@ export const AgentClient = Domain.Sealed(Schema.String)
 export type AgentClient = typeof AgentClient.Type
 
 /** Only a person, for themselves, connects or disconnects an agent: never an agent. */
-export class OnlyTheOwner extends Domain.Rejection("OnlyTheOwner", {}, { httpApiStatus: 403 }) {}
+export class OnlyTheOwner extends Domain.Rejection(
+	"OnlyTheOwner",
+	{},
+	{
+		httpApiStatus: 403,
+		description: "Only the person an agent works for can connect or disconnect it.",
+	},
+) {}
 
 export class AgentConnected extends Domain.Event("AgentConnected", {
 	owner: Email,

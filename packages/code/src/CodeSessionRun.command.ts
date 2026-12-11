@@ -1,22 +1,13 @@
 import * as Domain from "@alchemy.run/domain"
 import { Membership } from "@kira/core/Person/Membership.middleware"
 import { Session } from "@kira/core/Session.middleware"
-import { Archived } from "@kira/kit/Archived.rejection"
+import { Archived, IdTaken, NotFound } from "@kira/kit/Refusal"
 import { Stamp } from "@kira/kit/Stamp"
 import { CodeSessionId } from "./CodeSession.id.ts"
 import { CheckfuSessionId, CodeStartFailure } from "./CodeSession.values.ts"
-import {
-	CodeSessionAlreadyStarted,
-	CodeSessionNotStarted,
-	CodeSessionNotYours,
-} from "./CodeSessionRejections.ts"
+import { CodeSessionNotYours } from "./CodeSessionRejections.ts"
 
-const runs = [
-	CodeSessionNotStarted,
-	CodeSessionNotYours,
-	Archived,
-	CodeSessionAlreadyStarted,
-] as const
+const runs = [NotFound, CodeSessionNotYours, Archived, IdTaken] as const
 
 export class CodeSessionAttached extends Domain.Event("CodeSessionAttached", {
 	checkfu: CheckfuSessionId,

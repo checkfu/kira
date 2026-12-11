@@ -13,7 +13,8 @@ import {
 	CodePrompt,
 	CodeTitle,
 } from "./CodeSession.values.ts"
-import { CodeSessionAlreadyStarted, CodeSessionNotYours } from "./CodeSessionRejections.ts"
+import { IdTaken } from "@kira/kit/Refusal"
+import { CodeSessionNotYours } from "./CodeSessionRejections.ts"
 
 export class CodeSessionStarted extends Domain.Event("CodeSessionStarted", {
 	owner: Email,
@@ -48,5 +49,5 @@ export class CodeSessionStart extends Domain.Command("CodeSessionStart", {
 		model: CodeModel,
 	},
 	events: [CodeSessionStarted, CodeSessionPrompted],
-	rejects: [CodeSessionAlreadyStarted, CodeSessionNotYours],
+	rejects: [IdTaken, CodeSessionNotYours],
 }) {}

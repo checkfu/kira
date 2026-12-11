@@ -8,8 +8,7 @@ import { PersonJoined, PersonName } from "@kira/core/Person/JoinWorkspace.comman
 import { NotActive } from "@kira/core/Person/NotActive.rejection"
 import { Person } from "@kira/core/Person/Person.aggregate"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, IdTaken, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Task } from "@kira/tasks/Task.aggregate"
 import { TaskId } from "@kira/tasks/Task.id"
@@ -33,12 +32,7 @@ import {
 	ProjectTargetSet,
 } from "@kira/core/Project/ProjectEdit.command"
 import { ProjectDetail } from "@kira/core/Project/ProjectDetail.view"
-import {
-	ProjectAlreadyCreated,
-	ProjectIsArchived,
-	ProjectNotCreated,
-	TaskTargetBeforeStart,
-} from "@kira/core/Project/ProjectRejections"
+import { TargetBeforeStart } from "@kira/core/Project/ProjectRejections"
 import { Projects } from "@kira/core/Project/Projects.view"
 import { ProjectId } from "@kira/core/Project/Project.id"
 import { ProjectDescription, ProjectTitle } from "@kira/core/Project/Project.values"
@@ -126,7 +120,7 @@ it.effect("a project is created once, and lists show it", () =>
 		Story.when(create()),
 		Story.then(launch, created()),
 		Story.when(create()),
-		Story.rejected(new ProjectAlreadyCreated()),
+		Story.rejected(new IdTaken()),
 		Story.view(
 			Projects,
 			WORKSPACE,
@@ -156,7 +150,7 @@ it.effect("a project never ends before it starts", () =>
 	story(
 		as(ada),
 		Story.when(create({ start: 20_270_301, target: 20_270_201 })),
-		Story.rejected(new TaskTargetBeforeStart()),
+		Story.rejected(new TargetBeforeStart()),
 		Story.when(create({ start: 20_270_101, target: 20_270_201 })),
 		Story.then(launch, created({ start: 20_270_101, target: 20_270_201 })),
 		Story.when(new ProjectSetStart({ projectId: launch.id, was: 20_270_101, start: 20_270_315 })),
@@ -202,7 +196,7 @@ it.effect("a task is filed into a project, and moves out of it", () =>
 	story(
 		as(ada),
 		Story.when(file(launch.id)),
-		Story.rejected(new ProjectNotCreated()),
+		Story.rejected(new NotFound()),
 		Story.given(launch, created()),
 		Story.when(file(launch.id)),
 		Story.replied({ number: 1 }),
@@ -236,10 +230,10 @@ it.effect("a task only joins a project that exists and isn't archived", () =>
 		Story.given(first, filed),
 		as(ada),
 		Story.when(new TaskSetProject({ taskId: first.id, was: null, project: launch.id })),
-		Story.rejected(new ProjectNotCreated()),
+		Story.rejected(new NotFound()),
 		Story.given(launch, created(), new ProjectArchived({ stamp: personOnScreen(ada) })),
 		Story.when(new TaskSetProject({ taskId: first.id, was: null, project: launch.id })),
-		Story.rejected(new ProjectIsArchived()),
+		Story.rejected(new Archived()),
 	),
 )
 

@@ -4,16 +4,14 @@ import { Email } from "../Email.ts"
 import { Membership } from "../Person/Membership.middleware.ts"
 import { NotActive } from "../Person/NotActive.rejection.ts"
 import { Session } from "../Session.middleware.ts"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { Stamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { Priority } from "../Values.ts"
 import { ProjectId } from "./Project.id.ts"
 import { Day, ProjectDescription, ProjectStatus, ProjectTitle } from "./Project.values.ts"
-import { ProjectNotCreated } from "./ProjectRejections.ts"
 
-const edits = [ProjectNotCreated, Archived, Changed] as const
+const edits = [NotFound, Archived, Changed] as const
 
 export class ProjectRenamed extends Domain.Event("ProjectRenamed", {
 	from: ProjectTitle,
@@ -106,7 +104,7 @@ export class ProjectSetLead extends Domain.Command("ProjectSetLead", {
 	middleware: [Session, Membership],
 	input: { projectId: ProjectId, was: Schema.NullOr(Email), lead: Schema.NullOr(Email) },
 	events: [ProjectLeadSet],
-	rejects: [ProjectNotCreated, Archived, NotActive, Changed],
+	rejects: [NotFound, Archived, NotActive, Changed],
 }) {}
 
 export class ProjectArchived extends Domain.Event("ProjectArchived", { stamp: Stamp }) {}
@@ -118,7 +116,7 @@ export class ProjectArchive extends Domain.Command("ProjectArchive", {
 	middleware: [Session, Membership],
 	input: { projectId: ProjectId },
 	events: [ProjectArchived],
-	rejects: [ProjectNotCreated],
+	rejects: [NotFound],
 }) {}
 
 /** Bring an archived project back. Sent again, it changes nothing. */
@@ -126,5 +124,5 @@ export class ProjectRestore extends Domain.Command("ProjectRestore", {
 	middleware: [Session, Membership],
 	input: { projectId: ProjectId },
 	events: [ProjectRestored],
-	rejects: [ProjectNotCreated],
+	rejects: [NotFound],
 }) {}

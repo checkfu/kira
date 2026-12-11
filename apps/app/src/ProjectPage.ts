@@ -1,3 +1,4 @@
+import { wordsFor } from "@kira/domain/Refusals"
 import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -322,7 +323,7 @@ export const ProjectPage = Html.component({
 			const save = (change: ProjectChange) => {
 				const project = shown()
 				if (project === undefined) {
-					return $.evolve({ error: "This project doesn't exist." })
+					return $.evolve({ error: wordsFor("NotFound") })
 				}
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedProjectPicker, error: null }).run(

@@ -2,12 +2,10 @@ import * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import { NotActive } from "@kira/core/Person/NotActive.rejection"
 import { Person } from "@kira/core/Person/Person.aggregate"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp } from "@kira/kit/Stamp"
 import { Task } from "./Task.aggregate.ts"
 import { TaskAssign, TaskAssigned } from "./TaskAssign.command.ts"
-import { TaskNotFiled } from "./TaskRejections.ts"
 
 /** Assigning reads the task and the person, who must be active (AssigneeIsAPerson). */
 export class TaskAssignment extends Domain.Decision(TaskAssign, {
@@ -27,7 +25,7 @@ export class TaskAssignment extends Domain.Decision(TaskAssign, {
 		command: TaskAssign,
 	) {
 		if (task.state._tag === "Absent") {
-			return yield* new TaskNotFiled()
+			return yield* new NotFound()
 		}
 		if (task.state._tag === "Archived") {
 			return yield* new Archived()

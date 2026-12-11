@@ -9,7 +9,7 @@ import { CurrentStamp } from "@kira/kit/Stamp"
 import { Task } from "./Task.aggregate.ts"
 import type { TaskId } from "./Task.id.ts"
 import { TaskImport, TaskImported } from "./TaskImport.command.ts"
-import { TaskAlreadyFiled } from "./TaskRejections.ts"
+import { IdTaken } from "@kira/kit/Refusal"
 import { TaskProjectSet } from "./TaskSetProject.command.ts"
 import { Project } from "@kira/core/Project/Project.aggregate"
 import type { ProjectId } from "@kira/core/Project/Project.id"
@@ -46,7 +46,7 @@ export class TaskImporting extends Domain.Decision(TaskImport, {
 		command: TaskImport,
 	) {
 		if (task.state._tag !== "Absent") {
-			return yield* new TaskAlreadyFiled()
+			return yield* new IdTaken()
 		}
 		for (const person of assignee) {
 			if (person.state._tag !== "Active") {

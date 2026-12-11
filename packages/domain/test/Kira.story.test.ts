@@ -14,8 +14,7 @@ import {
 import { NotActive } from "@kira/core/Person/NotActive.rejection"
 import { Person } from "@kira/core/Person/Person.aggregate"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { Archived } from "@kira/kit/Archived.rejection"
-import { Changed } from "@kira/kit/Changed.rejection"
+import { Archived, Changed, IdTaken, NotFound } from "@kira/kit/Refusal"
 import { CurrentStamp, personOnScreen } from "@kira/kit/Stamp"
 import { Task } from "@kira/tasks/Task.aggregate"
 import { TaskId } from "@kira/tasks/Task.id"
@@ -31,7 +30,6 @@ import { TaskSearch } from "@kira/tasks/TaskSearch.query"
 import { TaskDescribe, TaskDescribed } from "@kira/tasks/TaskDescribe.command"
 import { TaskDetail } from "@kira/tasks/TaskDetail.view"
 import { TaskFile, TaskFiled } from "@kira/tasks/TaskFile.command"
-import { TaskAlreadyFiled, TaskNotFiled } from "@kira/tasks/TaskRejections"
 import { TaskRename, TaskRenamed } from "@kira/tasks/TaskRename.command"
 import { TaskPrioritySet, TaskSetPriority } from "@kira/tasks/TaskSetPriority.command"
 import { TaskSetStatus, TaskStatusSet } from "@kira/tasks/TaskSetStatus.command"
@@ -133,7 +131,7 @@ it.effect("a task is filed once", () =>
 		Story.given(counter, took(1)),
 		as(ada),
 		Story.when(file(first.id, "Add search again")),
-		Story.rejected(new TaskAlreadyFiled()),
+		Story.rejected(new IdTaken()),
 	),
 )
 
@@ -269,9 +267,9 @@ it.effect("a task that was never filed can't be edited", () =>
 				title: typed("Add search"),
 			}),
 		),
-		Story.rejected(new TaskNotFiled()),
+		Story.rejected(new NotFound()),
 		Story.when(new TaskAssign({ taskId: first.id, was: null, assignee: null })),
-		Story.rejected(new TaskNotFiled()),
+		Story.rejected(new NotFound()),
 	),
 )
 
@@ -326,8 +324,8 @@ it.effect("a task that was never filed can't be archived or restored", () =>
 	story(
 		as(ada),
 		Story.when(new TaskArchive({ taskId: first.id })),
-		Story.rejected(new TaskNotFiled()),
+		Story.rejected(new NotFound()),
 		Story.when(new TaskRestore({ taskId: first.id })),
-		Story.rejected(new TaskNotFiled()),
+		Story.rejected(new NotFound()),
 	),
 )

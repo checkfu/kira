@@ -1,3 +1,4 @@
+import { wordsFor } from "@kira/domain/Refusals"
 import { Command, Head, UiSchema } from "effect/ui"
 import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
@@ -296,7 +297,7 @@ export const TasksPage = Html.component({
 				const shown = loaded().find((task) => task.id === item)
 				if (shown === undefined) {
 					return $.evolve({
-						outcomes: (o) => [...o, refused(request, "This task doesn't exist.")],
+						outcomes: (o) => [...o, refused(request, wordsFor("NotFound"))],
 					})
 				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(

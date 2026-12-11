@@ -1,7 +1,7 @@
 import type * as Domain from "@alchemy.run/domain"
 import * as Effect from "effect/Effect"
 import type { Project } from "./Project.aggregate.ts"
-import { ProjectIsArchived, ProjectNotCreated } from "./ProjectRejections.ts"
+import { Archived, NotFound } from "@kira/kit/Refusal"
 
 /** Refuses unless every project read is live: a task only joins a project that exists and isn't archived. */
 export const liveProject = Effect.fn(function* (
@@ -9,10 +9,10 @@ export const liveProject = Effect.fn(function* (
 ) {
 	for (const project of projects) {
 		if (project.state._tag === "Absent") {
-			return yield* new ProjectNotCreated()
+			return yield* new NotFound()
 		}
 		if (project.state._tag === "Archived") {
-			return yield* new ProjectIsArchived()
+			return yield* new Archived()
 		}
 	}
 })
