@@ -1,0 +1,62 @@
+import { makeBoard } from "@kira/board/Board"
+import { PLAIN_HEADERS } from "@kira/board/Handlers"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as Logger from "effect/Logger"
+import * as Stream from "effect/Stream"
+import { DatabaseSync } from "node:sqlite"
+import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
+
+const ADA = "ada@example.com"
+const AGENT = `agent_${"c".repeat(32)}`
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+describe("the door's tools", () => {
+	it.effect(
+		"a read the database can't answer is Unavailable, worded as any refusal, and logged by name",
+		() =>
+			Effect.gen(function* () {
+				const sql = memory()
+				const board = makeBoard(sql)
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.agents.connect(AGENT, "Claude", person(ADA, 2))
+				sql.run("DROP TABLE task_words")
+				const logged: Array<unknown> = []
+				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
+				const results = yield* tools.handle("search", { text: "login" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.agent]: AGENT },
+							}),
+						),
+					),
+					Effect.provide(
+						Logger.layer([Logger.make(({ message, fiber }) => logged.push([message, fiber]))]),
+					),
+				)
+				const last = [...results].at(-1)
+				assert.isTrue(last?.isFailure)
+				assert.deepStrictEqual(last?.result, {
+					refused: "Unavailable",
+					reason: "This couldn't be read just now. Try again in a moment.",
+				})
+				assert.isTrue(JSON.stringify(logged).includes("search could not be read"))
+			}),
+	)
+})
