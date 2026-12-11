@@ -30,6 +30,9 @@ export const AppRoute = Route.union({
 	AgentSession: Route.make("/agents/session/:agent/:day", {
 		params: { agent: Schema.String, day: Schema.String },
 	}),
+	AgentsChanges: Route.make("/agents/changes/:by/:from", {
+		params: { by: Schema.String, from: Schema.FiniteFromString },
+	}),
 	AgentsRefused: Route.make("/agents/refused"),
 	NotFound: Route.make("/*"),
 })
@@ -79,6 +82,10 @@ export const inboxHref = (shows: InboxShows) =>
 /** A notice open beside the inbox, which keeps showing the same rows. */
 export const noticeHref = (shows: InboxShows, notice: string) =>
 	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
+
+/** Everything one person or agent changed since a moment, that still stands. */
+export const changesSinceHref = (by: string, from: number) =>
+	AppRoute.print(AppRoute.AgentsChanges({ params: { by, from } }))
 
 /** One agent's session: what it changed in a day. */
 export const agentSessionHref = (agent: string, day: string) =>
