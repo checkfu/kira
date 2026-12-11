@@ -6,6 +6,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { ago, nameOf } from "./ActivityFeed.ts"
+import { withKeyLinks } from "./KeyLinks.ts"
 import {
 	actorsOf,
 	Agents,
@@ -14,6 +15,7 @@ import {
 	GetMe,
 	People,
 	PostMessage,
+	prefixShown,
 	Thread,
 } from "./Kira.ts"
 import type { Actor } from "./Task.ts"
@@ -172,6 +174,12 @@ export const ThreadPanel = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.agents)
 		const top = messages.filter((m) => m.parent === null)
+		const shown: Shown = {
+			actors,
+			me: me?.email,
+			editing: model.editing,
+			prefix: prefixShown(h.queries.me),
+		}
 		const replyingTo =
 			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
 		const live = messages.filter((m) => !m.archived).length
@@ -186,10 +194,10 @@ export const ThreadPanel = Html.component({
 							.children(`${live} ${live === 1 ? "message" : "messages"}`),
 				),
 			...top.flatMap((first) => [
-				messageView(h, first, actors, me?.email, model.editing, false, !h.props.archived),
+				messageView(h, first, shown, false, !h.props.archived),
 				...messages
 					.filter((m) => m.parent === first.id)
-					.map((reply) => messageView(h, reply, actors, me?.email, model.editing, true, false)),
+					.map((reply) => messageView(h, reply, shown, true, false)),
 			]),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
@@ -222,12 +230,19 @@ export const ThreadPanel = Html.component({
 	},
 })
 
+/** What every message in a thread is shown with. */
+interface Shown {
+	readonly actors: ReadonlyArray<Actor>
+	readonly me: string | undefined
+	readonly editing: { readonly id: string; readonly body: string } | null
+	/** the workspace's key prefix, for links to tasks named in a message */
+	readonly prefix: string
+}
+
 const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	actors: ReadonlyArray<Actor>,
-	me: string | undefined,
-	editing: { readonly id: string; readonly body: string } | null,
+	{ actors, me, editing, prefix }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 ) => {
@@ -276,7 +291,7 @@ const messageView = (
 											Button(h, ghost).on("click", ThreadMessage.CanceledEdit()).children("Cancel"),
 										),
 								)
-						: h.p.attrs(sx(styles.body)).children(message.body),
+						: h.p.attrs(sx(styles.body)).children(...withKeyLinks(h, message.body, prefix)),
 				editing?.id !== message.id &&
 					h.div.attrs(sx(styles.actions)).children(
 						canReply &&
