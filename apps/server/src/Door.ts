@@ -23,6 +23,8 @@ import type { IssueCardFilter } from "@kira/issues/IssueCards.projection"
 import type { ProjectWithProgress } from "@kira/issues/IssueProjectSearch.query"
 import type { AtLeast } from "@alchemy.run/domain/Query"
 import type { IssueProjectActivityEntry } from "@kira/issues/IssueProjectDetail.view"
+import type * as Domain from "@alchemy.run/domain"
+import { operationsOf } from "@alchemy.run/domain/ReadRpcs"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import * as Context from "effect/Context"
 import * as SecureRandom from "effect/crypto/SecureRandom"
@@ -124,6 +126,19 @@ const refused = (refused: string, reason: string): Refused => ({ refused, reason
 const Assignee = Schema.NullOr(Schema.String).annotate({
 	description: '"me", a person\'s email or name, or null for nobody',
 })
+
+/** Joining the workspace and connecting an agent: a person does these, never an agent. */
+const NOT_FOR_AGENTS = ["JoinWorkspace", "AgentConnect", "AgentDisconnect"] as const
+
+type Command = Exclude<
+	Domain.Api.CommandsOf<typeof WorkspaceApi>["tag"],
+	(typeof NOT_FOR_AGENTS)[number]
+>
+
+interface Act {
+	readonly does: string
+	readonly input: Schema.Top & { readonly DecodingServices: never }
+}
 
 /** What each command an agent may run takes, in plain words and keys. */
 const Acts = {
@@ -242,29 +257,18 @@ const Acts = {
 		does: "Bring an archived project back.",
 		input: Schema.Struct({ project: ProjectName }),
 	},
-} as const
-const COMMANDS = [
-	"IssueFile",
-	"IssueRename",
-	"IssueDescribe",
-	"IssueSetStatus",
-	"IssueSetPriority",
-	"IssueAssign",
-	"IssueArchive",
-	"IssueRestore",
-	"IssueSetProject",
-	"IssueProjectCreate",
-	"IssueProjectRename",
-	"IssueProjectDescribe",
-	"IssueProjectSetStatus",
-	"IssueProjectSetPriority",
-	"IssueProjectSetLead",
-	"IssueProjectSetStart",
-	"IssueProjectSetTarget",
-	"IssueProjectArchive",
-	"IssueProjectRestore",
-] as const satisfies ReadonlyArray<keyof typeof Acts>
-type Command = (typeof COMMANDS)[number]
+} as const satisfies Record<Command, Act>
+/**
+ * Every command an agent may run: every command the workspace serves, from the
+ * model, but the ones a person runs for themselves. A command the model gains
+ * has no act until the door says how an agent names its inputs, and until then
+ * Acts does not compile.
+ */
+const isCommand = (name: string): name is Command => Object.hasOwn(Acts, name)
+
+const COMMANDS = operationsOf(WorkspaceApi.serves).flatMap((op) =>
+	op.operation === "send" && isCommand(op.name) ? [op.name] : [],
+)
 
 const Whoami = Tool.make("whoami", {
 	description: "Which agent this is, the person it acts for, and its session today.",
@@ -1213,6 +1217,11 @@ export const DoorHandlers = DoorTools.toLayer(
 							key,
 						)
 						return { done: `Restored ${given.project}`, project: project.id }
+					}
+					default: {
+						// Every command has a case: one the model gains fails to compile here.
+						const unhandled: never = command
+						return yield* Effect.die(`No act for ${String(unhandled)}`)
 					}
 				}
 			})
