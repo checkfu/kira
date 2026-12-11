@@ -139,6 +139,13 @@ describe("code sessions", () => {
 				[ADA, MINI.id, null, null, null, null],
 			)
 			assert.deepStrictEqual(code.open(ON_MINI, ada(), "k2"), opened)
+			// with the first thing to ask, when the person wrote one in Kira
+			const asked = code.open({ ...ON_MINI, id: "m9", prompt: "Fix the login bug" }, ada(), "k9")
+			assert.strictEqual(asked.prompt, "Fix the login bug")
+			assert.strictEqual(
+				code.onMachine(MINI.id).find((each) => each.id === "m9")?.prompt,
+				asked.prompt,
+			)
 			refused("PeopleOnly", () => code.open({ ...ON_MINI, id: "m2" }, claude, "k3"))
 			refused("NotYours", () => code.open({ ...ON_MINI, id: "m3" }, bob, "k4"))
 			refused("BadInput", () => code.open({ ...ON_MINI, id: "m4", title: " " }, ada(), "k5"))

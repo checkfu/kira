@@ -7,8 +7,9 @@ import type { CodeEvent } from "@kira/board/CodeFeed"
 import { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CodeHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
+import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
-import { CodeSessions, KiraClient } from "./Kira.ts"
+import { CodeSessions, KiraClient, Machines, TeamCodeSessions } from "./Kira.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // Code's side of the screen: start a session, talk to it, and follow what its agent does. Every call
@@ -154,6 +155,112 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 	)
 }
 
+/** The harnesses that run on a person's machine, on their own sign-in there. */
+export const MACHINE_HARNESSES = HARNESSES.filter((harness) => harness.id !== "pi")
+
+/** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
+export class OpenCode extends Command.Service<OpenCode>()("kira/OpenCode", {
+	args: {
+		prompt: Schema.String,
+		project: Schema.NullOr(Schema.String),
+		machine: Schema.String,
+		harness: Schema.Literals(["claude-code", "codex"]),
+	},
+	success: CodeStarted,
+	invalidates: () => [CodeSessions],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const random = yield* SecureRandom.SecureRandom
+			const decodeMachine = Schema.decodeUnknownOption(MachineId)
+			return ({ prompt, project, machine, harness }) =>
+				Effect.gen(function* () {
+					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const key = yield* random.uuidV4()
+					const on = decodeMachine(machine)
+					if (Option.isNone(on)) {
+						return CodeStarted.make({ id: null, error: "Pick a machine to run this on." })
+					}
+					const asked = prompt.trim()
+					yield* client.CodeOpen({
+						session: {
+							id,
+							title: titleOf(asked),
+							project,
+							machine: on.value,
+							harness,
+							...(asked === "" ? {} : { prompt: asked }),
+						},
+						key,
+					})
+					return CodeStarted.make({ id, error: null })
+				}).pipe(
+					Effect.catch((error) =>
+						Effect.succeed(
+							CodeStarted.make({
+								id: null,
+								error: error._tag === "Refused" ? error.message : "Couldn't reach the server.",
+							}),
+						),
+					),
+				)
+		}),
+	)
+}
+
+export const MachineRevoked = Schema.TaggedStruct("MachineRevoked", {
+	error: Schema.NullOr(Schema.String),
+})
+
+/** Disconnect one of your machines: its sign-in ends, and its sessions close to everyone. */
+export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/RevokeMachine", {
+	args: { id: Schema.String },
+	success: MachineRevoked,
+	invalidates: () => [Machines, MachinesOnline, CodeSessions, TeamCodeSessions],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const decodeMachine = Schema.decodeUnknownOption(MachineId)
+			return ({ id }: { readonly id: string }) =>
+				Option.match(decodeMachine(id), {
+					onNone: () => Effect.succeed(MachineRevoked.make({ error: "No such machine." })),
+					onSome: (machine) =>
+						client.MachineRevoke({ id: machine }).pipe(
+							Effect.as(MachineRevoked.make({ error: null })),
+							Effect.catch((error) =>
+								Effect.succeed(
+									MachineRevoked.make({
+										error: error._tag === "Refused" ? error.message : "Couldn't reach the server.",
+									}),
+								),
+							),
+						),
+				})
+		}),
+	)
+}
+
+/** The machines whose line to Kira is up right now. */
+export class MachinesOnline extends Query.Service<MachinesOnline>()("kira/MachinesOnline", {
+	success: Schema.Array(Schema.String),
+	error: Schema.String,
+	staleTime: "15 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () =>
+				call(
+					http,
+					HttpClientRequest.get("/api/machines/online"),
+					Schema.Struct({ online: Schema.Array(Schema.String) }),
+				).pipe(Effect.map(({ online }) => online)),
+		),
+	)
+}
+
 export const CodeSent = Schema.TaggedStruct("CodeSent", { error: Schema.NullOr(Schema.String) })
 
 /** Send a message to a session, or (with no text) stop its turn. */
@@ -216,7 +323,15 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 export const runStateOf = (card: {
 	readonly checkfu: string | null
 	readonly failure: "refused" | "unreachable" | null
-}) => (card.checkfu !== null ? "running" : card.failure === null ? "starting" : "failed")
+	/** on a person's machine, it runs once its terminal has started there */
+	readonly machine?: string | null
+	readonly terminal?: string | null
+}) =>
+	card.checkfu !== null || (typeof card.machine === "string" && typeof card.terminal === "string")
+		? "running"
+		: card.failure === null
+			? "starting"
+			: "failed"
 
 /** Why a start failed, in the person's words. */
 export const failureWords = (failure: "refused" | "unreachable") =>

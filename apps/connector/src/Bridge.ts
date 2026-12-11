@@ -31,6 +31,8 @@ export interface MachineSession {
 	readonly title: string
 	readonly harness: string
 	readonly terminal: string | null
+	/** What to ask its coding agent first, if the person wrote it in Kira. */
+	readonly prompt?: string | null
 }
 
 /** What the bridge asks of Kira. */
@@ -91,7 +93,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							continue
 						}
 						const terminal = yield* core.run({
-							argv,
+							// the agent starts on the person's first words, as if typed at its prompt
+							argv: typeof session.prompt === "string" ? [...argv, session.prompt] : argv,
 							cwd: options.cwd,
 							labels: { [SESSION_LABEL]: session.id },
 							keep: true,

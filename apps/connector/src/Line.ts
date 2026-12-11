@@ -27,6 +27,7 @@ const Sessions = Schema.Struct({
 			title: Schema.String,
 			harness: Schema.String,
 			terminal: Schema.NullOr(Schema.String),
+			prompt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 		}),
 	),
 })

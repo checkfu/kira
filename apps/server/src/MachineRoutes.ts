@@ -129,6 +129,8 @@ export const makeMachineRoutes = (board: Board) => {
 				title: session.title,
 				harness: session.harness,
 				terminal: session.terminal,
+				// what to ask first, only until its terminal has started
+				prompt: session.terminal === null ? session.prompt : null,
 			})),
 		})),
 	)
