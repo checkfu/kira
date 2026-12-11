@@ -63,6 +63,7 @@ export const TaskSummary = Schema.Struct({
 export type TaskSummary = typeof TaskSummary.Type
 
 export const ActivityLine = Schema.Struct({
+	change: Schema.Int.annotate({ description: "The change's number: Undo takes it" }),
 	by: Schema.String.annotate({
 		description: 'Who did it: a person\'s name, or "Ada via Claude" for an agent acting for Ada',
 	}),
@@ -231,6 +232,10 @@ export const Acts = {
 		does: "Bring an archived project back.",
 		input: Schema.Struct({ project: ProjectName }),
 	},
+	Undo: {
+		does: "Put back one change, by the number its activity line shows: the field goes back to what it was, and the undo is itself a change that can be undone. Refused if the field has changed since. Undoing a filed task or a created project archives it.",
+		input: Schema.Struct({ change: Schema.Int }),
+	},
 } as const
 export type Command = keyof typeof Acts
 export const COMMANDS = [
@@ -253,6 +258,7 @@ export const COMMANDS = [
 	"ProjectSetTarget",
 	"ProjectArchive",
 	"ProjectRestore",
+	"Undo",
 ] as const satisfies ReadonlyArray<Command>
 
 const SAID = new Map(
@@ -401,18 +407,20 @@ export const makeDoor = (board: Board) => {
 			}
 			return String(value)
 		}
+		const said = (line: Change): string =>
+			line.field === "created"
+				? type === "task"
+					? "filed the task"
+					: "created the project"
+				: line.field === "archived"
+					? line.now === true
+						? "archived it"
+						: "restored it"
+					: (SAID.get(line.field) ?? `changed ${line.field}`)
 		return board.history(type, id).map((line) => ({
+			change: line.seq,
 			by: who(line),
-			did:
-				line.field === "created"
-					? type === "task"
-						? "filed the task"
-						: "created the project"
-					: line.field === "archived"
-						? line.now === true
-							? "archived it"
-							: "restored it"
-						: (SAID.get(line.field) ?? `changed ${line.field}`),
+			did: line.undoes === null ? said(line) : `${said(line)}, undoing change ${line.undoes}`,
 			from:
 				line.field === "created" || line.field === "archived" ? null : shown(line.field, line.was),
 			to:
@@ -641,6 +649,16 @@ export const makeDoor = (board: Board) => {
 				const given = decode(Acts.ProjectRestore.input, input)
 				const { id } = editProject(given.project, "archived", false, true, call, key)
 				return { done: `Restored ${given.project}`, project: id }
+			}
+			case "Undo": {
+				const given = decode(Acts.Undo.input, input)
+				const undone = board.undo(given.change, call.actor, key)
+				const done = `Undid change ${given.change}`
+				if (undone.type === "project") {
+					return { done, project: undone.record }
+				}
+				const number = board.tasks.get(undone.record)?.number
+				return number === undefined ? { done } : task(number, `${done} on`)
 			}
 		}
 	}

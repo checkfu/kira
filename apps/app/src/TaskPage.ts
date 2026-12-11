@@ -1,5 +1,5 @@
 import { REFUSALS } from "@kira/board/Refused"
-import { Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -27,6 +27,8 @@ import {
 	peopleOf,
 	People,
 	archiveTask,
+	undoChange,
+	undoToast,
 	restoreTask,
 	describeTask,
 	GetMe,
@@ -56,6 +58,8 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	ClickedUndo: { seq: Schema.Int },
+	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type TaskPageMessage = typeof TaskPageMessage.Type
 
@@ -220,6 +224,13 @@ export const TaskPage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				ClickedUndo: ({ seq }) =>
+					$.evolve({ error: null }).run(
+						undoChange(seq).pipe(
+							Command.map(({ reason }) => TaskPageMessage.UndoSettled({ reason })),
+						),
+					),
+				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 			})
 		},
 		head: ({ props, queries }) => [
@@ -362,7 +373,9 @@ const taskView = (
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					ActivityFeed(h, activity, actors, projects),
+					ActivityFeed(h, activity, actors, projects, "task", (seq) =>
+						TaskPageMessage.ClickedUndo({ seq }),
+					),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(

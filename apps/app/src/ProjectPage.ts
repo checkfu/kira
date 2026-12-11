@@ -1,5 +1,5 @@
 import { REFUSALS } from "@kira/board/Refused"
-import { Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -38,6 +38,8 @@ import { AppRoute, projectHref, projectTasksHref } from "./routes.ts"
 import {
 	actorsOf,
 	archiveProject,
+	undoChange,
+	undoToast,
 	countsOf,
 	totalOf,
 	describeProject,
@@ -69,6 +71,8 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	ClickedArchive: { archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	ClickedUndo: { seq: Schema.Int },
+	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
 
@@ -256,9 +260,10 @@ const happened = (
 		const status = entry.field === "status" ? decodeStatus(to) : Option.none()
 		return {
 			seq: entry.seq,
+			undoable: entry.field !== "purged",
 			by: people.some((p) => p.email === entry.by) ? entry.by : (entry.for ?? entry.by),
 			at: entry.at,
-			said,
+			said: entry.undoes === null ? said : `${said}, undoing an earlier change`,
 			glyph: status._tag === "Some" ? projectRing(status.value) : undefined,
 		}
 	})
@@ -338,6 +343,13 @@ export const ProjectPage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				ClickedUndo: ({ seq }) =>
+					$.evolve({ error: null }).run(
+						undoChange(seq).pipe(
+							Command.map(({ reason }) => ProjectPageMessage.UndoSettled({ reason })),
+						),
+					),
+				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 			})
 		},
 		head: ({ queries }) => [
@@ -504,7 +516,7 @@ const projectView = (
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					progressView(h, project, byStatus),
-					Feed(h, activity, actors),
+					Feed(h, activity, actors, (seq) => ProjectPageMessage.ClickedUndo({ seq })),
 				),
 			),
 			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
