@@ -60,7 +60,7 @@ export class TaskImporting extends Domain.Decision(TaskImport, {
 			counter.record(new NumberTaken({ from: counter.state.last, to: number, stamp })),
 			task.record(
 				new TaskImported({
-					counter: counter.id,
+					counter: TASKS,
 					number,
 					title: command.title,
 					description: command.description,
