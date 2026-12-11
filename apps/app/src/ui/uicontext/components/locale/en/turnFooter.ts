@@ -1,0 +1,16 @@
+export const turnFooterLabels = {
+	"turnFooter.copy": "Copy",
+	"turnFooter.failedAfterFormatelapsed": "Failed after {formatElapsed}",
+	"turnFooter.filesChangedInThis": "Files changed in this turn",
+	"turnFooter.formatnumberMore": "+{formatNumber} more",
+	"turnFooter.openPath": "Open {path}",
+	"turnFooter.stoppedAfterFormatelapsed": "Stopped after {formatElapsed}",
+	"turnFooter.token": "token",
+	"turnFooter.tokens": "tokens",
+	"turnFooter.workingFormatelapsed": "Working · {formatElapsed}",
+	"turnFooter.rateThisTurn": "Rate this turn",
+	"turnFooter.goodTurn": "Good turn",
+	"turnFooter.badTurn": "Bad turn",
+	"turnFooter.branch": "Branch from here",
+	"turnFooter.quote": "Quote in a reply",
+} as const

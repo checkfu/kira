@@ -1,15 +1,22 @@
-import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
-import { formatNumber, middleTruncate } from "./domain/Format.ts"
-import { RunStatus } from "./domain/Run.ts"
+import { formatNumber } from "./domain/Format.ts"
+import type { ToolCall, ToolCallKind } from "./domain/ToolCall.ts"
+import { callWords, isOpen, live, shortTarget, ToolCallGroupLogic, ToolCallGroupMessage, type ToolCallGroupModel, type ToolCallGroupProps, toolCallSummary } from "./ToolCallGroup.core.ts"
+import { formatElapsed } from "./domain/Time.ts"
+import { spinning } from "./Loop.ts"
 import { type Style, sx } from "./Sx.ts"
-import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
+import { color, corner, font, leading, motion, space, stroke, density, weight, family } from "./tokens.stylex.ts"
 import { DiffStat } from "./DiffStat.ts"
+import { iconStroke } from "./IconStroke.ts"
+import { given, labels, localeOf } from "./Locale.ts"
+import { toolCallGroupLabels } from "./locale/en/toolCallGroup.ts"
 
-// K-TOOL-CALL-GROUP: a run of an agent's tool calls, folded into one receipt. Folded, it reads like a
+const { t } = labels(toolCallGroupLabels)
+
+// Tool Call Group: a run of an agent's tool calls, folded into one receipt. Folded, it reads like a
 // sentence: "Read 4 files, edited 2 files, ran 3 commands". Open, each call is a row in the past
 // tense ("Edited src/api/client.ts +12 −4", "Ran bun test 2.4s"). While a call runs, the group stays
 // open and its row says what's happening now ("Editing…") with a spinner; once every call is done
@@ -17,91 +24,8 @@ import { DiffStat } from "./DiffStat.ts"
 //
 //   ToolCallGroup(h, { key: item.id, props: { id: item.id, calls } })
 
-export const ToolCallKind = Schema.Literals(["read", "search", "list", "edit", "create", "delete", "run", "fetch", "browse", "think", "other"])
-export type ToolCallKind = typeof ToolCallKind.Type
-
-export const ToolCall = Schema.Struct({
-	id: Schema.String,
-	kind: ToolCallKind,
-	/** what it acted on: a path, a command, a query, a URL */
-	target: Schema.String,
-	status: RunStatus,
-	/** for an edit or a new file: lines added and removed */
-	additions: Schema.optional(Schema.Number),
-	deletions: Schema.optional(Schema.Number),
-	/** milliseconds it took */
-	duration: Schema.optional(Schema.Number),
-	/** what it printed or returned, shown under a failed call and when the row opens */
-	output: Schema.optional(Schema.String),
-	/** words in place of the kind's own, past tense: "Took a screenshot" */
-	label: Schema.optional(Schema.String),
-})
-export type ToolCall = typeof ToolCall.Type
-
-// each kind's words: past, present, and the noun its count takes
-const words: Record<ToolCallKind, readonly [past: string, present: string, one: string, other: string]> = {
-	read: ["Read", "Reading", "file", "files"],
-	search: ["Searched", "Searching", "search", "searches"],
-	list: ["Listed", "Listing", "folder", "folders"],
-	edit: ["Edited", "Editing", "file", "files"],
-	create: ["Created", "Creating", "file", "files"],
-	delete: ["Deleted", "Deleting", "file", "files"],
-	run: ["Ran", "Running", "command", "commands"],
-	fetch: ["Fetched", "Fetching", "page", "pages"],
-	browse: ["Opened", "Opening", "page", "pages"],
-	think: ["Thought", "Thinking", "time", "times"],
-	other: ["Called", "Calling", "tool", "tools"],
-}
-
-const order: ReadonlyArray<ToolCallKind> = ["read", "search", "list", "fetch", "browse", "edit", "create", "delete", "run", "think", "other"]
-
-const live = (status: RunStatus) => status === "running" || status === "queued"
-
-/** "Read 4 files, edited 2 files, ran 3 commands": the calls in one sentence, by kind. */
-export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string) => {
-	const parts = order.flatMap((kind) => {
-		const n = calls.filter((c) => c.kind === kind).length
-		if (n === 0) return []
-		const [past, , one, other] = words[kind]
-		if (kind === "search") return [`${past} ${n === 1 ? "once" : `${formatNumber(n, locale)} times`}`]
-		if (kind === "think") return [`${past} ${n === 1 ? "once" : `${formatNumber(n, locale)} times`}`]
-		return [`${past} ${formatNumber(n, locale)} ${n === 1 ? one : other}`]
-	})
-	return parts.map((p, i) => (i === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(", ")
-}
-
-/** "2.4s", "1m 12s": how long a call took. */
-export const formatElapsed = (ms: number) => {
-	if (!Number.isFinite(ms) || ms < 0) return "—"
-	if (ms < 1000) return `${Math.max(0, Math.round(ms / 100) / 10)}s`
-	const s = Math.round(ms / 1000)
-	if (s < 60) return `${s}s`
-	const m = Math.floor(s / 60)
-	if (m < 60) return `${m}m ${s % 60}s`
-	return `${Math.floor(m / 60)}h ${m % 60}m`
-}
-
-const callWords = (call: ToolCall) => call.label ?? (call.status === "running" || call.status === "queued" ? words[call.kind][1] : words[call.kind][0])
-
-export const ToolCallGroupProps = Schema.Struct({
-	/** names the group for agents */
-	id: Schema.String,
-	calls: Schema.Array(ToolCall),
-	agentId: Schema.optional(Schema.String),
-	locale: Schema.optional(Schema.String),
-})
-export type ToolCallGroupProps = typeof ToolCallGroupProps.Type
-
-const ToolCallGroupModel = Schema.Struct({
-	/** the person's choice; null follows the calls: open while one runs */
-	open: Schema.NullOr(Schema.Boolean),
-})
-type ToolCallGroupModel = typeof ToolCallGroupModel.Type
-
-const ToolCallGroupMessage = UiSchema.TaggedEnum({ ClickedHeader: {} })
-
-const running = (props: ToolCallGroupProps) => props.calls.some((c) => live(c.status))
-const isOpen = (model: ToolCallGroupModel, props: ToolCallGroupProps) => model.open ?? running(props)
+export { callWords, ToolCall, ToolCallGroupLogic, ToolCallGroupProps, ToolCallKind, toolCallSummary } from "./ToolCallGroup.core.ts"
+export { formatElapsed }
 
 const ToolCallGroupAgent = Agent.contract({
 	component: "ToolCallGroup",
@@ -118,8 +42,6 @@ const ToolCallGroupAgent = Agent.contract({
 	actions: { ClickedHeader: { description: "Open or fold the list of tool calls", consequential: false } },
 })
 
-const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
-
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", minWidth: 0 },
 	header: {
@@ -129,18 +51,18 @@ const styles = stylex.create({
 		alignSelf: "flex-start",
 		paddingBlock: space.xs,
 		maxInlineSize: "100%",
-		minBlockSize: { default: 28, "@media (pointer: coarse)": 40 },
+		minBlockSize: { default: 28, "@media (pointer: coarse)": density.control },
 		paddingInline: space.sm,
 		marginInlineStart: `calc(-1 * ${space.sm})`,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", "@media (hover: hover)": { default: "transparent", ":hover": color.hover } },
-		color: { default: color.muted, ":hover": color.fg },
+		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
 		fontFamily: "inherit",
 		fontSize: font.sm,
 		textAlign: "start",
 		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		transform: { default: "none", ":active": `scale(${motion.press})` },
 		transitionProperty: "background-color, color, transform",
 		transitionDuration: motion.fast,
@@ -159,13 +81,13 @@ const styles = stylex.create({
 		paddingInlineEnd: 0,
 		paddingBlock: 0,
 		listStyle: "none",
-		borderInlineStartWidth: 1,
+		borderInlineStartWidth: stroke.hairline,
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
 		marginInlineStart: space.xs,
 	},
 	row: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, minBlockSize: 26, fontSize: font.sm, color: color.muted },
-	verb: { flexShrink: 0, color: color.fg, fontWeight: 500 },
+	verb: { flexShrink: 0, color: color.fg, fontWeight: weight.medium },
 	target: {
 		flexGrow: 0,
 		flexShrink: 1,
@@ -173,7 +95,7 @@ const styles = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontFamily: font.mono,
+		fontFamily: family.mono,
 		fontSize: font.xs,
 		paddingInline: space.xs,
 		borderRadius: corner.tag,
@@ -181,15 +103,11 @@ const styles = stylex.create({
 	},
 	meta: { flexShrink: 0, marginInlineStart: "auto", color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums" },
 	failed: { color: color.danger },
-	queued: { color: color.faint, fontWeight: 400 },
+	queued: { color: color.faint, fontWeight: weight.regular },
 	icon: { flexShrink: 0, color: color.faint },
 	spinner: {
 		flexShrink: 0,
 		color: color.muted,
-		animationName: { default: spin, "@media (prefers-reduced-motion: reduce)": "none" },
-		animationDuration: "0.9s",
-		animationTimingFunction: "linear",
-		animationIterationCount: "infinite",
 	},
 	output: {
 		margin: 0,
@@ -197,11 +115,12 @@ const styles = stylex.create({
 		padding: space.md,
 		maxBlockSize: 200,
 		overflow: "auto",
+		overscrollBehavior: "contain",
 		borderRadius: corner.control,
 		backgroundColor: color.raised,
-		fontFamily: font.mono,
+		fontFamily: family.mono,
 		fontSize: font.xs,
-		lineHeight: 1.5,
+		lineHeight: leading.body,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",
 		color: color.fg,
@@ -224,30 +143,17 @@ const kindIcons: Record<ToolCallKind, string> = {
 
 const Icon = <M>(h: Html.H<M>, d: string, ...style: ReadonlyArray<Style>) =>
 	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(...(style.length === 0 ? [styles.icon] : style)) })
-		.children(h.path.attrs({ d, stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" }))
+		.children(h.path.attrs({ d, stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round", ...sx(iconStroke.w140) }))
 
 /** A small turning arc, still when the reader asks for less motion. */
 export const Spinner = <M>(h: Html.H<M>, label = "Working") =>
-	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", role: "img", "aria-label": label, ...sx(styles.spinner) }).children(
-		h.circle.attrs({ cx: "8", cy: "8", r: "6", stroke: "currentColor", "stroke-opacity": "0.25", "stroke-width": "1.75" }),
-		h.path.attrs({ d: "M14 8a6 6 0 0 0-6-6", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round" }),
+	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", role: "img", "aria-label": label, ...sx(styles.spinner, spinning) }).children(
+		h.circle.attrs({ cx: "8", cy: "8", r: "6", stroke: "currentColor", "stroke-opacity": "0.25", "stroke-width": "1.75", ...sx(iconStroke.w175) }),
+		h.path.attrs({ d: "M14 8a6 6 0 0 0-6-6", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", ...sx(iconStroke.w175) }),
 	)
 
-/** A path reads best with its file name whole: the middle of a long one goes. */
-const shortTarget = (call: ToolCall) =>
-	call.kind === "read" || call.kind === "edit" || call.kind === "create" || call.kind === "delete" || call.kind === "list" ? middleTruncate(call.target, 52) : call.target
-
-export const ToolCallGroup = Html.component({
-	name: "ToolCallGroup",
-	props: ToolCallGroupProps,
-	model: ToolCallGroupModel,
-	message: ToolCallGroupMessage,
-}).make({
-	init: () => ({ open: null }),
+export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).make({
 	subscriptions: ($) => [ToolCallGroupAgent($)],
-	update: {
-		ClickedHeader: ($) => $.evolve({ open: !isOpen($.model, $.props) }),
-	},
 	view: (h, model) => {
 		const props = h.props
 		const open = isOpen(model, props)
@@ -260,12 +166,12 @@ export const ToolCallGroup = Html.component({
 				.children(
 					current !== undefined ? Spinner(h, "Running") : Icon(h, "m6 4 4 4-4 4", styles.chevron, open && styles.chevronOpen),
 					h.span.attrs(sx(styles.summary)).children(
-						current !== undefined ? `${callWords(current)} ${shortTarget(current)}` : toolCallSummary(props.calls, props.locale),
+						current !== undefined ? `${callWords(current)} ${shortTarget(current)}` : toolCallSummary(props.calls, localeOf(h, props.locale), h),
 					),
-					failed > 0 && h.span.attrs(sx(styles.count, styles.failed)).children(`${formatNumber(failed, props.locale)} failed`),
-					current !== undefined && props.calls.length > 1 && h.span.attrs(sx(styles.count)).children(`${formatNumber(props.calls.length, props.locale)} calls`),
+					failed > 0 && h.span.attrs(sx(styles.count, styles.failed)).children(t(h, "toolCallGroup.formatnumberFailed", { formatNumber: formatNumber(failed, localeOf(h, props.locale)) })),
+					current !== undefined && props.calls.length > 1 && h.span.attrs(sx(styles.count)).children(t(h, "toolCallGroup.formatnumberCalls", { formatNumber: formatNumber(props.calls.length, localeOf(h, props.locale)) })),
 				),
-			open && h.ol.attrs({ id: listId, "aria-label": "Tool calls", ...sx(styles.list) }).children(
+			open && h.ol.attrs({ id: listId, "aria-label": t(h, "toolCallGroup.toolCalls"), ...sx(styles.list) }).children(
 				props.calls.map((call) => {
 					const hasStat = call.additions !== undefined || call.deletions !== undefined
 					return h.li.key(call.id).children(
@@ -273,10 +179,9 @@ export const ToolCallGroup = Html.component({
 							call.status === "running" ? Spinner(h, "Running") : Icon(h, kindIcons[call.kind], styles.icon, call.status === "failed" && styles.failed),
 							h.span.attrs(sx(styles.verb, call.status === "failed" && styles.failed, call.status === "queued" && styles.queued)).children(callWords(call)),
 							call.target !== "" && h.code.attrs({ title: call.target, ...sx(styles.target) }).children(shortTarget(call)),
-							hasStat && DiffStat(h, { additions: call.additions ?? 0, deletions: call.deletions ?? 0, hideZero: true, ...(props.locale === undefined ? {} : { locale: props.locale }) }),
+							hasStat && DiffStat(h, { additions: call.additions ?? 0, deletions: call.deletions ?? 0, hideZero: true, ...given("locale", localeOf(h, props.locale)) }),
 							h.span.attrs(sx(styles.meta)).children(
-								call.status === "failed" ? "Failed" : call.status === "waiting" ? "Waiting for you" : call.status === "queued" ? "Next" : call.status === "stopped" ? "Stopped"
-									: call.duration !== undefined ? formatElapsed(call.duration) : "",
+								call.status === "failed" ? t(h, "toolCallGroup.failed") : (call.status === "waiting" ? t(h, "toolCallGroup.waitingForYou") : (call.status === "queued" ? t(h, "toolCallGroup.next") : (call.status === "stopped" ? t(h, "toolCallGroup.stopped") : (call.duration !== undefined ? formatElapsed(call.duration) : "")))),
 							),
 						),
 						call.status === "failed" && call.output !== undefined && h.pre.attrs(sx(styles.output)).children(call.output),

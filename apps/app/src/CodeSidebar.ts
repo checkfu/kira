@@ -5,47 +5,75 @@ import { DateTime, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CodeSessionId } from "@kira/code/CodeSession.id"
 import { WORKSPACE } from "@kira/core/Workspace"
-import { ageOf, codeSessionsOf, modelLabel } from "./Code.ts"
+import { ageOf, codeSessionsOf, modelLabel, runStateOf } from "./Code.ts"
 import { failureText, GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
 import { AppRoute, codeHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
-import type { WorkspaceGroup } from "./ui/uicontext/components/WorkspaceList.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { defaultWorkspaceDisplay, WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
+import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	space,
+	weight,
+} from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Code's sidebar: a New session link, then your sessions by project, the ones in no project last.
+// Each row says where its run stands: starting, didn't start, or ready for you.
 
 const OTHERS = ":others"
 
+/** The rows show what the run is doing, its model and when it last changed. */
+const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
+
+const statusOf = (
+	card: Parameters<typeof runStateOf>[0],
+): Pick<WorkspaceRow, "status" | "activity"> => {
+	switch (runStateOf(card)) {
+		case "starting": {
+			return { status: "setup", activity: "Starting the agent" }
+		}
+		case "failed": {
+			return { status: "failed", activity: "Didn't start" }
+		}
+		case "running": {
+			return { status: "idle" }
+		}
+	}
+}
+
 const styles = stylex.create({
-	root: { display: "flex", flexDirection: "column", gap: space.md, minHeight: 0, overflow: "auto" },
+	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
 	heading: {
 		margin: 0,
-		height: 44,
-		paddingInline: 8,
 		display: "flex",
 		alignItems: "center",
+		minBlockSize: density.header,
+		paddingInline: space.sm,
 		fontSize: font.sm,
-		fontWeight: 500,
+		fontWeight: weight.semibold,
 		color: color.fg,
 	},
 	new: {
 		display: "flex",
 		alignItems: "center",
-		gap: 8,
-		height: 28,
-		paddingInline: 8,
-		borderRadius: 6,
+		gap: space.sm,
+		minBlockSize: density.navRow,
+		paddingInline: space.sm,
+		borderRadius: corner.control,
 		color: color.muted,
 		fontSize: font.sm,
-		fontWeight: 500,
+		fontWeight: weight.medium,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	current: { backgroundColor: color.hover, color: color.fg },
-	error: { margin: 0, paddingInline: 8, fontSize: font.meta, color: color.danger },
+	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
 })
 
 const CodeSidebarMessage = UiSchema.TaggedEnum({
@@ -135,7 +163,7 @@ export const CodeSidebar = Html.component({
 			title: textOf(texts, s.title) || "Session",
 			branch: modelLabel(s.model),
 			href: codeSessionHref(s.id),
-			status: "idle" as const,
+			...statusOf(s),
 			age: ageOf(DateTime.toEpochMillis(s.updatedAt), now),
 		})
 		const groups: Array<WorkspaceGroup> = projects
@@ -169,19 +197,19 @@ export const CodeSidebar = Html.component({
 				props: {
 					label: "Sessions",
 					groups,
-					noun: "session",
-					archivable: true,
+					can: ["archive"],
+					display: DISPLAY,
 					agentId: "code-sessions",
 					...(h.props.current === null ? {} : { current: h.props.current }),
 				},
-				onEmit: {
+				onEmit: only({
 					RequestedOpen: ({ href }) => CodeSidebarMessage.RequestedOpen({ href }),
 					RequestedNew: ({ group }) => CodeSidebarMessage.RequestedNew({ group }),
 					RequestedArchive: ({ workspace }) =>
 						CodeSidebarMessage.RequestedArchive({ id: workspace }),
 					RequestedToggleGroup: ({ group, collapsed }) =>
 						CodeSidebarMessage.ToggledGroup({ group, collapsed }),
-				},
+				}),
 			}),
 		)
 	},

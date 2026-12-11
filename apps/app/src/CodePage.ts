@@ -26,12 +26,13 @@ import type { Turn } from "./Code.ts"
 import { GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kira.ts"
 import { AppRoute, projectHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
-import { only } from "./ui/uicontext/components/Emit.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
-import { Menu } from "./ui/uicontext/components/Menu.ts"
+import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
+import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -171,8 +172,6 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
-const OTHERS = ":others"
-
 const modelsOf = (result: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(result), (): ReadonlyArray<string> => [])
 
@@ -185,7 +184,7 @@ const modelOf = (
 	return picked !== null && models.includes(picked) ? picked : (models[0] ?? null)
 }
 
-/** The project and agent pickers that sit in a composer's tools. */
+/** Where a session starts and what runs it, in a composer's tools: the project, then the agent and model. */
 const pickers = <M>(
 	h: Html.H<M>,
 	options: {
@@ -194,100 +193,42 @@ const pickers = <M>(
 		readonly harness: CodeHarness
 		readonly models: ReadonlyArray<string>
 		readonly model: string | null
-		/** the list is still on its way */
-		readonly loadingModels: boolean
-		readonly pickedModel: (model: string) => M
+		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
 		readonly pickedProject: (project: string | null) => M
-		readonly pickedHarness: (harness: CodeHarness) => M
 	},
-) => {
-	const projectTitle =
-		options.project === null
-			? "No project"
-			: (options.projects.find((p) => p.id === options.project)?.title ?? "Project")
-	return h.span.attrs(sx(styles.tools)).children(
-		Menu(h, {
+) =>
+	h.span.attrs(sx(styles.tools)).children(
+		EnvironmentPicker(h, {
 			key: "project",
-			props: {
-				label: projectTitle,
-				emphasis: "ghost",
-				closeOnPick: true,
-				size: "sm",
-				entries: [
-					{
-						_tag: "Radio",
-						group: "project",
-						value: options.project ?? OTHERS,
-						options: [
-							{ value: OTHERS, label: "No project", description: "A session on its own" },
-							...options.projects.map((p) => ({ value: p.id, label: p.title })),
-						],
-					},
-				],
-				...(options.projects.length > 6
-					? { search: { placeholder: "Find a project…", empty: "No project matches" } }
-					: {}),
-			},
-			onEmit: only({
-				RequestedPickRadio: ({ value }) => options.pickedProject(value === OTHERS ? null : value),
-			}),
+			allowNone: true,
+			value: options.project,
+			// a project's sessions run in the cloud; its repository comes with environments
+			environments: options.projects.map((p) => ({
+				id: p.id,
+				name: p.title,
+				repo: p.title,
+				location: "cloud" as const,
+			})),
+			onChange: options.pickedProject,
 		}),
-		Menu(h, {
-			key: "harness",
-			props: {
-				label: harnessLabel(options.harness),
-				emphasis: "ghost",
-				closeOnPick: true,
-				size: "sm",
-				entries: [
-					{
-						_tag: "Radio",
-						group: "harness",
-						label: "Harness",
-						value: options.harness,
-						options: HARNESSES.map((h) => ({ value: h.id, label: h.label })),
-					},
-				],
+		AgentPicker(h, {
+			key: "agent",
+			agents: HARNESSES.map((x) => ({ id: x.id, name: x.label })),
+			// until the harness's models arrive, the button names the one asked for
+			models: options.models.map((id) => ({ id, name: modelLabel(id) })),
+			value: {
+				harness: options.harness,
+				model: options.model ?? "",
+				effort: "default",
+				fast: false,
 			},
-			onEmit: only({
-				RequestedPickRadio: ({ value }) => {
-					const harness = HARNESSES.find((h) => h.id === value)?.id
-					return harness === undefined ? undefined : options.pickedHarness(harness)
-				},
-			}),
-		}),
-		Menu(h, {
-			key: `model:${options.harness}`,
-			props: {
-				label:
-					options.model !== null
-						? modelLabel(options.model)
-						: options.loadingModels
-							? "Models…"
-							: "No model",
-				emphasis: "ghost",
-				closeOnPick: true,
-				size: "sm",
-				disabled: options.models.length === 0,
-				entries: [
-					{
-						_tag: "Radio",
-						group: "model",
-						label: "Model",
-						value: options.model,
-						options: options.models.map((id) => ({ value: id, label: modelLabel(id) })),
-					},
-				],
-			},
-			onEmit: only({ RequestedPickRadio: ({ value }) => options.pickedModel(value) }),
+			onChange: (choice) => options.picked(choice),
 		}),
 	)
-}
 
 const CodeHomeMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
-	PickedHarness: { harness: CodeHarness },
-	PickedModel: { model: Schema.String },
+	PickedAgent: { harness: Schema.String, model: Schema.String },
 	Sent: { text: Schema.String, request: Schema.String },
 	CodeStarted: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
@@ -297,6 +238,8 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 export const CodeHome = Html.component({
 	name: "CodeHome",
 	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	// the pickers' words: Kira's, from the shell
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
 		harness: CodeHarness,
@@ -329,8 +272,16 @@ export const CodeHome = Html.component({
 		update: ($, message) =>
 			CodeHomeMessage.match(message, {
 				PickedProject: ({ project }) => $.evolve({ project }),
-				PickedHarness: ({ harness }) => $.evolve({ harness, model: null }),
-				PickedModel: ({ model }) => $.evolve({ model }),
+				// another harness lists its own models: start on its first
+				PickedAgent: ({ harness, model }) => {
+					const next = HARNESSES.find((x) => x.id === harness)?.id
+					if (next === undefined) {
+						return $.model
+					}
+					return next === $.model.harness
+						? $.evolve({ model })
+						: $.evolve({ harness: next, model: null })
+				},
 				Sent: ({ text, request }) => {
 					const model = modelOf($.queries.models, $.model.model)
 					if (model === null) {
@@ -400,10 +351,8 @@ export const CodeHome = Html.component({
 								harness: model.harness,
 								models: modelsOf(h.queries.models),
 								model: modelOf(h.queries.models, model.model),
-								loadingModels: AsyncResult.isInitial(h.queries.models),
-								pickedModel: (picked) => CodeHomeMessage.PickedModel({ model: picked }),
+								picked: (choice) => CodeHomeMessage.PickedAgent(choice),
 								pickedProject: (project) => CodeHomeMessage.PickedProject({ project }),
-								pickedHarness: (harness) => CodeHomeMessage.PickedHarness({ harness }),
 							}),
 						},
 					}),

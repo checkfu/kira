@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { EMPTY_ART_GRID, emptyArt, type EmptyArtName } from "./EmptyArt.core.ts"
 import { sx } from "./Sx.ts"
 import type { Style } from "./Sx.ts"
-import { color, icon, space, typography } from "./tokens.stylex.ts"
+import { color, icon, leading, space, typography } from "./tokens.stylex.ts"
 
 // Empty State: nothing here yet, why, and the one thing to do about it. Its own module, so a piece
 // that shows one doesn't load ErrorBanner and its agent contract (States.ts re-exports both).
@@ -31,7 +31,7 @@ const styles = stylex.create({
 	accentLine: { fill: "none", stroke: color.accent, strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" },
 	onAccent: { fill: "none", stroke: color.accentFg, strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" },
 	// a line icon at twice the icon size, in the faint text color
-	emptyIcon: { display: "grid", placeItems: "center", minBlockSize: `calc(${icon.size} * 2)`, fontSize: `calc(${icon.size} * 2)`, color: color.faint, lineHeight: 1, marginBlockEnd: space.xs },
+	emptyIcon: { display: "grid", placeItems: "center", minBlockSize: `calc(${icon.size} * 2)`, fontSize: `calc(${icon.size} * 2)`, color: color.faint, lineHeight: leading.solid, marginBlockEnd: space.xs },
 	emptyTitle: { margin: 0, fontFamily: typography.controlFamily, fontSize: typography.controlSize, fontWeight: typography.controlWeight, lineHeight: typography.controlLineHeight, letterSpacing: typography.controlTracking, color: color.fg },
 	emptyHint: { margin: 0, maxWidth: "48ch", fontFamily: typography.bodyFamily, fontSize: typography.bodySize, lineHeight: typography.bodyLineHeight, color: color.muted },
 	emptyActions: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: space.md, marginTop: space.sm },
@@ -47,7 +47,7 @@ export interface EmptyStateOptions<C, A = never> {
 	readonly icon?: string
 	/**
 	 * a drawing over the title, decorative: one of the kit's (`tray`, `views`, `statuses`, `drafts`,
-	 * `docs`), in the theme's colors, or the app's own
+	 * `docs`, `review`), in the theme's colors, or the app's own
 	 */
 	readonly art?: EmptyArtName | A
 	/** the one thing to do about it: usually a single Button */

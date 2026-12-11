@@ -60,9 +60,17 @@ export const emptyArt = {
 		{ d: "M23 23 H37 M69 23 H83", tone: "accentLine" },
 		{ d: "M23 33 H51 M23 40 H47 M23 47 H51 M69 33 H97 M69 40 H91", tone: "outline" },
 	],
+	/** reviews: changes poured into a funnel, one coming out approved */
+	review: [
+		...both("M26 10 H94 Q97 10 95 13 L70 40 V58 Q70 61 67 62 L55 67 Q52 68 52 65 V40 L25 13 Q23 10 26 10 Z"),
+		{ d: "M38 18 H62", tone: "accentLine" },
+		{ d: "M66 18 H82 M46 26 H74 M54 33 H66", tone: "outline" },
+		{ d: circle(86, 60, 10), tone: "accent" },
+		{ d: "M81.5 60.5 L84.5 63.5 L90.5 56.5", tone: "onAccent" },
+	],
 } as const satisfies Record<string, ReadonlyArray<EmptyArtShape>>
 
 export type EmptyArtName = keyof typeof emptyArt
 
 /** The drawings by name, for a piece's props: `art: Schema.optional(EmptyArtName)`. */
-export const EmptyArtName = /* @__PURE__ */ Schema.Literals(["tray", "views", "statuses", "drafts", "docs"] as const satisfies ReadonlyArray<keyof typeof emptyArt>)
+export const EmptyArtName = /* @__PURE__ */ Schema.Literals(["tray", "views", "statuses", "drafts", "docs", "review"] as const satisfies ReadonlyArray<keyof typeof emptyArt>)
