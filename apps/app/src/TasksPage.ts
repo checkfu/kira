@@ -1,4 +1,5 @@
 import { Command, Head, UiSchema } from "effect/ui"
+import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -69,7 +70,7 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 })
 
 const fileTask = (draft: Writing) => {
-	const taskId = TaskId.make(`task_${crypto.randomUUID().replaceAll("-", "")}`)
+	const taskId = TaskId.make(Id.picked("task"))
 	return Kira.TaskFile.make({
 		input: {
 			taskId,

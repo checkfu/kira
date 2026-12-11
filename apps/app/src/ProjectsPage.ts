@@ -1,4 +1,5 @@
 import { Command, Head, UiSchema } from "effect/ui"
+import * as Id from "@kira/kit/Id"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -81,7 +82,7 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 })
 
 const createProject = (draft: ProjectWriting) => {
-	const projectId = ProjectId.make(`project_${crypto.randomUUID().replaceAll("-", "")}`)
+	const projectId = ProjectId.make(Id.picked("project"))
 	return Kira.ProjectCreate.make({
 		input: {
 			projectId,
