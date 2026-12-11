@@ -144,7 +144,7 @@
 			},
 			"CodeSession.ItsCheckfuSessionNeverChanges": {
 				"kind": "transition",
-				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" || (after._tag !== \"Absent\" && after.checkfu === before.checkfu)"
+				"source": "({ before, after }) =>\n\t\t\tbefore._tag === \"Absent\" ||\n\t\t\tbefore.checkfu === null ||\n\t\t\t(after._tag !== \"Absent\" && after.checkfu === before.checkfu)"
 			},
 			"CodeSession.ArchivedIsFrozen": {
 				"kind": "transition",
@@ -161,6 +161,10 @@
 			"Kira.ACodeSessionIsArchived": {
 				"kind": "sometimes",
 				"source": "(kira) =>\n\t\t\tkira.CodeSession.some((session) => session.state._tag === \"Archived\")"
+			},
+			"CodeSession.AnAttachedRunHasNoFailure": {
+				"kind": "invariant",
+				"source": "(session) =>\n\t\t\tsession._tag === \"Absent\" || session.checkfu === null || session.failure === null"
 			}
 		}
 	}

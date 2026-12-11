@@ -9,7 +9,7 @@ import { CurrentStamp } from "@kira/kit/Stamp"
 import type { Stamp } from "@kira/kit/Stamp"
 import { TextReference } from "@kira/kit/Text"
 import { CodeSessionId } from "./CodeSession.id.ts"
-import { CheckfuSessionId, CodeHarness, CodeModel } from "./CodeSession.values.ts"
+import { CheckfuSessionId, CodeHarness, CodeModel, CodeStartFailure } from "./CodeSession.values.ts"
 import {
 	CodeSessionArchive,
 	CodeSessionArchived,
@@ -25,7 +25,17 @@ import {
 	CodeSessionNotStarted,
 	NotYourSession,
 } from "./CodeSessionRejections.ts"
-import { CodeSessionStart, CodeSessionStarted } from "./CodeSessionStart.command.ts"
+import {
+	CodeSessionAttach,
+	CodeSessionAttached,
+	CodeSessionFail,
+	CodeSessionFailedToStart,
+} from "./CodeSessionRun.command.ts"
+import {
+	CodeSessionPrompted,
+	CodeSessionStart,
+	CodeSessionStarted,
+} from "./CodeSessionStart.command.ts"
 
 const SessionFields = {
 	owner: Email,
@@ -33,7 +43,14 @@ const SessionFields = {
 	project: Schema.NullOr(ProjectId),
 	harness: CodeHarness,
 	model: CodeModel,
-	checkfu: CheckfuSessionId,
+	/** What the session started from; null for sessions from before prompts were kept. */
+	prompt: Schema.NullOr(TextReference).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Its run on Checkfu, once one started. */
+	checkfu: Schema.NullOr(CheckfuSessionId),
+	/** Why its last start failed, until a run attaches. */
+	failure: Schema.NullOr(CodeStartFailure).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 }
 
 const Open = Schema.TaggedStruct("Open", SessionFields)
@@ -69,12 +86,18 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 	id: CodeSessionId,
 	state: CodeSessionState,
 	initial: { _tag: "Absent" },
+	invariants: {
+		AnAttachedRunHasNoFailure: (session) =>
+			session._tag === "Absent" || session.checkfu === null || session.failure === null,
+	},
 	transitions: {
 		NothingIsLost: ({ before, after }) => before._tag === "Absent" || after._tag !== "Absent",
 		TheOwnerNeverChanges: ({ before, after }) =>
 			before._tag === "Absent" || (after._tag !== "Absent" && after.owner === before.owner),
 		ItsCheckfuSessionNeverChanges: ({ before, after }) =>
-			before._tag === "Absent" || (after._tag !== "Absent" && after.checkfu === before.checkfu),
+			before._tag === "Absent" ||
+			before.checkfu === null ||
+			(after._tag !== "Absent" && after.checkfu === before.checkfu),
 		ArchivedIsFrozen: ({ before, command, events }) =>
 			before._tag !== "Archived" || events.length === 0 || command._tag === "CodeSessionRestore",
 		WasGuardsTheWrite: ({ before, command, events }) =>
@@ -85,6 +108,8 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 	},
 	commands: [
 		CodeSessionStart,
+		CodeSessionAttach,
+		CodeSessionFail,
 		CodeSessionRename,
 		CodeSessionMove,
 		CodeSessionArchive,
@@ -99,9 +124,6 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 				if (session.owner !== owner) {
 					return yield* new NotYourSession()
 				}
-				if (session.checkfu !== command.checkfu) {
-					return yield* new CodeSessionAlreadyStarted()
-				}
 				return []
 			}
 			return [
@@ -111,10 +133,34 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 					project: command.project,
 					harness: command.harness,
 					model: command.model,
-					checkfu: command.checkfu,
 					stamp,
 				}),
+				new CodeSessionPrompted({ prompt: command.prompt, stamp }),
 			]
+		}),
+		CodeSessionAttach: Effect.fn(function* (session, command) {
+			const stamp = yield* CurrentStamp
+			const open = openFor(session, stamp)
+			if (open._tag !== "Open") {
+				return yield* open
+			}
+			if (open.checkfu !== null) {
+				return open.checkfu === command.checkfu ? [] : yield* new CodeSessionAlreadyStarted()
+			}
+			return [new CodeSessionAttached({ checkfu: command.checkfu, stamp })]
+		}),
+		CodeSessionFail: Effect.fn(function* (session, command) {
+			const stamp = yield* CurrentStamp
+			const open = openFor(session, stamp)
+			if (open._tag !== "Open") {
+				return yield* open
+			}
+			if (open.checkfu !== null) {
+				return yield* new CodeSessionAlreadyStarted()
+			}
+			return open.failure === command.reason
+				? []
+				: [new CodeSessionFailedToStart({ reason: command.reason, stamp })]
 		}),
 		CodeSessionRename: Effect.fn(function* (session, command) {
 			const stamp = yield* CurrentStamp
@@ -177,8 +223,14 @@ export class CodeSession extends Domain.Aggregate("CodeSession", {
 			project: event.project,
 			harness: event.harness,
 			model: event.model,
-			checkfu: event.checkfu,
+			prompt: null,
+			checkfu: event.checkfu ?? null,
+			failure: null,
 		}),
+		CodeSessionPrompted: (session, event) => edited(session, { prompt: event.prompt.box }),
+		CodeSessionAttached: (session, event) =>
+			edited(session, { checkfu: event.checkfu, failure: null }),
+		CodeSessionFailedToStart: (session, event) => edited(session, { failure: event.reason }),
 		CodeSessionRenamed: (session, event) => edited(session, { title: event.to.box }),
 		CodeSessionMoved: (session, event) => edited(session, { project: event.to }),
 		CodeSessionArchived: (session) =>

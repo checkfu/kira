@@ -1,5 +1,7 @@
 import { CodeSessionId } from "@kira/code/CodeSession.id"
-import { CodeHarness, CodeModel, CodeTitle } from "@kira/code/CodeSession.values"
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import type { CodeSessionCard } from "@kira/code/CodeSessions.view"
+import { CodeHarness, CodeModel, CodePrompt, CodeTitle } from "@kira/code/CodeSession.values"
 import { Email } from "@kira/core/Email"
 import { ACTOR_HEADER } from "@kira/core/Session.middleware"
 import { ISSUE_PREFIX, WORKSPACE } from "@kira/core/Workspace"
@@ -13,6 +15,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
+import type { CheckfuError } from "./Checkfu.ts"
 import { makeCheckfu, Refused, sseOf } from "./Checkfu.ts"
 
 /**
@@ -22,7 +25,9 @@ import { makeCheckfu, Refused, sseOf } from "./Checkfu.ts"
  * person is checked against the session's owner.
  *
  *   GET  /api/code/models?harness=pi       the models that harness can run → { models }
- *   POST /api/code/sessions                { prompt, project, harness, model } → { id }
+ *   POST /api/code/sessions                { prompt, project, harness, model } → { id }, at once:
+ *                                          the run starts on Checkfu after the answer
+ *   POST /api/code/sessions/:id/retry      start the run again after a failed start
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
  *   POST /api/code/sessions/:id/messages   { text }
  *   POST /api/code/sessions/:id/interrupt
@@ -64,6 +69,17 @@ const bodyOf = <S extends Schema.Top & { readonly DecodingServices: never }>(
 			() => new Refused({ status: 400, message: problem }),
 		),
 	)
+
+/** Its run, once one is attached: messages and stops wait for it. */
+const runOf = (card: CodeSessionCard) =>
+	card.checkfu === null
+		? Effect.fail(new Refused({ status: 409, message: "The session is still starting" }))
+		: Effect.succeed(card.checkfu)
+
+/** Every route may answer with a refusal or a Checkfu failure, which the router turns into JSON. */
+const handler = <E, R>(
+	effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+): Effect.Effect<HttpServerResponse.HttpServerResponse, E | Refused | CheckfuError, R> => effect
 
 export const makeCode = Effect.gen(function* () {
 	const checkfu = yield* makeCheckfu
@@ -114,39 +130,113 @@ export const makeCode = Effect.gen(function* () {
 				.join("\n\n")
 		}).pipe(Effect.orElseSucceed(() => ""))
 
+	/**
+	 * Starts a recorded session's run on Checkfu and attaches it, or records why it could not. Runs
+	 * after the screen has its answer, so it reports through the session, never by failing.
+	 */
+	const run = (
+		headers: Headers.Headers,
+		session: {
+			readonly id: CodeSessionId
+			readonly project: ProjectId | null
+			readonly harness: CodeHarness
+			readonly model: CodeModel
+		},
+		prompt: string,
+		attempt: string,
+	) =>
+		Effect.gen(function* () {
+			const brief = session.project === null ? "" : yield* projectBrief(headers, session.project)
+			const started = yield* checkfu
+				.start({
+					kiraId: session.id,
+					attempt,
+					harness: session.harness,
+					model: session.model,
+					title: titleOf(prompt),
+					text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
+				})
+				.pipe(Effect.result)
+			if (started._tag === "Success") {
+				yield* client.CodeSessionAttach(
+					{ sessionId: session.id, checkfu: started.success },
+					{ headers },
+				)
+				return
+			}
+			yield* Effect.logWarning("Code: Checkfu did not start a run", started.failure)
+			yield* client.CodeSessionFail(
+				{
+					sessionId: session.id,
+					// a 4xx other than a timeout or a rate limit is Checkfu saying no; the rest it may take later
+					reason:
+						started.failure.status >= 400 &&
+						started.failure.status < 500 &&
+						started.failure.status !== 408 &&
+						started.failure.status !== 429
+							? "refused"
+							: "unreachable",
+				},
+				{ headers },
+			)
+		}).pipe(Effect.catchCause((cause) => Effect.logError("Code: starting a run failed", cause)))
+
 	const start = Effect.gen(function* () {
 		const { headers } = yield* HttpServerRequest
 		yield* personOf(headers)
 		const body = yield* bodyOf(StartRequest, "Send a prompt, a project or null, and an agent")
 		const project = body.project === null ? null : ProjectId.make(body.project)
 		const sessionId = CodeSessionId.make(`code_${(yield* random.uuidV4()).replaceAll("-", "")}`)
-		const title = titleOf(body.prompt)
-		const brief = project === null ? "" : yield* projectBrief(headers, project)
-		const checkfuId = yield* checkfu.start({
-			kiraId: sessionId,
-			harness: body.harness,
-			model: body.model,
-			title,
-			text: brief === "" ? body.prompt : `${brief}${BRIEF_END}${body.prompt}`,
-		})
 		yield* client.CodeSessionStart(
 			{
 				sessionId,
-				title: CodeTitle.plain(sessionId, title),
+				title: CodeTitle.plain(sessionId, titleOf(body.prompt)),
+				prompt: CodePrompt.plain(sessionId, body.prompt),
 				project,
 				harness: body.harness,
 				model: body.model,
-				checkfu: checkfuId,
 			},
 			{ headers, consistency: "strong" },
 		)
+		const session = { id: sessionId, project, harness: body.harness, model: body.model }
+		yield* Cloudflare.waitUntil(run(headers, session, body.prompt, sessionId))
 		return HttpServerResponse.jsonUnsafe({ id: sessionId })
 	})
+
+	const retry = (id: string) =>
+		Effect.gen(function* () {
+			const { headers } = yield* HttpServerRequest
+			const card = yield* sessionOf(headers, id)
+			if (card.checkfu !== null) {
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			if (card.prompt === null) {
+				return yield* new Refused({
+					status: 409,
+					message: "This session has no prompt to start from",
+				})
+			}
+			const texts = yield* client.OpenTexts(
+				{ texts: [{ subject: card.prompt.subject, box: card.prompt.box }] },
+				{ headers },
+			)
+			const prompt = texts[card.prompt.box] ?? ""
+			if (prompt === "") {
+				return yield* new Refused({ status: 409, message: "This session's prompt can't be read" })
+			}
+			const attempt = `${card.id}.${(yield* random.uuidV4()).replaceAll("-", "")}`
+			yield* Cloudflare.waitUntil(run(headers, card, prompt, attempt))
+			return HttpServerResponse.empty({ status: 202 })
+		})
 
 	const feed = (id: string) =>
 		Effect.gen(function* () {
 			const request = yield* HttpServerRequest
 			const card = yield* sessionOf(request.headers, id)
+			if (card.checkfu === null) {
+				// Nothing to follow yet: the screen asks again shortly.
+				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
+			}
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 			const items = checkfu.follow(card.checkfu, Number.isSafeInteger(after) ? after : 0)
 			return HttpServerResponse.stream(
@@ -168,7 +258,7 @@ export const makeCode = Effect.gen(function* () {
 			const { headers } = yield* HttpServerRequest
 			const card = yield* sessionOf(headers, id)
 			const body = yield* bodyOf(MessageRequest, "Send some text")
-			yield* checkfu.message(card.checkfu, body.text)
+			yield* checkfu.message(yield* runOf(card), body.text)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
@@ -176,7 +266,7 @@ export const makeCode = Effect.gen(function* () {
 		Effect.gen(function* () {
 			const { headers } = yield* HttpServerRequest
 			const card = yield* sessionOf(headers, id)
-			yield* checkfu.interrupt(card.checkfu)
+			yield* checkfu.interrupt(yield* runOf(card))
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
@@ -194,23 +284,25 @@ export const makeCode = Effect.gen(function* () {
 
 	const route = (path: string, method: string) => {
 		if (path === "/api/code/models" && method === "GET") {
-			return models
+			return handler(models)
 		}
 		if (path === "/api/code/sessions" && method === "POST") {
-			return start
+			return handler(start)
 		}
-		const match = /^\/api\/code\/sessions\/(code_[0-9a-f]{32})\/(feed|messages|interrupt)$/u.exec(
-			path,
-		)
+		const match =
+			/^\/api\/code\/sessions\/(code_[0-9a-f]{32})\/(feed|messages|interrupt|retry)$/u.exec(path)
 		const [, id = "", action] = match ?? []
 		if (action === "feed" && method === "GET") {
-			return feed(id)
+			return handler(feed(id))
 		}
 		if (action === "messages" && method === "POST") {
-			return message(id)
+			return handler(message(id))
 		}
 		if (action === "interrupt" && method === "POST") {
-			return interrupt(id)
+			return handler(interrupt(id))
+		}
+		if (action === "retry" && method === "POST") {
+			return handler(retry(id))
 		}
 		return undefined
 	}

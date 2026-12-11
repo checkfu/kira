@@ -1,7 +1,7 @@
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
+import { DateTime, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CodeSessionId } from "@kira/code/CodeSession.id"
 import { WORKSPACE } from "@kira/core/Workspace"
@@ -14,7 +14,10 @@ import {
 	HARNESSES,
 	harnessLabel,
 	modelLabel,
+	failureWords,
 	isWorking,
+	RetryCode,
+	runStateOf,
 	SendCode,
 	StartCode,
 	turnsOf,
@@ -24,7 +27,9 @@ import { GetMe, Kira, liveProjectsOf, textOf, textsOf, textsToOpen } from "./Kir
 import { AppRoute, projectHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -36,6 +41,11 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 
 // Code: a coding agent you talk to. The home asks what to build, in a project or on its own; a
 // session shows each message you sent and what the agent did with it, live, with a composer under it.
+
+/** How long a start may take before the screen offers to try again. */
+const STALLED_AFTER = 45_000
+
+const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
 const styles = stylex.create({
 	home: {
@@ -137,6 +147,27 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	starting: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	spinner: {
+		inlineSize: "0.9em",
+		blockSize: "0.9em",
+		borderRadius: "50%",
+		borderWidth: 1.5,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderTopColor: color.muted,
+		animationName: spin,
+		animationDuration: "800ms",
+		animationTimingFunction: "linear",
+		animationIterationCount: "infinite",
+	},
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
@@ -389,6 +420,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	SentMessage: { text: Schema.String },
 	RequestedStop: {},
 	CodeSent: { error: Schema.NullOr(Schema.String) },
+	ClickedRetry: {},
+	Ticked: { now: Schema.Finite },
+	CodeRetried: { error: Schema.NullOr(Schema.String) },
 })
 
 /** One session: what you asked and what the agent did, live, and a composer to keep going. */
@@ -401,6 +435,10 @@ export const CodeSession = Html.component({
 		lost: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 		latest: Schema.String,
+		/** a retry is on its way; the failure stays on the card until a run attaches */
+		retrying: Schema.Boolean,
+		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
+		now: Schema.Finite,
 	}),
 	message: CodeSessionMessage,
 	queries: {
@@ -411,7 +449,9 @@ export const CodeSession = Html.component({
 			query: Kira.OpenTexts,
 			args: ({ queries }) =>
 				textsToOpen([
-					...codeSessionsOf(queries.sessions, null, true).map((s) => s.title),
+					...codeSessionsOf(queries.sessions, null, true).flatMap((s) =>
+						s.prompt === null ? [s.title] : [s.title, s.prompt],
+					),
 					...Option.match(AsyncResult.value(queries.projects), {
 						onNone: () => [],
 						onSome: ({ state }) =>
@@ -425,8 +465,21 @@ export const CodeSession = Html.component({
 	},
 })
 	.make({
-		init: () => ({ events: [], preview: null, lost: null, error: null, latest: "" }),
+		init: () => ({
+			events: [],
+			preview: null,
+			lost: null,
+			error: null,
+			latest: "",
+			retrying: false,
+			now: Date.now(),
+		}),
 		subscriptions: ($) => [
+			Subscription.make("code-clock", $.props.id, () =>
+				Stream.tick("15 seconds").pipe(
+					Stream.map(() => CodeSessionMessage.Ticked({ now: Date.now() })),
+				),
+			),
 			Subscription.make("code-feed", $.props.id, (id) =>
 				Stream.unwrap(
 					Effect.map(Effect.service(CodeFeed), (feed) =>
@@ -464,6 +517,12 @@ export const CodeSession = Html.component({
 				RequestedStop: () =>
 					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null })),
 				CodeSent: ({ error }) => $.evolve({ error }),
+				ClickedRetry: () =>
+					$.evolve({ error: null, retrying: true, now: Date.now() }).run(
+						RetryCode.make({ id: $.props.id }),
+					),
+				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null, now: Date.now() }),
+				Ticked: ({ now }) => $.evolve({ now }),
 			}),
 		head: ($) => {
 			const card = codeSessionsOf($.queries.sessions, null, true).find((s) => s.id === $.props.id)
@@ -481,7 +540,16 @@ export const CodeSession = Html.component({
 					? undefined
 					: liveProjectsOf(h.queries.projects, texts).find((p) => p.id === card.project)
 			const turns = turnsOf(model.events, model.preview)
-			const working = isWorking(turns)
+			const run = card === undefined ? "running" : runStateOf(card)
+			const starting = run === "starting" || (run === "failed" && model.retrying)
+			// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
+			const stalled =
+				!model.retrying &&
+				run === "starting" &&
+				card !== undefined &&
+				model.now - DateTime.toEpochMillis(card.updatedAt) > STALLED_AFTER
+			const working = isWorking(turns) || starting
+			const prompt = card?.prompt === null || card === undefined ? "" : textOf(texts, card.prompt)
 			const label =
 				card === undefined ? "" : `${harnessLabel(card.harness)} · ${modelLabel(card.model)}`
 			return h.div.attrs(sx(styles.session)).children(
@@ -508,7 +576,45 @@ export const CodeSession = Html.component({
 						slots: {
 							content: h.div.attrs(sx(styles.transcript)).children(
 								turns.length === 0 &&
-									h.p.attrs(sx(styles.note)).children(model.lost ?? "Starting the session…"),
+									prompt !== "" &&
+									h.article
+										.attrs({ "aria-label": "Your prompt", ...sx(styles.turn) })
+										.children(h.div.attrs(sx(styles.prompt)).children(prompt)),
+								turns.length === 0 &&
+									stalled &&
+									InlineNotice(h, {
+										tone: "warning",
+										text: "This is taking longer than it should.",
+										action: Button(h, { size: "sm" })
+											.on("click", CodeSessionMessage.ClickedRetry())
+											.children("Try again"),
+									}),
+								turns.length === 0 &&
+									(starting || (run === "running" && prompt !== "" && model.lost === null)) &&
+									!stalled &&
+									h.p
+										.attrs({ role: "status", ...sx(styles.starting) })
+										.children(h.span.attrs(sx(styles.spinner)), "Starting the agent…"),
+								turns.length === 0 &&
+									run === "failed" &&
+									!model.retrying &&
+									card !== undefined &&
+									card.failure !== null &&
+									InlineNotice(h, {
+										tone: "danger",
+										text: failureWords(card.failure),
+										...(card.prompt === null
+											? {}
+											: {
+													action: Button(h, { size: "sm" })
+														.on("click", CodeSessionMessage.ClickedRetry())
+														.children("Try again"),
+												}),
+									}),
+								turns.length === 0 &&
+									run === "running" &&
+									(prompt === "" || model.lost !== null) &&
+									h.p.attrs(sx(styles.note)).children(model.lost ?? "Loading the session…"),
 								turns.map((turn, index) =>
 									turnView(h, h.props.id, turn, label, index === turns.length - 1),
 								),
@@ -526,10 +632,19 @@ export const CodeSession = Html.component({
 						props: {
 							label: "Message the agent",
 							agentId: `code-composer:${h.props.id}`,
-							placeholder: working ? "Queue another message…" : "Tell the agent what to do next…",
+							placeholder: starting
+								? "The agent is starting…"
+								: working
+									? "Queue another message…"
+									: "Tell the agent what to do next…",
 							busy: working,
 							running: working,
-							disabledReason: card?.archived === true ? "This session is archived." : null,
+							disabledReason:
+								card?.archived === true
+									? "This session is archived."
+									: run !== "running"
+										? "Wait for the agent to start."
+										: null,
 							hints: false,
 						},
 						onEmit: (event) =>
@@ -543,7 +658,11 @@ export const CodeSession = Html.component({
 			)
 		},
 	})
-	.pipe(Component.provide(SendCode.layer), Component.provide(CodeFeed.layer))
+	.pipe(
+		Component.provide(SendCode.layer),
+		Component.provide(RetryCode.layer),
+		Component.provide(CodeFeed.layer),
+	)
 
 const turnView = <M>(h: Html.H<M>, session: string, turn: Turn, model: string, last: boolean) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
