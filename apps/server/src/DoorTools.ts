@@ -4,6 +4,7 @@ import {
 	DoorRefused,
 	makeDoor,
 	ProjectInFull,
+	MessageHit,
 	ProjectSummary,
 	TaskInFull,
 	ActLine,
@@ -82,6 +83,9 @@ const Search = Tool.make("search", {
 			description: "Pass as after for the next page; null on the last",
 		}),
 		projects: Schema.Array(ProjectSummary),
+		messages: Schema.Array(MessageHit).annotate({
+			description: "Messages in threads with the words, on a first page that asks only for words",
+		}),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",

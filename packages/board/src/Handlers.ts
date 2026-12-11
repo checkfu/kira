@@ -215,6 +215,7 @@ export const handlers = (
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
+		Search: ({ text, take }, { headers }) => read(headers, () => board.search(text, take)),
 		Thread: ({ homeType, home }, { headers }) =>
 			read(headers, () => board.messages.thread(homeType, home)),
 		MessagePost: ({ message, key }, { headers }) =>

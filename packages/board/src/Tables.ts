@@ -125,16 +125,26 @@ CREATE TABLE messages (
 );
 CREATE INDEX messages_home ON messages (home_type, home, created_at, id);
 
--- Search. The database keeps the words in step with the titles, and drops them with the row.
+-- Search. The database keeps the words in step with the records, and drops them with the row.
 CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
 CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN
-	INSERT INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title);
+	INSERT INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
 END;
-CREATE TRIGGER task_words_renamed AFTER UPDATE OF title ON tasks BEGIN
-	INSERT OR REPLACE INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title);
+CREATE TRIGGER task_words_changed AFTER UPDATE OF title, description ON tasks BEGIN
+	INSERT OR REPLACE INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
 END;
 CREATE TRIGGER task_words_removed AFTER DELETE ON tasks BEGIN
 	DELETE FROM task_words WHERE rowid = old.number;
+END;
+CREATE VIRTUAL TABLE message_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER message_words_added AFTER INSERT ON messages BEGIN
+	INSERT INTO message_words (rowid, words) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER message_words_changed AFTER UPDATE OF body ON messages BEGIN
+	INSERT OR REPLACE INTO message_words (rowid, words) VALUES (new.rowid, new.body);
+END;
+CREATE TRIGGER message_words_removed AFTER DELETE ON messages BEGIN
+	DELETE FROM message_words WHERE rowid = old.rowid;
 END;
 CREATE VIRTUAL TABLE project_words USING fts5(words, tokenize='trigram');
 CREATE TRIGGER project_words_added AFTER INSERT ON projects BEGIN

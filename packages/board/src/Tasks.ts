@@ -129,12 +129,13 @@ const LISTED =
 	"tasks.id, number, tasks.title, tasks.status, tasks.priority, assignee, project, original, parent, delegate, tasks.archived, tasks.created_at AS createdAt, tasks.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
-const numberIn = (text: string): number | undefined => {
+/** The task number a search names outright: "KIR-12" or "12". */
+export const numberIn = (text: string): number | undefined => {
 	const match = /^[a-z]{0,5}-?(\d{1,9})$/iu.exec(text.trim())
 	return match?.[1] === undefined ? undefined : Number(match[1])
 }
 
-/** The words of a search, as SQL over a words table and a title column. */
+/** The words of a search, as SQL over a words table and the text it indexes. */
 export const containing = (text: string, words: string, title: string, rowid: string) => {
 	const where: Array<string> = []
 	const binds: Array<Bind> = []
@@ -184,7 +185,12 @@ const whereOf = (filter: TaskFilter) => {
 		where.push("number = ?")
 		binds.push(number)
 	} else {
-		const found = containing(text, "task_words", "tasks.title", "number")
+		const found = containing(
+			text,
+			"task_words",
+			"(tasks.title || ' ' || tasks.description)",
+			"number",
+		)
 		where.push(...found.where)
 		binds.push(...found.binds)
 	}

@@ -13,7 +13,7 @@ import { migrate, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { makeTasks, taskType } from "./Tasks.ts"
+import { makeTasks, numberIn, taskType } from "./Tasks.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
 import { FIRST_PREFIX } from "./Values.ts"
@@ -99,6 +99,20 @@ export const makeBoard = (sql: Sql) => {
 					prefix,
 				)
 			},
+		},
+
+		/**
+		 * One search over tasks, projects and messages. A task's number
+		 * ("KIR-12", "12") finds that task only; each kind gives at most `take`.
+		 */
+		search: (text: string, take: number) => {
+			const words = text.trim()
+			const byNumber = numberIn(words) !== undefined
+			return {
+				tasks: tasks.list({ text: words }, { take }).entries,
+				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
+				messages: byNumber ? [] : messages.find(words, take),
+			}
 		},
 
 		backup: () => backup(sql),

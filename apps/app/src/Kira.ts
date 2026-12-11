@@ -352,6 +352,14 @@ export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
 }
 
 /** A task's or project's thread, oldest first. */
+/** One search over tasks, projects and messages. */
+export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", {
+	group: Api,
+	client: KiraClient,
+	tag: "Search",
+	staleTime: "30 seconds",
+}) {}
+
 export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
 	group: Api,
 	client: KiraClient,
@@ -564,6 +572,7 @@ export const KiraLayer = Layer.mergeAll(
 	GetMe.layer,
 	Whoami.layer,
 	Thread.layer,
+	Everything.layer,
 	PostMessage.layer,
 	EditMessage.layer,
 	JoinWorkspace.layer,

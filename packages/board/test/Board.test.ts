@@ -330,6 +330,68 @@ describe("delegating", () => {
 	})
 })
 
+describe("searching everything", () => {
+	it("finds a task by its description, its key, a project by name and a message by its words", () => {
+		const { tasks, projects, messages, search } = board()
+		projects.create({ id: "p", title: "Launch Site" }, ada(), "k1")
+		tasks.file({ id: "t", title: "Fix login", project: "p" }, ada(), "k2")
+		tasks.edit("t", "description", "", "The cookie expires at midnight", ada(), "k3")
+		messages.post(
+			{ id: "m", homeType: "task", home: "t", body: "Saw it on Safari too" },
+			ada(),
+			"k4",
+		)
+		messages.post(
+			{ id: "n", homeType: "project", home: "p", body: "Safari ships Tuesday" },
+			ada(),
+			"k5",
+		)
+		const ids = (text: string) => {
+			const found = search(text, 10)
+			return {
+				tasks: found.tasks.map((task) => task.id),
+				projects: found.projects.map((project) => project.id),
+				messages: found.messages.map((message) => message.id),
+			}
+		}
+		assert.deepStrictEqual(ids("cookie"), { tasks: ["t"], projects: [], messages: [] })
+		// a word shorter than the index's three letters is looked for in the description too
+		assert.deepStrictEqual(ids("at").tasks, ["t"])
+		assert.deepStrictEqual(ids("KIR-1"), { tasks: ["t"], projects: [], messages: [] })
+		assert.deepStrictEqual(ids("launch").projects, ["p"])
+		assert.deepStrictEqual(ids("safari").messages, ["n", "m"])
+		const [found] = search("tuesday", 10).messages
+		assert.include(found, { homeTitle: "Launch Site", homeNumber: null })
+		assert.include(search("too", 10).messages[0], { homeTitle: "Fix login", homeNumber: 1 })
+		// edited words are found, and the old ones no longer
+		messages.edit("m", "body", "Saw it on Safari too", "Seen in Firefox", ada(), "k6")
+		assert.deepStrictEqual(ids("safari").messages, ["n"])
+		assert.deepStrictEqual(ids("firefox").messages, ["m"])
+		// retracted, or on an archived task: not found
+		messages.edit("n", "archived", false, true, ada(), "k7")
+		tasks.edit("t", "archived", false, true, ada(), "k8")
+		assert.deepStrictEqual(ids("firefox").messages, [])
+		assert.deepStrictEqual(ids("safari").messages, [])
+	})
+
+	it("leaves no words of a purged task or its thread in the index", () => {
+		const sql = memory()
+		const { tasks, messages, people } = makeBoard(sql)
+		people.join(ADA, "Ada", person(ADA, 1))
+		tasks.file({ id: "t", title: "Rotate hunter2" }, ada(), "k1")
+		tasks.edit("t", "description", "", "it is hunter2", ada(), "k2")
+		messages.post({ id: "m", homeType: "task", home: "t", body: "pasted hunter2" }, ada(), "k3")
+		tasks.edit("t", "archived", false, true, ada(), "k4")
+		tasks.purge("t", ada(), "k5")
+		for (const words of ["task_words", "message_words"]) {
+			assert.deepStrictEqual(
+				sql.all(`SELECT rowid FROM ${words} WHERE ${words} MATCH '"hunter2"'`),
+				[],
+			)
+		}
+	})
+})
+
 describe("purging a task", () => {
 	it("erases its words from the row, search, history and its thread", () => {
 		const { tasks, messages, history, backup } = board()
