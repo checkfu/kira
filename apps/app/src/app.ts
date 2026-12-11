@@ -25,6 +25,7 @@ import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
 import { InboxPage } from "./InboxPage.ts"
+import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, codeHref, numberOfKey } from "./routes.ts"
@@ -150,7 +151,9 @@ export const app = createApp({
 			case "MyTasks":
 				return TasksPage(h, { key: "my-tasks", props: { project: null, list: "mine" } })
 			case "Inbox":
-				return InboxPage(h, { key: "inbox" })
+				return InboxPage(h, { key: "inbox", props: { open: null } })
+			case "InboxNotice":
+				return InboxPage(h, { key: "inbox", props: { open: route.params.notice } })
 			case "Triage":
 				return TasksPage(h, { key: "triage", props: { project: null, list: "triage" } })
 			case "Projects":
@@ -192,7 +195,8 @@ export const app = createApp({
 			route._tag === "Code" || route._tag === "CodeInProject" || route._tag === "CodeSession"
 		const onTasks = route._tag === "Tasks"
 		const onMine = route._tag === "MyTasks"
-		const onInbox = route._tag === "Inbox"
+		const onInbox = route._tag === "Inbox" || route._tag === "InboxNotice"
+		const notice = route._tag === "InboxNotice" ? route.params.notice : null
 		const onTriage = route._tag === "Triage"
 		const onProjects =
 			route._tag === "Projects" ||
@@ -204,7 +208,16 @@ export const app = createApp({
 			view: () =>
 				AppShell(h, {
 					key: "shell",
-					props: { label: onCode ? "Code" : "Home", title: "Kira", storageKey: "kira" },
+					props: {
+						label: onCode ? "Code" : "Home",
+						title: "Kira",
+						storageKey: "kira",
+						// an inbox row opens beside the list; the panel draws its own way back
+						panelOpen: notice !== null,
+						panelLabel: "Notice",
+						panelHeader: false,
+						panelWidth: 640,
+					},
 					onEmit: {},
 					slots: {
 						rail: h.div.attrs(sx(styles.rail)).children(
@@ -284,6 +297,10 @@ export const app = createApp({
 									StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
 								),
 						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
+						panel:
+							notice === null
+								? null
+								: InboxSubject(h, { key: `inbox-subject:${notice}`, props: { notice } }),
 					},
 				}),
 		})
