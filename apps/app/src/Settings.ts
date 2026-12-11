@@ -1,0 +1,537 @@
+import { Command, Component, Query, UiSchema } from "effect/ui"
+import type { View } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Option, Schema } from "effect"
+import { HttpClient, HttpClientResponse } from "effect/http"
+import { AsyncResult } from "effect/reactivity"
+import type * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
+import { AgentId } from "@kira/core/Agent/Agent.id"
+import type { AgentEntry } from "@kira/core/Agent/Agents.view"
+import { WORKSPACE } from "@kira/core/Workspace"
+import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/components/AppTheme.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Dialog } from "./ui/uicontext/components/Dialog.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { CopyText } from "./Clipboard.ts"
+import {
+	failureText,
+	GetMe,
+	Kira,
+	namesOf,
+	peopleOf,
+	textOf,
+	textsOf,
+	textsToOpen,
+} from "./Kira.ts"
+import type { Texts } from "./Kira.ts"
+import { text } from "./text.stylex.ts"
+
+/** Where agents connect: the door's MCP endpoint, or null where the app can't tell (local dev). */
+export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
+	success: Schema.Struct({ url: Schema.NullOr(Schema.String) }),
+	staleTime: "1 hour",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const http = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk)
+			return () =>
+				http.get("/api/door").pipe(
+					Effect.flatMap(
+						HttpClientResponse.schemaBodyJson(Schema.Struct({ url: Schema.NullOr(Schema.String) })),
+					),
+					Effect.orElseSucceed(() => ({ url: null })),
+				)
+		}),
+	)
+}
+
+const Section = Schema.Literals(["appearance", "profile", "members", "mcp"])
+type Section = typeof Section.Type
+
+const groups: ReadonlyArray<{
+	readonly label: string
+	readonly items: ReadonlyArray<{
+		readonly id: Section
+		readonly label: string
+		readonly icon: FrameIconName
+	}>
+}> = [
+	{
+		label: "Account",
+		items: [
+			{ id: "appearance", label: "Appearance", icon: "sun" },
+			{ id: "profile", label: "Profile", icon: "person" },
+		],
+	},
+	{ label: "Workspace", items: [{ id: "members", label: "Members", icon: "people" }] },
+	{ label: "Agents", items: [{ id: "mcp", label: "MCP server", icon: "plug" }] },
+]
+
+export const SettingsMessage = UiSchema.TaggedEnum({
+	ChangedOpen: { open: Schema.Boolean },
+	Picked: { section: Section },
+	PickedScheme: { scheme: SchemeChoice },
+	ClickedCopy: { text: Schema.String, title: Schema.String },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	ClickedDisconnect: { agentId: Schema.String },
+	Disconnected: { reason: Schema.NullOr(Schema.String) },
+	Noop: {},
+})
+
+const styles = stylex.create({
+	railButton: {
+		display: "grid",
+		placeItems: "center",
+		width: 32,
+		height: 32,
+		padding: 0,
+		borderRadius: 8,
+		borderWidth: 0,
+		color: { default: color.muted, ":hover": color.fg },
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		cursor: "pointer",
+	},
+	dialog: {
+		width: "min(100%, 900px)",
+		height: "min(85vh, 620px)",
+		maxBlockSize: "min(85vh, 620px)",
+		overflow: "hidden",
+	},
+	layout: { display: "grid", gridTemplateColumns: "210px minmax(0, 1fr)", height: "100%" },
+	nav: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 1,
+		padding: 12,
+		paddingBlockStart: 16,
+		borderInlineEndWidth: 1,
+		borderInlineEndStyle: "solid",
+		borderInlineEndColor: color.line,
+		overflow: "auto",
+	},
+	group: {
+		margin: 0,
+		paddingInline: 8,
+		paddingBlock: "14px 6px",
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.muted,
+	},
+	firstGroup: { paddingBlockStart: 0 },
+	item: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 28,
+		paddingInline: 8,
+		borderRadius: 6,
+		borderWidth: 0,
+		textAlign: "start",
+		fontFamily: "inherit",
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.fg,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		cursor: "pointer",
+	},
+	itemCurrent: { backgroundColor: color.hover },
+	itemIcon: { display: "grid", color: color.muted },
+	content: { overflow: "auto", paddingBlock: "56px 48px", paddingInline: 64 },
+	column: { maxWidth: 560, marginInline: "auto", display: "flex", flexDirection: "column" },
+	title: {
+		margin: 0,
+		fontSize: text.title,
+		fontWeight: 500,
+		letterSpacing: "-0.01em",
+		color: color.fg,
+	},
+	lede: {
+		margin: 0,
+		marginBlockStart: 6,
+		fontSize: text.base,
+		color: color.muted,
+		lineHeight: 1.5,
+	},
+	heading: {
+		margin: 0,
+		marginBlock: "32px 12px",
+		fontSize: text.body,
+		fontWeight: 500,
+		color: color.fg,
+	},
+	card: {
+		marginBlockStart: 24,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		backgroundColor: color.panel,
+	},
+	cardAfterHeading: { marginBlockStart: 0 },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: 12,
+		minHeight: 56,
+		boxSizing: "border-box",
+		paddingBlock: 10,
+		paddingInline: 14,
+		borderBlockStartWidth: { default: 1, ":first-child": 0 },
+		borderBlockStartStyle: "solid",
+		borderBlockStartColor: color.line,
+	},
+	rowText: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
+	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
+	hint: {
+		fontSize: text.base,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	value: { fontSize: text.base, color: color.muted },
+	code: {
+		fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+		fontSize: 12,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	error: { margin: 0, marginBlockStart: 12, fontSize: text.base, color: color.danger },
+})
+
+type DirectoryQuery = Parameters<typeof namesOf>[0]
+type AgentsQuery = NonNullable<Parameters<typeof namesOf>[1]>
+
+const agentsOf = (agents: AgentsQuery): ReadonlyArray<readonly [string, AgentEntry]> =>
+	Option.match(AsyncResult.value(agents), {
+		onNone: () => [],
+		onSome: ({
+			state,
+		}: DomainEffectUI.Snapshot<{ readonly agents: Readonly<Record<string, AgentEntry>> }>) =>
+			Option.match(state, { onNone: () => [], onSome: ({ agents }) => Object.entries(agents) }),
+	})
+
+const mcpUrlOf = (door: AsyncResult.AsyncResult<{ readonly url: string | null }, unknown>) =>
+	Option.match(AsyncResult.value(door), {
+		onNone: () => null,
+		onSome: ({ url }) => (url === null ? null : `${url}/mcp`),
+	})
+
+type SettingsMessage = typeof SettingsMessage.Type
+type H = Html.H<SettingsMessage>
+
+const row = (
+	h: H,
+	label: string,
+	hint: View.Input<SettingsMessage>,
+	control: View.Input<SettingsMessage>,
+) =>
+	h.div
+		.attrs(sx(styles.row))
+		.children(
+			h.div
+				.attrs(sx(styles.rowText))
+				.children(h.span.attrs(sx(styles.label)).children(label), hint),
+			control,
+		)
+
+const copyButton = (h: H, value: string, title: string) =>
+	Button(h, { size: "sm", emphasis: "outline" })
+		.on("click", SettingsMessage.ClickedCopy({ text: value, title }))
+		.children("Copy")
+
+export const Settings = Html.component({
+	name: "Settings",
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		section: Section,
+		scheme: SchemeChoice,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: SettingsMessage,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		door: { query: GetDoor, args: () => ({}) },
+		directory: { query: Kira.Directory, args: () => ({ key: WORKSPACE }) },
+		agents: { query: Kira.Agents, args: () => ({ key: WORKSPACE }) },
+		texts: {
+			query: Kira.OpenTexts,
+			args: ({ queries }) => textsToOpen(namesOf(queries.directory, queries.agents)),
+		},
+	},
+})
+	.make({
+		init: () => ({
+			open: false,
+			section: "appearance" as const,
+			scheme: currentScheme(),
+			error: null,
+		}),
+		update: ($, message) =>
+			SettingsMessage.match(message, {
+				ChangedOpen: ({ open }) => $.evolve({ open, error: null, scheme: currentScheme() }),
+				Picked: ({ section }) => $.evolve({ section, error: null }),
+				PickedScheme: ({ scheme }) =>
+					$.evolve({ scheme }).run(
+						ChangeScheme.make({ scheme }).pipe(Command.as(SettingsMessage.Noop())),
+					),
+				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				CopySettled: ({ title, copied }) =>
+					$.send(
+						ToastProvider,
+						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+					),
+				ClickedDisconnect: ({ agentId }) =>
+					$.evolve({ error: null }).run(
+						Kira.AgentDisconnect.make({ input: { agentId: AgentId.make(agentId) } }).pipe(
+							Command.match({
+								onSuccess: () => SettingsMessage.Disconnected({ reason: null }),
+								onFailure: (failure: Parameters<typeof failureText>[0]) =>
+									SettingsMessage.Disconnected({ reason: failureText(failure) }),
+							}),
+						),
+					),
+				Disconnected: ({ reason }) => $.evolve({ error: reason }),
+				Noop: () => $.model,
+			}),
+		view: (h, model) => {
+			const texts = textsOf(h.queries.texts)
+			const page = pageOf(h, model.section, model.scheme, {
+				texts,
+				me: Option.getOrUndefined(AsyncResult.value(h.queries.me)),
+				directory: h.queries.directory,
+				agents: h.queries.agents,
+				mcp: mcpUrlOf(h.queries.door),
+			})
+			return Dialog(h, {
+				key: "settings",
+				open: model.open,
+				onOpenChange: (open) => SettingsMessage.ChangedOpen({ open }),
+				title: "Settings",
+				hideTitle: true,
+				size: "lg",
+				style: styles.dialog,
+				trigger: (dialog) =>
+					dialog
+						.trigger(
+							h.button.attrs({
+								type: "button",
+								"aria-label": "Settings",
+								title: "Settings",
+								...sx(styles.railButton),
+							}),
+						)
+						.children(FrameIcon(h, "settings", 16)),
+				children: [
+					h.div.attrs(sx(styles.layout)).children(
+						h.nav.attrs({ "aria-label": "Settings", ...sx(styles.nav) }).children(
+							groups.flatMap((group, index) => [
+								h.h3
+									.attrs(sx(styles.group, index === 0 && styles.firstGroup))
+									.children(group.label),
+								...group.items.map((item) =>
+									h.button
+										.attrs({
+											type: "button",
+											"aria-current": item.id === model.section ? "page" : undefined,
+											...sx(styles.item, item.id === model.section && styles.itemCurrent),
+										})
+										.on("click", SettingsMessage.Picked({ section: item.id }))
+										.children(
+											h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
+											item.label,
+										),
+								),
+							]),
+						),
+						h.div
+							.attrs(sx(styles.content))
+							.children(
+								h.div
+									.attrs(sx(styles.column))
+									.children(
+										page,
+										model.error === null
+											? null
+											: h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+									),
+							),
+					),
+				],
+			})
+		},
+	})
+	.pipe(Component.provide(CopyText.layer))
+
+interface PageData {
+	readonly texts: Texts
+	readonly me: { readonly email: string; readonly name: string } | undefined
+	readonly directory: DirectoryQuery
+	readonly agents: AgentsQuery
+	readonly mcp: string | null
+}
+
+function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
+	const header = (title: string, lede: string) => [
+		h.h2.attrs(sx(styles.title)).children(title),
+		h.p.attrs(sx(styles.lede)).children(lede),
+	]
+	switch (section) {
+		case "appearance":
+			return [
+				...header("Appearance", "How Kira looks on this device."),
+				h.div.attrs(sx(styles.card)).children(
+					row(
+						h,
+						"Interface theme",
+						h.span.attrs(sx(styles.hint)).children("Follow your system, or pick light or dark"),
+						SegmentedControl(h, {
+							label: "Interface theme",
+							size: "sm",
+							value: scheme,
+							options: [
+								{ value: "system", label: "System" },
+								{ value: "light", label: "Light" },
+								{ value: "dark", label: "Dark" },
+							],
+							onChange: (value) =>
+								Option.match(Schema.decodeUnknownOption(SchemeChoice)(value), {
+									onNone: () => SettingsMessage.Noop(),
+									onSome: (picked) => SettingsMessage.PickedScheme({ scheme: picked }),
+								}),
+						}),
+					),
+				),
+			]
+		case "profile": {
+			const me = data.me
+			const name =
+				me === undefined
+					? ""
+					: (peopleOf(data.directory, data.texts).find((p) => p.email === me.email)?.name ??
+						me.name)
+			return [
+				...header("Profile", "You sign in to Kira with Cloudflare Access."),
+				h.div
+					.attrs(sx(styles.card))
+					.children(
+						row(
+							h,
+							"Name",
+							null,
+							me === undefined
+								? null
+								: h.div
+										.attrs({ style: "display:flex;align-items:center;gap:8px" })
+										.children(
+											Avatar(h, { id: me.email, name }, 20),
+											h.span.attrs(sx(styles.value)).children(name),
+										),
+						),
+						row(h, "Email", null, h.span.attrs(sx(styles.value)).children(me?.email ?? "")),
+					),
+			]
+		}
+		case "members": {
+			const people = peopleOf(data.directory, data.texts)
+			return [
+				...header("Members", "Everyone who has signed in to this workspace."),
+				h.div.attrs(sx(styles.card)).children(
+					people.length === 0
+						? h.p.attrs(sx(styles.empty)).children("No one has joined yet.")
+						: people.map((person) =>
+								h.div
+									.key(person.email)
+									.attrs(sx(styles.row))
+									.children(
+										Avatar(h, { id: person.email, name: person.name }, 24),
+										h.div
+											.attrs(sx(styles.rowText))
+											.children(
+												h.span.attrs(sx(styles.label)).children(person.name),
+												h.span.attrs(sx(styles.hint)).children(person.email),
+											),
+									),
+							),
+				),
+			]
+		}
+		case "mcp": {
+			const people = peopleOf(data.directory, data.texts)
+			const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
+			const agents = agentsOf(data.agents).filter(([, agent]) => agent.connected)
+			const command = data.mcp === null ? null : `claude mcp add --transport http kira ${data.mcp}`
+			return [
+				...header(
+					"MCP server",
+					"Let agents like Claude Code read and change issues. An agent signs in as you through Cloudflare Access, and everything it does is recorded as that agent.",
+				),
+				h.div
+					.attrs(sx(styles.card))
+					.children(
+						data.mcp === null
+							? h.p
+									.attrs(sx(styles.empty))
+									.children(
+										"The server URL is the door URL that bun run dev prints, followed by /mcp.",
+									)
+							: [
+									row(
+										h,
+										"Server URL",
+										h.span.attrs(sx(styles.code)).children(data.mcp),
+										copyButton(h, data.mcp, "Server URL copied"),
+									),
+									command === null
+										? null
+										: row(
+												h,
+												"Claude Code",
+												h.span.attrs(sx(styles.code)).children(command),
+												copyButton(h, command, "Command copied"),
+											),
+								],
+					),
+				h.h3.attrs(sx(styles.heading)).children("Connected agents"),
+				h.div.attrs(sx(styles.card, styles.cardAfterHeading)).children(
+					agents.length === 0
+						? h.p
+								.attrs(sx(styles.empty))
+								.children(
+									"No agents yet. Add the server to your agent; its first call opens a page to sign in and allow it.",
+								)
+						: agents.map(([id, agent]) => {
+								const client = textOf(data.texts, agent.client) || "Agent"
+								return h.div
+									.key(id)
+									.attrs(sx(styles.row))
+									.children(
+										Avatar(h, { id, name: client, agent: true }, 24),
+										h.div
+											.attrs(sx(styles.rowText))
+											.children(
+												h.span.attrs(sx(styles.label)).children(client),
+												h.span.attrs(sx(styles.hint)).children(`Acts for ${nameOf(agent.owner)}`),
+											),
+										Button(h, { size: "sm", emphasis: "outline" })
+											.on("click", SettingsMessage.ClickedDisconnect({ agentId: id }))
+											.children("Disconnect"),
+									)
+							}),
+				),
+			]
+		}
+	}
+}
