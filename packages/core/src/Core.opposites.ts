@@ -5,6 +5,7 @@ import type { AgentConnected, AgentDisconnected } from "./Agent/AgentConnect.com
 import { AgentId } from "./Agent/Agent.id.ts"
 import type { NumberTaken } from "./Counter/Counter.aggregate.ts"
 import type { PersonJoined } from "./Person/JoinWorkspace.command.ts"
+import type { WorkspaceClaimed } from "./Workspace/WorkspaceSettings.aggregate.ts"
 
 export const CoreOpposites = {
 	NumberTaken: cannotBeUndone("A number taken stays taken: it is never reused, even after archive"),
@@ -13,4 +14,9 @@ export const CoreOpposites = {
 		(_: AgentConnected, agent) => new AgentDisconnect({ agentId: AgentId.make(agent) }),
 	),
 	AgentDisconnected: cannotBeUndone("Its sign-in is gone: the person signs the app in again"),
-} satisfies Opposites<NumberTaken | PersonJoined | AgentConnected | AgentDisconnected>
+	WorkspaceClaimed: cannotBeUndone(
+		"A workspace is claimed once: its numbers are already out under its prefix",
+	),
+} satisfies Opposites<
+	NumberTaken | PersonJoined | AgentConnected | AgentDisconnected | WorkspaceClaimed
+>

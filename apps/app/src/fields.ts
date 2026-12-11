@@ -11,6 +11,7 @@ import {
 } from "./Task.ts"
 import { DateTime, Schema } from "effect"
 import { Email } from "@kira/core/Email"
+import type { TaskPrefix } from "@kira/core/Workspace"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskHref } from "./routes.ts"
 import type { Project } from "./Project.ts"
@@ -91,19 +92,21 @@ const filedOn = (at: DateTime.Utc, now = new Date()) => {
 		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
 }
 
-export const toItem = (task: Task): Item => ({
-	id: task.id,
-	title: task.title,
-	href: taskHref(task),
-	prefix: taskKey(task),
-	values: {
-		status: task.status,
-		priority: task.priority === "none" ? null : task.priority,
-		created: filedOn(task.filedAt),
-		assignee: task.assignee,
-		project: task.project,
-	},
-})
+export const toItem =
+	(prefix: TaskPrefix) =>
+	(task: Task): Item => ({
+		id: task.id,
+		title: task.title,
+		href: taskHref(prefix, task),
+		prefix: taskKey(prefix, task),
+		values: {
+			status: task.status,
+			priority: task.priority === "none" ? null : task.priority,
+			created: filedOn(task.filedAt),
+			assignee: task.assignee,
+			project: task.project,
+		},
+	})
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)

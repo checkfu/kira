@@ -1,5 +1,4 @@
 import type { Email } from "@kira/core/Email"
-import { TASK_PREFIX } from "@kira/core/Workspace"
 import { TaskCard } from "@kira/tasks/TaskCard"
 import {
 	boardCursor,
@@ -8,6 +7,7 @@ import {
 	TaskCardStore,
 	LEFT_OUT_OF_PROGRESS,
 	statusRank,
+	searchWordsOf,
 	wordsOf,
 } from "@kira/tasks/TaskCards.projection"
 import type { TaskCardFilter, Progress } from "@kira/tasks/TaskCards.projection"
@@ -51,9 +51,6 @@ export const PRIORITY_RANK = rankOf("json_extract(card, '$.priority')", Priority
  */
 const textsOf = (store: TextStore["Service"]) => (texts: ReadonlyArray<TextRef>) =>
 	Effect.provideService(openTexts(texts), TextStore, store)
-
-/** What search finds a task by: its key, then its title. */
-const searchWordsOf = (card: TaskCard, title: string) => `${TASK_PREFIX}-${card.number} ${title}`
 
 /** A word of three letters or more is found through the index; a shorter one by reading. */
 const INDEXED_FROM = 3

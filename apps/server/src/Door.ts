@@ -5,7 +5,9 @@ import { Email } from "@kira/core/Email"
 import { APP_URL_HEADER, taskPath, projectPath } from "@kira/core/Address"
 import { actorText } from "@kira/core/Agent/Actor"
 import { AGENT_HEADER, ACTOR_HEADER } from "@kira/core/Session.middleware"
-import { TASK_PREFIX, WORKSPACE } from "@kira/core/Workspace"
+import { numberOfKey, WORKSPACE } from "@kira/core/Workspace"
+import type { TaskPrefix } from "@kira/core/Workspace"
+import { prefixOf } from "@kira/core/Workspace/WorkspaceProfile.view"
 import { wordsFor } from "@kira/domain/Refusals"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { TaskId } from "@kira/tasks/Task.id"
@@ -51,7 +53,9 @@ import * as Schema from "effect/Schema"
 
 const decodeEmail = Schema.decodeUnknownOption(Email)
 
-const Key = Schema.String.annotate({ description: `A task's key, such as ${TASK_PREFIX}-12` })
+const Key = Schema.String.annotate({
+	description: "A task's key: the workspace's prefix and the task's number, such as KIR-12",
+})
 
 const TaskSummary = Schema.Struct({
 	key: Schema.String,
@@ -311,7 +315,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find tasks by words in the title or by key (${TASK_PREFIX}-12), newest first, and the projects whose names match. Leave text out to list every task the filters allow, and the newest projects. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find tasks by words in the title or by key (such as KIR-12), newest first, and the projects whose names match. Leave text out to list every task the filters allow, and the newest projects. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -405,13 +409,6 @@ const Act = Tool.make("act", {
 	.annotate(Tool.OpenWorld, false)
 
 export const DoorTools = Toolkit.make(Whoami, Search, Get, Describe, Act)
-
-const keyOf = taskKey
-
-const numberOfKey = (key: string) => {
-	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
-	return digits === undefined ? undefined : Number(digits)
-}
 
 const said: Record<ActivityEntry["kind"], string> = {
 	filed: "filed the task",
@@ -529,8 +526,8 @@ const refusing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /** A path in the app as a link a person can open: on the app's origin when the door named it. */
 type Link = (path: string) => string
 
-const summaryOf = (card: TaskFound, at: Link): TaskSummary => ({
-	key: keyOf(card),
+const summaryOf = (prefix: TaskPrefix, card: TaskFound, at: Link): TaskSummary => ({
+	key: taskKey(prefix, card),
 	title: card.titleText,
 	status: card.status,
 	priority: card.priority,
@@ -538,7 +535,7 @@ const summaryOf = (card: TaskFound, at: Link): TaskSummary => ({
 	project: card.projectTitle,
 	archived: card.archived,
 	updatedAt: DateTime.formatIso(card.updatedAt),
-	url: at(taskPath(card.number)),
+	url: at(taskPath(prefix, card.number)),
 })
 
 const projectSummaryOf = (project: ProjectWithProgress, at: Link): ProjectSummary => ({
@@ -577,6 +574,11 @@ export const DoorHandlers = DoorTools.toLayer(
 					agent: Headers.get(h, AGENT_HEADER),
 				}),
 			).pipe(Effect.mapError(() => refusal("Unauthorized"))),
+		)
+
+		/** The prefix before every task's number, as the workspace has it. */
+		const prefix = Effect.flatMap(headers, (h) =>
+			Effect.map(client.WorkspaceProfile.get(WORKSPACE, { headers: h }), prefixOf),
 		)
 
 		/** The receipts of the writes this call has made, for reads to wait on. */
@@ -651,7 +653,7 @@ export const DoorHandlers = DoorTools.toLayer(
 					? yield* Effect.fail(
 							refused(
 								"NotFound",
-								`${wordsFor("NotFound")} Task keys look like ${TASK_PREFIX}-12: search lists them.`,
+								`${wordsFor("NotFound")} Task keys look like ${yield* prefix}-12: search lists them.`,
 							),
 						)
 					: card
@@ -764,7 +766,7 @@ export const DoorHandlers = DoorTools.toLayer(
 								: value
 				const who = yield* actors
 				const full: TaskInFull = {
-					...summaryOf(card, at),
+					...summaryOf(yield* prefix, card, at),
 					description: task === undefined ? "" : textOf(texts, task.description),
 					filedAt: DateTime.formatIso(card.filedAt),
 					activity: activity.map((line) => ({
@@ -810,7 +812,10 @@ export const DoorHandlers = DoorTools.toLayer(
 		 * A task's fields, as an act answers. An agent filing a batch reads this
 		 * after every command, so it leaves out what get is for.
 		 */
-		const inBrief = (card: TaskFound) => Effect.map(link, (at) => summaryOf(card, at))
+		const inBrief = (card: TaskFound) =>
+			Effect.gen(function* () {
+				return summaryOf(yield* prefix, card, yield* link)
+			})
 
 		/** A project's fields, as an act answers. */
 		const projectInBrief = (project: ProjectWithProgress) =>
@@ -822,6 +827,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				const at = yield* link
 				// Its newest tasks: search reads the rest, a page at a time.
 				const page = yield* taskPage({ project: project.id }, { take: TASKS_IN_A_PROJECT })
+				const keys = yield* prefix
 				const cards = page.entries
 				const detail = yield* client.ProjectDetail.get(project.id, { headers: h })
 				const activity: ReadonlyArray<ProjectActivityEntry> = detail?.activity ?? []
@@ -846,7 +852,7 @@ export const DoorHandlers = DoorTools.toLayer(
 				const full: ProjectInFull = {
 					...projectSummaryOf(project, at),
 					description: description === undefined ? "" : textOf(texts, description),
-					tasks: cards.map((card) => summaryOf(card, at)),
+					tasks: cards.map((card) => summaryOf(keys, card, at)),
 					moreTasks: page.cursor !== null,
 					activity: activity.map((line) => ({
 						by: who(line.by),
@@ -905,6 +911,8 @@ export const DoorHandlers = DoorTools.toLayer(
 		const act = (command: Command, input: unknown, key: string | undefined) =>
 			Effect.gen(function* () {
 				const { person } = yield* who
+				const keys = yield* prefix
+				const keyOf = (card: { readonly number: number }) => taskKey(keys, card)
 				switch (command) {
 					case "TaskFile": {
 						const given = yield* decode(Acts.TaskFile.input, input)
@@ -927,7 +935,7 @@ export const DoorHandlers = DoorTools.toLayer(
 								),
 							key,
 						)
-						return { done: `Filed ${TASK_PREFIX}-${reply.number}`, task: `${reply.number}` }
+						return { done: `Filed ${keyOf(reply)}`, task: `${reply.number}` }
 					}
 					case "TaskRename": {
 						const given = yield* decode(Acts.TaskRename.input, input)
@@ -1315,7 +1323,8 @@ export const DoorHandlers = DoorTools.toLayer(
 							},
 							{ after, take: max },
 						)
-						const found = page.entries.map((card) => summaryOf(card, at))
+						const keys = yield* prefix
+						const found = page.entries.map((card) => summaryOf(keys, card, at))
 						const cursor = page.cursor
 						return {
 							tasks: found,
@@ -1395,7 +1404,7 @@ export const DoorMcp = McpServer.toolkit(DoorTools).pipe(
 		McpServer.layerHttpRequestScoped({
 			name: "kira",
 			version: "0.1.0",
-			instructions: `Kira is the team's task tracker. Tasks have keys like ${TASK_PREFIX}-12 and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things. Every change is recorded as made by this agent for its person, and can be undone.`,
+			instructions: `Kira is the team's task tracker. Tasks have keys like KIR-12 (the workspace's prefix, then the task's number) and may be part of a project, named by its name. Use search and get to read, describe to see the commands, and act to change things. Every change is recorded as made by this agent for its person, and can be undone.`,
 			path: "/mcp",
 			protocols: [McpProtocol.v2026_07_28],
 		}),

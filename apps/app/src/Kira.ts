@@ -4,6 +4,9 @@ import type { TaskId } from "@kira/tasks/Task.id"
 import type { TaskCard, TaskDetails, TaskListed } from "@kira/tasks/TaskCard"
 import { WORKSPACE } from "@kira/core/Workspace"
 import { wordsFor } from "@kira/domain/Refusals"
+import type { TaskPrefix } from "@kira/core/Workspace"
+import { prefixOf } from "@kira/core/Workspace/WorkspaceProfile.view"
+import type { WorkspaceProfileState } from "@kira/core/Workspace/WorkspaceProfile.view"
 import { WorkspaceApi } from "@kira/domain/WorkspaceApi.api"
 import { Command, Query } from "effect/ui"
 import { DateTime, Effect, Option, Schema } from "effect"
@@ -299,6 +302,15 @@ type AgentsResult = AsyncResult.AsyncResult<
 	DomainEffectUI.Snapshot<{ readonly agents: Readonly<Record<string, AgentEntry>> }>,
 	unknown
 >
+
+type ProfileResult = AsyncResult.AsyncResult<
+	DomainEffectUI.Snapshot<WorkspaceProfileState>,
+	unknown
+>
+
+/** The prefix before every task's number: the first prefix until the workspace's profile has loaded. */
+export const prefixShown = (profile: ProfileResult): TaskPrefix =>
+	prefixOf(Option.getOrUndefined(Option.flatMap(AsyncResult.value(profile), ({ state }) => state)))
 
 const agentsOf = (agents: AgentsResult): ReadonlyArray<readonly [string, AgentEntry]> =>
 	Option.match(AsyncResult.value(agents), {

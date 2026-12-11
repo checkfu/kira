@@ -160,6 +160,8 @@ it.effect("a list comes with its titles opened, and finds tasks by their words o
 		]),
 		Story.query(TaskSearch, { text: "task 12" }, [{ number: 12 }]),
 		Story.query(TaskSearch, { text: "KIR-1" }, [{ number: 12 }, { number: 1 }]),
+		// a key finds its task by the number after the dash, whatever the prefix
+		Story.query(TaskSearch, { text: "ABC-12" }, [{ number: 12 }]),
 		Story.query(TaskSearch, { text: "nothing" }, []),
 	),
 )

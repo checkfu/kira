@@ -17,6 +17,9 @@
 	"aggregate Task": {
 		"shape": "d43c0db4cec82827"
 	},
+	"aggregate WorkspaceSettings": {
+		"shape": "adc52a0f2d8bccd5"
+	},
 	"event AgentConnected": {
 		"shape": "5bf863c652066ea4"
 	},
@@ -117,6 +120,9 @@
 		"version": 0,
 		"shape": "14bb332a3134f112"
 	},
+	"event WorkspaceClaimed": {
+		"shape": "cd93c8756f02ead5"
+	},
 	"projection ProjectCards": {
 		"version": 0,
 		"shape": "5e59ae9962b5703a"
@@ -152,5 +158,9 @@
 	"view TaskPulse": {
 		"version": 0,
 		"shape": "3d7a597f09fed18e"
+	},
+	"view WorkspaceProfile": {
+		"version": 0,
+		"shape": "dc9f2548d7a81f0a"
 	}
 }

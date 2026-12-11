@@ -1,4 +1,5 @@
 import { TASK_ROUTE, PROJECT_ROUTE } from "@kira/core/Address"
+import type { TaskPrefix } from "@kira/core/Workspace"
 import { Route } from "effect/ui"
 import { Schema } from "effect"
 import type { Task } from "./Task.ts"
@@ -28,15 +29,14 @@ const slugOf = (title: string) =>
 		.slice(0, 60)
 		.replace(/-+$/u, "")
 
-export const taskHref = (task: Pick<Task, "number" | "title">) =>
-	AppRoute.print(
-		AppRoute.Task({ params: { key: taskKey(task), slug: slugOf(task.title) || "task" } }),
-	)
+/** Where a task opens: its key, then its title, so a link reads as what it names. */
+export const taskRoute = (prefix: TaskPrefix, task: Pick<Task, "number" | "title">) =>
+	AppRoute.Task({ params: { key: taskKey(prefix, task), slug: slugOf(task.title) || "task" } })
 
-export const numberOfKey = (key: string) => {
-	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key)?.[1]
-	return digits === undefined ? undefined : Number(digits)
-}
+export const taskHref = (prefix: TaskPrefix, task: Pick<Task, "number" | "title">) =>
+	AppRoute.print(taskRoute(prefix, task))
+
+export { numberOfKey } from "@kira/core/Workspace"
 
 export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))
 

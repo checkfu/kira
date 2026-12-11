@@ -10,7 +10,6 @@ import { TaskAssigned } from "./TaskAssign.command.ts"
 import { Task } from "./Task.aggregate.ts"
 import type { TaskId } from "./Task.id.ts"
 import { Priority, Status } from "./Task.values.ts"
-import { taskKey } from "./TaskCard.ts"
 import type { TaskCard, TaskListed } from "./TaskCard.ts"
 import { foldRow } from "@kira/core/StoredRow"
 import type { StoredRow } from "@kira/core/StoredRow"
@@ -82,12 +81,24 @@ export const boardCursor = (cursor: string) => {
 		: { status, priority, number }
 }
 
-/** The words of a search, lowercased. */
+/**
+ * The words of a search, lowercased. A key keeps only its number after the
+ * dash ("kir-12" is "-12"): search finds a task by its key whatever the
+ * workspace's prefix, as its words hold the number after a dash.
+ */
 export const wordsOf = (text: string) =>
 	text
 		.toLowerCase()
 		.split(/\s+/u)
 		.filter((word) => word !== "")
+		.map((word) => word.replace(/^\p{L}+(?=-\d+$)/u, ""))
+
+/**
+ * What search finds a task by: its number after a dash, then its title. Rows
+ * indexed before held the key whole ("KIR-12"), which holds "-12" too.
+ */
+export const searchWordsOf = (card: Pick<TaskCard, "number">, title: string) =>
+	`-${card.number} ${title}`
 
 /** How far a project is: done tasks out of those that count. */
 export interface Progress {
@@ -169,7 +180,7 @@ const matches = (card: TaskListed, filter: TaskCardFilter) =>
 	(filter.number === undefined || card.number === filter.number) &&
 	(filter.text === undefined ||
 		wordsOf(filter.text).every((word) =>
-			`${taskKey(card)} ${card.titleText}`.toLowerCase().includes(word),
+			searchWordsOf(card, card.titleText).toLowerCase().includes(word),
 		))
 
 /** Sorts cards into an order. */
