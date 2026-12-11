@@ -6,6 +6,7 @@ import {
 	ProjectInFull,
 	ProjectSummary,
 	TaskInFull,
+	ActLine,
 	TaskSummary,
 } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
@@ -155,22 +156,7 @@ const ActMany = Tool.make("act_many", {
 	description:
 		"Run up to 100 commands (see describe) one after another. Each stands alone: a refused command answers why, the rest still run, and nothing is rolled back. Answers one short line per command, in the order sent, with its index: what it did and the task's key or project's name, or why it was refused. Sending the list again is safe only for commands that carry a `key`: those run once; a command without one runs again.",
 	parameters: Schema.Struct({ commands: Schema.Array(OneCommand) }),
-	success: Schema.Array(
-		Schema.Union([
-			Schema.Struct({
-				index: Schema.Int,
-				key: Schema.NullOr(Schema.String),
-				done: Schema.String,
-				task: Schema.optional(Schema.String),
-				project: Schema.optional(Schema.String),
-			}),
-			Schema.Struct({
-				key: Schema.NullOr(Schema.String),
-				refused: Schema.String,
-				reason: Schema.String,
-			}),
-		]),
-	),
+	success: Schema.Array(ActLine),
 	failure: DoorRefused,
 	failureMode: "return",
 })

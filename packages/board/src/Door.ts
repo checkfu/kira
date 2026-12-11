@@ -358,22 +358,26 @@ export interface ActAnswer {
 /** How many commands one actMany call may run. */
 const MANY = 100
 
-/** One command's answer in actMany: what it did to which task or project, or why it refused. */
-export type ActLine =
-	| {
-			/** the command's place in the list, from 0 */
-			readonly index: number
-			readonly key: string | null
-			readonly done: string
-			readonly task?: string
-			readonly project?: string
-	  }
-	| {
-			readonly index: number
-			readonly key: string | null
-			readonly refused: string
-			readonly reason: string
-	  }
+/** One command's answer in actMany: what it did to which task or project, or why it was refused. */
+export const ActLine = Schema.Union([
+	Schema.Struct({
+		/** the command's place in the list, from 0 */
+		index: Schema.Int,
+		key: Schema.NullOr(Schema.String),
+		done: Schema.String,
+		/** the task's key, KIR-12 */
+		task: Schema.optional(Schema.String),
+		/** the project's name */
+		project: Schema.optional(Schema.String),
+	}),
+	Schema.Struct({
+		index: Schema.Int,
+		key: Schema.NullOr(Schema.String),
+		refused: Schema.String,
+		reason: Schema.String,
+	}),
+])
+export type ActLine = typeof ActLine.Type
 
 /** The call an agent makes: who it is, and how the door makes links and ids for it. */
 export interface DoorCall {
