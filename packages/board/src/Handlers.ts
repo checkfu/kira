@@ -75,9 +75,13 @@ export const handlers = (
 				board.agents.admit(email, agent, agent === null ? "screen" : "mcp", at),
 			)
 		})
-	/** A read: for members only. */
+	/**
+	 * A read: for members only. Someone not let in is refused, as an answer:
+	 * a defect would fail every other call in flight, the welcome screen's
+	 * Me among them.
+	 */
 	const read = <A>(headers: Headers.Headers, work: () => A) =>
-		Effect.andThen(Effect.orDie(member(headers)), run(work)).pipe(Effect.orDie)
+		Effect.andThen(member(headers), run(work))
 	/** A command: by a member, who is written into history. */
 	const change = <A>(headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(member(headers), (actor) => run(() => work(actor)))

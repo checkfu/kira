@@ -244,7 +244,7 @@ export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
 	page: TaskPage,
 	items: (page) => page.entries,
 	key: (task) => task.id,
-	error: UiRpc.UiRpcError,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
 	cursor: Schema.String,
 	next: (page) => Option.fromNullishOr(page.cursor),
 	staleTime: "30 seconds",
@@ -271,7 +271,7 @@ const allPages = <A>(
 		after: string | undefined,
 	) => Effect.Effect<
 		{ readonly entries: ReadonlyArray<A>; readonly cursor: string | null },
-		RpcClientError.RpcClientError
+		RpcClientError.RpcClientError | Refused
 	>,
 ) =>
 	Effect.gen(function* () {
@@ -288,7 +288,7 @@ const allPages = <A>(
 /** Every project, archived ones too, newest first. Lists leave archived ones out themselves. */
 export class Projects extends Query.Service<Projects>()("kira/Projects", {
 	success: Schema.Array(ProjectListed),
-	error: UiRpc.UiRpcError,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
@@ -308,7 +308,7 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 /** The caller's coding sessions, archived ones too, newest first. */
 export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessions", {
 	success: Schema.Array(CodeSessionListed),
-	error: UiRpc.UiRpcError,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
 	staleTime: "1 minute",
 }) {
 	static readonly layer = this.toLayer(
