@@ -4,6 +4,7 @@ import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeStars } from "./Stars.ts"
 import { makeMessages, messageType } from "./Messages.ts"
+import { makeUpdates, updateType } from "./Updates.ts"
 import { makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
@@ -38,6 +39,7 @@ export const makeBoard = (sql: Sql) => {
 		projectType(sql),
 		codeSessionType(sql),
 		messageType(sql),
+		updateType(sql),
 		linkType(sql),
 	])
 	const setting = (name: string): string | undefined =>
@@ -52,6 +54,7 @@ export const makeBoard = (sql: Sql) => {
 	const projects = makeProjects(sql, records)
 	const code = makeCodeSessions(sql, records)
 	const messages = makeMessages(sql, records)
+	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
@@ -88,6 +91,7 @@ export const makeBoard = (sql: Sql) => {
 		projects,
 		code,
 		messages,
+		updates,
 		links,
 		stars,
 

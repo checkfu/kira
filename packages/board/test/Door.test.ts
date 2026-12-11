@@ -294,7 +294,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
-		assert.strictEqual(describe().commands.length, 28)
+		assert.strictEqual(describe().commands.length, 29)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -405,6 +405,45 @@ describe("the door", () => {
 		)
 		// a filter makes it a question about tasks alone
 		assert.deepStrictEqual(search({ text: "safari", status: "open" }, call).messages, [])
+	})
+
+	it("posts an update for its person, shown as theirs via the agent, with the project's health", () => {
+		const { act, board, call, get, search } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		assert.isNull(get({ project: "Launch" }, call).project?.health)
+		const posted = act(
+			{
+				command: "ProjectPostUpdate",
+				input: { project: "launch", health: "at_risk", description: " Waiting on review " },
+				key: "u1",
+			},
+			call,
+		)
+		assert.strictEqual(posted.done, "Posted an update on Launch")
+		assert.strictEqual(posted.project?.health, "at_risk")
+		const project = get({ project: "Launch" }, call).project
+		assert.deepStrictEqual(project?.updates, [
+			{
+				health: "at_risk",
+				by: "Ada via Claude",
+				said: "Waiting on review",
+				at: "2027-01-15T08:00:00.000Z",
+			},
+		])
+		assert.strictEqual(search({ text: "launch" }, call).projects[0]?.health, "at_risk")
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{
+						command: "ProjectPostUpdate",
+						input: { project: "Launch", health: "fine", description: "x" },
+						key: "u2",
+					},
+					call,
+				),
+			),
+			"BadInput",
+		)
 	})
 
 	it("links tasks with one vocabulary in and out, and shows them in get and activity", () => {

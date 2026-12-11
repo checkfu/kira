@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import { Health } from "./Updates.ts"
 import { AgentId } from "./Agents.ts"
 import type { Board } from "./Board.ts"
 import { ProjectStatus } from "./Projects.ts"
@@ -160,9 +161,21 @@ export const ProjectSummary = Schema.Struct({
 	target: Schema.NullOr(Schema.String),
 	archived: Schema.Boolean,
 	progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }),
+	health: Schema.NullOr(Health).annotate({
+		description: "How it is going, from its latest update; null before any update",
+	}),
 	url: Schema.String.annotate({ description: "Where a person opens the project in the app" }),
 })
 export type ProjectSummary = typeof ProjectSummary.Type
+
+/** An update on a project, as get shows it. */
+export const UpdateLine = Schema.Struct({
+	health: Health,
+	by: Schema.String,
+	said: Schema.String,
+	at: Schema.String,
+})
+export type UpdateLine = typeof UpdateLine.Type
 
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
@@ -172,6 +185,9 @@ export const ProjectInFull = Schema.Struct({
 	}),
 	moreTasks: Schema.Boolean.annotate({
 		description: "Whether the project holds more tasks than these",
+	}),
+	updates: Schema.Array(UpdateLine).annotate({
+		description: "Its newest updates, at most 5, newest first",
 	}),
 	activity: Schema.Array(ActivityLine),
 	...linksField,
@@ -351,6 +367,10 @@ export const Acts = {
 		does: "Set the day a project should be done, or null. A target before the start moves the start too.",
 		input: Schema.Struct({ project: ProjectName, target: Schema.NullOr(DayText) }),
 	},
+	ProjectPostUpdate: {
+		does: 'Post an update on a project: its health ("on_track", "at_risk" or "off_track") and what to say. An update never changes; post a new one to correct it. An agent posts it for its person, shown as theirs via the agent.',
+		input: Schema.Struct({ project: ProjectName, health: Health, description: Schema.String }),
+	},
 	ProjectArchive: {
 		does: "Put a project away. Its tasks stay where they are. Undone by ProjectRestore.",
 		input: Schema.Struct({ project: ProjectName }),
@@ -391,6 +411,7 @@ export const COMMANDS = [
 	"ProjectSetLead",
 	"ProjectSetStart",
 	"ProjectSetTarget",
+	"ProjectPostUpdate",
 	"ProjectArchive",
 	"ProjectRestore",
 	"Undo",
@@ -455,10 +476,11 @@ export interface DoorCall {
 	/** A path in the app as a link a person can open. */
 	readonly link: (path: string) => string
 	/** A new record's id. */
-	readonly newId: (type: "task" | "project" | "message") => string
+	readonly newId: (type: "task" | "project" | "message" | "update") => string
 }
 
 const TASKS_IN_A_PROJECT = 100
+const UPDATES_SHOWN = 5
 
 const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -469,6 +491,7 @@ const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummar
 	target: dayText(project.target),
 	archived: project.archived,
 	progress: { done: project.done, total: project.tasks },
+	health: project.health,
 	url: call.link(`/project/${project.id}`),
 })
 
@@ -617,6 +640,23 @@ export const makeDoor = (board: Board) => {
 		})
 	}
 	/** A record's newest messages, oldest first, named as activity names people. */
+	/** A project's newest updates, each with who wrote it as the thread names them. */
+	const updatesOf = (project: string): ReadonlyArray<UpdateLine> => {
+		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
+		return board.updates
+			.of(project)
+			.slice(0, UPDATES_SHOWN)
+			.map((update) => {
+				const person = names.get(update.author) ?? update.author
+				const via = update.by === update.author ? undefined : board.agentName(update.by)
+				return {
+					health: update.health,
+					by: via === undefined ? person : `${person} via ${via}`,
+					said: update.description,
+					at: new Date(update.createdAt).toISOString(),
+				}
+			})
+	}
 	const threadOf = (type: "task" | "project", id: string) => {
 		const names = new Map(board.people.list().map((person) => [person.email, person.name]))
 		const all = board.messages.thread(type, id)
@@ -1060,6 +1100,21 @@ export const makeDoor = (board: Board) => {
 					project: id,
 				}
 			}
+			case "ProjectPostUpdate": {
+				const given = decode(Acts.ProjectPostUpdate.input, input)
+				const project = findProject(given.project)
+				board.updates.post(
+					{
+						id: call.newId("update"),
+						project: project.id,
+						health: given.health,
+						description: given.description.trim(),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Posted an update on ${project.title}`, project: project.id }
+			}
 			case "ProjectArchive": {
 				const given = decode(Acts.ProjectArchive.input, input)
 				const { id } = editProject(given.project, "archived", true, false, call, key)
@@ -1195,6 +1250,7 @@ export const makeDoor = (board: Board) => {
 						moreTasks: page.cursor !== null,
 						activity: activityOf("project", listed.id),
 						links: linksOf("project", listed.id),
+						updates: updatesOf(listed.id),
 						...threadOf("project", listed.id),
 					},
 				}

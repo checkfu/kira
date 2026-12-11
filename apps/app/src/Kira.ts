@@ -907,7 +907,7 @@ export const restoreProject = (request: string, id: string) =>
 /** One field of a project, from what the screen showed to what the person chose. */
 export const editProject = (
 	request: string,
-	shown: Omit<ShownProject, "tasks" | "done">,
+	shown: Omit<ShownProject, "tasks" | "done" | "health">,
 	change: Omit<ProjectChange, "description">,
 ) => {
 	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"

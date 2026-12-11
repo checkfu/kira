@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { Health, HEALTH_OF_PROJECT } from "./Updates.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -53,6 +54,8 @@ export const ProjectListed = Schema.Struct({
 	...Project.mapFields(({ description: _, ...fields }) => fields).fields,
 	tasks: Schema.Int,
 	done: Schema.Int,
+	/** Its latest live update's health; null before any. */
+	health: Schema.NullOr(Health),
 })
 export type ProjectListed = typeof ProjectListed.Type
 
@@ -255,7 +258,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS tasks,
-					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status = 'done') AS done
+					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status = 'done') AS done,
+					${HEALTH_OF_PROJECT} AS health
 				FROM projects ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
 				ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,
 				...binds,
