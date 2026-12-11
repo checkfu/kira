@@ -18,7 +18,7 @@ const timed = (work: () => void) => {
 }
 const board = () => {
 	const made = makeBoard(memory())
-	made.people.join(ADA, "Ada", 1)
+	made.people.join(ADA, "Ada", person(ADA, 1))
 	return made
 }
 const refused = (tag: RefusalTag, work: () => void) => {
@@ -283,7 +283,7 @@ describe("backup", () => {
 	it("a backup restored into an empty workspace is the same workspace", () => {
 		const first = memory()
 		const made = makeBoard(first)
-		made.people.join(ADA, "Ada", 1)
+		made.people.join(ADA, "Ada", person(ADA, 1))
 		made.projects.create({ id: "p1", title: "Launch" }, ada(), "k1")
 		made.tasks.file({ id: "a", title: "Fix the login page", project: "p1" }, ada(), "k2")
 		made.tasks.edit("a", "status", "backlog", "todo", claude, "k3")

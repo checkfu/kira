@@ -1,5 +1,6 @@
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
+import { actorOf } from "./Agents.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -59,16 +60,11 @@ export const handlers = (
 	const member = (headers: Headers.Headers) =>
 		Effect.gen(function* () {
 			const email = yield* signedIn(headers)
-			if (!board.people.has(email)) {
-				return yield* refusal("NotAMember")
-			}
 			const agent = Option.getOrNull(Headers.get(headers, names.agent))
 			const at = yield* Clock.currentTimeMillis
-			const actor: Actor =
-				agent === null
-					? { by: email, kind: "person", for: email, door: "screen", at }
-					: { by: agent, kind: "agent", for: email, door: "mcp", at }
-			return actor
+			return yield* run(() =>
+				board.agents.admit(email, agent, agent === null ? "screen" : "mcp", at),
+			)
 		})
 	/** A read: for members only. */
 	const read = <A>(headers: Headers.Headers, work: () => A) =>
@@ -80,16 +76,29 @@ export const handlers = (
 		Me: (_, { headers }) =>
 			Effect.map(Effect.orDie(signedIn(headers)), (email) => ({
 				email,
-				name: board.people.list().find((person) => person.email === email)?.name ?? null,
+				name: board.people.get(email)?.name ?? null,
 				prefix: board.settings.prefix(),
 			})),
 		Join: ({ name }, { headers }) =>
 			Effect.gen(function* () {
 				const email = yield* signedIn(headers)
+				const agent = Option.getOrNull(Headers.get(headers, names.agent))
 				const at = yield* Clock.currentTimeMillis
-				yield* run(() => board.people.join(email, name, at))
+				yield* run(() =>
+					board.people.join(
+						email,
+						name,
+						actorOf(email, agent, agent === null ? "screen" : "mcp", at),
+					),
+				)
 			}),
 		People: (_, { headers }) => read(headers, () => board.people.list()),
+		Agents: (_, { headers }) =>
+			Effect.flatMap(member(headers), (actor) =>
+				run(() => board.agents.of(actor.for ?? actor.by)),
+			).pipe(Effect.orDie),
+		AgentDisconnect: ({ id }, { headers }) =>
+			change(headers, (actor) => board.agents.disconnect(id, actor)),
 		Pulse: (_, { headers }) => read(headers, () => board.pulse()),
 
 		TaskList: ({ filter, order, after, take }, { headers }) =>

@@ -1,10 +1,12 @@
 import { Schema } from "effect"
+import { makeAgents } from "./Agents.ts"
+import { makePeople } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
 import { makeRecords } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { any, migrate, rows } from "./Sql.ts"
+import { migrate, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import { makeTasks, taskType } from "./Tasks.ts"
@@ -22,6 +24,7 @@ export const FIRST_PREFIX = "KIR"
  */
 export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
+	const people = makePeople(sql)
 	const records = makeRecords(sql, [taskType(sql), projectType(sql)])
 	const setting = (name: string): string | undefined =>
 		rows(
@@ -35,23 +38,8 @@ export const makeBoard = (sql: Sql) => {
 		tasks: makeTasks(sql, records),
 		projects: makeProjects(sql, records),
 
-		people: {
-			/** Adds a person, or renames one already here. */
-			join: (email: string, name: string, at: number) =>
-				sql.run(
-					"INSERT INTO people (email, name, joined_at) VALUES (?, ?, ?) ON CONFLICT (email) DO UPDATE SET name = excluded.name",
-					email,
-					name,
-					at,
-				),
-			has: (email: string): boolean => any(sql, "SELECT 1 FROM people WHERE email = ?", email),
-			list: () =>
-				rows(
-					sql,
-					Schema.Struct({ email: Schema.String, name: Schema.String }),
-					"SELECT email, name FROM people ORDER BY name",
-				),
-		},
+		people,
+		agents: makeAgents(sql, people),
 
 		settings: {
 			/** The letters before a task's number: KIR-12. */
