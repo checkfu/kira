@@ -19,7 +19,12 @@ const PAGE = 20
 
 const Export = Schema.Struct({
 	projects: Schema.Array(Schema.Unknown),
-	tasks: Schema.Array(Schema.Struct({ number: Schema.Int })),
+	// a task's other fields go to the server as they are: it checks them, so keep every key here
+	tasks: Schema.Array(
+		Schema.StructWithRest(Schema.Struct({ number: Schema.Int }), [
+			Schema.Record(Schema.String, Schema.Unknown),
+		]),
+	),
 })
 
 const Summary = Schema.Struct({
