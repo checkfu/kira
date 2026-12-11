@@ -11,8 +11,9 @@ import {
 	TaskSummary,
 } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
+import { refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
-import { APP_URL_HEADER } from "@kira/board/Handlers"
+import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
 import type { CallerHeaders } from "@kira/board/Handlers"
 import { Status } from "@kira/board/Tasks"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
@@ -176,7 +177,8 @@ const ActMany = Tool.make("act_many", {
 export const DoorTools = Toolkit.make(Whoami, Search, Get, Describe, Act, ActMany)
 
 /** The door's MCP endpoint over a board: request-scoped, so nothing outlives a request. */
-export const doorMcp = (board: Board, names: CallerHeaders) => {
+/** The door's tools, answered from one board: what the MCP server serves. */
+export const doorHandlers = (board: Board, names: CallerHeaders) => {
 	const door = makeDoor(board)
 	/** The agent calling, admitted by the board on every call, with how its links and ids are made. */
 	const call = Effect.gen(function* () {
@@ -206,14 +208,39 @@ export const doorMcp = (board: Board, names: CallerHeaders) => {
 	const answer = <A>(work: (caller: DoorCall) => A) =>
 		Effect.flatMap(call, (caller) => Effect.fromResult(answering(() => work(caller))))
 
+	/**
+	 * A read's answer. One the database can't give is logged under its name and
+	 * answered as Unavailable, in the words any refusal has, not a broken call.
+	 */
+	const answerRead = <A>(name: string, work: (caller: DoorCall) => A) =>
+		Effect.flatMap(call, (caller) =>
+			Effect.catchDefect(
+				Effect.suspend(() => Effect.fromResult(answering(() => work(caller)))),
+				(defect) =>
+					Effect.andThen(
+						logUnreadable(name, defect),
+						Effect.fromResult(
+							answering((): A => {
+								throw refusal("Unavailable")
+							}),
+						),
+					),
+			),
+		)
+
 	const handlers = DoorTools.toLayer({
-		whoami: () => answer((caller) => door.whoami(caller)),
-		search: (given) => answer((caller) => door.search(given, caller)),
-		get: (given) => answer((caller) => door.get(given, caller)),
+		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),
+		search: (given) => answerRead("search", (caller) => door.search(given, caller)),
+		get: (given) => answerRead("get", (caller) => door.get(given, caller)),
 		describe: () => Effect.succeed(door.describe()),
 		act: (given) => answer((caller) => door.act(given, caller)),
 		act_many: (given) => answer((caller) => door.actMany(given, caller)),
 	})
+	return handlers
+}
+
+export const doorMcp = (board: Board, names: CallerHeaders) => {
+	const handlers = doorHandlers(board, names)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(

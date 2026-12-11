@@ -45,6 +45,23 @@ const run = <A>(work: () => A): Effect.Effect<A, Refused> =>
 		}
 	})
 
+/**
+ * A read that failed for a reason the board didn't give (a database that
+ * can't answer): logged under the call's name, as the bug it is, and
+ * answered as Unavailable, a refusal the screen and the door can word and
+ * try again, not a defect that fails the reader.
+ */
+export const unavailable =
+	(name: string) =>
+	<A, E>(read: Effect.Effect<A, E>): Effect.Effect<A, E | Refused> =>
+		Effect.catchDefect(read, (defect) =>
+			Effect.andThen(logUnreadable(name, defect), Effect.fail(refusal("Unavailable"))),
+		)
+
+/** The log line for a read that failed: its name, to find it by, and the defect. */
+export const logUnreadable = (name: string, defect: unknown) =>
+	Effect.logError(`${name} could not be read`, defect).pipe(Effect.annotateLogs({ read: name }))
+
 const found = <A>(record: A | undefined): A => {
 	if (record === undefined) {
 		throw refusal("NotFound")
@@ -77,12 +94,11 @@ export const handlers = (
 			)
 		})
 	/**
-	 * A read: for members only. Someone not let in is refused, as an answer:
-	 * a defect would fail every other call in flight, the welcome screen's
-	 * Me among them.
+	 * A read: for members only. Someone not let in is refused, as an answer
+	 * the screen can word, not a defect.
 	 */
-	const read = <A>(headers: Headers.Headers, work: () => A) =>
-		Effect.andThen(member(headers), run(work))
+	const read = <A>(name: string, headers: Headers.Headers, work: (actor: Actor) => A) =>
+		Effect.flatMap(member(headers), (actor) => unavailable(name)(run(() => work(actor))))
 	/** A command: by a member, who is written into history. */
 	const change = <A>(headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(member(headers), (actor) => run(() => work(actor)))
@@ -106,24 +122,25 @@ export const handlers = (
 					),
 				)
 			}),
-		People: (_, { headers }) => read(headers, () => board.people.list()),
+		People: (_, { headers }) => read("People", headers, () => board.people.list()),
 		Agents: (_, { headers }) =>
-			Effect.flatMap(member(headers), (actor) => run(() => board.agents.of(actor.for ?? actor.by))),
+			read("Agents", headers, (actor) => board.agents.of(actor.for ?? actor.by)),
 		AgentDisconnect: ({ id }, { headers }) =>
 			change(headers, (actor) => board.agents.disconnect(id, actor)),
-		Pulse: (_, { headers }) => read(headers, () => board.pulse()),
+		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
 
 		TaskList: ({ filter, order, after, take }, { headers }) =>
-			read(headers, () =>
+			read("TaskList", headers, () =>
 				board.tasks.list(filter, {
 					take,
 					...(order === undefined ? {} : { order }),
 					...(after === undefined ? {} : { after }),
 				}),
 			),
-		TaskCounts: ({ filter }, { headers }) => read(headers, () => board.tasks.counts(filter)),
+		TaskCounts: ({ filter }, { headers }) =>
+			read("TaskCounts", headers, () => board.tasks.counts(filter)),
 		TaskGet: ({ number }, { headers }) =>
-			change(headers, () => {
+			read("TaskGet", headers, () => {
 				const task = found(board.tasks.byNumber(number))
 				const original = task.original === null ? undefined : board.tasks.get(task.original)
 				const parent = task.parent === null ? undefined : board.tasks.get(task.parent)
@@ -154,11 +171,11 @@ export const handlers = (
 			change(headers, (actor) => board.tasks.edit(id, field, was, to, actor, key)),
 
 		ProjectList: ({ filter, after, take }, { headers }) =>
-			read(headers, () =>
+			read("ProjectList", headers, () =>
 				board.projects.list(filter, { take, ...(after === undefined ? {} : { after }) }),
 			),
 		ProjectGet: ({ id }, { headers }) =>
-			change(headers, () => ({
+			read("ProjectGet", headers, () => ({
 				project: found(board.projects.get(id)),
 				history: board.activity("project", id),
 				links: board.links.of("project", id),
@@ -173,7 +190,7 @@ export const handlers = (
 			change(headers, (actor) => board.projects.purge(id, actor, key)),
 
 		BackupTake: (_, { headers }) =>
-			change(headers, (actor) => {
+			read("BackupTake", headers, (actor) => {
 				personOnly("TakeBackup", actor)
 				return board.backup()
 			}),
@@ -184,16 +201,14 @@ export const handlers = (
 				run(() => board.restore(backup)),
 			),
 		CodeList: ({ filter, after, take }, { headers }) =>
-			Effect.flatMap(member(headers), (actor) =>
-				run(() =>
-					board.code.list(actor.for ?? actor.by, filter, {
-						take,
-						...(after === undefined ? {} : { after }),
-					}),
-				),
+			read("CodeList", headers, (actor) =>
+				board.code.list(actor.for ?? actor.by, filter, {
+					take,
+					...(after === undefined ? {} : { after }),
+				}),
 			),
 		CodeGet: ({ id }, { headers }) =>
-			change(headers, (actor) => {
+			read("CodeGet", headers, (actor) => {
 				const session = found(board.code.get(id))
 				if (session.owner !== (actor.for ?? actor.by)) {
 					throw refusal("NotYours")
@@ -217,9 +232,10 @@ export const handlers = (
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
-		Search: ({ text, take }, { headers }) => read(headers, () => board.search(text, take)),
+		Search: ({ text, take }, { headers }) =>
+			read("Search", headers, () => board.search(text, take)),
 		Stars: (_, { headers }) =>
-			Effect.flatMap(member(headers), (actor) => run(() => board.stars.of(actor.for ?? actor.by))),
+			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
 		StarSet: ({ type, id, on }, { headers }) =>
 			change(headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
@@ -228,13 +244,14 @@ export const handlers = (
 			change(headers, (actor) => board.links.link(link, actor, key)),
 		Unlink: ({ link, key }, { headers }) =>
 			change(headers, (actor) => board.links.unlink(link, actor, key)),
-		Updates: ({ project }, { headers }) => read(headers, () => board.updates.of(project)),
+		Updates: ({ project }, { headers }) =>
+			read("Updates", headers, () => board.updates.of(project)),
 		UpdatePost: ({ update, key }, { headers }) =>
 			change(headers, (actor) => board.updates.post(update, actor, key)),
 		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
 			change(headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
 		Thread: ({ homeType, home }, { headers }) =>
-			read(headers, () => board.messages.thread(homeType, home)),
+			read("Thread", headers, () => board.messages.thread(homeType, home)),
 		MessagePost: ({ message, key }, { headers }) =>
 			change(headers, (actor) => board.messages.post(message, actor, key)),
 		MessageEdit: ({ id, field, was, to, key }, { headers }) =>

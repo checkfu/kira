@@ -16,6 +16,7 @@ import { projectHref, taskHref } from "./routes.ts"
 import { taskKey } from "./Task.ts"
 import { statusField } from "./fields.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 
 const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
@@ -164,6 +165,14 @@ export const StarredLinks = Html.component({
 			h.section
 				.attrs({ "aria-label": name, ...sx(styles.section) })
 				.children(h.h3.attrs(sx(styles.heading)).children(name), ...these.map(linkOf))
+		if (AsyncResult.isFailure(h.queries.stars)) {
+			return h.section
+				.attrs({ "aria-label": "Favorites", ...sx(styles.section) })
+				.children(
+					h.h3.attrs(sx(styles.heading)).children("Favorites"),
+					NotLoaded(h, { key: "not-loaded", props: { what: "your stars" } }),
+				)
+		}
 		return h.div.children(
 			part(
 				"Projects",

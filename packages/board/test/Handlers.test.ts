@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Effect, Schema } from "effect"
+import { Cause, Effect, Exit, Logger, Schema } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { Backup } from "../src/Backup.ts"
@@ -50,6 +50,54 @@ const thrown = (work: () => void) =>
 	})
 
 describe("the server's answers", () => {
+	it.effect(
+		"a read the database can't answer is Unavailable, and the call beside it still answers",
+		() =>
+			Effect.gen(function* () {
+				const sql = memory()
+				const board = makeBoard(sql)
+				board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+				sql.run("DROP TABLE stars")
+				const logged: Array<string> = []
+				const api = yield* clientOf(board)
+				const [stars, people] = yield* Effect.all(
+					[refusedTag(api.Stars(undefined, ADA)), refusedTag(api.People(undefined, ADA))],
+					{ concurrency: "unbounded" },
+				).pipe(
+					Effect.provide(
+						Logger.layer([Logger.make(({ message }) => logged.push(JSON.stringify(message)))]),
+					),
+				)
+				assert.deepStrictEqual([stars, people], ["Unavailable", "ran"])
+				// still a bug to fix: the log names the read
+				assert.isTrue(logged.some((line) => line.includes("Stars could not be read")))
+			}),
+	)
+
+	it.effect("a command that fails mid-way fails that call only, and writes nothing", () =>
+		Effect.gen(function* () {
+			const sql = memory()
+			const board = makeBoard(sql)
+			board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+			// the task row goes in, then its change line can't be written
+			sql.run(
+				"CREATE TRIGGER broken AFTER INSERT ON changes WHEN NEW.type = 'task' BEGIN SELECT RAISE(ABORT, 'disk gone'); END",
+			)
+			const api = yield* clientOf(board)
+			const [filed, people] = yield* Effect.all(
+				[
+					Effect.exit(api.TaskFile({ task: { id: "a", title: "Fix it" }, key: "k1" }, ADA)),
+					refusedTag(api.People(undefined, ADA)),
+				],
+				{ concurrency: "unbounded" },
+			)
+			assert.isTrue(Exit.isFailure(filed) && Cause.hasDies(filed.cause))
+			assert.strictEqual(people, "ran")
+			assert.isUndefined(board.tasks.get("a"))
+			assert.deepStrictEqual(board.history("task", "a"), [])
+		}),
+	)
+
 	it.effect(
 		"someone signed in who hasn't joined is refused a read, and Me still answers beside it",
 		() =>

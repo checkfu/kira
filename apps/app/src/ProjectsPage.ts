@@ -49,6 +49,7 @@ import {
 	Projects,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 
 type Tab = "all" | "active" | "backlog" | "closed"
 const TabSchema = Schema.Literals(["all", "active", "backlog", "closed"])
@@ -365,6 +366,11 @@ export const ProjectsPage = Html.component({
 								},
 						fresh: model.fresh,
 						outcomes: model.outcomes,
+					},
+					slots: {
+						empty: readFailed(h.queries.projects)
+							? NotLoaded(h, { key: "not-loaded", props: { what: "the projects" } })
+							: null,
 					},
 					onEmit: only({
 						RequestedEdit: (edit) => ProjectsPageMessage.RequestedEdit(edit),

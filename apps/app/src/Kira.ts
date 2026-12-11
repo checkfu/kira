@@ -632,8 +632,9 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 }
 
 /**
- * Reads every list again: the pages a screen holds, the counts, the projects
- * and the open records. Run when the pulse says someone changed something.
+ * Reads everything again: the pages a screen holds, the counts, the projects,
+ * the open records, threads, updates and stars. Run when the pulse says
+ * someone changed something, and on Try again after a read failed.
  */
 export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll", {
 	args: {},
@@ -650,7 +651,12 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					ProjectGet.invalidate(),
 					CodeSessions.invalidate(),
 					People.invalidate(),
+					Agents.invalidate(),
 					Thread.invalidate(),
+					UpdatesOf.invalidate(),
+					StarsOf.invalidate(),
+					Everything.invalidate(),
+					CodeGet.invalidate(),
 				],
 				{ discard: true },
 			),
@@ -811,7 +817,7 @@ export const actorName = (actors: ReadonlyArray<Actor>, line: Change): string =>
 }
 
 /** What a screen says in place of what it could not read. */
-export const NOT_LOADED = "This couldn't be loaded. Check your connection, then reload the page."
+export const NOT_LOADED = "Try again in a moment. The rest of the page still works."
 
 /**
  * Whether a read failed. A screen asks before it says "nothing here" or

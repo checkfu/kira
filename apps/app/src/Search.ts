@@ -14,11 +14,12 @@ import { taskFields } from "./fields.ts"
 import type { Task } from "./Task.ts"
 import { taskKey } from "./Task.ts"
 import { commandKey, presses } from "./Keys.ts"
-import { Everything, GetMe, NOT_LOADED, prefixShown, readFailed } from "./Kira.ts"
+import { Everything, GetMe, prefixShown, readFailed } from "./Kira.ts"
 import { projectRing } from "./Project.ts"
 import { AppRoute, taskRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 
 export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -294,7 +295,7 @@ export const Search = Html.component({
 							.attrs(sx(styles.note))
 							.children(
 								readFailed(h.queries.found)
-									? NOT_LOADED
+									? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
 									: AsyncResult.isInitial(h.queries.found)
 										? "Searching…"
 										: model.query.trim() === ""
