@@ -183,7 +183,7 @@ export const ThreadPanel = Html.component({
 		const replyingTo =
 			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
 		const live = messages.filter((m) => !m.archived).length
-		return h.section.attrs({ "aria-label": "Thread", ...sx(styles.thread) }).children(
+		return h.section.attrs({ id: "thread", "aria-label": "Thread", ...sx(styles.thread) }).children(
 			h.h2
 				.attrs(sx(styles.head))
 				.children(
