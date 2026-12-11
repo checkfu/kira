@@ -446,6 +446,50 @@ describe("the door", () => {
 		)
 	})
 
+	it("answers a post on a project, and a retried key of any command, with where it shows", () => {
+		const { act, board, call } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		act({ command: "TaskFile", input: { title: "Schema" }, key: "f1" }, call)
+		act({ command: "TaskFile", input: { title: "API" }, key: "f2" }, call)
+		const sent = [
+			{ command: "MessagePost", input: { project: "Launch", body: "Kickoff Monday." }, key: "m1" },
+			{ command: "MessagePost", input: { task: "KIR-2", body: "Seen on Safari." }, key: "m2" },
+			{ command: "TaskLink", input: { task: "KIR-2", kind: "blocked_by", to: "KIR-1" }, key: "l1" },
+			{
+				command: "ProjectPostUpdate",
+				input: { project: "Launch", health: "on_track", description: "Fine." },
+				key: "u1",
+			},
+		] as const
+		const first = sent.map((given) => act(given, call))
+		assert.strictEqual(first[0]?.done, "Posted on Launch")
+		assert.strictEqual(first[0]?.project?.name, "Launch")
+		// the same keys again: nothing new runs, and each answer shows where the record is (a
+		// link by its first task end, as it's kept: KIR-1 blocks KIR-2)
+		const again = sent.map((given) => act(given, call))
+		assert.deepStrictEqual(
+			again.map((answer) => answer.task?.key ?? answer.project?.name),
+			["Launch", "KIR-2", "KIR-1", "Launch"],
+		)
+		assert.strictEqual(board.messages.thread("project", "p1").length, 1)
+		// once a task is erased, its keys say so rather than naming a record that isn't there
+		const kir1 = board.tasks.byNumber(1)
+		assert.isDefined(kir1)
+		act({ command: "TaskArchive", input: { task: "KIR-1" }, key: "a1" }, call)
+		board.tasks.purge(kir1?.id ?? "", person(ADA, 1), "purge1")
+		for (const given of [
+			sent[2],
+			{ command: "TaskFile", input: { title: "Schema" }, key: "f1" },
+		] as const) {
+			const answer = act(given, call)
+			assert.strictEqual(
+				answer.done,
+				"This key ran before, so nothing new ran. What it changed has since been erased.",
+			)
+			assert.isUndefined(answer.task)
+		}
+	})
+
 	it("links tasks with one vocabulary in and out, and shows them in get and activity", () => {
 		const { act, board, call, get } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")

@@ -255,6 +255,11 @@ export const makeLinks = (sql: Sql, records: Records) => {
 			}),
 
 		of,
+		/** A link by its id, as it's kept (source to target), whether on or off; undefined once purged with an end. */
+		get: (id: string): NewLink | undefined => {
+			const row = read(id)
+			return row === undefined ? undefined : linkOfRow(row)
+		},
 		/** The history lines of every link a record is an end of. */
 		historyOf: (type: LinkEndType, id: string): ReadonlyArray<Change> =>
 			of(type, id).flatMap((link) => records.history("link", link.id)),

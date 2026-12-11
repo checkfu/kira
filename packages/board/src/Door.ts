@@ -503,6 +503,21 @@ const decode = <S extends Schema.Codec<unknown, unknown>>(schema: S, input: unkn
 	return result.success
 }
 
+/** Where a record shows, for an answer: a task by its number, or a project by its id. */
+interface WhereItIs {
+	readonly task?: number
+	readonly project?: string
+}
+
+/** What a command did, and the task or project to show for it. */
+type Done = { readonly done: string; readonly task?: number; readonly project?: string }
+
+/** The answer to a key that ran before: nothing new runs. */
+const again = (where: WhereItIs): Done =>
+	where.task === undefined && where.project === undefined
+		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
+		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
+
 export const makeDoor = (board: Board) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
 	const summaryOf = (task: TaskListed, call: DoorCall): TaskSummary => ({
@@ -802,7 +817,6 @@ export const makeDoor = (board: Board) => {
 		return { id: listed.id, before: current }
 	}
 
-	type Done = { readonly done: string; readonly task?: number; readonly project?: string }
 	/** A link named at the door, as the board stores it. */
 	const linkOf = (given: {
 		readonly task: string
@@ -962,7 +976,7 @@ export const makeDoor = (board: Board) => {
 				)
 				return home.homeType === "task"
 					? task(home.task.number, "Posted on")
-					: { done: `Posted on ${home.project.title}`, project: home.project.title }
+					: { done: `Posted on ${home.project.title}`, project: home.project.id }
 			}
 			case "MessageEdit": {
 				const given = decode(Acts.MessageEdit.input, input)
@@ -1281,12 +1295,7 @@ export const makeDoor = (board: Board) => {
 			const result: Done =
 				ran === undefined
 					? run(given.command, given.input, call, key)
-					: {
-							done: "This key ran before, so nothing new ran. This is how it is now.",
-							...(ran.type === "project"
-								? { project: ran.record }
-								: { task: board.tasks.get(ran.record)?.number ?? 0 }),
-						}
+					: again(whereItIs(ran.type, ran.record))
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }
 			}
@@ -1297,6 +1306,41 @@ export const makeDoor = (board: Board) => {
 					: { task: summaryOf(findTask(String(result.task)), call) }),
 			}
 		},
+	}
+	/**
+	 * The task or project a record shows under, for an answer: a message's
+	 * home, an update's project, a link's first task end. What a retried key answers with;
+	 * nothing once the record is erased.
+	 */
+	const whereItIs = (type: string, id: string): WhereItIs => {
+		switch (type) {
+			case "task": {
+				const task = board.tasks.get(id)
+				return task === undefined ? {} : { task: task.number }
+			}
+			case "project":
+				return board.projects.get(id) === undefined ? {} : { project: id }
+			case "message": {
+				const message = board.messages.get(id)
+				return message === undefined ? {} : whereItIs(message.homeType, message.home)
+			}
+			case "update": {
+				const update = board.updates.get(id)
+				return update === undefined ? {} : { project: update.project }
+			}
+			case "link": {
+				// its first task end, else its project
+				const link = board.links.get(id)
+				if (link === undefined) {
+					return {}
+				}
+				return link.sourceType === "task" || link.targetType !== "task"
+					? whereItIs(link.sourceType, link.source)
+					: whereItIs(link.targetType, link.target)
+			}
+			default:
+				return {}
+		}
 	}
 	return {
 		...door,
