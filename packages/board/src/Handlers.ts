@@ -122,7 +122,16 @@ export const handlers = (
 		TaskGet: ({ number }, { headers }) =>
 			change(headers, () => {
 				const task = found(board.tasks.byNumber(number))
-				return { task, history: board.history("task", task.id) }
+				const original = task.original === null ? undefined : board.tasks.get(task.original)
+				return {
+					task,
+					history: board.history("task", task.id),
+					original:
+						original === undefined
+							? null
+							: { id: original.id, number: original.number, title: original.title },
+					duplicates: board.tasks.duplicatesOf(task.id),
+				}
 			}),
 		TaskFile: ({ task, key }, { headers }) =>
 			change(headers, (actor) => board.tasks.file(task, actor, key)),

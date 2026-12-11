@@ -22,6 +22,13 @@ export interface RecordType {
 	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
 	/** A check that needs other rows (the project exists). Throws Refused. */
 	readonly check?: (field: string, value: Value) => void
+	/** A check that needs the record as it is (a duplicate's status stays). Throws Refused. */
+	readonly checkChange?: (record: Row, field: string, to: Value) => void
+	/**
+	 * What follows a field's change in the same transaction, unrecorded: the
+	 * change's own line is its history, and undoing it runs this again.
+	 */
+	readonly follow?: (record: Row, field: string, to: Value) => void
 	/** Columns only the server sets, through `set`: facts it learned, such as a run's id. */
 	readonly facts?: ReadonlyArray<string>
 	/** Who may change a record, such as only its owner. Checked on every change, undo and purge. Throws Refused. */
@@ -112,12 +119,14 @@ export const makeRecords = (sql: Sql, types: ReadonlyArray<RecordType>) => {
 		if (before[field] !== stored(was)) {
 			throw refusal("Changed")
 		}
+		type.checkChange?.(before, field, to)
 		sql.run(
 			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
 			stored(to),
 			actor.at,
 			id,
 		)
+		type.follow?.(before, field, to)
 		record(key, type, id, field, was, to, actor, undoes)
 	}
 	const ranBefore = (key: string) =>

@@ -19,6 +19,8 @@ export const RefusalTag = Schema.Literals([
 	"Ambiguous",
 	"SignedOut",
 	"NotAMember",
+	"IsDuplicate",
+	"IsOriginal",
 ])
 export type RefusalTag = typeof RefusalTag.Type
 
@@ -37,6 +39,8 @@ export const REFUSALS = {
 	Ambiguous: "More than one thing here has that name.",
 	SignedOut: "Sign in first.",
 	NotAMember: "You aren't a member of this workspace yet.",
+	IsDuplicate: "This is a duplicate. Unmark it to change its status.",
+	IsOriginal: "Other tasks are duplicates of this one, so it can't be a duplicate itself.",
 } satisfies { readonly [Tag in RefusalTag]: string }
 
 export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(

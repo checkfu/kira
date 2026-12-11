@@ -143,6 +143,17 @@ export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 	})),
 })
 
+/** The task a duplicate points at, picked from the tasks a search finds. */
+export const originalField = (
+	candidates: ReadonlyArray<{ readonly id: string; readonly label: string }>,
+): Property => ({
+	key: "original",
+	label: "Duplicate of",
+	kind: "select",
+	empty: "Not a duplicate",
+	options: candidates.map((task) => ({ value: task.id, label: task.label })),
+})
+
 export const personGlyph = (person: Person) => ({
 	_tag: "Person" as const,
 	id: person.email,

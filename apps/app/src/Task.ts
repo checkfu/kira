@@ -84,4 +84,6 @@ export interface TaskChange {
 	readonly priority?: Priority
 	readonly assignee?: string | null
 	readonly project?: string | null
+	/** the task this one duplicates; null unmarks it */
+	readonly original?: string | null
 }

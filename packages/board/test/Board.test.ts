@@ -280,6 +280,40 @@ describe("history and undo", () => {
 	})
 })
 
+describe("duplicates", () => {
+	it("marking a duplicate keeps its status for when it is unmarked, and undo does the same", () => {
+		const { tasks, history, undo } = board()
+		tasks.file({ id: "a", title: "Original" }, ada(), "k1")
+		tasks.file({ id: "b", title: "Copy", status: "todo" }, ada(), "k2")
+		tasks.edit("b", "original", null, "a", ada(), "k3")
+		assert.deepStrictEqual([tasks.get("b")?.status, tasks.get("b")?.original], ["duplicate", "a"])
+		refused("IsDuplicate", () => tasks.edit("b", "status", "duplicate", "done", ada(), "k4"))
+		// one change, one line, one undo
+		const marked = history("task", "b").at(-1)
+		assert.deepStrictEqual([marked?.field, marked?.now], ["original", "a"])
+		undo(marked?.seq ?? 0, ada(), "k5")
+		assert.deepStrictEqual([tasks.get("b")?.status, tasks.get("b")?.original], ["todo", null])
+		tasks.edit("b", "original", null, "a", ada(), "k6")
+		tasks.edit("b", "original", "a", null, ada(), "k7")
+		assert.strictEqual(tasks.get("b")?.status, "todo")
+	})
+
+	it("refuses a duplicate of itself, of a duplicate, or of what has duplicates", () => {
+		const { tasks } = board()
+		tasks.file({ id: "a", title: "A" }, ada(), "k1")
+		tasks.file({ id: "b", title: "B" }, ada(), "k2")
+		tasks.file({ id: "c", title: "C" }, ada(), "k3")
+		refused("BadInput", () => tasks.edit("a", "original", null, "a", ada(), "k4"))
+		refused("NotFound", () => tasks.edit("a", "original", null, "nope", ada(), "k5"))
+		tasks.edit("b", "original", null, "a", ada(), "k6")
+		refused("BadInput", () => tasks.edit("c", "original", null, "b", ada(), "k7"))
+		refused("IsOriginal", () => tasks.edit("a", "original", null, "c", ada(), "k8"))
+		// the original can't go while a duplicate points at it
+		tasks.edit("a", "archived", false, true, ada(), "k9")
+		refused("Archived", () => tasks.edit("b", "original", "a", null, ada(), "k10"))
+	})
+})
+
 describe("lists", () => {
 	it("reads oldest first, a page at a time", () => {
 		const { tasks } = board()
@@ -386,5 +420,23 @@ describe("backup", () => {
 		)
 		assert.strictEqual(copy.tasks.file({ id: "b", title: "Next" }, ada(), "k4").number, 2)
 		refused("IdTaken", () => restore(second, taken))
+	})
+
+	it("restores a backup taken before a column was added", () => {
+		const made = board()
+		made.tasks.file({ id: "a", title: "Old" }, ada(), "k1")
+		const taken = made.backup()
+		const older = {
+			...taken,
+			tables: {
+				...taken.tables,
+				tasks: (taken.tables["tasks"] ?? []).map(
+					({ original: _o, status_before: _s, ...row }) => row,
+				),
+			},
+		}
+		const copy = makeBoard(memory())
+		copy.restore(older)
+		assert.deepStrictEqual(copy.tasks.get("a"), made.tasks.get("a"))
 	})
 })

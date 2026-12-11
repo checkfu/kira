@@ -728,7 +728,7 @@ export const restoreTask = (
 		to: false,
 	}).pipe(settled(request))
 
-const TASK_FIELDS = ["title", "status", "priority", "project", "assignee"] as const
+const TASK_FIELDS = ["title", "status", "priority", "project", "original", "assignee"] as const
 const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
 
 /** One field of a task, from what the screen showed to what the person chose. */

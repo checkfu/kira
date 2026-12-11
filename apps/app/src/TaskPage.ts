@@ -35,12 +35,15 @@ import {
 	Projects,
 	projectsOf,
 	TaskGet,
+	Tasks,
+	loadedTasks,
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
 	refusedAs,
 } from "./Kira.ts"
 import type { Project } from "./Project.ts"
+import type { TaskRef } from "@kira/board/Tasks"
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { AppRoute, taskHref } from "./routes.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -122,6 +125,15 @@ const styles = stylex.create({
 	muted: { color: color.muted, padding: 48 },
 	error: { margin: 0, fontSize: text.base, color: color.danger },
 	archived: { margin: 0, fontSize: text.base, color: color.muted },
+	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
+	inset: { paddingInline: 8 },
+	related: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 4,
+		marginBlockStart: 16,
+		fontSize: text.base,
+	},
 })
 
 const iconButton = (
@@ -134,6 +146,11 @@ const iconButton = (
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
 		.on("click", message)
 		.children(FrameIcon(h, icon, 15))
+
+const refLink = (h: Html.H<TaskPageMessage>, prefix: string, task: TaskRef, inset = false) =>
+	h.a
+		.attrs({ href: taskHref(prefix, task), ...sx(styles.link, inset && styles.inset) })
+		.children(`${taskKey(prefix, task)} ${task.title}`)
 
 const newRequest = () => `edit_${crypto.randomUUID()}`
 
@@ -164,6 +181,14 @@ export const TaskPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// what "Duplicate of" offers: tasks whose title or key holds what was typed
+		candidates: {
+			query: Tasks,
+			args: ({ model }) =>
+				model.picker?.key === "original"
+					? { filter: { text: model.picker.query }, order: "newest" as const }
+					: undefined,
+		},
 	},
 })
 	.make({
@@ -278,6 +303,8 @@ export const TaskPage = Html.component({
 							actorsOf(h.queries.people, h.queries.agents),
 							activityOf(h.queries.detail),
 							projectsOf(h.queries.projects),
+							linksOf(h.queries.detail),
+							loadedTasks(h.queries.candidates).filter((other) => other.id !== loaded.id),
 						),
 				}),
 			)
@@ -286,9 +313,18 @@ export const TaskPage = Html.component({
 	.pipe(Component.provide(CopyText.layer))
 
 type Detail = AsyncResult.AsyncResult<
-	{ readonly task: DetailedTask; readonly history: ReadonlyArray<ActivityLine> },
+	{
+		readonly task: DetailedTask
+		readonly history: ReadonlyArray<ActivityLine>
+		readonly original: TaskRef | null
+		readonly duplicates: ReadonlyArray<TaskRef>
+	},
 	{ readonly _tag: string }
 >
+
+const NO_LINKS = { original: null, duplicates: [] }
+const linksOf = (detail: Detail) =>
+	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
 const taskOf = (detail: Detail): Option.Option<DetailedTask> =>
 	Option.map(AsyncResult.value(detail), ({ task }) => task)
@@ -314,6 +350,8 @@ const taskView = (
 	actors: ReadonlyArray<Actor>,
 	activity: ReadonlyArray<ActivityLine>,
 	projects: ReadonlyArray<Project>,
+	links: { readonly original: TaskRef | null; readonly duplicates: ReadonlyArray<TaskRef> },
+	candidates: ReadonlyArray<TaskRef>,
 ) =>
 	h.div
 		.key(task.id)
@@ -351,6 +389,10 @@ const taskView = (
 						h.p
 							.attrs({ role: "status", ...sx(styles.archived) })
 							.children("This task is archived. Restore it to change it."),
+					links.original !== null &&
+						h.p
+							.attrs(sx(styles.archived))
+							.children("Duplicate of ", refLink(h, prefix, links.original)),
 					h.textarea
 						.attrs({ "aria-label": "Title", rows: "1", ...sx(styles.field, styles.title) })
 						.value(model.typing[task.id]?.title ?? task.title)
@@ -385,6 +427,17 @@ const taskView = (
 					priority: task.priority,
 					assignee: task.assignee,
 					project: task.project,
+					duplicate: {
+						original: task.original,
+						originalLabel:
+							links.original === null
+								? null
+								: `${taskKey(prefix, links.original)} ${links.original.title}`,
+						candidates: candidates.map((other) => ({
+							id: other.id,
+							label: `${taskKey(prefix, other)} ${other.title}`,
+						})),
+					},
 					people,
 					projects: projects.filter((project) => !project.archived || project.id === task.project),
 					state: model.picker,
@@ -396,5 +449,12 @@ const taskView = (
 					},
 					look: "rows",
 				}),
+				links.duplicates.length > 0 &&
+					h.div
+						.attrs(sx(styles.related))
+						.children(
+							h.h2.attrs(sx(styles.sideLabel)).children("Duplicates"),
+							...links.duplicates.map((other) => refLink(h, prefix, other, true)),
+						),
 			),
 		)
