@@ -7,6 +7,13 @@ export const CounterKey = Schema.Literal("task")
 export type CounterKey = typeof CounterKey.Type
 export const TASKS: CounterKey = "task"
 
+/**
+ * Every counter id that is stored. "issue" is the workspace's counter from before tasks were
+ * renamed: its events are kept, so whatever reads every record (History) must read its id.
+ * Nothing new is numbered under it.
+ */
+export const CounterId = Schema.Literals(["task", "issue"])
+
 export class NumberTaken extends Domain.Event("NumberTaken", {
 	from: Schema.Int,
 	to: Schema.Int,
@@ -14,7 +21,7 @@ export class NumberTaken extends Domain.Event("NumberTaken", {
 }) {}
 
 export class Counter extends Domain.Aggregate("Counter", {
-	id: CounterKey,
+	id: CounterId,
 	state: Schema.Struct({ last: Schema.Int }),
 	initial: { last: 0 },
 	invariants: {

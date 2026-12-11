@@ -329,3 +329,17 @@ it.effect("a task that was never filed can't be archived or restored", () =>
 		Story.rejected(new NotFound()),
 	),
 )
+
+// The workspace's counter from before tasks were renamed is still stored, under "issue".
+// History reads every record, so its id must still decode; filing never takes from it.
+it.effect("the counter stored before the rename still reads, and filing does not use it", () =>
+	story(
+		Story.given(Counter.ref("issue"), took(207)),
+		Story.state(Counter.ref("issue"), (old) => {
+			expect(old.last).toBe(207)
+		}),
+		Story.state(counter, (current) => {
+			expect(current.last).toBe(0)
+		}),
+	),
+)
