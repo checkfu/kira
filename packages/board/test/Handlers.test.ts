@@ -3,22 +3,31 @@ import { Effect } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
+import type { Board } from "../src/Board.ts"
 import { ACTOR_HEADER, AGENT_HEADER, callerHeaders, handlers } from "../src/Handlers.ts"
+import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = { headers: { [ACTOR_HEADER]: "ada@example.com" } }
-const CLAUDE = { headers: { [ACTOR_HEADER]: "ada@example.com", [AGENT_HEADER]: "agent_claude" } }
+const AGENT = `agent_${"c".repeat(32)}`
+const CLAUDE = { headers: { [ACTOR_HEADER]: "ada@example.com", [AGENT_HEADER]: AGENT } }
 
-const client = Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-	Effect.provide(Api.toLayer(Effect.sync(() => handlers(makeBoard(memory()))))),
-)
+/** A board where Ada has joined and connected Claude, as the consent page does on the server. */
+const joined = () => {
+	const board = makeBoard(memory())
+	board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+	board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
+	return board
+}
+const clientOf = (board: Board) =>
+	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board)))),
+	)
 
 describe("the server's answers", () => {
 	it.effect("a person joins, files a task, an agent edits it, and history says who", () =>
 		Effect.gen(function* () {
-			const api = yield* client
-			assert.strictEqual((yield* api.Me(undefined, ADA)).name, null)
-			yield* api.Join({ name: "Ada" }, ADA)
+			const api = yield* clientOf(joined())
 			assert.deepStrictEqual(yield* api.Me(undefined, ADA), {
 				email: "ada@example.com",
 				name: "Ada",
@@ -36,7 +45,7 @@ describe("the server's answers", () => {
 				history.map((line) => [line.field, line.by, line.kind, line.for]),
 				[
 					["created", "ada@example.com", "person", "ada@example.com"],
-					["status", "agent_claude", "agent", "ada@example.com"],
+					["status", AGENT, "agent", "ada@example.com"],
 				],
 			)
 			const page = yield* api.TaskList({ filter: {}, order: "board", take: 10 }, ADA)
@@ -50,12 +59,14 @@ describe("the server's answers", () => {
 
 	it.effect("refusals reach the caller with their tag", () =>
 		Effect.gen(function* () {
-			const api = yield* client
+			const board = makeBoard(memory())
+			const api = yield* clientOf(board)
 			const stranger = yield* Effect.flip(
 				api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA),
 			)
 			assert.strictEqual(stranger.tag, "NotAMember")
 			yield* api.Join({ name: "Ada" }, ADA)
+			board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
 			yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
 			yield* api.TaskEdit({ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" }, ADA)
 			const stale = yield* Effect.flip(
@@ -64,8 +75,6 @@ describe("the server's answers", () => {
 			assert.strictEqual(stale.tag, "Changed")
 			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k4" }, ADA)
 			yield* api.ProjectEdit({ id: "p", field: "archived", was: false, to: true, key: "k5" }, ADA)
-			const agent = yield* Effect.flip(api.ProjectPurge({ id: "p", key: "k6" }, CLAUDE))
-			assert.strictEqual(agent.tag, "PeopleOnly")
 			const signedOut = yield* Effect.flip(
 				api.TaskFile({ task: { id: "b", title: "B" }, key: "k7" }),
 			)
@@ -91,6 +100,28 @@ describe("the server's answers", () => {
 			const spoofed = yield* Effect.flip(api.Join({ name: "Mallory" }, ADA))
 			assert.strictEqual(spoofed.tag, "SignedOut")
 			yield* api.Join({ name: "Ada" }, { headers: { [names.actor]: "ada@example.com" } })
+		}),
+	)
+
+	it.effect("a person sees the apps they connected and disconnects one; it is let in no more", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			assert.deepStrictEqual(
+				(yield* api.Agents(undefined, ADA)).map((agent) => [agent.client, agent.connected]),
+				[["Claude", true]],
+			)
+			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
+			yield* api.ProjectEdit({ id: "p", field: "archived", was: false, to: true, key: "k2" }, ADA)
+			const agent = yield* Effect.flip(api.ProjectPurge({ id: "p", key: "k3" }, CLAUDE))
+			assert.strictEqual(agent.tag, "PeopleOnly")
+			const itself = yield* Effect.flip(api.AgentDisconnect({ id: AGENT }, CLAUDE))
+			assert.strictEqual(itself.tag, "PeopleOnly")
+			assert.isFalse((yield* api.AgentDisconnect({ id: AGENT }, ADA)).connected)
+			const after = yield* Effect.flip(
+				api.TaskFile({ task: { id: "a", title: "First" }, key: "k4" }, CLAUDE),
+			)
+			assert.strictEqual(after.tag, "SignedOut")
 		}),
 	)
 })

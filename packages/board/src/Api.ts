@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
+import { Agent, AgentId } from "./Agents.ts"
+import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
@@ -19,8 +21,6 @@ const Take = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
 const page = <S extends Schema.Top>(entry: S) =>
 	Schema.Struct({ entries: Schema.Array(entry), cursor: Schema.NullOr(Schema.String) })
 
-const Person = Schema.Struct({ email: Schema.String, name: Schema.String })
-
 export class Me extends Rpc.make("Me", {
 	success: Schema.Struct({
 		email: Schema.String,
@@ -37,6 +37,16 @@ export class Join extends Rpc.make("Join", {
 }) {}
 
 export class People extends Rpc.make("People", { success: Schema.Array(Person) }) {}
+
+/** The apps the caller connected, newest first. */
+export class Agents extends Rpc.make("Agents", { success: Schema.Array(Agent) }) {}
+
+/** Ends an app's access. Only its person, on a screen. */
+export class AgentDisconnect extends Rpc.make("AgentDisconnect", {
+	payload: { id: AgentId },
+	success: Agent,
+	error: Refused,
+}) {}
 
 /** The last change's number. A screen holding an older one reads its lists again. */
 export class Pulse extends Rpc.make("Pulse", { success: Schema.Int }) {}
@@ -132,6 +142,8 @@ export const Api = RpcGroup.make(
 	Me,
 	Join,
 	People,
+	Agents,
+	AgentDisconnect,
 	Pulse,
 	TaskList,
 	TaskCounts,

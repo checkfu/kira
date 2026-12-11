@@ -12,6 +12,16 @@ CREATE TABLE people (
 	name TEXT NOT NULL,
 	joined_at INTEGER NOT NULL
 );
+-- Apps a person connected over MCP. An agent acts for its owner while connected.
+CREATE TABLE agents (
+	id TEXT PRIMARY KEY,
+	client TEXT NOT NULL,
+	owner TEXT NOT NULL REFERENCES people (email),
+	connected INTEGER NOT NULL,
+	connected_at INTEGER NOT NULL,
+	disconnected_at INTEGER
+);
+CREATE INDEX agents_owner ON agents (owner, connected_at DESC);
 
 -- Every change anyone made: a record's history, who did it, and what undo puts back.
 CREATE TABLE changes (

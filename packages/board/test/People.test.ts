@@ -1,0 +1,113 @@
+import { assert, describe, it } from "vitest"
+import { actorOf } from "../src/Agents.ts"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
+const CODEX = `agent_${"d".repeat(32)}`
+
+const refused = (tag: RefusalTag, work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	return made
+}
+
+describe("people", () => {
+	it("a person joins once, as themselves, whatever the case of their address", () => {
+		const { people } = board()
+		const again = people.join("Ada@Example.com", "Someone else", person("ADA@example.com", 5))
+		assert.deepStrictEqual(again, { email: ADA, name: "Ada", joinedAt: 1 })
+		assert.deepStrictEqual(
+			people.list().map((each) => each.email),
+			[ADA],
+		)
+		assert.isTrue(people.has("ADA@EXAMPLE.COM"))
+	})
+
+	it("nobody joins for someone else, and no agent joins at all", () => {
+		const { people } = board()
+		refused("NotYours", () => people.join(BOB, "Bob", person(ADA, 2)))
+		refused("PeopleOnly", () => people.join(BOB, "Bob", actorOf(BOB, CLAUDE, "mcp", 2)))
+		refused("BadInput", () => people.join(BOB, " ", person(BOB, 2)))
+		assert.isFalse(people.has(BOB))
+	})
+})
+
+describe("agents", () => {
+	it("a person connects an app once, and it acts for them", () => {
+		const { agents } = board()
+		const connected = agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		assert.deepStrictEqual(connected, {
+			id: CLAUDE,
+			client: "Claude",
+			owner: ADA,
+			connected: true,
+			connectedAt: 10,
+			disconnectedAt: null,
+		})
+		assert.deepStrictEqual(agents.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
+		assert.deepStrictEqual(agents.admit(ADA, CLAUDE, "mcp", 12), {
+			by: CLAUDE,
+			kind: "agent",
+			for: ADA,
+			door: "mcp",
+			at: 12,
+		})
+	})
+
+	it("only its person connects or disconnects it, and never through an agent", () => {
+		const { agents, people } = board()
+		people.join(BOB, "Bob", person(BOB, 2))
+		agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		refused("NotYours", () => agents.connect(CLAUDE, "Claude", person(BOB, 11)))
+		refused("NotYours", () => agents.disconnect(CLAUDE, person(BOB, 11)))
+		refused("PeopleOnly", () => agents.disconnect(CLAUDE, actorOf(ADA, CLAUDE, "mcp", 11)))
+		refused("PeopleOnly", () => agents.connect(CODEX, "Codex", actorOf(ADA, CLAUDE, "mcp", 11)))
+		refused("NotAMember", () => agents.connect(CODEX, "Codex", person("eve@example.com", 11)))
+		refused("BadInput", () => agents.connect("agent_x", "Codex", person(ADA, 11)))
+	})
+
+	it("a disconnected agent is let in no more, and its id is not used again", () => {
+		const { agents } = board()
+		agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		assert.isFalse(agents.disconnect(CLAUDE, person(ADA, 20)).connected)
+		assert.strictEqual(agents.disconnect(CLAUDE, person(ADA, 30)).disconnectedAt, 20)
+		refused("SignedOut", () => agents.admit(ADA, CLAUDE, "mcp", 31))
+		refused("IdTaken", () => agents.connect(CLAUDE, "Claude", person(ADA, 32)))
+	})
+
+	it("the gate lets in members, and agents only for their own person", () => {
+		const { agents, people } = board()
+		people.join(BOB, "Bob", person(BOB, 2))
+		agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		assert.deepStrictEqual(agents.admit("Ada@example.com", null, "screen", 5), person(ADA, 5))
+		refused("NotAMember", () => agents.admit("eve@example.com", null, "screen", 5))
+		refused("SignedOut", () => agents.admit(BOB, CLAUDE, "mcp", 5))
+		refused("SignedOut", () => agents.admit(ADA, CODEX, "mcp", 5))
+	})
+
+	it("lists a person's agents, newest first", () => {
+		const { agents } = board()
+		agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		agents.connect(CODEX, "Codex", person(ADA, 20))
+		assert.deepStrictEqual(
+			agents.of(ADA).map((agent) => agent.client),
+			["Codex", "Claude"],
+		)
+	})
+})
