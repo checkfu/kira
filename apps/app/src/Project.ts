@@ -1,4 +1,5 @@
 import type { Email } from "@kira/core/Email"
+import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import type { ProjectCard } from "@kira/issues/ProjectCard"
 import type { ProjectId } from "@kira/issues/Project.id"
 import type { Day, ProjectDescription, ProjectStatus } from "@kira/issues/Project.values"
@@ -102,18 +103,22 @@ export const progressOf = (project: ProjectId, cards: ReadonlyArray<IssueCard>):
 export const percentOf = ({ done, total }: Progress) =>
 	total === 0 ? 0 : Math.round((done / total) * 100)
 
-/** 20270331 as "2027-03-31", the value a date input takes. */
-export const dayToInput = (day: Day | null) => {
+/** 20270331 as "2027-03-31", the day a date picker takes. */
+export const dayToIso = (day: Day | null): IsoDate | null => {
 	if (day === null) {
-		return ""
+		return null
 	}
 	const digits = String(day)
 	return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
 }
 
-/** A date input's "2027-03-31" as 20270331, or null when it's empty or not a day. */
-export const dayFromInput = (value: string): Day | null =>
-	/^\d{4}-\d{2}-\d{2}$/u.test(value) ? Number(value.replaceAll("-", "")) : null
+/** A date picker's "2027-03-31" as 20270331. */
+export const dayFromIso = (iso: IsoDate | null): Day | null =>
+	iso === null ? null : Number(iso.replaceAll("-", ""))
+
+/** Today in the reader's time zone, as "2026-12-10". */
+export const todayIso = (now = new Date()): IsoDate =>
+	`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
 
 /** 20270331 as "Mar 31", with the year when it isn't this one. */
 export const dayLabel = (day: Day | null, now = new Date()) => {
