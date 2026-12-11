@@ -121,15 +121,18 @@ const refusalWords = (error: unknown, otherwise: string) =>
 
 /** Joins the workspace under a name, then opens it afresh: every screen reads as a member. */
 export class JoinWorkspace extends Command.Service<JoinWorkspace>()("kira/JoinWorkspace", {
-	args: { name: Schema.String },
+	args: { name: Schema.String, prefix: Schema.optional(Schema.String) },
 	success: Settled,
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ name }) =>
-					settledBy(client.Join({ name }).pipe(Effect.andThen(reload)), (error) =>
-						refusalWords(error, "Couldn't reach the workspace. Try again."),
+				({ name, prefix }) =>
+					settledBy(
+						client
+							.Join(prefix === undefined ? { name } : { name, prefix })
+							.pipe(Effect.andThen(reload)),
+						(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
 					),
 		),
 	)

@@ -144,7 +144,7 @@ export const makeBoard = (sql: Sql) => {
 			prefix,
 			setPrefix: (prefix: string) => {
 				if (!/^[A-Z]{1,5}$/u.test(prefix)) {
-					throw refusal("BadInput")
+					throw refusal("BadInput", "A prefix is one to five capital letters, like KIR.")
 				}
 				sql.run(
 					"INSERT INTO settings (name, value) VALUES ('prefix', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
