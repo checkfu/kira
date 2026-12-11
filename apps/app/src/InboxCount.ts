@@ -23,11 +23,13 @@ const styles = stylex.create({
 	},
 })
 
-const unreadOf = (inbox: Inbox | undefined) => inbox?.unread.all ?? 0
+const unreadOf = (inbox: Inbox | undefined, which: "all" | "mention" | "assigned" = "all") =>
+	inbox?.unread[which] ?? 0
 
-/** How many notices are unread, beside the Inbox link; nothing when none are. */
+/** How many notices are unread, beside an inbox link; nothing when none are. */
 export const InboxCount = Html.component({
 	name: "InboxCount",
+	props: Schema.Struct({ which: Schema.Literals(["all", "mention", "assigned"]) }),
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
 	queries: { inbox: { query: InboxOf, args: () => ({}) } },
@@ -35,7 +37,10 @@ export const InboxCount = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const unread = unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox)))
+		const unread = unreadOf(
+			Option.getOrUndefined(AsyncResult.value(h.queries.inbox)),
+			h.props.which,
+		)
 		return unread === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
@@ -44,7 +49,7 @@ export const InboxCount = Html.component({
 	},
 })
 
-/** A blue dot on the rail's Home while anything in the inbox is unread. */
+/** A blue dot on the rail's Inbox while anything in the inbox is unread. */
 export const InboxDot = Html.component({
 	name: "InboxDot",
 	model: Schema.Struct({}),
