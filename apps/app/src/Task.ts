@@ -1,38 +1,35 @@
-import type { ActorName } from "@kira/core/Agent/Actor"
-import type { Email } from "@kira/core/Email"
-import type { TaskCard } from "@kira/tasks/TaskCard"
-import type { ActivityEntry } from "@kira/tasks/TaskDetail.view"
-import type { TaskDescription, Priority, Status, Title } from "@kira/tasks/Task.values"
-import type { ProjectId } from "@kira/core/Project/Project.id"
+import type { Change } from "@kira/board/Values"
+import type { Task as BoardTask, TaskListed } from "@kira/board/Tasks"
+import type { Status } from "@kira/board/Tasks"
+import type { Priority } from "@kira/board/Values"
 
-export { taskKey } from "@kira/tasks/TaskCard"
-export { Priority, Status } from "@kira/tasks/Task.values"
+export { Status } from "@kira/board/Tasks"
+export { Priority } from "@kira/board/Values"
 
-/** Someone in the directory, with their name opened. */
+/** How people name a task: the workspace's prefix and its number, such as KIR-12. */
+export const taskKey = (prefix: string, number: number) => `${prefix}-${number}`
+
+/** Someone in the workspace. */
 export interface Person {
-	readonly email: Email
+	readonly email: string
 	readonly name: string
 }
 
-/** Whoever appears in activity: a person (by email), or an agent (by id) as its person via it. */
-export interface Actor extends ActorName {
+/** Whoever appears in history: a person (by email), or an agent (by id) as its person via it. */
+export interface Actor {
 	readonly email: string
+	readonly name: string
+	readonly via?: string
 }
 
-export interface ActivityLine extends Omit<ActivityEntry, "from" | "to"> {
-	readonly from: string | null
-	readonly to: string | null
-}
+/** One line of a record's history. */
+export type ActivityLine = Change
 
-export interface Task extends Omit<TaskCard, "title"> {
-	readonly title: string
-	readonly card: TaskCard
-}
+/** A task as lists show it. */
+export type Task = TaskListed
 
-export interface DetailedTask extends Task {
-	readonly description: string
-	readonly described: TaskDescription
-}
+/** A task with its description. */
+export type DetailedTask = BoardTask
 
 export const STATUSES: ReadonlyArray<Status> = [
 	"backlog",
@@ -65,10 +62,10 @@ export const priorityLabel: Record<Priority, string> = {
 }
 
 export interface TaskChange {
-	readonly title?: Title
+	readonly title?: string
 	readonly description?: string
 	readonly status?: Status
 	readonly priority?: Priority
-	readonly assignee?: Email | null
-	readonly project?: ProjectId | null
+	readonly assignee?: string | null
+	readonly project?: string | null
 }
