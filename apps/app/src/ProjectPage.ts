@@ -9,7 +9,8 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
-import { FrameIcon, PageBar } from "./ui/uicontext/components/AppFrame.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { record, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -95,82 +96,9 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 type ProjectPageMessage = typeof ProjectPageMessage.Type
 
 /** A page too narrow for its properties beside it. */
-const NARROW_PAGE = "@container page (max-width: 759px)"
 
 const styles = stylex.create({
-	// the page is the container its narrow layout answers to, whatever the frame around it
-	page: {
-		display: "flex",
-		flexDirection: "column",
-		minHeight: 0,
-		height: "100%",
-		containerType: "inline-size",
-		containerName: "page",
-	},
-	layout: {
-		position: "relative",
-		display: "grid",
-		// narrow, the properties go under the page's content
-		gridTemplateColumns: { default: "minmax(0, 1fr) 300px", [NARROW_PAGE]: "minmax(0, 1fr)" },
-		flexGrow: 1,
-		minHeight: 0,
-		overflow: "auto",
-	},
-	toolbar: {
-		position: "absolute",
-		insetBlockStart: 12,
-		insetInlineEnd: 16,
-		display: "flex",
-		gap: 6,
-	},
-	iconButton: {
-		display: "grid",
-		placeItems: "center",
-		width: 28,
-		height: 28,
-		padding: 0,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	main: {
-		paddingBlock: { default: "56px 64px", [NARROW_PAGE]: "64px 24px" },
-		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
-	},
-	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
-	side: {
-		paddingBlock: { default: "56px 0", [NARROW_PAGE]: "0 32px" },
-		paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 },
-	},
-	sideLabel: {
-		margin: 0,
-		marginBlockEnd: 8,
-		paddingInline: 8,
-		fontSize: text.base,
-		fontWeight: 500,
-		color: color.muted,
-	},
-	field: {
-		width: "100%",
-		borderWidth: 0,
-		outline: "none",
-		backgroundColor: "transparent",
-		color: color.fg,
-		fontFamily: "inherit",
-		padding: 0,
-		resize: "none",
-		fieldSizing: "content",
-	},
-	title: { fontSize: text.title, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
 	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 96 },
-	muted: { color: color.muted, padding: 48 },
-	error: { margin: 0, fontSize: text.base, color: color.danger },
-	archived: { margin: 0, fontSize: text.base, color: color.muted },
 	summary: {
 		display: "flex",
 		alignItems: "center",
@@ -386,8 +314,10 @@ export const ProjectPage = Html.component({
 		view: (h, model) => {
 			const project = projectOf(h.queries.detail)
 			const byStatus = countsOf(h.queries.counts) ?? {}
-			return h.div.attrs(sx(styles.page)).children(
-				PageBar(h, {
+			return Page(
+				h,
+				{
+					contained: true,
 					trail: [
 						{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 						{
@@ -397,14 +327,14 @@ export const ProjectPage = Html.component({
 							}),
 						},
 					],
-				}),
+				},
 				ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
 				Option.match(project, {
 					onNone: () =>
 						readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
 							: h.p
-									.attrs(sx(styles.muted))
+									.attrs(sx(record.muted))
 									.children(
 										refusedAs(h.queries.detail, "NotFound")
 											? "There's no such project."
@@ -429,17 +359,6 @@ export const ProjectPage = Html.component({
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))
-
-const iconButton = (
-	h: Html.H<ProjectPageMessage>,
-	icon: "link" | "archive",
-	label: string,
-	message: ProjectPageMessage,
-) =>
-	h.button
-		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
-		.on("click", message)
-		.children(FrameIcon(h, icon, 15))
 
 /** The project's latest update on its Overview, or where to post the first. */
 const latestView = (
@@ -570,110 +489,105 @@ const projectView = (
 	latest: Update | undefined,
 	open: ReadonlyArray<TaskListed>,
 ) =>
-	h.div
-		.key(project.id)
-		.attrs(sx(styles.layout))
-		.children(
-			h.div.attrs({ role: "toolbar", "aria-label": "Project", ...sx(styles.toolbar) }).children(
-				StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
-				FollowButton(h, {
-					key: `follow:${project.id}`,
-					props: { type: "project", id: project.id },
-				}),
-				iconButton(
-					h,
-					"link",
-					"Copy project link",
-					ProjectPageMessage.ClickedCopy({
-						text: `${location.origin}${projectHref(project.id)}`,
-						title: `Copied the link to ${project.title}`,
-					}),
-				),
-				iconButton(
-					h,
-					"archive",
-					project.archived ? "Restore project" : "Archive project",
-					ProjectPageMessage.ClickedArchive({ archived: project.archived }),
-				),
-			),
-			h.div.attrs(sx(styles.main)).children(
-				h.div.attrs(sx(styles.column)).children(
-					project.archived &&
-						h.p
-							.attrs({ role: "status", ...sx(styles.archived) })
-							.children("This project is archived. Restore it to change it."),
-					h.textarea
-						.attrs({ "aria-label": "Project name", rows: "1", ...sx(styles.field, styles.title) })
-						.value(model.typing.title ?? project.title)
-						.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
-						.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value })),
-					summary(h, project, people),
-					h.textarea
-						.attrs({
-							"aria-label": "Description",
-							placeholder: "Write a description, a project brief, or collect ideas…",
-							...sx(styles.field, styles.description),
-						})
-						.value(model.typing.description ?? project.description)
-						.on("input", ({ value }) => ProjectPageMessage.TypedDescription({ description: value }))
-						.on("change", ({ value }) =>
-							ProjectPageMessage.ChangedDescription({ description: value }),
-						),
-					model.error !== null &&
-						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					FilesOn(h, {
-						key: `files:${project.id}`,
-						props: { homeType: "project", home: project.id },
-					}),
-					AttachmentsOn(h, {
-						key: `attachments:${project.id}`,
-						props: { homeType: "project", home: project.id },
-					}),
-					latestView(h, project.id, latest, actors),
-					progressView(h, project, byStatus),
-					openView(h, project.id, open, prefix),
-					ThreadPanel(h, {
-						key: `thread:${project.id}`,
-						props: { homeType: "project", home: project.id, archived: project.archived },
-					}),
-					ActivityFeed(h, {
-						activity,
-						actors,
-						record: { what: "project", fields: projectFields(people) },
-						links,
-						prefix,
-						undo: (seq) => ProjectPageMessage.ClickedUndo({ seq }),
-						goBack: (seq) => ProjectPageMessage.ClickedGoBack({ seq }),
-					}),
-					model.goingBack !== null &&
-						GoBackDialog(h, {
-							key: `go-back:${project.id}:${model.goingBack}`,
-							props: { type: "project", id: project.id, seq: model.goingBack },
-							onEmit: () => ProjectPageMessage.ClosedGoBack(),
-						}),
-				),
-			),
-			h.aside.attrs({ "aria-label": "Properties", ...sx(styles.side) }).children(
-				h.h2.attrs(sx(styles.sideLabel)).children("Properties"),
-				ProjectPickers(h, {
-					status: project.status,
-					priority: project.priority,
-					lead: project.lead,
-					start: project.start,
-					target: project.target,
-					people,
-					state: model.picker,
-					messages: {
-						opened: (key) => ProjectPageMessage.OpenedPicker({ key }),
-						closed: ProjectPageMessage.ClosedPicker(),
-						typed: (query) => ProjectPageMessage.TypedQuery({ query }),
-						picked: (value) => ProjectPageMessage.PickedChoice({ value }),
-						dated: (key, day) => ProjectPageMessage.PickedDay({ key, day }),
-					},
-					look: "rows",
+	RecordLayout(h, {
+		id: project.id,
+		what: "Project",
+		kind: "project",
+		actions: [
+			StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
+			FollowButton(h, {
+				key: `follow:${project.id}`,
+				props: { type: "project", id: project.id },
+			}),
+			recordButton(
+				h,
+				"link",
+				"Copy project link",
+				ProjectPageMessage.ClickedCopy({
+					text: `${location.origin}${projectHref(project.id)}`,
+					title: `Copied the link to ${project.title}`,
 				}),
 			),
-		)
+			recordButton(
+				h,
+				"archive",
+				project.archived ? "Restore project" : "Archive project",
+				ProjectPageMessage.ClickedArchive({ archived: project.archived }),
+			),
+		],
+		main: [
+			project.archived &&
+				h.p
+					.attrs({ role: "status", ...sx(record.archived) })
+					.children("This project is archived. Restore it to change it."),
+			h.textarea
+				.attrs({ "aria-label": "Project name", rows: "1", ...sx(record.field, record.title) })
+				.value(model.typing.title ?? project.title)
+				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
+				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value })),
+			summary(h, project, people),
+			h.textarea
+				.attrs({
+					"aria-label": "Description",
+					placeholder: "Write a description, a project brief, or collect ideas…",
+					...sx(record.field, styles.description),
+				})
+				.value(model.typing.description ?? project.description)
+				.on("input", ({ value }) => ProjectPageMessage.TypedDescription({ description: value }))
+				.on("change", ({ value }) => ProjectPageMessage.ChangedDescription({ description: value })),
+			model.error !== null &&
+				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			FilesOn(h, {
+				key: `files:${project.id}`,
+				props: { homeType: "project", home: project.id },
+			}),
+			AttachmentsOn(h, {
+				key: `attachments:${project.id}`,
+				props: { homeType: "project", home: project.id },
+			}),
+			latestView(h, project.id, latest, actors),
+			progressView(h, project, byStatus),
+			openView(h, project.id, open, prefix),
+			ThreadPanel(h, {
+				key: `thread:${project.id}`,
+				props: { homeType: "project", home: project.id, archived: project.archived },
+			}),
+			ActivityFeed(h, {
+				activity,
+				actors,
+				record: { what: "project", fields: projectFields(people) },
+				links,
+				prefix,
+				undo: (seq) => ProjectPageMessage.ClickedUndo({ seq }),
+				goBack: (seq) => ProjectPageMessage.ClickedGoBack({ seq }),
+			}),
+			model.goingBack !== null &&
+				GoBackDialog(h, {
+					key: `go-back:${project.id}:${model.goingBack}`,
+					props: { type: "project", id: project.id, seq: model.goingBack },
+					onEmit: () => ProjectPageMessage.ClosedGoBack(),
+				}),
+		],
+		side: [
+			ProjectPickers(h, {
+				status: project.status,
+				priority: project.priority,
+				lead: project.lead,
+				start: project.start,
+				target: project.target,
+				people,
+				state: model.picker,
+				messages: {
+					opened: (key) => ProjectPageMessage.OpenedPicker({ key }),
+					closed: ProjectPageMessage.ClosedPicker(),
+					typed: (query) => ProjectPageMessage.TypedQuery({ query }),
+					picked: (value) => ProjectPageMessage.PickedChoice({ value }),
+					dated: (key, day) => ProjectPageMessage.PickedDay({ key, day }),
+				},
+				look: "rows",
+			}),
+		],
+	})
 
 /** One line under the name: status, lead and dates, as a quick read. */
 const summary = (
