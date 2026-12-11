@@ -21,6 +21,9 @@ export interface CallerHeaders {
 	readonly agent: string
 }
 
+/** The plain names, as a test's caller sets them. The server never passes these. */
+export const PLAIN_HEADERS: CallerHeaders = { actor: ACTOR_HEADER, agent: AGENT_HEADER }
+
 /** Names for the caller's headers that nothing outside this process can guess. */
 export const callerHeaders = (secret: string): CallerHeaders => ({
 	actor: `${ACTOR_HEADER}-${secret}`,
@@ -48,10 +51,7 @@ const found = <A>(record: A | undefined): A => {
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
  */
-export const handlers = (
-	board: Board,
-	names: CallerHeaders = { actor: ACTOR_HEADER, agent: AGENT_HEADER },
-) => {
+export const handlers = (board: Board, names: CallerHeaders) => {
 	const signedIn = (headers: Headers.Headers) =>
 		Effect.mapError(Effect.fromOption(Headers.get(headers, names.actor)), () =>
 			refusal("SignedOut"),

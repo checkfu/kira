@@ -25,6 +25,7 @@ export const FIRST_PREFIX = "KIR"
 export const makeBoard = (sql: Sql) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
+	const agents = makeAgents(sql, people)
 	const records = makeRecords(sql, [taskType(sql), projectType(sql)])
 	const setting = (name: string): string | undefined =>
 		rows(
@@ -39,7 +40,7 @@ export const makeBoard = (sql: Sql) => {
 		projects: makeProjects(sql, records),
 
 		people,
-		agents: makeAgents(sql, people),
+		agents,
 
 		settings: {
 			/** The letters before a task's number: KIR-12. */
@@ -61,7 +62,7 @@ export const makeBoard = (sql: Sql) => {
 		/** The record a command with this key touched, if one ran. */
 		ran: records.ran,
 		/** An agent's own name for itself ("Claude"), for "Ada via Claude". */
-		agentName: (_id: string): string | undefined => undefined,
+		agentName: (id: string): string | undefined => agents.get(id)?.client,
 
 		/** A record's history, oldest first. */
 		history: records.history,

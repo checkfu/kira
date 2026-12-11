@@ -145,6 +145,7 @@ for (const stored of table("task_cards")) {
 	records.set(id, { type: "task", row, first: {} })
 }
 
+const agents = new Map<string, Line>()
 const people: Array<Line> = []
 let lastNumber = Math.max(0, ...tasks.map((task) => Number(task["number"])))
 const skipped = new Map<string, number>()
@@ -156,6 +157,26 @@ for (const event of events) {
 			name: textOf((event.payload["texts"] as Line)["name"]),
 			joined_at: event.at,
 		})
+		continue
+	}
+	// An app a person connected: its row, as it stands after its last event.
+	if (event.name === "AgentConnected") {
+		agents.set(event.record, {
+			id: event.record,
+			client: textOf((event.payload["texts"] as Line)["client"]),
+			owner: event.for ?? event.by,
+			connected: 1,
+			connected_at: event.at,
+			disconnected_at: null,
+		})
+		continue
+	}
+	if (event.name === "AgentDisconnected") {
+		const agent = agents.get(event.record)
+		if (agent !== undefined) {
+			agent["connected"] = 0
+			agent["disconnected_at"] = event.at
+		}
 		continue
 	}
 	if (event.name === "NumberTaken") {
@@ -223,6 +244,7 @@ writeFileSync(
 			settings: [],
 			counters: [{ name: "task", last: lastNumber }],
 			people,
+			agents: [...agents.values()],
 			projects,
 			tasks,
 			changes,
@@ -233,6 +255,7 @@ console.log(
 	JSON.stringify(
 		{
 			people: people.length,
+			agents: agents.size,
 			projects: projects.length,
 			tasks: tasks.length,
 			changes: changes.length,

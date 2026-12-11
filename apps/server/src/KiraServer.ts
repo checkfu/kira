@@ -24,7 +24,7 @@ import { HistoryReaderD1, readPulse } from "./HistoryReads.ts"
 import { admit } from "./Pulse.ts"
 import { HistoryMovedToRoom, pulseRoom } from "./PulseRoom.ts"
 import { TextStoreD1 } from "./TextDatabase.ts"
-import { LIVE_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
+import { CONNECT_PATH, LIVE_PATH, MCP_PATH, pathOf, RPC_PATH, workspace } from "./Workspace.ts"
 
 /**
  * Traces: every span the model and the server open (a command, a view's
@@ -102,7 +102,7 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 					})
 				}
 				// The board: its gate is the app worker's, which fixed who is calling in the headers.
-				if (path === RPC_PATH || path === LIVE_PATH) {
+				if (path === RPC_PATH || path === LIVE_PATH || path === MCP_PATH || path === CONNECT_PATH) {
 					return yield* board().fetch(request).pipe(Effect.orDie)
 				}
 				if (path === PULSE_PATH) {

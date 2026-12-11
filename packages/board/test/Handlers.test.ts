@@ -4,7 +4,13 @@ import { RpcTest } from "effect/rpc"
 import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
-import { ACTOR_HEADER, AGENT_HEADER, callerHeaders, handlers } from "../src/Handlers.ts"
+import {
+	ACTOR_HEADER,
+	AGENT_HEADER,
+	callerHeaders,
+	handlers,
+	PLAIN_HEADERS,
+} from "../src/Handlers.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -21,7 +27,7 @@ const joined = () => {
 }
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board)))),
+		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
 
 describe("the server's answers", () => {

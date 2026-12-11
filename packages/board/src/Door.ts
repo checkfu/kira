@@ -114,7 +114,6 @@ const NEXT_STEP = new Map(
 	Object.entries({
 		Archived: "Restore it first with TaskRestore or ProjectRestore.",
 		Changed: "Read it again with get.",
-		NotFound: "Search lists what there is.",
 		SignedOut: "Ask its person to connect the agent again.",
 	}),
 )
@@ -434,7 +433,7 @@ export const makeDoor = (board: Board) => {
 		const listed = findTask(key)
 		const current = board.tasks.get(listed.id)
 		if (current === undefined) {
-			throw refusal("NotFound")
+			throw refusal("NotFound", "That isn't here. Search lists what there is.")
 		}
 		board.tasks.edit(
 			listed.id,
@@ -465,7 +464,7 @@ export const makeDoor = (board: Board) => {
 		const listed = findProject(name)
 		const current = board.projects.get(listed.id)
 		if (current === undefined) {
-			throw refusal("NotFound")
+			throw refusal("NotFound", "That isn't here. Search lists what there is.")
 		}
 		board.projects.edit(
 			listed.id,
@@ -649,7 +648,7 @@ export const makeDoor = (board: Board) => {
 	const projectById = (id: string, call: DoorCall): ProjectSummary => {
 		const [project] = board.projects.list({ ids: [id], archived: true }, { take: 1 }).entries
 		if (project === undefined) {
-			throw refusal("NotFound")
+			throw refusal("NotFound", "That isn't here. Search lists what there is.")
 		}
 		return projectSummaryOf(project, call)
 	}

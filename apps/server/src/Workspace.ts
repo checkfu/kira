@@ -1,18 +1,28 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
+import { actorOf } from "@kira/board/Agents"
 import { makeBoard } from "@kira/board/Board"
+import { answering } from "@kira/board/Door"
 import { ACTOR_HEADER, AGENT_HEADER, callerHeaders, handlers } from "@kira/board/Handlers"
 import type { Bind, Sql } from "@kira/board/Sql"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Schema from "effect/Schema"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { doorMcp } from "./DoorTools.ts"
 
 export const RPC_PATH = "/api/rpc"
+export const MCP_PATH = "/mcp"
+export const CONNECT_PATH = "/door/connect"
 export const LIVE_PATH = "/api/live"
+
+const ConnectRequest = Schema.Struct({ agent: Schema.String, client: Schema.String })
 
 /** A request's path. The RPC client asks for its address with a slash on the end. */
 export const pathOf = (url: string) =>
@@ -84,6 +94,23 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			const rpc = yield* RpcServer.toHttpEffect(Api).pipe(
 				Effect.provide([Api.toLayer(handlers(board, names)), RpcSerialization.layerNdjson]),
 			)
+			const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
+			/**
+			 * The person allowed an app on the consent page, so connect a new agent
+			 * for them. From the door's worker only, which names the person.
+			 */
+			const connect = Effect.gen(function* () {
+				const request = yield* HttpServerRequest
+				const person = yield* Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER))
+				const body = yield* Effect.flatMap(request.json, Schema.decodeUnknownEffect(ConnectRequest))
+				const at = yield* Clock.currentTimeMillis
+				const connected = yield* Effect.fromResult(
+					answering(() =>
+						board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at)),
+					),
+				)
+				return HttpServerResponse.jsonUnsafe({ agent: connected.id })
+			}).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("Refused", { status: 403 })))
 			let sent = board.pulse()
 			/** Tells every open page the pulse, if it moved since they were last told. */
 			const tell = Effect.gen(function* () {
@@ -107,6 +134,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const [response, socket] = yield* Cloudflare.upgrade()
 						yield* socket.send(String(board.pulse()))
 						return response
+					}
+					if (path === MCP_PATH) {
+						return yield* Effect.ensuring(Effect.scoped(door), tell).pipe(
+							Effect.provideService(
+								HttpServerRequest,
+								request.modify({ headers: trusted(request.headers) }),
+							),
+						)
+					}
+					if (path === CONNECT_PATH && request.method === "POST") {
+						return yield* connect
 					}
 					if (path === RPC_PATH) {
 						return yield* Effect.ensuring(rpc, tell).pipe(

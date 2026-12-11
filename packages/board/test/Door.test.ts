@@ -7,13 +7,16 @@ import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
+const OTHER = `agent_${"d".repeat(32)}`
 
 const door = () => {
 	const board = makeBoard(memory())
-	board.people.join(ADA, "Ada", 1)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.agents.connect(CLAUDE, "Claude", person(ADA, 1))
 	let ids = 0
 	const call: DoorCall = {
-		actor: { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+		actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
 		link: (path) => `https://app.example${path}`,
 		newId: (type) => `${type}_${(ids += 1)}`,
 	}
@@ -59,7 +62,7 @@ describe("the door", () => {
 		const again = act({ command: "TaskFile", input: { title: "One" }, key: "a" }, call)
 		assert.match(again.done, /ran before/u)
 		assert.strictEqual(again.task?.key, "KIR-1")
-		const other = { ...call, actor: { ...call.actor, by: "agent_other" } }
+		const other = { ...call, actor: { ...call.actor, by: OTHER } }
 		assert.strictEqual(
 			act({ command: "TaskFile", input: { title: "Two" }, key: "a" }, other).done,
 			"Filed KIR-2",
@@ -188,14 +191,14 @@ describe("the door", () => {
 		assert.deepStrictEqual(
 			task?.activity.map((line) => [line.by, line.did, line.from, line.to]),
 			[
-				["Ada", "filed the task", null, null],
-				["Ada", "set the status", "backlog", "in_progress"],
+				["Ada via Claude", "filed the task", null, null],
+				["Ada via Claude", "set the status", "backlog", "in_progress"],
 			],
 		)
 		assert.deepStrictEqual(whoami(call), {
-			agent: "agent_claude",
+			agent: CLAUDE,
 			for: { email: ADA, name: "Ada" },
-			session: "agent_claude/2027-01-15",
+			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 		})
 		assert.strictEqual(describe().commands.length, 19)
