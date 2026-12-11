@@ -375,6 +375,35 @@ export const makeRecords = (
 		line: (seq: number): Change | undefined =>
 			rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)[0],
 
+		/**
+		 * Changes after a position, oldest first, at most `take`: everywhere, or
+		 * one caller's in a window. Without a position, the latest `take`.
+		 */
+		since: (
+			after: number | undefined,
+			take: number,
+			of?: { readonly by: string; readonly from: number; readonly until: number },
+		): ReadonlyArray<Change> => {
+			const where = of === undefined ? "" : "AND by = ? AND at >= ? AND at < ?"
+			const scope = of === undefined ? [] : [of.by, of.from, of.until]
+			return after === undefined
+				? rows(
+						sql,
+						ChangeRow,
+						`SELECT * FROM (SELECT ${CHANGE} WHERE 1 = 1 ${where} ORDER BY seq DESC LIMIT ?) ORDER BY seq`,
+						...scope,
+						take,
+					)
+				: rows(
+						sql,
+						ChangeRow,
+						`SELECT ${CHANGE} WHERE seq > ? ${where} ORDER BY seq LIMIT ?`,
+						after,
+						...scope,
+						take,
+					)
+		},
+
 		/** A record's history, oldest first. */
 		history: (typeName: string, id: string) =>
 			rows(

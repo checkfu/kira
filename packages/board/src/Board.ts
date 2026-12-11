@@ -182,6 +182,8 @@ export const makeBoard = (sql: Sql) => {
 		standingBy: records.standingBy,
 		/** One change, by its number. */
 		line: records.line,
+		/** Changes after a position, everywhere or one caller's in a window. */
+		changesSince: records.since,
 		/**
 		 * What a task or project shows as its activity: its own lines, and those
 		 * of the links it is an end of, in the order they were made.

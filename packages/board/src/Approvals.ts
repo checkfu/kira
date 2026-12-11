@@ -158,6 +158,18 @@ export const makeApprovals = (sql: Sql) => {
 			)
 		},
 
+		/** One agent's approvals in one day session, oldest first, whatever became of them. */
+		ofSession: (agent: string, day: string, at: number): ReadonlyArray<Approval> => {
+			expire(at)
+			return rows(
+				sql,
+				Approval,
+				`SELECT ${COLUMNS} FROM approvals WHERE agent = ? AND day = ? ORDER BY asked_at, id`,
+				agent,
+				day,
+			)
+		},
+
 		/** The latest approvals, whatever became of them. */
 		list: (at: number, take: number): ReadonlyArray<Approval> => {
 			expire(at)
