@@ -26,7 +26,10 @@ import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
  * session and starting it again are commands on the board (see CodeRuns).
  */
 
-type Checkfu = Effect.Success<typeof makeCheckfu>
+type Checkfu = Pick<
+	Effect.Success<typeof makeCheckfu>,
+	"models" | "follow" | "message" | "interrupt"
+>
 
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16_000)),
@@ -50,19 +53,18 @@ export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
-		const email = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+		const email = yield* Effect.mapError(
+			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+			() => new Refused({ status: 401, message: "Signed out" }),
+		)
 		const at = yield* Clock.currentTimeMillis
 		return yield* Effect.try({
-			try: () => {
-				if (email === undefined) {
-					throw new Refused({ status: 401, message: "Signed out" })
-				}
-				return board.agents.admit(email, null, "screen", at)
-			},
+			try: () => board.agents.admit(email, null, "screen", at),
 			catch: (error) =>
-				isRefused(error)
-					? new Refused({ status: 403, message: error.message })
-					: new Refused({ status: 401, message: "Signed out" }),
+				new Refused({
+					status: 403,
+					message: isRefused(error) ? error.message : "Not a member",
+				}),
 		})
 	})
 	/** The caller's own session. */
