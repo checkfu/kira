@@ -3,7 +3,6 @@ import { CodeState, TerminalAddress } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { isRefused, refusal } from "@kira/board/Refused"
-import type { RefusalTag } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
@@ -12,6 +11,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import { answerFor } from "./Answered.ts"
 import * as Schema from "effect/Schema"
 
 /**
@@ -45,18 +45,10 @@ export type Gated<A> =
 	| ({ readonly ok: true } & A)
 	| { readonly ok: false; readonly status: number; readonly error: string }
 
-const STATUS: Partial<Record<RefusalTag, number>> = {
-	NotFound: 404,
-	Unavailable: 409,
-	IdTaken: 409,
-	BadInput: 400,
-	SignedOut: 401,
+const refusedAs = (error: unknown) => {
+	const { status, message } = answerFor(error)
+	return { ok: false as const, status, error: message }
 }
-
-const refusedAs = (error: unknown): { ok: false; status: number; error: string } =>
-	isRefused(error)
-		? { ok: false, status: STATUS[error.tag] ?? 403, error: error.message }
-		: { ok: false, status: 500, error: "Kira couldn't do that." }
 
 const gated = <A>(work: () => A): Gated<A> => {
 	try {

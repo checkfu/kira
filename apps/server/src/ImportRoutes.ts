@@ -1,6 +1,5 @@
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
-import { isRefused } from "@kira/board/Refused"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -8,6 +7,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { answerFor } from "./Answered.ts"
 import type { ImportJob, SourceFor } from "./ImportJob.ts"
 
 /**
@@ -30,14 +30,6 @@ const Start = Schema.Struct({
 	source: Schema.String,
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
 })
-
-const STATUS = new Map([
-	["NotAMember", 403],
-	["SignedOut", 401],
-	["PeopleOnly", 403],
-	["IdTaken", 409],
-	["NotFound", 404],
-])
 
 const say = (status: number, message: string) => HttpServerResponse.text(message, { status })
 
@@ -62,11 +54,11 @@ export const makeImportRoutes = (
 			try {
 				return board.agents.admit(email, null, "screen", at)
 			} catch (error) {
-				return isRefused(error) ? error.tag : "Unavailable"
+				return answerFor(error).status
 			}
 		})()
-		if (typeof admitted === "string") {
-			return say(STATUS.get(admitted) ?? 403, "Only a member starts an import.")
+		if (typeof admitted === "number") {
+			return say(admitted, "Only a member starts an import.")
 		}
 		const length = Number(
 			Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0"),
@@ -93,11 +85,11 @@ export const makeImportRoutes = (
 			try {
 				return board.imports.start(body.id, body.source, admitted)
 			} catch (error) {
-				return isRefused(error) ? error.tag : "Unavailable"
+				return answerFor(error).status
 			}
 		})()
-		if (typeof outcome === "string") {
-			return say(STATUS.get(outcome) ?? 400, "That import can't start.")
+		if (typeof outcome === "number") {
+			return say(outcome, "That import can't start.")
 		}
 		if (outcome.state !== "uploaded") {
 			return say(409, "That import has already started.")

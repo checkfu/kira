@@ -2,7 +2,6 @@ import type { Board } from "@kira/board/Board"
 import { CodeHarness } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { isRefused } from "@kira/board/Refused"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -11,7 +10,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import { Refused, sseOf } from "./Checkfu.ts"
+import { Answered, askBoard } from "./Answered.ts"
+import { sseOf } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 
 /**
@@ -39,14 +39,14 @@ const SESSION_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-f]{32})\/(feed|messag
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,
-	Refused | CheckfuError,
+	Answered | CheckfuError,
 	HttpServerRequest
 >
 
 /** Its run, once one is attached: messages and stops wait for it. */
 const runOf = (session: CodeSession) =>
 	session.checkfu === null
-		? Effect.fail(new Refused({ status: 409, message: "The session is still starting" }))
+		? Effect.fail(new Answered({ status: 409, message: "The session is still starting" }))
 		: Effect.succeed(session.checkfu)
 
 export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
@@ -55,24 +55,17 @@ export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
 		const request = yield* HttpServerRequest
 		const email = yield* Effect.mapError(
 			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Refused({ status: 401, message: "Signed out" }),
+			() => new Answered({ status: 401, message: "Signed out" }),
 		)
 		const at = yield* Clock.currentTimeMillis
-		return yield* Effect.try({
-			try: () => board.agents.admit(email, null, "screen", at),
-			catch: (error) =>
-				new Refused({
-					status: 403,
-					message: isRefused(error) ? error.message : "Not a member",
-				}),
-		})
+		return yield* askBoard(() => board.agents.admit(email, null, "screen", at))
 	})
 	/** The caller's own session. */
 	const sessionOf = (id: string) =>
 		Effect.flatMap(caller, (actor) => {
 			const session = board.code.get(id)
 			return session === undefined || session.owner !== actor.for
-				? Effect.fail(new Refused({ status: 404, message: "No such session" }))
+				? Effect.fail(new Answered({ status: 404, message: "No such session" }))
 				: Effect.succeed(session)
 		})
 
@@ -82,7 +75,7 @@ export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
 		const asked = new URL(request.url, "http://kira").searchParams.get("harness")
 		const harness = yield* Effect.mapError(
 			Effect.fromOption(decodeHarness(asked)),
-			() => new Refused({ status: 400, message: "Name a harness: pi, claude-code or codex" }),
+			() => new Answered({ status: 400, message: "Name a harness: pi, claude-code or codex" }),
 		)
 		return HttpServerResponse.jsonUnsafe({ models: yield* checkfu.models(harness) })
 	})
@@ -114,7 +107,7 @@ export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),
-				() => new Refused({ status: 400, message: "Send some text" }),
+				() => new Answered({ status: 400, message: "Send some text" }),
 			)
 			yield* checkfu.message(run, body.text)
 			return HttpServerResponse.empty({ status: 204 })
@@ -147,7 +140,7 @@ export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
 		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
 			answer.pipe(
 				Effect.catchTags({
-					Refused: (refused) =>
+					Answered: (refused) =>
 						Effect.succeed(
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),

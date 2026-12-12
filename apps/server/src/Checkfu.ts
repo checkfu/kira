@@ -25,12 +25,6 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly message: string
 }> {}
 
-/** Something the person can fix: a missing key, a session that isn't theirs. */
-export class Refused extends Data.TaggedError("Refused")<{
-	readonly status: number
-	readonly message: string
-}> {}
-
 const Page = <S extends Schema.Top>(item: S) =>
 	Schema.Struct({ data: Schema.Array(item), next_page: Schema.NullOr(Schema.String) })
 

@@ -1,15 +1,14 @@
 import type * as Cloudflare from "@alchemy.run/cloudflare"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
-import { isRefused } from "@kira/board/Refused"
 import * as Clock from "effect/Clock"
-import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { SecureRandom } from "effect/crypto"
+import { Answered, askBoard } from "./Answered.ts"
 
 /**
  * A file's bytes, which are not the board's to hold:
@@ -24,33 +23,12 @@ import { SecureRandom } from "effect/crypto"
  * the board; one nobody attaches within the hour is deleted.
  */
 
-class Refused extends Data.TaggedError("Refused")<{
-	readonly status: number
-	readonly message: string
-}> {}
-
 type Bucket = Cloudflare.R2.ReadWriteBucketClient
 const FILE_ROUTE = /^\/api\/files\/([A-Za-z0-9_-]{1,64})$/u
 /** Kinds a browser may show in the page: pictures that cannot run script. Everything else downloads. */
 const SHOWN = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
-const STATUS = new Map([
-	["NotFound", 404],
-	["NotAMember", 403],
-	["SignedOut", 401],
-	["IdTaken", 409],
-])
-
 /** A name safe inside a header: what is left is letters, digits and a few marks. */
 const headerName = (name: string) => encodeURIComponent(name).replaceAll("'", "%27")
-
-const asking = <A>(work: () => A) =>
-	Effect.try({
-		try: work,
-		catch: (error) =>
-			isRefused(error)
-				? new Refused({ status: STATUS.get(error.tag) ?? 400, message: error.message })
-				: new Refused({ status: 500, message: "Files couldn't do that." }),
-	})
 
 export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 	/** The member calling: the gate named them, and the board knows them. */
@@ -58,10 +36,10 @@ export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 		const request = yield* HttpServerRequest
 		const email = yield* Effect.mapError(
 			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-			() => new Refused({ status: 401, message: "Signed out" }),
+			() => new Answered({ status: 401, message: "Signed out" }),
 		)
 		const at = yield* Clock.currentTimeMillis
-		return yield* asking(() => board.agents.admit(email, null, "screen", at))
+		return yield* askBoard(() => board.agents.admit(email, null, "screen", at))
 	})
 
 	/** Deletes the bytes nothing points at any more. Runs behind an upload and after a purge. */
@@ -81,7 +59,7 @@ export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 				Option.getOrElse(Headers.get(request.headers, "content-length"), () => ""),
 			)
 			const blob = (yield* (yield* SecureRandom.SecureRandom).ulid).toLowerCase()
-			const key = yield* asking(() =>
+			const key = yield* askBoard(() =>
 				board.files.begin(
 					{
 						id,
@@ -111,7 +89,7 @@ export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 						Effect.gen(function* () {
 							board.files.abandon(id)
 							yield* sweep
-							return yield* new Refused({
+							return yield* new Answered({
 								status: 400,
 								message: "The bytes didn't arrive whole, or aren't what was described.",
 							})
@@ -128,13 +106,13 @@ export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 	const download = (id: string) =>
 		Effect.gen(function* () {
 			const actor = yield* caller
-			const { file, blob } = yield* asking(() => board.files.bytesOf(id, actor))
+			const { file, blob } = yield* askBoard(() => board.files.bytesOf(id, actor))
 			const object = yield* Effect.mapError(
 				bucket.get(blob),
-				() => new Refused({ status: 502, message: "The file's bytes couldn't be read." }),
+				() => new Answered({ status: 502, message: "The file's bytes couldn't be read." }),
 			)
 			if (object === null) {
-				return yield* new Refused({ status: 404, message: "The file's bytes are gone." })
+				return yield* new Answered({ status: 404, message: "The file's bytes are gone." })
 			}
 			const shown = SHOWN.has(file.kind)
 			return HttpServerResponse.stream(object.body, {
@@ -165,7 +143,7 @@ export const makeFileRoutes = (board: Board, bucket: Bucket) => {
 							: undefined
 			return Option.map(Option.fromUndefinedOr(answer), (found) =>
 				found.pipe(
-					Effect.catchTag("Refused", (refused) =>
+					Effect.catchTag("Answered", (refused) =>
 						Effect.succeed(
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
