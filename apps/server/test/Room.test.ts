@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
-import { freeTab, makeRoom, saidOf, toldOf } from "../src/Room.ts"
+import { freeTab, makeRoom, nudgeOf, saidOf, toldOf } from "../src/Room.ts"
 import type { Seat, Sitter } from "../src/Room.ts"
 
 // Who is here, on the sockets open pages already hold. Nothing of it is kept anywhere.
@@ -297,5 +297,40 @@ describe("who is here", () => {
 		room.checked()
 		assert.deepStrictEqual(closed, [ben.seat.tab, benElsewhere.seat.tab])
 		assert.deepStrictEqual(ada.heard.at(-1), toldOf(DOC, [ADA]))
+	})
+})
+
+describe("a message saved in a thread", () => {
+	it("nudges every page seated on its home at once, with no words of it, and no page anywhere else", () => {
+		const { room, join } = workspace()
+		const ada = join(ADA)
+		const ben = join(BEN)
+		const cy = join(CY)
+		const nowhere = join(BEN)
+		room.said(ada, at(DOC))
+		room.said(ben, at(DOC))
+		room.said(cy, at(OTHER))
+		const before = {
+			ada: ada.heard.length,
+			ben: ben.heard.length,
+			cy: cy.heard.length,
+			nowhere: nowhere.heard.length,
+		}
+		room.nudge(DOC)
+		assert.deepStrictEqual(ada.heard.slice(before.ada), [nudgeOf(DOC)])
+		assert.deepStrictEqual(ben.heard.slice(before.ben), [nudgeOf(DOC)])
+		assert.strictEqual(cy.heard.length, before.cy)
+		assert.strictEqual(nowhere.heard.length, before.nowhere)
+		assert.deepStrictEqual(JSON.parse(nudgeOf(DOC)), { here: DOC, thread: DOC })
+	})
+
+	it("nudges nobody who may no longer read the home, though still seated", () => {
+		const { room, join, barred } = workspace()
+		const ada = join(ADA)
+		room.said(ada, at(DOC))
+		const before = ada.heard.length
+		barred.add(ADA)
+		room.nudge(DOC)
+		assert.strictEqual(ada.heard.length, before)
 	})
 })

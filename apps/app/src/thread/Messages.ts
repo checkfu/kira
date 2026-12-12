@@ -51,5 +51,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	CanceledSpot: {},
 	ClickedQuote: { id: Schema.String },
 	PressedLine: { line: Schema.String, action: Schema.String },
+	/** the workspace says a message here was saved: the thread is read again now */
+	Nudged: {},
+	Reread: {},
 })
 export type ThreadMessage = typeof ThreadMessage.Type

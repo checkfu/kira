@@ -113,6 +113,7 @@ export {
 	GetMessage,
 	ProjectThreads,
 	Thread,
+	RereadThread,
 	PostMessage,
 	SetEmoji,
 	EditMessage,

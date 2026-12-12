@@ -5,8 +5,8 @@ import { ThreadMessage } from "./thread/Messages.ts"
 import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { Effect, Option, Schema, Stream } from "effect"
+import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { mentionablesOf, storedMentions } from "./Mentions.ts"
@@ -20,12 +20,14 @@ import {
 	People,
 	PostMessage,
 	prefixShown,
+	RereadThread,
 	Thread,
 	nameOf,
 	settledAs,
 	TeamCodeSessions,
 } from "./Kira.ts"
 import { SendCode } from "./CodeRun.ts"
+import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -176,6 +178,27 @@ export const ThreadPanel = Html.component({
 		resolvedShown: false,
 		telling: null,
 	}),
+	subscriptions: ($) => {
+		const home = $.props.home
+		return $.props.archived
+			? []
+			: [
+					// on a channel's or a project's page this page sits on its thread, so the workspace
+					// nudges it when anyone saves a message there; a doc's page already sits on the doc
+					($.props.homeType === "channel" || $.props.homeType === "project") &&
+						Subscription.make("thread-here", home, () =>
+							Stream.unwrap(
+								Effect.map(Effect.service(Presence), (presence) => presence.on(home)),
+							).pipe(Stream.drain),
+						),
+					// read the thread again at once, not at the pulse's paced reading of everything
+					Subscription.make("thread-nudged", home, () =>
+						Stream.unwrap(
+							Effect.map(Effect.service(Presence), (presence) => presence.nudges(home)),
+						).pipe(Stream.map(() => ThreadMessage.Nudged())),
+					),
+				]
+	},
 	update: ($, message) => {
 		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 		const shown = (id: string) => messages.find((m) => m.id === id)
@@ -257,6 +280,13 @@ export const ThreadPanel = Html.component({
 			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
+			Nudged: () =>
+				$.set($.model).run(
+					RereadThread.make({ homeType: $.props.homeType, home: $.props.home }).pipe(
+						Command.as(ThreadMessage.Reread()),
+					),
+				),
+			Reread: () => $.model,
 			ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
 			CanceledReply: () => $.evolve({ replyTo: null }),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),

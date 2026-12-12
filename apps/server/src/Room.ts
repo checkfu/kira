@@ -76,6 +76,12 @@ export const saidOf = (
 			: undefined
 }
 
+/**
+ * What the pages on a thread's home are sent when a message there is saved: the home, and that
+ * its thread changed. No words of the message: the pages read their thread again at once.
+ */
+export const nudgeOf = (here: string): string => JSON.stringify({ here, thread: here })
+
 /** What the pages on a record are told: the record, and each person there once. */
 export const toldOf = (here: string, people: ReadonlyArray<string>): string =>
 	JSON.stringify({ here, people: [...new Set(people)].toSorted() })
@@ -219,5 +225,21 @@ export const makeRoom = (io: {
 		},
 		/** A page's socket closed: the others on its record are told it is gone. */
 		left: (sitter: Sitter): void => leave(sitter),
+		/**
+		 * A message in a home's thread was saved (posted, edited, retracted or restored): each page
+		 * seated there that may still read it is nudged now, before the pulse's paced reading.
+		 */
+		nudge: (here: string): void => {
+			const told = nudgeOf(here)
+			for (const each of io.sitters()) {
+				if (each.seat.here === here && io.mayRead(each.seat.person, here)) {
+					try {
+						each.send(told)
+					} catch {
+						// a page that has gone is told nothing
+					}
+				}
+			}
+		},
 	}
 }
