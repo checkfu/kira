@@ -15,6 +15,7 @@ import {
 	CanvasVersions,
 	ExportLayer,
 	GetMe,
+	GroupLayers,
 	meOf,
 	PasteCanvas,
 	People,
@@ -56,10 +57,12 @@ import {
 	dropped,
 	engineCanvas,
 	framesFor,
+	grouped,
 	labelOf,
 	layerHtml,
 	pageOf,
 	sizedBy,
+	ungrouped,
 	widened,
 } from "./Layers.ts"
 
@@ -602,13 +605,63 @@ export const DesignPage = Html.component({
 						: zoomAt($.model.camera, { x: 0, y: 0 }, stepZoom($.model.camera.zoom, direction)),
 			})
 		// a copy of the selected layer beside it, with what is in it
-		const duplicate = () =>
-			selected === undefined
+		// the layers picked beside the selected one, in their order, drawn again after them
+		const duplicate = () => {
+			if (selected === undefined) {
+				return $.model
+			}
+			const picked = new Set([selected.id, ...alsoOf($.model)])
+			const engine = engineCanvas(canvas)
+			const beside = layers
+				.filter(
+					(each) =>
+						picked.has(each.id) &&
+						!each.deleted &&
+						each.parent === selected.parent &&
+						each.page === selected.page,
+				)
+				.toSorted(byPlace)
+			return paste(
+				selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent },
+				beside.map((each) => layerHtml(engine, each.id)).join(""),
+			)
+		}
+		// the layers picked, put in a new frame where the first of them stood
+		const group = () => {
+			const grouping =
+				selected === undefined ? undefined : grouped(layers, [selected.id, ...alsoOf($.model)])
+			return grouping === undefined || readFile($.queries)?.archived === true
 				? $.model
-				: paste(
-						selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent },
-						layerHtml(engineCanvas(canvas), selected.id),
+				: $.evolve({ error: null }).run(
+						GroupLayers.make({
+							id: $.props.id,
+							home: grouping.home,
+							place: grouping.place,
+							members: grouping.members,
+							styles: {
+								display: "flex",
+								"flex-direction": grouping.direction,
+								"row-gap": "8px",
+								"column-gap": "8px",
+								"box-sizing": "border-box",
+							},
+						}).pipe(
+							Command.match({
+								onSuccess: (done) =>
+									DesignPageMessage.Added(
+										done.outcome === "applied"
+											? { layer: done.layer, reason: null }
+											: {
+													layer: null,
+													reason: REFUSED.get(done.outcome) ?? "Those layers could not be grouped.",
+												},
+									),
+								onFailure: (failure) =>
+									DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
+							}),
+						),
 					)
+		}
 		return DesignPageMessage.match(message, {
 			Pasted: ({ html }) => {
 				const frame = frameOf()
@@ -690,12 +743,25 @@ export const DesignPage = Html.component({
 					: edit([{ _tag: "MoveLayer", layer, ...move }])
 			},
 			PressedDuplicate: duplicate,
-			CutLayer: () =>
-				selected === undefined || selected.locked || readFile($.queries)?.archived === true
+			// every layer picked goes, as with delete, but not a locked one
+			CutLayer: () => {
+				if (selected === undefined || readFile($.queries)?.archived === true) {
+					return $.model
+				}
+				const gone = [selected.id, ...alsoOf($.model)].filter(
+					(id) => layers.find((each) => each.id === id)?.locked === false,
+				)
+				return gone.length === 0
 					? $.model
-					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "deleted", value: "1" }]).evolve({
-							selected: null,
-						}),
+					: edit(
+							gone.map((id) => ({
+								_tag: "SetLayer" as const,
+								layer: id,
+								slot: "deleted" as const,
+								value: "1",
+							})),
+						).evolve({ selected: null })
+			},
 			ClickedDuplicate: duplicate,
 			PickedImage: ({ name, type, uri }) =>
 				type.startsWith("image/")
@@ -847,6 +913,13 @@ export const DesignPage = Html.component({
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
 			PressedStageKey: ({ key, code, mod, shift, alt }) => {
+				if (mod && alt && code === "KeyG" && selected !== undefined) {
+					return group()
+				}
+				if (mod && shift && code === "KeyG" && selected !== undefined) {
+					const changes = ungrouped(layers, selected.id)
+					return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
+				}
 				// a layer's look, copied and put on the layers picked: its styles, not its words
 				if (mod && alt && code === "KeyC" && selected !== undefined) {
 					return $.evolve({ copiedStyles: { ...selected.styles } })

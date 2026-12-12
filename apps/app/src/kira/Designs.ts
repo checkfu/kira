@@ -111,6 +111,66 @@ export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 	)
 }
 
+/**
+ * Puts layers in a new frame, as one edit: the frame is added where it is to stand and each
+ * layer moves into it, so one undo takes the group apart again. The answer names the frame.
+ */
+export class GroupLayers extends Command.Service<GroupLayers>()("kira/GroupLayers", {
+	args: {
+		id: Id,
+		home: CanvasHome,
+		place: Schema.String,
+		styles: Schema.Record(Schema.String, Schema.String),
+		members: Schema.Array(Schema.Struct({ layer: Schema.String, place: Schema.String })),
+	},
+	success: Schema.Struct({ layer: Schema.String, outcome: CanvasOutcome }),
+	error: Failure,
+	invalidates: ({ id }) => edited(id),
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ id, home, place, styles, members }) =>
+					Effect.flatMap(newId("layer"), (layer) =>
+						UiRpc.wrap(
+							Effect.map(
+								client.DesignEdit({
+									id,
+									since: 0,
+									ops: [
+										{
+											_tag: "AddLayer",
+											id: `add:${layer}`,
+											layer,
+											kind: "frame",
+											home,
+											place,
+											name: "Group",
+											styles,
+										},
+										...members.map((member, index) => ({
+											_tag: "MoveLayer" as const,
+											id: `group:${layer}:${index}`,
+											layer: member.layer,
+											home: { parent: layer },
+											place: member.place,
+										})),
+									],
+								}),
+								(edited) => ({
+									layer,
+									outcome:
+										edited.outcomes.find((outcome) => outcome !== "applied") ??
+										edited.outcomes[0] ??
+										"NotThere",
+								}),
+							),
+						),
+					),
+		),
+	)
+}
+
 /** Adds a page to a canvas. The page's id is made here; the answer names it, to show it. */
 export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
 	args: { id: Id, name: Schema.String, place: Schema.String },
@@ -270,6 +330,7 @@ export const DesignsData = pipe(
 	// the rest: commands
 	and(held(EditCanvas)),
 	and(held(AddLayer)),
+	and(held(GroupLayers)),
 	and(held(AddPage)),
 	and(held(RestoreCanvas)),
 	and(held(PasteCanvas)),

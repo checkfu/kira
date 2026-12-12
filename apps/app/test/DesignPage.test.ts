@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
-import { colorsIn, dropped, widened } from "../src/design/Layers.ts"
+import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -624,5 +624,74 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "red" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "#ffffff" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts the picked layers beside each other in a frame where the first stood", () => {
+		const layers = [
+			plain("a", "frame", null, "i"),
+			plain("x", "text", "a", "a"),
+			plain("b", "text", "a", "b"),
+			plain("c", "text", "a", "c"),
+			{ ...plain("d", "text", "a", "d"), locked: false },
+			{ ...plain("e", "text", "a", "e"), locked: true },
+			plain("f", "text", "x", "a"),
+		]
+		const grouping = grouped(layers, ["d", "b", "e", "f"])
+		assert.deepStrictEqual(grouping?.home, { parent: "a" })
+		assert.deepStrictEqual(grouping?.direction, "column")
+		// in their order, and not the locked one nor one held elsewhere
+		assert.deepStrictEqual(
+			grouping?.members.map((member) => member.layer),
+			["b", "d"],
+		)
+		assert.ok(grouping !== undefined && grouping.place > "a" && grouping.place < "b")
+		assert.deepStrictEqual(grouped(layers, ["e"]), undefined)
+		// frames straight on a page are grouped as a row
+		assert.deepStrictEqual(grouped(layers, ["a"])?.direction, "row")
+	})
+
+	it("takes a frame apart: what it held goes where it stood", () => {
+		const layers = [
+			plain("a", "frame", null, "i"),
+			plain("g", "frame", "a", "b"),
+			plain("n", "text", "a", "c"),
+			plain("b", "text", "g", "a"),
+			plain("d", "text", "g", "b"),
+		]
+		const changes = ungrouped(layers, "g")
+		assert.deepStrictEqual(
+			changes.map((change) => [change._tag, "layer" in change ? change.layer : ""]),
+			[
+				["MoveLayer", "b"],
+				["MoveLayer", "d"],
+				["SetLayer", "g"],
+			],
+		)
+		const places = changes.flatMap((change) => (change._tag === "MoveLayer" ? [change.place] : []))
+		assert.ok(places[0]! > "b" && places[0]! < places[1]! && places[1]! < "c")
+		assert.deepStrictEqual(ungrouped(layers, "n"), [])
+		assert.deepStrictEqual(ungrouped(layers.slice(0, 3), "g"), [])
+	})
+
+	it("groups by the keys, and takes the group apart again", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.click(HtmlLocator.role("button", { name: /^Hello there/ }))
+			yield* page.keydown(canvas, "©", { meta: true, alt: true, code: "KeyG" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const group = read(board).find((each) => each.name === "Group")
+		assert.deepStrictEqual(group?.parent, "card")
+		assert.deepStrictEqual(read(board).find((each) => each.id === "title")?.parent, group?.id)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.click(HtmlLocator.role("button", { name: "Group" }))
+			yield* page.keydown(canvas, "G", { meta: true, shift: true, code: "KeyG" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(read(board).find((each) => each.id === "title")?.parent, "card")
+		// a deleted layer is not among those read
+		assert.ok(!read(board).some((each) => each.id === group?.id && each.deleted !== true))
 	})
 })
