@@ -114,4 +114,10 @@ describe("an answer from the version before", () => {
 		const read = Schema.decodeSync(Schema.Struct({ dry }))
 		assert.deepStrictEqual(read({}), { dry: false })
 	})
+
+	it("reads an automation from before queues as having no queue", () => {
+		const { queueMatching } = AutomationGet.successSchema.fields
+		const read = Schema.decodeSync(Schema.Struct({ queueMatching }))
+		assert.deepStrictEqual(read({}), { queueMatching: null })
+	})
 })

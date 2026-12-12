@@ -7,7 +7,8 @@ import { personOnly } from "./People.ts"
 import type { Line, Notices } from "./Notices.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
-import { refusal } from "./Refused.ts"
+import { isRefused, refusal } from "./Refused.ts"
+import { compileIds, Filter, RECORD_VIEWS, RecordView } from "./Questions.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, Title } from "./Values.ts"
@@ -149,6 +150,19 @@ export const Trigger = Schema.Union([
 			),
 		),
 	}),
+	/**
+	 * A queue: the records a lake view's filters match. It is asked again at most once a minute
+	 * after a change to a type of record it names, and each record newly matching starts one run,
+	 * once.
+	 */
+	Schema.Struct({
+		kind: Schema.Literal("queue"),
+		view: RecordView,
+		filters: Schema.Array(Filter).check(Schema.isMaxLength(10)),
+		on: Schema.Array(Schema.Literals(["issue", "project", "doc", "row", "message"])).check(
+			Schema.isMinLength(1),
+		),
+	}),
 	/** A webhook: an address holding a long random secret. */
 	Schema.Struct({ kind: Schema.Literal("webhook") }),
 	/** An email to an address made for it. */
@@ -246,6 +260,16 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		}
 		if (!isZone(definition.trigger.timezone)) {
 			problems.push({ step: null, why: "Its schedule's time zone isn't one." })
+		}
+	}
+	if (definition.trigger.kind === "queue") {
+		try {
+			compileIds(definition.trigger.view, definition.trigger.filters, 0)
+		} catch (error) {
+			problems.push({
+				step: null,
+				why: isRefused(error) ? `Its queue: ${error.message}` : "Its queue can't be asked.",
+			})
 		}
 	}
 	if (!checking.botReady(definition.bot)) {
@@ -456,6 +480,14 @@ const PAUSED_AT = "automations_paused_at"
 const PAUSED = "Automations are paused in Workspace settings."
 /** After a version's digest: what the dry twin holds is that version's dry graph. */
 const DRY = "|dry"
+/** Turning on a queue: work what matches already too, or only what matches from now. */
+export const Backlog = Schema.Literals(["work", "only_new"])
+export type Backlog = typeof Backlog.Type
+
+/** A queue's trigger key, before the record it matched. */
+const QUEUE = "queue:"
+/** How often a queue may be asked: once a minute. */
+export const QUEUE_EVERY = 60_000
 /** A child run's trigger key, before its parent run, step and visit. */
 const CHILD = "run:"
 /** A retry's trigger key, before the run it retries: what the runner knows it by. */
@@ -693,6 +725,47 @@ export const makeAutomations = (
 				? []
 				: [{ id, cron, timezone: definition.trigger.timezone, lastSlot: lastSlot ?? 0 }]
 		})
+	/** The records a queue matches now that it has not matched before, by id. */
+	const matchingNow = (
+		id: string,
+		queue: Extract<Trigger, { readonly kind: "queue" }>,
+		at: number,
+	): ReadonlyArray<string> => {
+		const { query, binds } = compileIds(queue.view, queue.filters, at)
+		return rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
+			.map((row) => row.id)
+			.filter(
+				(record) =>
+					!any(
+						sql,
+						"SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ?",
+						id,
+						`${QUEUE}${record}`,
+					),
+			)
+	}
+	/** Automations that are on with a queue, and when each is next to be asked: null when not. */
+	const queues = () =>
+		rows(
+			sql,
+			Schema.Struct({
+				id: Schema.String,
+				definition: Schema.fromJsonString(Definition),
+				due: Schema.NullOr(Schema.Int),
+				asked: Schema.NullOr(Schema.Int),
+			}),
+			`SELECT automations.id, automation_versions.definition, automations.queue_due AS due,
+				automations.queue_asked AS asked
+			FROM automations
+			JOIN automation_versions ON automation_versions.automation = automations.id
+				AND automation_versions.number = automations.live
+			WHERE automations.turned_on = 1 AND automations.archived = 0`,
+		).flatMap(({ id, definition, due, asked }) =>
+			definition.trigger.kind === "queue"
+				? // never asked: due at once, for what already waits
+					[{ id, queue: definition.trigger, due: due ?? (asked === null ? 0 : null) }]
+				: [],
+		)
 	/** The project a record is part of: its own, its home's for a message, itself for a project. */
 	const projectOf = (type: string, id: string, depth = 0): string | null => {
 		const one = (query: string) =>
@@ -746,8 +819,9 @@ export const makeAutomations = (
 			if ((!automation.on && !dry) || automation.archived || live === undefined) {
 				return { outcome: "off" }
 			}
+			// a queue's keys are kept for good: a record it matched is worked once
 			sql.run(
-				"DELETE FROM automation_triggers WHERE automation = ? AND at < ?",
+				`DELETE FROM automation_triggers WHERE automation = ? AND at < ? AND key NOT LIKE '${QUEUE}%'`,
 				id,
 				at - TRIGGER_KEPT,
 			)
@@ -1071,6 +1145,7 @@ export const makeAutomations = (
 			policies: Policies,
 			actor: Actor,
 			key: string,
+			backlog?: Backlog,
 		): Automation =>
 			existing(
 				records.once(key, () => {
@@ -1109,6 +1184,27 @@ export const makeAutomations = (
 						actor.at,
 						id,
 					)
+					if (shown.definition.trigger.kind === "queue") {
+						const waiting = matchingNow(id, shown.definition.trigger, actor.at)
+						// a backlog larger than the waiting cap is left unless the person asks for it
+						const choice = backlog ?? (waiting.length > WAITING_MOST ? "only_new" : "work")
+						if (choice === "only_new") {
+							for (const record of waiting) {
+								sql.run(
+									`INSERT INTO automation_triggers (automation, key, outcome, why, at)
+									VALUES (?, ?, 'skipped', 'It matched before the queue was turned on.', ?)`,
+									id,
+									`${QUEUE}${record}`,
+									actor.at,
+								)
+							}
+						}
+						sql.run(
+							"UPDATE automations SET queue_asked = ?, queue_due = NULL WHERE id = ?",
+							choice === "only_new" ? actor.at : null,
+							id,
+						)
+					}
 					records.set("automation", id, "live", shown.number, actor, key)
 					if (!automation.on) {
 						records.set("automation", id, "turned_on", true, actor, `${key}:on`)
@@ -1120,6 +1216,15 @@ export const makeAutomations = (
 		admit,
 
 		/**
+		 * How many records the queue of a version matches now that it never matched before: what
+		 * turning it on would start, if the person works the backlog. Null for a version with no queue.
+		 */
+		queueMatching: (id: string, number: number, at: number): number | null => {
+			const trigger = version(id, number)?.definition.trigger
+			return trigger?.kind === "queue" ? matchingNow(id, trigger, at).length : null
+		},
+
+		/**
 		 * A change in Kira, as its line in history: each automation that is on and listens for it
 		 * gets a trigger, keyed by the change, so a line told twice starts one run. A project is
 		 * matched against the record's project of record; field values against the record as it
@@ -1128,6 +1233,17 @@ export const makeAutomations = (
 		heard: (line: Line): ReadonlyArray<Admitted> => {
 			if (line.actor.by === AUTOMATIONS || !EVENT_TABLES.has(line.type)) {
 				return []
+			}
+			// a queue naming this type is asked again, at most once a minute
+			for (const each of queues()) {
+				if (each.due === null && each.queue.on.some((type) => type === line.type)) {
+					sql.run(
+						"UPDATE automations SET queue_due = MAX(?, COALESCE(queue_asked, 0) + ?) WHERE id = ?",
+						line.actor.at,
+						QUEUE_EVERY,
+						each.id,
+					)
+				}
 			}
 			const listening = rows(
 				sql,
@@ -1174,6 +1290,79 @@ export const makeAutomations = (
 						line.actor.at,
 					),
 				]
+			})
+		},
+
+		/** When a queue is next to be asked; null with none waiting to be. */
+		nextQueue: (): number | null =>
+			queues().reduce<number | null>(
+				(soonest, each) =>
+					each.due === null ? soonest : soonest === null ? each.due : Math.min(soonest, each.due),
+				null,
+			),
+
+		/**
+		 * Each queue whose time has come is asked: each record it matches that it never matched
+		 * before starts one run. It stops short of the waiting cap rather than drop a match, and is
+		 * asked again in a minute for the rest. While automations are paused, none is asked.
+		 */
+		tendQueues: (now: number): ReadonlyArray<Admitted> => {
+			if (paused()) {
+				return []
+			}
+			return queues().flatMap((each) => {
+				if (each.due === null || each.due > now) {
+					return []
+				}
+				const { query, binds } = compileIds(each.queue.view, each.queue.filters, now)
+				const matched = rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds)
+				sql.run(
+					"UPDATE automations SET queue_asked = ?, queue_due = NULL WHERE id = ?",
+					now,
+					each.id,
+				)
+				const admitted: Array<Admitted> = []
+				for (const { id: record } of matched) {
+					const key = `${QUEUE}${record}`
+					if (
+						any(
+							sql,
+							"SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ?",
+							each.id,
+							key,
+						)
+					) {
+						continue
+					}
+					if (
+						any(
+							sql,
+							"SELECT 1 FROM automations WHERE id = ? AND waiting >= ?",
+							each.id,
+							WAITING_MOST,
+						)
+					) {
+						sql.run("UPDATE automations SET queue_due = ? WHERE id = ?", now + QUEUE_EVERY, each.id)
+						break
+					}
+					admitted.push(
+						admit(
+							each.id,
+							{
+								key,
+								cause: {
+									kind: "event",
+									type: RECORD_VIEWS[each.queue.view],
+									record,
+									field: "queue",
+								},
+								outside: false,
+							},
+							now,
+						),
+					)
+				}
+				return admitted
 			})
 		},
 
