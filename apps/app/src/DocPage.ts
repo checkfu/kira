@@ -1,8 +1,8 @@
 import type { Doc } from "@kira/board/Docs"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	CreateDoc,
@@ -20,6 +20,7 @@ import {
 	SaveDoc,
 } from "./Kira.ts"
 import { DOC_BLOCKS } from "./DocBlocks.ts"
+import { saveFile } from "./Download.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordButton } from "./RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "./routes.ts"
@@ -52,20 +53,6 @@ const styles = stylex.create({
 	},
 	head: { display: "flex", alignItems: "flex-start", gap: 12 },
 	title: { flexGrow: 1 },
-	download: {
-		display: "grid",
-		placeItems: "center",
-		flexShrink: 0,
-		width: 28,
-		height: 28,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
 	versions: {
 		display: "flex",
 		flexDirection: "column",
@@ -101,8 +88,10 @@ const whenOf = (at: number) =>
 
 const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },
-	SaveDue: { tick: Schema.Int },
+	SaveDue: {},
 	LeftEditor: {},
+	Leaving: { attempt: Router.Attempt },
+	ClickedDownload: {},
 	Saved: {
 		body: Schema.NullOr(Schema.String),
 		reason: Schema.NullOr(Schema.String),
@@ -122,8 +111,21 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 })
 
-const SaveLater = Command.make("DocSaveLater", { args: { tick: Schema.Int } }, ({ tick }) =>
-	Effect.sleep(SAVE_AFTER).pipe(Effect.as(DocBodyMessage.SaveDue({ tick }))),
+/** The reader looked away from the page or is closing it: the last moment to save. */
+const pageHidden = Stream.merge(
+	Stream.fromEventListener(document, "visibilitychange").pipe(
+		Stream.filter(() => document.visibilityState === "hidden"),
+	),
+	Stream.fromEventListener(globalThis, "pagehide"),
+)
+
+const Download = Command.make(
+	"DocDownload",
+	{ args: { name: Schema.String, text: Schema.String } },
+	({ name, text: contents }) =>
+		saveFile(name, "text/markdown", contents).pipe(
+			Effect.as(DocBodyMessage.Settled({ reason: null })),
+		),
 )
 
 const DocBody = Html.component({
@@ -156,8 +158,10 @@ const DocBody = Html.component({
 		/** typed since the last save was sent */
 		dirty: Schema.Boolean,
 		saving: Schema.Boolean,
-		/** counts keystrokes, so only the last one's timer saves */
+		/** counts changes to the text: the wait before a save starts over at each */
 		tick: Schema.Int,
+		/** a move to another page that waits for the text to be saved */
+		leaving: Schema.NullOr(Router.Attempt),
 		/** someone else saved first: this page's text was not written */
 		theirs: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -172,20 +176,42 @@ const DocBody = Html.component({
 		dirty: false,
 		saving: false,
 		tick: 0,
+		leaving: null,
 		theirs: false,
 		error: null,
 		title: null,
 	}),
+	subscriptions: ($) => {
+		const unsent = $.model.dirty && !$.model.theirs
+		return [
+			// one wait, started over at each change to the text: the save goes when typing stops
+			unsent &&
+				Subscription.make("doc-save", $.model.tick, () =>
+					Stream.fromEffect(Effect.sleep(SAVE_AFTER)).pipe(
+						Stream.map(() => DocBodyMessage.SaveDue()),
+					),
+				),
+			// and at once when the reader looks away or closes the page
+			unsent &&
+				Subscription.make("doc-hidden", "page", () =>
+					pageHidden.pipe(Stream.map(() => DocBodyMessage.LeftEditor())),
+				),
+			// a move to another page waits until the text is kept
+			(unsent || $.model.saving) &&
+				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
+		]
+	},
 	update: ($, message) => {
 		const settled = Command.match({
 			onSuccess: () => DocBodyMessage.Settled({ reason: null }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
 				DocBodyMessage.Settled({ reason: failureText(failure) }),
 		})
-		const save = () =>
+		/** Sends the text if there is any unsent; `leaving` is a move to another page that waits on it. */
+		const save = (leaving: typeof $.model.leaving = $.model.leaving) =>
 			!$.model.dirty || $.model.saving || $.model.theirs
-				? $.model
-				: $.evolve({ dirty: false, saving: true, error: null }).run(
+				? $.evolve({ leaving: $.model.saving ? leaving : null })
+				: $.evolve({ dirty: false, saving: true, error: null, leaving }).run(
 						SaveDoc.make({
 							id: $.props.id,
 							was: $.model.was,
@@ -204,13 +230,13 @@ const DocBody = Html.component({
 						),
 					)
 		return DocBodyMessage.match(message, {
-			ChangedBlocks: ({ blocks }) => {
-				const tick = $.model.tick + 1
-				return $.evolve({ blocks, dirty: true, tick }).run(SaveLater.make({ tick }))
-			},
-			// tick 0 is a save asked for outright (a version brought back), not a keystroke's
-			SaveDue: ({ tick }) => (tick === 0 || tick === $.model.tick ? save() : $.model),
+			ChangedBlocks: ({ blocks }) => $.evolve({ blocks, dirty: true, tick: (tick) => tick + 1 }),
+			SaveDue: () => save(),
 			LeftEditor: () => save(),
+			// moving to another page waits for the save: the move is run again once the text is kept
+			Leaving: ({ attempt }) => save(attempt),
+			ClickedDownload: () =>
+				$.run(Download.make({ name: `${$.props.title}.md`, text: toMarkdown($.model.blocks) })),
 			Saved: ({ body, reason, changed }) => {
 				if (body !== null) {
 					const next = $.evolve({
@@ -218,12 +244,19 @@ const DocBody = Html.component({
 						was: body,
 						known: (known) => [...known, body],
 					})
-					// typed while the save was on its way: that text goes next
-					return $.model.dirty ? next.run(SaveLater.make({ tick: $.model.tick })) : next
+					// typed while the save was on its way: the wait for that text is already running
+					if ($.model.dirty || $.model.leaving === null) {
+						return next
+					}
+					// all kept: the block lifts in this update, and the move the save held goes on
+					return next
+						.evolve({ leaving: null })
+						.run(Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop))
 				}
 				// not written: the text stays here, to be sent again or given up for theirs
 				return $.evolve({
 					saving: false,
+					leaving: null,
 					dirty: true,
 					theirs: changed,
 					error: changed ? null : reason,
@@ -265,10 +298,7 @@ const DocBody = Html.component({
 				if (found === null) {
 					return $.evolve({ error: "That version couldn't be read. Try again in a moment." })
 				}
-				const tick = $.model.tick + 1
-				return $.evolve({ blocks: fromMarkdown(found), dirty: true, tick }).run(
-					SaveLater.make({ tick: 0 }),
-				)
+				return $.evolve({ blocks: fromMarkdown(found), dirty: true, tick: (tick) => tick + 1 })
 			},
 			TypedTitle: ({ title }) => $.evolve({ title }),
 			ChangedTitle: ({ title }) => {
@@ -351,15 +381,7 @@ const DocBody = Html.component({
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", DocBodyMessage.ClickedNewInside())
 						.children(FrameIcon(h, "plus"), "New doc inside"),
-				h.a
-					.attrs({
-						href: `data:text/markdown;charset=utf-8,${encodeURIComponent(toMarkdown(model.blocks))}`,
-						download: `${props.title}.md`,
-						"aria-label": "Download as markdown",
-						title: "Download as markdown",
-						...sx(styles.download),
-					})
-					.children(FrameIcon(h, "download", 15)),
+				recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 				!props.archived &&
 					recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
 			),
