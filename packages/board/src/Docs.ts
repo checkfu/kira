@@ -4,6 +4,7 @@ import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { hasVersion, show } from "./CanvasStore.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
+import type { Notices } from "./Notices.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -334,8 +335,18 @@ const TREE = `WITH RECURSIVE
 		UNION SELECT d.id FROM docs AS d JOIN gone ON d.home = 'doc:' || gone.id
 	)`
 
-export const makeDocs = (sql: Sql, records: Records) => {
+export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 	const body = makeDocBody(sql)
+	/** The people a doc's text names now and did not before hear of it, once its line is written. */
+	const mentioned = (id: string, before: string, after: string, actor: Actor) => {
+		const had = new Set(notices.named(before))
+		notices.mentionedIn(
+			"doc",
+			id,
+			notices.named(after).filter((person) => !had.has(person)),
+			actor,
+		)
+	}
 	const read = (id: string): Doc | undefined => {
 		const [row] = rows(
 			sql,
@@ -432,6 +443,9 @@ export const makeDocs = (sql: Sql, records: Records) => {
 				}
 			}
 			const now = existing(id)
+			if (digest !== doc.body) {
+				mentioned(id, doc.text, now.text, actor)
+			}
 			return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
 		})
 
@@ -478,6 +492,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					}
 					sql.run("UPDATE docs SET home = ?, project = ? WHERE id = ?", home, project, doc.id)
 					records.created("doc", doc.id, fields, actor, key)
+					mentioned(doc.id, "", doc.text ?? "", actor)
 					return doc.id
 				}),
 			),
@@ -546,6 +561,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 						// its own line, never folded into the sitting: folding a run that ends where it
 						// began leaves no line, and the text just replaced would be gone with it
 						records.edit("doc", id, "body", doc.body, digest, actor, key)
+						mentioned(id, doc.text, text, actor)
 						return id
 					}
 					// one sitting is one line: Records folds this save into the writer's own latest
@@ -554,6 +570,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					if (replaced !== null && !named(id, doc.body)) {
 						sql.run("DELETE FROM doc_versions WHERE doc = ? AND digest = ?", id, doc.body)
 					}
+					mentioned(id, doc.text, text, actor)
 					return id
 				}),
 			),

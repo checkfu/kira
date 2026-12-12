@@ -1,0 +1,61 @@
+import { assert, describe, it } from "vitest"
+import { asEdited } from "../src/doc/Items.ts"
+import { namedMentions, readMentions, writtenMentions } from "../src/doc/Mentions.ts"
+import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
+
+// A doc keeps a mention as the member's email; the editor holds it as one mention, drawn by name.
+
+const PEOPLE = [
+	{ email: "ada@example.com", name: "Ada" },
+	{ email: "ben@example.com", name: "Ben Ruiz" },
+]
+const read = (text: string) => readMentions(fromMarkdown(text))
+
+describe("a person named in a doc's text", () => {
+	it("is one mention in the editor, and the address again in the text", () => {
+		const text = "Ask @ada@example.com, then @Ben@Example.com.\n"
+		const blocks = read(text)
+		assert.deepStrictEqual(
+			blocks[0]?.content.map((inline) => [inline.text, inline.mention?.id ?? null]),
+			[
+				["Ask ", null],
+				["ada@example.com", "ada@example.com"],
+				[", then ", null],
+				["ben@example.com", "ben@example.com"],
+				[".", null],
+			],
+		)
+		assert.strictEqual(
+			toMarkdown(writtenMentions(blocks)),
+			"Ask @ada@example.com, then @ben@example.com.",
+		)
+	})
+
+	it("is drawn by the name the person has now; a stranger's address stays as written", () => {
+		const blocks = namedMentions(read("@ada@example.com and @zed@example.com\n"), PEOPLE)
+		assert.deepStrictEqual(
+			blocks[0]?.content
+				.filter((inline) => inline.mention !== undefined)
+				.map((inline) => inline.text),
+			["Ada", "zed@example.com"],
+		)
+		// drawn by name or not, the text kept is the same
+		assert.strictEqual(toMarkdown(writtenMentions(blocks)), "@ada@example.com and @zed@example.com")
+	})
+
+	it("leaves code, links and plain addresses alone, and reading is no edit", () => {
+		const text = [
+			"Mail ada@example.com or see [@ada@example.com](https://example.com).",
+			"`@ada@example.com`",
+			"```\n@ada@example.com\n```",
+		].join("\n\n")
+		const blocks = read(text)
+		assert.isFalse(
+			blocks.some((block) => block.content.some((inline) => inline.mention !== undefined)),
+		)
+		for (const each of ["Ask @ada@example.com.", "- item for @ben@example.com", text]) {
+			assert.strictEqual(asEdited(asEdited(each)), asEdited(each), each)
+		}
+		assert.strictEqual(asEdited("Ask @ada@example.com."), "Ask @ada@example.com.")
+	})
+})
