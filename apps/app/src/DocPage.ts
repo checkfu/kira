@@ -19,6 +19,7 @@ import {
 	ReadDocVersion,
 	refusedAs,
 	SaveDoc,
+	Thread,
 	settledAs,
 } from "./Kira.ts"
 import { DOC_BLOCKS } from "./DocBlocks.ts"
@@ -29,7 +30,10 @@ import { record, recordActions, recordButton } from "./RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Block, fromMarkdown, toMarkdown } from "./ui/uicontext/components/Blocks.ts"
+import { Block, fromMarkdown, Range, toMarkdown } from "./ui/uicontext/components/Blocks.ts"
+import { Spot } from "@kira/board/Messages"
+import { placeOf, spotOf } from "./DocComments.ts"
+import { ThreadPanel } from "./ThreadPanel.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Editor } from "./ui/uicontext/components/Editor.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -102,6 +106,11 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedNewInside: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Went: {},
+	/** "Comment" on the words selected: the next new comment is about them */
+	ChoseWords: { range: Range },
+	ClearedWords: {},
+	/** a comment's words in the text, or its quote in the list, was pressed */
+	OpenedComment: { id: Schema.String },
 	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 })
 
@@ -160,8 +169,16 @@ const DocBody = Html.component({
 		theirs: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		title: Schema.NullOr(Schema.String),
+		/** the words chosen for a new comment */
+		spot: Schema.NullOr(Spot),
+		/** the comment whose words are marked strongest */
+		comment: Schema.NullOr(Schema.String),
 	}),
 	message: DocBodyMessage,
+	queries: {
+		// the doc's comments (the panel under the text reads the same)
+		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
+	},
 }).make({
 	init: ($) => ({
 		blocks: fromMarkdown($.props.text),
@@ -174,6 +191,8 @@ const DocBody = Html.component({
 		theirs: false,
 		error: null,
 		title: null,
+		spot: null,
+		comment: null,
 	}),
 	subscriptions: ($) => {
 		const unsent = $.model.dirty && !$.model.theirs
@@ -223,6 +242,9 @@ const DocBody = Html.component({
 			ChangedBlocks: ({ blocks }) => $.evolve({ blocks, dirty: true, tick: (tick) => tick + 1 }),
 			SaveDue: () => save(),
 			LeftEditor: () => save(),
+			ChoseWords: ({ range }) => $.evolve({ spot: spotOf($.model.blocks, range) ?? null }),
+			ClearedWords: () => $.evolve({ spot: null }),
+			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
 			// moving to another page waits for the save: the move is run again once the text is kept
 			Leaving: ({ attempt }) => save(attempt),
 			ClickedDownload: () =>
@@ -364,6 +386,20 @@ const DocBody = Html.component({
 			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
 		])
+		// each open comment that names words, with where those words are in the text now
+		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const places = thread.flatMap((message) =>
+			message.parent !== null || message.spot === null || message.archived || message.resolved
+				? []
+				: [
+						{
+							id: message.id,
+							range: placeOf(model.blocks, message.spot),
+							count:
+								1 + thread.filter((reply) => reply.parent === message.id && !reply.archived).length,
+						},
+					],
+		)
 		const body = h.div.attrs(sx(styles.column)).children(
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
@@ -405,11 +441,34 @@ const DocBody = Html.component({
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
+					actions: props.archived ? [] : [{ id: "comment", label: "Comment", icon: "chat" }],
+					comments: places.flatMap(({ id, range, count }) =>
+						range === undefined ? [] : [{ id, range, count }],
+					),
+					activeComment: model.comment,
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
 					Blurred: () => DocBodyMessage.LeftEditor(),
+					RequestedAction: ({ action, range }) =>
+						action === "comment" ? DocBodyMessage.ChoseWords({ range }) : undefined,
+					RequestedOpenComment: ({ comment }) => DocBodyMessage.OpenedComment({ id: comment }),
 				}),
+			}),
+			ThreadPanel(h, {
+				key: `comments:${props.id}`,
+				props: {
+					homeType: "doc",
+					home: props.id,
+					archived: props.archived,
+					spot: model.spot,
+					gone: places.flatMap(({ id, range }) => (range === undefined ? [id] : [])),
+					open: model.comment,
+				},
+				onEmit: (event) =>
+					event._tag === "OpenedSpot"
+						? DocBodyMessage.OpenedComment({ id: event.id })
+						: DocBodyMessage.ClearedWords(),
 			}),
 			earlier.length > 0 &&
 				h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
