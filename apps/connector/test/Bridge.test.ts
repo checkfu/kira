@@ -28,7 +28,7 @@ let made = 0
 const fresh = () => `code_test_${process.pid}_${++made}`
 
 /** A bridge over the real core, a board that keeps what it was told, and a line held by the test. */
-const setUp = (waiting: ReadonlyArray<string>) =>
+const setUp = (waiting: ReadonlyArray<string>, shell: ReadonlyArray<string> = ["sh"]) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
 		const sessions: Array<MachineSession> = waiting.map((id) => ({
@@ -58,7 +58,7 @@ const setUp = (waiting: ReadonlyArray<string>) =>
 						}
 					}),
 			},
-			{ cwd: tmpdir(), commands: { shell: ["sh"] } },
+			{ cwd: tmpdir(), commands: { shell } },
 		)
 		const toMachine = yield* Queue.unbounded<string | Uint8Array>()
 		const fromMachine = yield* Queue.unbounded<string | Uint8Array>()
@@ -133,6 +133,18 @@ describe.skipIf(!installed)("the bridge", () => {
 			const mine = (yield* core.list).filter((each) => each.labels?.[SESSION_LABEL] === id)
 			expect(mine.length).toBe(1)
 			expect(sessions[0]?.terminal).toBe(mine[0]?.address)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("ends a session whose program cannot start here, once, and starts no terminal", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { core, bridge, sessions } = yield* setUp([id], ["/nonexistent/kira-test-program"])
+			yield* bridge.reconcile
+			expect([sessions[0]?.state, sessions[0]?.terminal]).toEqual(["ended", null])
+			// it is not tried again
+			yield* bridge.reconcile
+			expect((yield* core.list).some((each) => each.labels?.[SESSION_LABEL] === id)).toBe(false)
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 

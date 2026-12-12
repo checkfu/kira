@@ -2,6 +2,7 @@ import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
+import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
@@ -126,16 +127,32 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 					for (const session of sessions) {
 						const argv = commands.get(session.harness)
 						// a session whose terminal started but whose word never reached the board is not started again
-						if (session.terminal !== null || marked.has(session.id) || argv === undefined) {
+						if (
+							session.terminal !== null ||
+							session.state === "ended" ||
+							marked.has(session.id) ||
+							argv === undefined
+						) {
 							continue
 						}
-						const terminal = yield* core.run({
-							// the agent starts on the person's first words, as if typed at its prompt
-							argv: typeof session.prompt === "string" ? [...argv, session.prompt] : argv,
-							cwd: options.cwd,
-							labels: { [SESSION_LABEL]: session.id },
-							keep: true,
-						})
+						const started = yield* Effect.result(
+							core.run({
+								// the agent starts on the person's first words, as if typed at its prompt
+								argv: typeof session.prompt === "string" ? [...argv, session.prompt] : argv,
+								cwd: options.cwd,
+								labels: { [SESSION_LABEL]: session.id },
+								keep: true,
+							}),
+						)
+						if (Result.isFailure(started)) {
+							// one that cannot start here ends, so its page says so and the rest still start
+							yield* log(
+								`Could not start ${session.harness} for "${session.title}": ${started.failure.message}`,
+							)
+							yield* kira.told(session.id, "ended")
+							continue
+						}
+						const terminal = started.success
 						yield* kira.placed(session.id, terminal.address)
 						yield* log(`Started ${session.harness} for "${session.title}" in ${terminal.address}`)
 					}
