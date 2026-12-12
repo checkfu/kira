@@ -108,6 +108,7 @@ const REACH = {
 			"DesignMove",
 			"DesignAddPage",
 			"DesignRenamePage",
+			"DesignSetToken",
 		],
 	},
 	DesignPaste: { act: ["DesignDraw"] },
