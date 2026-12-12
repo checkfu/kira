@@ -8,8 +8,6 @@ import {
 	callerHeaders,
 	handlers,
 } from "@kira/board/Handlers"
-import * as Alchemy from "alchemy"
-import type { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
@@ -29,10 +27,9 @@ import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
-import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
-import type { JobStore, SourceFor } from "./ImportJob.ts"
-import { IMPORT_START_PATH, makeImportRoutes } from "./ImportRoutes.ts"
-import { trackerApi } from "./TrackerApi.ts"
+import type { JobStore } from "./ImportJob.ts"
+import { IMPORT_START_PATH } from "./ImportRoutes.ts"
+import { makeImportScheduling } from "./ImportScheduling.ts"
 import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 
@@ -108,58 +105,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 					}
 				})
-				const tracker = Option.flatMap(trackerUrl, (url) =>
-					URL.canParse(url) ? Option.some(trackerApi(new URL(url))) : Option.none(),
-				)
-				const sourceFor: SourceFor = (source, key) =>
-					source === "tracker"
-						? Option.flatMap(tracker, (api) => Option.fromNullishOr(api(key)))
-						: Option.none()
-				// the job's own storage: the object's key-value store, never a table a backup reads
-				const store: JobStore = {
+				// an import job's own storage: the object's key-value store, never a table a backup reads
+				const jobStore: JobStore = {
 					get: (key) => Effect.promise(() => state.raw.storage.get(key)),
 					put: (key, value) => Effect.promise(() => state.raw.storage.put(key, value)),
 					delete: (key) => Effect.asVoid(Effect.promise(() => state.raw.storage.delete(key))),
 				}
-				const job = makeImportJob(board, store, sourceFor)
-				const made: StepHolder = {}
-				const again = (id: string, after: number, at: number) =>
-					made.step === undefined
-						? Effect.void
-						: made.step
-								.schedule(id, { after: `${after} millis`, payload: { id }, progress: at })
-								.pipe(Effect.ignore)
-				// One step of an import per delivery, at least once; each step is idempotent.
-				made.step = yield* Alchemy.makeCallback("import-step", (payload: { id: string }) =>
-					Effect.gen(function* () {
-						const at = yield* Clock.currentTimeMillis
-						const next = yield* job.step(payload.id, at)
-						yield* tell
-						if (next._tag !== "Idle") {
-							yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at)
-						}
-					}),
-				)
-				// A day after a start, an import nobody confirmed ends and lets its key go.
-				const expiry = yield* Alchemy.makeCallback("import-expire", (payload: { id: string }) =>
-					Effect.flatMap(Clock.currentTimeMillis, (at) => job.expire(payload.id, at)).pipe(
-						Effect.andThen(tell),
-					),
-				)
-				const runtime = yield* Effect.context<RuntimeContext>()
-				/** Something an import's job waits on happened: its next step, now. */
-				const nudge = (id: string) =>
-					Effect.flatMap(Clock.currentTimeMillis, (at) =>
-						again(id, 0, at).pipe(Effect.provideContext(runtime)),
-					)
-				const imports = makeImportRoutes(board, job, sourceFor, (id) =>
-					Effect.andThen(
-						nudge(id),
-						expiry
-							.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
-							.pipe(Effect.ignore, Effect.provideContext(runtime)),
-					),
-				)
+				const { imports, nudge } = yield* makeImportScheduling(board, jobStore, trackerUrl, tell)
 				const tendMachines = makeMachineTending(board, machines)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
 				const settle = Effect.andThen(tell, tendMachines)
@@ -276,11 +228,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			}).pipe(Effect.provide([SecureRandom.layerWebCrypto, Cloudflare.DurableObjectCallbacks])),
 	),
 ) {}
-
-/** The import step's callback, once it is made: the callback schedules its own next step. */
-interface StepHolder {
-	step?: Alchemy.Callback<{ id: string }>
-}
 
 /** The one workspace this server holds. */
 export const workspace = Effect.map(Workspace, (objects) => () => objects.getByName("workspace"))
