@@ -1,0 +1,798 @@
+import { Schema } from "effect"
+import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { any, Flag, rows } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
+import { Id, Title } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// Tables: a table is a record with fields, and each of its rows a record whose cells are one
+// value per row, checked against the fields when written. A table sits at the top of the
+// workspace, where it may name a project, or in a doc. Its fields are kept on it, so adding,
+// renaming or retiring one is a line of the table's history, with the schema's version, which
+// only grows. A field is retired, never removed while a row holds a value for it, and its kind
+// never changes: a different kind is a new field. A row's cells are written a few at a time,
+// each as the writer saw it, so two people writing different cells of one row never refuse
+// each other; its line holds only the cells written, and undoing it puts back each that still
+// stands.
+
+/** The most fields one table has, retired ones counted. */
+export const FIELDS_A_TABLE = 200
+/** The most rows one table has, archived ones counted. */
+export const ROWS_A_TABLE = 50_000
+/** The most characters in a text cell. */
+export const CELL_TEXT = 10_000
+/** The most cells one write sets. */
+export const CELLS_A_WRITE = 50
+/** The most characters a row's cells take together, as stored. */
+export const CELLS_A_ROW = 200_000
+/** The most choices a field offers. */
+export const CHOICES_A_FIELD = 100
+
+export const FieldKind = Schema.Literals([
+	"text",
+	"number",
+	"date",
+	"choice",
+	"status",
+	"person",
+	"link",
+])
+export type FieldKind = typeof FieldKind.Type
+/** Where a status choice stands in open work. */
+export const StatusGroup = Schema.Literals(["todo", "doing", "done", "dropped"])
+
+const Name = Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100))
+/** A field's id: opaque, made by whoever adds it, never used again in its table. */
+export const FieldId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,40}$/u))
+
+export const Choice = Schema.Struct({ name: Name, group: Schema.optional(StatusGroup) })
+export type Choice = typeof Choice.Type
+
+export const TableField = Schema.Struct({
+	id: FieldId,
+	name: Name,
+	kind: FieldKind,
+	choices: Schema.Array(Choice).check(Schema.isMaxLength(CHOICES_A_FIELD)),
+	retired: Schema.Boolean,
+})
+export type TableField = typeof TableField.Type
+
+/** What a link cell points at: a record, by its type and id. Read later, gone means gone. */
+export const LinkType = Schema.Literals(["issue", "project", "doc", "row", "table"])
+export const Link = Schema.Struct({ type: LinkType, id: Id })
+
+/** One cell's value: words, a number, a link, or nothing. */
+export const CellValue = Schema.Union([
+	Schema.String.check(Schema.isMaxLength(CELL_TEXT)),
+	Schema.Finite,
+	Link,
+	Schema.Null,
+])
+export type CellValue = typeof CellValue.Type
+/** Cells by field id. */
+export const Cells = Schema.Record(FieldId, CellValue)
+export type Cells = typeof Cells.Type
+
+const Fields = Schema.Array(TableField).check(Schema.isMaxLength(FIELDS_A_TABLE))
+const readFields = Schema.decodeUnknownOption(Schema.fromJsonString(Fields))
+/** A history line's fields: stored as their text, written again as JSON. */
+const readStored = (text: string): string | null =>
+	Schema.decodeOption(Schema.fromJsonString(Schema.String))(text).pipe((read) =>
+		read._tag === "Some" ? read.value : null,
+	)
+const readCells = Schema.decodeUnknownOption(Schema.fromJsonString(Cells))
+/** A table's fields as stored. */
+const FieldsText = Schema.String.check(
+	Schema.makeFilter((text) => readFields(text)._tag === "Some" || "fields as stored"),
+)
+/** A row's cells as stored. */
+const CellsText = Schema.String.check(
+	Schema.isMaxLength(CELLS_A_ROW),
+	Schema.makeFilter((text) => readCells(text)._tag === "Some" || "cells as stored"),
+)
+
+const fieldsOf = (text: unknown): ReadonlyArray<TableField> =>
+	typeof text === "string" && readFields(text)._tag === "Some"
+		? readFields(text).pipe((read) => (read._tag === "Some" ? read.value : []))
+		: []
+const cellsOf = (text: unknown): Cells =>
+	typeof text === "string"
+		? readCells(text).pipe((read) => (read._tag === "Some" ? read.value : {}))
+		: {}
+
+/** A cell as one comparable text: a link's parts in one order, nothing as null. */
+const same = (a: CellValue | undefined, b: CellValue | undefined) => key(a) === key(b)
+const key = (value: CellValue | undefined) =>
+	value === undefined || value === null
+		? "null"
+		: typeof value === "object"
+			? JSON.stringify([value.type, value.id])
+			: JSON.stringify(value)
+
+/** Cells as stored: nothing is left out, and a link keeps its two parts. */
+const cellsText = (cells: Cells) =>
+	JSON.stringify(
+		Object.fromEntries(
+			Object.entries(cells)
+				.filter(([, value]) => value !== null)
+				.toSorted(([a], [b]) => a.localeCompare(b))
+				.map(([field, value]) => [
+					field,
+					typeof value === "object" && value !== null ? { type: value.type, id: value.id } : value,
+				]),
+		),
+	)
+
+export const DataTable = Schema.Struct({
+	id: Id,
+	title: Title,
+	/** null at the top of the workspace, or doc:<id> */
+	home: Schema.NullOr(Schema.String),
+	project: Schema.NullOr(Id),
+	fields: Schema.Array(TableField),
+	/** the schema's version: it grows by one with each change of a field */
+	schema: Schema.Int,
+	rows: Schema.Int,
+	archived: Schema.Boolean,
+	createdBy: Schema.String,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+export type DataTable = typeof DataTable.Type
+
+export const DataRow = Schema.Struct({
+	id: Id,
+	table: Id,
+	cells: Cells,
+	/** the table's schema when its cells were last written */
+	schema: Schema.Int,
+	assignee: Schema.NullOr(Schema.String),
+	archived: Schema.Boolean,
+	createdBy: Schema.String,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+export type DataRow = typeof DataRow.Type
+
+export const NewTable = Schema.Struct({
+	id: Id,
+	title: Title,
+	/** a doc it sits in; at the top when left out */
+	doc: Schema.optional(Id),
+	/** only for a table at the top */
+	project: Schema.optional(Schema.NullOr(Id)),
+})
+export type NewTable = typeof NewTable.Type
+
+export const NewField = Schema.Struct({
+	id: FieldId,
+	name: Name,
+	kind: FieldKind,
+	choices: Schema.optional(Schema.Array(Choice).check(Schema.isMaxLength(CHOICES_A_FIELD))),
+})
+export type NewField = typeof NewField.Type
+
+/** One change to a field: its name, its choices, or whether it is retired. */
+export const FieldChange = Schema.Union([
+	Schema.Struct({ name: Name }),
+	Schema.Struct({ choices: Schema.Array(Choice).check(Schema.isMaxLength(CHOICES_A_FIELD)) }),
+	Schema.Struct({ retired: Schema.Boolean }),
+])
+export type FieldChange = typeof FieldChange.Type
+
+export const NewRow = Schema.Struct({ id: Id, table: Id, cells: Cells })
+export type NewRow = typeof NewRow.Type
+
+export const TableField_ = Schema.Literals(["title", "project", "archived"])
+export const RowField = Schema.Literals(["assignee", "archived"])
+
+const TableRow = Schema.Struct({
+	id: Id,
+	title: Schema.String,
+	home: Schema.NullOr(Schema.String),
+	project: Schema.NullOr(Schema.String),
+	fields: Schema.String,
+	schema: Schema.Int,
+	rows: Schema.Int,
+	archived: Flag,
+	createdBy: Schema.String,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+const TABLE_COLUMNS = `t.id, t.title, t.home, t.project, t.fields, t.schema,
+	(SELECT COUNT(*) FROM data_rows WHERE table_id = t.id AND archived = 0) AS rows,
+	t.archived, t.created_by AS createdBy, t.created_at AS createdAt, t.updated_at AS updatedAt`
+const RowRow = Schema.Struct({
+	id: Id,
+	table: Id,
+	cells: Schema.String,
+	schema: Schema.Int,
+	assignee: Schema.NullOr(Schema.String),
+	archived: Flag,
+	createdBy: Schema.String,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+const ROW_COLUMNS =
+	'id, table_id AS "table", cells, schema, assignee, archived, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt'
+
+const shownTable = (row: typeof TableRow.Type): DataTable => ({
+	...row,
+	fields: fieldsOf(row.fields),
+	archived: row.archived === 1,
+})
+const shownRow = (row: typeof RowRow.Type): DataRow => ({
+	...row,
+	cells: cellsOf(row.cells),
+	archived: row.archived === 1,
+})
+
+/** Whether a record a link names is here. */
+const LINKED: Readonly<Record<typeof LinkType.Type, string>> = {
+	issue: "issues",
+	project: "projects",
+	doc: "docs",
+	row: "data_rows",
+	table: "data_tables",
+}
+
+/** Why a value can't be a field's cell, or undefined when it can. */
+const misfit = (sql: Sql, field: TableField, value: CellValue): string | undefined => {
+	if (value === null) {
+		return undefined
+	}
+	const wrong = `${field.name} takes ${field.kind === "link" ? "a link" : `a ${field.kind}`}.`
+	switch (field.kind) {
+		case "text":
+			return typeof value === "string" ? undefined : wrong
+		case "number":
+			return typeof value === "number" ? undefined : wrong
+		case "date":
+			return typeof value === "string" &&
+				/^\d{4}-\d{2}-\d{2}$/u.test(value) &&
+				!Number.isNaN(Date.parse(value))
+				? undefined
+				: `${field.name} takes a date, like 2026-12-31.`
+		case "choice":
+		case "status":
+			return typeof value === "string" && field.choices.some((choice) => choice.name === value)
+				? undefined
+				: `${field.name} takes one of its choices.`
+		case "person":
+			return typeof value === "string" &&
+				any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", value)
+				? undefined
+				: `${field.name} takes a member.`
+		case "link":
+			return typeof value === "object" &&
+				any(sql, `SELECT 1 FROM ${LINKED[value.type]} WHERE id = ?`, value.id)
+				? undefined
+				: `${field.name} takes a link to something here.`
+	}
+}
+
+/**
+ * Checks cells about to be written over `before`: each a field of the table, each value of its
+ * field's kind. A retired field keeps its value: it can't be written. Only the cells that move
+ * are checked, so a link whose record has gone since stays as it is.
+ */
+const checkCells = (sql: Sql, fields: ReadonlyArray<TableField>, before: Cells, after: Cells) => {
+	const byId = new Map(fields.map((field) => [field.id, field]))
+	for (const [id, value] of Object.entries(after)) {
+		if (same(before[id], value)) {
+			continue
+		}
+		const field = byId.get(id)
+		if (field === undefined) {
+			throw refusal("BadInput", "There is no field like that in this table.")
+		}
+		if (field.retired) {
+			throw refusal("BadInput", `${field.name} is retired: its values stay as they are.`)
+		}
+		const why = misfit(sql, field, value)
+		if (why !== undefined) {
+			throw refusal("BadInput", why)
+		}
+	}
+	for (const id of Object.keys(before)) {
+		if (!(id in after) && byId.get(id)?.retired === true) {
+			throw refusal(
+				"BadInput",
+				`${byId.get(id)?.name ?? "That field"} is retired: its values stay as they are.`,
+			)
+		}
+	}
+}
+
+/**
+ * Checks a table's fields as they are about to be: no two with one id or name, a status
+ * field's every choice with its group, no field's kind changed, and none gone that a row
+ * still holds a value for (only an undo of an add takes one away, while nothing uses it).
+ */
+const checkFields = (
+	sql: Sql,
+	table: string,
+	before: ReadonlyArray<TableField>,
+	after: ReadonlyArray<TableField>,
+) => {
+	const ids = new Set(after.map((field) => field.id))
+	if (ids.size !== after.length) {
+		throw refusal("BadInput", "Each field of a table has an id of its own.")
+	}
+	const live = after.flatMap((field) => (field.retired ? [] : [field.name.toLowerCase()]))
+	if (new Set(live).size !== live.length) {
+		throw refusal("NameTaken", "Two fields of a table can't share a name.")
+	}
+	for (const field of after) {
+		if (field.kind === "status" && field.choices.some((choice) => choice.group === undefined)) {
+			throw refusal(
+				"BadInput",
+				`Each choice of ${field.name} says where it stands: to do, doing, done or dropped.`,
+			)
+		}
+		if (new Set(field.choices.map((choice) => choice.name)).size !== field.choices.length) {
+			throw refusal("BadInput", `Two choices of ${field.name} can't share a name.`)
+		}
+	}
+	for (const field of before) {
+		const now = after.find((each) => each.id === field.id)
+		if (now !== undefined && now.kind !== field.kind) {
+			throw refusal("BadInput", "A field's kind never changes: add a new field instead.")
+		}
+		if (
+			now === undefined &&
+			any(
+				sql,
+				"SELECT 1 FROM data_rows WHERE table_id = ? AND json_extract(cells, '$.' || ?) IS NOT NULL",
+				table,
+				field.id,
+			)
+		) {
+			throw refusal("BadInput", `${field.name} holds values: retire it instead.`)
+		}
+	}
+}
+
+export const tableType = (sql: Sql): RecordType => ({
+	name: "table",
+	table: "data_tables",
+	fields: { title: Title, project: Schema.NullOr(Id), fields: FieldsText },
+	check: (field, value) => {
+		if (
+			field === "project" &&
+			typeof value === "string" &&
+			!any(sql, "SELECT 1 FROM projects WHERE id = ?", value)
+		) {
+			throw refusal("NotFound", "There is no project like that.")
+		}
+	},
+	checkChange: (record, field, to) => {
+		if (field === "project" && to !== null && record["home"] !== null) {
+			throw refusal("BadInput", "Only a table at the top names a project.")
+		}
+		if (field === "fields") {
+			checkFields(sql, String(record["id"]), fieldsOf(record["fields"]), fieldsOf(to))
+		}
+	},
+	// each change of a field is a new version of the schema, an undo too: it only grows
+	follow: (record, field) => {
+		if (field === "fields") {
+			sql.run("UPDATE data_tables SET schema = schema + 1 WHERE id = ?", record["id"] ?? null)
+		}
+	},
+	belongingTo: (typeName, id) =>
+		typeName === "doc"
+			? rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM data_tables WHERE home = ?",
+					`doc:${id}`,
+				).map((row) => row.id)
+			: [],
+})
+
+/** Puts a cells line's parts back where they still stand; see `RecordType.parts`. */
+const revertCells = (record: StoredRow, was: Value, now: Value) => {
+	const current = cellsOf(record["cells"])
+	const before = cellsOf(was)
+	const after = cellsOf(now)
+	const putBack: Record<string, CellValue> = {}
+	const leaving: Record<string, CellValue> = {}
+	for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+		if (same(current[id], after[id])) {
+			putBack[id] = before[id] ?? null
+			leaving[id] = after[id] ?? null
+		}
+	}
+	if (Object.keys(putBack).length === 0) {
+		return undefined
+	}
+	return {
+		full: cellsText({ ...current, ...putBack }),
+		was: JSON.stringify(leaving),
+		now: JSON.stringify(putBack),
+	}
+}
+
+export const rowType = (sql: Sql): RecordType => {
+	const fieldsOfTable = (table: unknown) =>
+		fieldsOf(
+			rows(
+				sql,
+				Schema.Struct({ fields: Schema.String }),
+				"SELECT fields FROM data_tables WHERE id = ?",
+				String(table),
+			)[0]?.fields,
+		)
+	return {
+		name: "row",
+		table: "data_rows",
+		fields: { cells: CellsText, assignee: Schema.NullOr(Schema.String) },
+		check: (field, value) => {
+			if (
+				field === "assignee" &&
+				typeof value === "string" &&
+				!any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", value)
+			) {
+				throw refusal("BadInput", "A row is assigned to a member.")
+			}
+		},
+		checkChange: (record, field, to) => {
+			if (field === "cells") {
+				checkCells(sql, fieldsOfTable(record["table_id"]), cellsOf(record["cells"]), cellsOf(to))
+			}
+		},
+		// the cells were written against the schema as it is now
+		follow: (record, field) => {
+			if (field === "cells") {
+				sql.run(
+					"UPDATE data_rows SET schema = (SELECT schema FROM data_tables WHERE id = ?) WHERE id = ?",
+					record["table_id"] ?? null,
+					record["id"] ?? null,
+				)
+			}
+		},
+		parts: { field: "cells", revert: revertCells },
+		belongingTo: (typeName, id) =>
+			typeName === "table"
+				? rows(
+						sql,
+						Schema.Struct({ id: Schema.String }),
+						"SELECT id FROM data_rows WHERE table_id = ?",
+						id,
+					).map((row) => row.id)
+				: [],
+	}
+}
+
+export const makeDataTables = (sql: Sql, records: Records) => {
+	const readTable = (id: string): DataTable | undefined => {
+		const [row] = rows(
+			sql,
+			TableRow,
+			`SELECT ${TABLE_COLUMNS} FROM data_tables AS t WHERE t.id = ?`,
+			id,
+		)
+		return row === undefined ? undefined : shownTable(row)
+	}
+	const table = (id: string): DataTable => {
+		const found = readTable(id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		return found
+	}
+	const readRow = (id: string): DataRow | undefined => {
+		const [row] = rows(sql, RowRow, `SELECT ${ROW_COLUMNS} FROM data_rows WHERE id = ?`, id)
+		return row === undefined ? undefined : shownRow(row)
+	}
+	const row = (id: string): DataRow => {
+		const found = readRow(id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		return found
+	}
+	/** Changes a table's fields: one line of its history, against the fields as they are now. */
+	const setFields = (
+		id: string,
+		change: (fields: ReadonlyArray<TableField>) => ReadonlyArray<TableField>,
+		actor: Actor,
+		key: string,
+	) =>
+		table(
+			records.once(key, () => {
+				const before = table(id)
+				const after = change(before.fields)
+				if (after.length > FIELDS_A_TABLE) {
+					throw refusal("BadInput", `A table has at most ${FIELDS_A_TABLE} fields.`)
+				}
+				records.edit(
+					"table",
+					id,
+					"fields",
+					JSON.stringify(before.fields),
+					JSON.stringify(after),
+					actor,
+					key,
+				)
+				return id
+			}),
+		)
+
+	return {
+		get: readTable,
+		row: readRow,
+
+		/** The tables at the top of the workspace, or of one project, newest first; archived ones left out. */
+		list: (project?: string): ReadonlyArray<DataTable> =>
+			rows(
+				sql,
+				TableRow,
+				`SELECT ${TABLE_COLUMNS} FROM data_tables AS t
+				WHERE t.archived = 0 AND t.home IS NULL ${project === undefined ? "" : "AND t.project = ?"}
+				ORDER BY t.created_at DESC, t.id`,
+				...(project === undefined ? [] : [project]),
+			).map(shownTable),
+
+		/** The tables in a doc. */
+		inDoc: (doc: string): ReadonlyArray<DataTable> =>
+			rows(
+				sql,
+				TableRow,
+				`SELECT ${TABLE_COLUMNS} FROM data_tables AS t WHERE t.home = ? AND t.archived = 0 ORDER BY t.created_at, t.id`,
+				`doc:${doc}`,
+			).map(shownTable),
+
+		/** Makes a table, with no fields yet: at the top, where it may name a project, or in a doc. */
+		create: (made: NewTable, actor: Actor, key: string): DataTable =>
+			table(
+				records.once(key, () => {
+					if (!Schema.is(NewTable)(made)) {
+						throw refusal("BadInput", "A table needs a title of 256 characters at most.")
+					}
+					if (readTable(made.id) !== undefined) {
+						throw refusal("IdTaken")
+					}
+					if (
+						made.doc !== undefined &&
+						!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", made.doc)
+					) {
+						throw refusal("NotFound", "There is no doc like that to put a table in.")
+					}
+					const project = made.doc === undefined ? (made.project ?? null) : null
+					if (project !== null && !any(sql, "SELECT 1 FROM projects WHERE id = ?", project)) {
+						throw refusal("NotFound", "There is no project like that.")
+					}
+					sql.run(
+						`INSERT INTO data_tables (id, title, home, project, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						made.id,
+						made.title,
+						made.doc === undefined ? null : `doc:${made.doc}`,
+						project,
+						actor.by,
+						actor.at,
+						actor.at,
+					)
+					records.created("table", made.id, { title: made.title }, actor, key)
+					return made.id
+				}),
+			),
+
+		/** Renames a table, names its project, or archives or restores it. */
+		edit: (
+			id: string,
+			field: typeof TableField_.Type,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): DataTable =>
+			table(
+				records.once(key, () => {
+					records.edit("table", id, field, was, to, actor, key)
+					return id
+				}),
+			),
+
+		/** Adds a field. Its id is new to the table: one used before, even by a field taken back, is refused. */
+		addField: (id: string, field: NewField, actor: Actor, key: string): DataTable => {
+			if (!Schema.is(NewField)(field)) {
+				throw refusal(
+					"BadInput",
+					"A field needs an id, a name of 100 characters at most and a kind.",
+				)
+			}
+			// every id the table's fields have had, in any line of its history
+			const used = rows(
+				sql,
+				Schema.Struct({ was: Schema.NullOr(Schema.String), now: Schema.NullOr(Schema.String) }),
+				"SELECT was, now FROM changes WHERE type = 'table' AND record = ? AND field = 'fields'",
+				id,
+			).some((line) =>
+				[line.was, line.now].some((text) =>
+					fieldsOf(text === null ? null : readStored(text)).some((each) => each.id === field.id),
+				),
+			)
+			return setFields(
+				id,
+				(fields) => {
+					if (used || fields.some((each) => each.id === field.id)) {
+						throw refusal("IdTaken", "That field id has been used in this table.")
+					}
+					return [...fields, { ...field, choices: field.choices ?? [], retired: false }]
+				},
+				actor,
+				key,
+			)
+		},
+
+		/** Renames a field, sets its choices, or retires or restores it. */
+		editField: (
+			id: string,
+			fieldId: string,
+			change: FieldChange,
+			actor: Actor,
+			key: string,
+		): DataTable => {
+			if (!Schema.is(FieldChange)(change)) {
+				throw refusal("BadInput", "That isn't a change to a field.")
+			}
+			return setFields(
+				id,
+				(fields) => {
+					if (!fields.some((field) => field.id === fieldId)) {
+						throw refusal("NotFound", "There is no field like that in this table.")
+					}
+					return fields.map((field) => (field.id === fieldId ? { ...field, ...change } : field))
+				},
+				actor,
+				key,
+			)
+		},
+
+		/** Adds a row to a table, with cells for its live fields. */
+		addRow: (made: NewRow, actor: Actor, key: string): DataRow =>
+			row(
+				records.once(key, () => {
+					if (!Schema.is(NewRow)(made)) {
+						throw refusal("BadInput", "A row needs an id, its table and its cells.")
+					}
+					const home = table(made.table)
+					if (home.archived) {
+						throw refusal("Archived")
+					}
+					if (readRow(made.id) !== undefined) {
+						throw refusal("IdTaken")
+					}
+					if (
+						(rows(
+							sql,
+							Schema.Struct({ count: Schema.Int }),
+							"SELECT COUNT(*) AS count FROM data_rows WHERE table_id = ?",
+							made.table,
+						)[0]?.count ?? 0) >= ROWS_A_TABLE
+					) {
+						throw refusal(
+							"BadInput",
+							`A table has at most ${ROWS_A_TABLE.toLocaleString("en")} rows.`,
+						)
+					}
+					checkCells(sql, home.fields, {}, made.cells)
+					const cells = cellsText(made.cells)
+					if (cells.length > CELLS_A_ROW) {
+						throw refusal("BadInput", "That row holds too much.")
+					}
+					sql.run(
+						`INSERT INTO data_rows (id, table_id, cells, schema, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						made.id,
+						made.table,
+						cells,
+						home.schema,
+						actor.by,
+						actor.at,
+						actor.at,
+					)
+					records.created("row", made.id, { table: made.table, cells: cellsOf(cells) }, actor, key)
+					return made.id
+				}),
+			),
+
+		/**
+		 * Writes some cells of a row, each as its writer saw it (`was`). Refused as Changed only
+		 * when one of those cells has moved since; the row's other cells are as they are.
+		 */
+		setCells: (id: string, was: Cells, now: Cells, actor: Actor, key: string): DataRow =>
+			row(
+				records.once(key, () => {
+					if (!Schema.is(Cells)(was) || !Schema.is(Cells)(now)) {
+						throw refusal("BadInput", "Those aren't a row's cells.")
+					}
+					const written = Object.keys(now)
+					if (written.length === 0 || written.length > CELLS_A_WRITE) {
+						throw refusal("BadInput", `A write sets 1 to ${CELLS_A_WRITE} cells.`)
+					}
+					const before = row(id)
+					if (written.some((field) => !same(before.cells[field], was[field]))) {
+						throw refusal("Changed")
+					}
+					const full = cellsText({ ...before.cells, ...now })
+					if (full.length > CELLS_A_ROW) {
+						throw refusal("BadInput", "That row would hold too much.")
+					}
+					const wasParts = Object.fromEntries(
+						written.map((field) => [field, before.cells[field] ?? null]),
+					)
+					records.editParts(
+						"row",
+						id,
+						"cells",
+						full,
+						JSON.stringify(wasParts),
+						JSON.stringify(now),
+						actor,
+						key,
+					)
+					return id
+				}),
+			),
+
+		/** Assigns a row, or archives or restores it. */
+		editRow: (
+			id: string,
+			field: typeof RowField.Type,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): DataRow =>
+			row(
+				records.once(key, () => {
+					records.edit("row", id, field, was, to, actor, key)
+					return id
+				}),
+			),
+
+		/**
+		 * A table's rows a page at a time, oldest first: after the last one a page held, as its
+		 * cursor `created_at:id`. Archived ones only when asked for.
+		 */
+		rows: (
+			tableId: string,
+			page: { readonly take: number; readonly after?: string; readonly archived?: boolean },
+		) => {
+			const [at, after] =
+				page.after === undefined
+					? []
+					: [Number(page.after.split(":")[0]), page.after.slice(page.after.indexOf(":") + 1)]
+			if (
+				page.after !== undefined &&
+				(!Number.isSafeInteger(at) || after === undefined || after === "")
+			) {
+				throw refusal("BadInput", "That isn't a place in this table.")
+			}
+			const take = Math.min(Math.max(page.take, 1), 500)
+			const found = rows(
+				sql,
+				RowRow,
+				`SELECT ${ROW_COLUMNS} FROM data_rows
+				WHERE table_id = ? AND archived = ? ${page.after === undefined ? "" : "AND (created_at > ? OR (created_at = ? AND id > ?))"}
+				ORDER BY created_at, id LIMIT ?`,
+				tableId,
+				page.archived === true ? 1 : 0,
+				...(page.after === undefined ? [] : [at ?? 0, at ?? 0, after ?? ""]),
+				take + 1,
+			).map(shownRow)
+			const shown = found.slice(0, take)
+			const last = shown.at(-1)
+			return {
+				rows: shown,
+				next: found.length > take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
+			}
+		},
+	}
+}
+export type DataTables = ReturnType<typeof makeDataTables>
