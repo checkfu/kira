@@ -43,6 +43,8 @@ import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeRunTending } from "./RunTending.ts"
+import { makeScheduler } from "./Scheduler.ts"
+import type { Clock as Timed } from "./Scheduler.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -69,6 +71,9 @@ export const pathOf = (url: string) =>
 /** The board would not take a collector's hand-over: nothing of it was kept. */
 /** Just after the ten minutes now in ends, so its counts are whole. */
 const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW + 5000
+
+/** ERRORS_DUE: where the object's storage keeps when the errors clock next runs. */
+const ERRORS_DUE = "clock:errors"
 
 class ErrorsRefused extends Data.TaggedError("ErrorsRefused")<{ readonly cause: unknown }> {}
 
@@ -213,12 +218,45 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					tell,
 				)
 				const settle = Effect.andThen(tell, Effect.andThen(tendMachines, tendRuns))
-				/** Errors came in: the clock wakes after this window, unless it is set already. */
+				const storage = state.raw.storage
+				const errorsDue = Effect.promise(() => storage.get<number>(ERRORS_DUE))
+				/**
+				 * The errors clock, every ten minutes while any error group stands: spikes are marked
+				 * and filed, and old counts and samples go. Nothing wakes it while none does.
+				 */
+				const errorsClock: Timed = {
+					name: "errors",
+					// with groups standing and no time kept (an object armed before the scheduler), now
+					nextDue: (now) =>
+						Effect.map(errorsDue, (due) => due ?? (board.errors.any() ? now : null)),
+					tend: (now) =>
+						Effect.gen(function* () {
+							const tended = board.errors.tend(now)
+							if (tended.failed > 0) {
+								yield* Effect.logError(`errors: ${tended.failed} spiked groups could not be filed`)
+							}
+							yield* tell
+							yield* board.errors.any()
+								? Effect.promise(() => storage.put(ERRORS_DUE, afterWindow(now)))
+								: Effect.promise(() => storage.delete(ERRORS_DUE))
+						}),
+				}
+				// the one alarm: whichever clock is due first sets it
+				const scheduler = makeScheduler(
+					{
+						get: Effect.promise(() => storage.getAlarm()),
+						set: (at) => Effect.promise(() => storage.setAlarm(at)),
+						clear: Effect.promise(() => storage.deleteAlarm()),
+					},
+					[errorsClock],
+				)
+				/** Errors came in: the clock runs after this window, unless it is due already. */
 				const wakeForErrors = Effect.gen(function* () {
-					if ((yield* Effect.promise(() => state.raw.storage.getAlarm())) === null) {
+					if ((yield* errorsDue) === undefined) {
 						const now = yield* Clock.currentTimeMillis
-						yield* Effect.promise(() => state.raw.storage.setAlarm(afterWindow(now)))
+						yield* Effect.promise(() => storage.put(ERRORS_DUE, afterWindow(now)))
 					}
+					yield* scheduler.wake
 				})
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
@@ -363,22 +401,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							try: () => board.deploys.seen(batch),
 							catch: (cause) => new ErrorsRefused({ cause }),
 						}).pipe(Effect.andThen((moved) => (moved > 0 ? tell : Effect.void))),
-					/**
-					 * The clock, every ten minutes while any error group stands: spikes are marked
-					 * and filed, and old counts and samples go. Nothing wakes it while none does.
-					 */
-					alarm: () =>
-						Effect.gen(function* () {
-							const now = yield* Clock.currentTimeMillis
-							const tended = board.errors.tend(now)
-							if (tended.failed > 0) {
-								yield* Effect.logError(`errors: ${tended.failed} spiked groups could not be filed`)
-							}
-							yield* tell
-							if (board.errors.any()) {
-								yield* Effect.promise(() => state.raw.storage.setAlarm(afterWindow(now)))
-							}
-						}),
+					/** The one alarm rang: each clock that is due runs. */
+					alarm: () => scheduler.ring,
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					reach: (session: string, email: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),
