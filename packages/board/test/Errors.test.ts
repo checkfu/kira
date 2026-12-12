@@ -1,6 +1,14 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
-import { groupIdOf, KEPT, NEW_A_MINUTE, SAMPLES_A_RELEASE, WINDOW } from "../src/Errors.ts"
+import {
+	FILED_A_DAY,
+	groupIdOf,
+	issueIdOf,
+	KEPT,
+	NEW_A_MINUTE,
+	SAMPLES_A_RELEASE,
+	WINDOW,
+} from "../src/Errors.ts"
 import type { Seen } from "../src/Errors.ts"
 import { fingerprintOf } from "../src/ErrorPrints.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -44,6 +52,10 @@ const tagOf = (work: () => void): string => {
 		return isRefused(error) ? error.tag : String(error)
 	}
 }
+
+/** Ten in the window that starts then. */
+const ten = (at: number, more: Partial<Seen> = {}) =>
+	Array.from({ length: 10 }, (_, index) => seen({ at: at + index, ...more }))
 
 describe("errors from the team's own Worker", () => {
 	it("group by kind, titled by name and function, opened by the board itself", () => {
@@ -164,5 +176,122 @@ describe("errors from the team's own Worker", () => {
 			errors.samples(idOf()).map((each) => each.release),
 			["v2"],
 		)
+	})
+
+	describe("on the clock", () => {
+		it("marks a spike once a window, and files an issue for it in triage, by the board", () => {
+			const made = board()
+			const { errors, issues } = made
+			errors.seen(ten(T0))
+			const id = idOf()
+			errors.edit(id, "assignee", null, ADA, person(ADA, T0 + 1), "k-assign")
+			const tended = errors.tend(T0 + WINDOW + 5)
+			assert.deepStrictEqual(tended, { spiked: 1, filed: 1, failed: 0 })
+			const group = errors.get(id)
+			assert.strictEqual(group?.spikeWindow, T0)
+			assert.strictEqual(group?.issue, issueIdOf(id, 1))
+			const issue = issues.get(issueIdOf(id, 1))
+			assert.strictEqual(issue?.title, "Error: TypeError in loadUser")
+			assert.strictEqual(issue?.status, "triage")
+			assert.strictEqual(issue?.assignee, ADA)
+			assert.strictEqual(issue?.parent, null)
+			// the body links the group and says nothing an error said
+			assert.include(issue?.description, `/error/${id}`)
+			assert.notInclude(issue?.description, "ada@example.com")
+			assert.notInclude(issue?.description, "token")
+			assert.strictEqual(made.history("issue", issueIdOf(id, 1))[0]?.by, "errors")
+			// once a window
+			assert.deepStrictEqual(errors.tend(T0 + WINDOW + 6), { spiked: 0, filed: 0, failed: 0 })
+			// a person can put it back, as any line
+			const filedLine = made.history("issue", issueIdOf(id, 1))[0]
+			assert.strictEqual(
+				tagOf(() => made.undo(filedLine?.seq ?? 0, person(ADA, T0 + WINDOW + 7), "k-undo")),
+				"ran",
+			)
+			assert.isTrue(issues.get(issueIdOf(id, 1))?.archived)
+		})
+
+		it("needs ten, and five times the group's usual window over the last day", () => {
+			const { errors } = board()
+			errors.seen(Array.from({ length: 9 }, (_, index) => seen({ at: T0 + index })))
+			assert.strictEqual(errors.tend(T0 + WINDOW).spiked, 0)
+			// four a window all the last day: twelve is not five times that
+			const usual = Array.from({ length: 576 }, (_, index) =>
+				seen({ name: "RangeError", at: T0 + WINDOW - 24 * 60 * 60_000 + index * 150_000 }),
+			)
+			errors.seen(usual.slice(0, 400))
+			errors.seen(usual.slice(400))
+			errors.seen(
+				Array.from({ length: 12 }, (_, index) =>
+					seen({ name: "RangeError", at: T0 + WINDOW + index }),
+				),
+			)
+			assert.strictEqual(errors.tend(T0 + 2 * WINDOW).spiked, 0)
+			errors.seen(
+				Array.from({ length: 8 }, (_, index) =>
+					seen({ name: "RangeError", at: T0 + WINDOW + 20 + index }),
+				),
+			)
+			assert.strictEqual(errors.tend(T0 + 2 * WINDOW + 1).spiked, 1)
+		})
+
+		it("posts in an open issue's thread once a day, files nothing more while it's open, and files again once the group reopens", () => {
+			const { errors, issues, messages } = board()
+			const id = idOf()
+			errors.seen(ten(T0))
+			errors.tend(T0 + WINDOW)
+			errors.seen(ten(T0 + WINDOW))
+			assert.deepStrictEqual(errors.tend(T0 + 2 * WINDOW), { spiked: 1, filed: 0, failed: 0 })
+			errors.seen(ten(T0 + 2 * WINDOW))
+			errors.tend(T0 + 3 * WINDOW)
+			const thread = messages.thread("issue", issueIdOf(id, 1))
+			assert.strictEqual(thread.length, 1)
+			assert.include(thread[0]?.body, "spiked again")
+			assert.strictEqual(thread[0]?.author, "errors")
+			// its issue done, the group still open: a spike files nothing
+			issues.edit(
+				issueIdOf(id, 1),
+				"status",
+				"triage",
+				"done",
+				person(ADA, T0 + 3 * WINDOW + 1),
+				"k-done",
+			)
+			errors.seen(ten(T0 + 3 * WINDOW))
+			assert.deepStrictEqual(errors.tend(T0 + 4 * WINDOW), { spiked: 1, filed: 0, failed: 0 })
+			// resolved, seen again, it opens a second time, and its next spike files a new issue
+			errors.edit(id, "state", "open", "resolved", person(ADA, T0 + 4 * WINDOW + 1), "k-res")
+			errors.seen(ten(T0 + 4 * WINDOW + 2))
+			assert.strictEqual(errors.get(id)?.opened, 2)
+			assert.deepStrictEqual(errors.tend(T0 + 5 * WINDOW), { spiked: 1, filed: 1, failed: 0 })
+			assert.strictEqual(errors.get(id)?.issue, issueIdOf(id, 2))
+		})
+
+		it("files at most ten issues a day; past that a spike is only its line", () => {
+			const { errors } = board()
+			const names = Array.from({ length: FILED_A_DAY + 1 }, (_, index) => `Failure${index}`)
+			errors.seen(names.flatMap((name) => ten(T0, { name })))
+			assert.deepStrictEqual(errors.tend(T0 + WINDOW), {
+				spiked: FILED_A_DAY + 1,
+				filed: FILED_A_DAY,
+				failed: 0,
+			})
+		})
+
+		it("an ignored group spikes and files nothing", () => {
+			const { errors } = board()
+			const id = idOf()
+			errors.seen(ten(T0))
+			errors.edit(id, "state", "open", "ignored", person(ADA, T0 + 20), "k-ign")
+			assert.deepStrictEqual(errors.tend(T0 + WINDOW), { spiked: 1, filed: 0, failed: 0 })
+		})
+
+		it("forgets counts and samples past thirty days", () => {
+			const { errors } = board()
+			errors.seen([seen()])
+			errors.tend(T0 + KEPT + WINDOW)
+			assert.deepStrictEqual(errors.counts(idOf(), T0 + KEPT), [])
+			assert.deepStrictEqual(errors.samples(idOf()), [])
+		})
 	})
 })

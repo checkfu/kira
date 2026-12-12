@@ -1045,4 +1045,8 @@ CREATE TABLE code_change_fixes (
 );
 CREATE INDEX code_change_fixes_issue ON code_change_fixes (issue);
 `,
+	// an error group's issue, filed by the board when it spiked, and the day it last posted there
+	`ALTER TABLE error_groups ADD COLUMN issue TEXT;
+ALTER TABLE error_groups ADD COLUMN posted_day INTEGER;
+`,
 ]

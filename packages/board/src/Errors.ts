@@ -7,6 +7,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import type { NewIssue } from "./Issues.ts"
 
 // Errors from the team's own Worker, grouped by kind. The collector hands the board what it saw;
 // the board keeps a group per kind (its fingerprint), a count per group, release and ten minutes,
@@ -26,6 +27,12 @@ export const NEW_A_MINUTE = 20
 export const NEW_A_DAY = 200
 /** The most errors one hand-over may carry. */
 export const SEEN_AT_ONCE = 500
+
+/** A spike: at least this many in a window, and this many times the group's usual window. */
+export const SPIKE_LEAST = 10
+export const SPIKE_TIMES = 5
+/** Issues the board files for spikes in a day; past that a spike is only a line on its group. */
+export const FILED_A_DAY = 10
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -72,6 +79,8 @@ export const ErrorGroup = Schema.Struct({
 	lastRelease: Schema.String,
 	resolvedRelease: Schema.NullOr(Schema.String),
 	spikeWindow: Schema.NullOr(Schema.Int),
+	/** the issue the board filed for it when it spiked: null before */
+	issue: Schema.NullOr(Id),
 	/** how many times it has opened: 1 when first seen */
 	opened: Schema.Int,
 	project: Schema.NullOr(Id),
@@ -115,6 +124,7 @@ const GroupRow = Schema.Struct({
 	lastRelease: Schema.String,
 	resolvedRelease: Schema.NullOr(Schema.String),
 	spikeWindow: Schema.NullOr(Schema.Int),
+	issue: Schema.NullOr(Id),
 	opened: Schema.Int,
 	project: Schema.NullOr(Id),
 	assignee: Schema.NullOr(Schema.String),
@@ -126,7 +136,7 @@ const GroupRow = Schema.Struct({
 })
 const COLUMNS = `id, source, fingerprint, title, state, how, first_release AS firstRelease,
 	last_release AS lastRelease, resolved_release AS resolvedRelease, spike_window AS spikeWindow,
-	opened, project, assignee, archived, overflow, last_seen AS lastSeen, created_at AS createdAt,
+	issue, opened, project, assignee, archived, overflow, last_seen AS lastSeen, created_at AS createdAt,
 	updated_at AS updatedAt`
 const shown = (row: typeof GroupRow.Type): ErrorGroup => ({
 	...row,
@@ -161,6 +171,7 @@ export const errorType = (sql: Sql): RecordType => ({
 		"last_release",
 		"resolved_release",
 		"spike_window",
+		"issue",
 		"opened",
 		"last_seen",
 		"first_release",
@@ -208,7 +219,34 @@ export const errorType = (sql: Sql): RecordType => ({
 	},
 })
 
-export const makeErrors = (sql: Sql, records: Records) => {
+/** What the board does with issues when a group spikes: files one, posts in one, asks after one. */
+export interface Filing {
+	readonly file: (issue: NewIssue, actor: Actor, key: string) => void
+	readonly post: (
+		message: {
+			readonly id: string
+			readonly homeType: "issue"
+			readonly home: string
+			readonly body: string
+		},
+		actor: Actor,
+		key: string,
+	) => void
+	/** whether an issue stands and is still to do: not done, canceled, a duplicate, or archived */
+	readonly isOpen: (issue: string) => boolean
+}
+
+/** What one turn of the clock did: groups marked as spiking, issues filed, groups it couldn't file for. */
+export interface Tended {
+	readonly spiked: number
+	readonly filed: number
+	readonly failed: number
+}
+
+/** The issue a group's opening files: one per group and opening, so a second spike files none. */
+export const issueIdOf = (group: string, opened: number) => `iss_${group}_${opened}`
+
+export const makeErrors = (sql: Sql, records: Records, filing: Filing) => {
 	const read = (id: string): ErrorGroup | undefined => {
 		const [row] = rows(sql, GroupRow, `SELECT ${COLUMNS} FROM error_groups WHERE id = ?`, id)
 		return row === undefined ? undefined : shown(row)
@@ -221,6 +259,20 @@ export const makeErrors = (sql: Sql, records: Records) => {
 			source,
 			since,
 		)[0]?.count ?? 0
+
+	/** Issues the board filed since then. */
+	const filedSince = (since: number) =>
+		rows(
+			sql,
+			Schema.Struct({ count: Schema.Int }),
+			"SELECT COUNT(*) AS count FROM changes WHERE type = 'issue' AND field = 'created' AND by = 'errors' AND at >= ?",
+			since,
+		)[0]?.count ?? 0
+
+	const forgetOld = (now: number) => {
+		sql.run("DELETE FROM error_counts WHERE slot < ?", now - KEPT)
+		sql.run("DELETE FROM error_samples WHERE at < ?", now - KEPT)
+	}
 
 	/** Opens a group, by the board itself: a line of history like any record's start. */
 	const open = (id: string, seen: Seen, fingerprint: string, title: string, overflow: boolean) => {
@@ -380,11 +432,102 @@ export const makeErrors = (sql: Sql, records: Records) => {
 			return group
 		},
 
-		/** Forgets counts and samples past what is kept. */
-		forgetOld: (now: number) => {
-			sql.run("DELETE FROM error_counts WHERE slot < ?", now - KEPT)
-			sql.run("DELETE FROM error_samples WHERE at < ?", now - KEPT)
+		/**
+		 * The clock's ten minutes: each group that spiked in the window just ended is marked, once
+		 * a window. One that is open and has no open issue about it gets one filed, in triage, in
+		 * its project and assigned as it is, by the board, at most ten a day; one whose issue is
+		 * open gets a line in that issue's thread, once a day. Then old counts and samples go.
+		 * A group the board can't file for is left for the next window; the others go on.
+		 */
+		tend: (now: number): Tended => {
+			const window = Math.floor(now / WINDOW) * WINDOW - WINDOW
+			const usual = DAY / WINDOW
+			const counted = rows(
+				sql,
+				Schema.Struct({ id: Schema.String, count: Schema.Int, before: Schema.Int }),
+				`SELECT counts.group_id AS id, SUM(counts.count) AS count,
+					(SELECT COALESCE(SUM(day.count), 0) FROM error_counts AS day
+						WHERE day.group_id = counts.group_id AND day.slot >= ? AND day.slot < ?) AS before
+				FROM error_counts AS counts
+				JOIN error_groups ON error_groups.id = counts.group_id
+				WHERE counts.slot = ? AND error_groups.archived = 0
+					AND (error_groups.spike_window IS NULL OR error_groups.spike_window < ?)
+				GROUP BY counts.group_id
+				HAVING SUM(counts.count) >= ?`,
+				window - DAY,
+				window,
+				window,
+				window,
+				SPIKE_LEAST,
+			)
+			const day = Math.floor(now / DAY)
+			let spiked = 0
+			let filed = 0
+			let failed = 0
+			for (const { id, count, before } of counted) {
+				const baseline = before / usual
+				if (count < SPIKE_TIMES * baseline) {
+					continue
+				}
+				try {
+					sql.atomically(() => {
+						const actor = errorsActor(now)
+						records.set("error", id, "spike_window", window, actor, `error:${id}:spike:${window}`)
+						spiked += 1
+						const group = read(id)
+						if (group === undefined || group.state !== "open") {
+							return
+						}
+						if (group.issue !== null && filing.isOpen(group.issue)) {
+							if (
+								!any(sql, "SELECT 1 FROM error_groups WHERE id = ? AND posted_day = ?", id, day)
+							) {
+								filing.post(
+									{
+										id: `msg_${id}_${window}`,
+										homeType: "issue",
+										home: group.issue,
+										body: `This error spiked again: ${count} in ten minutes, against about ${Math.round(baseline)} usually. See [${group.title}](/error/${id}).`,
+									},
+									actor,
+									`error:${id}:post:${window}`,
+								)
+								sql.run("UPDATE error_groups SET posted_day = ? WHERE id = ?", day, id)
+							}
+							return
+						}
+						const issue = issueIdOf(id, group.opened)
+						if (issue === group.issue || filedSince(now - DAY) >= FILED_A_DAY) {
+							return
+						}
+						filing.file(
+							{
+								id: issue,
+								title: `Error: ${group.title}`,
+								description: `Filed by Kira because this error spiked: ${count} in ten minutes, against about ${Math.round(baseline)} usually. See [${group.title}](/error/${id}).`,
+								status: "triage",
+								assignee: group.assignee,
+								project: group.project,
+							},
+							actor,
+							`error:${id}:file:${group.opened}`,
+						)
+						records.set("error", id, "issue", issue, actor, `error:${id}:issue:${group.opened}`)
+						filed += 1
+					})
+				} catch {
+					failed += 1
+				}
+			}
+			forgetOld(now)
+			return { spiked, filed, failed }
 		},
+
+		/** Forgets counts and samples past what is kept. */
+		forgetOld,
+
+		/** Whether any group stands: while none does, the clock need not wake for errors. */
+		any: (): boolean => any(sql, "SELECT 1 FROM error_groups WHERE archived = 0"),
 	}
 }
 
