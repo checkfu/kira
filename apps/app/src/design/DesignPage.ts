@@ -1,4 +1,6 @@
 import { placeBetween } from "@kira/board/Body"
+import { Present, presentKey, stepped } from "./Present.ts"
+import { actionOf } from "./Keys.ts"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
@@ -76,28 +78,6 @@ type Change = typeof CanvasChange.Type
 
 const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
-	// the presentation covers the whole window, its bar above the frame shown
-	present: {
-		position: "fixed",
-		inset: 0,
-		zIndex: 50,
-		display: "flex",
-		flexDirection: "column",
-		backgroundColor: "#0b0b0c",
-		outline: "none",
-	},
-	presentBar: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		paddingBlock: 8,
-		paddingInline: 16,
-		color: "#e4e4e7",
-		fontSize: 13,
-		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
-	},
-	presentName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-	presentFrame: { flex: 1, width: "100%", borderWidth: 0, backgroundColor: "#0b0b0c" },
 	side: {
 		width: 232,
 		flexShrink: 0,
@@ -374,24 +354,6 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 		node.select()
 	}).pipe(Effect.as(Component.noop)),
 )
-
-/** What takes the keys as it opens: the presentation, so its arrows and Escape are heard. */
-const FocusHere = Mount.make("DesignPage.FocusHere", {}, (node: HTMLElement) =>
-	Effect.sync(() => node.focus({ preventScroll: true })).pipe(Effect.as(Component.noop)),
-)
-
-/**
- * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
- * tokens, on a dark ground. Shown in a frame that may load this file's pictures but runs no
- * script, so what is drawn is only ever looked at.
- */
-const presented = (html: string) =>
-	`<!doctype html><html><head><meta charset="utf-8"><style>` +
-	`html,body{margin:0}body{background:#0b0b0c;display:flex;justify-content:center;` +
-	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
-	// what the canvas draws on: words with no font of their own read as they do there
-	`font-family:Inter,system-ui,sans-serif;color:#111111}` +
-	`[hidden]{display:none!important}</style></head><body>${html}</body></html>`
 
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
 
@@ -724,6 +686,45 @@ export const DesignPage = Html.component({
 					)
 		}
 		// a comment opened: its layer selected and its page shown; opened again, it is let go
+		// the copied look on every layer picked, as one edit: what it did not have goes
+		const pasteStyles = () => {
+			const copied = $.model.copiedStyles
+			if (selected === undefined || copied === null) {
+				return $.model
+			}
+			const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
+				const layer = layers.find((each) => each.id === id)
+				return layer === undefined || layer.locked ? [] : [layer]
+			})
+			const ops = picked.flatMap((layer) => [
+				...Object.keys(layer.styles)
+					.filter((prop) => !(prop in copied))
+					.map((prop) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value: null })),
+				...Object.entries(copied)
+					.filter(([prop, value]) => layer.styles[prop] !== value)
+					.map(([prop, value]) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value })),
+			])
+			return ops.length === 0 ? $.model : edit(ops)
+		}
+		// every layer picked goes in one edit, but not a locked one
+		const removePicked = () => {
+			const gone =
+				selected === undefined
+					? []
+					: [selected.id, ...alsoOf($.model)].filter(
+							(id) => layers.find((each) => each.id === id)?.locked === false,
+						)
+			return gone.length === 0
+				? $.model
+				: edit(
+						gone.map((id) => ({
+							_tag: "SetLayer" as const,
+							layer: id,
+							slot: "deleted" as const,
+							value: "1",
+						})),
+					).evolve({ selected: null })
+		}
 		const opened = (id: string) => {
 			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 			const item = thread.find((message) => message.id === id)?.spot?.item
@@ -978,88 +979,51 @@ export const DesignPage = Html.component({
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
-			PressedStageKey: ({ key, code, mod, shift, alt }) => {
-				if (mod && alt && code === "KeyG" && selected !== undefined) {
-					return group()
+			PressedStageKey: (pressed) => {
+				switch (actionOf(pressed)) {
+					case "group":
+						return selected === undefined ? $.model : group()
+					case "ungroup": {
+						const changes = selected === undefined ? [] : ungrouped(layers, selected.id)
+						return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
+					}
+					// a layer's look, copied and put on the layers picked: its styles, not its words
+					case "copyStyles":
+						return selected === undefined
+							? $.model
+							: $.evolve({ copiedStyles: { ...selected.styles } })
+					case "pasteStyles":
+						return pasteStyles()
+					case "toggleHidden":
+					case "toggleLocked": {
+						const slot = pressed.code === "KeyH" ? "hidden" : "locked"
+						return selected === undefined
+							? $.model
+							: edit([
+									{ _tag: "SetLayer", layer: selected.id, slot, value: selected[slot] ? "" : "1" },
+								])
+					}
+					case "forward":
+						return order(1)
+					case "back":
+						return order(-1)
+					case "delete":
+						return removePicked()
+					case "deselect":
+						return $.evolve({ selected: null })
+					case "zoomIn":
+						return zoom(1)
+					case "zoomOut":
+						return zoom(-1)
+					case "zoomReset":
+						return zoom(0)
+					case "fitAll":
+						return fit(true)
+					case "fitSelected":
+						return fit(false)
+					case undefined:
+						return $.model
 				}
-				if (mod && shift && code === "KeyG" && selected !== undefined) {
-					const changes = ungrouped(layers, selected.id)
-					return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
-				}
-				// a layer's look, copied and put on the layers picked: its styles, not its words
-				if (mod && alt && code === "KeyC" && selected !== undefined) {
-					return $.evolve({ copiedStyles: { ...selected.styles } })
-				}
-				if (
-					mod &&
-					alt &&
-					code === "KeyV" &&
-					selected !== undefined &&
-					$.model.copiedStyles !== null
-				) {
-					const copied = $.model.copiedStyles
-					const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
-						const layer = layers.find((each) => each.id === id)
-						return layer === undefined || layer.locked ? [] : [layer]
-					})
-					const ops = picked.flatMap((layer) => [
-						// what the copied layer did not have goes, so the look is the same
-						...Object.keys(layer.styles)
-							.filter((prop) => !(prop in copied))
-							.map((prop) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value: null })),
-						...Object.entries(copied)
-							.filter(([prop, value]) => layer.styles[prop] !== value)
-							.map(([prop, value]) => ({
-								_tag: "SetStyle" as const,
-								layer: layer.id,
-								prop,
-								value,
-							})),
-					])
-					return ops.length === 0 ? $.model : edit(ops)
-				}
-				if (mod && (key === "=" || key === "+" || key === "-" || key === "0")) {
-					return zoom(key === "0" ? 0 : key === "-" ? -1 : 1)
-				}
-				if (shift && (code === "Digit1" || code === "Digit2")) {
-					return fit(code === "Digit1")
-				}
-				if (mod && shift && selected !== undefined && (code === "KeyH" || code === "KeyL")) {
-					return edit([
-						{
-							_tag: "SetLayer",
-							layer: selected.id,
-							slot: code === "KeyH" ? "hidden" : "locked",
-							value: selected[code === "KeyH" ? "hidden" : "locked"] ? "" : "1",
-						},
-					])
-				}
-				if (mod) {
-					return $.model
-				}
-				if (key === "Escape") {
-					return $.evolve({ selected: null })
-				}
-				if ((key === "Backspace" || key === "Delete") && selected !== undefined) {
-					// every layer picked goes in one edit, but not a locked one
-					const gone = [selected.id, ...alsoOf($.model)].filter(
-						(id) => layers.find((each) => each.id === id)?.locked === false,
-					)
-					return gone.length === 0
-						? $.model
-						: edit(
-								gone.map((id) => ({
-									_tag: "SetLayer" as const,
-									layer: id,
-									slot: "deleted" as const,
-									value: "1",
-								})),
-							).evolve({ selected: null })
-				}
-				if (key === "]" || key === "[") {
-					return order(key === "]" ? 1 : -1)
-				}
-				return $.model
 			},
 			ClickedOrder: ({ direction }) => order(direction),
 			MovedInto: ({ frame }) => {
@@ -1125,31 +1089,15 @@ export const DesignPage = Html.component({
 			},
 			SteppedPresent: ({ by }) => {
 				const { tops } = arranged(layers, shownPage()?.id)
-				return $.model.presenting === null
-					? $.model
-					: $.evolve({
-							presenting: Math.min(tops.length - 1, Math.max(0, $.model.presenting + by)),
-						})
+				const at = $.model.presenting
+				return at === null ? $.model : $.evolve({ presenting: stepped(at, by, tops.length) })
 			},
 			ClosedPresent: () => $.evolve({ presenting: null }),
 			PressedPresentKey: ({ key }) => {
 				const { tops } = arranged(layers, shownPage()?.id)
 				const at = $.model.presenting
-				if (at === null) {
-					return $.model
-				}
-				if (key === "Escape") {
-					return $.evolve({ presenting: null })
-				}
-				const by =
-					key === "ArrowRight" || key === "ArrowDown" || key === " " || key === "PageDown"
-						? 1
-						: key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp"
-							? -1
-							: 0
-				return by === 0
-					? $.model
-					: $.evolve({ presenting: Math.min(tops.length - 1, Math.max(0, at + by)) })
+				const next = at === null ? null : presentKey(at, key, tops.length)
+				return next === undefined || at === null ? $.model : $.evolve({ presenting: next })
 			},
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
@@ -1501,46 +1449,18 @@ export const DesignPage = Html.component({
 			},
 			h.div.attrs(sx(styles.root)).children(
 				presentingFrame !== undefined &&
-					h.div
-						.key("present")
-						.attrs({
-							role: "dialog",
-							"aria-modal": "true",
-							"aria-label": `Presenting ${file?.title ?? "the design"}`,
-							tabindex: "-1",
-							...sx(styles.present),
-						})
-						.onMount(FocusHere())
-						.on("keydown", ({ key }) => DesignPageMessage.PressedPresentKey({ key }))
-						.children(
-							h.div.attrs(sx(styles.presentBar)).children(
-								h.span.attrs(sx(styles.presentName)).children(labelOf(presentingFrame)),
-								h.span.children(`${(model.presenting ?? 0) + 1} / ${tops.length}`),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										"aria-label": "Previous frame",
-										disabled: model.presenting === 0 ? "" : undefined,
-									})
-									.on("click", DesignPageMessage.SteppedPresent({ by: -1 }))
-									.children("←"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										"aria-label": "Next frame",
-										disabled: model.presenting === tops.length - 1 ? "" : undefined,
-									})
-									.on("click", DesignPageMessage.SteppedPresent({ by: 1 }))
-									.children("→"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", DesignPageMessage.ClosedPresent())
-									.children("Done"),
-							),
-							h.iframe.key(presentingFrame.id).attrs({
-								title: labelOf(presentingFrame),
-								sandbox: "allow-same-origin",
-								srcdoc: presented(layerHtml(engineCanvas(canvas), presentingFrame.id, true)),
-								...sx(styles.presentFrame),
-							}),
-						),
+					Present(h, {
+						title: file?.title ?? "the design",
+						frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
+						at: model.presenting ?? 0,
+						count: tops.length,
+						html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
+						to: {
+							stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
+							closed: () => DesignPageMessage.ClosedPresent(),
+							pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
+						},
+					}),
 				h.aside.attrs({ "aria-label": "Pages and layers", ...sx(styles.side) }).children(
 					h.section.attrs({ "aria-label": "Pages" }).children(
 						h.div

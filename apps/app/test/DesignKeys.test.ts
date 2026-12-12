@@ -1,7 +1,18 @@
 import { assert, describe, it } from "vitest"
-import { DESIGN_KEYS } from "../src/design/Keys.ts"
+import { actionOf, DESIGN_KEYS } from "../src/design/Keys.ts"
+import type { Pressed } from "../src/design/Keys.ts"
 
 // The keys ⌘/ lists on a design: each once, each written as the frame's list reads them.
+
+/** A key pressed with these modifiers held. */
+const press = (key: string, code: string, held: Partial<Pressed> = {}): Pressed => ({
+	key,
+	code,
+	mod: false,
+	shift: false,
+	alt: false,
+	...held,
+})
 
 describe("a design's keys", () => {
 	it("lists each key once, in the frame's spelling", () => {
@@ -11,5 +22,18 @@ describe("a design's keys", () => {
 			// pressed together with "+", lower case, and never "++": the list splits on "+"
 			assert.match(each, /^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\]]|backspace|escape)$/u)
 		}
+	})
+
+	it("asks for what the list says, and only with the modifiers it names", () => {
+		assert.strictEqual(actionOf(press("g", "KeyG", { mod: true, alt: true })), "group")
+		assert.strictEqual(actionOf(press("G", "KeyG", { mod: true, shift: true })), "ungroup")
+		// on a Mac, alt changes the letter: matched by where the key is
+		assert.strictEqual(actionOf(press("©", "KeyC", { mod: true, alt: true })), "copyStyles")
+		assert.strictEqual(actionOf(press("Backspace", "Backspace")), "delete")
+		assert.strictEqual(actionOf(press("!", "Digit1", { shift: true })), "fitAll")
+		assert.strictEqual(actionOf(press("=", "Equal", { mod: true })), "zoomIn")
+		// a plain copy is the browser's; Backspace with a modifier is not a delete
+		assert.isUndefined(actionOf(press("c", "KeyC", { mod: true })))
+		assert.isUndefined(actionOf(press("Backspace", "Backspace", { mod: true })))
 	})
 })
