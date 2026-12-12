@@ -88,7 +88,9 @@ const REACH = {
 			"ProjectRestore",
 		],
 	},
-	DocCreate: { act: ["DocCreate"] },
+	DocCreate: { act: ["DocCreate", "DesignCreate"] },
+	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
+	DesignEdit: { act: ["DesignDraw", "DesignChange", "DesignRemove"] },
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },
 	// a bot writes the text whole or block by block; the board turns either into ops on the same items
@@ -149,9 +151,6 @@ const REACH = {
 	FollowSet: { person: "Follow" },
 
 	CodeEdit: { notYet: "a coding session is its person's own; bots start none in phase 1" },
-	DesignEdit: {
-		notYet: "bots see and draw a canvas through the door once it shows them one (WriteHtml)",
-	},
 	FileAttach: { notYet: "the door takes no bytes yet, so a bot has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },

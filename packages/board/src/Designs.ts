@@ -1,6 +1,9 @@
 import { Schema } from "effect"
-import { apply } from "./Canvas.ts"
-import type { Op } from "./Canvas.ts"
+import { placeBetween } from "./Body.ts"
+import { apply, layersIn, pagesOf as pagesIn } from "./Canvas.ts"
+import type { Home, Op } from "./Canvas.ts"
+import { pageHtml } from "./CanvasHtml.ts"
+import type { Drawn } from "./CanvasHtml.ts"
 import { canvasOf, dropUnnamed, keepVersion, layersOf, opened, pagesOf } from "./CanvasStore.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
@@ -147,6 +150,28 @@ const KEPT = 1000
 
 export { FIRST_PAGE } from "./CanvasStore.ts"
 
+/** Why a drawing was not taken, in words for whoever drew it. */
+const WHY = new Map([
+	["NotThere", "There is no such layer or page in this design."],
+	["NotAFrame", "Layers go in a frame: that layer is not one."],
+	["TopNotAFrame", "Only a frame sits straight on a page: wrap it in a div, or draw into a frame."],
+	["BadStyle", "A style is not allowed there."],
+	["BadValue", "A name or a text is too long."],
+	["InsideItself", "A layer cannot go inside itself."],
+])
+
+/** A short name for a key: the start of the ids of what one call adds. */
+export const stemOf = (key: string): string => {
+	let one = 2_166_136_261
+	let other = 5381
+	for (let index = 0; index < key.length; index += 1) {
+		const code = key.codePointAt(index) ?? 0
+		one = Math.imul(one ^ code, 16_777_619) >>> 0
+		other = (Math.imul(other, 33) + code) >>> 0
+	}
+	return `l${one.toString(36)}${other.toString(36)}-`
+}
+
 export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 	const told = (file: string, since: number, seq: number) => ({
 		seq,
@@ -159,7 +184,7 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 			.map(({ seq: _, deleted, ...layer }) => ({ ...layer, deleted: deleted === 1 })),
 	})
 
-	return {
+	const designs = {
 		/**
 		 * Changes a design file's canvas by ops, from a caller that held it at `since` (0: it
 		 * holds nothing), and answers what that caller lacks. Each op has its own outcome: one
@@ -237,6 +262,85 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 				}
 				return { outcomes, ...told(id, since, seq) }
 			}),
+		/** A design file's pages, each as HTML: what an agent reads. */
+		html: (
+			id: string,
+		): ReadonlyArray<{ readonly id: string; readonly name: string; readonly html: string }> => {
+			if (docs.get(id)?.kind !== "design") {
+				throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+			}
+			opened(sql, id)
+			const canvas = canvasOf(sql, id)
+			return pagesIn(canvas).map((page) => ({
+				id: page.id,
+				name: page.name,
+				html: pageHtml(canvas, page.id),
+			}))
+		},
+
+		/**
+		 * Adds drawn layers (CanvasHtml) at the end of a home, as one edit: all of them or none.
+		 * The layers are named from `key`, so the same call sent again adds nothing. Answers the
+		 * ids of the layers added straight in the home.
+		 */
+		draw: (
+			id: string,
+			home: Home,
+			drawn: ReadonlyArray<Drawn>,
+			actor: Actor,
+			key: string,
+		): ReadonlyArray<string> =>
+			sql.atomically(() => {
+				const stem = stemOf(key)
+				let made = 0
+				const ops: Array<Op> = []
+				const add = (layer: Drawn, into: Home, place: string): string => {
+					made += 1
+					const name = `${stem}${made}`
+					ops.push({
+						_tag: "AddLayer",
+						id: `add:${name}`,
+						layer: name,
+						kind: layer.kind,
+						home: into,
+						place,
+						name: layer.name,
+						content: layer.content,
+						styles: Object.fromEntries(layer.styles),
+					})
+					let last = ""
+					for (const each of layer.inside) {
+						last = placeBetween(last, null)
+						add(each, { parent: name }, last)
+					}
+					return name
+				}
+				opened(sql, id)
+				let last = layersIn(canvasOf(sql, id), home).at(-1)?.place ?? ""
+				const tops = drawn.map((layer) => {
+					last = placeBetween(last, null)
+					return add(layer, home, last)
+				})
+				if (ops.length > CANVAS_OPS) {
+					throw refusal(
+						"BadInput",
+						`That is ${ops.length} layers: draw ${CANVAS_OPS} at most at a time.`,
+					)
+				}
+				designs.change(id, ops, actor, key)
+				return tops
+			}),
+
+		/** Changes a canvas by ops as one edit: all of them or none, refused in words when one is not taken. */
+		change: (id: string, ops: ReadonlyArray<Op>, actor: Actor, key: string): void =>
+			sql.atomically(() => {
+				const { outcomes } = designs.edit(id, 0, ops, actor, key)
+				const refused = outcomes.find((outcome) => outcome !== "applied" && outcome !== "nothing")
+				if (refused !== undefined) {
+					throw refusal("BadInput", WHY.get(refused) ?? "That could not be changed.")
+				}
+			}),
+
 		/** How many versions of a file's canvas are kept. */
 		versions: (id: string): number =>
 			rows(
@@ -246,5 +350,6 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 				id,
 			).length,
 	}
+	return designs
 }
 export type Designs = ReturnType<typeof makeDesigns>
