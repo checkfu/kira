@@ -248,6 +248,8 @@ describe("docs", () => {
 		const lines = made.history("doc", "e").length
 		docs.save("e", wrote.body, "Second.", claude(3200), key())
 		assert.strictEqual(made.history("doc", "e").length, lines)
+		// the next UTC day its session has ended: it suggests in it
+		assert.isFalse(docs.writable("e", claude(3000 + 24 * 60 * 60_000)))
 		// another bot, or the same one once marked, suggests
 		assert.isFalse(docs.writable("e", { ...claude(3300), by: "agent_other" }))
 		suggests(() => docs.save("e", wrote.body, "Third.", claude(3300, { outside: true }), key()))
@@ -261,6 +263,18 @@ describe("docs", () => {
 			tagOf(() => docs.purge("e", claude(4300), key())),
 			"PeopleOnly",
 		)
+	})
+
+	it("asks whether a person has written a doc's text with one look in an index, however long its history", () => {
+		const sql = memory()
+		makeBoard(sql)
+		const plan = JSON.stringify(
+			sql.all(
+				"EXPLAIN QUERY PLAN SELECT 1 FROM changes WHERE type = 'doc' AND record = ? AND field = 'body' AND kind = 'person' LIMIT 1",
+				"d",
+			),
+		)
+		assert.include(plan, "changes_person_body")
 	})
 
 	it("a marked session starts a doc empty", () => {

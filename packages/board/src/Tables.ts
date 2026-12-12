@@ -1083,6 +1083,7 @@ CREATE TABLE code_change_checks (
 CREATE UNIQUE INDEX deploys_version ON deploys (worker, version);
 CREATE UNIQUE INDEX deploys_number ON deploys (worker, number);
 CREATE INDEX deploys_seen ON deploys (worker, first_seen);
+`,
 	// a doc's text lines that people wrote: whether a bot still writes it directly is one look
 	`CREATE INDEX changes_person_body ON changes (type, record) WHERE field = 'body' AND kind = 'person';
 `,

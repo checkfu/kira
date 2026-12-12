@@ -203,21 +203,28 @@ const levelOf = (sql: Sql, home: string | null): number => {
 
 /** What a bot refused a direct write is told to do instead. */
 const ONLY_SUGGESTS =
-	"A bot writes a doc's text directly only in a doc it made that no person has edited, and never once its session is marked. Suggest the change with DocSuggest: a person takes it or leaves it."
+	"A bot writes a doc's text directly only in a doc its session made today that no person has edited, and never once its session is marked. Suggest the change with DocSuggest: a person takes it or leaves it."
 
-/** Who made a doc, as its first line says: a bot by its own id, not its person's. */
-const madeBy = (sql: Sql, id: string): string | undefined =>
+/** Who made a doc and when, as its first line says: a bot by its own id, not its person's. */
+const madeOf = (sql: Sql, id: string) =>
 	rows(
 		sql,
-		Schema.Struct({ by: Schema.String }),
-		"SELECT by FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' ORDER BY seq LIMIT 1",
+		Schema.Struct({ by: Schema.String, at: Schema.Int }),
+		"SELECT by, at FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' ORDER BY seq LIMIT 1",
 		id,
-	)[0]?.by
+	)[0]
+const madeBy = (sql: Sql, id: string): string | undefined => madeOf(sql, id)?.by
+
+const DAY = 24 * 60 * 60_000
+
+/** Whether a writer's session is marked: a bot its person doesn't trust, or one that has read outside words. */
+export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.outside === true
 
 /**
  * Whether this writer changes a doc's text directly. A person always does. A bot does only in
- * a doc of text it made itself, while no person has changed that text, and never once its session
- * is marked (its person doesn't trust it, or it has read outside words): there it suggests.
+ * a doc of text its own session made (the bot, the same UTC day: a session ends at midnight),
+ * while no person has changed that text, and never once its session is marked (its person
+ * doesn't trust it, or it has read outside words): there it suggests.
  * A design's canvas is drawn by its own rules. The board refuses by this, and the door answers
  * `writable` by it, so the two never disagree.
  */
@@ -234,9 +241,11 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	if (kind !== "doc") {
 		return kind === "design"
 	}
+	const made = madeOf(sql, id)
 	return (
 		actor.outside !== true &&
-		madeBy(sql, id) === actor.by &&
+		made?.by === actor.by &&
+		Math.floor(made.at / DAY) === Math.floor(actor.at / DAY) &&
 		// one indexed look: the person-made lines of a doc's text (changes_person_body)
 		!any(
 			sql,
@@ -507,11 +516,9 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						throw refusal("IdTaken")
 					}
 					const kind = doc.kind ?? "doc"
-					if (actor.kind === "agent" && actor.outside === true && (doc.text ?? "") !== "") {
-						throw refusal(
-							"BadInput",
-							"A marked session starts a doc empty: start it without text, then suggest its text with DocSuggest.",
-						)
+					// the door starts it empty and suggests the text (see DoorRun's DocCreate)
+					if (marked(actor) && (doc.text ?? "") !== "") {
+						throw refusal("BadInput", "A marked session starts a doc empty, its text a suggestion.")
 					}
 					if (kind === "design" && (doc.text ?? "") !== "") {
 						throw refusal("BadInput", "A design file holds no text.")

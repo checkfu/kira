@@ -762,7 +762,7 @@ export const Acts = {
 		}),
 	},
 	DocCreate: {
-		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id. A marked session starts it empty: give no markdown, then suggest its text with DocSuggest.",
+		does: "Start a doc: a page of markdown. Put it in a project (by name), on an issue (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id. A marked session starts it empty, and its markdown becomes a suggestion for a person to take or leave.",
 		input: Schema.Struct({
 			title: Title,
 			markdown: Schema.optional(Schema.String),
