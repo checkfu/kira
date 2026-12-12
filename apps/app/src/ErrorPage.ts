@@ -221,19 +221,17 @@ export const ErrorPage = Html.component({
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 				issue !== null &&
-					h.p
-						.attrs(sx(styles.facts))
-						.children(
-							"Filed as ",
-							h.a
-								.attrs({
-									href: issueHref(prefixShown(h.queries.me), {
-										number: issue.number,
-										title: issue.title,
-									}),
-								})
-								.children(`${prefixShown(h.queries.me)}-${issue.number} ${issue.title}`),
-						),
+					h.p.attrs(sx(styles.facts)).children(
+						"Filed as ",
+						h.a
+							.attrs({
+								href: issueHref(prefixShown(h.queries.me), {
+									number: issue.number,
+									title: issue.title,
+								}),
+							})
+							.children(`${prefixShown(h.queries.me)}-${issue.number} ${issue.title}`),
+					),
 				h.section
 					.attrs({ "aria-label": "By release", ...sx(styles.section) })
 					.children(
