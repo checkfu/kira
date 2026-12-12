@@ -721,6 +721,7 @@ export const DocBody = Html.component({
 				props: {
 					id: props.id,
 					body: props.body,
+					text: props.text,
 					archived: props.archived,
 					versions: props.versions,
 					project: props.project,
