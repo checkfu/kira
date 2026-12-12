@@ -170,6 +170,8 @@ const REACH = {
 	StarSet: { person: "Star" },
 	ViewSave: { person: "View" },
 	ViewRename: { person: "View" },
+	ViewShare: { person: "View" },
+	ViewEdit: { person: "View" },
 	ViewDelete: { person: "View" },
 	EmojiSet: { person: "Emoji" },
 	NotificationsSet: { person: "Notifications" },

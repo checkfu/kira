@@ -50,12 +50,22 @@ const view = (id: string, part: Partial<NewView> = {}): NewView => ({
 	...part,
 })
 
+/** A view as `of` answers it: saved at `at` by `owner`, unshared, grouped and ordered as the list is. */
+const saved = (made: NewView, at: number, owner = ADA, shared = false) => ({
+	grouping: null,
+	ordering: null,
+	...made,
+	createdAt: at,
+	owner,
+	shared,
+})
+
 describe("saved views", () => {
 	it("a person saves a view and reads it back as saved; sent again, nothing changes", () => {
 		const { views } = board()
 		views.save(view("v1"), person(ADA, 10))
 		views.save(view("v1", { name: "Something else" }), person(ADA, 11))
-		assert.deepStrictEqual(views.of(ADA), [{ ...view("v1"), createdAt: 10 }])
+		assert.deepStrictEqual(views.of(ADA), [saved(view("v1"), 10)])
 	})
 
 	it("another member cannot read, rename or delete it: it answers as not there", () => {
@@ -66,7 +76,7 @@ describe("saved views", () => {
 		refused("NotFound", () => views.remove("v1", person(BOB, 12)))
 		// nor take its id for one of their own
 		refused("IdTaken", () => views.save(view("v1"), person(BOB, 13)))
-		assert.deepStrictEqual(views.of(ADA), [{ ...view("v1"), createdAt: 10 }])
+		assert.deepStrictEqual(views.of(ADA), [saved(view("v1"), 10)])
 	})
 
 	it("its owner renames and deletes it", () => {
@@ -144,7 +154,7 @@ describe("saved views", () => {
 		const taken = made.backup()
 		const copy = makeBoard(memory())
 		copy.restore(taken)
-		assert.deepStrictEqual(copy.views.of(ADA), [{ ...view("v1"), createdAt: 10 }])
+		assert.deepStrictEqual(copy.views.of(ADA), [saved(view("v1"), 10)])
 		// a backup taken before this table has no such key
 		const { views: _, ...tables } = taken.tables
 		const older = makeBoard(memory())
@@ -164,5 +174,92 @@ describe("saved views", () => {
 			made.views.of(ADA).map((each) => each.id),
 			["v2"],
 		)
+	})
+
+	it("shared: every member sees it and may change it, as history anyone can undo", () => {
+		const made = board()
+		made.views.save(view("v1"), person(ADA, 10))
+		refused("NotFound", () => made.views.share("v1", true, person(BOB, 11)))
+		made.views.share("v1", true, person(ADA, 12))
+		assert.deepStrictEqual(made.views.of(BOB), [saved(view("v1"), 10, ADA, true)])
+		const pulse = made.pulse()
+		made.views.change("v1", "name", "Urgent and mine", "Fires", person(BOB, 13), "e1")
+		made.views.change("v1", "grouping", null, "project", person(BOB, 14), "e2")
+		made.views.change(
+			"v1",
+			"chosen",
+			JSON.stringify({ ...NOTHING, priority: ["urgent"] }),
+			JSON.stringify({ ...NOTHING, status: ["todo"] }),
+			person(BOB, 15),
+			"e3",
+		)
+		assert.notStrictEqual(made.pulse(), pulse)
+		const [seen] = made.views.of(ADA)
+		assert.deepStrictEqual(
+			[seen?.name, seen?.grouping, seen?.chosen.status],
+			["Fires", "project", ["todo"]],
+		)
+		const lines = made.history("view", "v1")
+		assert.deepStrictEqual(
+			lines.map((line) => [line.field, line.by]),
+			[
+				["name", BOB],
+				["grouping", BOB],
+				["chosen", BOB],
+			],
+		)
+		// a stale was is refused, and what is not a view's is refused
+		refused("Changed", () => made.views.change("v1", "name", "Old", "New", person(ADA, 16), "e4"))
+		refused("BadInput", () =>
+			made.views.change("v1", "ordering", null, "sideways", person(ADA, 17), "e5"),
+		)
+		refused("BadInput", () => made.views.change("v1", "chosen", "{}", "[1]", person(ADA, 18), "e6"))
+		// the owner undoes Bob's rename
+		made.undo(lines.find((line) => line.field === "name")?.seq ?? 0, person(ADA, 19), "u1")
+		assert.strictEqual(made.views.of(BOB)[0]?.name, "Urgent and mine")
+		// only the owner shares, unshares and deletes
+		refused("NotFound", () => made.views.remove("v1", person(BOB, 20)))
+		made.views.share("v1", false, person(ADA, 21))
+		assert.deepStrictEqual(made.views.of(BOB), [])
+		refused("NotFound", () =>
+			made.views.change("v1", "name", "Urgent and mine", "Mine", person(BOB, 22), "e7"),
+		)
+		// and once it is unshared, an undo of a member's line is not theirs to run
+		refused("NotFound", () =>
+			made.undo(lines.find((line) => line.field === "grouping")?.seq ?? 0, person(BOB, 23), "u2"),
+		)
+	})
+
+	it("an unshared view changes as its owner's own state: no history, no pulse", () => {
+		const made = board()
+		made.views.save(view("v1", { ordering: "newest" }), person(ADA, 10))
+		const pulse = made.pulse()
+		made.views.change("v1", "ordering", "newest", "oldest", person(ADA, 11), "e1")
+		made.views.change("v1", "layout", "list", "board", person(ADA, 12), "e2")
+		refused("Changed", () =>
+			made.views.change("v1", "layout", "list", "board", person(ADA, 13), "e3"),
+		)
+		refused("NotFound", () =>
+			made.views.change("v1", "layout", "board", "list", person(BOB, 14), "e4"),
+		)
+		assert.strictEqual(made.pulse(), pulse)
+		assert.deepStrictEqual(made.history("view", "v1"), [])
+		assert.deepStrictEqual(
+			[made.views.of(ADA)[0]?.ordering, made.views.of(ADA)[0]?.layout],
+			["oldest", "board"],
+		)
+	})
+
+	it("counts only a person's own views against the cap, and deleting a shared one keeps no words", () => {
+		const made = board()
+		made.views.save(view("bobs"), person(BOB, 9))
+		made.views.share("bobs", true, person(BOB, 10))
+		made.views.change("bobs", "name", "Urgent and mine", "Secret plan", person(ADA, 11), "e1")
+		for (let n = 0; n < VIEWS_A_PERSON; n++) {
+			made.views.save(view(`v${n}`), person(ADA, 20 + n))
+		}
+		assert.strictEqual(made.views.of(ADA).length, VIEWS_A_PERSON + 1)
+		made.views.remove("bobs", person(BOB, 100))
+		assert.ok(!JSON.stringify(made.backup().tables["changes"]).includes("Secret plan"))
 	})
 })

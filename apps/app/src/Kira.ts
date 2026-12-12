@@ -190,7 +190,15 @@ export {
 } from "./kira/Edits.ts"
 
 /** Every domain's services, put together. The app's layer and RefreshAll both come from this one list. */
-export { ViewsOf, SaveView, RenameView, DeleteView, ViewsData } from "./kira/Views.ts"
+export {
+	ViewsOf,
+	SaveView,
+	RenameView,
+	EditView,
+	ShareView,
+	DeleteView,
+	ViewsData,
+} from "./kira/Views.ts"
 
 const everything = pipe(
 	WorkspaceData,

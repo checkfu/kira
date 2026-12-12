@@ -411,6 +411,10 @@ export const handlers = (
 			change("ViewRename", headers, (actor) => board.views.rename(id, name, actor)),
 		ViewDelete: ({ id }, { headers }) =>
 			change("ViewDelete", headers, (actor) => board.views.remove(id, actor)),
+		ViewShare: ({ id, shared }, { headers }) =>
+			change("ViewShare", headers, (actor) => board.views.share(id, shared, actor)),
+		ViewEdit: ({ id, field, was, now, key }, { headers }) =>
+			change("ViewEdit", headers, (actor) => board.views.change(id, field, was, now, actor, key)),
 		StarSet: ({ type, id, on }, { headers }) =>
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),

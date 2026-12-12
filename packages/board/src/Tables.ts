@@ -896,4 +896,12 @@ ALTER TABLE design_layers ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE projects ADD COLUMN environment TEXT;
 ALTER TABLE projects ADD COLUMN vaults TEXT;
 `,
+	`
+-- A saved view may be shared: every member sees it and may change it, each change a line of
+-- history. Grouping and ordering are null until chosen, and the list's own then.
+ALTER TABLE views ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE views ADD COLUMN grouping TEXT;
+ALTER TABLE views ADD COLUMN ordering TEXT;
+ALTER TABLE views ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+`,
 ]

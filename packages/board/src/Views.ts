@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { personOnly } from "./People.ts"
+import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { any, rows } from "./Sql.ts"
-import type { Sql } from "./Sql.ts"
+import { any, Flag, rows, stored } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
 import { Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
@@ -32,6 +33,12 @@ export type ViewChosen = typeof ViewChosen.Type
 
 export const ViewTab = Schema.Literals(["all", "active", "backlog"])
 export const ViewLayout = Schema.Literals(["list", "board"])
+/** What a list's rows are grouped by: null is the list's own (by status). */
+export const ViewGrouping = Schema.Literals(["none", "status", "project", "assignee", "priority"])
+export type ViewGrouping = typeof ViewGrouping.Type
+/** The order of a list's rows: null is the list's own (by priority, then number). */
+export const ViewOrdering = Schema.Literals(["priority", "newest", "oldest"])
+export type ViewOrdering = typeof ViewOrdering.Type
 
 /** A list as someone saved it: where it is, what it filters by and how it is laid out. */
 export const View = Schema.Struct({
@@ -42,12 +49,71 @@ export const View = Schema.Struct({
 	tab: ViewTab,
 	chosen: ViewChosen,
 	layout: ViewLayout,
+	grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
+	ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
 	createdAt: Schema.Int,
+	/** Who saved it. */
+	owner: Schema.optional(Schema.String),
+	/** Shared with the workspace: every member sees it and may change it. */
+	shared: Schema.optional(Schema.Boolean),
 })
 export type View = typeof View.Type
 
-export const NewView = Schema.Struct(View.mapFields(({ createdAt: _, ...fields }) => fields).fields)
+export const NewView = Schema.Struct(
+	View.mapFields(({ createdAt: _, owner: _o, shared: _s, ...fields }) => fields).fields,
+)
 export type NewView = typeof NewView.Type
+
+/** A view's chosen filters as stored: the text of a `ViewChosen`. */
+const readChosen = Schema.decodeUnknownOption(Schema.fromJsonString(ViewChosen))
+const ChosenText = Schema.String.check(
+	Schema.makeFilter((text: string) => readChosen(text)._tag === "Some"),
+)
+
+/** What may change on a view, and what each accepts. */
+export const ViewField = Schema.Literals([
+	"name",
+	"tab",
+	"chosen",
+	"layout",
+	"grouping",
+	"ordering",
+])
+export type ViewField = typeof ViewField.Type
+const VIEW_FIELDS = {
+	name: Title,
+	tab: ViewTab,
+	chosen: ChosenText,
+	layout: ViewLayout,
+	grouping: Schema.NullOr(ViewGrouping),
+	ordering: Schema.NullOr(ViewOrdering),
+} satisfies Record<ViewField, Schema.Codec<Value>>
+
+/**
+ * A shared view, as history sees it: every member may change what it shows, and each change is
+ * a line anyone can undo. A view nobody shared is never changed through here.
+ */
+export const viewType = (sql: Sql): RecordType => ({
+	name: "view",
+	table: "views",
+	fields: VIEW_FIELDS,
+	mayChange: (record, actor) => {
+		personOnly("View", actor)
+		if (record["shared"] !== 1 && record["owner"] !== actor.by) {
+			throw refusal("NotFound")
+		}
+	},
+	// a project's views go with it when it is purged
+	belongingTo: (typeName, id) =>
+		typeName === "project"
+			? rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM views WHERE home = ?",
+					id,
+				).map((row) => row.id)
+			: [],
+})
 
 const Row = Schema.Struct({
 	id: Schema.String,
@@ -56,14 +122,18 @@ const Row = Schema.Struct({
 	tab: Schema.String,
 	chosen: Schema.String,
 	layout: Schema.String,
+	grouping: Schema.NullOr(Schema.String),
+	ordering: Schema.NullOr(Schema.String),
 	createdAt: Schema.Int,
+	owner: Schema.String,
+	shared: Flag,
 })
 const decodeRow = Schema.decodeUnknownOption(
 	Schema.Struct({ ...View.fields, chosen: Schema.fromJsonString(ViewChosen) }),
 )
 
 const SELECT =
-	"SELECT views.id, views.name, views.home, views.tab, views.chosen, views.layout, views.created_at AS createdAt FROM views"
+	"SELECT views.id, views.name, views.home, views.tab, views.chosen, views.layout, views.grouping, views.ordering, views.created_at AS createdAt, views.owner, views.shared FROM views"
 
 /** The person a view is for: only people have views. */
 const personOf = (actor: Actor) => {
@@ -75,10 +145,17 @@ const personOf = (actor: Actor) => {
  * Saved views: a person's own named lists. Personal state, like stars: plain rows outside
  * history, so saving, renaming or deleting one shows in nobody's activity or inbox and moves no
  * pulse. Nobody reads, renames or deletes another person's view: it answers as not there.
+ *
+ * Its owner may share one with the workspace. Then every member sees it and may change what it
+ * shows, each change a line of history (see `viewType`); sharing, unsharing and deleting stay
+ * with its owner.
  */
-export const makeViews = (sql: Sql) => {
+export const makeViews = (sql: Sql, records: Records) => {
 	const mine = (id: string, person: string) =>
 		any(sql, "SELECT 1 FROM views WHERE id = ? AND owner = ?", id, person)
+	const Held = Schema.Struct({ shared: Flag, owner: Schema.String })
+	const heldOf = (id: string) =>
+		rows(sql, Held, "SELECT shared, owner FROM views WHERE id = ?", id)[0]
 	return {
 		/** Saves a view for the person. Sent again with the same id, it changes nothing. */
 		save: (view: NewView, actor: Actor): void => {
@@ -105,7 +182,7 @@ export const makeViews = (sql: Sql) => {
 				)
 			}
 			sql.run(
-				"INSERT INTO views (id, owner, name, home, tab, chosen, layout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				"INSERT INTO views (id, owner, name, home, tab, chosen, layout, grouping, ordering, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 				view.id,
 				person,
 				view.name,
@@ -113,6 +190,9 @@ export const makeViews = (sql: Sql) => {
 				view.tab,
 				JSON.stringify(view.chosen),
 				view.layout,
+				view.grouping ?? null,
+				view.ordering ?? null,
+				actor.at,
 				actor.at,
 			)
 		},
@@ -124,17 +204,73 @@ export const makeViews = (sql: Sql) => {
 			}
 			sql.run("UPDATE views SET name = ? WHERE id = ? AND owner = ?", name, id, person)
 		},
-		/** Deletes one of the person's views. */
+		/** Deletes one of the person's views; a shared one's history keeps no words of it. */
 		remove: (id: string, actor: Actor): void => {
 			const person = personOf(actor)
 			if (!mine(id, person)) {
 				throw refusal("NotFound")
 			}
 			sql.run("DELETE FROM views WHERE id = ? AND owner = ?", id, person)
+			sql.run("UPDATE changes SET was = NULL, now = NULL WHERE type = 'view' AND record = ?", id)
+		},
+		/** Shares one of the person's views with the workspace, or takes it back. Only its owner. */
+		share: (id: string, shared: boolean, actor: Actor): void => {
+			const person = personOf(actor)
+			if (!mine(id, person)) {
+				throw refusal("NotFound")
+			}
+			sql.run(
+				"UPDATE views SET shared = ?, updated_at = ? WHERE id = ? AND owner = ?",
+				shared ? 1 : 0,
+				actor.at,
+				id,
+				person,
+			)
 		},
 		/**
-		 * The person's views, oldest first; nobody else's. A view of an archived project's issues
-		 * is left out until the project is restored, and a row that can't be read is left out.
+		 * Changes what a view shows, from `was` to `to`. A shared view's change is a line of
+		 * history by whoever made it; the person's own unshared view changes as personal state.
+		 * Anyone else's unshared view answers as not there.
+		 */
+		change: (
+			id: string,
+			field: ViewField,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): void => {
+			const person = personOf(actor)
+			const held = heldOf(id)
+			if (held === undefined || (held.shared === 0 && held.owner !== person)) {
+				throw refusal("NotFound")
+			}
+			if (held.shared === 1) {
+				records.edit("view", id, field, was, to, actor, key)
+				return
+			}
+			if (!Schema.is(VIEW_FIELDS[field])(to)) {
+				throw refusal("BadInput", `That can't be the ${field} of a view.`)
+			}
+			const [now] = rows(
+				sql,
+				Schema.Struct({ value: Schema.NullOr(Schema.String) }),
+				`SELECT "${field}" AS value FROM views WHERE id = ?`,
+				id,
+			)
+			if (now?.value !== stored(was)) {
+				throw refusal("Changed")
+			}
+			sql.run(
+				`UPDATE views SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+				stored(to),
+				actor.at,
+				id,
+			)
+		},
+		/**
+		 * The person's views and the shared ones, oldest first. A view of an archived project's
+		 * issues is left out until the project is restored, and a row that can't be read is left out.
 		 */
 		of: (person: string): ReadonlyArray<View> =>
 			rows(
@@ -142,11 +278,11 @@ export const makeViews = (sql: Sql) => {
 				Row,
 				`${SELECT}
 				LEFT JOIN projects ON projects.id = views.home
-				WHERE views.owner = ? AND (projects.id IS NULL OR projects.archived = 0)
+				WHERE (views.owner = ? OR views.shared = 1) AND (projects.id IS NULL OR projects.archived = 0)
 				ORDER BY views.created_at, views.rowid`,
 				person,
 			).flatMap((row) => {
-				const view = decodeRow(row)
+				const view = decodeRow({ ...row, shared: row.shared === 1 })
 				return view._tag === "Some" ? [view.value] : []
 			}),
 	}

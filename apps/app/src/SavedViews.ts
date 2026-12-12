@@ -13,14 +13,24 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Chosen } from "./FilterBar.ts"
-import { DeleteView, failureText, RenameView, SaveView, ViewsOf } from "./Kira.ts"
+import {
+	DeleteView,
+	EditView,
+	failureText,
+	GetMe,
+	RenameView,
+	SaveView,
+	ShareView,
+	ViewsOf,
+} from "./Kira.ts"
 import { AppRoute, projectIssuesHref } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
-// name. They are the reader's own. The list's toolbar has one "Views" menu: the saved views of
-// this list, "Save view" for how the list stands now, and on a saved view's page its Rename and
-// Delete. A saved view has its own address, /view/:id.
+// name. They are the reader's own until they share one: then every member sees it and may change
+// it. The list's toolbar has one "Views" menu: the saved views of this list, "Save view" for how
+// the list stands now, and on a saved view's page saving its changes, Rename, Share and Delete.
+// A saved view has its own address, /view/:id.
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: space.md },
@@ -63,6 +73,7 @@ const SavedViewsMessage = UiSchema.TaggedEnum({
 	Saved: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Renamed: { reason: Schema.NullOr(Schema.String) },
 	Deleted: { reason: Schema.NullOr(Schema.String) },
+	Changed: { reason: Schema.NullOr(Schema.String) },
 	Went: {},
 })
 
@@ -70,6 +81,39 @@ const SAVE = "save"
 const RENAME = "rename"
 const DELETE = "delete"
 const LEAVE = "leave"
+const UPDATE = "update"
+const SHARE = "share"
+const UNSHARE = "unshare"
+
+/** Who may do what to a view: its owner everything, anyone else only change a shared one. */
+export const rightsOver = (view: SavedView, me: string | undefined) => {
+	const owns = view.owner === undefined || view.owner === me
+	return { owns, changes: owns || view.shared === true }
+}
+
+/** How the list now differs from a saved view: each field from what is saved to what is shown. */
+export const differences = (
+	view: SavedView,
+	now: {
+		readonly tab: SavedView["tab"]
+		readonly chosen: SavedView["chosen"]
+		readonly layout: SavedView["layout"]
+	},
+) => [
+	...(view.tab === now.tab ? [] : [{ field: "tab" as const, was: view.tab, now: now.tab }]),
+	...(JSON.stringify(view.chosen) === JSON.stringify(now.chosen)
+		? []
+		: [
+				{
+					field: "chosen" as const,
+					was: JSON.stringify(view.chosen),
+					now: JSON.stringify(now.chosen),
+				},
+			]),
+	...(view.layout === now.layout
+		? []
+		: [{ field: "layout" as const, was: view.layout, now: now.layout }]),
+]
 
 /** The list toolbar's Views menu, and the small dialog that names a view. */
 export const SavedViews = Html.component({
@@ -91,7 +135,10 @@ export const SavedViews = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SavedViewsMessage,
-	queries: { views: { query: ViewsOf, args: () => ({}) } },
+	queries: {
+		views: { query: ViewsOf, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ naming: null, busy: false, error: null }),
 	update: ($, message) => {
@@ -135,6 +182,43 @@ export const SavedViews = Html.component({
 					}
 					case LEAVE:
 						return $.run(go(home()))
+					case UPDATE: {
+						const view = current()
+						const changes =
+							view === undefined
+								? []
+								: differences(view, {
+										tab: $.props.tab,
+										chosen: $.props.chosen,
+										layout: $.props.layout,
+									})
+						return view === undefined || changes.length === 0 || $.model.busy
+							? $.model
+							: $.evolve({ busy: true }).run(
+									EditView.make({ id: view.id, changes }).pipe(
+										Command.match({
+											onSuccess: () => SavedViewsMessage.Changed({ reason: null }),
+											onFailure: (failure) =>
+												SavedViewsMessage.Changed({ reason: failureText(failure) }),
+										}),
+									),
+								)
+					}
+					case SHARE:
+					case UNSHARE: {
+						const id = $.props.current
+						return id === null || $.model.busy
+							? $.model
+							: $.evolve({ busy: true }).run(
+									ShareView.make({ id, shared: value === SHARE }).pipe(
+										Command.match({
+											onSuccess: () => SavedViewsMessage.Changed({ reason: null }),
+											onFailure: (failure) =>
+												SavedViewsMessage.Changed({ reason: failureText(failure) }),
+										}),
+									),
+								)
+					}
 					default:
 						return $.run(go(AppRoute.View({ params: { id: value } })))
 				}
@@ -153,7 +237,7 @@ export const SavedViews = Html.component({
 					return id === null
 						? $.model
 						: $.evolve({ busy: true, error: null }).run(
-								RenameView.make({ id, name }).pipe(
+								RenameView.make({ id, was: current()?.name ?? "", name }).pipe(
 									Command.match({
 										onSuccess: () => SavedViewsMessage.Renamed({ reason: null }),
 										onFailure: (failure) =>
@@ -185,6 +269,7 @@ export const SavedViews = Html.component({
 			// deleted: back to the list it was a view of
 			Deleted: ({ reason }) =>
 				reason === null ? $.evolve({ busy: false }).run(go(home())) : failed(reason),
+			Changed: ({ reason }) => (reason === null ? $.evolve({ busy: false }) : failed(reason)),
 			Went: () => $.model,
 		})
 	},
@@ -192,6 +277,12 @@ export const SavedViews = Html.component({
 		const props = h.props
 		const here = viewsOf(h.queries.views).filter((view) => view.home === props.home)
 		const current = here.find((view) => view.id === props.current)
+		const me = AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value.email : undefined
+		const rights = current === undefined ? undefined : rightsOver(current, me)
+		const changed =
+			current !== undefined &&
+			differences(current, { tab: props.tab, chosen: props.chosen, layout: props.layout }).length >
+				0
 		const naming = model.naming
 		return h.span.children(
 			Menu(h, {
@@ -220,17 +311,37 @@ export const SavedViews = Html.component({
 							value: SAVE,
 							label: current === undefined ? "Save view…" : "Save as a new view…",
 						},
-						...(current === undefined
+						...(current === undefined || rights === undefined
 							? []
 							: [
-									{ _tag: "Item" as const, value: RENAME, label: "Rename…" },
+									...(rights.changes && changed
+										? [{ _tag: "Item" as const, value: UPDATE, label: "Save changes to this view" }]
+										: []),
+									...(rights.changes
+										? [{ _tag: "Item" as const, value: RENAME, label: "Rename…" }]
+										: []),
+									...(rights.owns
+										? [
+												current.shared === true
+													? { _tag: "Item" as const, value: UNSHARE, label: "Stop sharing" }
+													: {
+															_tag: "Item" as const,
+															value: SHARE,
+															label: "Share with the workspace",
+														},
+											]
+										: []),
 									{ _tag: "Item" as const, value: LEAVE, label: "Leave this view" },
-									{
-										_tag: "Item" as const,
-										value: DELETE,
-										label: "Delete view",
-										tone: "danger" as const,
-									},
+									...(rights.owns
+										? [
+												{
+													_tag: "Item" as const,
+													value: DELETE,
+													label: "Delete view",
+													tone: "danger" as const,
+												},
+											]
+										: []),
 								]),
 					],
 				},
@@ -244,7 +355,7 @@ export const SavedViews = Html.component({
 				description:
 					naming?.mode === "rename"
 						? undefined
-						: "Keeps this list's tab, filters and layout under a name. Only you see it.",
+						: "Keeps this list's tab, filters and layout under a name. Only you see it, until you share it.",
 				size: "sm",
 				onSubmit: SavedViewsMessage.Submitted(),
 				children: DialogBody(
@@ -301,7 +412,8 @@ export const SavedViewLinks = Html.component({
 						sidebarLink(h, {
 							href: AppRoute.print(AppRoute.View({ params: { id: view.id } })),
 							current: h.props.current === view.id,
-							icon: "filter",
+							// a shared view shows it is everyone's
+							icon: view.shared === true ? "people" : "filter",
 							label: view.name,
 						}).key(view.id),
 					),
