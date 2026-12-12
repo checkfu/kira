@@ -1,5 +1,5 @@
 import type { CodeLife, CodeSessionListed } from "@kira/board/CodeSessions"
-import { ageOf, harnessLabel } from "./Code.ts"
+import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
 import { defaultWorkspaceDisplay } from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -51,7 +51,7 @@ export const readingOf = (
 }
 
 /**
- * A session as a row. One of the reader's own says which tool runs it; one of
+ * A session as a row. One of the reader's own says which tool or model runs it; one of
  * someone else's (`whose`, their name) says whose it is there instead.
  */
 export const rowOf = (
@@ -61,7 +61,9 @@ export const rowOf = (
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
-	branch: whose ?? harnessLabel(session.harness),
+	// on the host the model says what runs it; on a machine, its coding tool
+	branch:
+		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
 	href: codeSessionHref(session.id),
 	...readingOf(session.life, whose),
 	age: ageOf(session.updatedAt, now),

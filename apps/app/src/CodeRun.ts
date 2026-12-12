@@ -13,32 +13,6 @@ import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallG
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
 // Every call goes to Kira's server, which passes it on to the host.
 
-const PROVIDER_NAMES = new Map([
-	["openrouter", "OpenRouter"],
-	["cloudflare-ai-gateway", "AI Gateway"],
-	["cloudflare-workers-ai", "Workers AI"],
-	["vercel", "Vercel"],
-])
-
-/**
- * A model's name to show: "claude-sonnet-5-5" reads "Claude Sonnet 5.5", "gpt-6.2-sol" reads
- * "GPT-6.2 Sol", and a routed one names its route: "Claude Sonnet 5.5 · OpenRouter".
- */
-export const modelLabel = (id: string) => {
-	const parts = id.split("/")
-	const name = parts.at(-1) ?? id
-	const words = name
-		.replaceAll(/(\d)-(\d)/gu, "$1.$2")
-		.split("-")
-		.map((word) => (word === "gpt" ? "GPT" : word.charAt(0).toUpperCase() + word.slice(1)))
-	const shown =
-		words[0] === "GPT" && words[1] !== undefined ? [`GPT-${words[1]}`, ...words.slice(2)] : words
-	const route = parts.length > 1 ? parts[0] : undefined
-	return route === undefined
-		? shown.join(" ")
-		: `${shown.join(" ")} · ${PROVIDER_NAMES.get(route) ?? route}`
-}
-
 /** The models the host can run here, as the server lists them; the first is the default. */
 export class CodeModels extends Query.Service<CodeModels>()("kira/CodeModels", {
 	args: {},

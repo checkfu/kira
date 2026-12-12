@@ -9,12 +9,11 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { CodeEvent } from "@kira/board/CodeFeed"
-import { harnessLabel } from "./Code.ts"
+import { harnessLabel, modelLabel } from "./Code.ts"
 import {
 	CodeFeed,
 	failureWords,
 	isWorking,
-	modelLabel,
 	RetryCode,
 	EndCode,
 	END_WORDS,
