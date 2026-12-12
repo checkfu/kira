@@ -45,6 +45,8 @@ export const stageMessages = {
 	PressedStageKey: { key: Schema.String },
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
+	/** HTML was pasted onto the canvas */
+	Pasted: { html: Schema.String },
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
 	DraggedHandle: {
 		edge: Edge,
@@ -84,6 +86,12 @@ export const scrolled = (
  * Follows presses and the wheel on the stage. Wheel moves are added up and sent once a frame,
  * so the page changes at most once a frame however fast they arrive.
  */
+const escaped = (text: string) =>
+	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
+const isElement = (target: EventTarget | null): target is Element =>
+	target !== null && "closest" in target
+
 /** The browser's own pinch would zoom the whole page. */
 const onGesture = (event: Event) => event.preventDefault()
 
@@ -97,6 +105,28 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 			const id = text?.getAttribute("data-layer")
 			if (id !== null && id !== undefined) {
 				offer(StageMessage.OpenedText({ layer: id }))
+			}
+		}
+		// What a paste holds, as HTML: markup copied as text (a layer's Copy HTML) is that
+		// markup, a rich copy is its HTML, and plain words are a paragraph of them.
+		const onPaste = (event: ClipboardEvent) => {
+			const target = event.target
+			const held = event.clipboardData
+			if (held === null || (isElement(target) && target.closest("[contenteditable]") !== null)) {
+				return
+			}
+			const plain = held.getData("text/plain")
+			const rich = held.getData("text/html")
+			const html = plain.trimStart().startsWith("<")
+				? plain
+				: rich === ""
+					? plain.trim() === ""
+						? ""
+						: `<p>${escaped(plain)}</p>`
+					: rich
+			if (html !== "") {
+				event.preventDefault()
+				offer(StageMessage.Pasted({ html }))
 			}
 		}
 		return Effect.acquireRelease(
@@ -187,6 +217,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				sized.observe(node)
 				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
+				node.addEventListener("paste", onPaste)
 				node.addEventListener("pointerdown", onDown)
 				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
@@ -197,6 +228,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					sized.disconnect()
 					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
+					node.removeEventListener("paste", onPaste)
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)

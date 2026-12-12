@@ -360,4 +360,16 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.inside(also, HtmlLocator.role("img"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("duplicates the selected layer beside it, with what is in it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Duplicate" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toHaveCount(2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(topFrames(board), ["Card", "Card"])
+		assert.strictEqual(read(board).filter((each) => each.content === "Hello there").length, 2)
+	})
 })

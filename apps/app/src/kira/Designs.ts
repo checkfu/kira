@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { CanvasChange, CanvasHome, CanvasOutcome } from "@kira/board/Designs"
+import { CanvasChange, CanvasHome, CanvasOutcome, CanvasPasted } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
@@ -135,6 +135,22 @@ export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
 	)
 }
 
+/** Draws HTML with inline styles at the end of a page or a frame: a paste, or a copy of a layer. */
+export class PasteCanvas extends Command.Service<PasteCanvas>()("kira/PasteCanvas", {
+	args: { id: Id, home: CanvasHome, html: Schema.String },
+	success: CanvasPasted,
+	error: Failure,
+	invalidates: ({ id }) => edited(id),
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, home, html }) =>
+					UiRpc.wrap(keyed((key) => client.DesignPaste({ id, home, html, key }))),
+		),
+	)
+}
+
 /** Shows an earlier version of a canvas again: one change, undone like any other. */
 export class RestoreCanvas extends Command.Service<RestoreCanvas>()("kira/RestoreCanvas", {
 	args: { id: Id, mark: Schema.Int },
@@ -160,4 +176,5 @@ export const DesignsData = pipe(
 	and(held(AddLayer)),
 	and(held(AddPage)),
 	and(held(RestoreCanvas)),
+	and(held(PasteCanvas)),
 )

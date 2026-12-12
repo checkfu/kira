@@ -3,7 +3,7 @@ import type { Edit } from "./Body.ts"
 import { digestOf } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
-import { fromHtml, readStyles } from "./CanvasHtml.ts"
+import { readStyles } from "./CanvasHtml.ts"
 import { stemOf } from "./Designs.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
@@ -17,13 +17,6 @@ const titleOfPrompt = (prompt: string): string => {
 	const line = (prompt.trim().split("\n")[0] ?? "").trim()
 	return line === "" ? "Coding session" : line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
-
-/** Why HTML could not be read, in words for whoever wrote it. */
-const UNREAD = {
-	TooMany: "That is too much to draw at once: 2000 elements at most. Draw it in parts.",
-	TooDeep: "That is nested too deep: 40 levels at most.",
-	Unclosed: "The HTML ends inside a tag: close it and send it again.",
-} as const
 
 /** The door's commands: what `act` runs, one case a command. */
 export const makeDoorRun = (board: Board, finders: DoorFinders) => {
@@ -563,13 +556,6 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			case "DesignDraw": {
 				const given = decode(Acts.DesignDraw.input, input)
 				const design = findDesign(given.design)
-				const read = fromHtml(given.html)
-				if (typeof read === "string") {
-					throw refusal("BadInput", UNREAD[read])
-				}
-				if (read.layers.length === 0) {
-					throw refusal("BadInput", "There is nothing to draw in that HTML.")
-				}
 				const pages = board.designs.html(design.id)
 				const page =
 					given.page === undefined ? pages[0] : pages.find((each) => each.name === given.page)
@@ -579,15 +565,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
 					)
 				}
-				const tops = board.designs.draw(
+				const { layers: tops, left: out } = board.designs.paste(
 					design.id,
 					given.into === undefined ? { page: page?.id ?? "" } : { parent: given.into },
-					read.layers,
+					given.html,
 					call.actor,
 					key,
 				)
-				const left =
-					read.left.length === 0 ? "" : ` Left out, as not allowed: ${read.left.join("; ")}.`
+				const left = out.length === 0 ? "" : ` Left out, as not allowed: ${out.join("; ")}.`
 				return {
 					done: `Drew on ${design.title}: ${tops.length === 1 ? "layer" : "layers"} ${tops.join(", ")} and what is in them.${left}`,
 					doc: design.id,
