@@ -36,6 +36,8 @@ export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch
 
 export const statusOf = (
 	card: Parameters<typeof runStateOf>[0] & { readonly state?: string | null },
+	/** Whose session it is, when it is not the reader's own: its agent then waits on them, not on the reader. */
+	theirs?: string,
 ): Pick<WorkspaceRow, "status" | "activity"> => {
 	// on a machine, the machine says how its coding agent stands
 	switch (card.state) {
@@ -43,7 +45,9 @@ export const statusOf = (
 			return { status: "running" }
 		}
 		case "waiting": {
-			return { status: "waiting" }
+			return theirs === undefined
+				? { status: "waiting" }
+				: { status: "idle", activity: `Waiting on ${theirs}` }
 		}
 		case "ended": {
 			return { status: "stopped", activity: "Ended" }
@@ -195,10 +199,11 @@ export const CodeSidebar = Html.component({
 				id: TEAM,
 				name: "Team",
 				// whose it is, where a row of your own says what runs it
-				workspaces: others.map((s) => ({
-					...rowOf(s),
-					branch: people.find((each) => each.email === s.owner)?.name ?? s.owner,
-				})),
+				workspaces: others.map((s) => {
+					const whose = people.find((each) => each.email === s.owner)?.name ?? s.owner
+					// someone else's agent waits on them: nothing here needs the reader
+					return { ...rowOf(s), ...statusOf(s, whose), branch: whose }
+				}),
 				collapsed: model.collapsed.includes(TEAM),
 				readOnly: true,
 			})
