@@ -120,6 +120,8 @@ describe("notices", () => {
 		assert.strictEqual(notice?.state, "unread")
 		assert.strictEqual(notice?.by, ADA)
 		assert.strictEqual(notice?.excerpt, "@ben@example.com can you look?")
+		// a link to the notice opens at the message
+		assert.strictEqual(notice?.message, "m")
 		made.messages.edit("m", "archived", false, true, ada(), key())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		assert.strictEqual(inboxOf(made, BEN).unread.all, 0)
@@ -233,8 +235,12 @@ describe("notices", () => {
 		)
 		assert.strictEqual(inboxOf(made, ADA).entries[0]?.reason, "update")
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.excerpt, "Slipping")
+		// an update is no message: nothing to open at
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
 		made.projects.edit("p", "status", "backlog", "started", ada(), key())
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 2)
+		// nor is a status change
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.message, null)
 		assert.deepStrictEqual(
 			inboxOf(made, ADA).entries.map((entry) => entry.count),
 			[1],

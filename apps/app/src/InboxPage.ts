@@ -22,7 +22,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
-import { inboxHref, noticeHref } from "./routes.ts"
+import { atMessage, inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -79,8 +79,8 @@ const rowOf = (
 		summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
 		...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
-		// it opens beside the inbox; the panel links to its own page
-		href: noticeHref(shows, String(notice.id)),
+		// it opens beside the inbox, at the message behind it; the panel links to its own page
+		href: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
 		at: new Date(notice.at).toISOString(),
 		read: notice.state !== "unread",
 	}

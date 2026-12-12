@@ -64,4 +64,31 @@ describe("what an inbox row opens", () => {
 				.toHaveAttribute("href", `/doc/doc_${"a".repeat(32)}`)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	it("a mention in a channel opens the channel at the message", async () => {
+		const { board, layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 1))
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.channels.create({ id: "c1", title: "general" }, person(ADA, 2), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} can you look?` },
+				person(ADA, 2),
+				"m1",
+			)
+		})
+		const [notice] = board.notices.inbox(BEA).entries
+		assert.deepStrictEqual(
+			[notice?.subjectType, notice?.reason, notice?.message],
+			["channel", "mention", "m1"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(String(notice?.id)), {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open general" }))
+				.toHaveAttribute("href", "/chat/c1#message-m1")
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open on its own" }))
+				.toHaveAttribute("href", "/chat/c1#message-m1")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })
