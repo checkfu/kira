@@ -1059,6 +1059,12 @@ export const Acts = {
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 		}),
 	},
+	AutomationRun: {
+		does: "Run an automation that is on, now, by hand. The run is for your person. Sent again with the same key, it starts nothing new. Answers with the run's id, or why none started.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+		}),
+	},
 	UndoSession: {
 		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
 		input: Schema.Struct({}),
@@ -1124,6 +1130,7 @@ export const COMMANDS = [
 	"AutomationCreate",
 	"AutomationSaveDraft",
 	"AutomationTurnOff",
+	"AutomationRun",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */

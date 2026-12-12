@@ -203,6 +203,7 @@ const REACH = {
 	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
 	AutomationTurnOn: { person: "TurnOnAutomation" },
 	AutomationTurnOff: { act: ["AutomationTurnOff"] },
+	AutomationRunNow: { act: ["AutomationRun"] },
 	ErrorEdit: {
 		notYet: "a door act to resolve or assign an error group comes with the errors screens",
 	},

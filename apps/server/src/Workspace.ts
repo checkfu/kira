@@ -241,6 +241,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								: Effect.promise(() => storage.delete(ERRORS_DUE))
 						}),
 				}
+				/** Automations on a schedule: each slot as it comes, the latest one only after a sleep. */
+				const schedulesClock: Timed = {
+					name: "schedules",
+					nextDue: () => Effect.sync(() => board.automations.nextScheduled()),
+					tend: (now) =>
+						Effect.andThen(
+							Effect.sync(() => board.automations.tendSchedules(now)),
+							tell,
+						),
+				}
 				// the one alarm: whichever clock is due first sets it
 				const scheduler = makeScheduler(
 					{
@@ -248,8 +258,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						set: (at) => Effect.promise(() => storage.setAlarm(at)),
 						clear: Effect.promise(() => storage.deleteAlarm()),
 					},
-					[errorsClock],
+					[errorsClock, schedulesClock],
 				)
+				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
+				const settled = Effect.andThen(settle, scheduler.wake)
 				/** Errors came in: the clock runs after this window, unless it is due already. */
 				const wakeForErrors = Effect.gen(function* () {
 					if ((yield* errorsDue) === undefined) {
@@ -348,7 +360,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									headers: { [SIGNED_OUT_HEADER]: "agent" },
 								})
 							}
-							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settle).pipe(
+							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),
@@ -362,7 +374,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(imports, tell)
 						}
 						if (path.startsWith("/machine/")) {
-							return yield* Effect.ensuring(machineCalls, settle)
+							return yield* Effect.ensuring(machineCalls, settled)
 						}
 						if (path === GITHUB_HOOK_PATH) {
 							return yield* Effect.ensuring(hook, tell)
@@ -377,7 +389,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === RPC_PATH) {
 							// a purge leaves bytes behind: they are deleted before the call is over
-							return yield* Effect.ensuring(rpc, Effect.andThen(settle, files.sweep)).pipe(
+							return yield* Effect.ensuring(rpc, Effect.andThen(settled, files.sweep)).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),

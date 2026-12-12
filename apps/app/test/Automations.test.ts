@@ -162,4 +162,20 @@ describe("an automation's page", () => {
 			assert.strictEqual(board.automations.get("a1")?.latest, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("runs one that is on by hand, and lists the run", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Run now" }))
+			yield* page.expect(Locator.text("Queued run 1.")).toExist()
+			yield* page.expect(HtmlLocator.role("list", { name: "Runs" })).toExist()
+			assert.strictEqual(board.automations.runs("a1")[0]?.forPerson, BEA)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

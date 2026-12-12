@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -27,8 +28,8 @@ const refused = (tag: RefusalTag, work: () => void) => {
 	assert.fail(`expected ${tag}`)
 }
 
-const board = () => {
-	const made = makeBoard(memory())
+const board = (db = memory()) => {
+	const made = makeBoard(db)
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.bots.connect(BOT, "Claude", ada(2))
 	made.automations.create({ id: "a1", title: "Triage new issues" }, ada(3), "a1")
@@ -46,6 +47,32 @@ const morning: Definition = {
 	bot: BOT,
 	budget: 200,
 }
+
+const on = () => {
+	const made = board()
+	const saved = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+	made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+	return made
+}
+
+const event = (change: number) => ({
+	key: `event:${change}`,
+	cause: { kind: "event" as const, type: "issue", record: "t1", field: `f${change}` },
+	outside: false,
+})
+
+const slot = (at: number) => ({
+	key: `slot:${at}`,
+	cause: { kind: "schedule" as const, slot: at },
+	outside: false,
+})
+
+const chained = (before: ReadonlyArray<string>, key: string) => ({
+	key,
+	cause: { kind: "run" as const, run: "x.1" },
+	outside: false,
+	before,
+})
 
 describe("automations", () => {
 	it("starts with no draft, off, and a person or a bot may make one", () => {
@@ -232,5 +259,191 @@ describe("automations", () => {
 		door.act({ command: "AutomationTurnOff", input: { automation: id }, key: "k3" }, call)
 		const commands: ReadonlyArray<string> = door.describe().commands.map((command) => command.name)
 		assert.isFalse(commands.includes("AutomationTurnOn"))
+	})
+
+	describe("admitting a trigger", () => {
+		it("records nothing while it is off", () => {
+			const made = board()
+			assert.deepStrictEqual(made.automations.admit("a1", event(1), 100), { outcome: "off" })
+			assert.deepStrictEqual(made.automations.triggers("a1"), [])
+		})
+
+		it("story 20: the same delivery twice starts one run", () => {
+			const made = on()
+			const hook = { key: "webhook:d-1", cause: { kind: "webhook" as const }, outside: true }
+			const first = made.automations.admit("a1", hook, 100)
+			assert.deepStrictEqual(first, { outcome: "admitted", run: "a1.1" })
+			assert.deepStrictEqual(made.automations.admit("a1", hook, 101), { outcome: "repeat" })
+			assert.strictEqual(made.automations.runs("a1").length, 1)
+			const run = made.automations.run("a1.1")
+			// for whoever turned it on, outside because its cause is, on the live version
+			assert.deepStrictEqual(
+				[run?.state, run?.forPerson, run?.outside, run?.version, run?.budget],
+				["queued", ADA, true, 1, 200],
+			)
+		})
+
+		it("keeps a key thirty days, and lets the older ones go as it admits", () => {
+			const made = on()
+			made.automations.admit("a1", event(1), 100)
+			const later = 100 + TRIGGER_KEPT + 1
+			made.automations.admit("a1", event(2), later)
+			assert.deepStrictEqual(
+				made.automations.triggers("a1").map((each) => each.key),
+				["event:2"],
+			)
+			// a key let go is new again
+			assert.strictEqual(made.automations.admit("a1", event(1), later + 1).outcome, "admitted")
+		})
+
+		it("never catches up a missed slot, and skips one while a run is in flight", () => {
+			const db = memory()
+			const made = board(db)
+			const saved = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+			assert.strictEqual(made.automations.admit("a1", slot(2000), 2001).outcome, "admitted")
+			assert.deepStrictEqual(made.automations.admit("a1", slot(1000), 2002), {
+				outcome: "dropped",
+				why: "A slot no later than the last one taken.",
+			})
+			db.run("UPDATE automations SET run_in_flight = 'a1.1' WHERE id = 'a1'")
+			assert.deepStrictEqual(made.automations.admit("a1", slot(3000), 3001), { outcome: "skipped" })
+		})
+
+		it("stops a chain at three, and one that comes back to itself", () => {
+			const made = on()
+			assert.strictEqual(
+				made.automations.admit("a1", chained(["b", "c"], "k1"), 100).outcome,
+				"admitted",
+			)
+			assert.strictEqual(made.automations.run("a1.1")?.depth, 2)
+			assert.deepStrictEqual(made.automations.admit("a1", chained(["b", "c", "d"], "k2"), 101), {
+				outcome: "dropped",
+				why: "A chain of runs stops at 3.",
+			})
+			assert.deepStrictEqual(made.automations.admit("a1", chained(["a1"], "k3"), 102), {
+				outcome: "dropped",
+				why: "Its own automation is among the runs before it.",
+			})
+		})
+
+		it("drops a trigger when twenty wait", () => {
+			const made = on()
+			for (let index = 0; index < WAITING_MOST; index += 1) {
+				made.automations.admit("a1", event(index), 100 + index)
+			}
+			assert.deepStrictEqual(made.automations.admit("a1", event(99), 200), {
+				outcome: "dropped",
+				why: "20 triggers wait already.",
+			})
+		})
+
+		it("runs by hand for whoever asked, once per key, never above the version's budget", () => {
+			const made = on()
+			assert.deepStrictEqual(made.automations.runNow("a1", claude(30), "h1"), {
+				outcome: "admitted",
+				run: "a1.1",
+			})
+			assert.deepStrictEqual(made.automations.runNow("a1", claude(31), "h1"), { outcome: "repeat" })
+			assert.strictEqual(made.automations.run("a1.1")?.forPerson, ADA)
+			made.automations.admit("a1", { ...event(5), budget: 9999 }, 40)
+			assert.strictEqual(made.automations.run("a1.2")?.budget, 200)
+		})
+
+		it("refuses a schedule that isn't one as a problem", () => {
+			const made = board()
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{ ...morning, trigger: { kind: "schedule", cron: "every day", timezone: "Mars/Olympus" } },
+				ada(11),
+				"d1",
+			)
+			assert.deepStrictEqual(
+				saved.problems.map((problem) => problem.why),
+				["Its schedule isn't a cron line of five fields.", "Its schedule's time zone isn't one."],
+			)
+		})
+
+		it("hears a change in Kira: a new issue in its project, with the fields it names", () => {
+			const made = board()
+			made.projects.create({ id: "p1", title: "Billing" }, ada(4), "p1")
+			made.projects.create({ id: "p2", title: "Other" }, ada(4), "p2")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: { kind: "event", on: "issue", project: "p1", fields: { priority: "urgent" } },
+				},
+				ada(11),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+			made.issues.file(
+				{ id: "t1", title: "Elsewhere", project: "p2", priority: "urgent" },
+				ada(13),
+				"t1",
+			)
+			made.issues.file({ id: "t2", title: "Not urgent", project: "p1" }, ada(14), "t2")
+			assert.strictEqual(made.automations.runs("a1").length, 0)
+			made.issues.file(
+				{ id: "t3", title: "Card declined", project: "p1", priority: "urgent" },
+				ada(15),
+				"t3",
+			)
+			const runs = made.automations.runs("a1")
+			assert.deepStrictEqual(
+				runs.map((run) => run.cause),
+				[{ kind: "event", type: "issue", record: "t3", field: "created" }],
+			)
+			// a change to it that leaves it urgent in the project is heard too, once per change
+			made.issues.edit("t2", "priority", "none", "urgent", ada(16), "e1")
+			assert.strictEqual(made.automations.runs("a1").length, 2)
+		})
+
+		it("runs a schedule's latest slot once, never the ones missed or before it was on", () => {
+			const made = board()
+			const friday = Date.parse("2026-12-11T10:00:00Z")
+			const saved = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, friday), "on")
+			// weekdays at nine in London: Monday next
+			assert.strictEqual(made.automations.nextScheduled(), Date.parse("2026-12-14T09:00:00Z"))
+			assert.deepStrictEqual(made.automations.tendSchedules(friday + 60_000), [])
+			// asleep until Wednesday noon: only Wednesday's slot runs
+			const wednesday = Date.parse("2026-12-16T12:00:00Z")
+			assert.deepStrictEqual(
+				made.automations.tendSchedules(wednesday).map((each) => each.outcome),
+				["admitted"],
+			)
+			assert.deepStrictEqual(made.automations.runs("a1")[0]?.cause, {
+				kind: "schedule",
+				slot: Date.parse("2026-12-16T09:00:00Z"),
+			})
+			assert.deepStrictEqual(made.automations.tendSchedules(wednesday + 1), [])
+			assert.strictEqual(made.automations.nextScheduled(), Date.parse("2026-12-17T09:00:00Z"))
+		})
+
+		it("through the door: a bot runs one that is on, and none while it is off", () => {
+			const made = board()
+			const door = makeDoor(made)
+			const call = {
+				actor: claude(40),
+				link: (path: string) => `https://app.example${path}`,
+				newId: (type: string) => `${type}_x`,
+			}
+			const off = door.act(
+				{ command: "AutomationRun", input: { automation: "a1" }, key: "r0" },
+				call,
+			)
+			assert.strictEqual(off.done, "No run started: it is off. Only a person turns it on.")
+			const saved = made.automations.saveDraft("a1", 0, morning, ada(41), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(42), "on")
+			const ran = door.act(
+				{ command: "AutomationRun", input: { automation: "a1" }, key: "r1" },
+				call,
+			)
+			assert.strictEqual(ran.done, "Queued the run a1.1")
+		})
 	})
 })
