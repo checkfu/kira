@@ -1,0 +1,94 @@
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { assert, describe, it } from "vitest"
+
+// Only the server hosts the workspace and the machines' objects. A Worker that binds one makes
+// Cloudflare give it a namespace of its own, a second empty store beside the real one, so every
+// other Worker reaches them through the server. This reads each Worker's code, everything it
+// imports for its values, and finds neither in any Worker but the server.
+
+const ROOT = resolve(import.meta.dirname, "../../..")
+
+/** Each Worker's entry, and whether it is the server. */
+const WORKERS: ReadonlyArray<readonly [string, boolean]> = [
+	["apps/server/src/KiraServer.ts", true],
+	["apps/server/src/KiraCollector.ts", false],
+	["apps/door/src/Door.worker.ts", false],
+	["apps/app/worker.ts", false],
+]
+
+const HOSTED = ["apps/server/src/Workspace.ts", "apps/server/src/Machine.ts"]
+
+/** A package's own modules, as they are imported from elsewhere. */
+const PACKAGES: ReadonlyArray<readonly [string, string]> = [
+	["@kira/server/", "apps/server/src/"],
+	["@kira/board/", "packages/board/src/"],
+	["@kira/wire/", "packages/wire/src/"],
+]
+
+const IMPORTS = /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gmu
+
+const fileOf = (from: string, name: string): string | undefined => {
+	const packaged = PACKAGES.find(([prefix]) => name.startsWith(prefix))
+	const path =
+		packaged !== undefined
+			? join(packaged[1], name.slice(packaged[0].length))
+			: name.startsWith(".")
+				? join(dirname(from), name)
+				: undefined
+	if (path === undefined) {
+		return undefined
+	}
+	return [path, `${path}.ts`].find((each) => each.endsWith(".ts") && existsSync(join(ROOT, each)))
+}
+
+/** Every module of ours a Worker runs, from its entry. */
+const reached = (entry: string): ReadonlySet<string> => {
+	const seen = new Set<string>()
+	const next = [entry]
+	while (next.length > 0) {
+		const file = next.pop()
+		if (file === undefined || seen.has(file)) {
+			continue
+		}
+		seen.add(file)
+		for (const [, name] of readFileSync(join(ROOT, file), "utf8").matchAll(IMPORTS)) {
+			const found = name === undefined ? undefined : fileOf(file, name)
+			if (found !== undefined) {
+				next.push(found)
+			}
+		}
+	}
+	return seen
+}
+
+describe("the Workers", () => {
+	it("list every Worker the stack deploys", () => {
+		const stack = readFileSync(join(ROOT, "alchemy.run.ts"), "utf8")
+		for (const [, main] of stack.matchAll(/main: "([^"]+)"/gu)) {
+			assert.isTrue(
+				WORKERS.some(([entry]) => entry === main || entry === `apps/app/${main}`),
+				`${main} is a Worker this test doesn't read`,
+			)
+		}
+		for (const [, name] of stack.matchAll(/^import \w+ from "@kira\/server\/(\w+)"/gmu)) {
+			assert.isTrue(
+				WORKERS.some(([entry]) => entry === `apps/server/src/${name}.ts`),
+				`${name} is a Worker this test doesn't read`,
+			)
+		}
+	})
+
+	it("leave the workspace and the machines' objects to the server", () => {
+		for (const [entry, server] of WORKERS) {
+			const runs = reached(entry)
+			for (const hosted of HOSTED) {
+				assert.strictEqual(
+					runs.has(hosted),
+					server,
+					`${entry} ${server ? "lacks" : "binds"} ${hosted}`,
+				)
+			}
+		}
+	})
+})
