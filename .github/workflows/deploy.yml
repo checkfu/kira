@@ -28,12 +28,6 @@ on:
           separate stage rehearsal_<name> instead, which shares nothing with the live board.
         required: false
         default: ""
-      move:
-        description: >-
-          Only for the live board's first deploy of the build that keeps the board in one
-          workspace object: type "backed up" once a fresh backup of the live board is in hand.
-        required: false
-        default: ""
 
 concurrency:
   group: deploy
@@ -71,16 +65,6 @@ jobs:
       - run: bun run check
       # A rehearsal's stage always starts with rehearsal_, so no name given here can be the
       # live board's stage; anything but letters and digits is refused.
-      # The first deploy of this build to the live board takes away the storage the board
-      # lived in before. It is not a routine deploy: it stops here unless whoever starts it
-      # says they hold a fresh backup. A rehearsal has nothing to lose and passes. This
-      # step, and the input, go once the live board has moved.
-      - name: The live board's move needs a backup
-        if: inputs.rehearsal == '' && inputs.move != 'backed up'
-        run: |
-          echo "This deploy would move the live board to its new storage and remove the old." >&2
-          echo "Take a fresh backup first, then start it again with move set to: backed up" >&2
-          exit 1
       - name: Pick the stage
         env:
           LIVE: ${{ vars.KIRA_STAGE }}
