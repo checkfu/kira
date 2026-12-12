@@ -4,7 +4,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
@@ -346,5 +346,18 @@ describe("a design file's page", () => {
 			read(board).find((each) => each.id === "title")?.parent,
 			frameNamed(board, "Frame 2"),
 		)
+	})
+
+	it("shows who else has the design open", async () => {
+		const { layer, here } = seeded()
+		const also = HtmlLocator.role("group", { name: "Also here" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(also).toBeAbsent()
+			yield* here("f", ["ada@example.com", BEA])
+			yield* TestHost.settle
+			yield* page.expect(Locator.inside(also, HtmlLocator.role("img"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
