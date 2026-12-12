@@ -12,7 +12,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import { record, recordButton, RecordLayout } from "./RecordPage.ts"
+import { recordActions, record, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -319,6 +319,9 @@ export const ProjectPage = Html.component({
 				h,
 				{
 					contained: true,
+					...(Option.isSome(project)
+						? { actions: recordActions(h, "Project", projectActions(h, project.value)) }
+						: {}),
 					trail: [
 						{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 						{
@@ -469,6 +472,30 @@ const count = (h: Html.H<ProjectPageMessage>, label: string, value: string) =>
 		.attrs(sx(styles.count))
 		.children(h.span.children(label), h.span.attrs(sx(styles.countValue)).children(value))
 
+/** What the bar of a project's page offers: star, follow, copy its link, archive. */
+const projectActions = (h: Html.H<ProjectPageMessage>, project: DetailedProject) => [
+	StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
+	FollowButton(h, {
+		key: `follow:${project.id}`,
+		props: { type: "project", id: project.id },
+	}),
+	recordButton(
+		h,
+		"link",
+		"Copy project link",
+		ProjectPageMessage.ClickedCopy({
+			text: `${location.origin}${projectHref(project.id)}`,
+			title: `Copied the link to ${project.title}`,
+		}),
+	),
+	recordButton(
+		h,
+		"archive",
+		project.archived ? "Restore project" : "Archive project",
+		ProjectPageMessage.ClickedArchive({ archived: project.archived }),
+	),
+]
+
 const projectView = (
 	h: Html.H<ProjectPageMessage>,
 	project: DetailedProject,
@@ -492,30 +519,7 @@ const projectView = (
 ) =>
 	RecordLayout(h, {
 		id: project.id,
-		what: "Project",
 		kind: "project",
-		actions: [
-			StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
-			FollowButton(h, {
-				key: `follow:${project.id}`,
-				props: { type: "project", id: project.id },
-			}),
-			recordButton(
-				h,
-				"link",
-				"Copy project link",
-				ProjectPageMessage.ClickedCopy({
-					text: `${location.origin}${projectHref(project.id)}`,
-					title: `Copied the link to ${project.title}`,
-				}),
-			),
-			recordButton(
-				h,
-				"archive",
-				project.archived ? "Restore project" : "Archive project",
-				ProjectPageMessage.ClickedArchive({ archived: project.archived }),
-			),
-		],
 		main: [
 			project.archived &&
 				h.p
