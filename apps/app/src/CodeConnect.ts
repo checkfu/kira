@@ -50,7 +50,13 @@ const INSTALL_CORE = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh
 /** The two commands that connect a computer, and what connecting one means. */
 export const ConnectMachine = Html.component({
 	name: "ConnectMachine",
-	props: Schema.Struct({}),
+	props: Schema.Struct({
+		/**
+		 * Set where the page also says how a machine keeps a folder for a project: a project's
+		 * name to show in the command, or null for a placeholder. Left out, that is not said.
+		 */
+		folderFor: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: { door: { query: GetDoor, args: () => ({}) } },
@@ -66,6 +72,10 @@ export const ConnectMachine = Html.component({
 			door === undefined
 				? null
 				: `bun apps/connector/src/main.ts connect ${door.url ?? "<the door address bun run dev prints>"}`
+		const folder =
+			h.props.folderFor === undefined
+				? null
+				: `bun apps/connector/src/main.ts folder "${h.props.folderFor ?? "<a project's name>"}" <its folder>`
 		return h.section.attrs({ "aria-label": "Connect a machine", ...sx(styles.card) }).children(
 			h.h2.attrs(sx(styles.name)).children("Connect a machine"),
 			h.p
@@ -87,6 +97,20 @@ export const ConnectMachine = Html.component({
 					CopyButton(h, {
 						key: "copy-connect",
 						props: { value: connect, label: "Copy", iconOnly: true },
+					}),
+				),
+			folder !== null &&
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						"Sessions start in the folder the connector was run from. To start a project's sessions in a folder of its own on that computer, run this there once:",
+					),
+			folder !== null &&
+				h.div.attrs(sx(styles.command)).children(
+					h.span.attrs(sx(styles.grow)).children(folder),
+					CopyButton(h, {
+						key: "copy-folder",
+						props: { value: folder, label: "Copy", iconOnly: true },
 					}),
 				),
 		)

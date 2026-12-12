@@ -4,7 +4,15 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ageOf, harnessLabel, MachinesOnline, RevokeMachine } from "./Code.ts"
-import { failureText, GetMe, Machines, People, TeamCodeSessions } from "./Kira.ts"
+import {
+	failureText,
+	GetMe,
+	liveProjectsOf,
+	Machines,
+	People,
+	Projects,
+	TeamCodeSessions,
+} from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
@@ -129,6 +137,7 @@ export const CodeMachinesPage = Html.component({
 		online: { query: MachinesOnline, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
 	},
 })
 	.make({
@@ -227,7 +236,11 @@ export const CodeMachinesPage = Html.component({
 											),
 							)
 					}),
-					ConnectMachine(h, { key: "connect", props: {} }),
+					ConnectMachine(h, {
+						key: "connect",
+						// a real project's name in the command, when there is one
+						props: { folderFor: liveProjectsOf(h.queries.projects)[0]?.title ?? null },
+					}),
 				),
 			)
 		},
