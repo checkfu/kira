@@ -15,6 +15,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Chosen } from "./FilterBar.ts"
 import { DeleteView, failureText, RenameView, SaveView, ViewsOf } from "./Kira.ts"
 import { AppRoute, projectTasksHref } from "./routes.ts"
+import { sidebar, sidebarLink } from "./Sidebar.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
 // name. They are the reader's own. The list's toolbar has one "Views" menu: the saved views of
@@ -273,6 +274,38 @@ export const SavedViews = Html.component({
 						.children(naming?.mode === "rename" ? "Rename" : "Save"),
 				],
 			}),
+		)
+	},
+})
+
+/**
+ * The reader's saved views in the Home sidebar, under "Views": each goes to its page. The part
+ * shows only when there is one.
+ */
+export const SavedViewLinks = Html.component({
+	name: "SavedViewLinks",
+	props: Schema.Struct({ current: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({ Noop: {} }),
+	queries: { views: { query: ViewsOf, args: () => ({}) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const views = viewsOf(h.queries.views)
+		return h.div.children(
+			views.length > 0 &&
+				h.section.attrs({ "aria-label": "Views", ...sx(sidebar.group) }).children(
+					h.h3.attrs(sx(sidebar.groupName)).children("Views"),
+					...views.map((view) =>
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.View({ params: { id: view.id } })),
+							current: h.props.current === view.id,
+							icon: "filter",
+							label: view.name,
+						}).key(view.id),
+					),
+				),
 		)
 	},
 })
