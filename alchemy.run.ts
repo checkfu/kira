@@ -1,7 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { signInRules } from "@kira/board/ScreensDoor"
 import KiraCollector from "@kira/server/KiraCollector"
-import KiraServer from "@kira/server/KiraServer"
+import KiraServerLive from "@kira/server/KiraServer"
+import { KiraServer } from "@kira/server/Server"
 import * as Alchemy from "alchemy"
 import * as Output from "alchemy/Output"
 import * as Config from "effect/Config"
@@ -23,7 +24,7 @@ export default Alchemy.Stack(
 		const owner = yield* Config.String("KIRA_OWNER_EMAIL")
 		// Who else sign-in lets through to the screens; the board still decides who is in.
 		const allow = yield* Config.String("KIRA_ALLOW").pipe(Config.withDefault(""))
-		const server = yield* KiraServer
+		const server = yield* KiraServer.pipe(Effect.provide(KiraServerLive))
 		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, Kira's
 		// own included, grouped on the board. A team's Worker names it in its own config.
 		const collector = yield* KiraCollector
