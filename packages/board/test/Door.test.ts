@@ -1674,7 +1674,7 @@ describe("the door", () => {
 			)
 		})
 
-		it("says on the card that a session in a project with a repository can push a branch to it", () => {
+		it("says on the card that a session in a project with a repository works on a copy, and may push its branch", () => {
 			const { act, board, call } = door(true)
 			board.projects.create({ id: "p", title: "Launch" }, person(ADA, 2), "p")
 			board.projects.edit("p", "repo", null, "https://github.com/acme/api", person(ADA, 3), "r")
@@ -1683,7 +1683,7 @@ describe("the door", () => {
 			)
 			assert.include(
 				board.approvals.get(id)?.shown ?? "",
-				"It works on acme/api and can push a branch to it.",
+				"It works on a copy of acme/api, on a branch of its own, and can push that branch if the host holds a credential for the repository.",
 			)
 			// with vaults, how many and what a token among them allows
 			board.projects.edit("p", "vaults", null, "vault_gh vault_npm", person(ADA, 4), "v")

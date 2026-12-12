@@ -47,10 +47,13 @@ export const SENT_TO_HOST =
 
 /**
  * What a session with a repository may do there, said wherever one is started
- * or agreed to: a yes allows it.
+ * or agreed to: a yes allows it. Kira does not know whether the host holds a
+ * credential for the repository, so it says no more than that it might.
  */
-export const pushesTo = (repo: string): string =>
-	`It works on ${repo.slice("https://github.com/".length)} and can push a branch to it.`
+export const pushesTo = (repo: string): string => {
+	const name = repo.slice("https://github.com/".length)
+	return `It works on a copy of ${name}, on a branch of its own, and can push that branch if the host holds a credential for the repository.`
+}
 
 /**
  * What a session in a project with vaults gets, said wherever one is started

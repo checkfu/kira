@@ -132,7 +132,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(note)
 				.toHaveText(
-					/It works on acme\/api and can push a branch to it\. It gets the secrets saved in 1 vault on the host, and with a GitHub token among them it can open a pull request on acme\/api\./u,
+					/It works on a copy of acme\/api, on a branch of its own, and can push that branch if the host holds a credential for the repository\. It gets the secrets saved in 1 vault on the host, and with a GitHub token among them it can open a pull request on acme\/api\./u,
 				)
 		}).pipe(
 			Effect.scoped,
