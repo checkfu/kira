@@ -22,7 +22,14 @@ import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { NewView, View, ViewField } from "./Views.ts"
-import { ErrorField, ErrorGroup, ErrorSample, ErrorState, ReleaseCount } from "./Errors.ts"
+import {
+	ErrorField,
+	ErrorGroup,
+	ErrorListed,
+	ErrorSample,
+	ErrorState,
+	ReleaseCount,
+} from "./Errors.ts"
 import {
 	Cells,
 	DataRow,
@@ -837,7 +844,7 @@ export class ViewEdit extends Rpc.make("ViewEdit", {
 /** Error groups in one state, the most lately seen first: the open ones by default. */
 export class ErrorList extends Rpc.make("ErrorList", {
 	payload: { state: Schema.optional(ErrorState) },
-	success: Schema.Array(ErrorGroup),
+	success: Schema.Array(ErrorListed),
 	error: Refused,
 }) {}
 
@@ -848,6 +855,10 @@ export class ErrorGet extends Rpc.make("ErrorGet", {
 		group: ErrorGroup,
 		samples: Schema.Array(ErrorSample),
 		counts: Schema.Array(ReleaseCount),
+		/** the issue the board filed for it, while it stands */
+		issue: Schema.NullOr(
+			Schema.Struct({ number: Schema.Int, title: Schema.String, status: Schema.String }),
+		),
 	}),
 	error: Refused,
 }) {}

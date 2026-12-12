@@ -13,6 +13,7 @@ import { UndoData } from "./kira/Undo.ts"
 import { ImportsData } from "./kira/Imports.ts"
 import { ViewsData } from "./kira/Views.ts"
 import { TablesData } from "./kira/Tables.ts"
+import { ErrorsData } from "./kira/Errors.ts"
 
 /**
  * The screens' data: every read and change goes to the workspace's board
@@ -218,6 +219,7 @@ export {
 	TablesData,
 	ROWS_A_PAGE,
 } from "./kira/Tables.ts"
+export { ErrorsOf, ErrorOf, SetErrorState, AssignError, ErrorsData } from "./kira/Errors.ts"
 
 const everything = pipe(
 	WorkspaceData,
@@ -231,6 +233,7 @@ const everything = pipe(
 	and(ImportsData),
 	and(ViewsData),
 	and(TablesData),
+	and(ErrorsData),
 )
 
 /**
