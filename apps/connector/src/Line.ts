@@ -47,7 +47,10 @@ export const kiraOf = (kept: Kept): Kira => {
 			)
 			return response.status < 300
 				? body
-				: yield* Effect.fail(kiraError(`Kira answered ${response.status}: ${body.slice(0, 200)}`))
+				: yield* Effect.fail({
+						...kiraError(`Kira answered ${response.status}: ${body.slice(0, 200)}`),
+						status: response.status,
+					})
 		}).pipe(Effect.provide(FetchHttpClient.layer))
 	return {
 		sessions: Effect.flatMap(call(HttpClientRequest.get(`${kept.door}/machine/sessions`)), (body) =>

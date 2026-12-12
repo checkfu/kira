@@ -27,7 +27,11 @@ import { createInterface } from "node:readline"
  * machine's line to Kira and nothing else there.
  */
 
-export class SignInError extends Data.TaggedError("SignInError")<{ readonly message: string }> {}
+export class SignInError extends Data.TaggedError("SignInError")<{
+	readonly message: string
+	/** The sign-in itself is over: asking again will not help, connecting again will. */
+	readonly ended?: boolean
+}> {}
 
 const failed = (message: string) => new SignInError({ message })
 
@@ -97,7 +101,11 @@ const ask = <S extends Schema.Top & { readonly DecodingServices: never }>(
 			failed(`Kira's answer could not be read (${what})`),
 		)
 		if (response.status >= 300) {
-			return yield* failed(`Kira would not ${what} (${response.status}): ${body.slice(0, 200)}`)
+			return yield* new SignInError({
+				message: `Kira would not ${what} (${response.status}): ${body.slice(0, 200)}`,
+				// the door refuses a sign-in that was ended with 400 invalid_grant or 401
+				ended: response.status === 401 || body.includes("invalid_grant"),
+			})
 		}
 		return yield* Effect.mapError(Schema.decodeEffect(Schema.fromJsonString(schema))(body), () =>
 			failed(`Kira's answer was not understood (${what})`),
@@ -265,7 +273,10 @@ export const fresh = (kept: Kept, now: Effect.Effect<number>) =>
 			return kept
 		}
 		if (kept.refresh === null) {
-			return yield* failed("This machine's sign-in has ended. Connect it again.")
+			return yield* new SignInError({
+				message: "This machine's sign-in has ended. Connect it again.",
+				ended: true,
+			})
 		}
 		const metadata = yield* ask(
 			Metadata,
