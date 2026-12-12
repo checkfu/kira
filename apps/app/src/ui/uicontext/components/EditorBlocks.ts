@@ -1126,6 +1126,12 @@ export const BlocksView = <M>(
 					.children(
 						player,
 						href === undefined ? h.span.attrs(sx(blockStyles.embed)).children(...inner) : h.a.attrs({ href, ...sx(blockStyles.embed) }).children(...inner),
+						// the card's actions, in place before the editor is live: a press is the live editor's to hear
+						e.actions !== undefined &&
+							e.actions.length > 0 &&
+							h.div
+								.attrs({ role: "group", "aria-label": e.title, ...sx(blockStyles.uploadRow) })
+								.children(...e.actions.map((action) => h.button.attrs({ type: "button", "data-action": "embed-action", "data-id": action.id, ...sx(blockStyles.uploadButton) }).children(action.label))),
 					)
 			}
 			case "database": {

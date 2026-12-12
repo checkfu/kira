@@ -16,6 +16,7 @@ import {
 	projectsOf,
 	DownloadDoc,
 	EditDocBody,
+	EditIssue,
 	SaveDoc,
 	GetMe,
 	loadedIssues,
@@ -40,8 +41,8 @@ import {
 } from "../ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
 import { byPlace, foundOf, spotOf } from "../DocComments.ts"
-import { cardNumbers, withCards, withoutCards } from "../DocCards.ts"
-import { statusLabel, issueKey } from "../Issue.ts"
+import { cardActionOf, cardIssueOf, cardNumbers, withCards, withoutCards } from "../DocCards.ts"
+import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
@@ -114,6 +115,12 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 		type: Schema.String,
 		preview: Schema.String,
 	},
+	/** one of an issue card's actions was pressed; `issue` is the issue as the card had it */
+	PressedCard: {
+		block: Schema.String,
+		action: Schema.String,
+		issue: Schema.NullOr(Schema.Struct({ id: Schema.String, number: Schema.Int, status: Status })),
+	},
 	/** the picture was stored with the doc's files, or could not be, with why */
 	StoredPicture: {
 		block: Schema.String,
@@ -184,6 +191,8 @@ export const DocBody = Html.component({
 		commenting: Schema.Boolean,
 		/** the pictures this page stored: drawn at once, before the doc's files are read again */
 		stored: Schema.Array(Schema.String),
+		/** the issue card whose statuses are offered: its block */
+		card: Schema.NullOr(Schema.String),
 	}),
 	message: DocBodyMessage,
 	queries: {
@@ -225,6 +234,7 @@ export const DocBody = Html.component({
 		comment: null,
 		commenting: false,
 		stored: [],
+		card: null,
 	}),
 	subscriptions: ($) => {
 		const unsent = $.model.dirty
@@ -305,6 +315,24 @@ export const DocBody = Html.component({
 					dirty: true,
 					tick: (tick) => tick + 1,
 				}),
+			PressedCard: ({ block, action, issue }) => {
+				const asked = cardActionOf(action)
+				if (asked === "offer") {
+					return $.evolve({ card: block })
+				}
+				// the issue changes, not the doc: its card is drawn from the issue as it is then
+				return asked === undefined || issue === null
+					? $.evolve({ card: null })
+					: $.evolve({ card: null }).run(
+							EditIssue.make({
+								id: issue.id,
+								number: issue.number,
+								field: "status",
+								was: issue.status,
+								to: asked,
+							}).pipe(settled),
+						)
+			},
 			AddedFile: ({ block, name, type, preview }) =>
 				type.startsWith("image/")
 					? $.evolve({ error: null }).run(
@@ -544,6 +572,9 @@ export const DocBody = Html.component({
 								]
 									.filter((part) => part !== undefined)
 									.join(" · "),
+								...(issue.archived || props.archived
+									? {}
+									: { change: { id: issue.id, status: issue.status } }),
 							},
 						]),
 					)
@@ -620,6 +651,8 @@ export const DocBody = Html.component({
 							props.site,
 							{ issues: cards, docs: docCards },
 							(number) => `${prefix}-${number}`,
+							// an archived doc is read, not acted from
+							props.archived ? undefined : model.card,
 						),
 						pictures,
 					),
@@ -636,6 +669,19 @@ export const DocBody = Html.component({
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
+					RequestedEmbedAction: ({ block, action }) => {
+						const at = model.blocks.find((each) => each.id === block)
+						const number = at === undefined ? undefined : cardIssueOf(at, props.site)
+						const change = number === undefined ? undefined : cards?.get(number)?.change
+						return DocBodyMessage.PressedCard({
+							block,
+							action,
+							issue:
+								number === undefined || change === undefined
+									? null
+									: { id: change.id, number, status: change.status },
+						})
+					},
 					RequestedUpload: ({ block, name, type, preview }) =>
 						DocBodyMessage.AddedFile({ block, name, type, preview }),
 					Blurred: () => DocBodyMessage.LeftEditor(),

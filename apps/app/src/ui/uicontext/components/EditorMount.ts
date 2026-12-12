@@ -230,6 +230,8 @@ export type EditorReport =
 	/** Cancel or Remove on a file's card (its block is already gone), or Retry */
 	| { readonly _tag: "CanceledUpload"; readonly block: string }
 	| { readonly _tag: "RetriedUpload"; readonly block: string }
+	/** one of a card's `actions` was pressed */
+	| { readonly _tag: "PressedEmbedAction"; readonly block: string; readonly action: string }
 	/** a button block was pressed, or the small button beside it that edits its steps */
 	| { readonly _tag: "PressedButton"; readonly block: string }
 	| { readonly _tag: "OpenedButton"; readonly block: string }
@@ -769,6 +771,20 @@ const drawBlock = (
 			}
 			node.append(card)
 			if (e.uploading === true) node.append(uploadRow(words))
+			if (e.actions !== undefined && e.actions.length > 0) {
+				const row = el("div", classOf(blockStyles.uploadRow))
+				row.setAttribute("role", "group")
+				row.setAttribute("aria-label", e.title)
+				for (const action of e.actions) {
+					const b = el("button", classOf(blockStyles.uploadButton))
+					b.type = "button"
+					b.dataset.action = "embed-action"
+					b.dataset.id = action.id
+					b.textContent = action.label
+					row.append(b)
+				}
+				node.append(row)
+			}
 			return node
 		}
 		case "todo": {
@@ -3164,6 +3180,12 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			event.preventDefault()
 			const id = blockElementOf(action)?.dataset.block
 			if (id !== undefined) report({ _tag: action.dataset.action === "press-button" ? "PressedButton" : "OpenedButton", block: id })
+			return
+		}
+		if (action?.dataset.action === "embed-action" && root.contains(action)) {
+			event.preventDefault()
+			const id = blockElementOf(action)?.dataset.block
+			if (id !== undefined && action.dataset.id !== undefined) report({ _tag: "PressedEmbedAction", block: id, action: action.dataset.id })
 			return
 		}
 		if ((action?.dataset.action === "cancel-upload" || action?.dataset.action === "retry-upload") && root.contains(action)) {

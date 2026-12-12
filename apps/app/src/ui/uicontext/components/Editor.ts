@@ -207,6 +207,7 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	AddedFile: { block: Schema.String, file: ImageFile },
 	CanceledUpload: { block: Schema.String },
 	RetriedUpload: { block: Schema.String },
+	PressedEmbedAction: { block: Schema.String, action: Schema.String },
 	// people
 	MovedFocus: { within: Schema.Boolean },
 	HoveredItem: { index: Schema.Number },
@@ -961,6 +962,8 @@ const reportToMessage = (report: EditorReport): EditorMessage => {
 			return EditorMessage.CanceledUpload({ block: report.block })
 		case "RetriedUpload":
 			return EditorMessage.RetriedUpload({ block: report.block })
+		case "PressedEmbedAction":
+			return EditorMessage.PressedEmbedAction({ block: report.block, action: report.action })
 		case "PressedButton":
 			return EditorMessage.PressedButton({ block: report.block })
 		case "OpenedButton":
@@ -1333,6 +1336,8 @@ export const Editor = /* @__PURE__ */ Html.component({
 				return $.emit(EditorEvents.RequestedUpload({ id: p.id, block: message.block, ...message.file }))
 			case "CanceledUpload":
 				return $.emit(EditorEvents.RequestedCancelUpload({ id: p.id, block: message.block }))
+			case "PressedEmbedAction":
+				return $.emit(EditorEvents.RequestedEmbedAction({ id: p.id, block: message.block, action: message.action }))
 			case "RetriedUpload":
 				return $.emit(EditorEvents.RequestedRetryUpload({ id: p.id, block: message.block }))
 			case "PressedButton": {
