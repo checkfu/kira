@@ -1,61 +1,35 @@
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Command, Router } from "effect/ui"
+import { HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
+import { makeBoard } from "@kira/board/Board"
+import { person } from "@kira/board/Values"
 import { describe, it } from "vitest"
-import { StartCode } from "../src/Code.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 import { CodeHome } from "../src/CodeHomePage.ts"
+import { StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { AppRoute } from "../src/routes.ts"
-import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 
-// Code's home, driven as a person drives it: a session starts on one of the
-// person's own machines that is online, and nowhere else.
+// Code's home around its start: where a started session takes the person, and
+// what the page says of the project picked.
 
-const BEA = "bea@example.com"
-const STUDIO = `machine_${"a".repeat(32)}`
-const LAPTOP = `machine_${"b".repeat(32)}`
-const machine = (id: string, name: string, owner: string) => ({
-	id,
-	name,
-	owner,
-	connectedAt: 1,
-	lastSeenAt: 1,
-	revokedAt: null,
-})
-
-/** The start, with what comes back from it left aside: a scene matches it by its arguments. */
-const answered = Command.match({ onSuccess: () => "started", onFailure: () => "failed" })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const start = () => HtmlScene.make(CodeHome, { project: null })
 
+/** A project as the board lists it. */
+const launch = () => {
+	const board = makeBoard(memory())
+	board.projects.create({ id: "p1", title: "Launch" }, person("bea@example.com", 1), "k1")
+	return board.projects.list({}, { take: 1 }).entries
+}
+
 describe("Code's home", () => {
-	it("starts what was typed on the person's own online machine, with the tool picked", () => {
+	it("takes the person to the session its start made", () => {
 		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [
-					machine(LAPTOP, "Ada's laptop", "ada@example.com"),
-					machine(STUDIO, "Studio", BEA),
-				])
-				.loaded("online", [LAPTOP, STUDIO])
-				.loaded("projects", [])
+			s.loaded("projects", [])
 				.loaded("sessions", [])
-				// the composer is a component of its own: what it emits when a person sends
-				.childEmit(Composer, "start", {
-					_tag: "Sent",
-					text: "Fix the login bug",
-					mode: null,
-					queued: false,
-				})
-				.expectExact(
-					StartCode.make({
-						prompt: "Fix the login bug",
-						project: null,
-						machine: STUDIO,
-						harness: "claude-code",
-					}).pipe(answered),
-				)
-				.resolve(StartCode, { id: "code_1" })
-				// and the person is taken to the new session's terminal
+				.childEmit(StartSession, "start", StartSessionEvents.Started({ id: "code_1" }))
 				.expectExact(
 					Router.push(AppRoute, AppRoute.CodeSession({ params: { id: "code_1" } })).pipe(
 						Command.as("there"),
@@ -65,16 +39,15 @@ describe("Code's home", () => {
 		})
 	})
 
-	it("offers no way to start with none of the person's machines online: it says how to connect one", () => {
+	it("asks what to build in the project picked", () => {
 		scene((s) => {
-			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
-				.loaded("online", [LAPTOP])
-				.loaded("projects", [])
+			s.loaded("projects", launch())
 				.loaded("sessions", [])
-				.expect(HtmlLocator.role("status"))
-				.toHaveText(/A session runs on a computer of your own/u)
-				.expectNone()
+				.expect(Locator.text("What should we build?"))
+				.toExist()
+				.childEmit(StartSession, "start", StartSessionEvents.PickedProject({ project: "p1" }))
+				.expect(Locator.text("What should we build in Launch?"))
+				.toExist()
 		})
 	})
 })
