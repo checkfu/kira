@@ -39,6 +39,8 @@ import { Block, fromMarkdown, Range, toMarkdown } from "./ui/uicontext/component
 import { Spot } from "@kira/board/Messages"
 import { placeOf, spotOf } from "./DocComments.ts"
 import { bundled, insideOf } from "./DocDownload.ts"
+import { projectField } from "./fields.ts"
+import { NONE, PropertyPickers } from "./PropertyPickers.ts"
 import { cardNumbers, withCards, withoutCards } from "./DocCards.ts"
 import { statusLabel, issueKey } from "./Issue.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -122,6 +124,10 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	TookTheirs: { text: Schema.NullOr(Schema.String), body: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
+	OpenedPicker: {},
+	ClosedPicker: {},
+	TypedQuery: { query: Schema.String },
+	PickedProject: { value: Schema.String },
 	ClickedVersion: { digest: Schema.String },
 	ReadVersion: { text: Schema.NullOr(Schema.String) },
 	ClickedArchive: {},
@@ -178,6 +184,10 @@ const DocBody = Html.component({
 		project: Schema.NullOr(Schema.String),
 		/** where that project opens */
 		projectHref: Schema.NullOr(Schema.String),
+		/** the project it names itself; a doc under something names none of its own */
+		projectId: Schema.NullOr(Schema.String),
+		/** at the top: under no issue and no doc, so its project can be changed here */
+		top: Schema.Boolean,
 		/** what it sits under, by name, and where that opens */
 		under: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
 	}),
@@ -202,6 +212,8 @@ const DocBody = Html.component({
 		spot: Schema.NullOr(Spot),
 		/** the comment whose words are marked strongest */
 		comment: Schema.NullOr(Schema.String),
+		/** the project picker in Details, while it is open: what was typed into it */
+		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literal("project"), query: Schema.String })),
 	}),
 	message: DocBodyMessage,
 	queries: {
@@ -236,6 +248,7 @@ const DocBody = Html.component({
 		title: null,
 		spot: null,
 		comment: null,
+		picker: null,
 	}),
 	subscriptions: ($) => {
 		const unsent = $.model.dirty && !$.model.theirs
@@ -388,6 +401,23 @@ const DocBody = Html.component({
 				return $.evolve({ blocks: fromMarkdown(found), dirty: true, tick: (tick) => tick + 1 })
 			},
 			TypedTitle: ({ title }) => $.evolve({ title }),
+			OpenedPicker: () => $.evolve({ picker: { key: "project" as const, query: "" } }),
+			ClosedPicker: () => $.evolve({ picker: null }),
+			TypedQuery: ({ query }) =>
+				$.model.picker === null ? $.model : $.evolve({ picker: { ...$.model.picker, query } }),
+			PickedProject: ({ value }) => {
+				const to = value === NONE ? null : value
+				return to === $.props.projectId
+					? $.evolve({ picker: null })
+					: $.evolve({ picker: null, error: null }).run(
+							EditDoc.make({
+								id: $.props.id,
+								field: "project",
+								was: $.props.projectId,
+								to,
+							}).pipe(settled),
+						)
+			},
 			ChangedTitle: ({ title }) => {
 				const to = title.trim()
 				return to === "" || to === $.props.title
@@ -611,18 +641,43 @@ const DocBody = Html.component({
 								),
 				)
 		const side = [
-			h.dl
-				.attrs(sx(styles.details))
-				.children(
-					detail(
-						"Project",
-						props.project === null || props.projectHref === null
-							? null
-							: { label: props.project, href: props.projectHref },
-						"No project",
-					),
-					detail("Parent", props.under, "None"),
-				),
+			// at the top a doc names its own project, changed here as an issue's is; under an issue or
+			// a doc it shows the project of what it sits under, and that
+			props.top
+				? PropertyPickers(h, {
+						rows: [
+							{
+								key: "project" as const,
+								field: projectField(
+									projects.filter((project) => !project.archived || project.id === props.projectId),
+								),
+								value: props.projectId ?? "",
+								empty: "No project",
+								unset: { _tag: "Icon" as const, name: "target" as const },
+							},
+						],
+						state: props.archived ? null : model.picker,
+						messages: {
+							opened: () =>
+								props.archived ? DocBodyMessage.ClosedPicker() : DocBodyMessage.OpenedPicker(),
+							closed: DocBodyMessage.ClosedPicker(),
+							typed: (query) => DocBodyMessage.TypedQuery({ query }),
+							picked: (value) => DocBodyMessage.PickedProject({ value }),
+						},
+						look: "rows",
+					})
+				: h.dl
+						.attrs(sx(styles.details))
+						.children(
+							detail(
+								"Project",
+								props.project === null || props.projectHref === null
+									? null
+									: { label: props.project, href: props.projectHref },
+								"No project",
+							),
+							detail("Parent", props.under, "None"),
+						),
 			earlier.length > 0 &&
 				h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
 					h.h2.attrs(sx(record.sideLabel)).children("Earlier versions"),
@@ -724,6 +779,8 @@ export const DocPage = Html.component({
 						doc.createdBy,
 					project: project?.title ?? null,
 					projectHref: project === undefined ? null : projectHref(project.id),
+					projectId: doc.home === null ? doc.project : null,
+					top: doc.home === null,
 					under:
 						under === undefined || under === null
 							? null
