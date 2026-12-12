@@ -677,3 +677,46 @@ describe("pausing every automation", () => {
 		)
 	})
 })
+
+/** A run of a1 that failed on Checkfu. */
+const failedRun = () => {
+	const made = on()
+	made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+	manual(made, "k1", 20)
+	made.automations.started("a1.1", "cr_1", 21)
+	made.automations.ended("a1.1", "failed", 0, 22)
+	return made
+}
+
+describe("retrying a failed run", () => {
+	it("runs it again with its cause, for the person who retried it, continuing Checkfu's run", () => {
+		const made = failedRun()
+		const retry = made.automations.retry("a1.1", ada(30), "r1")
+		assert.strictEqual(made.automations.retry("a1.1", ada(30), "r1"), retry)
+		const run = made.automations.run(retry)
+		assert.deepStrictEqual(
+			[run?.cause, run?.triggerKey, run?.state],
+			[{ kind: "manual" }, "retry:a1.1", "queued"],
+		)
+		assert.deepStrictEqual(
+			made.automations.work().start.map((each) => [each.run.id, each.retrying]),
+			[[retry, "cr_1"]],
+		)
+	})
+
+	it("is refused for a bot, a run that did not fail, a second retry, a run going, or a pause", () => {
+		const made = failedRun()
+		refused("PeopleOnly", () => made.automations.retry("a1.1", claude(30), "r0"))
+		refused("NotFound", () => made.automations.retry("a1.9", ada(30), "r1"))
+		manual(made, "k2", 31)
+		refused("NotAllowedHere", () => made.automations.retry("a1.1", ada(32), "r2"))
+		made.automations.ended("a1.2", "done", 0, 33)
+		refused("NotAllowedHere", () => made.automations.retry("a1.2", ada(34), "r3"))
+		made.automations.pause(true, ada(35), "p1")
+		refused("NotAllowedHere", () => made.automations.retry("a1.1", ada(36), "r4"))
+		made.automations.pause(false, ada(37), "p2")
+		const retry = made.automations.retry("a1.1", ada(38), "r5")
+		made.automations.ended(retry, "failed", 0, 39)
+		refused("NotAllowedHere", () => made.automations.retry("a1.1", ada(40), "r6"))
+	})
+})

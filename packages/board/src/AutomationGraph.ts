@@ -168,6 +168,7 @@ const nodeOf = (
 			return {
 				node: {
 					...webOf(step),
+					...keyedOf(step, id),
 					then: { out: step.next, error: step.failed ?? null },
 				},
 			}
@@ -256,6 +257,14 @@ const webOf = (step: Extract<Step, { readonly kind: "web" }>): Node =>
 	step.body === undefined
 		? { type: "http", method: step.method, url: step.url }
 		: { type: "http", method: step.method, url: step.url, body: step.body }
+
+/**
+ * A web request that changes something carries one idempotency key for its run and step. A retry
+ * runs again with the delivery its run had, the run's id among it, so the key is the same and a
+ * request that went already is not sent twice by a receiver that honours it.
+ */
+const keyedOf = (step: Extract<Step, { readonly kind: "web" }>, id: string) =>
+	step.method === "GET" ? {} : { headers: { "Idempotency-Key": `kira-{{trigger.body.run}}-${id}` } }
 
 /** Yes and no as Checkfu's yes-or-no question; any other answers as a choice among them. */
 const decideOf = (step: Extract<Step, { readonly kind: "decide" }>): Made => {

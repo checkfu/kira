@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
-import { Definition as DefinitionSchema } from "@kira/board/Automations"
+import { Definition as DefinitionSchema, RETRY } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -16,6 +16,7 @@ import {
 	nameOf,
 	MakeAutomationHook,
 	People,
+	RetryAutomationRun,
 	RunAutomationNow,
 	SaveAutomationDraft,
 	TurnOffAutomation,
@@ -175,6 +176,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedTurnOn: {},
 	ClickedTurnOff: {},
 	ClickedRun: {},
+	ClickedRetry: { run: Schema.String },
 	Ran: { said: Schema.String },
 	ClickedMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
@@ -185,6 +187,12 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Done: { error: Schema.NullOr(Schema.String) },
 	Saved: { error: Schema.NullOr(Schema.String) },
 })
+
+/** A retry says which run it retries: "Retry of #3 · ". */
+const retryWords = (triggerKey: string) =>
+	triggerKey.startsWith(RETRY)
+		? `Retry of #${triggerKey.slice(triggerKey.lastIndexOf(".") + 1)} · `
+		: ""
 
 export const AutomationPage = Html.component({
 	name: "AutomationPage",
@@ -257,6 +265,21 @@ export const AutomationPage = Html.component({
 													: ran.outcome === "dropped"
 														? `No run started: ${ran.why}`
 														: "No run started.",
+										}),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						),
+			ClickedRetry: ({ run }) =>
+				detail === undefined
+					? $.model
+					: $.evolve({ error: null, ran: null, busy: true }).run(
+							RetryAutomationRun.make({ id: detail.automation.id, was: run }).pipe(
+								Command.match({
+									onSuccess: (retried) =>
+										AutomationPageMessage.Ran({
+											said: `Queued run ${retried.run.slice(retried.run.lastIndexOf(".") + 1)}, from the step that failed.`,
 										}),
 									onFailure: (failure: typeof Failure.Type) =>
 										AutomationPageMessage.Done({ error: failureText(failure) }),
@@ -567,8 +590,16 @@ export const AutomationPage = Html.component({
 														h.span
 															.attrs(sx(styles.summary))
 															.children(
-																`${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
+																`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 															),
+														run.endedHow === "failed" &&
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.attrs({
+																	disabled: model.busy ? "" : undefined,
+																	"aria-label": `Retry run ${run.number}`,
+																})
+																.on("click", AutomationPageMessage.ClickedRetry({ run: run.id }))
+																.children("Retry"),
 													),
 											),
 										),

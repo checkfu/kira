@@ -521,6 +521,7 @@ describe("the server's answers", () => {
 						CLAUDE,
 					),
 				),
+				RetryRun: refusedTag(api.AutomationRunRetry({ was: "a1.1", key: "rr" }, CLAUDE)),
 				PauseAutomations: refusedTag(api.AutomationsPause({ paused: true, key: "pa" }, CLAUDE)),
 				MakeAutomationHook: refusedTag(api.AutomationHookMake({ id: "auto_x", key: "mh" }, CLAUDE)),
 				ReviewSession: refusedTag(
