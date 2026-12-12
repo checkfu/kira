@@ -123,7 +123,23 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
-						Api.toLayer(handlers(board, names, nudge)),
+						Api.toLayer(
+							handlers(board, names, nudge, (ids) =>
+								// asked of each machine's own object, which alone knows; one that cannot answer is not up
+								Effect.map(
+									Effect.forEach(
+										ids,
+										(id) =>
+											machines
+												.getByName(id)
+												.online()
+												.pipe(Effect.orElseSucceed(() => false)),
+										{ concurrency: 8 },
+									),
+									(up) => new Set(ids.filter((_, at) => up[at] === true)),
+								),
+							),
+						),
 						RpcSerialization.layerNdjson,
 					]),
 				)
@@ -207,8 +223,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),
 					admitMachine: (machine: string, owner: string, name: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
-					knownMachines: (email: string) =>
-						Effect.map(Clock.currentTimeMillis, (at) => gate.known(email, at)),
+					/** A machine's line came up: a reading, so a beat, and open pages are told. */
+					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
 					// Pages send nothing; a stray message is dropped.
 					webSocketMessage: () => Effect.void,
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>

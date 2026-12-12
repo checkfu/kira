@@ -3,7 +3,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ageOf, harnessLabel, MachinesOnline, RevokeMachine } from "./Code.ts"
+import { ageOf, harnessLabel, RevokeMachine } from "./Code.ts"
 import {
 	failureText,
 	GetMe,
@@ -134,7 +134,6 @@ export const CodeMachinesPage = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
-		online: { query: MachinesOnline, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
@@ -160,10 +159,6 @@ export const CodeMachinesPage = Html.component({
 		view: (h, model) => {
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
-			const online = Option.getOrElse(
-				AsyncResult.value(h.queries.online),
-				(): ReadonlyArray<string> => [],
-			)
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
 			const now = nowOf(h)
@@ -187,7 +182,7 @@ export const CodeMachinesPage = Html.component({
 								"No machine is connected yet. Connect your laptop or a machine in the cloud to run Code sessions there, on the coding tools you are already signed in to.",
 							),
 					machines.map((machine) => {
-						const up = online.includes(machine.id)
+						const up = machine.online
 						const owner = people.find((each) => each.email === machine.owner)
 						const here = sessions.filter((each) => each.machine === machine.id && !each.archived)
 						return h.section

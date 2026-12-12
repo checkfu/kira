@@ -5,7 +5,7 @@ import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness } from "@kira/board/CodeSessions"
-import { harnessLabel, HARNESSES, MachinesOnline, StartCode } from "./Code.ts"
+import { harnessLabel, HARNESSES, StartCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
@@ -134,23 +134,14 @@ const answered = Command.match({
 const mineOf = (queries: {
 	readonly me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>
 	readonly machines: AsyncResult.AsyncResult<
-		ReadonlyArray<{ readonly id: string; readonly name: string; readonly owner: string }>,
+		ReadonlyArray<Mine & { readonly owner: string }>,
 		unknown
 	>
-	readonly online: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>
 }): ReadonlyArray<Mine> => {
 	const me = Option.getOrUndefined(AsyncResult.value(queries.me))
-	const online = Option.getOrElse(
-		AsyncResult.value(queries.online),
-		(): ReadonlyArray<string> => [],
-	)
 	return Option.getOrElse(AsyncResult.value(queries.machines), () => [])
 		.filter((machine) => machine.owner === me?.email)
-		.map((machine) => ({
-			id: machine.id,
-			name: machine.name,
-			online: online.includes(machine.id),
-		}))
+		.map(({ id, name, online }) => ({ id, name, online }))
 }
 
 /** The composer a session starts from, or how to connect a machine when none of yours is online. */
@@ -171,7 +162,6 @@ export const StartSession = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
-		online: { query: MachinesOnline, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 	},
 })

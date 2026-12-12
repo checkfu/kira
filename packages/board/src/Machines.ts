@@ -34,6 +34,10 @@ export const Machine = Schema.Struct({
 })
 export type Machine = typeof Machine.Type
 
+/** A machine as it is listed: with whether its line to Kira is up right now. */
+export const MachineListed = Schema.Struct({ ...Machine.fields, online: Schema.Boolean })
+export type MachineListed = typeof MachineListed.Type
+
 export const NewMachine = Schema.Struct({ id: MachineId, name: MachineName })
 export type NewMachine = typeof NewMachine.Type
 

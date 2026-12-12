@@ -28,7 +28,8 @@ export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	group: Api,
 	client: KiraClient,
 	tag: "Machines",
-	staleTime: "1 minute",
+	// a line that closed is not pushed (only its machine's object knows): this is how soon a page learns
+	staleTime: "15 seconds",
 }) {}
 
 /** The caller's coding sessions, archived ones too, newest first. */
