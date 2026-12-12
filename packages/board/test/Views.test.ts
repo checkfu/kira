@@ -1,0 +1,168 @@
+import { assert, describe, it } from "vitest"
+import { actorOf } from "../src/Agents.ts"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { NewView } from "../src/Views.ts"
+import { VIEWS_A_PERSON } from "../src/Views.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
+
+const refused = (tag: RefusalTag, work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BOB, person(ADA, 2))
+	made.people.join(BOB, "Bob", person(BOB, 3))
+	return made
+}
+
+const NOTHING = {
+	status: [],
+	priority: [],
+	assignee: [],
+	delegate: [],
+	project: [],
+	archived: [],
+	parent: [],
+	outside: [],
+}
+const view = (id: string, part: Partial<NewView> = {}): NewView => ({
+	id,
+	name: "Urgent and mine",
+	home: "all",
+	tab: "active",
+	chosen: { ...NOTHING, priority: ["urgent"] },
+	layout: "list",
+	...part,
+})
+
+describe("saved views", () => {
+	it("a person saves a view and reads it back as saved; sent again, nothing changes", () => {
+		const { views } = board()
+		views.save(view("v1"), person(ADA, 10))
+		views.save(view("v1", { name: "Something else" }), person(ADA, 11))
+		assert.deepStrictEqual(views.of(ADA), [{ ...view("v1"), createdAt: 10 }])
+	})
+
+	it("another member cannot read, rename or delete it: it answers as not there", () => {
+		const { views } = board()
+		views.save(view("v1"), person(ADA, 10))
+		assert.deepStrictEqual(views.of(BOB), [])
+		refused("NotFound", () => views.rename("v1", "Mine now", person(BOB, 11)))
+		refused("NotFound", () => views.remove("v1", person(BOB, 12)))
+		// nor take its id for one of their own
+		refused("IdTaken", () => views.save(view("v1"), person(BOB, 13)))
+		assert.deepStrictEqual(views.of(ADA), [{ ...view("v1"), createdAt: 10 }])
+	})
+
+	it("its owner renames and deletes it", () => {
+		const { views } = board()
+		views.save(view("v1"), person(ADA, 10))
+		views.rename("v1", "Fires", person(ADA, 11))
+		assert.strictEqual(views.of(ADA)[0]?.name, "Fires")
+		views.remove("v1", person(ADA, 12))
+		assert.deepStrictEqual(views.of(ADA), [])
+		refused("NotFound", () => views.remove("v1", person(ADA, 13)))
+	})
+
+	it("is personal: no history, no pulse, nothing in anyone's inbox", () => {
+		const made = board()
+		const pulse = made.pulse()
+		const before = JSON.stringify(made.backup().tables["changes"])
+		made.views.save(view("v1"), person(ADA, 10))
+		made.views.rename("v1", "Fires", person(ADA, 11))
+		made.views.remove("v1", person(ADA, 12))
+		assert.strictEqual(made.pulse(), pulse)
+		assert.strictEqual(JSON.stringify(made.backup().tables["changes"]), before)
+		assert.deepStrictEqual(made.notices.inbox(BOB).entries, [])
+		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
+	})
+
+	it("only people have views", () => {
+		const made = board()
+		const claude = actorOf(ADA, CLAUDE, "mcp", 5)
+		refused("PeopleOnly", () => made.views.save(view("v1"), claude))
+		made.views.save(view("v1"), person(ADA, 10))
+		refused("PeopleOnly", () => made.views.rename("v1", "No", claude))
+		refused("PeopleOnly", () => made.views.remove("v1", claude))
+	})
+
+	it("one person keeps at most the cap, and the refusal says so", () => {
+		const { views } = board()
+		for (let n = 0; n < VIEWS_A_PERSON; n++) {
+			views.save(view(`v${n}`), person(ADA, 10 + n))
+		}
+		refused("TooMany", () => views.save(view("one-more"), person(ADA, 100)))
+		// someone else's count is their own
+		views.save(view("bobs"), person(BOB, 101))
+		// and a retry of one already saved still answers
+		views.save(view("v0"), person(ADA, 102))
+	})
+
+	it("a view of a project's tasks needs the project, hides while it is archived, and goes when it is purged", () => {
+		const { views, projects } = board()
+		refused("NotFound", () => views.save(view("v1", { home: "p1" }), person(ADA, 10)))
+		projects.create({ id: "p1", title: "Launch" }, person(ADA, 11), "k1")
+		views.save(view("v1", { home: "p1" }), person(ADA, 12))
+		views.save(view("v2"), person(ADA, 13))
+		assert.deepStrictEqual(
+			views.of(ADA).map((each) => each.id),
+			["v1", "v2"],
+		)
+		projects.edit("p1", "archived", false, true, person(ADA, 14), "k2")
+		assert.deepStrictEqual(
+			views.of(ADA).map((each) => each.id),
+			["v2"],
+		)
+		projects.edit("p1", "archived", true, false, person(ADA, 15), "k3")
+		assert.strictEqual(views.of(ADA).length, 2)
+		projects.edit("p1", "archived", false, true, person(ADA, 16), "k4")
+		projects.purge("p1", person(ADA, 17), "k5")
+		assert.deepStrictEqual(
+			views.of(ADA).map((each) => each.id),
+			["v2"],
+		)
+	})
+
+	it("goes with a backup, and a backup from before views restores with none", () => {
+		const made = board()
+		made.views.save(view("v1"), person(ADA, 10))
+		const taken = made.backup()
+		const copy = makeBoard(memory())
+		copy.restore(taken)
+		assert.deepStrictEqual(copy.views.of(ADA), [{ ...view("v1"), createdAt: 10 }])
+		// a backup taken before this table has no such key
+		const { views: _, ...tables } = taken.tables
+		const older = makeBoard(memory())
+		older.restore({ version: 1, tables })
+		assert.deepStrictEqual(older.views.of(ADA), [])
+		assert.strictEqual(older.people.get(ADA)?.name, "Ada")
+	})
+
+	it("leaves out a stored row that cannot be read", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.views.save(view("v1"), person(ADA, 10))
+		made.views.save(view("v2"), person(ADA, 11))
+		sql.run("UPDATE views SET chosen = '{' WHERE id = 'v1'")
+		assert.deepStrictEqual(
+			made.views.of(ADA).map((each) => each.id),
+			["v2"],
+		)
+	})
+})

@@ -53,6 +53,7 @@ export const PERSON_ONLY = [
 	"PurgeTask",
 	"PurgeContact",
 	"Star",
+	"View",
 	"Emoji",
 	"Notice",
 	"Follow",
