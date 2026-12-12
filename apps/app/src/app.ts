@@ -19,6 +19,8 @@ import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
+import { ErrorPage } from "./ErrorPage.ts"
+import { ErrorsPage } from "./ErrorsPage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
@@ -152,6 +154,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeFromIssue: "code",
 	CodeSession: "code",
 	CodeMachines: "code",
+	Errors: "code",
+	Error: "code",
 	Bots: "bots",
 	BotSession: "bots",
 	BotsRefused: "bots",
@@ -301,6 +305,10 @@ export const app = createApp({
 				return ChatPage(h, { key: "chat", props: { id: null } })
 			case "Channel":
 				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
+			case "Errors":
+				return ErrorsPage(h, { key: "errors", props: {} })
+			case "Error":
+				return ErrorPage(h, { key: `error:${route.params.id}`, props: { id: route.params.id } })
 			case "CodeMachines":
 				return CodeMachinesPage(h, { key: "code-machines", props: {} })
 			case "CodeSession":
@@ -376,6 +384,7 @@ export const app = createApp({
 									route._tag === "CodeFromMessage" ||
 									route._tag === "CodeFromIssue",
 								machines: route._tag === "CodeMachines",
+								errors: route._tag === "Errors" || route._tag === "Error",
 							},
 						}),
 					]

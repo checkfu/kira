@@ -424,17 +424,22 @@ export const handlers = (
 		ViewEdit: ({ id, field, was, now, key }, { headers }) =>
 			change("ViewEdit", headers, (actor) => board.views.change(id, field, was, now, actor, key)),
 		ErrorList: ({ state }, { headers }) =>
-			read("ErrorList", headers, () => board.errors.list(state)),
+			read("ErrorList", headers, (actor) => board.errors.list(state, actor.at)),
 		ErrorGet: ({ id }, { headers }) =>
 			read("ErrorGet", headers, (actor) => {
 				const group = board.errors.get(id)
 				if (group === undefined) {
 					throw refusal("NotFound")
 				}
+				const issue = group.issue === null ? undefined : board.issues.get(group.issue)
 				return {
 					group,
 					samples: board.errors.samples(id),
 					counts: board.errors.counts(id, actor.at),
+					issue:
+						issue === undefined || issue.archived
+							? null
+							: { number: issue.number, title: issue.title, status: issue.status },
 				}
 			}),
 		ErrorEdit: ({ id, field, was, to, key }, { headers }) =>
