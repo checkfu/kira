@@ -39,8 +39,6 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 })
 
-const newDocId = () => `doc_${crypto.randomUUID().replaceAll("-", "")}`
-
 /** The docs under each place, oldest first: the order the board lists them in. */
 export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
 	const under = new Map<string | null, Array<DocListed>>()
@@ -68,7 +66,7 @@ export const DocsSidebar = Html.component({
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { id: newDocId(), title: "Untitled" } }).pipe(
+					CreateDoc.make({ doc: { title: "Untitled" } }).pipe(
 						Command.match({
 							onSuccess: (doc) => DocsSidebarMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>

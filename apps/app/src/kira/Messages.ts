@@ -32,7 +32,7 @@ export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
  */
 export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessage", {
 	args: {
-		message: NewMessage,
+		message: NewMessage.mapFields(({ id: _, ...fields }) => fields),
 		uploads: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
 	},
 	success: Message,
@@ -47,14 +47,16 @@ export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessag
 			return ({ message, uploads = [] }) =>
 				Effect.gen(function* () {
 					const files = yield* Effect.forEach(uploads, (file) =>
-						Effect.promise(() => file.arrayBuffer()).pipe(
-							Effect.flatMap((bytes) => upload(file.name, file.type, bytes)),
-						),
+						Effect.tryPromise({
+							try: () => file.arrayBuffer(),
+							catch: () => uploadRefused(`${file.name} couldn't be read. Pick it again.`),
+						}).pipe(Effect.flatMap((bytes) => upload(file.name, file.type, bytes))),
 					)
 					const key = yield* random.uuidV4()
+					const id = `message_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					return yield* UiRpc.wrap(
 						client.MessagePost({
-							message: files.length === 0 ? message : { ...message, files },
+							message: files.length === 0 ? { ...message, id } : { ...message, id, files },
 							key,
 						}),
 					)
@@ -111,7 +113,11 @@ export class FilesOf extends UiRpc.QueryService<FilesOf>()("kira/Files", {
 
 /** SHA-256 of some bytes, in hex: what the board checks an upload against. */
 export const digestOf = (bytes: ArrayBuffer) =>
-	Effect.promise(() => crypto.subtle.digest("SHA-256", bytes)).pipe(
+	Effect.tryPromise({
+		try: () => crypto.subtle.digest("SHA-256", bytes),
+		// only a page not served securely has no digest to offer
+		catch: () => uploadRefused("This browser can't check a file here, so it wasn't sent."),
+	}).pipe(
 		Effect.map((hash) =>
 			[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
 		),
@@ -236,7 +242,7 @@ export class AttachmentsOf extends UiRpc.QueryService<AttachmentsOf>()("kira/Att
 
 /** Attaches a web address to a task or a project. */
 export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink", {
-	args: { attachment: NewAttachment },
+	args: { attachment: NewAttachment.mapFields(({ id: _, ...fields }) => fields) },
 	success: Schema.Void,
 	error: Failure,
 	invalidates: ({ attachment }) => [
@@ -245,11 +251,13 @@ export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink",
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client, keyed) =>
+			(client, keyed, newId) =>
 				({ attachment }) =>
-					UiRpc.wrap(keyed((key) => client.AttachmentAttach({ attachment, key }))).pipe(
-						Effect.asVoid,
-					),
+					Effect.flatMap(newId("attachment"), (id) =>
+						UiRpc.wrap(
+							keyed((key) => client.AttachmentAttach({ attachment: { ...attachment, id }, key })),
+						),
+					).pipe(Effect.asVoid),
 		),
 	)
 }

@@ -181,7 +181,6 @@ export const ThreadPanel = Html.component({
 					: $.evolve({ outcome: pending(request), error: null }).run(
 							PostMessage.make({
 								message: {
-									id: `message_${crypto.randomUUID().replaceAll("-", "")}`,
 									homeType: $.props.homeType,
 									home: $.props.home,
 									body: words.trim(),
