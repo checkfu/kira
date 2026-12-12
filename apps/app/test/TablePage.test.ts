@@ -1,0 +1,129 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { TablePage } from "../src/TablePage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A table's page on a real board in memory: its rows in a grid, a cell written in place as one
+// write of that cell, a row and a field added, and a field retired and restored.
+
+/** Table t1's page, as the shell draws it. */
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => TablePage(h, { key: "page", props: { id: "t1" } }),
+						}),
+				}),
+		}),
+})
+
+const launch = () =>
+	world((board) => {
+		board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+		board.tables.addField(
+			"t1",
+			{ id: "f_name", name: "Name", kind: "text" },
+			person(BEA, 3),
+			"k-f1",
+		)
+		board.tables.addField(
+			"t1",
+			{ id: "f_size", name: "Size", kind: "number" },
+			person(BEA, 4),
+			"k-f2",
+		)
+		board.tables.addRow(
+			{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_size: 3 } },
+			person(BEA, 5),
+			"k-r1",
+		)
+	})
+
+describe("a table's page", () => {
+	it("shows its rows under its fields, and writes a cell as one write of that cell", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("grid", { name: "Launch tasks" })).toExist()
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Size/u })).toExist()
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			// the size cell: focus it, start an edit, type, and commit
+			const size = HtmlLocator.role("gridcell", { name: /^3$/u })
+			yield* page.click(size)
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "5")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 5)
+			const [line] = board.history("row", "r1").filter((each) => each.field === "cells")
+			assert.deepStrictEqual(
+				[line?.was, line?.now, line?.by],
+				['{"f_size":3}', '{"f_size":5}', BEA],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("adds a row, adds a field of a kind, and retires and restores a field", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 2)
+
+			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
+			yield* page.type(HtmlLocator.label("Field name"), "Stage")
+			yield* page.change(HtmlLocator.label("Kind"), "status")
+			yield* page.click(HtmlLocator.role("button", { name: "Add field" }))
+			yield* TestHost.settle
+			const stage = board.tables.get("t1")?.fields.find((field) => field.name === "Stage")
+			assert.strictEqual(stage?.kind, "status")
+			assert.deepStrictEqual(
+				stage?.choices.map((choice) => choice.group),
+				["todo", "doing", "done"],
+			)
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Stage/u })).toExist()
+
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Retire field" }))
+			yield* TestHost.settle
+			assert.isTrue(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Size/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore Size" }))
+			yield* TestHost.settle
+			assert.isFalse(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
+			// its value kept all along
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so when there is no such table", async () => {
+		const { layer } = world(() => undefined)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("There's no such table.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
