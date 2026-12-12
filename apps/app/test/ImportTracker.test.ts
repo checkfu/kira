@@ -84,4 +84,33 @@ describe("starting an import from GitHub", () => {
 			assert.deepStrictEqual(sent, ["export.zip"])
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, exports)), Effect.runPromise)
 	})
+
+	it("sends a chat export as a chat import, saying private channels come only if turned on", async () => {
+		const { layer } = world()
+		const sent: Array<string | undefined> = []
+		const exports = StartExportImport.toLayer(
+			Effect.succeed(({ source }) =>
+				Effect.sync(() => {
+					sent.push(source)
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "A chat export (.zip)" }))
+			yield* page
+				.expect(
+					Locator.text("Private channels and direct messages come in only if you turn them on."),
+				)
+				.toExist()
+			yield* page.change(HtmlLocator.label("Chat export"), {
+				files: [
+					new File([new Uint8Array([80, 75, 5, 6])], "chat.zip", { type: "application/zip" }),
+				],
+			})
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, ["chat"])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, exports)), Effect.runPromise)
+	})
 })

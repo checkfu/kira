@@ -121,6 +121,35 @@ export const TrackerDocument = Schema.Struct({
 })
 export type TrackerDocument = typeof TrackerDocument.Type
 
+/** A conversation there, as a channel: a private one names itself as its team, to be ticked in. */
+export const TrackerChannel = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	description: Schema.String,
+	createdAt: Schema.Int,
+	creatorId: Schema.NullOr(Schema.String),
+	teamId: Schema.NullOr(Schema.String),
+})
+export type TrackerChannel = typeof TrackerChannel.Type
+
+/** A message in a conversation there, and the emoji people put on it. */
+export const TrackerChatMessage = Schema.Struct({
+	id: Schema.String,
+	channelId: Schema.String,
+	/** the first message of its thread, for a reply */
+	parentId: Schema.NullOr(Schema.String),
+	/** Its words, as markdown. */
+	body: Schema.String,
+	authorId: Schema.NullOr(Schema.String),
+	/** The writer's name there, for a writer the source did not list among its people. */
+	authorName: Schema.optional(Schema.String),
+	createdAt: Schema.Int,
+	reactions: Schema.Array(
+		Schema.Struct({ emoji: Schema.String, personIds: Schema.Array(Schema.String) }),
+	),
+})
+export type TrackerChatMessage = typeof TrackerChatMessage.Type
+
 /** The most text a doc holds: a longer document comes in cut off there. */
 const DOC_TEXT = 512_000
 
@@ -135,6 +164,9 @@ export const PAGED = [
 	"relations",
 	"updates",
 	"documents",
+	// a chat export's: appended, so a job kept from before goes on to read them
+	"channels",
+	"messages",
 ] as const
 export type Paged = (typeof PAGED)[number]
 
@@ -455,6 +487,85 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			return true
 		})
 
+	/**
+	 * A conversation becomes a channel; a private one not ticked in stays out. A name a live
+	 * channel here already has gets " (imported)": the import never pours into a channel of
+	 * someone's own.
+	 */
+	const channels = (items: ReadonlyArray<TrackerChannel>) =>
+		each(items, (channel) => {
+			if (channel.teamId !== null && left.has(channel.teamId)) {
+				return false
+			}
+			const id = idOf(channel.id)
+			if (board.channels.get(id) !== undefined) {
+				return false
+			}
+			const name = titleOf(channel.name).slice(0, 80).trim() || "Untitled"
+			const free = (title: string) => board.channels.named(title) === undefined
+			const imported = `${name.slice(0, 69).trim()} (imported)`
+			const title = free(name)
+				? name
+				: free(imported)
+					? imported
+					: `${name.slice(0, 50).trim()} (imported ${channel.id.slice(-12)})`
+			board.channels.create(
+				{ id, title, description: channel.description.slice(0, 100_000) },
+				actorAt(channel.createdAt, channel.creatorId),
+				keyOf("channel", channel.id),
+			)
+			return true
+		})
+
+	/**
+	 * A message comes into its channel, a reply under its thread's first message (on its own if
+	 * that one stayed behind). Its words stay outside unless its writer is matched to a member, so
+	 * a mention in them wakes nobody. The emoji members put on it come too; others' stay behind,
+	 * as only a member's emoji is kept.
+	 */
+	const chatMessages = (items: ReadonlyArray<TrackerChatMessage>) =>
+		each(items, (message) => {
+			const home = idOf(message.channelId)
+			const body = message.body.trim()
+			if (board.channels.get(home) === undefined || body === "") {
+				return false
+			}
+			const above = message.parentId === null ? null : idOf(message.parentId)
+			const parent = above !== null && board.messages.get(above)?.parent === null ? above : null
+			const id = idOf(message.id)
+			const added = board.messages.import(
+				{
+					id,
+					homeType: "channel",
+					home,
+					parent,
+					body,
+					author: authorOf(message.authorId, message.createdAt, message.authorName),
+					postedAt: message.createdAt,
+				},
+				actorAt(message.createdAt, message.authorId),
+				keyOf("message", message.id),
+			).added
+			if (added) {
+				for (const reaction of message.reactions) {
+					for (const personId of reaction.personIds) {
+						const member = memberOf(personId)
+						if (member !== null) {
+							try {
+								board.emoji.set(id, reaction.emoji, true, person(member, message.createdAt))
+							} catch (error) {
+								// an emoji refused (too many kinds on it) leaves the message as it came
+								if (!isRefused(error)) {
+									throw error
+								}
+							}
+						}
+					}
+				}
+			}
+			return added
+		})
+
 	return {
 		/** Offers the source's people and its private teams for the importing person's say. */
 		offer: (people: ReadonlyArray<TrackerPerson>, teams: ReadonlyArray<TrackerTeam>) =>
@@ -479,6 +590,10 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					return updates(Schema.decodeUnknownSync(Schema.Array(TrackerUpdate))(items))
 				case "documents":
 					return documents(Schema.decodeUnknownSync(Schema.Array(TrackerDocument))(items))
+				case "channels":
+					return channels(Schema.decodeUnknownSync(Schema.Array(TrackerChannel))(items))
+				case "messages":
+					return chatMessages(Schema.decodeUnknownSync(Schema.Array(TrackerChatMessage))(items))
 			}
 		},
 	}
