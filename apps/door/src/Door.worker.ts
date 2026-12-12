@@ -20,6 +20,7 @@ import {
 	waitingKey,
 	writeWaiting,
 } from "./Waiting.ts"
+import type { WaitingStore } from "./Waiting.ts"
 
 /**
  * The agent door (spec section 9). Public and outside Cloudflare Access: an
@@ -38,8 +39,9 @@ import {
  */
 
 export interface Env {
-	readonly OAUTH_KV: KVNamespace
-	readonly KIRA: Fetcher
+	/** The sign-in library's store; the door itself reads and writes only who is waiting. */
+	readonly OAUTH_KV: WaitingStore & { readonly delete: (key: string) => Promise<void> }
+	readonly KIRA: { readonly fetch: (request: Request) => Promise<Response> }
 	/** The app worker's origin, where the consent page lives. */
 	readonly APP_URL: string
 }
