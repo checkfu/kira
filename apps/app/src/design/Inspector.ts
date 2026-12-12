@@ -86,7 +86,8 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	shade: (backgroundColor: string) => ({ backgroundColor }),
-	fontRow: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	// a field stacks its parts; a font's row puts its remove button beside its name
+	fontRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 	// a carried font's name, written in that font
 	inFont: (fontFamily: string) => ({ fontFamily }),
 	picker: { cursor: "pointer" },
