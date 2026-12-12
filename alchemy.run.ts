@@ -35,11 +35,19 @@ export default Alchemy.Stack(
 		const server = yield* KiraServer
 		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
 		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
+		// Sign-in in front of the screens: its own application, so the screens' worker can be
+		// told its audience tag. That worker serves static files, and such a worker is not
+		// handed who signed in; it checks the token Access signs for this application instead.
+		const signIn = yield* Cloudflare.Access.Application("SignIn", {
+			type: "self_hosted",
+			policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
+			// A deployment made before this was its own resource keeps its application.
+		}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
-			env: { KIRA: server, OAUTH_KV: oauth },
-			access: { policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }] },
+			env: { KIRA: server, OAUTH_KV: oauth, ACCESS_AUD: signIn.aud },
+			access: signIn,
 			dev: { access: { identity: { email: owner } } },
 			// every answer passes the worker, which marks it never to be framed
 			assets: { runWorkerFirst: true },
