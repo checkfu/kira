@@ -93,6 +93,7 @@ type ThreadMessage = typeof ThreadMessage.Type
 const styles = stylex.create({
 	thread: { display: "flex", flexDirection: "column", gap: 12, fontSize: text.base },
 	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	headRow: { display: "flex", alignItems: "baseline" },
 	/** a record's whole stream, set apart from what is above it */
 	stream: {
 		marginBlockStart: 4,
@@ -389,10 +390,13 @@ export const ThreadPanel = Html.component({
 			.children(
 				// a channel's page names it already: the heading is for a thread under a record
 				h.props.homeType !== "channel" &&
-					h.h2
-						.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
+					// the heading names the part alone: the count sits beside it
+					h.div
+						.attrs(sx(styles.headRow))
 						.children(
-							h.props.heading ?? (inDoc ? "Comments" : "Thread"),
+							h.h2
+								.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
+								.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
 							live > 0 &&
 								h.span
 									.attrs(sx(styles.count))
