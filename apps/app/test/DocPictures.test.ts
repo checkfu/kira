@@ -1,0 +1,59 @@
+import { assert, describe, it } from "vitest"
+import { fileSrc, withLinks, withoutLinks, withoutUploads } from "../src/doc/Pictures.ts"
+import { fromMarkdown, storedImage, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
+import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+
+// A doc draws a picture only when it is one of the doc's own stored files. Any other is a link,
+// and reading it that way never rewrites the text.
+
+const MINE = `file_${"a".repeat(32)}`
+const OTHER = `file_${"b".repeat(32)}`
+const TEXT = `Before\n\n![shot](${fileSrc(MINE)})\n\n![theirs](${fileSrc(OTHER)})\n\n![web](https://example.com/x.png)\n`
+
+describe("pictures in a doc", () => {
+	it("draws its own stored picture, and a link for any other", () => {
+		const blocks = fromMarkdown(TEXT)
+		const drawn = withLinks(blocks, new Set([MINE]))
+		assert.deepStrictEqual(
+			drawn.map((block) => block.type),
+			["paragraph", "image", "paragraph", "paragraph"],
+		)
+		assert.deepStrictEqual(drawn[2]?.content, [{ text: "theirs", href: fileSrc(OTHER) }])
+		assert.deepStrictEqual(drawn[3]?.content, [{ text: "web", href: "https://example.com/x.png" }])
+		// what the editor hands back unchanged is the text as it was: nothing rewritten
+		assert.strictEqual(toMarkdown(withoutLinks(drawn, blocks)), toMarkdown(blocks))
+	})
+
+	it("a link the reader retyped is theirs: it is no longer the picture", () => {
+		const blocks = fromMarkdown(TEXT)
+		const drawn = withLinks(blocks, new Set([MINE]))
+		const typed = drawn.map((block, at): Block =>
+			at === 3 ? { ...block, content: [{ text: "see the web" }] } : block,
+		)
+		const kept = withoutLinks(typed, blocks)
+		assert.deepStrictEqual(
+			kept.map((block) => block.type),
+			["paragraph", "image", "image", "paragraph"],
+		)
+		assert.deepStrictEqual(kept[3]?.content, [{ text: "see the web" }])
+	})
+
+	it("a picture on its way up is drawn from the browser, and is not in what a save sends", () => {
+		const up: Block = {
+			id: "p",
+			type: "image",
+			content: [],
+			image: { src: "blob:local", uploading: true },
+		}
+		const blocks = [...fromMarkdown("Before\n"), up]
+		assert.strictEqual(withLinks(blocks, new Set()).at(-1), up)
+		assert.deepStrictEqual(
+			withoutUploads(blocks).map((block) => block.type),
+			["paragraph"],
+		)
+		// stored, it names the file and is text like any other
+		const stored = storedImage(blocks, "p", fileSrc(MINE))
+		assert.deepStrictEqual(withoutUploads(stored).at(-1)?.image, { src: fileSrc(MINE) })
+		assert.strictEqual(withLinks(stored, new Set([MINE])).at(-1)?.type, "image")
+	})
+})

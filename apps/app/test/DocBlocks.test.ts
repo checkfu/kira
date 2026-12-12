@@ -19,6 +19,7 @@ const SAMPLE = {
 	code: "```ts\nconst a = 1\n```",
 	divider: "---",
 	table: "| A | B |\n| --- | --- |\n| 1 | 2 |",
+	image: `![A screen](/api/files/file_${"a".repeat(32)})`,
 } satisfies Record<(typeof DOC_BLOCKS)[number], string>
 
 const byName = (a: string, b: string) => a.localeCompare(b)

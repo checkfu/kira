@@ -15,6 +15,18 @@ export const storedFileOf = (src: string): string | undefined => STORED.exec(src
 export const pictureMarkdown = (file: { readonly id: string; readonly name: string }) =>
 	`![${file.name.replaceAll(/[[\]\\]/gu, "")}](/api/files/${file.id})`
 
+/** A picture's block as a link with its words: what stands in for a picture that is not drawn. */
+export const asLink = (block: Block): Block => {
+	const src = block.image?.src ?? ""
+	const words = block.content.map((part) => part.text).join("") || block.image?.alt || src
+	const { image: _, ...rest } = block
+	return {
+		...rest,
+		type: "paragraph",
+		content: [{ text: words, ...(src === "" ? {} : { href: src }) }],
+	}
+}
+
 /**
  * A description's text as blocks to read. A picture is drawn only when its address is a stored
  * file in `pictures` (the pictures attached to this issue); any other picture in the text, a web
@@ -34,13 +46,7 @@ export const descriptionBlocks = (
 		if (stored !== undefined && pictures.has(stored)) {
 			return block
 		}
-		const words = block.content.map((part) => part.text).join("") || block.image?.alt || src
-		const { image: _, ...rest } = block
-		return {
-			...rest,
-			type: "paragraph",
-			content: [{ text: words, ...(src === "" ? {} : { href: src }) }],
-		}
+		return asLink(block)
 	})
 
 /**

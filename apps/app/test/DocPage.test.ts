@@ -215,4 +215,34 @@ describe("a doc's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Moved or gone · the docs" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
+
+	it("draws a picture stored with the doc, and a link for a picture that is not its own", async () => {
+		const mine = `file_${"a".repeat(32)}`
+		const { board, layer } = world((board) => {
+			board.docs.create(
+				{
+					id: "doc_a",
+					title: "Plan",
+					text: `Before.\n\n![The screen](/api/files/${mine})\n\n![Elsewhere](https://example.com/x.png)\n`,
+				},
+				person(BEA, 2),
+				"k1",
+			)
+			board.files.begin(
+				{ id: mine, name: "screen.png", kind: "image/png", size: 10, digest: "a".repeat(64) },
+				"blob-a",
+				person(BEA, 3),
+			)
+			board.files.attach(mine, "doc", "doc_a", person(BEA, 4), "k2")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("img", { name: "The screen" })).toExist()
+			yield* page.expect(HtmlLocator.role("img", { name: "Elsewhere" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: "Elsewhere" })).toExist()
+			// read that way, the text is as it was
+			assert.include(board.docs.get("doc_a")?.text, "![Elsewhere](https://example.com/x.png)")
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
 })

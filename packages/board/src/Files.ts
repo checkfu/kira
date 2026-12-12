@@ -10,10 +10,10 @@ const MB = 1024 * 1024
 /** How long uploaded bytes wait to be attached before they are deleted. */
 export const UPLOAD_LASTS = 3_600_000
 /** How many files one message, issue or project may carry. */
-const FILES_A_HOME = { message: 10, issue: 100, project: 100 } as const
+const FILES_A_HOME = { message: 10, issue: 100, project: 100, doc: 200 } as const
 
 /** What a file may be attached to. */
-export const FileHome = Schema.Literals(["issue", "project", "message"])
+export const FileHome = Schema.Literals(["issue", "project", "message", "doc"])
 export type FileHome = typeof FileHome.Type
 
 const IMAGES = new Set([
@@ -68,7 +68,13 @@ export type File = typeof File.Type
 const FileRow = Schema.Struct({ ...File.fields, archived: Flag, blob: Schema.String })
 const COLUMNS =
 	"id, name, kind, size, digest, uploader, uploaded_at AS uploadedAt, home_type AS homeType, home, archived, blob"
-const HOME_TABLE = { issue: "issues", project: "projects", message: "messages" } as const
+// a doc is a page or a design file: both carry files, a page its pictures and a design its images
+const HOME_TABLE = {
+	issue: "issues",
+	project: "projects",
+	message: "messages",
+	doc: "docs",
+} as const
 const Blob = Schema.Struct({ blob: Schema.String })
 
 export const fileType = (sql: Sql): RecordType => ({
@@ -228,6 +234,16 @@ export const makeFiles = (sql: Sql, records: Records) => {
 			),
 
 		/** The files on an issue, a project or a message, oldest first; archived ones left out. */
+		/** Whether a file is attached to this home and not archived: what may be drawn or linked there. */
+		attachedTo: (homeType: FileHome, home: string, id: string): boolean =>
+			any(
+				sql,
+				"SELECT 1 FROM files WHERE id = ? AND home_type = ? AND home = ? AND archived = 0",
+				id,
+				homeType,
+				home,
+			),
+
 		of: (homeType: FileHome, home: string): ReadonlyArray<File> =>
 			rows(
 				sql,
