@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actorOf } from "../src/Agents.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -46,7 +46,7 @@ describe("people", () => {
 		assert.isTrue(people.has("ADA@EXAMPLE.COM"))
 	})
 
-	it("nobody joins for someone else, and no agent joins at all", () => {
+	it("nobody joins for someone else, and no bot joins at all", () => {
 		const { people } = board()
 		refused("NotYours", () => people.join(BOB, "Bob", person(ADA, 2)))
 		refused("PeopleOnly", () => people.join(BOB, "Bob", actorOf(BOB, CLAUDE, "mcp", 2)))
@@ -55,10 +55,10 @@ describe("people", () => {
 	})
 })
 
-describe("agents", () => {
+describe("bots", () => {
 	it("a person connects an app once, and it acts for them", () => {
-		const { agents } = board()
-		const connected = agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		const { bots } = board()
+		const connected = bots.connect(CLAUDE, "Claude", person(ADA, 10))
 		assert.deepStrictEqual(connected, {
 			id: CLAUDE,
 			client: "Claude",
@@ -71,8 +71,8 @@ describe("agents", () => {
 			trusted: false,
 			mayStartCode: false,
 		})
-		assert.deepStrictEqual(agents.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
-		assert.deepStrictEqual(agents.admit(ADA, CLAUDE, "mcp", 12), {
+		assert.deepStrictEqual(bots.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
+		assert.deepStrictEqual(bots.admit(ADA, CLAUDE, "mcp", 12), {
 			by: CLAUDE,
 			kind: "agent",
 			for: ADA,
@@ -82,107 +82,107 @@ describe("agents", () => {
 			outside: true,
 			untrusted: true,
 		})
-		agents.set(CLAUDE, "trusted", true, person(ADA, 13))
-		assert.isUndefined(agents.admit(ADA, CLAUDE, "mcp", 14).outside)
+		bots.set(CLAUDE, "trusted", true, person(ADA, 13))
+		assert.isUndefined(bots.admit(ADA, CLAUDE, "mcp", 14).outside)
 	})
 
-	it("only its person connects or disconnects it, and never through an agent", () => {
-		const { agents, people } = board()
+	it("only its person connects or disconnects it, and never through a bot", () => {
+		const { bots, people } = board()
 		people.invite(BOB, person("ada@example.com", 2))
 		people.join(BOB, "Bob", person(BOB, 2))
-		agents.connect(CLAUDE, "Claude", person(ADA, 10))
-		refused("NotYours", () => agents.connect(CLAUDE, "Claude", person(BOB, 11)))
-		refused("NotYours", () => agents.disconnect(CLAUDE, person(BOB, 11)))
-		refused("PeopleOnly", () => agents.disconnect(CLAUDE, actorOf(ADA, CLAUDE, "mcp", 11)))
-		refused("PeopleOnly", () => agents.connect(CODEX, "Codex", actorOf(ADA, CLAUDE, "mcp", 11)))
-		refused("NotAMember", () => agents.connect(CODEX, "Codex", person("eve@example.com", 11)))
-		refused("BadInput", () => agents.connect("agent_x", "Codex", person(ADA, 11)))
+		bots.connect(CLAUDE, "Claude", person(ADA, 10))
+		refused("NotYours", () => bots.connect(CLAUDE, "Claude", person(BOB, 11)))
+		refused("NotYours", () => bots.disconnect(CLAUDE, person(BOB, 11)))
+		refused("PeopleOnly", () => bots.disconnect(CLAUDE, actorOf(ADA, CLAUDE, "mcp", 11)))
+		refused("PeopleOnly", () => bots.connect(CODEX, "Codex", actorOf(ADA, CLAUDE, "mcp", 11)))
+		refused("NotAMember", () => bots.connect(CODEX, "Codex", person("eve@example.com", 11)))
+		refused("BadInput", () => bots.connect("agent_x", "Codex", person(ADA, 11)))
 	})
 
-	it("a disconnected agent is let in no more, and its id is not used again", () => {
-		const { agents } = board()
-		agents.connect(CLAUDE, "Claude", person(ADA, 10))
-		assert.isFalse(agents.disconnect(CLAUDE, person(ADA, 20)).connected)
-		assert.strictEqual(agents.disconnect(CLAUDE, person(ADA, 30)).disconnectedAt, 20)
-		refused("SignedOut", () => agents.admit(ADA, CLAUDE, "mcp", 31))
-		refused("IdTaken", () => agents.connect(CLAUDE, "Claude", person(ADA, 32)))
+	it("a disconnected bot is let in no more, and its id is not used again", () => {
+		const { bots } = board()
+		bots.connect(CLAUDE, "Claude", person(ADA, 10))
+		assert.isFalse(bots.disconnect(CLAUDE, person(ADA, 20)).connected)
+		assert.strictEqual(bots.disconnect(CLAUDE, person(ADA, 30)).disconnectedAt, 20)
+		refused("SignedOut", () => bots.admit(ADA, CLAUDE, "mcp", 31))
+		refused("IdTaken", () => bots.connect(CLAUDE, "Claude", person(ADA, 32)))
 	})
 
-	it("the gate lets in members, and agents only for their own person", () => {
-		const { agents, people } = board()
+	it("the gate lets in members, and bots only for their own person", () => {
+		const { bots, people } = board()
 		people.invite(BOB, person("ada@example.com", 2))
 		people.join(BOB, "Bob", person(BOB, 2))
-		agents.connect(CLAUDE, "Claude", person(ADA, 10))
-		assert.deepStrictEqual(agents.admit("Ada@example.com", null, "screen", 5), person(ADA, 5))
-		refused("NotAMember", () => agents.admit("eve@example.com", null, "screen", 5))
-		refused("SignedOut", () => agents.admit(BOB, CLAUDE, "mcp", 5))
-		refused("SignedOut", () => agents.admit(ADA, CODEX, "mcp", 5))
+		bots.connect(CLAUDE, "Claude", person(ADA, 10))
+		assert.deepStrictEqual(bots.admit("Ada@example.com", null, "screen", 5), person(ADA, 5))
+		refused("NotAMember", () => bots.admit("eve@example.com", null, "screen", 5))
+		refused("SignedOut", () => bots.admit(BOB, CLAUDE, "mcp", 5))
+		refused("SignedOut", () => bots.admit(ADA, CODEX, "mcp", 5))
 		// the door's own question before a call: is this app's sign-in still standing?
 		assert.deepStrictEqual(
-			[agents.signedIn(ADA, CLAUDE), agents.signedIn(BOB, CLAUDE), agents.signedIn(ADA, CODEX)],
+			[bots.signedIn(ADA, CLAUDE), bots.signedIn(BOB, CLAUDE), bots.signedIn(ADA, CODEX)],
 			[true, false, false],
 		)
 	})
 
-	it("lists a person's agents, newest first", () => {
-		const { agents } = board()
-		agents.connect(CLAUDE, "Claude", person(ADA, 10))
-		agents.connect(CODEX, "Codex", person(ADA, 20))
+	it("lists a person's bots, newest first", () => {
+		const { bots } = board()
+		bots.connect(CLAUDE, "Claude", person(ADA, 10))
+		bots.connect(CODEX, "Codex", person(ADA, 20))
 		assert.deepStrictEqual(
-			agents.of(ADA).map((agent) => agent.client),
+			bots.of(ADA).map((bot) => bot.client),
 			["Codex", "Claude"],
 		)
 	})
 
 	it("its person pauses and resumes it: paused, every call is refused, and it stays signed in", () => {
-		const { agents, people } = board()
+		const { bots, people } = board()
 		people.invite(BOB, person("ada@example.com", 2))
 		people.join(BOB, "Bob", person(BOB, 2))
-		agents.connect(CLAUDE, "Claude", person(ADA, 10))
+		bots.connect(CLAUDE, "Claude", person(ADA, 10))
 		refused("PeopleOnly", () =>
-			agents.set(CLAUDE, "paused", true, agents.admit(ADA, CLAUDE, "mcp", 11)),
+			bots.set(CLAUDE, "paused", true, bots.admit(ADA, CLAUDE, "mcp", 11)),
 		)
-		refused("NotYours", () => agents.set(CLAUDE, "paused", true, person(BOB, 11)))
-		assert.isTrue(agents.set(CLAUDE, "paused", true, person(ADA, 12)).paused)
-		refused("Paused", () => agents.admit(ADA, CLAUDE, "mcp", 13))
-		assert.isTrue(agents.get(CLAUDE)?.connected)
-		agents.set(CLAUDE, "paused", false, person(ADA, 14))
-		assert.strictEqual(agents.admit(ADA, CLAUDE, "mcp", 15).by, CLAUDE)
+		refused("NotYours", () => bots.set(CLAUDE, "paused", true, person(BOB, 11)))
+		assert.isTrue(bots.set(CLAUDE, "paused", true, person(ADA, 12)).paused)
+		refused("Paused", () => bots.admit(ADA, CLAUDE, "mcp", 13))
+		assert.isTrue(bots.get(CLAUDE)?.connected)
+		bots.set(CLAUDE, "paused", false, person(ADA, 14))
+		assert.strictEqual(bots.admit(ADA, CLAUDE, "mcp", 15).by, CLAUDE)
 	})
 
-	it("an agent whose person was removed is resumed by no one", () => {
-		const { agents, people } = board()
+	it("a bot whose person was removed is resumed by no one", () => {
+		const { bots, people } = board()
 		people.invite(BOB, person(ADA, 2))
 		people.join(BOB, "Bob", person(BOB, 3))
-		agents.connect(CODEX, "Codex", person(BOB, 10))
-		agents.set(CODEX, "paused", true, person(BOB, 11))
+		bots.connect(CODEX, "Codex", person(BOB, 10))
+		bots.set(CODEX, "paused", true, person(BOB, 11))
 		people.remove(BOB, person(ADA, 12))
 		// not by another member, and its own person is no longer let in to do it
-		refused("NotYours", () => agents.set(CODEX, "paused", false, person(ADA, 13)))
-		refused("NotAMember", () => agents.admit(BOB, null, "screen", 14))
-		refused("NotAMember", () => agents.admit(BOB, CODEX, "mcp", 14))
-		assert.isTrue(agents.get(CODEX)?.paused)
+		refused("NotYours", () => bots.set(CODEX, "paused", false, person(ADA, 13)))
+		refused("NotAMember", () => bots.admit(BOB, null, "screen", 14))
+		refused("NotAMember", () => bots.admit(BOB, CODEX, "mcp", 14))
+		assert.isTrue(bots.get(CODEX)?.paused)
 	})
 
 	it("keeps the consent page's choices: may it write, and is it trusted", () => {
-		const { agents } = board()
-		const chosen = agents.connect(CLAUDE, "Claude", person(ADA, 10), {
+		const { bots } = board()
+		const chosen = bots.connect(CLAUDE, "Claude", person(ADA, 10), {
 			mayWrite: false,
 			trusted: true,
 		})
 		assert.deepStrictEqual([chosen.mayWrite, chosen.trusted], [false, true])
-		assert.isTrue(agents.set(CLAUDE, "mayWrite", true, person(ADA, 11)).mayWrite)
+		assert.isTrue(bots.set(CLAUDE, "mayWrite", true, person(ADA, 11)).mayWrite)
 	})
 })
 
 describe("members", () => {
-	it("a disconnected agent is left no work: its delegated issues lose it, in history", () => {
+	it("a disconnected bot is left no work: its delegated issues lose it, in history", () => {
 		const made = board()
-		const { agents, issues } = made
-		agents.connect(CODEX, "Codex", person(ADA, 2))
+		const { bots, issues } = made
+		bots.connect(CODEX, "Codex", person(ADA, 2))
 		issues.file({ id: "t", title: "Hand off" }, person(ADA, 3), "k1")
 		issues.edit("t", "delegate", null, CODEX, person(ADA, 4), "k2")
-		assert.isFalse(made.disconnectAgent(CODEX, person(ADA, 5)).connected)
+		assert.isFalse(made.disconnectBot(CODEX, person(ADA, 5)).connected)
 		assert.strictEqual(issues.get("t")?.delegate, null)
 		assert.deepStrictEqual(
 			[made.activity("issue", "t").at(-1)?.field, made.activity("issue", "t").at(-1)?.by],
@@ -218,24 +218,24 @@ describe("members", () => {
 		)
 	})
 
-	it("removing a member disconnects their agents and unassigns their work, and each can be put back", () => {
+	it("removing a member disconnects their bots and unassigns their work, and each can be put back", () => {
 		const made = board()
-		const { people, agents, issues, projects } = made
+		const { people, bots, issues, projects } = made
 		refused("LastPerson", () => made.removePerson(ADA, person(ADA, 2), "r0"))
 		people.invite(BOB, person(ADA, 2))
 		people.join(BOB, "Bob", person(BOB, 3))
-		agents.connect(CODEX, "Codex", person(BOB, 4))
+		bots.connect(CODEX, "Codex", person(BOB, 4))
 		issues.file({ id: "t", title: "Bob's", assignee: BOB }, person(ADA, 5), "k1")
 		issues.edit("t", "delegate", null, CODEX, person(BOB, 6), "k2")
 		projects.create({ id: "p", title: "Bob leads", lead: BOB }, person(ADA, 7), "k3")
-		refused("PeopleOnly", () => made.removePerson(BOB, agents.admit(BOB, CODEX, "mcp", 8), "r1"))
+		refused("PeopleOnly", () => made.removePerson(BOB, bots.admit(BOB, CODEX, "mcp", 8), "r1"))
 		people.invite("cy@example.com", person(BOB, 8))
 		made.removePerson(BOB, person(ADA, 9), "r2")
 		// the invitation Bob sent goes with him
 		refused("NotInvited", () => people.join("cy@example.com", "Cy", person("cy@example.com", 10)))
 		assert.isFalse(people.has(BOB))
-		refused("NotAMember", () => agents.admit(BOB, null, "screen", 10))
-		assert.isFalse(agents.get(CODEX)?.connected)
+		refused("NotAMember", () => bots.admit(BOB, null, "screen", 10))
+		assert.isFalse(bots.get(CODEX)?.connected)
 		assert.deepStrictEqual([issues.get("t")?.assignee, issues.get("t")?.delegate], [null, null])
 		assert.strictEqual(projects.get("p")?.lead, null)
 		// history still names them, and says who unassigned the work

@@ -203,7 +203,7 @@ export const Members = Html.component({
 				open: removing !== undefined,
 				title: `Remove ${removing?.name ?? "this member"}?`,
 				description:
-					"Their agents are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
+					"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
 				confirmLabel: "Remove",
 				onCancel: MembersMessage.CanceledRemove(),
 				onConfirm: MembersMessage.ConfirmedRemove(),

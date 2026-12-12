@@ -57,8 +57,8 @@ import {
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
-	Agents,
-	agentsOf,
+	Bots,
+	botsOf,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -249,7 +249,7 @@ export const IssuesPage = Html.component({
 		},
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({
@@ -506,7 +506,7 @@ export const IssuesPage = Html.component({
 						menu: model.filterMenu,
 						people: peopleOf(h.queries.people),
 						projects: projectsOf(h.queries.projects),
-						agents: agentsOf(h.queries.agents),
+						bots: botsOf(h.queries.bots),
 						parents: issues
 							.filter((issue) => issue.subIssues > 0)
 							.map((issue) => ({
@@ -569,7 +569,7 @@ export const IssuesPage = Html.component({
 								fields: listFields(
 									peopleOf(h.queries.people),
 									projectsOf(h.queries.projects),
-									agentsOf(h.queries.agents),
+									botsOf(h.queries.bots),
 								),
 								view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
 								columns: [

@@ -247,7 +247,7 @@ export const docType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
-	// an agent its person doesn't trust changes only the docs it made: a body is saved whole,
+	// a bot its person doesn't trust changes only the docs it made: a body is saved whole,
 	// so one such save would turn a person's whole doc into outside words
 	mayChange: (record, actor) => {
 		if (actor.untrusted !== true) {
@@ -262,7 +262,7 @@ export const docType = (sql: Sql): RecordType => ({
 		if (made?.by !== actor.by) {
 			throw refusal(
 				"NotYours",
-				"An agent its person doesn't trust changes only the docs it made. Its person can trust it in Agents, Connected, or make this change themselves.",
+				"A bot its person doesn't trust changes only the docs it made. Its person can trust it in Bots, Connected, or make this change themselves.",
 			)
 		}
 	},

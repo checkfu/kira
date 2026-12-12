@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import {
 	mentionablesOf,
-	mentionedAgentsOf,
+	mentionedBotsOf,
 	mentionRuns,
 	storedMentions,
 	typedMentions,
@@ -11,15 +11,15 @@ const ADA = { email: "ada@example.com", name: "Ada" }
 const BOB = { email: "bob@example.com", name: "Bob" }
 const CLAUDE = `agent_${"c".repeat(32)}`
 const GONE = `agent_${"d".repeat(32)}`
-const agents = [
+const bots = [
 	{ id: CLAUDE, client: "Claude", owner: ADA.email, connected: true, connectedAt: 1 },
 	{ id: GONE, client: "Codex", owner: BOB.email, connected: false, connectedAt: 2 },
 ]
 const AGAIN = `agent_${"e".repeat(32)}`
-const named = [ADA, BOB, ...mentionedAgentsOf([ADA, BOB], agents)]
+const named = [ADA, BOB, ...mentionedBotsOf([ADA, BOB], bots)]
 
 describe("mentions", () => {
-	it("offers members and connected agents, each agent with whose it is", () => {
+	it("offers members and connected bots, each bot with whose it is", () => {
 		assert.deepStrictEqual(mentionablesOf(named), [
 			{ id: ADA.email, name: "Ada", kind: "person" },
 			{ id: BOB.email, name: "Bob", kind: "person" },
@@ -27,7 +27,7 @@ describe("mentions", () => {
 		])
 	})
 
-	it("stores a typed name as the email or the agent's id, and shows it by name again", () => {
+	it("stores a typed name as the email or the bot's id, and shows it by name again", () => {
 		const typed = "@Claude · Ada's can you help @Bob with this?"
 		const stored = storedMentions(typed, mentionablesOf(named))
 		assert.strictEqual(stored, `@${CLAUDE} can you help @${BOB.email} with this?`)
@@ -38,14 +38,14 @@ describe("mentions", () => {
 		)
 	})
 
-	it("numbers a person's second sign-in of one app, so each name is one agent's", () => {
+	it("numbers a person's second sign-in of one app, so each name is one bot's", () => {
 		const twice = [
 			ADA,
-			...mentionedAgentsOf(
+			...mentionedBotsOf(
 				[ADA],
 				[
 					{ id: AGAIN, client: "Claude", owner: ADA.email, connected: true, connectedAt: 9 },
-					...agents,
+					...bots,
 				],
 			),
 		]
@@ -59,7 +59,7 @@ describe("mentions", () => {
 		)
 	})
 
-	it("leaves an agent that is no longer connected as the text it was stored as", () => {
+	it("leaves a bot that is no longer connected as the text it was stored as", () => {
 		const stored = `@${GONE} are you there?`
 		assert.deepStrictEqual(mentionRuns(stored, named), [{ _tag: "Text", text: stored }])
 	})

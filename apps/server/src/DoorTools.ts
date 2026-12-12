@@ -290,12 +290,12 @@ export const doorHandlers = (board: Board, names: CallerHeaders) => {
 		const origin = Option.getOrUndefined(Headers.get(headers, APP_URL_HEADER))
 		const answered = answering((): DoorCall => {
 			const person = Option.getOrUndefined(Headers.get(headers, names.actor))
-			const agent = Option.getOrUndefined(Headers.get(headers, names.agent))
+			const agent = Option.getOrUndefined(Headers.get(headers, names.bot))
 			if (person === undefined || agent === undefined) {
 				throw new Error("The door was called without its gate")
 			}
 			return {
-				actor: board.agents.admit(person, agent, "mcp", at),
+				actor: board.bots.admit(person, agent, "mcp", at),
 				link: (path) => (origin === undefined ? path : new URL(path, origin).toString()),
 				newId: (type) => `${type}_${seed}`,
 			}

@@ -59,7 +59,7 @@ const start = (loaded: Detail) =>
 			.loaded("detail", loaded)
 			.loaded("projects", [])
 			.loaded("people", [])
-			.loaded("agents", [])
+			.loaded("bots", [])
 			.loaded("named", [])
 			.loaded("thread", [])
 			// on the page from the start, closed: the two pickers' menus

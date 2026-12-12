@@ -138,18 +138,18 @@ export class People extends UiRpc.QueryService<People>()("kira/People", {
 	staleTime: "1 minute",
 }) {}
 
-export class Agents extends UiRpc.QueryService<Agents>()("kira/Agents", {
+export class Bots extends UiRpc.QueryService<Bots>()("kira/Bots", {
 	group: Api,
 	client: KiraClient,
-	tag: "Agents",
+	tag: "Bots",
 	staleTime: "1 minute",
 }) {}
 
-/** Every connected agent in the workspace, by name: whom a message can name. */
-export class AgentNames extends UiRpc.QueryService<AgentNames>()("kira/AgentNames", {
+/** Every connected bot in the workspace, by name: whom a message can name. */
+export class BotNames extends UiRpc.QueryService<BotNames>()("kira/BotNames", {
 	group: Api,
 	client: KiraClient,
-	tag: "AgentNames",
+	tag: "BotNames",
 	staleTime: "1 minute",
 }) {}
 
@@ -161,15 +161,12 @@ export class RefusalsOf extends UiRpc.QueryService<RefusalsOf>()("kira/Refusals"
 	staleTime: "10 seconds",
 }) {}
 
-export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
-	"kira/DisconnectAgent",
-	{
-		group: Api,
-		client: KiraClient,
-		tag: "AgentDisconnect",
-		invalidates: () => [Agents, AgentNames],
-	},
-) {}
+export class DisconnectBot extends UiRpc.CommandService<DisconnectBot>()("kira/DisconnectBot", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotDisconnect",
+	invalidates: () => [Bots, BotNames],
+}) {}
 
 /** Invites an address: it may join within 7 days. */
 export class InvitePerson extends UiRpc.CommandService<InvitePerson>()("kira/InvitePerson", {
@@ -187,21 +184,12 @@ export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira
 	invalidates: () => [People],
 }) {}
 
-/** Removes a member: their agents disconnect, their issues are unassigned, their projects left without a lead. */
+/** Removes a member: their bots disconnect, their issues are unassigned, their projects left without a lead. */
 export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePerson", {
 	args: { email: Schema.String },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [
-		People,
-		Agents,
-		AgentNames,
-		Issues,
-		IssueCounts,
-		Projects,
-		IssueGet,
-		ProjectGet,
-	],
+	invalidates: () => [People, Bots, BotNames, Issues, IssueCounts, Projects, IssueGet, ProjectGet],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -212,20 +200,20 @@ export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePe
 	)
 }
 
-/** Changes one of a person's choices about their own agent: paused, may write, trusted. */
-export class SetAgent extends UiRpc.CommandService<SetAgent>()("kira/SetAgent", {
+/** Changes one of a person's choices about their own bot: paused, may write, trusted. */
+export class SetBot extends UiRpc.CommandService<SetBot>()("kira/SetBot", {
 	group: Api,
 	client: KiraClient,
-	tag: "AgentSet",
-	invalidates: () => [Agents, AgentNames],
+	tag: "BotSet",
+	invalidates: () => [Bots, BotNames],
 }) {}
 
-/** This file's services, who is here: the person signed in, people, agents, backups. */
+/** This file's services, who is here: the person signed in, people, bots, backups. */
 export const WorkspaceData = pipe(
 	// read again by a refresh
 	refreshed(People),
-	and(refreshed(Agents)),
-	and(refreshed(AgentNames)),
+	and(refreshed(Bots)),
+	and(refreshed(BotNames)),
 	and(refreshed(RefusalsOf)),
 	// the rest: commands, and GetMe and Whoami, read once a page: who is signed in doesn't change with the board
 	and(held(GetMe)),
@@ -233,9 +221,9 @@ export const WorkspaceData = pipe(
 	and(held(JoinWorkspace)),
 	and(held(RestoreBackup)),
 	and(held(DownloadBackup)),
-	and(held(DisconnectAgent)),
+	and(held(DisconnectBot)),
 	and(held(InvitePerson)),
 	and(held(WithdrawInvite)),
 	and(held(RemovePerson)),
-	and(held(SetAgent)),
+	and(held(SetBot)),
 )

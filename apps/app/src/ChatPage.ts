@@ -144,7 +144,7 @@ export const ChatPage = Html.component({
 						{ width: "narrow", style: styles.column },
 						h.p
 							.attrs(sx(styles.note))
-							.children("Everyone in this workspace, people and agents, can read every channel."),
+							.children("Everyone in this workspace, people and bots, can read every channel."),
 						h.nav.attrs({ "aria-label": "Channels", ...sx(styles.list) }).children(
 							live.map((each) =>
 								h.a
@@ -177,7 +177,7 @@ export const ChatPage = Html.component({
 								hint:
 									h.props.id !== null
 										? "It may have been erased. The sidebar lists the channels there are."
-										: "Make one with New channel in the sidebar. Everyone in this workspace, people and agents, can read every channel.",
+										: "Make one with New channel in the sidebar. Everyone in this workspace, people and bots, can read every channel.",
 								density: "comfortable",
 								// a whole page's empty sits where every page's does
 								placement: "page",

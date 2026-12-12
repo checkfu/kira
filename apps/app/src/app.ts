@@ -34,7 +34,7 @@ import { ForMembers, Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
-import { AgentsPage } from "./AgentsPage.ts"
+import { BotsPage } from "./BotsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
@@ -111,7 +111,7 @@ const homeIcon = <M>(h: Html.H<M>) =>
 		)
 
 /** The app's sections: each has a button in the rail and its own sidebar. */
-type Section = "home" | "inbox" | "docs" | "designs" | "chat" | "code" | "agents"
+type Section = "home" | "inbox" | "docs" | "designs" | "chat" | "code" | "bots"
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
@@ -144,12 +144,12 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeFromMessage: "code",
 	CodeSession: "code",
 	CodeMachines: "code",
-	Agents: "agents",
-	AgentSession: "agents",
-	AgentsRefused: "agents",
-	AgentsChanges: "agents",
-	AgentsConnected: "agents",
-	AgentsImport: "agents",
+	Bots: "bots",
+	BotSession: "bots",
+	BotsRefused: "bots",
+	BotsChanges: "bots",
+	BotsConnected: "bots",
+	BotsImport: "bots",
 }
 
 /** The sections in the rail's order: the name, where its button goes, and its icon. */
@@ -166,7 +166,7 @@ const SECTIONS: ReadonlyArray<{
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
-	{ id: "agents", label: "Agents", href: AppRoute.print(AppRoute.Agents()), icon: "bot" },
+	{ id: "bots", label: "Bots", href: AppRoute.print(AppRoute.Bots()), icon: "bot" },
 ]
 
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
@@ -272,29 +272,29 @@ export const app = createApp({
 					key: `code:${route.params.id}`,
 					props: { id: route.params.id },
 				})
-			case "Agents":
-				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Sessions" } } })
-			case "AgentSession":
-				return AgentsPage(h, {
-					key: "agents",
+			case "Bots":
+				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Sessions" } } })
+			case "BotSession":
+				return BotsPage(h, {
+					key: "bots",
 					props: {
-						shows: { _tag: "Session", agent: route.params.agent, day: route.params.day },
+						shows: { _tag: "Session", bot: route.params.bot, day: route.params.day },
 					},
 				})
-			case "AgentsRefused":
-				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Refused" } } })
-			case "AgentsChanges":
-				return AgentsPage(h, {
-					key: "agents",
+			case "BotsRefused":
+				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Refused" } } })
+			case "BotsChanges":
+				return BotsPage(h, {
+					key: "bots",
 					props: {
 						shows: { _tag: "Changes", by: route.params.by, from: route.params.from },
 					},
 				})
-			case "AgentsConnected":
-				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Connected" } } })
-			case "AgentsImport":
-				return AgentsPage(h, {
-					key: "agents",
+			case "BotsConnected":
+				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Connected" } } })
+			case "BotsImport":
+				return BotsPage(h, {
+					key: "bots",
 					props: { shows: { _tag: "Import", id: route.params.id } },
 				})
 			// Settings opens over the home list
@@ -325,7 +325,7 @@ export const app = createApp({
 				{ href: inboxHref(to), current: shows === to, icon, label: name },
 				InboxCount(h, { key: `inbox-count:${to}`, props: { which } }),
 			)
-		/** The open section's sidebar: the shell's own for Home, Inbox and Agents, the section's for the rest. */
+		/** The open section's sidebar: the shell's own for Home, Inbox and Bots, the section's for the rest. */
 		const sidebarOf = () => {
 			switch (section) {
 				case "code":
@@ -366,24 +366,24 @@ export const app = createApp({
 							props: { current: route._tag === "Channel" ? route.params.id : null },
 						}),
 					]
-				case "agents":
+				case "bots":
 					return [
 						sidebarHeading(h, label),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Agents()),
-							current: route._tag === "Agents" || route._tag === "AgentSession",
+							href: AppRoute.print(AppRoute.Bots()),
+							current: route._tag === "Bots" || route._tag === "BotSession",
 							icon: "clock",
 							label: "Sessions",
 						}),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.AgentsRefused()),
-							current: route._tag === "AgentsRefused",
+							href: AppRoute.print(AppRoute.BotsRefused()),
+							current: route._tag === "BotsRefused",
 							icon: "alert",
 							label: "Refused",
 						}),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.AgentsConnected()),
-							current: route._tag === "AgentsConnected",
+							href: AppRoute.print(AppRoute.BotsConnected()),
+							current: route._tag === "BotsConnected",
 							icon: "plug",
 							label: "Connected",
 						}),

@@ -24,7 +24,7 @@ export const Update = Schema.Struct({
 	project: Id,
 	/** Who it is from: a member's address, or the id of a contact an import brought in. */
 	author: Schema.String,
-	/** Who wrote it: the author, or the agent acting for them. */
+	/** Who wrote it: the author, or the bot acting for them. */
 	by: Schema.String,
 	health: Health,
 	description: MessageBody,

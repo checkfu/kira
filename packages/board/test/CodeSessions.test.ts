@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actorOf } from "../src/Agents.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { terminalIn } from "../src/CodeSessions.ts"
 import { migrate } from "../src/Sql.ts"
@@ -155,8 +155,8 @@ describe("code sessions", () => {
 				code.onMachine(MINI.id).find((each) => each.id === "m9")?.prompt,
 				asked.prompt,
 			)
-			// an agent opens one only for its person, on that person's machine; the session is theirs.
-			// The door holds an agent's start for that person's yes: see Door.test.ts.
+			// a bot opens one only for its person, on that person's machine; the session is theirs.
+			// The door holds a bot's start for that person's yes: see Door.test.ts.
 			assert.strictEqual(code.start({ ...ON_MINI, id: "m2" }, claude, "k3").owner, ADA)
 			refused("NotYours", () =>
 				code.start(

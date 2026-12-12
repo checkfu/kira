@@ -65,7 +65,7 @@ const groups: ReadonlyArray<{
 		],
 	},
 	{
-		label: "Agents",
+		label: "Bots",
 		items: [{ id: "mcp", label: "MCP server", icon: "plug" }],
 	},
 ]

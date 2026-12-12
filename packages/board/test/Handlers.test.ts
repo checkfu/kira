@@ -26,7 +26,7 @@ const CLAUDE = { headers: { [ACTOR_HEADER]: "ada@example.com", [AGENT_HEADER]: A
 const joined = () => {
 	const board = makeBoard(memory())
 	board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
-	board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
+	board.bots.connect(AGENT, "Claude", person("ada@example.com", 2))
 	return board
 }
 const clientOf = (board: Board) =>
@@ -104,17 +104,17 @@ describe("the server's answers", () => {
 			Effect.gen(function* () {
 				const api = yield* clientOf(makeBoard(memory()))
 				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
-				const [list, agents, code, stars, me] = yield* Effect.all(
+				const [list, bots, code, stars, me] = yield* Effect.all(
 					[
 						Effect.flip(api.IssueList({ filter: {}, order: "board", take: 10 }, stranger)),
-						Effect.flip(api.Agents(undefined, stranger)),
+						Effect.flip(api.Bots(undefined, stranger)),
 						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
 						Effect.flip(api.Stars(undefined, stranger)),
 						api.Me(undefined, stranger),
 					],
 					{ concurrency: "unbounded" },
 				)
-				for (const refused of [list, agents, code, stars]) {
+				for (const refused of [list, bots, code, stars]) {
 					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
 				}
 				// nobody has joined this board: the first to sign in may start it
@@ -166,27 +166,27 @@ describe("the server's answers", () => {
 		}),
 	)
 
-	it.effect("any member reads every connected agent's name, and nothing its person chose", () =>
+	it.effect("any member reads every connected bot's name, and nothing its person chose", () =>
 		Effect.gen(function* () {
 			const board = joined()
 			const api = yield* clientOf(board)
 			const BEN = { headers: { [ACTOR_HEADER]: "ben@example.com" } }
 			board.people.invite("ben@example.com", person("ada@example.com", 3))
 			// not a member yet: nothing
-			assert.strictEqual(yield* refusedTag(api.AgentNames(undefined, BEN)), "NotAMember")
+			assert.strictEqual(yield* refusedTag(api.BotNames(undefined, BEN)), "NotAMember")
 			yield* api.Join({ name: "Ben" }, BEN)
 			const gone = `agent_${"d".repeat(32)}`
-			board.agents.connect(gone, "Codex", person("ada@example.com", 4))
-			board.agents.disconnect(gone, person("ada@example.com", 5))
+			board.bots.connect(gone, "Codex", person("ada@example.com", 4))
+			board.bots.disconnect(gone, person("ada@example.com", 5))
 			// Ben's own list holds none of Ada's; the names hold hers, by name and person only
-			assert.deepStrictEqual(yield* api.Agents(undefined, BEN), [])
-			assert.deepStrictEqual(yield* api.AgentNames(undefined, BEN), [
+			assert.deepStrictEqual(yield* api.Bots(undefined, BEN), [])
+			assert.deepStrictEqual(yield* api.BotNames(undefined, BEN), [
 				{ id: AGENT, client: "Claude", owner: "ada@example.com", connectedAt: 2 },
 			])
 		}),
 	)
 
-	it.effect("a person joins, files an issue, an agent edits it, and history says who", () =>
+	it.effect("a person joins, files an issue, a bot edits it, and history says who", () =>
 		Effect.gen(function* () {
 			const api = yield* clientOf(joined())
 			assert.deepStrictEqual(yield* api.Me(undefined, ADA), {
@@ -250,7 +250,7 @@ describe("the server's answers", () => {
 			)
 			assert.strictEqual(stranger.tag, "NotAMember")
 			yield* api.Join({ name: "Ada" }, ADA)
-			board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
+			board.bots.connect(AGENT, "Claude", person("ada@example.com", 2))
 			yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			yield* api.IssueEdit({ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" }, ADA)
 			const stale = yield* Effect.flip(
@@ -324,16 +324,16 @@ describe("the server's answers", () => {
 			const board = joined()
 			const api = yield* clientOf(board)
 			assert.deepStrictEqual(
-				(yield* api.Agents(undefined, ADA)).map((agent) => [agent.client, agent.connected]),
+				(yield* api.Bots(undefined, ADA)).map((bot) => [bot.client, bot.connected]),
 				[["Claude", true]],
 			)
 			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
 			yield* api.ProjectEdit({ id: "p", field: "archived", was: false, to: true, key: "k2" }, ADA)
-			const agent = yield* Effect.flip(api.ProjectPurge({ id: "p", key: "k3" }, CLAUDE))
-			assert.strictEqual(agent.tag, "PeopleOnly")
-			const itself = yield* Effect.flip(api.AgentDisconnect({ id: AGENT }, CLAUDE))
+			const bot = yield* Effect.flip(api.ProjectPurge({ id: "p", key: "k3" }, CLAUDE))
+			assert.strictEqual(bot.tag, "PeopleOnly")
+			const itself = yield* Effect.flip(api.BotDisconnect({ id: AGENT }, CLAUDE))
 			assert.strictEqual(itself.tag, "PeopleOnly")
-			assert.isFalse((yield* api.AgentDisconnect({ id: AGENT }, ADA)).connected)
+			assert.isFalse((yield* api.BotDisconnect({ id: AGENT }, ADA)).connected)
 			const after = yield* Effect.flip(
 				api.IssueFile({ issue: { id: "a", title: "First" }, key: "k4" }, CLAUDE),
 			)
@@ -428,21 +428,19 @@ describe("the server's answers", () => {
 			}),
 	)
 
-	it.effect("every person-only operation is refused to an agent acting for its person", () =>
+	it.effect("every person-only operation is refused to a bot acting for its person", () =>
 		Effect.gen(function* () {
 			const board = joined()
 			const ada = person("ada@example.com", 3)
 			board.projects.create({ id: "p", title: "Old" }, ada, "k0")
 			board.projects.edit("p", "archived", false, true, ada, "k1")
 			const api = yield* clientOf(board)
-			const claude = board.agents.admit("ada@example.com", AGENT, "mcp", 4)
+			const claude = board.bots.admit("ada@example.com", AGENT, "mcp", 4)
 			// one call per entry: a new entry on the list without one here fails to compile
-			const asAgent: Record<PersonOnly, Effect.Effect<string>> = {
+			const asBot: Record<PersonOnly, Effect.Effect<string>> = {
 				Join: refusedTag(api.Join({ name: "Claude" }, CLAUDE)),
-				ConnectAgent: thrown(() =>
-					board.agents.connect(`agent_${"d".repeat(32)}`, "Other", claude),
-				),
-				DisconnectAgent: refusedTag(api.AgentDisconnect({ id: AGENT }, CLAUDE)),
+				ConnectBot: thrown(() => board.bots.connect(`agent_${"d".repeat(32)}`, "Other", claude)),
+				DisconnectBot: refusedTag(api.BotDisconnect({ id: AGENT }, CLAUDE)),
 				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
 				ImportIssue: refusedTag(
 					api.IssueImport(
@@ -461,7 +459,7 @@ describe("the server's answers", () => {
 				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),
 				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
 				AnswerApproval: refusedTag(api.ApprovalAnswer({ id: "none", yes: true }, CLAUDE)),
-				ChangeAgent: refusedTag(api.AgentSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
+				ChangeBot: refusedTag(api.BotSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
 				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
 				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
 				Machine: refusedTag(api.Machines(undefined, CLAUDE)),
@@ -470,16 +468,16 @@ describe("the server's answers", () => {
 				),
 				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
 				ReviewSession: refusedTag(
-					api.SessionReview({ agent: AGENT, day: "2026-12-11", on: true }, CLAUDE),
+					api.SessionReview({ bot: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),
 				GoBack: refusedTag(api.GoBack({ type: "issue", id: "t", seq: 1, key: "g" }, CLAUDE)),
 				UndoGroup: refusedTag(api.GroupUndo({ group: { from: 0, until: 1 }, key: "gu" }, CLAUDE)),
 				UndoSession: refusedTag(
-					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
+					api.SessionUndo({ bot: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
 				),
 			}
 			for (const operation of PERSON_ONLY) {
-				assert.strictEqual(yield* asAgent[operation], "PeopleOnly", operation)
+				assert.strictEqual(yield* asBot[operation], "PeopleOnly", operation)
 			}
 		}),
 	)
@@ -604,9 +602,9 @@ describe("the server's answers", () => {
 			const board = joined()
 			const api = yield* clientOf(board)
 			// Claude isn't trusted: what it files and says is marked
-			yield* api.IssueFile({ issue: { id: "t", title: "From the agent" }, key: "k1" }, CLAUDE)
+			yield* api.IssueFile({ issue: { id: "t", title: "From the bot" }, key: "k1" }, CLAUDE)
 			yield* api.MessagePost(
-				{ message: { id: "m1", homeType: "issue", home: "t", body: "Agent's words" }, key: "k2" },
+				{ message: { id: "m1", homeType: "issue", home: "t", body: "Bot's words" }, key: "k2" },
 				CLAUDE,
 			)
 			yield* api.MessagePost(

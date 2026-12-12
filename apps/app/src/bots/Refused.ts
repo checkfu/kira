@@ -5,7 +5,7 @@ import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { ago } from "../Dates.ts"
-import { actorName, actorsOf, Agents, People, RefusalsOf } from "../Kira.ts"
+import { actorName, actorsOf, Bots, People, RefusalsOf } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -13,14 +13,14 @@ import { loading, part } from "./parts.ts"
 
 /** The commands that did nothing, newest first: who sent each and why it was refused. */
 export const Refused = Html.component({
-	name: "AgentRefusals",
+	name: "BotRefusals",
 	// the shell's clock: this screen says how long ago things were
 	reads: { now: nowSource },
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
 		refusals: { query: RefusalsOf, args: () => ({ take: 100 }) },
 	},
 }).make({
@@ -29,9 +29,9 @@ export const Refused = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const now = nowOf(h)
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.refusals))
-		// "Ada", or "Ada via Claude" when an agent sent it for her
+		// "Ada", or "Ada via Claude" when a bot sent it for her
 		const whoOf = (line: RefusalNoted) => actorName(actors, line)
 		return Page(
 			h,

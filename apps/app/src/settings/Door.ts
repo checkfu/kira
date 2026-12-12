@@ -2,7 +2,7 @@ import { Query } from "effect/ui"
 import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 
-/** Where agents connect: the door's MCP endpoint, or null where the app can't tell (local dev). */
+/** Where bots connect: the door's MCP endpoint, or null where the app can't tell (local dev). */
 export class GetDoor extends Query.Service<GetDoor>()("kira/GetDoor", {
 	success: Schema.Struct({ url: Schema.NullOr(Schema.String) }),
 	staleTime: "1 hour",

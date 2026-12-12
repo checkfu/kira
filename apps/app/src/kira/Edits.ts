@@ -1,4 +1,4 @@
-import { AgentId } from "@kira/board/Agents"
+import { BotId } from "@kira/board/Bots"
 import type { Undone } from "@kira/board/Api"
 import type { IssueListed } from "@kira/board/Issues"
 import { Schema } from "effect"
@@ -143,7 +143,7 @@ export const editProject = (
 	return EditProject.make({ id: shown.id, field, was: shown[field], to }).pipe(settled(request))
 }
 
-export { AgentId }
+export { BotId }
 /**
  * Ends a command as one message that carries why it failed, in the board's
  * own words, or null when it didn't: `.pipe(settledAs((reason) => Saved({ reason })))`.
