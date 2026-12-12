@@ -18,10 +18,11 @@ import {
 	EndCode,
 	END_WORDS,
 	SendCode,
+	saidBy,
 	turnsOf,
 } from "./CodeRun.ts"
 import type { Turn } from "./CodeRun.ts"
-import { CodeGet, failureText, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
+import { BotNames, Bots, CodeGet, failureText, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { projectHref } from "./routes.ts"
 import { CodeTerminalPage } from "./CodeTerminalPage.ts"
@@ -111,6 +112,7 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
+	saidBy: { alignSelf: "flex-end", color: color.muted, fontSize: font.xs },
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -204,6 +206,9 @@ export const CodeSessionPage = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		// whose bots said something to it: theirs, and everyone's connected ones
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 	},
 })
@@ -301,6 +306,18 @@ export const CodeSessionPage = Html.component({
 					? undefined
 					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 			const turns = turnsOf(model.events, model.preview)
+			const history = Option.getOrElse(
+				Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
+				() => [],
+			)
+			const said = saidBy(turns, history)
+			const unsent = history.filter((line) => line.field === "unsent")
+			const botNames = new Map(
+				[
+					...Option.getOrElse(AsyncResult.value(h.queries.named), () => []),
+					...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
+				].map((bot) => [bot.id, bot.client]),
+			)
 			const run =
 				card === undefined || card.life._tag === "Hosted"
 					? "running"
@@ -435,8 +452,25 @@ export const CodeSessionPage = Html.component({
 									run === "running" &&
 									(prompt === "" || model.lost !== null) &&
 									h.p.attrs(sx(styles.note)).children(model.lost ?? "Loading the session…"),
-								turns.map((turn, index) =>
-									turnView(h, h.props.id, turn, label, index === turns.length - 1),
+								turns.map((turn, index) => {
+									const bot = said.get(turn.id)
+									return turnView(
+										h,
+										h.props.id,
+										turn,
+										label,
+										index === turns.length - 1,
+										bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
+									)
+								}),
+								// what a bot said that never reached the host: when, never what
+								unsent.map((line) =>
+									h.p
+										.key(`unsent:${line.seq}`)
+										.attrs({ role: "status", ...sx(styles.note) })
+										.children(
+											`Something a bot said to this session ${ago(line.at, now)} was not sent: the host did not take it within an hour, or the session could no longer hear it.`,
+										),
 								),
 								model.lost !== null &&
 									turns.length > 0 &&
@@ -489,13 +523,32 @@ export const CodeSessionPage = Html.component({
 		Component.provide(CodeFeed.layer),
 	)
 
-const turnView = <M>(h: Html.H<M>, session: string, turn: Turn, model: string, last: boolean) => {
+/** How long ago, in words: "just now", "5 minutes ago". */
+const ago = (at: number, now: number | null) => {
+	const minutes = now === null ? 0 : Math.floor((now - at) / 60_000)
+	return minutes < 1
+		? "just now"
+		: minutes < 60
+			? `${minutes} minute${minutes === 1 ? "" : "s"} ago`
+			: `${Math.floor(minutes / 60)} hour${minutes < 120 ? "" : "s"} ago`
+}
+
+const turnView = <M>(
+	h: Html.H<M>,
+	session: string,
+	turn: Turn,
+	model: string,
+	last: boolean,
+	/** the bot that said this turn's message, by name, when a bot did rather than the person */
+	bot?: string,
+) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
 	return h.article
 		.key(turn.id)
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
 		.children(
+			bot !== undefined && h.span.attrs(sx(styles.saidBy)).children(`${bot} said`),
 			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
 			turn.items.map((item) =>
 				item._tag === "Text"

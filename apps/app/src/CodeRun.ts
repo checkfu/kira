@@ -327,6 +327,33 @@ const stopState = (reason: string): Turn["state"] =>
 				? "failed"
 				: "done"
 
+/** How much earlier than the host's clock a line of history may be and still be its message's. */
+const SAID_SKEW = 5000
+
+/**
+ * Which turns a bot asked for, by its id: each time history says a bot said
+ * something to the session, the first turn after it that is not the first one
+ * and not another's. History holds who and when, never the text, so the
+ * text is the host's, matched to the line by time.
+ */
+export const saidBy = (
+	turns: ReadonlyArray<Pick<Turn, "id" | "startedAt">>,
+	history: ReadonlyArray<{ readonly field: string; readonly by: string; readonly at: number }>,
+): ReadonlyMap<string, string> => {
+	const said = new Map<string, string>()
+	for (const line of history
+		.filter((each) => each.field === "said")
+		.toSorted((a, b) => a.at - b.at)) {
+		const turn = turns
+			.slice(1)
+			.find((each) => !said.has(each.id) && Date.parse(each.startedAt) >= line.at - SAID_SKEW)
+		if (turn !== undefined) {
+			said.set(turn.id, line.by)
+		}
+	}
+	return said
+}
+
 /** A session's events, as turns: each message the person sent and what the agent did with it. */
 export const turnsOf = (
 	events: ReadonlyArray<CodeEvent>,

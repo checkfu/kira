@@ -2,14 +2,14 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
-import { EndCode } from "../src/CodeRun.ts"
+import { EndCode, saidBy } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -128,6 +128,8 @@ describe("A hosted session's page", () => {
 					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("detail", { session, history: [], asked: null, discussed: [] })
 						.loaded("projects", [])
+						.loaded("bots", [])
+						.loaded("named", [])
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: "End session" }))
 						.expect(dialog)
@@ -167,4 +169,60 @@ describe("A hosted session's page", () => {
 			)
 		}
 	}, 30_000)
+
+	it("says when something a bot said to it was not sent, and never what", async () => {
+		const { board, layer } = hosted(ADA, false, "running")
+		board.code.say(
+			"code_one",
+			{ id: "say_1", text: "the secret plan" },
+			person(ADA, Date.now()),
+			"k",
+		)
+		board.code.dropped("say_1", person(ADA, Date.now()))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"Something a bot said to this session just now was not sent: the host did not take it within an hour, or the session could no longer hear it.",
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("the secret plan")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+})
+
+/** A history line's time, from the host's ISO words. */
+const at = (iso: string) => Date.parse(iso)
+
+describe("which turns a bot asked for", () => {
+	const turns = [
+		{ id: "t1", startedAt: "2027-01-15T08:00:00.000Z" },
+		{ id: "t2", startedAt: "2027-01-15T08:05:00.000Z" },
+		{ id: "t3", startedAt: "2027-01-15T08:10:00.000Z" },
+	]
+
+	it("is each line's next turn after it, never the first, never one twice", () => {
+		assert.deepStrictEqual(
+			[
+				...saidBy(turns, [
+					{ field: "said", by: "agent_b", at: at("2027-01-15T08:09:59.000Z") },
+					// a little after the host's own clock still finds its turn
+					{ field: "said", by: "agent_a", at: at("2027-01-15T08:05:03.000Z") },
+					{ field: "title", by: "agent_c", at: at("2027-01-15T07:00:00.000Z") },
+				]),
+			],
+			[
+				["t2", "agent_a"],
+				["t3", "agent_b"],
+			],
+		)
+		// the first turn is the start: a line before it is matched to none
+		assert.deepStrictEqual(
+			[...saidBy(turns.slice(0, 1), [{ field: "said", by: "agent_a", at: 0 }])],
+			[],
+		)
+	})
 })
