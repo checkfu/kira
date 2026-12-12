@@ -227,6 +227,7 @@ const REACH = {
 	EmojiSet: { person: "Emoji" },
 	NotificationsSet: { person: "Notifications" },
 	NoticeMark: { person: "Notice" },
+	AutomationNoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },
 
 	CodeEdit: { notYet: "a coding session is its person's own; bots start none in phase 1" },

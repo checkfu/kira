@@ -30,6 +30,25 @@ export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice",
 	)
 }
 
+/** Marks what an automation told the signed-in person read, unread or done. */
+export class MarkAutomationNotice extends Command.Service<MarkAutomationNotice>()(
+	"kira/MarkAutomationNotice",
+	{
+		args: { id: Schema.Int, state: NoticeState },
+		success: Schema.Void,
+		error: Failure,
+		invalidates: () => [InboxOf],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, state }) =>
+					UiRpc.wrap(client.AutomationNoticeMark({ id, state })),
+		),
+	)
+}
+
 /** How the signed-in person hears of things: a browser notice while Kira is in another tab. */
 export class NotifySettingsOf extends UiRpc.QueryService<NotifySettingsOf>()(
 	"kira/NotifySettings",
@@ -147,6 +166,7 @@ export const NoticesData = pipe(
 	and(refreshed(ApprovalsOf)),
 	// the rest: commands
 	and(held(MarkNotice)),
+	and(held(MarkAutomationNotice)),
 	and(held(SetNotifySettings)),
 	and(held(AskNotifyPermission)),
 	and(held(ShowBrowserNotice)),

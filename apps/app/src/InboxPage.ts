@@ -1,6 +1,6 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
-import type { InboxNotice } from "@kira/board/Notices"
+import type { AutomationNotice, InboxNotice } from "@kira/board/Notices"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Head, UiSchema } from "effect/ui"
@@ -12,6 +12,7 @@ import {
 	BotNames,
 	GetMe,
 	InboxOf,
+	MarkAutomationNotice,
 	MarkNotice,
 	People,
 	prefixShown,
@@ -22,7 +23,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
-import { atMessage, inboxHref, noticeHref } from "./routes.ts"
+import { atMessage, automationHref, inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -86,6 +87,18 @@ const rowOf = (
 	}
 }
 
+/** What an automation told this person, as a row: its id marked apart, linking to the automation. */
+const AUTOMATION_ROW = "automation:"
+const automationRowOf = (notice: AutomationNotice): InboxItem => ({
+	id: `${AUTOMATION_ROW}${notice.id}`,
+	title: notice.title,
+	// it says why outright: "It turned itself off: 3 runs in a row failed."
+	summary: notice.why,
+	href: automationHref(notice.automation),
+	at: new Date(notice.at).toISOString(),
+	read: notice.state !== "unread",
+})
+
 const InboxPageMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
@@ -119,10 +132,13 @@ export const InboxPage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($, message) => {
+		const marked = settledAs((reason) => InboxPageMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
-			MarkNotice.make({ id: Number(item), state }).pipe(
-				settledAs((reason) => InboxPageMessage.Marked({ reason })),
-			)
+			item.startsWith(AUTOMATION_ROW)
+				? MarkAutomationNotice.make({ id: Number(item.slice(AUTOMATION_ROW.length)), state }).pipe(
+						marked,
+					)
+				: MarkNotice.make({ id: Number(item), state }).pipe(marked)
 		return InboxPageMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
@@ -186,7 +202,11 @@ export const InboxPage = Html.component({
 									key: "inbox",
 									props: {
 										label: "Inbox",
-										items: shown.map((notice) => rowOf(notice, prefix, actors, shows)),
+										// what automations told them goes in among the rest, newest first, under All
+										items: [
+											...shown.map((notice) => rowOf(notice, prefix, actors, shows)),
+											...(shows === "all" ? (inbox?.automations ?? []).map(automationRowOf) : []),
+										].toSorted((one, other) => other.at.localeCompare(one.at)),
 										current: h.props.open,
 										// the shell's shared time; before its first reading the list goes without
 										...(now === null ? {} : { now: new Date(now).toISOString() }),

@@ -165,7 +165,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
 	const approvals = makeApprovals(sql)
-	const automations = makeAutomations(sql, records, approvals, (id) => {
+	const automations = makeAutomations(sql, records, approvals, notices, (id) => {
 		const bot = bots.get(id)
 		return bot !== undefined && bot.connected && !bot.paused && bot.mayWrite
 	})
