@@ -26,7 +26,7 @@ import { CodeChip, withCodeChips } from "./CodeChips.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
 import {
 	mentionablesOf,
-	mentionedAgentsOf,
+	mentionedBotsOf,
 	mentionRuns,
 	storedMentions,
 	typedMentions,
@@ -534,7 +534,7 @@ const namedIn = (queries: {
 	const people = peopleOf(queries.people)
 	return [
 		...people,
-		...mentionedAgentsOf(
+		...mentionedBotsOf(
 			people,
 			Option.getOrElse(AsyncResult.value(queries.named), () => []),
 		),
