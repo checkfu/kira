@@ -5,8 +5,16 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CreateDoc, Docs, failureText, liveProjectsOf, Projects } from "./Kira.ts"
-import { AppRoute, designHref, docHref } from "./routes.ts"
+import {
+	CreateDoc,
+	CreateTable,
+	Docs,
+	failureText,
+	liveProjectsOf,
+	Projects,
+	TablesOf,
+} from "./Kira.ts"
+import { AppRoute, designHref, docHref, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -60,6 +68,8 @@ const INDENT = [indent.l0, indent.l1, indent.l2, indent.l3, indent.l4]
 const DocsSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	ClickedNewTable: {},
+	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
 })
 
@@ -83,6 +93,7 @@ export const DocsSidebar = Html.component({
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
 		projects: { query: Projects, args: () => ({}) },
+		tables: { query: TablesOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -103,6 +114,24 @@ export const DocsSidebar = Html.component({
 					? $.evolve({ error: reason })
 					: $.run(
 							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
+								Command.as(DocsSidebarMessage.Navigated()),
+							),
+						),
+			ClickedNewTable: () =>
+				$.evolve({ error: null }).run(
+					CreateTable.make({ title: "Untitled table" }).pipe(
+						Command.match({
+							onSuccess: (id) => DocsSidebarMessage.CreatedTable({ id, reason: null }),
+							onFailure: (failure) =>
+								DocsSidebarMessage.CreatedTable({ id: null, reason: failureText(failure) }),
+						}),
+					),
+				),
+			CreatedTable: ({ id, reason }) =>
+				id === null
+					? $.evolve({ error: reason })
+					: $.run(
+							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
 								Command.as(DocsSidebarMessage.Navigated()),
 							),
 						),
@@ -160,6 +189,33 @@ export const DocsSidebar = Html.component({
 					.attrs({ "aria-label": project.title, ...sx(sidebar.group) })
 					.children(h.h3.attrs(sx(sidebar.groupName)).children(project.title), inside),
 			),
+			// tables sit beside docs: at the top of the workspace, each a page of rows
+			props.kind === "doc" &&
+				h.section
+					.key("tables")
+					.attrs({ "aria-label": "Tables", ...sx(sidebar.group) })
+					.children(
+						h.h3.attrs(sx(sidebar.groupName)).children("Tables"),
+						Option.getOrElse(AsyncResult.value(h.queries.tables), () => [])
+							.filter((table) => !table.archived)
+							.map((table) =>
+								h.a
+									.key(table.id)
+									.attrs({
+										href: tableHref(table.id),
+										"aria-current": props.current === table.id ? "page" : undefined,
+										...sx(sidebar.link, indent.l0, props.current === table.id && sidebar.current),
+									})
+									.children(
+										FrameIcon(h, "grid"),
+										h.span.attrs(sx(styles.title)).children(table.title),
+									),
+							),
+						h.button
+							.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
+							.on("click", DocsSidebarMessage.ClickedNewTable())
+							.children(FrameIcon(h, "plus"), "New table"),
+					),
 		)
 	},
 })

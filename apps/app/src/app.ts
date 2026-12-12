@@ -8,6 +8,7 @@ import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NowProvider } from "./Now.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
+import { TablePage } from "./TablePage.ts"
 import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -138,6 +139,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	InboxNotice: "inbox",
 	Docs: "docs",
 	Doc: "docs",
+	Table: "docs",
 	Designs: "designs",
 	Design: "designs",
 	Chat: "chat",
@@ -262,6 +264,8 @@ export const app = createApp({
 				return DocsPage(h, { key: "designs", props: { kind: "design" } })
 			case "Design":
 				return DesignPage(h, { key: `design:${route.params.id}`, props: { id: route.params.id } })
+			case "Table":
+				return TablePage(h, { key: `table:${route.params.id}`, props: { id: route.params.id } })
 			case "Doc":
 				return DocPage(h, {
 					key: `doc:${route.params.id}`,
@@ -365,7 +369,10 @@ export const app = createApp({
 					return [
 						DocsSidebar(h, {
 							key: "docs-sidebar",
-							props: { kind: "doc", current: route._tag === "Doc" ? route.params.id : null },
+							props: {
+								kind: "doc",
+								current: route._tag === "Doc" || route._tag === "Table" ? route.params.id : null,
+							},
 						}),
 					]
 				case "designs":

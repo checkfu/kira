@@ -1,0 +1,223 @@
+import { Api } from "@kira/board/Api"
+import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
+import { Refused } from "@kira/board/Refused"
+import { Id, Title } from "@kira/board/Values"
+import { pipe, Effect, Option, Schema } from "effect"
+import { Command, Query, UiRpc } from "effect/ui"
+import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+
+// Tables, as the screens read and change them: the tables, one table with its fields, its rows a
+// page at a time, and each change through its RPC under a key of its own.
+
+/** How many rows a page holds. */
+export const ROWS_A_PAGE = 200
+
+/** The tables at the top of the workspace, or of one project, newest first. */
+export class TablesOf extends UiRpc.QueryService<TablesOf>()("kira/Tables", {
+	group: Api,
+	client: KiraClient,
+	tag: "TableList",
+	staleTime: "1 minute",
+}) {}
+
+/** One table, with its fields. */
+export class TableOf extends UiRpc.QueryService<TableOf>()("kira/Table", {
+	group: Api,
+	client: KiraClient,
+	tag: "TableGet",
+	staleTime: "30 seconds",
+}) {}
+
+const RowPage = Schema.Struct({ rows: Schema.Array(DataRow), next: Schema.NullOr(Schema.String) })
+
+/** A table's rows, a page at a time, in the order they were added: more as the reader scrolls. */
+export class RowsOf extends Query.InfiniteService<RowsOf>()("kira/Rows", {
+	args: { table: Id },
+	page: RowPage,
+	items: (page) => page.rows,
+	key: (row) => row.id,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	cursor: Schema.String,
+	next: (page) => Option.fromNullishOr(page.next),
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ table }, cursor) =>
+					UiRpc.wrap(
+						client.RowList({
+							table,
+							take: ROWS_A_PAGE,
+							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
+						}),
+					),
+		),
+	)
+}
+
+/** Makes a table at the top, under a new id, with a Name field to start with, and answers the id. */
+export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTable", {
+	args: { title: Title, project: Schema.optional(Schema.NullOr(Id)) },
+	success: Id,
+	error: Failure,
+	invalidates: () => [TablesOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ title, project }) =>
+					Effect.tap(newId("table"), (id) =>
+						Effect.andThen(
+							UiRpc.wrap(
+								keyed((key) =>
+									client.TableCreate({
+										table: { id, title, ...(project === undefined ? {} : { project }) },
+										key,
+									}),
+								),
+							),
+							Effect.flatMap(newId("field"), (field) =>
+								UiRpc.wrap(
+									keyed((key) =>
+										client.FieldAdd({
+											table: id,
+											field: { id: field, name: "Name", kind: "text" },
+											key,
+										}),
+									),
+								),
+							),
+						),
+					),
+		),
+	)
+}
+
+/** Renames a table. */
+export class RenameTable extends Command.Service<RenameTable>()("kira/RenameTable", {
+	args: { id: Id, was: Title, title: Title },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ id }) => [TableOf.entry({ id }), TablesOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, title }) =>
+					Effect.asVoid(
+						UiRpc.wrap(
+							keyed((key) => client.TableEdit({ id, field: "title", was, to: title, key })),
+						),
+					),
+		),
+	)
+}
+
+/** Adds a field, under a new id. */
+export class AddField extends Command.Service<AddField>()("kira/AddField", {
+	args: { table: Id, field: NewField.mapFields(({ id: _, ...fields }) => fields) },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ table }) => [TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ table, field }) =>
+					Effect.flatMap(newId("field"), (id) =>
+						Effect.asVoid(
+							UiRpc.wrap(keyed((key) => client.FieldAdd({ table, field: { ...field, id }, key }))),
+						),
+					),
+		),
+	)
+}
+
+/** Renames a field, sets its choices, or retires or restores it. */
+export class EditField extends Command.Service<EditField>()("kira/EditField", {
+	args: { table: Id, field: Schema.String, change: FieldChange },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ table }) => [TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ table, field, change }) =>
+					Effect.asVoid(
+						UiRpc.wrap(keyed((key) => client.FieldEdit({ table, field, change, key }))),
+					),
+		),
+	)
+}
+
+/** Adds a row, under a new id, with the cells given, and answers its id. */
+export class AddRow extends Command.Service<AddRow>()("kira/AddRow", {
+	args: { table: Id, cells: Cells },
+	success: Id,
+	error: Failure,
+	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ table, cells }) =>
+					Effect.tap(newId("row"), (id) =>
+						UiRpc.wrap(keyed((key) => client.RowAdd({ row: { id, table, cells }, key }))),
+					),
+		),
+	)
+}
+
+/** Writes some cells of a row, each as the writer saw it. */
+export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
+	args: { table: Id, id: Id, was: Cells, now: Cells },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ table }) => [RowsOf.entry({ table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, now }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.RowCells({ id, was, now, key })))),
+		),
+	)
+}
+
+/** Archives a row, or restores it. */
+export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow", {
+	args: { table: Id, id: Id, archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					Effect.asVoid(
+						UiRpc.wrap(
+							keyed((key) =>
+								client.RowEdit({ id, field: "archived", was: !archived, to: archived, key }),
+							),
+						),
+					),
+		),
+	)
+}
+
+/** Everything tables need, read and changed. */
+export const TablesData = pipe(
+	refreshed(TablesOf),
+	and(refreshed(TableOf)),
+	and(refreshed(RowsOf)),
+	and(held(CreateTable)),
+	and(held(RenameTable)),
+	and(held(AddField)),
+	and(held(EditField)),
+	and(held(AddRow)),
+	and(held(SetCells)),
+	and(held(ArchiveRow)),
+)

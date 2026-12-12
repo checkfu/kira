@@ -1,0 +1,510 @@
+import { Command, Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
+import {
+	AddField,
+	AddRow,
+	EditField,
+	failureText,
+	People,
+	peopleOf,
+	readFailed,
+	refusedAs,
+	RowsOf,
+	SetCells,
+	TableOf,
+} from "./Kira.ts"
+import { isMember } from "./Members.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { record } from "./RecordPage.ts"
+import { docsHref } from "./routes.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
+import { Dialog } from "./ui/uicontext/components/Dialog.ts"
+import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
+import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
+import { View } from "./ui/uicontext/components/domain/Record.ts"
+import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
+// the frozen title column. A cell is written in place, as one write of that cell as the writer saw
+// it, so two people writing different cells of a row never refuse each other. Fields are added,
+// renamed and retired from the column headers; retired ones wait under the grid to be restored.
+
+/** The kinds a field can be added as here; a link field is set through the door for now. */
+const KINDS = [
+	{ kind: "text", label: "Text" },
+	{ kind: "number", label: "Number" },
+	{ kind: "date", label: "Date" },
+	{ kind: "choice", label: "Choice" },
+	{ kind: "status", label: "Status" },
+	{ kind: "person", label: "Person" },
+] as const
+const AddedKind = Schema.Literals(KINDS.map((each) => each.kind))
+type AddedKind = typeof AddedKind.Type
+
+/** A new status field's choices, one in each group but dropped. */
+const STATUS_CHOICES: ReadonlyArray<Choice> = [
+	{ name: "Not started", group: "todo" },
+	{ name: "In progress", group: "doing" },
+	{ name: "Done", group: "done" },
+]
+
+const COLUMN_ACTIONS = [
+	{ id: "rename", label: "Rename field" },
+	{ id: "retire", label: "Retire field" },
+]
+
+/** How many settled edits the grid is told about: enough for those still on screen. */
+const OUTCOMES_KEPT = 50
+
+const FieldForm = Schema.Struct({
+	/** the field being renamed, or null for a new one */
+	field: Schema.NullOr(Schema.String),
+	name: Schema.String,
+	kind: AddedKind,
+	/** a choice field's choices, separated by commas */
+	choices: Schema.String,
+})
+
+const TablePageMessage = UiSchema.TaggedEnum({
+	Edited: {
+		request: Schema.String,
+		item: Schema.String,
+		key: Schema.String,
+		value: Schema.Unknown,
+	},
+	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	AskedRow: { title: Schema.optional(Schema.String) },
+	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	AskedField: {},
+	ColumnAction: { key: Schema.String, action: Schema.String },
+	TypedName: { value: Schema.String },
+	PickedKind: { value: Schema.String },
+	TypedChoices: { value: Schema.String },
+	SubmittedField: {},
+	ClosedField: {},
+	Restored: { field: Schema.String },
+	FieldDone: { reason: Schema.NullOr(Schema.String) },
+	ChangedView: { view: View },
+	AskedMore: {},
+})
+
+const styles = stylex.create({
+	body: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.md,
+		flexGrow: 1,
+		minHeight: 0,
+		paddingBlock: space.md,
+		paddingInline: space.lg,
+	},
+	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	foot: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
+	retired: { color: color.muted, fontSize: font.sm },
+	form: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 320 },
+	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
+})
+
+/** The field the title column shows: the first live text field. */
+const titleFieldOf = (fields: ReadonlyArray<TableField>) =>
+	fields.find((field) => !field.retired && field.kind === "text")
+
+/** A cell as the grid shows it. */
+const shown = (value: CellValue | undefined): Value =>
+	value === undefined || value === null
+		? null
+		: typeof value === "object"
+			? `${value.type} ${value.id}`
+			: value
+
+/** What the grid sent, as a cell: words, a number, or nothing. */
+const cellOf = (value: unknown): CellValue => {
+	if (typeof value === "number" && Number.isFinite(value)) {
+		return value
+	}
+	if (typeof value === "string") {
+		return value.trim() === "" ? null : value
+	}
+	if (Schema.is(Schema.Array(Schema.String))(value)) {
+		return value[0] ?? null
+	}
+	return null
+}
+
+const propertyOf = (
+	field: TableField,
+	people: ReadonlyArray<{ email: string; name: string }>,
+): Property => {
+	switch (field.kind) {
+		case "text":
+		case "number":
+		case "date":
+			return { key: field.id, label: field.name, kind: field.kind }
+		case "choice":
+		case "status":
+			return {
+				key: field.id,
+				label: field.name,
+				kind: "select",
+				options: field.choices.map((choice) => ({ value: choice.name, label: choice.name })),
+			}
+		case "person":
+			return {
+				key: field.id,
+				label: field.name,
+				kind: "person",
+				options: people.map((each) => ({ value: each.email, label: each.name })),
+			}
+		case "link":
+			return { key: field.id, label: field.name, kind: "text" }
+	}
+}
+
+const itemOf = (
+	row: DataRow,
+	fields: ReadonlyArray<TableField>,
+	title: TableField | undefined,
+): Item => {
+	const links = fields.filter((field) => field.kind === "link")
+	return {
+		id: row.id,
+		title: title === undefined ? "" : String(shown(row.cells[title.id]) ?? ""),
+		values: Object.fromEntries(fields.map((field) => [field.id, shown(row.cells[field.id])])),
+		...(links.length === 0
+			? {}
+			: {
+					cells: Object.fromEntries(
+						links.map((field) => [field.id, { locked: "A link is set through a bot for now." }]),
+					),
+				}),
+	}
+}
+
+const choicesOf = (text: string): ReadonlyArray<Choice> => [
+	...new Map(
+		text
+			.split(",")
+			.map((name) => name.trim())
+			.filter((name) => name !== "")
+			.map((name) => [name.toLowerCase(), { name }]),
+	).values(),
+]
+
+/** A table's page: its rows in a grid. */
+export const TablePage = Html.component({
+	name: "TablePage",
+	reads: { locale: localeSource },
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({
+		view: Schema.NullOr(View),
+		outcomes: Schema.Array(Outcome),
+		focus: Schema.NullOr(Schema.String),
+		form: Schema.NullOr(FieldForm),
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: TablePageMessage,
+	queries: {
+		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
+		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
+		people: { query: People, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ view: null, outcomes: [], focus: null, form: null, error: null }),
+	update: ($, message) => {
+		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
+		const settle = (request: string, outcome: Outcome) => [
+			...$.model.outcomes.filter((each) => each.request !== request).slice(-OUTCOMES_KEPT),
+			outcome,
+		]
+		const fieldDone = Command.match({
+			onSuccess: () => TablePageMessage.FieldDone({ reason: null }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				TablePageMessage.FieldDone({ reason: failureText(failure) }),
+		})
+		return TablePageMessage.match(message, {
+			Edited: ({ request, item, key, value }) => {
+				const field =
+					key === TITLE
+						? table === undefined
+							? undefined
+							: titleFieldOf(table.fields)
+						: table?.fields.find((each) => each.id === key)
+				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
+					(each) => each.id === item,
+				)
+				if (field === undefined || row === undefined) {
+					return $.evolve({
+						outcomes: settle(request, { _tag: "Refused", request, reason: "That cell is gone." }),
+					})
+				}
+				return $.evolve({ outcomes: settle(request, { _tag: "Pending", request }) }).run(
+					SetCells.make({
+						table: $.props.id,
+						id: item,
+						was: { [field.id]: row.cells[field.id] ?? null },
+						now: { [field.id]: cellOf(value) },
+					}).pipe(
+						Command.match({
+							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
+							onFailure: (failure) =>
+								TablePageMessage.Settled({ request, reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			Settled: ({ request, reason }) =>
+				$.evolve({
+					outcomes: settle(
+						request,
+						reason === null ? { _tag: "Accepted", request } : { _tag: "Refused", request, reason },
+					),
+				}),
+			AskedRow: ({ title }) => {
+				const field = table === undefined ? undefined : titleFieldOf(table.fields)
+				return $.evolve({ error: null }).run(
+					AddRow.make({
+						table: $.props.id,
+						cells:
+							field === undefined || title === undefined || title.trim() === ""
+								? {}
+								: { [field.id]: title },
+					}).pipe(
+						Command.match({
+							onSuccess: (id) => TablePageMessage.MadeRow({ id, reason: null }),
+							onFailure: (failure) =>
+								TablePageMessage.MadeRow({ id: null, reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			MadeRow: ({ id, reason }) => $.evolve(id === null ? { error: reason } : { focus: id }),
+			AskedField: () =>
+				$.evolve({ form: { field: null, name: "", kind: "text", choices: "" }, error: null }),
+			ColumnAction: ({ key, action }) => {
+				const field =
+					key === TITLE
+						? table === undefined
+							? undefined
+							: titleFieldOf(table.fields)
+						: table?.fields.find((each) => each.id === key)
+				if (field === undefined) {
+					return $.model
+				}
+				return action === "rename"
+					? $.evolve({
+							form: { field: field.id, name: field.name, kind: "text", choices: "" },
+							error: null,
+						})
+					: $.evolve({ error: null }).run(
+							EditField.make({
+								table: $.props.id,
+								field: field.id,
+								change: { retired: true },
+							}).pipe(fieldDone),
+						)
+			},
+			TypedName: ({ value }) =>
+				$.model.form === null ? $.model : $.evolve({ form: { ...$.model.form, name: value } }),
+			PickedKind: ({ value }) =>
+				$.model.form === null || !Schema.is(AddedKind)(value)
+					? $.model
+					: $.evolve({ form: { ...$.model.form, kind: value } }),
+			TypedChoices: ({ value }) =>
+				$.model.form === null ? $.model : $.evolve({ form: { ...$.model.form, choices: value } }),
+			SubmittedField: () => {
+				const form = $.model.form
+				const name = form?.name.trim() ?? ""
+				if (form === null || name === "") {
+					return $.model
+				}
+				if (form.field !== null) {
+					return $.run(
+						EditField.make({ table: $.props.id, field: form.field, change: { name } }).pipe(
+							fieldDone,
+						),
+					)
+				}
+				const choices =
+					form.kind === "status"
+						? STATUS_CHOICES
+						: form.kind === "choice"
+							? choicesOf(form.choices)
+							: []
+				return $.run(
+					AddField.make({
+						table: $.props.id,
+						field: { name, kind: form.kind, ...(choices.length === 0 ? {} : { choices }) },
+					}).pipe(fieldDone),
+				)
+			},
+			ClosedField: () => $.evolve({ form: null }),
+			Restored: ({ field }) =>
+				$.evolve({ error: null }).run(
+					EditField.make({ table: $.props.id, field, change: { retired: false } }).pipe(fieldDone),
+				),
+			FieldDone: ({ reason }) =>
+				$.evolve(reason === null ? { form: null, error: null } : { error: reason }),
+			ChangedView: ({ view }) => $.evolve({ view }),
+			AskedMore: () =>
+				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
+					? $.set($.model).loadMore("rows")
+					: $.model,
+		})
+	},
+	head: ({ queries }) => [
+		Head.title(Option.getOrUndefined(AsyncResult.value(queries.table))?.title ?? "Table"),
+	],
+	view: (h, model) => {
+		const table = Option.getOrUndefined(AsyncResult.value(h.queries.table))
+		if (table === undefined) {
+			return Page(
+				h,
+				{ trail: [{ label: "Docs", href: docsHref() }, { label: "Table" }] },
+				h.div
+					.attrs(sx(styles.body))
+					.children(
+						readFailed(h.queries.table) && !refusedAs(h.queries.table, "NotFound")
+							? NotLoaded(h, { key: "not-loaded", props: { what: "this table", page: true } })
+							: h.p
+									.attrs(sx(record.muted))
+									.children(
+										refusedAs(h.queries.table, "NotFound") ? "There's no such table." : "Loading…",
+									),
+					),
+			)
+		}
+		const live = table.fields.filter((field) => !field.retired)
+		const title = titleFieldOf(table.fields)
+		const columns = live.filter((field) => field !== title)
+		const people = peopleOf(h.queries.people).filter(isMember)
+		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
+		const rows = loaded?.items ?? []
+		const form = model.form
+		const retired = table.fields.filter((field) => field.retired)
+		return Page(
+			h,
+			{ trail: [{ label: "Docs", href: docsHref() }, { label: table.title }] },
+			h.div.attrs(sx(styles.body)).children(
+				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				h.div.attrs(sx(styles.grid)).children(
+					DataGrid(h, {
+						key: "grid",
+						props: {
+							label: table.title,
+							records: rows.map((row) => itemOf(row, columns, title)),
+							fields: columns.map((field) => propertyOf(field, people)),
+							...(model.view === null ? {} : { view: model.view }),
+							title: { label: title?.name ?? "Row", editable: title !== undefined },
+							selectable: false,
+							create: "New row",
+							addColumn: "Add a field",
+							columnActions: COLUMN_ACTIONS,
+							...(model.focus === null ? {} : { focusRecord: model.focus }),
+							peek: "sheet",
+							resizable: true,
+							loading: loaded === undefined && !readFailed(h.queries.rows),
+							empty: { title: "No rows yet", hint: "Add one with New row." },
+							outcomes: model.outcomes,
+						},
+						onEmit: only({
+							RequestedEdit: ({ request, item, key, value }) =>
+								TablePageMessage.Edited({ request, item, key, value }),
+							RequestedCreate: ({ title: typed }) =>
+								TablePageMessage.AskedRow(typed === undefined ? {} : { title: typed }),
+							RequestedAddColumn: () => TablePageMessage.AskedField(),
+							RequestedColumnAction: ({ key, action }) =>
+								TablePageMessage.ColumnAction({ key, action }),
+							RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
+						}),
+					}),
+				),
+				(loaded?.more._tag === "Available" || retired.length > 0) &&
+					h.div.attrs(sx(styles.foot)).children(
+						loaded?.more._tag === "Available" &&
+							Button(h, { size: "sm" })
+								.on("click", TablePageMessage.AskedMore())
+								.children("Show more rows"),
+						retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
+						retired.map((field) =>
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.key(field.id)
+								.attrs({ "aria-label": `Restore ${field.name}` })
+								.on("click", TablePageMessage.Restored({ field: field.id }))
+								.children(`${field.name}, restore`),
+						),
+					),
+			),
+			Dialog(h, {
+				open: form !== null,
+				onOpenChange: () => TablePageMessage.ClosedField(),
+				title: form?.field === null ? "Add a field" : "Rename field",
+				children: h.form
+					.attrs(sx(styles.form))
+					.on("submit", () => TablePageMessage.SubmittedField())
+					.children(
+						h.label.attrs(sx(styles.label)).children(
+							"Name",
+							Input(h)
+								.attrs({
+									name: "field-name",
+									"aria-label": "Field name",
+									value: form?.name ?? "",
+									autocomplete: "off",
+									required: "",
+								})
+								.on("input", ({ value }) => TablePageMessage.TypedName({ value })),
+						),
+						form?.field === null &&
+							h.label.attrs(sx(styles.label)).children(
+								"Kind",
+								Select(h)
+									.attrs({ name: "field-kind", "aria-label": "Kind" })
+									.on("change", ({ value }) => TablePageMessage.PickedKind({ value }))
+									.children(
+										KINDS.map((each) =>
+											h.option
+												.key(each.kind)
+												.attrs({
+													value: each.kind,
+													selected: form.kind === each.kind ? "" : undefined,
+												})
+												.children(each.label),
+										),
+									),
+							),
+						form?.field === null &&
+							form.kind === "choice" &&
+							h.label.attrs(sx(styles.label)).children(
+								"Choices, separated by commas",
+								Input(h)
+									.attrs({
+										name: "field-choices",
+										"aria-label": "Choices",
+										value: form.choices,
+										autocomplete: "off",
+									})
+									.on("input", ({ value }) => TablePageMessage.TypedChoices({ value })),
+							),
+					),
+				footer: [
+					Button(h, {}).on("click", TablePageMessage.ClosedField()).children("Cancel"),
+					Button(h)
+						.on("click", TablePageMessage.SubmittedField())
+						.children(form?.field === null ? "Add field" : "Rename"),
+				],
+			}),
+		)
+	},
+})
