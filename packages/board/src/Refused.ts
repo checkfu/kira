@@ -1,4 +1,4 @@
-import { Predicate, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 
 /**
  * Why a command did nothing. The door and the screens show the tag's
@@ -71,3 +71,50 @@ export const refusal = (tag: RefusalTag, detail?: string) =>
 
 export const isRefused = (thrown: unknown): thrown is Refused =>
 	Predicate.isTagged(thrown, "Refused")
+
+/**
+ * The HTTP status each refusal is answered with, wherever the board is asked
+ * over plain HTTP rather than the RPC contract. One table: 401 for no
+ * sign-in, 403 for who may, 404 for what isn't there, 400 for what was sent,
+ * and 409 for a request that was fine but the record's state says no.
+ */
+export const REFUSAL_STATUS = {
+	NotFound: 404,
+	Archived: 409,
+	Changed: 409,
+	BadInput: 400,
+	IdTaken: 409,
+	PeopleOnly: 403,
+	NotYours: 403,
+	NotArchived: 409,
+	HasChildren: 409,
+	CannotUndo: 409,
+	NameTaken: 409,
+	Ambiguous: 409,
+	SignedOut: 401,
+	NotAMember: 403,
+	IsDuplicate: 409,
+	IsOriginal: 409,
+	NotAllowedHere: 403,
+	BlockingBothWays: 409,
+	Unavailable: 409,
+	NeedsApproval: 403,
+	Paused: 403,
+	NotInvited: 403,
+	LastPerson: 409,
+	ReadOnlyAgent: 403,
+} satisfies { readonly [Tag in RefusalTag]: number }
+
+/**
+ * Asks the board, which answers or throws a refusal, as an Effect that
+ * fails with the refusal. Anything else thrown is a fault in Kira, not an
+ * answer, and stays a defect.
+ */
+export const asking = <A>(work: () => A): Effect.Effect<A, Refused> =>
+	Effect.suspend(() => {
+		try {
+			return Effect.succeed(work())
+		} catch (error) {
+			return isRefused(error) ? Effect.fail(error) : Effect.die(error)
+		}
+	})
