@@ -328,11 +328,16 @@ export const handlers = (
 		CodeGet: ({ id }, { headers }) =>
 			read("CodeGet", headers, () => {
 				const session = found(board.code.get(id))
+				const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 				return {
 					session,
 					history: board.history("code_session", id),
 					asked: door.asked(session.askedIn),
 					discussed: board.messages.naming(id, 20),
+					issue:
+						worksOn === undefined
+							? null
+							: { id: worksOn.id, number: worksOn.number, title: worksOn.title },
 				}
 			}),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>

@@ -161,6 +161,17 @@ export const StartFrom = Schema.Struct({
 })
 export type StartFrom = typeof StartFrom.Type
 
+/** The issue a session is started from: it works on it, and is told it. */
+export const StartIssue = Schema.Struct({
+	id: Schema.String,
+	/** KIR-12 */
+	key: Schema.String,
+	title: Schema.String,
+	/** the issue's page, for a link back to it */
+	path: Schema.String,
+})
+export type StartIssue = typeof StartIssue.Type
+
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
@@ -214,6 +225,8 @@ export const StartSession = Html.component({
 		project: Schema.NullOr(Schema.String),
 		/** The message it starts from, when it does: its words are what is asked first. */
 		from: Schema.NullOr(StartFrom),
+		/** The issue it works on, when it is started from one: it runs on the host, told the issue. */
+		issue: Schema.optional(Schema.NullOr(StartIssue)),
 	}),
 	// the pickers' words: Kira's, from the shell
 	reads: { locale: localeSource },
@@ -258,16 +271,26 @@ export const StartSession = Html.component({
 					machine === HOST ? $.evolve({ host: true }) : $.evolve({ machine, host: false }),
 				Sent: ({ text, request }) => {
 					const models = modelsOf($.queries.models)
-					if (hosted($.model.host, models)) {
+					const issue = $.props.issue ?? null
+					// a session from an issue runs on the host, which tells it the issue
+					if (issue !== null || hosted($.model.host, models)) {
 						const model = $.model.model ?? models[0]
 						return model === undefined
-							? $.model
+							? issue === null
+								? $.model
+								: $.evolve({
+										outcome: refused(
+											request,
+											"A session from an issue runs on the agents' host, and none is set up here.",
+										),
+									})
 							: $.evolve({ outcome: pending(request) }).run(
 									HostCode.make({
 										prompt: text,
 										project: $.props.project,
 										model,
 										askedIn: $.props.from?.id ?? null,
+										issue: issue?.id ?? null,
 									}).pipe(answered),
 								)
 					}
@@ -297,7 +320,8 @@ export const StartSession = Html.component({
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
 			const models = modelsOf(h.queries.models)
-			const onHost = hosted(model.host, models)
+			const issue = h.props.issue ?? null
+			const onHost = issue !== null || hosted(model.host, models)
 			const machine = onHost ? null : machineOf(mine, model.machine)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
 			if (
@@ -334,6 +358,17 @@ export const StartSession = Html.component({
 								: h.a.attrs({ href: from.path, ...sx(styles.fromLink) }).children(from.words),
 							". The session will show under that message.",
 						),
+				// what it works on, and what that does
+				issue !== null &&
+					h.p
+						.attrs(sx(styles.note, styles.from))
+						.children(
+							"Works on ",
+							h.a
+								.attrs({ href: issue.path, ...sx(styles.fromLink) })
+								.children(`${issue.key} ${issue.title}`),
+							". It is told the issue and the latest of its thread, and the issue moves to In progress if it has not started.",
+						),
 				Composer(h, {
 					key: "start",
 					props: {
@@ -343,7 +378,11 @@ export const StartSession = Html.component({
 						outcome: model.outcome,
 						hints: false,
 						// read once as it mounts: the message's words, for the person to change before sending
-						...(from === null ? {} : { initialDraft: from.body }),
+						...(from === null
+							? issue === null
+								? {}
+								: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
+							: { initialDraft: from.body }),
 					},
 					onEmit: (event) =>
 						event._tag === "Sent" && event.text.trim() !== ""

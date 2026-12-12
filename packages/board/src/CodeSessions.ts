@@ -216,6 +216,8 @@ export const CodeSession = Schema.Struct({
 	life: CodeLife,
 	/** The message that asked for it, when an agent started it for one that named it; null otherwise, or once that message is purged. */
 	askedIn: Schema.NullOr(Schema.String),
+	/** The issue it works on, when it was started from one; null otherwise. */
+	issue: Schema.NullOr(Id),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -246,6 +248,8 @@ export const NewHostedSession = Schema.Struct({
 	prompt: CodePrompt,
 	/** Left out, the host's first model. */
 	model: Schema.optional(CodeModel),
+	/** The issue it works on: the board checks it and tells the session of it (Board.ts). */
+	issue: Schema.optional(Schema.NullOr(Id)),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -263,6 +267,8 @@ export const CodeSessionFilter = Schema.Struct({
 	/** Archived sessions too. */
 	archived: Schema.optional(Schema.Boolean),
 	project: Schema.optional(Schema.NullOr(Id)),
+	/** Only the sessions that work on this issue. */
+	issue: Schema.optional(Id),
 })
 export type CodeSessionFilter = typeof CodeSessionFilter.Type
 
@@ -280,7 +286,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -503,8 +509,8 @@ export const makeCodeSessions = (
 					const project = session.project ?? null
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, issue, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -513,6 +519,7 @@ export const makeCodeSessions = (
 						HOSTED_HARNESS,
 						session.model ?? null,
 						askedIn,
+						session.issue ?? null,
 						actor.at,
 						actor.at,
 					)
@@ -524,6 +531,9 @@ export const makeCodeSessions = (
 							project,
 							harness: HOSTED_HARNESS,
 							model: session.model ?? null,
+							...(session.issue === undefined || session.issue === null
+								? {}
+								: { issue: session.issue }),
 						},
 						actor,
 						key,
@@ -891,6 +901,10 @@ export const makeCodeSessions = (
 			} else if (filter.project !== undefined) {
 				where.push("project = ?")
 				binds.push(filter.project)
+			}
+			if (filter.issue !== undefined) {
+				where.push("issue = ?")
+				binds.push(filter.issue)
 			}
 			if (page.after !== undefined) {
 				const [at, ...id] = page.after.split(":")

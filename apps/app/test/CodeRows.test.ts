@@ -69,6 +69,7 @@ describe("how a session reads", () => {
 			machine: `machine_${"a".repeat(32)}`,
 			life: { _tag: "Starting" },
 			askedIn: null,
+			issue: null,
 			archived: false,
 			createdAt: 0,
 			updatedAt: 0,

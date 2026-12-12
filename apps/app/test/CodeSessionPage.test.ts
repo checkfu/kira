@@ -99,6 +99,27 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 
+	it("links to the issue it works on, by its key", async () => {
+		const { layer } = world(
+			(board) => {
+				board.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "i1")
+				board.code.host(
+					{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet", issue: "i1" },
+					person(BEA, Date.now()),
+					"s1",
+				)
+			},
+			[],
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Works on KIR-1 Login fails" }))
+				.toHaveAttribute("href", "/issue/KIR-1/login-fails")
+		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+
 	it("offers someone else's failed session no try, and no way to message it", async () => {
 		const { layer } = hosted(ADA, true)
 		await Effect.gen(function* () {
@@ -126,7 +147,7 @@ describe("A hosted session's page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
 					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-						.loaded("detail", { session, history: [], asked: null, discussed: [] })
+						.loaded("detail", { session, history: [], asked: null, discussed: [], issue: null })
 						.loaded("projects", [])
 						.loaded("bots", [])
 						.loaded("named", [])

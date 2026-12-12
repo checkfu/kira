@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
 import { makeBots } from "./Bots.ts"
+import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
+import type { CodeSession, NewHostedSession } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
@@ -36,6 +38,7 @@ import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
 import { makeIssues, numberIn, issueType } from "./Issues.ts"
+import type { Issue } from "./Issues.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
 import { FIRST_PREFIX } from "./Values.ts"
@@ -163,6 +166,68 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			}
 			return records.undo(seq, actor, key)
 		})
+	/** Who wrote a message or started something, as the app names them. */
+	const nameOf = (author: string): string =>
+		people.everyone(0).find((each) => each.email === author)?.name || author
+	/** What a session started from an issue is told of it; see CodeIssue.ts. */
+	const issueBrief = (issue: Issue, startedBy: string) =>
+		issueBriefOf({
+			issue,
+			key: `${prefix()}-${issue.number}`,
+			thread: messages.thread("issue", issue.id).filter((message) => !message.archived),
+			startedBy,
+			nameOf,
+			outsideFields: records.outside("issue", issue.id),
+			outsideAmong: (ids) => records.outsideAmong("message", ids),
+		})
+	/**
+	 * Starts a session on the agents' host. One started from an issue works on a
+	 * standing issue, in its project; it is told the issue (outside, if any of
+	 * that is), and the issue moves on to in progress if it had not started: the
+	 * starter's own change, so one undo puts it back. Its assignee and delegate
+	 * stay as they are.
+	 */
+	const host = (
+		session: NewHostedSession,
+		actor: Actor,
+		key: string,
+		askedIn: string | null = null,
+	): CodeSession =>
+		sql.atomically(() => {
+			if (
+				session.issue === undefined ||
+				session.issue === null ||
+				code.get(session.id) !== undefined
+			) {
+				return code.host(session, actor, key, askedIn)
+			}
+			const issue = issues.get(session.issue)
+			if (issue === undefined) {
+				throw refusal("NotFound", "No such issue.")
+			}
+			const issueKey = `${prefix()}-${issue.number}`
+			if (issue.archived) {
+				throw refusal("BadInput", `${issueKey} is archived. Restore it to start a session on it.`)
+			}
+			const project = session.project ?? issue.project
+			if (issue.project !== null && project !== issue.project) {
+				throw refusal(
+					"BadInput",
+					`${issueKey} is in the project ${projects.get(issue.project)?.title ?? "another project"}: start its session there.`,
+				)
+			}
+			const brief = issueBrief(issue, nameOf(actor.for ?? actor.by))
+			const made = code.host(
+				{ ...session, project },
+				brief.outside ? { ...actor, outside: true } : actor,
+				key,
+				askedIn,
+			)
+			if (NOT_STARTED.includes(issue.status)) {
+				issues.edit(issue.id, "status", issue.status, "in_progress", actor, `${key}:issue`)
+			}
+			return made
+		})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 	const setPrefix = (to: string) => {
@@ -208,7 +273,15 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		docs,
 		suggestions,
 		designs,
-		code,
+		code: {
+			...code,
+			host,
+			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
+			issueBrief: (issue: string, startedBy: string) => {
+				const found = issues.get(issue)
+				return found === undefined ? undefined : issueBrief(found, nameOf(startedBy))
+			},
+		},
 		messages,
 		channels,
 		updates,

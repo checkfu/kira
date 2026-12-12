@@ -24,7 +24,9 @@ import {
 import type { Turn } from "./CodeRun.ts"
 import { BotNames, Bots, CodeGet, failureText, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
-import { projectHref } from "./routes.ts"
+import { issueHref, projectHref } from "./routes.ts"
+import { issueKey } from "./Issue.ts"
+import { prefixShown } from "./kira/Selectors.ts"
 import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -297,6 +299,9 @@ export const CodeSessionPage = Html.component({
 		view: (h, model) => {
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const card = sessionOf(h.queries.detail)
+			// the issue it works on, as it stands
+			const worksOn = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.issue ?? null
+			const prefix = prefixShown(h.queries.me)
 			// a session on a person's machine is its terminal, not a conversation
 			if (card !== undefined && card.machine !== null) {
 				return CodeTerminalPage(h, { key: `terminal:${card.id}`, props: { id: card.id } })
@@ -354,6 +359,14 @@ export const CodeSessionPage = Html.component({
 						h.a
 							.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
 							.children(FrameIcon(h, "target", 12), project.title),
+					worksOn !== null &&
+						h.a
+							.attrs({
+								href: issueHref(prefix, worksOn),
+								"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
+								...sx(styles.chip),
+							})
+							.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
 					// its own branch on the project's repository: there once the agent has pushed
 					card !== undefined &&
 						project !== undefined &&

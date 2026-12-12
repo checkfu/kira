@@ -952,4 +952,10 @@ CREATE TABLE data_rows (
 );
 CREATE INDEX data_rows_paging ON data_rows (table_id, archived, created_at, id);
 `,
+	`
+-- A coding session may work on an issue: started from it, it is told the issue and its
+-- thread, and the issue lists it. NULL for a session started from no issue.
+ALTER TABLE code_sessions ADD COLUMN issue TEXT;
+CREATE INDEX code_sessions_issue ON code_sessions (issue) WHERE issue IS NOT NULL;
+`,
 ]
