@@ -5,6 +5,7 @@ import {
 	COMMANDS,
 	DoorRefused,
 	makeDoor,
+	AutomationInFull,
 	ChannelInFull,
 	DocHit,
 	DocInFull,
@@ -169,6 +170,11 @@ const Get = Tool.make("get", {
 					"A coding session's id, from its address: how it stands, not its terminal. On Kira's host also its turn and its agent's latest reply, which are outside words",
 			}),
 		),
+		automation: Schema.optional(
+			Schema.String.annotate({
+				description: "An automation's id: whether it is on, and its newest version's definition",
+			}),
+		),
 	}),
 	success: Schema.Struct({
 		issue: Schema.optional(IssueInFull),
@@ -176,6 +182,7 @@ const Get = Tool.make("get", {
 		channel: Schema.optional(ChannelInFull),
 		doc: Schema.optional(DocInFull),
 		code: Schema.optional(CodeInFull),
+		automation: Schema.optional(AutomationInFull),
 		mentions: Schema.optional(MentionsRead),
 		reviews: Schema.optional(ReviewsRead),
 		waiting: Waiting,

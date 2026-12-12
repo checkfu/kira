@@ -1018,6 +1018,46 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					? issue(home.issue.number, did)
 					: { done: `${did} ${home.project.title}`, project: home.project.id }
 			}
+			case "AutomationCreate": {
+				const given = decode(Acts.AutomationCreate.input, input)
+				const made = board.automations.create(
+					{
+						id: call.newId("automation"),
+						title: given.title,
+						description: given.description ?? "",
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				return {
+					done: `Made the automation ${made.title} (${made.id}), off and with no draft: save one with AutomationSaveDraft, was 0`,
+				}
+			}
+			case "AutomationSaveDraft": {
+				const given = decode(Acts.AutomationSaveDraft.input, input)
+				const saved = board.automations.saveDraft(
+					given.automation,
+					given.was,
+					given.definition,
+					call.actor,
+					key,
+				)
+				const problems =
+					saved.problems.length === 0
+						? "It has no problems: a person can turn it on from its page."
+						: `It can't be turned on until these are fixed: ${saved.problems
+								.map((problem) =>
+									problem.step === null ? problem.why : `${problem.step}: ${problem.why}`,
+								)
+								.join(" ")}`
+				return { done: `Saved version ${saved.to} of ${given.automation}. ${problems}` }
+			}
+			case "AutomationTurnOff": {
+				const given = decode(Acts.AutomationTurnOff.input, input)
+				const off = board.automations.turnOff(given.automation, call.actor, key)
+				return { done: `Turned off ${off.title}` }
+			}
 			case "UndoSession": {
 				decode(Acts.UndoSession.input, input)
 				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)

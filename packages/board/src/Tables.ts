@@ -1144,4 +1144,96 @@ CREATE INDEX messages_parent ON messages (parent, created_at) WHERE parent IS NO
 ALTER TABLE design_layers ADD COLUMN component INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE design_layers ADD COLUMN master TEXT;
 `,
+	`
+-- Automations: a trigger and steps that Checkfu runs; Kira keeps the record and decides.
+CREATE TABLE automations (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	project TEXT,
+	-- the newest version, and how many problems keep it from being turned on
+	latest INTEGER NOT NULL DEFAULT 0,
+	latest_digest TEXT,
+	latest_problems INTEGER NOT NULL DEFAULT 0,
+	-- the version that is on, or was last; who turned it on, and each outward step's policy
+	live INTEGER,
+	live_digest TEXT,
+	turned_on INTEGER NOT NULL DEFAULT 0,
+	turned_on_by TEXT,
+	policies TEXT NOT NULL DEFAULT '{}',
+	error_limit INTEGER NOT NULL DEFAULT 3,
+	errors_in_row INTEGER NOT NULL DEFAULT 0,
+	-- runs: the one in flight, how many triggers wait (at most 20), how many there have been
+	run_in_flight TEXT,
+	waiting INTEGER NOT NULL DEFAULT 0,
+	runs INTEGER NOT NULL DEFAULT 0,
+	-- the last schedule slot taken: a slot not later than it is never run
+	last_slot INTEGER,
+	-- Checkfu's copy: its id, and the digest last pushed to it
+	checkfu_id TEXT,
+	checkfu_digest TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX automations_listed ON automations (archived, created_at DESC, id);
+CREATE INDEX automations_project ON automations (project) WHERE project IS NOT NULL;
+-- What an automation does, one value per version, kept by its digest. Facts: never edited.
+CREATE TABLE automation_versions (
+	automation TEXT NOT NULL,
+	number INTEGER NOT NULL,
+	digest TEXT NOT NULL,
+	definition TEXT NOT NULL,
+	problems TEXT NOT NULL,
+	by TEXT NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (automation, number)
+) WITHOUT ROWID;
+-- Each delivery of a trigger, by its key: what makes it count once. Facts, kept a while.
+CREATE TABLE automation_triggers (
+	automation TEXT NOT NULL,
+	key TEXT NOT NULL,
+	outcome TEXT NOT NULL,
+	why TEXT,
+	run TEXT,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (automation, key)
+) WITHOUT ROWID;
+CREATE INDEX automation_triggers_at ON automation_triggers (automation, at);
+-- A run of an automation: Checkfu runs its steps, this is its record.
+CREATE TABLE automation_runs (
+	id TEXT PRIMARY KEY,
+	automation TEXT NOT NULL,
+	number INTEGER NOT NULL,
+	version INTEGER NOT NULL,
+	cause TEXT NOT NULL,
+	trigger_key TEXT NOT NULL,
+	for_person TEXT NOT NULL,
+	outside INTEGER NOT NULL DEFAULT 0,
+	dry INTEGER NOT NULL DEFAULT 0,
+	budget INTEGER NOT NULL,
+	spent INTEGER NOT NULL DEFAULT 0,
+	depth INTEGER NOT NULL DEFAULT 0,
+	before TEXT NOT NULL DEFAULT '[]',
+	state TEXT NOT NULL,
+	ended_how TEXT,
+	waiting_on TEXT,
+	checkfu_run TEXT,
+	deadline INTEGER,
+	counted INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	started_at INTEGER,
+	ended_at INTEGER,
+	UNIQUE (automation, number)
+);
+CREATE INDEX automation_runs_state ON automation_runs (state, automation);
+-- a purged automation takes its versions, deliveries and runs with it
+CREATE TRIGGER automations_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM automation_versions WHERE automation = old.id;
+	DELETE FROM automation_triggers WHERE automation = old.id;
+	DELETE FROM automation_runs WHERE automation = old.id;
+END;
+`,
 ]

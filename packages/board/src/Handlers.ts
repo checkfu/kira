@@ -1,3 +1,4 @@
+import { outwardOf } from "./Automations.ts"
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
@@ -490,6 +491,38 @@ export const handlers = (
 			change("DashboardEdit", headers, (actor) =>
 				board.dashboards.edit(id, field, was, to, actor, key),
 			),
+		AutomationList: ({ archived }, { headers }) =>
+			read("AutomationList", headers, () => board.automations.list(archived === true)),
+		AutomationGet: ({ id }, { headers }) =>
+			read("AutomationGet", headers, () => {
+				const automation = found(board.automations.get(id))
+				const latest = board.automations.version(id, automation.latest)
+				return {
+					automation,
+					versions: board.automations.versions(id).slice(0, 20),
+					outward: latest === undefined ? [] : outwardOf(latest.definition),
+					policies: board.automations.policies(id),
+					history: board.history("automation", id),
+				}
+			}),
+		AutomationCreate: ({ automation, key }, { headers }) =>
+			change("AutomationCreate", headers, (actor) =>
+				board.automations.create(automation, actor, key),
+			),
+		AutomationEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("AutomationEdit", headers, (actor) =>
+				board.automations.edit(id, field, was, to, actor, key),
+			),
+		AutomationSaveDraft: ({ id, was, definition, key }, { headers }) =>
+			change("AutomationSaveDraft", headers, (actor) =>
+				board.automations.saveDraft(id, was, definition, actor, key),
+			),
+		AutomationTurnOn: ({ id, was, digest, policies, key }, { headers }) =>
+			change("AutomationTurnOn", headers, (actor) =>
+				board.automations.turnOn(id, was, digest, policies, actor, key),
+			),
+		AutomationTurnOff: ({ id, key }, { headers }) =>
+			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
 		QuestionAsk: ({ question }, { headers }) =>
 			read("QuestionAsk", headers, (actor) => board.ask(question, actor.at)),
 		DeployList: ({ worker }, { headers }) =>

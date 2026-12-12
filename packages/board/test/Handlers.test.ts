@@ -515,6 +515,12 @@ describe("the server's answers", () => {
 				Dashboard: refusedTag(
 					api.DashboardCreate({ dashboard: { id: "dash_x", title: "Mine" }, key: "dc" }, CLAUDE),
 				),
+				TurnOnAutomation: refusedTag(
+					api.AutomationTurnOn(
+						{ id: "auto_x", was: 1, digest: "d", policies: {}, key: "ton" },
+						CLAUDE,
+					),
+				),
 				ReviewSession: refusedTag(
 					api.SessionReview({ bot: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),

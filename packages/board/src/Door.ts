@@ -645,6 +645,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly channel?: string | undefined
 				readonly doc?: string | undefined
 				readonly code?: string | undefined
+				readonly automation?: string | undefined
 			},
 			call: DoorCall,
 			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
@@ -659,6 +660,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					given.project ??
 					given.doc ??
 					(given.code === undefined ? undefined : `coding session ${given.code}`) ??
+					(given.automation === undefined ? undefined : `automation ${given.automation}`) ??
 					(given.channel === undefined ? "a record" : `# ${given.channel.replace(/^#\s*/u, "")}`),
 				found.code === undefined || host === undefined
 					? found
