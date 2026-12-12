@@ -13,7 +13,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
-import { CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import { CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -121,6 +121,8 @@ export const world = (
 				),
 			),
 		),
+		// sending to a session, ending it, starting it again, as the app wires them
+		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line, telling a session) has no server
 		// here: it fails if asked
