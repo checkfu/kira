@@ -8,16 +8,57 @@ import type { Actor as Mentionable } from "./ui/uicontext/components/domain/Acto
 import { mentionSegments } from "./ui/uicontext/components/Mention.ts"
 
 // A mention is stored as the member's email ("@ada@example.com"): it still names them after a
-// rename, and only one person has it. The composer shows names; these turn one into the other.
+// rename, and only one person has it. An agent is stored as its id ("@agent_…"), for the same
+// reason. The composer shows names; these turn one into the other.
 
-const EMAIL_MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]*[^\s@,;:!?)\].])/gu
+const EMAIL_MENTION =
+	/@(agent_[0-9a-f]{32}(?![0-9a-z_])|[^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]*[^\s@,;:!?)\].])/gu
 
-/** The people a message can mention, as the composer offers them. */
-/** Who a message can mention: members only, not someone invited or removed. */
+const isAgent = (id: string) => id.startsWith("agent_")
+
+/**
+ * The connected agents, as a message can name them: "Claude · Ada's", since two people may
+ * each have connected the same app. A person's second sign-in of one app is "Claude · Ada's 2",
+ * in the order they were connected, so each name is one agent's. One that is no longer
+ * connected is not offered, and a mention of it reads as the plain text it was stored as.
+ */
+export const mentionedAgentsOf = (
+	people: ReadonlyArray<Person>,
+	agents: ReadonlyArray<{
+		readonly id: string
+		readonly client: string
+		readonly owner: string
+		readonly connected: boolean
+		readonly connectedAt: number
+	}>,
+): ReadonlyArray<Person> => {
+	const taken = new Map<string, number>()
+	return agents
+		.filter((agent) => agent.connected)
+		.toSorted((a, b) => a.connectedAt - b.connectedAt || a.id.localeCompare(b.id))
+		.flatMap((agent) => {
+			const owner = people.find((person) => person.email === agent.owner)
+			if (owner === undefined) {
+				return []
+			}
+			const name = `${agent.client} · ${owner.name}'s`
+			const nth = (taken.get(name) ?? 0) + 1
+			taken.set(name, nth)
+			return [{ email: agent.id, name: nth === 1 ? name : `${name} ${nth}` }]
+		})
+}
+
+/** Who a message can mention: members, not someone invited or removed, and the connected agents given with them. */
 export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> =>
 	people.flatMap((person) =>
 		person.state === undefined || person.state === "active"
-			? [{ id: person.email, name: person.name, kind: "person" as const }]
+			? [
+					{
+						id: person.email,
+						name: person.name,
+						kind: isAgent(person.email) ? ("agent" as const) : ("person" as const),
+					},
+				]
 			: [],
 	)
 
