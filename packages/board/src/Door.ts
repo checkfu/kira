@@ -4,6 +4,7 @@ import { AgentId } from "./Agents.ts"
 import { shownOf } from "./Approvals.ts"
 import type { Approval } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import type { Doc } from "./Docs.ts"
 import { personOnly } from "./People.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { ProjectListed } from "./Projects.ts"
@@ -238,6 +239,47 @@ export const ProjectSummary = Schema.Struct({
 	url: Schema.String.annotate({ description: "Where a person opens the project in the app" }),
 })
 export type ProjectSummary = typeof ProjectSummary.Type
+
+/** A doc, without its text. `base` names the text as it is now: DocWrite sends it back. */
+export const DocSummary = Schema.Struct({
+	id: Schema.String.annotate({ description: "How commands name the doc" }),
+	title: Schema.String,
+	project: Schema.NullOr(Schema.String).annotate({
+		description: "Its project's name: its own at the top, the top doc's under a doc",
+	}),
+	task: Schema.NullOr(Schema.String).annotate({ description: "The key of the task it is on" }),
+	under: Schema.NullOr(Schema.String).annotate({ description: "The id of the doc it is inside" }),
+	archived: Schema.Boolean,
+	base: Schema.String.annotate({
+		description: "Names its text as it is now; DocWrite takes it as what you read",
+	}),
+	updatedAt: Schema.String,
+	url: Schema.String.annotate({ description: "Where a person opens the doc in the app" }),
+})
+export type DocSummary = typeof DocSummary.Type
+
+/** A doc in full: what get answers with. */
+export const DocInFull = Schema.Struct({
+	...DocSummary.fields,
+	markdown: Schema.String.annotate({ description: "Its whole text" }),
+	outside: Schema.optional(
+		Schema.Array(Schema.String).annotate({
+			description: "The parts written by an agent its person doesn't trust: body, title",
+		}),
+	),
+})
+export type DocInFull = typeof DocInFull.Type
+
+/** A doc a search found, by words of its title or text. */
+export const DocHit = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	project: Schema.NullOr(Schema.String),
+	url: Schema.String,
+})
+export type DocHit = typeof DocHit.Type
+
+const DocId = Schema.String.annotate({ description: "A doc's id, as search and get show it" })
 
 /** An update on a project, as get shows it. */
 export const UpdateLine = Schema.Struct({
@@ -494,6 +536,45 @@ export const Acts = {
 			address: Schema.String,
 		}),
 	},
+	DocCreate: {
+		does: "Start a doc: a page of markdown. Put it in a project (by name), on a task (by key) or under another doc (by id): one of the three at most; with none it sits at the top. Answers with the doc and its id.",
+		input: Schema.Struct({
+			title: Title,
+			markdown: Schema.optional(Schema.String),
+			project: Schema.optional(ProjectName),
+			task: Schema.optional(Key),
+			under: Schema.optional(DocId),
+		}),
+	},
+	DocWrite: {
+		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write.",
+		input: Schema.Struct({ doc: DocId, base: Schema.String, markdown: Schema.String }),
+	},
+	DocRename: {
+		does: "Rename a doc.",
+		input: Schema.Struct({ doc: DocId, title: Title }),
+	},
+	DocMove: {
+		does: "Move a doc onto a task (by key), under another doc (by id), or to the top with top: true. Docs nest five levels at most.",
+		input: Schema.Struct({
+			doc: DocId,
+			task: Schema.optional(Key),
+			under: Schema.optional(DocId),
+			top: Schema.optional(Schema.Literal(true)),
+		}),
+	},
+	DocSetProject: {
+		does: "Put a doc at the top in a project, by the project's name, or take it out with null.",
+		input: Schema.Struct({ doc: DocId, project: Schema.NullOr(ProjectName) }),
+	},
+	DocArchive: {
+		does: "Put a doc away, and the docs inside it with it. Undone by DocRestore.",
+		input: Schema.Struct({ doc: DocId }),
+	},
+	DocRestore: {
+		does: "Bring an archived doc back.",
+		input: Schema.Struct({ doc: DocId }),
+	},
 	UndoSession: {
 		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
 		input: Schema.Struct({}),
@@ -533,6 +614,13 @@ export const COMMANDS = [
 	"ProjectRestore",
 	"LinkAttach",
 	"LinkDetach",
+	"DocCreate",
+	"DocWrite",
+	"DocRename",
+	"DocMove",
+	"DocSetProject",
+	"DocArchive",
+	"DocRestore",
 	"Undo",
 	"UndoSession",
 ] as const satisfies ReadonlyArray<Command>
@@ -564,6 +652,7 @@ export interface ActAnswer {
 	readonly done: string
 	readonly task?: TaskSummary
 	readonly project?: ProjectSummary
+	readonly doc?: DocSummary
 }
 
 /** How many commands one actMany call may run. */
@@ -580,6 +669,8 @@ export const ActLine = Schema.Union([
 		task: Schema.optional(Schema.String),
 		/** the project's name */
 		project: Schema.optional(Schema.String),
+		/** the doc's id */
+		doc: Schema.optional(Schema.String),
 	}),
 	Schema.Struct({
 		index: Schema.Int,
@@ -597,11 +688,13 @@ export interface DoorCall {
 	readonly link: (path: string) => string
 	/** A new record's id. */
 	readonly newId: (
-		type: "task" | "project" | "message" | "update" | "approval" | "attachment",
+		type: "task" | "project" | "message" | "update" | "approval" | "attachment" | "doc",
 	) => string
 }
 
 const TASKS_IN_A_PROJECT = 100
+/** How many docs a search lists. */
+const DOCS_FOUND = 20
 const UPDATES_SHOWN = 5
 
 const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
@@ -629,14 +722,20 @@ const decode = <S extends Schema.Codec<unknown, unknown>>(schema: S, input: unkn
 interface WhereItIs {
 	readonly task?: number
 	readonly project?: string
+	readonly doc?: string
 }
 
 /** What a command did, and the task or project to show for it. */
-type Done = { readonly done: string; readonly task?: number; readonly project?: string }
+type Done = {
+	readonly done: string
+	readonly task?: number
+	readonly project?: string
+	readonly doc?: string
+}
 
 /** The answer to a key that ran before: nothing new runs. */
 const again = (where: WhereItIs): Done =>
-	where.task === undefined && where.project === undefined
+	where.task === undefined && where.project === undefined && where.doc === undefined
 		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
@@ -863,9 +962,9 @@ export const makeDoor = (board: Board) => {
 		return answer
 	}
 	/** Whether a text field a list shows of a record was written from outside. */
-	const shownOutside = (type: "task" | "project" | "message", id: string, field: string) =>
+	const shownOutside = (type: "task" | "project" | "message" | "doc", id: string, field: string) =>
 		board.outside(type, id).some((each) => each === field || each === "created")
-	const outsideOf = (type: "task" | "project", id: string) => {
+	const outsideOf = (type: "task" | "project" | "doc", id: string) => {
 		const fields = board.outside(type, id).filter((field) => field !== "archived")
 		return fields.length === 0 ? {} : { outside: fields }
 	}
@@ -1569,6 +1668,90 @@ export const makeDoor = (board: Board) => {
 				const { id } = editProject(given.project, "archived", false, true, call, key)
 				return { done: `Restored ${given.project}`, project: id }
 			}
+			case "DocCreate": {
+				const given = decode(Acts.DocCreate.input, input)
+				const places = [given.project, given.task, given.under].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal("BadInput", "A doc goes in a project, on a task or under a doc: name one.")
+				}
+				const created = board.docs.create(
+					{
+						id: call.newId("doc"),
+						title: given.title,
+						text: given.markdown ?? "",
+						home: homeOfDoc(given),
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Started the doc ${given.title}`, doc: created.id }
+			}
+			case "DocWrite": {
+				const given = decode(Acts.DocWrite.input, input)
+				const doc = findDoc(given.doc)
+				if (doc.body !== given.base) {
+					throw refusal(
+						"Changed",
+						`The doc changed since you read it, so nothing was written. Its base is now ${doc.body}: read it again with get, then write.`,
+					)
+				}
+				const saved = board.docs.save(doc.id, given.base, given.markdown, call.actor, key)
+				return {
+					done: saved.body === doc.body ? `${doc.title} already reads so` : `Wrote ${doc.title}`,
+					doc: doc.id,
+				}
+			}
+			case "DocRename": {
+				const given = decode(Acts.DocRename.input, input)
+				const doc = findDoc(given.doc)
+				board.docs.edit(doc.id, "title", doc.title, given.title, call.actor, key)
+				return { done: `Renamed ${doc.title} to ${given.title}`, doc: doc.id }
+			}
+			case "DocMove": {
+				const given = decode(Acts.DocMove.input, input)
+				const places = [given.task, given.under, given.top].filter((place) => place !== undefined)
+				if (places.length !== 1) {
+					throw refusal("BadInput", "Name one place: a task, a doc to go under, or top: true.")
+				}
+				const doc = findDoc(given.doc)
+				const to = homeOfDoc(given)
+				if (to !== doc.home) {
+					board.docs.edit(doc.id, "home", doc.home, to, call.actor, key)
+				}
+				return { done: `Moved ${doc.title}`, doc: doc.id }
+			}
+			case "DocSetProject": {
+				const given = decode(Acts.DocSetProject.input, input)
+				const doc = findDoc(given.doc)
+				const to = given.project === null ? null : findProject(given.project).id
+				if (doc.home !== null) {
+					throw refusal(
+						"BadInput",
+						"Only a doc at the top names a project. Move it to the top first.",
+					)
+				}
+				if (to !== doc.project) {
+					board.docs.edit(doc.id, "project", doc.project, to, call.actor, key)
+				}
+				return {
+					done:
+						given.project === null
+							? `Took ${doc.title} out of its project`
+							: `Put ${doc.title} in ${given.project}`,
+					doc: doc.id,
+				}
+			}
+			case "DocArchive":
+			case "DocRestore": {
+				const given = decode(Acts[command].input, input)
+				const doc = findDoc(given.doc)
+				const archive = command === "DocArchive"
+				board.docs.edit(doc.id, "archived", !archive, archive, call.actor, key)
+				return { done: `${archive ? "Archived" : "Restored"} ${doc.title}`, doc: doc.id }
+			}
 			case "LinkAttach":
 			case "LinkDetach": {
 				const given = decode(Acts[command].input, input)
@@ -1655,15 +1838,54 @@ export const makeDoor = (board: Board) => {
 		return projectSummaryOf(project, call)
 	}
 
+	const findDoc = (id: string): Doc => {
+		const doc = board.docs.get(id.trim())
+		if (doc === undefined) {
+			throw refusal(
+				"NotFound",
+				"That isn't here. A doc is named by its id: search finds docs by their words.",
+			)
+		}
+		return doc
+	}
+	/** Where a command puts a doc: on a task, under a doc, or at the top. */
+	const homeOfDoc = (given: {
+		readonly task?: string | undefined
+		readonly under?: string | undefined
+	}) =>
+		given.task !== undefined
+			? `task:${findTask(given.task).id}`
+			: given.under === undefined
+				? null
+				: `doc:${findDoc(given.under).id}`
+	const docSummaryOf = (doc: Doc, call: DoorCall): DocSummary => ({
+		id: doc.id,
+		title: doc.title,
+		project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
+		task: doc.home?.startsWith("task:") === true ? keyOfTask(doc.home.slice(5)) : null,
+		under: doc.home?.startsWith("doc:") === true ? doc.home.slice(4) : null,
+		archived: doc.archived || doc.hidden,
+		base: doc.body,
+		updatedAt: new Date(doc.updatedAt).toISOString(),
+		url: call.link(`/doc/${doc.id}`),
+	})
+
 	/** A task or a project in full: what `get` answers with. */
 	const read = (
 		given: {
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
+			readonly doc?: string | undefined
 		},
 		call: DoorCall,
 	) => {
+		if (given.doc !== undefined) {
+			const doc = findDoc(given.doc)
+			return {
+				doc: { ...docSummaryOf(doc, call), markdown: doc.text, ...outsideOf("doc", doc.id) },
+			}
+		}
 		if (given.key !== undefined) {
 			const listed = findTask(given.key)
 			const task = board.tasks.get(listed.id)
@@ -1708,7 +1930,10 @@ export const makeDoor = (board: Board) => {
 				},
 			}
 		}
-		throw refusal("BadInput", "Give a task's key, a project's name, or a channel's name.")
+		throw refusal(
+			"BadInput",
+			"Give a task's key, a project's name, a channel's name, or a doc's id.",
+		)
 	}
 	const door = {
 		/** What waits for a yes in the caller's day session, and the answers given. */
@@ -1836,6 +2061,12 @@ export const makeDoor = (board: Board) => {
 				given.delegate === undefined &&
 				!/^(?:[A-Za-z]+-)?\d+$/u.test(words)
 			const messages = onlyWords ? messagesWith(words) : []
+			const docs =
+				onlyWords && words !== ""
+					? board.docs
+							.list({ text: words, ...(given.archived === true ? { archived: true } : {}) })
+							.slice(0, DOCS_FOUND)
+					: []
 			const answer = {
 				tasks: page.entries.map((task) => summaryOf(task, call)),
 				more: page.cursor !== null,
@@ -1852,15 +2083,24 @@ export const makeDoor = (board: Board) => {
 							.entries.map((project) => projectSummaryOf(project, call))
 					: [],
 				messages,
+				docs: docs.map((doc) => ({
+					id: doc.id,
+					title: doc.title,
+					project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
+					url: call.link(`/doc/${doc.id}`),
+				})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
 			const outsideTask = page.entries.find((task) => shownOutside("task", task.id, "title"))
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
+			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
 			return handing(
 				call,
-				outsideTask === undefined ? (outsideMessage?.in ?? "a search") : keyOf(outsideTask.number),
+				outsideTask === undefined
+					? (outsideMessage?.in ?? outsideDoc?.title ?? "a search")
+					: keyOf(outsideTask.number),
 				answer,
-				() => outsideTask !== undefined || outsideMessage !== undefined,
+				() => outsideTask !== undefined || outsideMessage !== undefined || outsideDoc !== undefined,
 			)
 		},
 
@@ -1869,6 +2109,7 @@ export const makeDoor = (board: Board) => {
 				readonly key?: string | undefined
 				readonly project?: string | undefined
 				readonly channel?: string | undefined
+				readonly doc?: string | undefined
 			},
 			call: DoorCall,
 		) =>
@@ -1876,6 +2117,7 @@ export const makeDoor = (board: Board) => {
 				call,
 				given.key?.toUpperCase() ??
 					given.project ??
+					given.doc ??
 					(given.channel === undefined ? "a record" : `# ${given.channel.replace(/^#\s*/u, "")}`),
 				read(given, call),
 			),
@@ -1974,6 +2216,9 @@ export const makeDoor = (board: Board) => {
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }
 			}
+			if (result.doc !== undefined) {
+				return { done: result.done, doc: docSummaryOf(findDoc(result.doc), call) }
+			}
 			return {
 				done: result.done,
 				...(result.task === undefined
@@ -1995,6 +2240,8 @@ export const makeDoor = (board: Board) => {
 			}
 			case "project":
 				return board.projects.get(id) === undefined ? {} : { project: id }
+			case "doc":
+				return board.docs.get(id) === undefined ? {} : { doc: id }
 			case "message": {
 				const message = board.messages.get(id)
 				return message === undefined ? {} : whereItIs(message.homeType, message.home)
@@ -2053,6 +2300,7 @@ export const makeDoor = (board: Board) => {
 					done: result.success.done,
 					...(result.success.task === undefined ? {} : { task: result.success.task.key }),
 					...(result.success.project === undefined ? {} : { project: result.success.project.name }),
+					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 				}
 			})
 		},

@@ -6,6 +6,9 @@ import {
 	DoorRefused,
 	makeDoor,
 	ChannelInFull,
+	DocHit,
+	DocInFull,
+	DocSummary,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -94,6 +97,10 @@ const Search = Tool.make("search", {
 		messages: Schema.Array(MessageHit).annotate({
 			description: "Messages in threads with the words, on a first page that asks only for words",
 		}),
+		docs: Schema.Array(DocHit).annotate({
+			description:
+				"Docs with the words in their title or text, 20 at most, on a first page that asks only for words",
+		}),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -104,7 +111,7 @@ const Search = Tool.make("search", {
 
 const Get = Tool.make("get", {
 	description:
-		"Read one task in full by its key, one project by its name, or one channel by its name. A channel: its topic and what was said in it. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
+		"Read one task in full by its key, one project by its name, one channel by its name, or one doc by its id. A doc (by its id): its text as markdown, and the base DocWrite takes. A channel: its topic and what was said in it. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
 		key: Schema.optional(
 			Schema.String.annotate({
@@ -117,11 +124,13 @@ const Get = Tool.make("get", {
 		channel: Schema.optional(
 			Schema.String.annotate({ description: 'A channel\'s name, with or without its "#"' }),
 		),
+		doc: Schema.optional(Schema.String.annotate({ description: "A doc's id, as search shows it" })),
 	}),
 	success: Schema.Struct({
 		task: Schema.optional(TaskInFull),
 		project: Schema.optional(ProjectInFull),
 		channel: Schema.optional(ChannelInFull),
+		doc: Schema.optional(DocInFull),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -160,6 +169,7 @@ const Act = Tool.make("act", {
 		done: Schema.String,
 		task: Schema.optional(TaskSummary),
 		project: Schema.optional(ProjectSummary),
+		doc: Schema.optional(DocSummary),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
