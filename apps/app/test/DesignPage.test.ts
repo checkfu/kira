@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DesignPage } from "../src/design/DesignPage.ts"
+import { DesignPage, dropped } from "../src/design/DesignPage.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -89,6 +89,19 @@ const topFrames = (board: ReturnType<typeof world>["board"]) =>
 
 const frameNamed = (board: ReturnType<typeof world>["board"], name: string) =>
 	read(board).find((each) => each.name === name)?.id ?? ""
+
+/** A layer with nothing but where it is. */
+const plain = (id: string, kind: "frame" | "text", parent: string | null, place: string) => ({
+	id,
+	kind,
+	page: parent === null ? "p" : null,
+	parent,
+	place,
+	name: id,
+	content: "",
+	deleted: false,
+	styles: {},
+})
 
 describe("a design file's page", () => {
 	it("lists design files apart from docs, and draws the file's layers", async () => {
@@ -415,5 +428,31 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.designs.html("f").length, 1)
+	})
+
+	it("says where a layer let go over another goes", () => {
+		const layers = [
+			plain("a", "frame", null, "b"),
+			plain("b", "frame", null, "d"),
+			plain("one", "text", "a", "b"),
+			plain("two", "text", "a", "d"),
+			plain("deep", "frame", "a", "f"),
+		]
+		// before a layer beside it: between the one before and it
+		const first = dropped(layers, "two", "one", "before")
+		assert.deepStrictEqual(first?.home, { parent: "a" })
+		assert.isTrue((first?.place ?? "") < "b")
+		// into another frame: at its end
+		assert.deepStrictEqual(dropped(layers, "one", "b", "inside")?.home, { parent: "b" })
+		// a text let go beside a top frame goes inside it: only a frame stands on a page
+		assert.deepStrictEqual(dropped(layers, "one", "b", "after")?.home, { parent: "b" })
+		// a frame let go beside a top frame stands on the page after it
+		const stood = dropped(layers, "deep", "b", "after")
+		assert.deepStrictEqual(stood?.home, { page: "p" })
+		assert.isTrue((stood?.place ?? "") > "d")
+		// never onto itself, into what is in it, or into what is not a frame
+		assert.isUndefined(dropped(layers, "a", "deep", "inside"))
+		assert.isUndefined(dropped(layers, "a", "a", "before"))
+		assert.isUndefined(dropped(layers, "two", "one", "inside"))
 	})
 })
