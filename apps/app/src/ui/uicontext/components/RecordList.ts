@@ -559,8 +559,9 @@ const styles = stylex.create({
 	count: { color: color.faint, fontWeight: weight.regular, fontVariantNumeric: "tabular-nums" },
 	groupAdd: {
 		marginInlineStart: "auto",
+		// always there, faint: a header says a record can be made in its group without being pointed at
 		opacity: {
-			default: 0,
+			default: 0.55,
 			":focus-visible": 1,
 			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
 			[stylex.when.ancestor(":focus-within")]: 1,
