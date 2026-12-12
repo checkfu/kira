@@ -3,6 +3,9 @@ import { CanvasChange, CanvasHome, CanvasOutcome, CanvasPasted } from "@kira/boa
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
+import { HttpClient, HttpClientResponse } from "effect/http"
+import { HtmlFiles } from "effect/ui/html"
+import { pictureOf, storedIn } from "../design/Export.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
@@ -151,6 +154,99 @@ export class PasteCanvas extends Command.Service<PasteCanvas>()("kira/PasteCanva
 	)
 }
 
+/** Bytes as a data address: what a picture can hold in itself. */
+const asDataUrl = (type: string, bytes: Uint8Array) => {
+	let text = ""
+	for (const byte of bytes) {
+		text += String.fromCharCode(byte)
+	}
+	return `data:${type};base64,${btoa(text)}`
+}
+
+/** An SVG drawn onto a canvas at twice its size, as a PNG. */
+const asPng = (picture: string, width: number, height: number) =>
+	new Promise<Blob>((resolve, reject) => {
+		const image = new Image()
+		image.addEventListener("load", () => {
+			const canvas = document.createElement("canvas")
+			canvas.width = Math.round(width * 2)
+			canvas.height = Math.round(height * 2)
+			const pen = canvas.getContext("2d")
+			if (pen === null) {
+				reject(new Error("undrawn"))
+				return
+			}
+			pen.drawImage(image, 0, 0, canvas.width, canvas.height)
+			canvas.toBlob(
+				(blob) => (blob === null ? reject(new Error("undrawn")) : resolve(blob)),
+				"image/png",
+			)
+		})
+		image.addEventListener("error", () => reject(new Error("undrawn")))
+		image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(picture)}`
+	})
+
+/**
+ * Saves a layer as a picture file: its HTML at its drawn size, as an SVG or a PNG. The stored
+ * pictures it draws are read here first, since a picture fetches nothing. Answers whether it
+ * was saved.
+ */
+export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLayer", {
+	args: {
+		name: Schema.String,
+		html: Schema.String,
+		width: Schema.Finite,
+		height: Schema.Finite,
+		as: Schema.Literals(["png", "svg"]),
+	},
+	success: Schema.Boolean,
+	error: Schema.Never,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			HttpClient.HttpClient,
+			(http) =>
+				({ name, html, width, height, as }) =>
+					Effect.gen(function* () {
+						// a stored picture that cannot be read is left out of the picture
+						const read = yield* Effect.forEach(storedIn(html), (src) =>
+							http.get(src).pipe(
+								Effect.flatMap(HttpClientResponse.filterStatusOk),
+								Effect.flatMap((got) =>
+									Effect.map(got.arrayBuffer, (bytes): ReadonlyArray<readonly [string, string]> => [
+										[
+											src,
+											asDataUrl(
+												got.headers["content-type"] ?? "application/octet-stream",
+												new Uint8Array(bytes),
+											),
+										],
+									]),
+								),
+								Effect.orElseSucceed((): ReadonlyArray<readonly [string, string]> => []),
+							),
+						)
+						const picture = pictureOf(html, { width, height }, new Map(read.flat()))
+						const file =
+							as === "svg"
+								? new File([picture], `${name}.svg`, { type: "image/svg+xml" })
+								: new File(
+										[
+											yield* Effect.tryPromise({
+												try: () => asPng(picture, width, height),
+												catch: () => "undrawn" as const,
+											}),
+										],
+										`${name}.png`,
+										{ type: "image/png" },
+									)
+						yield* HtmlFiles.download(file)
+						return true
+					}).pipe(Effect.orElseSucceed(() => false)),
+		),
+	)
+}
+
 /** Shows an earlier version of a canvas again: one change, undone like any other. */
 export class RestoreCanvas extends Command.Service<RestoreCanvas>()("kira/RestoreCanvas", {
 	args: { id: Id, mark: Schema.Int },
@@ -177,4 +273,5 @@ export const DesignsData = pipe(
 	and(held(AddPage)),
 	and(held(RestoreCanvas)),
 	and(held(PasteCanvas)),
+	and(held(ExportLayer)),
 )

@@ -15,6 +15,7 @@ import {
 	AttachFiles,
 	Canvas,
 	CanvasVersions,
+	ExportLayer,
 	GetMe,
 	meOf,
 	PasteCanvas,
@@ -174,6 +175,9 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	/** where someone else on this design points now; `at` is whatever their page sent */
 	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
 	ClickedAddPage: {},
+	/** save the selected layer as a picture file */
+	ClickedExport: { as: Schema.Literals(["png", "svg"]) },
+	Exported: { saved: Schema.Boolean },
 	/** a copy of the selected layer, beside it */
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
@@ -512,6 +516,23 @@ export const DesignPage = Html.component({
 					? $.model
 					: paste(frame === undefined ? { page: page?.id ?? "" } : { parent: frame }, html)
 			},
+			// at the size it is drawn at, whatever the zoom
+			ClickedExport: ({ as }) => {
+				const { box, camera } = $.model
+				return selected === undefined || box === null
+					? $.model
+					: $.evolve({ error: null }).run(
+							ExportLayer.make({
+								name: selected.name === "" ? "layer" : selected.name,
+								html: layerHtml(engineCanvas(canvas), selected.id),
+								width: box.width / camera.zoom,
+								height: box.height / camera.zoom,
+								as,
+							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
+						)
+			},
+			Exported: ({ saved }) =>
+				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
 			ClickedDuplicate: () =>
 				selected === undefined
 					? $.model
@@ -945,6 +966,18 @@ export const DesignPage = Html.component({
 							.attrs({ title: "Move forward among the layers beside it  ]" })
 							.on("click", DesignPageMessage.ClickedOrder({ direction: 1 }))
 							.children("Forward"),
+					selected !== undefined &&
+						model.box !== null &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: "Save this layer as a PNG picture" })
+							.on("click", DesignPageMessage.ClickedExport({ as: "png" }))
+							.children("PNG"),
+					selected !== undefined &&
+						model.box !== null &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: "Save this layer as an SVG picture" })
+							.on("click", DesignPageMessage.ClickedExport({ as: "svg" }))
+							.children("SVG"),
 					selected !== undefined &&
 						CopyButton(h, {
 							key: `copy:${selected.id}`,

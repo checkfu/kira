@@ -86,6 +86,7 @@ export {
 	CanvasVersions,
 	EditCanvas,
 	DesignsData,
+	ExportLayer,
 	PasteCanvas,
 	RestoreCanvas,
 } from "./kira/Designs.ts"
