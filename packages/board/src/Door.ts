@@ -716,7 +716,7 @@ export const makeDoor = (board: Board) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them; don't send it again.`,
+				`This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
 			)
 		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
