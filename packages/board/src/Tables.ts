@@ -442,4 +442,18 @@ CREATE TABLE session_marks (
 	PRIMARY KEY (agent, day)
 );
 `,
+	`
+-- A channel: a named place to talk. What is said in it are messages whose home it is.
+-- No two live channels share a name, whatever its case.
+CREATE TABLE channels (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	created_by TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX channels_title ON channels (lower(title)) WHERE archived = 0;
+`,
 ]

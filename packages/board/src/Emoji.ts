@@ -70,7 +70,7 @@ export const makeEmoji = (sql: Sql) => ({
 	},
 
 	/** The emoji on the messages of a task's or project's thread, in one read. */
-	inThread: (homeType: "task" | "project", home: string): ReadonlyArray<EmojiOn> => {
+	inThread: (homeType: "task" | "project" | "channel", home: string): ReadonlyArray<EmojiOn> => {
 		const found = new Map<string, { message: string; emoji: string; members: Array<string> }>()
 		for (const row of rows(
 			sql,

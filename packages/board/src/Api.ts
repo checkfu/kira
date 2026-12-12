@@ -21,6 +21,7 @@ import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
+import { Channel, ChannelField, ChannelListed, NewChannel } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
 import {
@@ -483,6 +484,40 @@ export class MachineRevoke extends Rpc.make("MachineRevoke", {
 	error: Refused,
 }) {}
 
+/** The channels, by name, each with how much is new to the caller. */
+export class Channels extends Rpc.make("Channels", {
+	payload: { archived: Schema.optional(Schema.Boolean) },
+	success: Schema.Array(ChannelListed),
+	error: Refused,
+}) {}
+
+/** A channel, with its history. What is said in it is its `Thread`. */
+export class ChannelGet extends Rpc.make("ChannelGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ channel: Channel, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
+/** Makes a channel. A person's alone. */
+export class ChannelCreate extends Rpc.make("ChannelCreate", {
+	payload: { channel: NewChannel, key: Key },
+	success: Channel,
+	error: Refused,
+}) {}
+
+/** Renames or describes a channel, or archives or restores it. A person's alone. */
+export class ChannelEdit extends Rpc.make("ChannelEdit", {
+	payload: { id: Id, field: ChannelField, was: Value, to: Value, key: Key },
+	success: Channel,
+	error: Refused,
+}) {}
+
+/** Erases an archived channel and everything said in it. A person's alone. */
+export class ChannelPurge extends Rpc.make("ChannelPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
 /** What the caller starred, in the order they starred it. */
 export class Stars extends Rpc.make("Stars", {
 	success: Schema.Array(Starred),
@@ -717,6 +752,11 @@ export const Api = RpcGroup.make(
 	ProjectEdit,
 	ProjectPurge,
 	TaskPurge,
+	Channels,
+	ChannelGet,
+	ChannelCreate,
+	ChannelEdit,
+	ChannelPurge,
 	CodeList,
 	CodeGet,
 	CodeStart,

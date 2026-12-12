@@ -78,7 +78,10 @@ export const fileType = (sql: Sql): RecordType => ({
 	fields: {},
 	// what it is on goes: so does the file. A task's or project's messages carry files too.
 	belongingTo: (typeName, id) =>
-		typeName === "task" || typeName === "project" || typeName === "message"
+		typeName === "task" ||
+		typeName === "project" ||
+		typeName === "channel" ||
+		typeName === "message"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -234,7 +237,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 			).map(shown),
 
 		/** The files on the messages of a task's or project's thread, in one read; archived ones left out. */
-		inThread: (homeType: "task" | "project", home: string): ReadonlyArray<File> =>
+		inThread: (homeType: "task" | "project" | "channel", home: string): ReadonlyArray<File> =>
 			rows(
 				sql,
 				FileRow,
