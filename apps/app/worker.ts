@@ -1,6 +1,8 @@
+import { AccessKey, AccessKeys, personIn } from "@kira/board/AccessToken"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { dropClaims, FRAME_HEADERS, fromAnotherSite } from "@kira/board/ScreensDoor"
 import { CONSENT_PATH } from "@kira/door/Waiting"
+import { Option, Schema } from "effect"
 import type { WaitingStore } from "@kira/door/Waiting"
 import { handleConsent } from "./Consent.ts"
 
@@ -12,15 +14,56 @@ interface Env {
 	readonly ASSETS: Fetcher
 	readonly KIRA: Fetcher
 	readonly OAUTH_KV: WaitingStore
+	/** The audience tag of the sign-in application in front of this worker. */
+	readonly ACCESS_AUD?: string
 }
 
 interface Access {
 	getIdentity(): Promise<{ readonly email?: string } | undefined>
 }
 
-// The person Cloudflare Access let through. Never a header: a request can carry any header.
-const emailOf = async (ctx: { readonly access?: Access }) =>
-	(await ctx.access?.getIdentity())?.email
+/** How long a team's published keys are kept before they are read again. */
+const KEYS_LAST = 10 * 60_000
+const teams = new Map<string, { readonly keys: ReadonlyArray<AccessKey>; readonly at: number }>()
+
+/** An Access team's public keys, read from the team and kept for a while. */
+const keysOf = async (team: string): Promise<ReadonlyArray<AccessKey>> => {
+	const kept = teams.get(team)
+	if (kept !== undefined && Date.now() - kept.at < KEYS_LAST) {
+		return kept.keys
+	}
+	const answer = await fetch(`${team}/cdn-cgi/access/certs`)
+	if (!answer.ok) {
+		return kept?.keys ?? []
+	}
+	const published = Option.getOrUndefined(
+		Schema.decodeUnknownOption(AccessKeys)(await answer.json()),
+	)
+	const keys = (published?.keys ?? []).flatMap((key) =>
+		Option.toArray(Schema.decodeUnknownOption(AccessKey)(key)),
+	)
+	teams.set(team, { keys, at: Date.now() })
+	return keys
+}
+
+/**
+ * The person Cloudflare Access let through. Never a header that merely names
+ * someone: a request can carry any header. Where the runtime hands over who
+ * signed in, that is used (local dev). Deployed, this worker serves static
+ * files and is handed nothing, so the token Access signed for this
+ * deployment's sign-in is checked: its signature, its audience, its time.
+ */
+const emailOf = async (
+	request: Request,
+	env: Env,
+	ctx: { readonly access?: Access },
+): Promise<string | undefined> =>
+	(await ctx.access?.getIdentity())?.email ??
+	(await personIn(request.headers.get("cf-access-jwt-assertion"), {
+		audience: env.ACCESS_AUD ?? "",
+		now: Date.now(),
+		keysOf,
+	}))
 
 /**
  * The agent door's origin. Deployed, the door's worker is named after this one ("kira-app-…" is
@@ -52,7 +95,7 @@ const unframed = (response: Response) => {
 const answer = async (request: Request, env: Env, ctx: { readonly access?: Access }) => {
 	const path = new URL(request.url).pathname
 	if (path === CONSENT_PATH) {
-		const email = await emailOf(ctx)
+		const email = await emailOf(request, env, ctx)
 		return handleConsent(request, env.OAUTH_KV, email?.toLowerCase())
 	}
 	if (!path.startsWith("/api")) {
@@ -75,7 +118,7 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 	}
 	const forwarded = new Request(request)
 	dropClaims(forwarded.headers)
-	const email = await emailOf(ctx)
+	const email = await emailOf(request, env, ctx)
 	if (email !== undefined) {
 		forwarded.headers.set(ACTOR_HEADER, email.toLowerCase())
 	}
