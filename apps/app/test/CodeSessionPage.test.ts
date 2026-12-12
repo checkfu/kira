@@ -8,6 +8,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -154,6 +155,11 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* page.expect(end).toBeAbsent()
+				// one that has ended says so where it says how it stands
+				if (run === "ended") {
+					yield* page.expect(Locator.text("ended")).toExist()
+					yield* page.expect(Locator.text("ready for you")).toBeAbsent()
+				}
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([hosted(owner, false, run).layer, FetchHttpClient.layer]),

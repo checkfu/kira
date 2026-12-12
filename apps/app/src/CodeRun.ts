@@ -8,6 +8,7 @@ import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
+import { CodeGet } from "./kira/Code.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
@@ -157,7 +158,8 @@ export class EndCode extends Command.Service<EndCode>()("kira/EndCode", {
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
-	invalidates: () => [CodeSessions, TeamCodeSessions],
+	// the session as its page shows it too: it says so at once, not on the next reload
+	invalidates: () => [CodeSessions, TeamCodeSessions, CodeGet],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
@@ -180,7 +182,8 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 	args: { id: Schema.String },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [CodeSessions, TeamCodeSessions],
+	// the session as its page shows it too: it says so at once, not on the next reload
+	invalidates: () => [CodeSessions, TeamCodeSessions, CodeGet],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
