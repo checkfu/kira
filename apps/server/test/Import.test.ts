@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite"
 import { CONFIRM_WITHIN, keyName, makeImportJob, SourceError } from "../src/ImportJob.ts"
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
+import { chatSource } from "../src/ChatExport.ts"
 import { workspaceSource } from "../src/WorkspaceExport.ts"
 import { zipOf } from "./zipOf.ts"
 
@@ -43,6 +44,8 @@ const everything = (sql: Sql) =>
 	)
 
 const PAGES: Readonly<Record<Paged, ReadonlyArray<SourcePage>>> = {
+	channels: [{ items: [], next: null }],
+	messages: [{ items: [], next: null }],
 	projects: [
 		{
 			items: [
@@ -270,6 +273,31 @@ describe("an import's job", () => {
 			}),
 	)
 
+	it.effect("a job kept from before a chat export's kinds goes on through them to its end", () =>
+		Effect.gen(function* () {
+			const { board, kept, start, run } = setUp()
+			yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+			yield* run("i1")
+			board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 50))
+			// as an older build left it: on documents, its last kind then
+			const state = [...kept.entries()].find(([key]) => key !== keyName("i1"))
+			kept.set(state?.[0] ?? "", {
+				phase: "documents",
+				after: null,
+				failures: 0,
+				done: 3,
+				counts: {},
+			})
+			yield* run("i1")
+			const done = board.imports.get("i1")
+			assert.strictEqual(done?.state, "done")
+			assert.deepStrictEqual(
+				[done?.counts["documents"], done?.counts["channels"], done?.counts["messages"]],
+				[0, 0, 0],
+			)
+		}),
+	)
+
 	it.effect("a job kept from before documents were a kind goes on to read them", () =>
 		Effect.gen(function* () {
 			const { board, kept, start, run } = setUp()
@@ -458,6 +486,109 @@ describe("an import of a docs export", () => {
 				// it ended: the upload is no longer held, and the sweep takes it
 				assert.isUndefined(board.imports.heldBlob("f1"))
 				assert.include(board.files.sweep(CONFIRM_WITHIN), "blob-f1")
+			}),
+	)
+})
+
+/** A start of a chat export import from upload `key`. */
+const chatBody = (id: string, key: string) => JSON.stringify({ id, source: "chat", key })
+
+const said = (path: string, value: unknown) => ({
+	path,
+	bytes: new TextEncoder().encode(JSON.stringify(value)),
+})
+
+describe("an import of a chat export", () => {
+	it.effect(
+		"offers its people and private parts, brings public channels and their threads, and keeps no stranger's email",
+		() =>
+			Effect.gen(function* () {
+				const uploads = new Map<string, Uint8Array>()
+				const { sql, board, start, run } = setUp({
+					chat: chatSource({
+						blobOf: (file) => board.imports.heldBlob(file),
+						read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+						isMember: (email) => board.people.get(email)?.state === "active",
+					}),
+				})
+				// a channel of someone's own already has the name
+				board.channels.create({ id: "c_own", title: "general" }, person(BEN, 1), "k-own")
+				const zip = yield* Effect.promise(() =>
+					zipOf([
+						said("users.json", [
+							{ id: "U1", profile: { real_name: "Ada", email: ADA } },
+							{ id: "U2", profile: { real_name: "Ben", email: BEN } },
+							{ id: "U3", profile: { real_name: "Cy", email: "cy@elsewhere.example" } },
+						]),
+						said("channels.json", [
+							{ id: "C1", name: "general", created: 1, members: ["U1", "U2", "U3"] },
+						]),
+						said("groups.json", [{ id: "G1", name: "secret", created: 1, members: ["U1"] }]),
+						said("general/2024-01-01.json", [
+							{
+								user: "U1",
+								text: "Plan is up, <@U2>",
+								ts: "1704100000.000100",
+								reactions: [{ name: "+1", users: ["U2", "U3"] }],
+							},
+							{ user: "U3", text: "Nice", ts: "1704100001.000000", thread_ts: "1704100000.000100" },
+							{ subtype: "channel_join", user: "U3", text: "joined", ts: "1704100002.000000" },
+						]),
+						said("secret/2024-01-01.json", [{ user: "U1", text: "hush", ts: "1704100003.000000" }]),
+					]),
+				)
+				board.files.begin(
+					{
+						id: "f1",
+						name: "chat.zip",
+						kind: "application/zip",
+						size: zip.length,
+						digest: "0".repeat(64),
+					},
+					"blob-f1",
+					person(ADA, 0),
+				)
+				uploads.set("blob-f1", zip)
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, chatBody("i1", "f1")), 200)
+				yield* run("i1")
+				const offered = board.imports.get("i1")?.offered
+				// a member's email is offered to match; a stranger's never
+				assert.deepStrictEqual(
+					offered?.people.map((each) => [each.id, each.email]),
+					[
+						["U1", ADA],
+						["U2", BEN],
+						["U3", null],
+					],
+				)
+				assert.deepStrictEqual(
+					offered?.private.map((each) => each.id),
+					["G1"],
+				)
+				board.imports.confirm("i1", { U1: ADA, U2: BEN, U3: null }, [], person(ADA, 50))
+				yield* run("i1")
+				const done = board.imports.get("i1")
+				assert.deepStrictEqual(
+					[done?.state, done?.counts["channels"], done?.counts["messages"]],
+					["done", 1, 2],
+				)
+				// the name was taken: the import's channel is named apart
+				const channel = board.channels.get("chat:C1")
+				assert.strictEqual(channel?.title, "general (imported)")
+				assert.strictEqual(board.channels.get("c_own")?.title, "general")
+				// the private channel was not ticked in
+				assert.isUndefined(board.channels.get("chat:G1"))
+				const [first, reply] = board.messages.thread("channel", "chat:C1")
+				assert.deepStrictEqual([first?.body, first?.author], ["Plan is up, @Ben", ADA])
+				assert.strictEqual(reply?.parent, first?.id)
+				assert.strictEqual(board.contacts.get(reply?.author ?? "")?.name, "Cy")
+				// a member's emoji came; a stranger's stayed behind
+				assert.deepStrictEqual(sql.all("SELECT emoji, member FROM emoji"), [
+					{ emoji: "👍", member: BEN },
+				])
+				// nothing woke: no notices for the mention, and no stranger's address anywhere
+				assert.deepStrictEqual(sql.all("SELECT * FROM notices"), [])
+				assert.isFalse(everything(sql).includes("cy@elsewhere.example"))
 			}),
 	)
 })
