@@ -1,5 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -108,7 +108,11 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 							.admitMachine(machine, caller, nameIn(request.headers))
 							.pipe(Effect.orDie))
 					) {
-						return refused(403, "This machine is no longer connected to Kira")
+						// its sign-in has ended: the door's worker ends its grant on this answer
+						return HttpServerResponse.jsonUnsafe(
+							{ error: "This machine is no longer connected to Kira" },
+							{ status: 401, headers: { [SIGNED_OUT_HEADER]: "machine" } },
+						)
 					}
 					return yield* machines
 						.getByName(machine)
