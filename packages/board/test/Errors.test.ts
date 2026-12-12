@@ -186,7 +186,7 @@ describe("errors from the team's own Worker", () => {
 			const id = idOf()
 			errors.edit(id, "assignee", null, ADA, person(ADA, T0 + 1), "k-assign")
 			const tended = errors.tend(T0 + WINDOW + 5)
-			assert.deepStrictEqual(tended, { spiked: 1, filed: 1, failed: 0 })
+			assert.deepStrictEqual(tended, { spiked: 1, filed: 1, failed: 0, quieted: 0 })
 			const group = errors.get(id)
 			assert.strictEqual(group?.spikeWindow, T0)
 			assert.strictEqual(group?.issue, issueIdOf(id, 1))
@@ -206,7 +206,12 @@ describe("errors from the team's own Worker", () => {
 				[[issueIdOf(id, 1), "assigned"]],
 			)
 			// once a window
-			assert.deepStrictEqual(errors.tend(T0 + WINDOW + 6), { spiked: 0, filed: 0, failed: 0 })
+			assert.deepStrictEqual(errors.tend(T0 + WINDOW + 6), {
+				spiked: 0,
+				filed: 0,
+				failed: 0,
+				quieted: 0,
+			})
 			// a person can put it back, as any line
 			const filedLine = made.history("issue", issueIdOf(id, 1))[0]
 			assert.strictEqual(
@@ -246,7 +251,12 @@ describe("errors from the team's own Worker", () => {
 			errors.seen(ten(T0))
 			errors.tend(T0 + WINDOW)
 			errors.seen(ten(T0 + WINDOW))
-			assert.deepStrictEqual(errors.tend(T0 + 2 * WINDOW), { spiked: 1, filed: 0, failed: 0 })
+			assert.deepStrictEqual(errors.tend(T0 + 2 * WINDOW), {
+				spiked: 1,
+				filed: 0,
+				failed: 0,
+				quieted: 0,
+			})
 			errors.seen(ten(T0 + 2 * WINDOW))
 			errors.tend(T0 + 3 * WINDOW)
 			const thread = messages.thread("issue", issueIdOf(id, 1))
@@ -263,12 +273,22 @@ describe("errors from the team's own Worker", () => {
 				"k-done",
 			)
 			errors.seen(ten(T0 + 3 * WINDOW))
-			assert.deepStrictEqual(errors.tend(T0 + 4 * WINDOW), { spiked: 1, filed: 0, failed: 0 })
+			assert.deepStrictEqual(errors.tend(T0 + 4 * WINDOW), {
+				spiked: 1,
+				filed: 0,
+				failed: 0,
+				quieted: 0,
+			})
 			// resolved, seen again, it opens a second time, and its next spike files a new issue
 			errors.edit(id, "state", "open", "resolved", person(ADA, T0 + 4 * WINDOW + 1), "k-res")
 			errors.seen(ten(T0 + 4 * WINDOW + 2))
 			assert.strictEqual(errors.get(id)?.opened, 2)
-			assert.deepStrictEqual(errors.tend(T0 + 5 * WINDOW), { spiked: 1, filed: 1, failed: 0 })
+			assert.deepStrictEqual(errors.tend(T0 + 5 * WINDOW), {
+				spiked: 1,
+				filed: 1,
+				failed: 0,
+				quieted: 0,
+			})
 			assert.strictEqual(errors.get(id)?.issue, issueIdOf(id, 2))
 		})
 
@@ -280,6 +300,7 @@ describe("errors from the team's own Worker", () => {
 				spiked: FILED_A_DAY + 1,
 				filed: FILED_A_DAY,
 				failed: 0,
+				quieted: 0,
 			})
 		})
 
@@ -302,7 +323,12 @@ describe("errors from the team's own Worker", () => {
 			const id = idOf()
 			errors.seen(ten(T0))
 			errors.edit(id, "state", "open", "ignored", person(ADA, T0 + 20), "k-ign")
-			assert.deepStrictEqual(errors.tend(T0 + WINDOW), { spiked: 1, filed: 0, failed: 0 })
+			assert.deepStrictEqual(errors.tend(T0 + WINDOW), {
+				spiked: 1,
+				filed: 0,
+				failed: 0,
+				quieted: 0,
+			})
 		})
 
 		it("forgets counts and samples past thirty days", () => {
@@ -311,6 +337,83 @@ describe("errors from the team's own Worker", () => {
 			errors.tend(T0 + KEPT + WINDOW)
 			assert.deepStrictEqual(errors.counts(idOf(), T0 + KEPT), [])
 			assert.deepStrictEqual(errors.samples(idOf()), [])
+		})
+	})
+
+	describe("resolved as quiet", () => {
+		const DAY = 24 * 60 * 60_000
+		/** A group seen about twice in ten minutes all the day before T0, with issue iss_x. */
+		const steady = () => {
+			const made = board()
+			const usual = Array.from({ length: 288 }, (_, index) =>
+				seen({ at: T0 - DAY + index * 5 * 60_000 }),
+			)
+			made.errors.seen(usual)
+			made.sql.run("UPDATE error_groups SET issue = 'iss_x' WHERE id = ?", idOf())
+			return made
+		}
+		const fixed = (made: ReturnType<typeof board>, state: string, at: number) => {
+			made.sql.run(
+				`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at)
+				VALUES ('pr_1', 'acme/api', 1, 'Fix it', 'https://example.com/1', ?, NULL, ?, ?)`,
+				state,
+				at,
+				at,
+			)
+			made.sql.run("INSERT INTO code_change_fixes (change, issue) VALUES ('pr_1', 'iss_x')")
+		}
+		const deployed = (
+			made: ReturnType<typeof board>,
+			worker: string,
+			version: string,
+			at: number,
+		) => made.deploys.seen([{ worker, version, tag: "", message: "", at }])
+
+		it("after a deploy of its Worker that carries a merged fix, once its usual rate would have shown it", () => {
+			const made = steady()
+			const id = idOf()
+			deployed(made, "api", "v1", T0 - DAY)
+			fixed(made, "merged", T0 + 1)
+			deployed(made, "api", "v2", T0 + 2)
+			assert.strictEqual(made.errors.tend(T0 + 2 + 29 * 60_000).quieted, 0)
+			assert.strictEqual(made.errors.tend(T0 + 2 + 31 * 60_000).quieted, 1)
+			const group = made.errors.get(id)
+			assert.deepStrictEqual(
+				[group?.state, group?.how, group?.resolvedRelease],
+				["resolved", "quiet", "v2"],
+			)
+			// seen again in the same release, or one Kira never saw serve: it stays resolved
+			made.errors.seen([
+				seen({ release: "v2", at: T0 + DAY }),
+				seen({ release: "vX", at: T0 + DAY + 1 }),
+			])
+			assert.strictEqual(made.errors.get(id)?.state, "resolved")
+			// seen in a newer one: it opens again
+			deployed(made, "api", "v3", T0 + DAY + 2)
+			made.errors.seen([seen({ release: "v3", at: T0 + DAY + 3 })])
+			assert.strictEqual(made.errors.get(id)?.state, "open")
+		})
+
+		it("never without a merged fix", () => {
+			const made = steady()
+			fixed(made, "open", T0 + 1)
+			deployed(made, "api", "v2", T0 + 2)
+			assert.strictEqual(made.errors.tend(T0 + 8 * DAY).quieted, 0)
+		})
+
+		it("not by a deploy of another Worker", () => {
+			const made = steady()
+			fixed(made, "merged", T0 + 1)
+			deployed(made, "web", "w2", T0 + 2)
+			assert.strictEqual(made.errors.tend(T0 + 8 * DAY).quieted, 0)
+		})
+
+		it("not while it is still seen after the deploy", () => {
+			const made = steady()
+			fixed(made, "merged", T0 + 1)
+			deployed(made, "api", "v2", T0 + 2)
+			made.errors.seen([seen({ release: "v2", at: T0 + 10 })])
+			assert.strictEqual(made.errors.tend(T0 + 8 * DAY).quieted, 0)
 		})
 	})
 })

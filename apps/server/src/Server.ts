@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
 import type * as Effect from "effect/Effect"
 
@@ -12,5 +13,7 @@ export class KiraServer extends Cloudflare.Worker<
 	{
 		/** Errors Kira's collector took from Workers' traces, for the workspace to group. */
 		readonly errorsSeen: (batch: ReadonlyArray<Seen>) => Effect.Effect<void>
+		/** Worker versions Kira's collector saw serve calls: each a deploy the first time. */
+		readonly deploysSeen: (batch: ReadonlyArray<VersionSeen>) => Effect.Effect<void>
 	}
 >()("KiraServer") {}

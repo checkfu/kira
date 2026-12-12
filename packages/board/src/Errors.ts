@@ -245,12 +245,103 @@ export interface Tended {
 	readonly spiked: number
 	readonly filed: number
 	readonly failed: number
+	/** groups resolved as quiet after a deploy */
+	readonly quieted: number
 }
 
 /** The issue a group's opening files: one per group and opening, so a second spike files none. */
 export const issueIdOf = (group: string, opened: number) => `iss_${group}_${opened}`
 
-export const makeErrors = (sql: Sql, records: Records, filing: Filing) => {
+/** What the board knows of a Worker's deploys, for releases to be compared and quiet watched. */
+export interface Releases {
+	/** a release's place among its Worker's deploys; undefined for one Kira never saw serve */
+	readonly numberOf: (worker: string, version: string) => number | undefined
+	/** the Worker's first deploy first seen after then */
+	readonly firstAfter: (
+		worker: string,
+		at: number,
+	) => { readonly version: string; readonly firstSeen: number } | undefined
+}
+
+/** Quiet: the group's usual rate would have shown this many in this long, and none came. */
+export const QUIET_LEAST = 5
+export const QUIET_WINDOW = 30 * 60_000
+/** A rarer group waits this many of its usual gaps, and at most this long. */
+export const QUIET_GAPS = 3
+export const QUIET_MOST = 7 * 24 * 60 * 60_000
+
+export const makeErrors = (sql: Sql, records: Records, filing: Filing, releases: Releases) => {
+	/** Whether a release came after the one a group was resolved in, by its Worker's deploys. */
+	const newer = (group: ErrorGroup, release: string) => {
+		const was =
+			group.resolvedRelease === null
+				? undefined
+				: releases.numberOf(group.source, group.resolvedRelease)
+		const now = releases.numberOf(group.source, release)
+		return was !== undefined && now !== undefined && now > was
+	}
+
+	/**
+	 * Resolves as quiet an open group whose issue a merged change fixes, once a deploy of its
+	 * Worker after that merge has run long enough that its usual rate would have shown it, and it
+	 * has not been seen since. A group with no merged fix is never resolved as quiet.
+	 */
+	const quiet = (now: number): number => {
+		const watched = rows(
+			sql,
+			Schema.Struct({ id: Schema.String, merged: Schema.Int }),
+			`SELECT error_groups.id AS id, MIN(code_changes.at) AS merged
+			FROM error_groups
+			JOIN code_change_fixes ON code_change_fixes.issue = error_groups.issue
+			JOIN code_changes ON code_changes.id = code_change_fixes.change AND code_changes.state = 'merged'
+			WHERE error_groups.state = 'open' AND error_groups.archived = 0 AND error_groups.overflow = 0
+			GROUP BY error_groups.id`,
+		)
+		let resolved = 0
+		for (const { id, merged } of watched) {
+			const group = read(id)
+			const deploy = group === undefined ? undefined : releases.firstAfter(group.source, merged)
+			if (group === undefined || deploy === undefined || group.lastSeen >= deploy.firstSeen) {
+				continue
+			}
+			const before =
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					"SELECT COALESCE(SUM(count), 0) AS count FROM error_counts WHERE group_id = ? AND slot >= ? AND slot < ?",
+					id,
+					deploy.firstSeen - DAY,
+					deploy.firstSeen,
+				)[0]?.count ?? 0
+			const expected = (before / DAY) * QUIET_WINDOW
+			const wait =
+				expected >= QUIET_LEAST
+					? QUIET_WINDOW
+					: before === 0
+						? QUIET_MOST
+						: Math.min(QUIET_GAPS * (DAY / before), QUIET_MOST)
+			if (now - deploy.firstSeen < wait) {
+				continue
+			}
+			sql.atomically(() => {
+				const actor = errorsActor(now)
+				sql.run("UPDATE error_groups SET how = 'quiet' WHERE id = ?", id)
+				records.edit(
+					"error",
+					id,
+					"state",
+					"open",
+					"resolved",
+					actor,
+					`error:${id}:quiet:${deploy.version}`,
+				)
+				sql.run("UPDATE error_groups SET resolved_release = ? WHERE id = ?", deploy.version, id)
+			})
+			resolved += 1
+		}
+		return resolved
+	}
+
 	const read = (id: string): ErrorGroup | undefined => {
 		const [row] = rows(sql, GroupRow, `SELECT ${COLUMNS} FROM error_groups WHERE id = ?`, id)
 		return row === undefined ? undefined : shown(row)
@@ -361,8 +452,13 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing) => {
 				scrubbed(seen.text),
 			)
 		}
-		// resolved by hand: seen again, it opens again
-		if (group.state === "resolved" && group.how === "hand" && !group.archived) {
+		// resolved by hand: seen again, it opens again; resolved as quiet: only seen in a newer
+		// release than the one that quieted it
+		if (
+			group.state === "resolved" &&
+			!group.archived &&
+			(group.how === "hand" || (group.how === "quiet" && newer(group, seen.release)))
+		) {
 			records.edit(
 				"error",
 				id,
@@ -527,8 +623,9 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing) => {
 					failed += 1
 				}
 			}
+			const quieted = quiet(now)
 			forgetOld(now)
-			return { spiked, filed, failed }
+			return { spiked, filed, failed, quieted }
 		},
 
 		/** Forgets counts and samples past what is kept. */

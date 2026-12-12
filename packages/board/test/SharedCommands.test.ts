@@ -184,6 +184,7 @@ const REACH = {
 	ViewEdit: { person: "View" },
 	ErrorList: "read",
 	ErrorGet: "read",
+	DeployList: "read",
 	ErrorEdit: {
 		notYet: "a door act to resolve or assign an error group comes with the errors screens",
 	},

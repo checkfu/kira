@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { seenOf } from "./Collected.ts"
+import { makeVersionSieve, seenOf, versionsOf } from "./Collected.ts"
 import { KiraServer } from "./Server.ts"
 
 /**
@@ -22,6 +22,8 @@ export default class KiraCollector extends Cloudflare.Worker<KiraCollector>()(
 		// the server, over a service binding: the workspace lives there, and only there
 		const server = yield* Cloudflare.Workers.bindWorker(KiraServer)
 		const host = yield* Cloudflare.Worker
+		// what this isolate already handed over of versions, so a sighting is sent once in a while
+		const sieve = makeVersionSieve()
 		yield* host.listen((event: unknown) => {
 			if (
 				typeof event !== "object" ||
@@ -33,7 +35,12 @@ export default class KiraCollector extends Cloudflare.Worker<KiraCollector>()(
 			}
 			const traces = "input" in event ? event.input : []
 			return Effect.gen(function* () {
-				const seen = seenOf(traces, yield* Clock.currentTimeMillis)
+				const now = yield* Clock.currentTimeMillis
+				const versions = sieve(versionsOf(traces, now), now)
+				if (versions.length > 0) {
+					yield* server.deploysSeen(versions)
+				}
+				const seen = seenOf(traces, now)
 				if (seen.length > 0) {
 					yield* server.errorsSeen(seen)
 				}

@@ -1064,4 +1064,24 @@ CREATE TABLE code_change_checks (
 	PRIMARY KEY (change, name)
 ) WITHOUT ROWID;
 `,
+	// a deploy of the team's Workers, as Kira first saw each version serve a call; an error
+	// group resolved as quiet keeps the deploy that quieted it
+	`CREATE TABLE deploys (
+	id TEXT PRIMARY KEY,
+	worker TEXT NOT NULL,
+	version TEXT NOT NULL,
+	number INTEGER NOT NULL,
+	tag TEXT NOT NULL,
+	message TEXT NOT NULL,
+	sha TEXT,
+	current INTEGER NOT NULL DEFAULT 1,
+	first_seen INTEGER NOT NULL,
+	last_seen INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX deploys_version ON deploys (worker, version);
+CREATE UNIQUE INDEX deploys_number ON deploys (worker, number);
+CREATE INDEX deploys_seen ON deploys (worker, first_seen);
+`,
 ]
