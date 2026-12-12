@@ -19,9 +19,18 @@ import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { text } from "./text.stylex.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 const styles = stylex.create({
+	none: {
+		margin: 0,
+		paddingBlock: 24,
+		textAlign: "center",
+		fontSize: text.base,
+		color: color.muted,
+	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },
 })
 
@@ -59,6 +68,8 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
  */
 export const ApprovalCards = Html.component({
 	name: "ApprovalCards",
+	/** what to say when nothing waits; null shows nothing, for a list that has rows of its own */
+	props: Schema.Struct({ whenNone: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: ApprovalCardsMessage,
 	queries: {
@@ -106,7 +117,9 @@ export const ApprovalCards = Html.component({
 		).filter((approval) => approval.state === "asked")
 		const actors = actorsOf(h.queries.people, h.queries.agents)
 		return open.length === 0
-			? h.div.attrs({ hidden: "" })
+			? h.props.whenNone === null
+				? h.div.attrs({ hidden: "" })
+				: h.p.attrs(sx(styles.none)).children(h.props.whenNone)
 			: h.section.attrs({ "aria-label": "Waiting for a yes", ...sx(styles.list) }).children(
 					...open.map((approval) =>
 						Approval(h, {
