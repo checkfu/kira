@@ -49,6 +49,7 @@ export const stageMessages = {
 		code: Schema.String,
 		mod: Schema.Boolean,
 		shift: Schema.Boolean,
+		alt: Schema.Boolean,
 	},
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
@@ -794,8 +795,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			...sx(styles.stage),
 		})
 		.onMount(Track().pipe(Mount.map(options.to)))
-		.on("keydown", ({ key, code, meta, ctrl, shift }) =>
-			options.to(StageMessage.PressedStageKey({ key, code, mod: meta || ctrl, shift })),
+		.on("keydown", ({ key, code, meta, ctrl, shift, alt }) =>
+			options.to(StageMessage.PressedStageKey({ key, code, mod: meta || ctrl, shift, alt })),
 		)
 		.children(
 			h.div
