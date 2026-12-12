@@ -258,8 +258,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				issues: issues.list({ text: words }, { take }).entries,
 				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
 				// by their titles and their text; the newest first, as messages are
-				docs:
-					byNumber || words === "" ? [] : docs.list({ text: words }).toReversed().slice(0, take),
+				docs: byNumber || words === "" ? [] : docs.found(words).slice(0, take),
 				messages: byNumber ? [] : messages.find(words, take),
 			}
 		},

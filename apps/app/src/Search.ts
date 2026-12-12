@@ -38,6 +38,7 @@ interface Hit {
 		| ReturnType<typeof issueRoute>
 		| ReturnType<typeof AppRoute.Project>
 		| ReturnType<typeof AppRoute.Doc>
+		| ReturnType<typeof AppRoute.Design>
 		| ReturnType<typeof AppRoute.Channel>
 	/** An issue's key; empty for the rest. */
 	readonly key: string
@@ -102,7 +103,10 @@ const groupsOf = (
 					name: "Docs",
 					hits: found.docs.map((doc) => ({
 						id: doc.id,
-						route: AppRoute.Doc({ params: { id: doc.id } }),
+						route:
+							doc.kind === "design"
+								? AppRoute.Design({ params: { id: doc.id } })
+								: AppRoute.Doc({ params: { id: doc.id } }),
 						key: "",
 						glyph: undefined,
 						title: doc.title,

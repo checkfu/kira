@@ -537,10 +537,12 @@ describe("searching everything", () => {
 			"k2",
 		)
 		docs.create({ id: "away", title: "Rollout, old", text: "" }, ada(30), "k3")
+		docs.create({ id: "screen", kind: "design", title: "Rollout screen" }, ada(35), "k6")
 		docs.edit("away", "archived", false, true, ada(31), "k4")
 		messages.post({ id: "m", homeType: "doc", home: "old", body: "Which canary?" }, ada(40), "k5")
 		const found = (text: string) => search(text, 10).docs.map((doc) => doc.id)
-		assert.deepStrictEqual(found("rollout"), ["new", "old"])
+		// a design file is found by its title, among the docs
+		assert.deepStrictEqual(found("rollout"), ["screen", "new", "old"])
 		assert.deepStrictEqual(found("canary"), ["new", "old"])
 		assert.deepStrictEqual(found("plan"), ["old"])
 		assert.deepStrictEqual(search("rollout", 1).docs.length, 1)
