@@ -8,22 +8,63 @@ import { channelName, EditChannel, SeeThread } from "./Chat.ts"
 import { Channels, failureText } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
-import { chatHref } from "./routes.ts"
+import { channelHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A channel: its name and topic, then what was said in it, with the composer. The messages are
 // the same thread panel a task has, on the channel as its home. Opening it, and staying on it,
 // marks it seen.
 
 const styles = stylex.create({
-	column: { paddingBlock: space.xl, display: "flex", flexDirection: "column", gap: space.lg },
+	column: {
+		paddingBlock: space.xl,
+		// the column's own width gives it room on a wide page; on a narrow one it needs its own
+		paddingInline: space.md,
+		display: "flex",
+		flexDirection: "column",
+		gap: space.lg,
+	},
 	topic: { margin: 0, fontSize: font.sm, color: color.muted },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
+	list: { display: "flex", flexDirection: "column", gap: 2 },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		minBlockSize: 36,
+		paddingInline: space.sm,
+		borderRadius: corner.control,
+		color: color.fg,
+		fontSize: font.sm,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
+	rowName: { flexShrink: 0, fontWeight: weight.medium },
+	rowTopic: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.muted,
+	},
+	count: {
+		flexShrink: 0,
+		minInlineSize: 18,
+		paddingInline: 5,
+		borderRadius: 9,
+		textAlign: "center",
+		fontSize: font.meta,
+		fontWeight: weight.semibold,
+		backgroundColor: color.selected,
+	},
 })
 
 /** How often an open channel says it has been seen, while something in it is new. */
@@ -92,6 +133,37 @@ export const ChatPage = Html.component({
 			const loaded = AsyncResult.isSuccess(h.queries.channels)
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const channel = channels.find((each) => each.id === h.props.id)
+			const live = channels.filter((each) => !each.archived)
+			if (h.props.id === null && live.length > 0) {
+				// Chat's own page lists the channels: at phone width there is no sidebar beside it
+				return Page(
+					h,
+					{ trail: [{ label: "Chat" }] },
+					PageColumn(
+						h,
+						{ width: "narrow", style: styles.column },
+						h.p
+							.attrs(sx(styles.note))
+							.children("Everyone in this workspace, people and agents, can read every channel."),
+						h.nav.attrs({ "aria-label": "Channels", ...sx(styles.list) }).children(
+							live.map((each) =>
+								h.a
+									.key(each.id)
+									.attrs({ href: channelHref(each.id), ...sx(styles.row) })
+									.children(
+										h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+										h.span.attrs(sx(styles.rowName)).children(each.title),
+										h.span.attrs(sx(styles.rowTopic)).children(each.description),
+										each.unread > 0 &&
+											h.span
+												.attrs({ "aria-label": `${each.unread} new`, ...sx(styles.count) })
+												.children(String(each.unread)),
+									),
+							),
+						),
+					),
+				)
+			}
 			if (h.props.id === null || channel === undefined) {
 				return Page(
 					h,
@@ -101,11 +173,11 @@ export const ChatPage = Html.component({
 						{ width: "narrow", style: styles.column },
 						loaded &&
 							EmptyState(h, {
-								title: h.props.id === null ? "Pick a channel" : "No channel like that",
+								title: h.props.id === null ? "No channels yet" : "No channel like that",
 								hint:
-									channels.some((each) => !each.archived) || h.props.id !== null
-										? "Channels are in the sidebar. Everyone in this workspace, people and agents, can read every channel."
-										: "Name a channel in the sidebar to start one. Everyone in this workspace, people and agents, can read every channel.",
+									h.props.id !== null
+										? "It may have been erased. The sidebar lists the channels there are."
+										: "Make one with New channel in the sidebar. Everyone in this workspace, people and agents, can read every channel.",
 								density: "comfortable",
 							}),
 					),
