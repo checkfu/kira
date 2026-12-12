@@ -1,3 +1,4 @@
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import type { InboxNotice } from "@kira/board/Notices"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -183,14 +184,21 @@ export const InboxPage = Html.component({
 										now: new Date().toISOString(),
 										loading: inbox === undefined,
 										preview: "two-lines",
-										empty:
-											"Nothing needs you. Mentions, assignments and replies on what you follow show here.",
 									},
 									onEmit: only({
 										RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
 										RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
 										RequestedDone: ({ item }) => InboxPageMessage.Done({ item }),
 									}),
+									slots: {
+										// the same empty state every section shows: a drawing, what isn't here, what will be
+										empty: EmptyState(h, {
+											title: "Nothing needs you",
+											hint: "Mentions, assignments and replies on what you follow show here.",
+											art: "tray",
+											density: "comfortable",
+										}),
+									},
 								}),
 				),
 		)
