@@ -2,9 +2,8 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import { NOT_LOADED, RefreshAll } from "./Kira.ts"
-import { buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
 
 const NotLoadedMessage = UiSchema.TaggedEnum({
 	ClickedRetry: {},
@@ -42,12 +41,8 @@ export const NotLoaded = Html.component({
 			title: `Couldn't load ${h.props.what}`,
 			hint: NOT_LOADED,
 			density: h.props.page === true ? "comfortable" : "compact",
-			actions: h.button
-				.attrs({
-					type: "button",
-					"aria-disabled": model.retrying ? "true" : "false",
-					...sx(...buttonStyle({ size: "sm" })),
-				})
+			actions: Button(h, { size: "sm" })
+				.attrs({ "aria-disabled": model.retrying ? "true" : "false" })
 				.on("click", NotLoadedMessage.ClickedRetry())
 				.children(model.retrying ? "Trying again…" : "Try again"),
 		}),

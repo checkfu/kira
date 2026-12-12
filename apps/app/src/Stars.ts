@@ -5,7 +5,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Starred } from "@kira/board/Stars"
 import { StarType } from "@kira/board/Stars"
-import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { recordToggle } from "./RecordPage.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -22,23 +22,6 @@ const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknow
 	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
 
 const styles = stylex.create({
-	button: {
-		display: "grid",
-		placeItems: "center",
-		width: 28,
-		height: 28,
-		padding: 0,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	on: { color: color.warning },
-	filled: { fill: "currentColor" },
 	section: { display: "flex", flexDirection: "column", gap: 2, marginBlockStart: 16 },
 	heading: {
 		margin: 0,
@@ -101,17 +84,18 @@ export const StarButton = Html.component({
 	view: (h) => {
 		const { type, id } = h.props
 		const on = starredOf(h.queries.stars).some((star) => star.type === type && star.id === id)
-		const label = on ? "Unstar" : "Star"
-		return h.button
-			.attrs({
-				type: "button",
-				"aria-label": label,
-				"aria-pressed": on ? "true" : "false",
+		return recordToggle(
+			h,
+			{
+				icon: "star",
+				on,
+				label: on ? "Unstar" : "Star",
 				title: on ? "Starred: in your sidebar" : "Star: list it in your sidebar",
-				...sx(styles.button, on && styles.on),
-			})
-			.on("click", StarButtonMessage.Clicked({ on: !on }))
-			.children(h.span.attrs(sx(on && styles.filled)).children(FrameIcon(h, "star", 15)))
+				tone: "warning",
+				filled: true,
+			},
+			StarButtonMessage.Clicked({ on: !on }),
+		)
 	},
 })
 

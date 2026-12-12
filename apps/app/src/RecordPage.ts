@@ -24,6 +24,9 @@ const styles = stylex.create({
 	},
 	// in the page's bar, at its end
 	toolbar: { display: "flex", alignItems: "center", gap: 6 },
+	onAccent: { color: color.accent },
+	onWarning: { color: color.warning },
+	filled: { display: "grid", fill: "currentColor" },
 	iconButton: {
 		display: "grid",
 		placeItems: "center",
@@ -88,6 +91,42 @@ export const recordButton = <M>(
 		.attrs({ type: "button", "aria-label": label, title: label, ...sx(styles.iconButton) })
 		.on("click", message)
 		.children(FrameIcon(h, icon, 15))
+
+/**
+ * A round button that is on or off, beside a record's other buttons: star, follow. On, its icon
+ * takes the tone given, and is filled when asked.
+ */
+export const recordToggle = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly icon: "star" | "bell"
+		readonly on: boolean
+		/** what a press does now: "Star" off, "Unstar" on */
+		readonly label: string
+		/** the fuller sentence shown on hover */
+		readonly title: string
+		readonly tone: "accent" | "warning"
+		readonly filled?: boolean
+	},
+	message: M,
+) =>
+	h.button
+		.attrs({
+			type: "button",
+			"aria-label": options.label,
+			"aria-pressed": options.on ? "true" : "false",
+			title: options.title,
+			...sx(
+				styles.iconButton,
+				options.on && (options.tone === "accent" ? styles.onAccent : styles.onWarning),
+			),
+		})
+		.on("click", message)
+		.children(
+			h.span
+				.attrs(sx(options.on && options.filled === true && styles.filled))
+				.children(FrameIcon(h, options.icon, 15)),
+		)
 
 /** A record's actions, for the end of its page's bar: star, follow, copy its link, archive. */
 export const recordActions = <M>(
