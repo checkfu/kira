@@ -375,3 +375,27 @@ describe("the items never go stale", () => {
 		assert.isNull(itemsText(fresh, "imported"))
 	})
 })
+
+describe("a version brought back", () => {
+	it("is a line of its own, so the text it replaced is kept and can be undone to", () => {
+		const { made } = board("First.\n")
+		const body = () => made.docs.get("d")?.body ?? ""
+		const first = body()
+		// typed for a while: one sitting
+		made.docs.save("d", body(), "First.\n\nMore.\n", ada(1000), "s1")
+		made.docs.save("d", body(), "First.\n\nMore, and more.\n", ada(2000), "s2")
+		assert.lengthOf(lines(made), 1)
+		// the first version brought back, moments later, by the same person
+		made.docs.save("d", body(), "First.\n", ada(3000), "back", true)
+		assert.strictEqual(body(), first)
+		assert.lengthOf(lines(made), 2)
+		// what was typed is still a kept version
+		const kept = made.docs
+			.versions("d")
+			.map((version) => made.docs.version("d", version.digest)?.text)
+		assert.include(kept, "First.\n\nMore, and more.\n")
+		// and undoing the bring-back puts it back
+		made.undo(lines(made).at(-1)?.seq ?? 0, ada(4000), "undo")
+		assert.strictEqual(made.docs.get("d")?.text, "First.\n\nMore, and more.\n")
+	})
+})
