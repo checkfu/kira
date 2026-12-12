@@ -190,6 +190,8 @@ export const EditorProps = /* @__PURE__ */ Schema.Struct({
 	syncs: Schema.optional(Schema.Boolean),
 	/** discussions on ranges of the text: highlighted, with a bubble each in the margin */
 	comments: Schema.optional(Schema.Array(EditorComment)),
+	/** where other people are in the text: each one's caret in their color, named, and what they selected */
+	carets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }))),
 	/** the discussion that is open now: its highlight is stronger */
 	activeComment: Schema.optional(Schema.NullOr(Schema.String)),
 	/** block menu keys picked lately (newest first), shown as "Recent" in the `/` menu */
@@ -219,6 +221,8 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedOpenLink: { id: Schema.String, href: Schema.String },
 	/** a click on a mention of a person, agent or page: open it */
 	RequestedOpenMention: { id: Schema.String, mention: MentionRef },
+	/** the caret or the selection moved, or left the text (null) */
+	ChangedSelection: { id: Schema.String, range: Schema.NullOr(Range) },
 	/** focus left the editor and its parts: a good time to save */
 	Blurred: { id: Schema.String },
 	/** a comment's highlight or bubble was clicked: show its thread */

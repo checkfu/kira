@@ -12,7 +12,7 @@ import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
-import { Presence, Pulses } from "../src/PulseLine.ts"
+import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
@@ -89,6 +89,7 @@ export const world = (
 	const layer = KiraData.pipe(
 		Layer.provideMerge(client),
 		Layer.provideMerge(pulses),
+		Layer.provideMerge(PointAt.layer.pipe(Layer.provide(presence))),
 		Layer.provideMerge(presence),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line) has no server here: it fails if asked

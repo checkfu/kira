@@ -81,6 +81,7 @@ const typing = (
 				stored: [],
 				card: null,
 				here: [],
+				carets: [],
 			},
 		},
 	}).typed

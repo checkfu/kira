@@ -1171,7 +1171,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				return $.evolve({
 					selection: message.selection,
 					toolbar: $.model.toolbar === "link" ? "link" : "auto",
-				})
+				}).emit(EditorEvents.ChangedSelection({ id: p.id, range: message.selection }))
 			case "Triggered": {
 				const next = message.trigger
 				const query =
@@ -1592,6 +1592,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 							gutterId: ids.gutter,
 							dropId: ids.drop,
 							comments: comments.map((c) => ({ id: c.id, range: c.range, active: c.id === p.activeComment })),
+							...(p.carets === undefined ? {} : { carets: p.carets }),
 							bubblesId: ids.bubbles,
 							databasesId: ids.databases,
 							cellMenuId: ids.cellMenu,
