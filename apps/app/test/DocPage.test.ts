@@ -388,6 +388,58 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("draws a line that links a table as the table's first rows, and says when it is gone", async () => {
+		const { board, layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			board.tables.addField(
+				"t1",
+				{ id: "f_size", name: "Size", kind: "number" },
+				person(BEA, 4),
+				"k-f2",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_size: 3 } },
+				person(BEA, 5),
+				"k-r1",
+			)
+			board.docs.create(
+				{
+					id: "doc_a",
+					title: "Plan",
+					text: "Before.\n\n[Tasks](/table/t1)\n\n[Old](/table/t_gone)\n",
+				},
+				person(BEA, 6),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			// headed by the table's own title, its rows under its fields
+			const tasks = HtmlLocator.role("region", { name: "Launch tasks" })
+			yield* page
+				.expect(Locator.inside(tasks, HtmlLocator.role("columnheader", { name: "Size" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(tasks, HtmlLocator.role("cell", { name: "Write the post" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(tasks, HtmlLocator.role("link", { name: /Launch tasks/u })))
+				.toHaveAttribute("href", "/table/t1")
+			const old = HtmlLocator.role("region", { name: "Old" })
+			yield* page.expect(Locator.inside(old, Locator.text("This table is gone."))).toExist()
+			// the doc keeps the line, never a row
+			assert.include(board.docs.get("doc_a")?.text, "[Tasks](/table/t1)")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("draws a line that links a saved view as the view's list, or says it can't be seen", async () => {
 		const { layer } = world((board) => {
 			board.people.invite(CY, person(BEA, 2))

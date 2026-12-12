@@ -33,6 +33,12 @@ describe("a live list in a doc", () => {
 		assert.isNull(listOf("/?status=todo", SITE)?.saved ?? null)
 	})
 
+	it("is a link to a table, drawn as the table's rows", () => {
+		assert.strictEqual(listOf("/table/table_a", SITE)?.table, "table_a")
+		assert.strictEqual(listOf(`${SITE}/table/table_a`, SITE)?.table, "table_a")
+		assert.isNull(listOf("/view/v1", SITE)?.table ?? null)
+	})
+
 	it("draws such a line as a database block and writes it back word for word", () => {
 		const blocks = [
 			line("a", "Open bugs", "/?status=todo,in_progress"),

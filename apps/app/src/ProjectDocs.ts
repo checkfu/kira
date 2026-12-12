@@ -5,10 +5,19 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { docsUnder } from "./DocsSidebar.ts"
-import { CreateDoc, Docs, failureText, IssueCounts, ProjectGet, totalOf } from "./Kira.ts"
+import {
+	CreateDoc,
+	CreateTable,
+	Docs,
+	failureText,
+	IssueCounts,
+	ProjectGet,
+	TablesOf,
+	totalOf,
+} from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
-import { AppRoute, docHref } from "./routes.ts"
+import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -16,11 +25,12 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A project's docs: every doc at its top, with the docs inside each under it, the way Docs'
-// sidebar shows them under the project, and a way to start one in the project.
+// sidebar shows them under the project, and a way to start one in the project. The tables that
+// name the project follow, with a way to start one of those too.
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: 12, padding: 32 },
-	bar: { display: "flex", justifyContent: "flex-end" },
+	bar: { display: "flex", justifyContent: "flex-end", gap: 4 },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -60,6 +70,8 @@ const INDENT = [indent.l0, indent.l1, indent.l2, indent.l3, indent.l4]
 const ProjectDocsMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	ClickedNewTable: {},
+	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
 })
 
@@ -83,6 +95,7 @@ export const ProjectDocs = Html.component({
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		docs: { query: Docs, args: ({ props }) => ({ filter: { project: props.id } }) },
+		tables: { query: TablesOf, args: ({ props }) => ({ project: props.id }) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -106,6 +119,24 @@ export const ProjectDocs = Html.component({
 								Command.as(ProjectDocsMessage.Navigated()),
 							),
 						),
+			ClickedNewTable: () =>
+				$.evolve({ error: null }).run(
+					CreateTable.make({ title: "Untitled table", project: $.props.id }).pipe(
+						Command.match({
+							onSuccess: (id) => ProjectDocsMessage.CreatedTable({ id, reason: null }),
+							onFailure: (failure) =>
+								ProjectDocsMessage.CreatedTable({ id: null, reason: failureText(failure) }),
+						}),
+					),
+				),
+			CreatedTable: ({ id, reason }) =>
+				id === null
+					? $.evolve({ error: reason })
+					: $.run(
+							Router.push(AppRoute, AppRoute.Table({ params: { id } })).pipe(
+								Command.as(ProjectDocsMessage.Navigated()),
+							),
+						),
 			Navigated: () => $.model,
 		}),
 	head: ({ queries }) => [
@@ -118,6 +149,7 @@ export const ProjectDocs = Html.component({
 	],
 	view: (h, model) => {
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const tables = Option.getOrElse(AsyncResult.value(h.queries.tables), () => [])
 		const tree = projectTree(
 			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
 		)
@@ -140,6 +172,9 @@ export const ProjectDocs = Html.component({
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", ProjectDocsMessage.ClickedNew())
 								.children(FrameIcon(h, "plus"), "New doc"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ProjectDocsMessage.ClickedNewTable())
+								.children(FrameIcon(h, "plus"), "New table"),
 						),
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
@@ -163,6 +198,23 @@ export const ProjectDocs = Html.component({
 									),
 								),
 							),
+				tables.length > 0 &&
+					h.ul
+						.attrs({ "aria-label": "Tables", ...sx(styles.list) })
+						.children(
+							tables.map((table) =>
+								h.li
+									.key(table.id)
+									.children(
+										h.a
+											.attrs({ href: tableHref(table.id), ...sx(styles.row, indent.l0) })
+											.children(
+												FrameIcon(h, "grid"),
+												h.span.attrs(sx(styles.title)).children(table.title),
+											),
+									),
+							),
+						),
 			),
 		)
 	},
