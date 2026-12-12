@@ -296,4 +296,36 @@ describe("a doc's page", () => {
 			assert.strictEqual(board.docs.get("doc_a")?.text, `Ask @${BEA} about it.\n`)
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
+
+	it("shows who else has the doc open, by name, and never the reader themself", async () => {
+		const ADA = "ada@example.com"
+		const { layer, here } = world((board) => {
+			board.people.invite(ADA, person(BEA, 1))
+			board.people.join(ADA, "Ada Lovelace", person(ADA, 1))
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const also = HtmlLocator.role("group", { name: "Also here" })
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
+			yield* page.expect(also).toBeAbsent()
+			// alone, as the workspace says it: the reader is not their own company
+			yield* here("doc_a", [BEA])
+			yield* TestHost.settle
+			yield* page.expect(also).toBeAbsent()
+			yield* here("doc_a", [ADA, BEA])
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.inside(also, HtmlLocator.role("img", { name: "Ada Lovelace" })))
+				.toExist()
+			// what is said of another doc is not this page's
+			yield* here("doc_b", [BEA])
+			yield* TestHost.settle
+			yield* page.expect(also).toExist()
+			yield* here("doc_a", [BEA])
+			yield* TestHost.settle
+			yield* page.expect(also).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
 })

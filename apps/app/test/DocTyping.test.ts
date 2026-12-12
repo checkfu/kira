@@ -80,6 +80,7 @@ const typing = (
 				commenting: false,
 				stored: [],
 				card: null,
+				here: [],
 			},
 		},
 	}).typed
