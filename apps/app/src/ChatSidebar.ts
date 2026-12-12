@@ -15,11 +15,12 @@ import {
 	Projects,
 	ProjectThreads,
 	readFailed,
+	ThreadsMine,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
-import { AppRoute, channelHref, projectHref } from "./routes.ts"
+import { AppRoute, channelHref, projectHref, threadsHref } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -35,6 +36,8 @@ const styles = stylex.create({
 	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
 	unread: { color: color.fg, fontWeight: weight.semibold },
 	muted: { color: color.faint },
+	// a count after a link's name sits at the row's end
+	after: { marginInlineStart: "auto" },
 	name: {
 		flexGrow: 1,
 		minWidth: 0,
@@ -145,7 +148,11 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 
 export const ChatSidebar = Html.component({
 	name: "ChatSidebar",
-	props: Schema.Struct({ current: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		current: Schema.NullOr(Schema.String),
+		/** The person's threads page is open. */
+		onThreads: Schema.Boolean,
+	}),
 	model: Schema.Struct({
 		/** whether the row that makes a channel is open as a field */
 		adding: Schema.Boolean,
@@ -169,6 +176,7 @@ export const ChatSidebar = Html.component({
 					: { text: model.query.trim(), take: FOUND },
 			debounce: "150 millis",
 		},
+		threads: { query: ThreadsMine, args: () => ({}) },
 	},
 })
 	.make({
@@ -209,6 +217,10 @@ export const ChatSidebar = Html.component({
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const projects = liveProjectsOf(h.queries.projects)
 			const talked = Option.getOrElse(AsyncResult.value(h.queries.talked), () => [])
+			// threads with replies new to the person; a muted channel's wait until they look
+			const fresh = Option.getOrElse(AsyncResult.value(h.queries.threads), () => []).filter(
+				(thread) => thread.unread > 0 && !thread.muted,
+			).length
 			const finding = model.query.trim() !== ""
 			const field = Input(h)
 				.attrs({
@@ -233,6 +245,17 @@ export const ChatSidebar = Html.component({
 			return h.div.attrs(sx(styles.root)).children(
 				sidebarHeading(h, "Chat"),
 				search,
+				sidebarLink(
+					h,
+					{ href: threadsHref(), current: h.props.onThreads, icon: "thread", label: "Threads" },
+					fresh > 0 &&
+						h.span
+							.attrs({
+								"aria-label": `${fresh} with new replies`,
+								...sx(styles.count, styles.after),
+							})
+							.children(String(fresh)),
+				),
 				model.adding
 					? h.form
 							.attrs(sx(styles.form))

@@ -1134,4 +1134,8 @@ CREATE TRIGGER channels_project_purged AFTER DELETE ON projects BEGIN
 	UPDATE channels SET project = NULL WHERE project = old.id;
 END;
 `,
+	`
+-- A thread's replies, found from its top message: a person's threads count them.
+CREATE INDEX messages_parent ON messages (parent, created_at) WHERE parent IS NOT NULL;
+`,
 ]

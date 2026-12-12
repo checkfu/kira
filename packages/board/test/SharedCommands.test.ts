@@ -180,6 +180,8 @@ const REACH = {
 	ChannelPurge: { person: "Channel" },
 	ChannelMute: { person: "Channel" },
 	ProjectChannels: "read",
+	ThreadsMine: "read",
+	ThreadReplySeen: { person: "Follow" },
 	ThreadSeen: { person: "Follow" },
 	StarSet: { person: "Star" },
 	ViewSave: { person: "View" },

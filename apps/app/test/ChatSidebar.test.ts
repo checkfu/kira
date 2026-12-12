@@ -23,7 +23,7 @@ describe("Chat's sidebar", () => {
 			)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ChatSidebar, { current: null })
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
 			yield* page.expect(HtmlLocator.role("link", { name: "Launch" })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Quiet" })).toBeAbsent()
 			// the rest are a click away
@@ -39,7 +39,7 @@ describe("Chat's sidebar", () => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ChatSidebar, { current: null })
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
 			yield* page.expect(HtmlLocator.role("button", { name: "New channel" })).toExist()
 			yield* page.expect(threads).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -69,7 +69,7 @@ describe("Chat's sidebar", () => {
 			)
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(ChatSidebar, { current: null })
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
 			const field = HtmlLocator.role("searchbox", { name: "Search messages" })
 			yield* page.type(field, "rotates")
 			// one read once the typing pauses

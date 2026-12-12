@@ -4,8 +4,8 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { channelName, EditChannel, MuteChannel, SeeThread } from "./Chat.ts"
-import { Channels, failureText, liveProjectsOf, Projects } from "./Kira.ts"
+import { channelName, EditChannel, MuteChannel, SeeReplies, SeeThread } from "./Chat.ts"
+import { Channels, failureText, liveProjectsOf, Projects, ThreadsMine } from "./Kira.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -89,6 +89,7 @@ export const ChatPage = Html.component({
 	queries: {
 		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
+		threads: { query: ThreadsMine, args: () => ({}) },
 	},
 })
 	.make({
@@ -103,15 +104,29 @@ export const ChatPage = Html.component({
 				(each) => each.id === $.props.id,
 			)
 			return ChatPageMessage.match(message, {
-				// only while something here is new to the reader
-				Watched: () =>
-					channel !== undefined && channel.unread > 0
-						? $.set($.model).run(
-								SeeThread.make({ type: "channel", id: channel.id }).pipe(
-									Command.as(ChatPageMessage.Seen()),
-								),
-							)
-						: $.model,
+				// only while something here is new to the reader: the channel, and the replies
+				// in its threads they follow, which read inline on this page
+				Watched: () => {
+					if (channel === undefined) {
+						return $.model
+					}
+					const replies = Option.getOrElse(AsyncResult.value($.queries.threads), () => [])
+						.filter((thread) => thread.channel === channel.id && thread.unread > 0)
+						.map((thread) =>
+							SeeReplies.make({ top: thread.top }).pipe(Command.as(ChatPageMessage.Seen())),
+						)
+					const seen =
+						channel.unread > 0
+							? [
+									SeeThread.make({ type: "channel", id: channel.id }).pipe(
+										Command.as(ChatPageMessage.Seen()),
+									),
+									...replies,
+								]
+							: replies
+					const [first, ...rest] = seen
+					return first === undefined ? $.model : $.set($.model).run(first, ...rest)
+				},
 				Seen: () => $.model,
 				ClickedArchive: ({ archived }) =>
 					channel === undefined
@@ -279,4 +294,5 @@ export const ChatPage = Html.component({
 		Component.provide(EditChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
 		Component.provide(SeeThread.layer),
 		Component.provide(MuteChannel.layer),
+		Component.provide(SeeReplies.layer),
 	)
