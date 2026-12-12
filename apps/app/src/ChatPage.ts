@@ -179,6 +179,8 @@ export const ChatPage = Html.component({
 										? "It may have been erased. The sidebar lists the channels there are."
 										: "Make one with New channel in the sidebar. Everyone in this workspace, people and agents, can read every channel.",
 								density: "comfortable",
+								// a whole page's empty sits where every page's does
+								placement: "page",
 							}),
 					),
 				)
