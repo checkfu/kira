@@ -1322,4 +1322,16 @@ ALTER TABLE automations ADD COLUMN dry_sent TEXT;
 -- what a dry run's outward steps would have sent, as JSON, secrets shown as such
 ALTER TABLE automation_runs ADD COLUMN result TEXT;
 `,
+	`
+-- A queue asks for the records its filters match: the lake's record views carry their ids, which
+-- no dashboard is offered. When a queue is next to be asked, and when it last was.
+DROP VIEW lake_issues;
+CREATE VIEW lake_issues AS
+	SELECT id, status, priority, assignee, project, created_at, updated_at FROM issues WHERE archived = 0;
+DROP VIEW lake_sessions;
+CREATE VIEW lake_sessions AS
+	SELECT id, owner, project, harness, model, created_at FROM code_sessions WHERE archived = 0;
+ALTER TABLE automations ADD COLUMN queue_due INTEGER;
+ALTER TABLE automations ADD COLUMN queue_asked INTEGER;
+`,
 ]

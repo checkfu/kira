@@ -36,6 +36,7 @@ import {
 	Automation,
 	AutomationField,
 	AutomationRun,
+	Backlog,
 	TriggerKept,
 	AutomationVersion,
 	Definition,
@@ -1008,6 +1009,10 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		runs: Schema.Array(AutomationRun).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** what became of its newest triggers, kept thirty days */
 		triggers: Schema.Array(TriggerKept).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** the newest version's queue: how many records it matches now that it never matched; null with no queue */
+		queueMatching: Schema.NullOr(Schema.Int).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 	}),
 	error: Refused,
 }) {}
@@ -1059,7 +1064,15 @@ export class AutomationSaveDraft extends Rpc.make("AutomationSaveDraft", {
 
 /** Turns on the newest version as the person was shown it, with a policy per outward step. People only. */
 export class AutomationTurnOn extends Rpc.make("AutomationTurnOn", {
-	payload: { id: Id, was: Schema.Int, digest: Schema.String, policies: Policies, key: Key },
+	payload: {
+		id: Id,
+		was: Schema.Int,
+		digest: Schema.String,
+		policies: Policies,
+		key: Key,
+		/** A queue: work what it matches already too, or only new matches. Unsaid, it works them up to the waiting cap's worth. */
+		backlog: Schema.optional(Backlog),
+	},
 	success: Automation,
 	error: Refused,
 }) {}

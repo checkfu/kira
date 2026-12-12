@@ -809,3 +809,134 @@ describe("another automation run as a step", () => {
 		assert.deepStrictEqual(made.automations.runs("a2"), [])
 	})
 })
+
+/** a1, on, works each urgent issue once: a queue asked again after an issue changes. */
+const urgentQueue = (made: ReturnType<typeof board>, backlog?: "work" | "only_new") => {
+	const saved = made.automations.saveDraft(
+		"a1",
+		0,
+		{
+			...morning,
+			trigger: {
+				kind: "queue",
+				view: "lake_issues",
+				filters: [{ column: "priority", op: "eq", value: "urgent" }],
+				on: ["issue"],
+			},
+		},
+		ada(11),
+		"d1",
+	)
+	made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on", backlog)
+}
+
+describe("a queue", () => {
+	it("admits each record that newly matches once, asked at most once a minute (QueueAdmitsNewMatchesOnce)", () => {
+		const made = board()
+		made.issues.file({ id: "t1", title: "Card declined", priority: "urgent" }, ada(5), "t1")
+		made.issues.file({ id: "t2", title: "Typo", priority: "low" }, ada(6), "t2")
+		assert.strictEqual(made.automations.queueMatching("a1", 0, 10), null)
+		urgentQueue(made)
+		// turned on with its backlog: asked at once
+		assert.strictEqual(made.automations.nextQueue(), 0)
+		made.automations.tendQueues(1000)
+		assert.deepStrictEqual(
+			made.automations.runs("a1").map((run) => [run.triggerKey, run.cause]),
+			[["queue:t1", { kind: "event", type: "issue", record: "t1", field: "queue" }]],
+		)
+		assert.strictEqual(made.automations.nextQueue(), null)
+		// a change marks it to be asked again, no sooner than a minute after the last ask
+		made.issues.file({ id: "t3", title: "Outage", priority: "urgent" }, ada(1500), "t3")
+		assert.strictEqual(made.automations.nextQueue(), 61_000)
+		assert.deepStrictEqual(made.automations.tendQueues(30_000), [])
+		made.automations.tendQueues(61_000)
+		made.automations.tendQueues(200_000)
+		assert.deepStrictEqual(
+			made.automations.runs("a1").map((run) => run.triggerKey),
+			["queue:t3", "queue:t1"],
+		)
+	})
+
+	it("turned on for only new ones, leaves what matched already, and says how many did", () => {
+		const made = board()
+		made.issues.file({ id: "t1", title: "Card declined", priority: "urgent" }, ada(5), "t1")
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "queue",
+					view: "lake_issues",
+					filters: [{ column: "priority", op: "eq", value: "urgent" }],
+					on: ["issue"],
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.strictEqual(made.automations.queueMatching("a1", 1, 11), 1)
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on", "only_new")
+		assert.strictEqual(made.automations.queueMatching("a1", 1, 13), 0)
+		made.issues.file({ id: "t2", title: "Outage", priority: "urgent" }, ada(70_000), "t2")
+		made.automations.tendQueues(200_000)
+		assert.deepStrictEqual(
+			made.automations.runs("a1").map((run) => run.triggerKey),
+			["queue:t2"],
+		)
+	})
+
+	it("stops at the waiting cap without dropping a match, and leaves a backlog past it unless asked", () => {
+		const made = board()
+		for (let each = 0; each < WAITING_MOST + 5; each += 1) {
+			made.issues.file(
+				{ id: `t${each}`, title: `Urgent ${each}`, priority: "urgent" },
+				ada(5),
+				`t${each}`,
+			)
+		}
+		urgentQueue(made, "work")
+		made.automations.tendQueues(1000)
+		assert.strictEqual(made.automations.runs("a1").length, WAITING_MOST)
+		assert.strictEqual(made.automations.nextQueue(), 61_000)
+		assert.strictEqual(
+			made.automations.triggers("a1").filter((each) => each.outcome === "dropped").length,
+			0,
+		)
+		// unsaid, a backlog past the cap is left for only new ones
+		const left = board()
+		for (let each = 0; each < WAITING_MOST + 5; each += 1) {
+			left.issues.file(
+				{ id: `t${each}`, title: `Urgent ${each}`, priority: "urgent" },
+				ada(5),
+				`t${each}`,
+			)
+		}
+		urgentQueue(left)
+		left.automations.tendQueues(1000)
+		assert.strictEqual(left.automations.runs("a1").length, 0)
+	})
+
+	it("is a problem when its filters name what its view lacks", () => {
+		const made = board()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "queue",
+					view: "lake_issues",
+					filters: [{ column: "secret", op: "eq", value: "x" }],
+					on: ["issue"],
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(
+			saved.problems.map((each) => each.why),
+			["Its queue: lake_issues has no column secret."],
+		)
+	})
+})

@@ -259,6 +259,40 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("turning on a queue says how many match now, and can leave them for only new ones", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.issues.file(
+				{ id: "t1", title: "Card declined", priority: "urgent" },
+				person(BEA, 3),
+				"t1",
+			)
+			made.automations.create({ id: "a1", title: "Work urgent issues" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: {
+						kind: "queue",
+						view: "lake_issues",
+						filters: [{ column: "priority", op: "eq", value: "urgent" }],
+						on: ["issue"],
+					},
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text("1 record matches its queue now.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Turn on for only new ones from now" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
+			assert.strictEqual(board.automations.queueMatching("a1", 1, 10), 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes a webhook address and shows it once", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

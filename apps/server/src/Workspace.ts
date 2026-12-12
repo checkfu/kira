@@ -268,6 +268,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							tell,
 						),
 				}
+				/** Queues: asked at most once a minute after a change they name, each new match once. */
+				const queuesClock: Timed = {
+					name: "queues",
+					nextDue: () => Effect.sync(() => board.automations.nextQueue()),
+					tend: (now) =>
+						Effect.andThen(
+							Effect.sync(() => board.automations.tendQueues(now)),
+							tell,
+						),
+				}
 				/** Automations' runs on Checkfu: sent, started and followed while any is going. */
 				const runner = makeAutomationRunner(board, checkfu, Date.now)
 				const runsClock: Timed = {
@@ -282,7 +292,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						set: (at) => Effect.promise(() => storage.setAlarm(at)),
 						clear: Effect.promise(() => storage.deleteAlarm()),
 					},
-					[errorsClock, schedulesClock, runsClock],
+					[errorsClock, schedulesClock, queuesClock, runsClock],
 				)
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
