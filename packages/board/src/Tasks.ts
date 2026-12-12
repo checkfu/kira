@@ -104,6 +104,8 @@ export const TaskFilter = Schema.Struct({
 	archived: Schema.optional(Schema.Boolean),
 	/** Words of the title, or a key like KIR-12. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	/** Only the tasks with these numbers: what a page that names tasks reads them with, in one read. */
+	numbers: Schema.optional(Schema.Array(Schema.Int).check(Schema.isMaxLength(100))),
 })
 export type TaskFilter = typeof TaskFilter.Type
 
@@ -188,6 +190,10 @@ const whereOf = (filter: TaskFilter, prefix: string) => {
 	const binds: Array<Bind> = []
 	if (filter.archived !== true) {
 		where.push("tasks.archived = 0")
+	}
+	if (filter.numbers !== undefined) {
+		where.push("tasks.number IN (SELECT value FROM json_each(?))")
+		binds.push(JSON.stringify(filter.numbers))
 	}
 	if (filter.statuses !== undefined) {
 		where.push("tasks.status IN (SELECT value FROM json_each(?))")
