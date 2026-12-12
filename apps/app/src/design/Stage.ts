@@ -63,6 +63,15 @@ const onGesture = (event: Event) => event.preventDefault()
 const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
+		// a pointer press carries no count of presses: the double click does
+		const onDouble = (event: MouseEvent) => {
+			const under = document.elementFromPoint(event.clientX, event.clientY)
+			const text = under?.closest('[data-plane] [data-kind="text"]')
+			const id = text?.getAttribute("data-layer")
+			if (id !== null && id !== undefined) {
+				offer(StageMessage.OpenedText({ layer: id }))
+			}
+		}
 		return Effect.acquireRelease(
 			Effect.sync(() => {
 				const wheel = { x: 0, y: 0, dx: 0, dy: 0, zoom: false }
@@ -103,20 +112,17 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 						return
 					}
 					const layer = under.closest("[data-layer]")
-					const id = layer?.getAttribute("data-layer") ?? null
-					offer(
-						event.detail >= 2 && id !== null && layer?.getAttribute("data-kind") === "text"
-							? StageMessage.OpenedText({ layer: id })
-							: StageMessage.PressedLayer({ layer: id }),
-					)
+					offer(StageMessage.PressedLayer({ layer: layer?.getAttribute("data-layer") ?? null }))
 				}
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("pointerdown", onDown)
+				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
 				return () => {
 					cancelAnimationFrame(frame)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("pointerdown", onDown)
+					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)
 				}
 			}),
@@ -272,8 +278,15 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 				return element.style(layer.styles).children(options.inside(layer.id).map(draw))
 			case "text":
 				return layer.id === options.typing
-					? element
-							.attrs({ contenteditable: "plaintext-only", ...sx(styles.picked, styles.typing) })
+					? // an element of its own while it is typed in, so the caret is given on its making
+						h.div
+							.key(`${layer.id}:typing`)
+							.attrs({
+								"data-layer": layer.id,
+								"data-kind": layer.kind,
+								contenteditable: "plaintext-only",
+								...sx(styles.picked, styles.typing),
+							})
 							.onMount(TypeWords({ layer: layer.id }).pipe(Mount.map(options.to)))
 							.style(layer.styles)
 							.children(layer.content)
