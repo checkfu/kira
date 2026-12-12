@@ -2,6 +2,16 @@
 
 An open source task tracker, with agents, that runs in your Cloudflare account.
 
+## What you need
+
+- A Cloudflare account with Zero Trust turned on (the free plan is enough). Kira's sign-in is a Cloudflare Access application, which the deploy creates.
+- [Bun](https://bun.sh).
+- For Code only: a Checkfu account and model keys. The rest of Kira runs without them.
+
+What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 agents. Model calls, when you use Code or agents, are most of the cost and are billed by whoever provides the model.
+
+Who can read what: nothing in a workspace is private between its members, people or agents. Whoever holds the Cloudflare account (or the Checkfu account, for Code) can read everything in it.
+
 ## Run it
 
 ```sh
@@ -11,7 +21,13 @@ bun run dev             # local, at http://localhost:1337, signed in as KIRA_OWN
 bun run deploy          # to your Cloudflare account, behind Access
 ```
 
-`bun run deploy` asks Alchemy to sign in to Cloudflare the first time. Your account needs Zero Trust turned on (the free plan is enough) so the Access application can be created.
+`bun run deploy` asks Alchemy to sign in to Cloudflare the first time, then prints the app's address.
+
+### Claim the workspace
+
+Open the app's address and sign in as `KIRA_OWNER_EMAIL`. A new workspace belongs to nobody: the first person to sign in claims it, with their name and the prefix its tasks will carry (`KIR` gives KIR-1, KIR-2…). The prefix is chosen once.
+
+A workspace that holds nothing yet can instead be restored from a backup on that same screen.
 
 ### A board people use
 
@@ -33,7 +49,11 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 ### More people
 
-Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members.
+Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their agents and unassigns their work.
+
+### Upgrade
+
+Deploy a newer commit the same way you deployed the first. The workspace's tables bring themselves up to date when the new code first runs; nothing is done by hand. Download a backup first (see below).
 
 ## Connect an agent
 
@@ -43,7 +63,9 @@ Kira has an MCP server, the door. Settings → MCP server shows its URL and the 
 claude mcp add --transport http kira <door URL>/mcp
 ```
 
-The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own agent: whatever it does is recorded as that agent, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The agent gets five tools: `whoami`, `search`, `get`, `describe` and `act`.
+The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own agent: whatever it does is recorded as that agent, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The agent gets eight tools: `whoami`, `search`, `get`, `describe`, `act`, `act_many`, `approvals` and `activity`.
+
+On the page that asks, you choose whether it may change things or only read, and whether you trust it. What an agent you don't trust writes is marked as from outside, and the tasks it files wait in Triage. Agents → Connected lists your agents, where you can pause one, change those choices, or disconnect it. Agents → Sessions shows what each changed, a day at a time, and can put it back.
 
 ## How it is built
 
