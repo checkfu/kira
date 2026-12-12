@@ -1,11 +1,15 @@
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
+import { Schema } from "effect"
+import { toMarkdown } from "../src/Body.ts"
 import type { Op } from "../src/Body.ts"
 import { makeBoard } from "../src/Board.ts"
 import { SITTING_OPS } from "../src/DocBody.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
+import { rows } from "../src/Sql.ts"
+import type { Sql } from "../src/Sql.ts"
 import { memory } from "./sqlite.ts"
 
 // A doc's body edited by ops on a real board: the text, the history and the items stay in step.
@@ -258,5 +262,105 @@ describe("a doc's body, edited by ops", () => {
 			read.items.map((item) => item.content),
 			["Kept.", "Two."],
 		)
+	})
+})
+
+/** The text the doc's items make, or null when it has no item rows. */
+const itemsText = (sql: Sql, id: string): string | null => {
+	const found = rows(
+		sql,
+		Schema.Struct({
+			id: Schema.String,
+			kind: Schema.String,
+			place: Schema.String,
+			content: Schema.String,
+			deleted: Schema.String,
+		}),
+		"SELECT item AS id, kind, place, content, deleted FROM doc_items WHERE doc = ?",
+		id,
+	)
+	return found.length === 0
+		? null
+		: toMarkdown({ items: new Map(found.map((item) => [item.id, item])), log: [] })
+}
+
+describe("the items never go stale", () => {
+	it("after every way a doc's text is written, the items make that text or there are none", () => {
+		const { made, sql } = board("One.\n\nTwo.\n")
+		const text = () => made.docs.get("d")?.text ?? ""
+		const digest = () => made.docs.get("d")?.body ?? ""
+		const inStep = (after: string) => {
+			const made = itemsText(sql, "d")
+			assert.isTrue(made === null || made === text(), `${after}: items say ${JSON.stringify(made)}`)
+		}
+		const agent: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 20_000 }
+		inStep("created")
+		// a screen's save of the whole text, before the doc has items
+		made.docs.save("d", digest(), "One.\n\nTwo, saved.\n", ada(1000), "s1")
+		inStep("saved with no items")
+		// the items are made, and ops change them
+		const [one] = made.docs.editBody("d", 0, [], ada(2000), "r").items
+		assert.isNotNull(itemsText(sql, "d"))
+		made.docs.editBody("d", 1, [set("o1", one?.id ?? "", "One.", "One, by op.")], ada(2100), "e1")
+		inStep("edited by ops")
+		// a screen's save of the whole text
+		made.docs.save("d", digest(), "One, by op.\n\n# A heading\n\nTwo, saved.\n", ben(5000), "s2")
+		inStep("saved by a screen")
+		// the door's save
+		made.docs.save("d", digest(), "Rewritten by an agent.\n", agent, "s3")
+		inStep("saved through the door")
+		// an undo of that save
+		const last = made.history("doc", "d").findLast((line) => line.field === "body")
+		made.undo(last?.seq ?? 0, ada(30_000), "u1")
+		inStep("undone")
+		assert.include(text(), "A heading")
+		// a version brought back: its text saved again
+		const first = made.docs.versions("d").at(-1)
+		const earlier = made.docs.version("d", first?.digest ?? "")?.text ?? ""
+		made.docs.save("d", digest(), earlier, ada(40_000), "s4")
+		inStep("a version brought back")
+		// going back to how the doc was after its first line
+		const [created] = made.history("doc", "d")
+		made.goBack.run("doc", "d", created?.seq ?? 0, ada(50_000), "g1")
+		inStep("gone back")
+		// put away and brought back
+		made.docs.edit("d", "archived", false, true, ada(60_000), "a1")
+		inStep("archived")
+		made.docs.edit("d", "archived", true, false, ada(61_000), "a2")
+		inStep("restored")
+		// every edit above undone as one
+		made.undoLast(ada(70_000), 55_000, "ul")
+		inStep("the last changes undone")
+		if (made.docs.get("d")?.archived === true) {
+			made.docs.edit("d", "archived", true, false, ada(75_000), "a3")
+		}
+		// and the items still take an edit that lands in the text
+		const now = made.docs.editBody("d", 0, [], ada(80_000), "r2")
+		const target = now.items.find((item) => item.deleted === "")
+		const after = made.docs.editBody(
+			"d",
+			now.seq,
+			[set("o9", target?.id ?? "", target?.content ?? "", "Last words.")],
+			ada(80_100),
+			"e9",
+		)
+		assert.include(after.doc.text, "Last words.")
+		inStep("edited again")
+	})
+
+	it("a doc brought in by an import or a backup has no items until it is edited", () => {
+		const { made, sql } = board()
+		made.docs.editBody("d", 0, [], ada(), "r")
+		const taken = backup(sql)
+		const fresh = memory()
+		const other = makeBoard(fresh)
+		restore(fresh, taken)
+		assert.isNull(itemsText(fresh, "d"))
+		other.docs.create(
+			{ id: "imported", title: "Brought in", text: "From elsewhere.\n" },
+			ada(9000),
+			"i1",
+		)
+		assert.isNull(itemsText(fresh, "imported"))
 	})
 })
