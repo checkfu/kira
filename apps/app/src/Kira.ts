@@ -245,6 +245,14 @@ export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
 	staleTime: "30 seconds",
 }) {}
 
+/** The channels, by name, each with how much is new to the reader. */
+export class Channels extends UiRpc.QueryService<Channels>()("kira/Channels", {
+	group: Api,
+	client: KiraClient,
+	tag: "Channels",
+	staleTime: "1 minute",
+}) {}
+
 /** Every machine people connected to run Code sessions on: everyone sees them all. */
 export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	group: Api,
@@ -1343,6 +1351,7 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					CodeSessions.invalidate(),
 					TeamCodeSessions.invalidate(),
 					Machines.invalidate(),
+					Channels.invalidate(),
 					People.invalidate(),
 					Agents.invalidate(),
 					Thread.invalidate(),
@@ -1423,6 +1432,7 @@ export const KiraLayer = Layer.mergeAll(
 	ProjectGet.layer,
 	CodeGet.layer,
 	Machines.layer,
+	Channels.layer,
 	Tasks.layer,
 	Projects.layer,
 	CodeSessions.layer,
