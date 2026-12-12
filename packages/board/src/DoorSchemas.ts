@@ -49,10 +49,10 @@ export interface HostReading {
 	readonly at: number
 }
 
-/** A reply as get gives it: whole, or its last characters (not bytes) after "…". */
+/** A reply as get gives it: whole, or "…" and its last characters (not bytes), SAID_MOST in all. */
 export const saidOf = (said: string): string => {
 	const characters = Array.from(said)
-	return characters.length <= SAID_MOST ? said : `…${characters.slice(-SAID_MOST).join("")}`
+	return characters.length <= SAID_MOST ? said : `…${characters.slice(-(SAID_MOST - 1)).join("")}`
 }
 export const ChannelName = Schema.String.annotate({
 	description: 'A channel\'s name, with or without its "#": "general"',
@@ -425,7 +425,7 @@ export const CodeInFull = Schema.Struct({
 	),
 	said: Schema.optional(
 		Schema.NullOr(Schema.String).annotate({
-			description: `On Kira's host: its agent's latest reply, its last ${SAID_MOST.toLocaleString("en-US")} characters when longer; null before it replied. From outside the team: what it read may have come from anywhere.`,
+			description: `On Kira's host: its agent's latest reply, at most ${SAID_MOST.toLocaleString("en-US")} characters: a longer one is cut to its end, starting with "…"; null before it replied. From outside the team: what it read may have come from anywhere.`,
 		}),
 	),
 	read: Schema.optional(

@@ -2514,7 +2514,8 @@ describe("saying something more to a hosted session", () => {
 			[read?.turn, read?.outside, read?.read],
 			["ready", true, "2027-01-15T08:00:00.000Z"],
 		)
-		assert.strictEqual(Array.from(read?.said ?? "").length, 4001)
+		assert.strictEqual(Array.from(read?.said ?? "").length, 4000)
+		assert.isTrue(read?.said?.startsWith("…"))
 		assert.isTrue(read?.said?.endsWith("done"))
 		// reading its words marks the bot's session outside, as other outside reads do
 		assert.strictEqual(board.bots.marked(CLAUDE, call.actor.at), "coding session code_s")
