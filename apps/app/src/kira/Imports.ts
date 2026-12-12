@@ -5,6 +5,7 @@ import { pipe, Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
+import { makeUpload, uploadRefused } from "./Messages.ts"
 import { KiraClient, withClient, Failure, Settled, and, held, refreshed } from "./Client.ts"
 
 /** Every import, newest first. People only. */
@@ -65,6 +66,48 @@ export class StartImport extends Command.Service<StartImport>()("kira/StartImpor
 	)
 }
 
+/**
+ * Starts an import from a docs export (.zip): the file goes up as the person's own upload, then
+ * the import starts reading it, holding the upload while it runs. Answers with the board's
+ * words when it refuses.
+ */
+export class StartExportImport extends Command.Service<StartExportImport>()(
+	"kira/StartExportImport",
+	{ args: { file: Schema.instanceOf(File) }, success: Settled, invalidates: () => [ImportsOf] },
+) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const random = yield* SecureRandom.SecureRandom
+			const http = yield* HttpClient.HttpClient
+			const upload = yield* makeUpload
+			return ({ file }) =>
+				Effect.gen(function* () {
+					const bytes = yield* Effect.tryPromise({
+						try: () => file.arrayBuffer(),
+						catch: () => uploadRefused(`${file.name} couldn't be read.`),
+					})
+					const key = yield* upload(file.name, file.type || "application/zip", bytes)
+					const id = (yield* random.uuidV4()).replaceAll("-", "")
+					const answer = yield* http.execute(
+						HttpClientRequest.post("/api/imports/start").pipe(
+							HttpClientRequest.bodyJsonUnsafe({ id, source: "workspace", key }),
+						),
+					)
+					if (answer.status < 300) {
+						return { error: null }
+					}
+					const words = yield* Effect.orElseSucceed(answer.text, () => "")
+					return {
+						error: words.length > 0 && words.length < 200 ? words : "That import couldn't start.",
+					}
+				}).pipe(
+					Effect.catchTag("Refused", (refused) => Effect.succeed({ error: refused.message })),
+					Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+				)
+		}),
+	)
+}
+
 /** Says who is who and which private parts come too: then the import runs. */
 export class ConfirmImport extends Command.Service<ConfirmImport>()("kira/ConfirmImport", {
 	args: { id: Id, people: PeopleMatches, ticked: Schema.Array(Schema.String) },
@@ -104,6 +147,7 @@ export const ImportsData = pipe(
 	// the rest: commands
 	and(held(RefreshImports)),
 	and(held(StartImport)),
+	and(held(StartExportImport)),
 	and(held(ConfirmImport)),
 	and(held(StopImport)),
 )

@@ -13,6 +13,8 @@ import { DatabaseSync } from "node:sqlite"
 import { CONFIRM_WITHIN, keyName, makeImportJob, SourceError } from "../src/ImportJob.ts"
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
+import { workspaceSource } from "../src/WorkspaceExport.ts"
+import { zipOf } from "./zipOf.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -148,7 +150,7 @@ const scripted = () => {
 	return { script, source }
 }
 
-const setUp = () => {
+const setUp = (more: Record<string, (key: string) => TrackerSource | undefined> = {}) => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -167,7 +169,8 @@ const setUp = () => {
 			}),
 	}
 	const { script, source } = scripted()
-	const sourceFor = (name: string) => (name === "tracker" ? Option.some(source) : Option.none())
+	const sourceFor = (name: string, key: string) =>
+		name === "tracker" ? Option.some(source) : Option.fromNullishOr(more[name]?.(key))
 	const job = makeImportJob(board, store, sourceFor)
 	const nudged: Array<string> = []
 	const route = makeImportRoutes(board, job, sourceFor, (id) =>
@@ -391,5 +394,70 @@ describe("an import's job", () => {
 			assert.deepStrictEqual(yield* job.step("i2", startedAt + 10), { _tag: "Idle" })
 			assert.strictEqual(board.imports.get("i2")?.state, "failed")
 		}),
+	)
+})
+
+/** A start of a docs export import from upload `key`. */
+const exportBody = (id: string, key: string) => JSON.stringify({ id, source: "workspace", key })
+
+describe("an import of a docs export", () => {
+	it.effect(
+		"reads the person's own upload with nothing to ask, nests its pages, and lets the upload go at the end",
+		() =>
+			Effect.gen(function* () {
+				const uploads = new Map<string, Uint8Array>()
+				const { board, start, run } = setUp({
+					workspace: workspaceSource({
+						blobOf: (file) => board.imports.heldBlob(file),
+						read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+					}),
+				})
+				const zip = yield* Effect.promise(() =>
+					zipOf([
+						{ path: `Home ${"a".repeat(32)}.md`, bytes: new TextEncoder().encode("# Home\n\nTop") },
+						{
+							path: `Home ${"a".repeat(32)}/Child ${"b".repeat(32)}.md`,
+							bytes: new TextEncoder().encode("# Child\n\n![a picture](Child/pic.png)"),
+						},
+					]),
+				)
+				const upload = (id: string, by: string) => {
+					board.files.begin(
+						{
+							id,
+							name: "export.zip",
+							kind: "application/zip",
+							size: zip.length,
+							digest: "0".repeat(64),
+						},
+						`blob-${id}`,
+						person(by, 0),
+					)
+					uploads.set(`blob-${id}`, zip)
+				}
+				upload("f1", ADA)
+				upload("f2", BEN)
+				// someone else's upload, or none, is refused; the person's own starts
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody("i2", "f2")), 404)
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody("i3", "nope")), 404)
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, exportBody("i1", "f1")), 200)
+				assert.strictEqual(board.imports.heldBlob("f1"), "blob-f1")
+				// held while it runs: the hourly sweep leaves it
+				assert.notInclude(board.files.sweep(CONFIRM_WITHIN), "blob-f1")
+				yield* run("i1")
+				const done = board.imports.get("i1")
+				assert.deepStrictEqual([done?.state, done?.counts["documents"]], ["done", 2])
+				const home = board.docs.get(`workspace:${"a".repeat(32)}`)
+				const child = board.docs.get(`workspace:${"b".repeat(32)}`)
+				assert.deepStrictEqual([home?.title, home?.text], ["Home", "Top"])
+				// the picture stays behind, its link left as text
+				assert.deepStrictEqual(
+					[child?.home, child?.text],
+					[`doc:workspace:${"a".repeat(32)}`, "![a picture](Child/pic.png)"],
+				)
+				// it ended: the upload is no longer held, and the sweep takes it
+				assert.isUndefined(board.imports.heldBlob("f1"))
+				assert.include(board.files.sweep(CONFIRM_WITHIN), "blob-f1")
+			}),
 	)
 })

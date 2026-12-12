@@ -1,7 +1,8 @@
 import { Schema } from "effect"
+import { UPLOAD_LASTS } from "./Files.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
@@ -118,12 +119,26 @@ export const makeImports = (sql: Sql) => {
 	return {
 		get,
 		existing,
+		/** Where the bytes of an upload an open import holds are kept; none once it ends. */
+		// The import job's alone: the key never leaves the server.
+		heldBlob: (file: string): string | undefined =>
+			rows(
+				sql,
+				Schema.Struct({ blob: Schema.String }),
+				`SELECT files.blob FROM files JOIN imports ON imports.file = files.id
+				WHERE files.id = ? AND files.home IS NULL AND imports.state IN ('uploaded', 'running')`,
+				file,
+			)[0]?.blob,
 		/** Every import, the latest first. */
 		list: (): ReadonlyArray<Import> =>
 			rows(sql, Row, `SELECT ${COLUMNS} FROM imports ORDER BY started_at DESC, id`),
 
-		/** A person starts an import. Starting the same one again changes nothing. */
-		start: (id: string, source: string, actor: Actor): Import => {
+		/**
+		 * A person starts an import. Starting the same one again changes nothing. One read from a
+		 * file names the person's own upload, not yet attached, from the last hour: the import holds
+		 * it while it runs.
+		 */
+		start: (id: string, source: string, actor: Actor, file?: string): Import => {
 			personOnly("Import", actor)
 			if (!Schema.is(Id)(id) || !Schema.is(ImportSource)(source)) {
 				throw refusal("BadInput")
@@ -135,12 +150,25 @@ export const makeImports = (sql: Sql) => {
 				}
 				return before
 			}
+			if (
+				file !== undefined &&
+				!any(
+					sql,
+					"SELECT 1 FROM files WHERE id = ? AND uploader = ? AND home IS NULL AND uploaded_at > ?",
+					file,
+					actor.by,
+					actor.at - UPLOAD_LASTS,
+				)
+			) {
+				throw refusal("NotFound", "That upload is gone, or not yours. Upload it again.")
+			}
 			sql.run(
-				"INSERT INTO imports (id, source, by, state, started_at) VALUES (?, ?, ?, 'uploaded', ?)",
+				"INSERT INTO imports (id, source, by, state, started_at, file) VALUES (?, ?, ?, 'uploaded', ?, ?)",
 				id,
 				source,
 				actor.by,
 				actor.at,
+				file ?? null,
 			)
 			return existing(id)
 		},

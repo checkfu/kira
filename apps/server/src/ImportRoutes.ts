@@ -31,6 +31,9 @@ const Start = Schema.Struct({
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
 })
 
+/** The source read from an upload: a document workspace's export. */
+export const WORKSPACE = "workspace"
+
 const say = (status: number, message: string) => HttpServerResponse.text(message, { status })
 
 export const makeImportRoutes = (
@@ -83,13 +86,21 @@ export const makeImportRoutes = (
 		}
 		const outcome = (() => {
 			try {
-				return board.imports.start(body.id, body.source, admitted)
+				// a docs export is read from the person's own upload: its key names the file
+				return board.imports.start(
+					body.id,
+					body.source,
+					admitted,
+					body.source === WORKSPACE ? body.key : undefined,
+				)
 			} catch (error) {
 				return answerFor(error).status
 			}
 		})()
 		if (typeof outcome === "number") {
-			return say(outcome, "That import can't start.")
+			return outcome === 404 && body.source === WORKSPACE
+				? say(404, "That upload is gone, or not yours. Upload it again.")
+				: say(outcome, "That import can't start.")
 		}
 		if (outcome.state !== "uploaded") {
 			return say(409, "That import has already started.")
