@@ -146,13 +146,13 @@ export const CodeChip = Html.component({
  * The text, with each Code address in it a chip. `plain` draws the runs between them; `key`
  * tells the chips of one text apart from another's.
  */
-export const withCodeChips = <M>(
+export const withCodeChips = <M, P extends View.Input<M, unknown>>(
 	h: Html.H<M>,
 	text: string,
 	key: string,
-	plain: (text: string) => ReadonlyArray<View.Input<M, unknown>>,
-): ReadonlyArray<View.Input<M, unknown>> =>
-	codeRuns(text).flatMap((run, index): ReadonlyArray<View.Input<M, unknown>> =>
+	plain: (text: string) => ReadonlyArray<P>,
+) =>
+	codeRuns(text).flatMap((run, index): ReadonlyArray<P | ReturnType<typeof CodeChip<M>>> =>
 		run._tag === "Text"
 			? plain(run.text)
 			: [CodeChip(h, { key: `${key}:${index}`, props: { kind: run._tag, id: run.id } })],

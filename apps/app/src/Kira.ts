@@ -198,8 +198,11 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 	static readonly layer = this.toLayer(Effect.succeed(() => everything.refresh))
 }
 
+/** Every screen's reads and commands, for whichever client reaches the board: the app's, or a test's. */
+export const KiraData = Layer.merge(RefreshAll.layer, everything.layer)
+
 /** Everything the screens' data needs, given an HTTP client. */
-export const KiraLayer = Layer.merge(RefreshAll.layer, everything.layer).pipe(
+export const KiraLayer = KiraData.pipe(
 	Layer.provideMerge(KiraClient.layer),
 	Layer.provide(SecureRandom.layerWebCrypto),
 )
