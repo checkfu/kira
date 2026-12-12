@@ -1,4 +1,5 @@
 import type { Board } from "./Board.ts"
+import type { Edit } from "./Body.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -525,6 +526,32 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				return {
 					done: saved.body === doc.body ? `${doc.title} already reads so` : `Wrote ${doc.title}`,
 					doc: doc.id,
+				}
+			}
+			case "DocEditBlocks": {
+				const given = decode(Acts.DocEditBlocks.input, input)
+				const doc = findDoc(given.doc)
+				const edited = board.docs.editBlocks(
+					doc.id,
+					given.edits.map((edit): Edit =>
+						"replace" in edit
+							? { _tag: "Replace", block: edit.replace, markdown: edit.markdown, was: edit.was }
+							: "insert" in edit
+								? { _tag: "Insert", markdown: edit.insert, after: edit.after }
+								: "delete" in edit
+									? { _tag: "Delete", block: edit.delete, was: edit.was }
+									: { _tag: "Move", block: edit.move, after: edit.after },
+					),
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						edited.doc.body === doc.body
+							? `${doc.title} already reads so`
+							: `Edited ${given.edits.length} ${given.edits.length === 1 ? "block" : "blocks"} of ${doc.title}`,
+					doc: doc.id,
+					made: edited.made,
 				}
 			}
 			case "DocRename": {

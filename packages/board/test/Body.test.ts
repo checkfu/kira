@@ -2,6 +2,7 @@ import { assert, describe, it } from "vitest"
 import {
 	apply,
 	applyAll,
+	editsToOps,
 	empty,
 	fromMarkdown,
 	placeBetween,
@@ -13,7 +14,7 @@ import {
 	snapshot,
 	toMarkdown,
 } from "../src/Body.ts"
-import type { Body, Op, Slot } from "../src/Body.ts"
+import type { Body, Edit, Op, Slot } from "../src/Body.ts"
 
 // The engine's rules, on op sequences made from a seed: the same seed makes the same
 // sequence, so a failure names the seed that shows it.
@@ -605,5 +606,203 @@ describe("undoing one line of history, block by block", () => {
 			toMarkdown(applyAll(body, undo.ops).body),
 			"One.\n\nGone.\n\nThree.\n\nAdded, and reworded.\n",
 		)
+	})
+})
+
+const docOf = (text: string) => applyAll(empty, fromMarkdown(empty, text, ids("d"))).body
+const idAt = (body: Body, index: number) => shown(body)[index]?.id ?? ""
+const afterEdits = (body: Body, edits: ReadonlyArray<Edit>, prefix = "e") => {
+	const made = editsToOps(body, edits, ids(prefix))
+	const applied = applyAll(body, made.ops)
+	return {
+		...made,
+		body: applied.body,
+		outcomes: applied.outcomes,
+		text: toMarkdown(applied.body),
+	}
+}
+
+describe("edits by block", () => {
+	it("replaces one block's words and leaves every other block as it was", () => {
+		const body = docOf("One.\n\nTwo.\n\nThree.\n")
+		const done = afterEdits(body, [
+			{ _tag: "Replace", block: idAt(body, 1), markdown: "Two, better." },
+		])
+		assert.strictEqual(done.text, "One.\n\nTwo, better.\n\nThree.\n")
+		assert.deepStrictEqual(
+			done.ops.map((op) => [op.item, op.slot, op.strict]),
+			[[idAt(body, 1), "content", true]],
+		)
+		assert.deepStrictEqual(
+			shown(done.body).map((item) => item.id),
+			shown(body).map((item) => item.id),
+		)
+	})
+
+	it("a block made another kind, or several, is new blocks in its place", () => {
+		const body = docOf("One.\n\nTwo.\n\nThree.\n")
+		const done = afterEdits(body, [
+			{ _tag: "Replace", block: idAt(body, 1), markdown: "## Two\n\nAnd a half." },
+		])
+		assert.strictEqual(done.text, "One.\n\n## Two\n\nAnd a half.\n\nThree.\n")
+		assert.strictEqual(done.made.length, 2)
+		assert.deepStrictEqual(
+			shown(done.body)
+				.map((item) => item.id)
+				.slice(1, 3),
+			[...done.made],
+		)
+	})
+
+	it("inserts at the top, under a block, and under the last, several at once", () => {
+		const body = docOf("One.\n\nTwo.\n")
+		const done = afterEdits(body, [
+			{ _tag: "Insert", markdown: "# Title", after: null },
+			{ _tag: "Insert", markdown: "- a\n- b", after: idAt(body, 0) },
+			{ _tag: "Insert", markdown: "Last.", after: idAt(body, 1) },
+		])
+		assert.strictEqual(done.text, "# Title\n\nOne.\n\n- a\n- b\n\nTwo.\n\nLast.\n")
+		assert.strictEqual(done.made.length, 4)
+	})
+
+	it("a list item put under another joins its list", () => {
+		const body = docOf("- a\n- c\n")
+		const done = afterEdits(body, [{ _tag: "Insert", markdown: "- b", after: idAt(body, 0) }])
+		assert.strictEqual(done.text, "- a\n- b\n- c\n")
+	})
+
+	it("deletes and moves, and a move to where the block is does nothing", () => {
+		const body = docOf("One.\n\nTwo.\n\nThree.\n")
+		const done = afterEdits(body, [
+			{ _tag: "Move", block: idAt(body, 2), after: null },
+			{ _tag: "Delete", block: idAt(body, 0) },
+		])
+		assert.strictEqual(done.text, "Three.\n\nTwo.\n")
+		const still = afterEdits(body, [
+			{ _tag: "Move", block: idAt(body, 1), after: idAt(body, 0) },
+			{ _tag: "Move", block: idAt(body, 0), after: null },
+		])
+		assert.deepStrictEqual(still.ops, [])
+	})
+
+	it("an edit sees what the edits before it left: a block made in the batch is edited by its id", () => {
+		const body = docOf("One.\n")
+		const first = editsToOps(
+			body,
+			[{ _tag: "Insert", markdown: "Two.", after: idAt(body, 0) }],
+			ids("x"),
+		)
+		const made = first.made[0] ?? ""
+		const done = afterEdits(
+			body,
+			[
+				{ _tag: "Insert", markdown: "Two.", after: idAt(body, 0) },
+				{ _tag: "Replace", block: made, markdown: "Two, again." },
+				{ _tag: "Move", block: idAt(body, 0), after: made },
+			],
+			"x",
+		)
+		assert.strictEqual(done.text, "Two, again.\n\nOne.\n")
+	})
+
+	it("refuses the whole batch, naming the edit: a block not there, one that reads otherwise, no words", () => {
+		const body = docOf("One.\n\nTwo.\n")
+		const good: Edit = { _tag: "Replace", block: idAt(body, 0), markdown: "One, better." }
+		const refusedBy = (edit: Edit) => editsToOps(body, [good, edit], ids("r"))
+		assert.deepStrictEqual(refusedBy({ _tag: "Delete", block: "nope" }), {
+			ops: [],
+			made: [],
+			refused: { tag: "NotFound", edit: 1, block: "nope" },
+		})
+		assert.strictEqual(
+			refusedBy({ _tag: "Insert", markdown: "x", after: "nope" }).refused?.tag,
+			"NotFound",
+		)
+		assert.strictEqual(
+			refusedBy({
+				_tag: "Replace",
+				block: idAt(body, 1),
+				markdown: "New.",
+				was: "Two, as I read it.",
+			}).refused?.tag,
+			"Changed",
+		)
+		assert.strictEqual(
+			refusedBy({ _tag: "Replace", block: idAt(body, 1), markdown: "  \n" }).refused?.tag,
+			"BadInput",
+		)
+		assert.strictEqual(
+			refusedBy({ _tag: "Move", block: idAt(body, 1), after: idAt(body, 1) }).refused?.tag,
+			"BadInput",
+		)
+		// a block deleted earlier in the batch is not there for the next edit
+		assert.strictEqual(
+			editsToOps(
+				body,
+				[
+					{ _tag: "Delete", block: idAt(body, 1) },
+					{ _tag: "Replace", block: idAt(body, 1), markdown: "x" },
+				],
+				ids("r"),
+			).refused?.tag,
+			"NotFound",
+		)
+		// `was` as the writer read it, with the lines a reader adds, still matches
+		assert.isUndefined(refusedBy({ _tag: "Delete", block: idAt(body, 1), was: "Two.\n" }).refused)
+	})
+
+	it("is strict: on a body where the block was typed in since, its op is Changed and nothing is overwritten", () => {
+		const body = docOf("One.\n\nTwo.\n")
+		const made = editsToOps(
+			body,
+			[{ _tag: "Replace", block: idAt(body, 1), markdown: "Mine." }],
+			ids("s"),
+		)
+		const typed = apply(body, {
+			id: "typing",
+			item: idAt(body, 1),
+			action: "set",
+			slot: "content",
+			before: "Two.",
+			after: "Two, typed.",
+		}).body
+		const late = applyAll(typed, made.ops)
+		assert.deepStrictEqual(late.outcomes, ["Changed"])
+		assert.strictEqual(toMarkdown(late.body), "One.\n\nTwo, typed.\n")
+	})
+
+	it("on generated texts: replacing every block with the block of another text gives that text's blocks", () => {
+		for (let seed = 1; seed <= 150; seed += 1) {
+			const body = docOf(textOf(seed))
+			const blocks = shown(body)
+			// each block replaced by itself is no op at all
+			const same = editsToOps(
+				body,
+				blocks.map((item): Edit => ({
+					_tag: "Replace",
+					block: item.id,
+					markdown: item.content,
+					was: item.content,
+				})),
+				ids(`n${seed}:`),
+			)
+			assert.deepStrictEqual([same.ops.length, same.refused], [0, undefined], `seed ${seed}`)
+			// every block deleted and the text inserted again at the top reads the same
+			const again = afterEdits(
+				body,
+				[
+					...blocks.map((item): Edit => ({ _tag: "Delete", block: item.id })),
+					...(blocks.length === 0
+						? []
+						: [{ _tag: "Insert", markdown: toMarkdown(body), after: null } satisfies Edit]),
+				],
+				`a${seed}:`,
+			)
+			assert.strictEqual(again.text, toMarkdown(body), `seed ${seed}`)
+			assert.isTrue(
+				again.outcomes.every((outcome) => outcome === "applied"),
+				`seed ${seed}`,
+			)
+		}
 	})
 })

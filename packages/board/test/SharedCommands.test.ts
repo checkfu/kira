@@ -91,8 +91,8 @@ const REACH = {
 	DocCreate: { act: ["DocCreate"] },
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },
-	// a bot writes the text whole; the board turns it into the same ops on the same items
-	DocBodyEdit: { act: ["DocWrite"] },
+	// a bot writes the text whole or block by block; the board turns either into ops on the same items
+	DocBodyEdit: { act: ["DocWrite", "DocEditBlocks"] },
 	LinkSet: { act: ["IssueLink"] },
 	Unlink: { act: ["IssueUnlink"] },
 	MessagePost: { act: ["MessagePost"] },

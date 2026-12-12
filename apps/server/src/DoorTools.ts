@@ -8,6 +8,7 @@ import {
 	ChannelInFull,
 	DocHit,
 	DocInFull,
+	DocBlock,
 	DocSummary,
 	CodeInFull,
 	MentionsRead,
@@ -198,6 +199,11 @@ const Act = Tool.make("act", {
 		issue: Schema.optional(IssueSummary),
 		project: Schema.optional(ProjectSummary),
 		doc: Schema.optional(DocSummary),
+		blocks: Schema.optional(
+			Schema.Array(DocBlock).annotate({
+				description: "After DocEditBlocks: the blocks its edits made, in order",
+			}),
+		),
 		waiting: Waiting,
 	}),
 	failure: DoorRefused,

@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
+import { EDITS_LIMIT } from "./Body.ts"
 import { CodePrompt, CodeState, CodeTitle, MachineHarness } from "./CodeSessions.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
@@ -270,10 +271,23 @@ export const DocSummary = Schema.Struct({
 })
 export type DocSummary = typeof DocSummary.Type
 
+/** One block of a doc: a paragraph, a heading, one item of a list, a code block, a table. */
+export const DocBlock = Schema.Struct({
+	id: Schema.String.annotate({ description: "How DocEditBlocks names the block" }),
+	markdown: Schema.String.annotate({ description: "The block's own markdown" }),
+})
+export type DocBlock = typeof DocBlock.Type
+
 /** A doc in full: what get answers with. */
 export const DocInFull = Schema.Struct({
 	...DocSummary.fields,
 	markdown: Schema.String.annotate({ description: "Its whole text" }),
+	blocks: Schema.optional(
+		Schema.Array(DocBlock).annotate({
+			description:
+				"The same text block by block, in order: change one with DocEditBlocks and the rest are left alone",
+		}),
+	),
 	outside: Schema.optional(
 		Schema.Array(Schema.String).annotate({
 			description: "The parts written by an agent its person doesn't trust: body, title",
@@ -410,6 +424,15 @@ export const NEXT_STEP = new Map(
 )
 
 /** What each command an agent may run takes, in plain words and keys. */
+const BlockId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+	description: "A block's id, as get of the doc gives it",
+})
+const BlockMarkdown = Schema.String.check(Schema.isMaxLength(100_000))
+const BlockWas = Schema.String.check(Schema.isMaxLength(100_000)).annotate({
+	description:
+		"The block's markdown as you read it: if it reads otherwise now, nothing is changed. Left out, the block as it is now.",
+})
+
 export const Acts = {
 	IssueFile: {
 		does: "File a new issue. Answers with the issue, including its key.",
@@ -627,6 +650,36 @@ export const Acts = {
 		does: "Replace a doc's whole text. `base` is the base get gave with the text you read: if the doc changed since, this is refused and nothing is overwritten. Read it again, then write.",
 		input: Schema.Struct({ doc: DocId, base: Schema.String, markdown: Schema.String }),
 	},
+	DocEditBlocks: {
+		does: "Change a doc block by block, leaving the rest alone: the way to edit a doc a person may be typing in. get gives each block's id. Every edit applies or none does. Answers with the blocks the edits made, to go on from.",
+		input: Schema.Struct({
+			doc: DocId,
+			edits: Schema.Array(
+				Schema.Union([
+					Schema.Struct({
+						replace: BlockId,
+						markdown: BlockMarkdown,
+						was: Schema.optional(BlockWas),
+					}),
+					Schema.Struct({
+						insert: BlockMarkdown.annotate({
+							description: "One block or several, as markdown",
+						}),
+						after: Schema.NullOr(BlockId).annotate({
+							description: "The block it goes under; null puts it at the top",
+						}),
+					}),
+					Schema.Struct({ delete: BlockId, was: Schema.optional(BlockWas) }),
+					Schema.Struct({
+						move: BlockId,
+						after: Schema.NullOr(BlockId).annotate({
+							description: "The block it goes under; null puts it at the top",
+						}),
+					}),
+				]),
+			).check(Schema.isMinLength(1), Schema.isMaxLength(EDITS_LIMIT)),
+		}),
+	},
 	DocRename: {
 		does: "Rename a doc.",
 		input: Schema.Struct({ doc: DocId, title: Title }),
@@ -715,6 +768,7 @@ export const COMMANDS = [
 	"LinkDetach",
 	"DocCreate",
 	"DocWrite",
+	"DocEditBlocks",
 	"DocRename",
 	"DocMove",
 	"DocSetProject",
@@ -753,6 +807,8 @@ export interface ActAnswer {
 	readonly issue?: IssueSummary
 	readonly project?: ProjectSummary
 	readonly doc?: DocSummary
+	/** after DocEditBlocks: the blocks its edits made, in the order they were asked for */
+	readonly blocks?: ReadonlyArray<DocBlock>
 }
 
 /** How many commands one actMany call may run. */
@@ -816,4 +872,6 @@ export type Done = {
 	readonly issue?: number
 	readonly project?: string
 	readonly doc?: string
+	/** the ids of the blocks a doc edit made */
+	readonly made?: ReadonlyArray<string>
 }

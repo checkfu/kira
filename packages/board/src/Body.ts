@@ -738,3 +738,175 @@ export const revertOps = (body: Body, was: string, now: string, makeId: () => st
 	}
 	return { ops, left }
 }
+
+// ---- Edits by block -----------------------------------------------------------------------------
+// A writer that holds no screen (an AI at the door) changes a doc one block at a time: it names
+// the blocks by the ids it was given and says what each becomes. Each edit is guarded by its
+// own block, so a person typing in another block is not in its way, and the whole batch
+// applies or none of it does.
+
+/** One change to one block, by the block's id. `was` is the block's markdown as the writer read it. */
+export type Edit =
+	| {
+			readonly _tag: "Replace"
+			readonly block: string
+			readonly markdown: string
+			readonly was?: string | undefined
+	  }
+	/** `after` is the block it goes under, or null for the top of the doc */
+	| { readonly _tag: "Insert"; readonly markdown: string; readonly after: string | null }
+	| { readonly _tag: "Delete"; readonly block: string; readonly was?: string | undefined }
+	| { readonly _tag: "Move"; readonly block: string; readonly after: string | null }
+
+/** Why a batch was not applied: which edit, and the block it could not be made on. */
+export interface EditRefused {
+	readonly tag: "NotFound" | "Changed" | "BadInput"
+	readonly edit: number
+	readonly block: string | null
+}
+
+export interface Edits {
+	readonly ops: ReadonlyArray<Op>
+	/** the items the batch made, in the order they were asked for */
+	readonly made: ReadonlyArray<string>
+	readonly refused?: EditRefused | undefined
+}
+
+/** The most edits one batch holds. */
+export const EDITS_LIMIT = 200
+
+const LISTS: ReadonlySet<string> = new Set(["listItem"])
+
+const refusedAt = (edit: number, tag: EditRefused["tag"], block: string | null): Edits => ({
+	ops: [],
+	made: [],
+	refused: { tag, edit, block },
+})
+
+/**
+ * The ops that make a batch of edits, each seen on the body as the edits before it left it.
+ * Nothing is applied here; a batch with an edit that cannot be made answers with no ops and
+ * which one. The ops are strict: applied to another body than this one, a block that differs
+ * is refused as Changed and not overwritten.
+ */
+export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () => string): Edits => {
+	let now = body
+	const ops: Array<Op> = []
+	const made: Array<string> = []
+	const put = (op: Omit<Op, "id" | "strict">) => {
+		const whole: Op = { ...op, id: makeId(), strict: op.action === "set" }
+		now = apply(now, whole).body
+		ops.push(whole)
+	}
+	const set = (item: Item, slot: Slot, after: string) => {
+		if (item[slot] !== after) {
+			put({ item: item.id, action: "set", slot, before: item[slot], after })
+		}
+	}
+	const live = (id: string) => {
+		const item = now.items.get(id)
+		return item === undefined || item.deleted !== "" ? undefined : item
+	}
+	/** The place under `after` (the top for null) and above whatever follows it, `skip` aside. */
+	const placeUnder = (after: Item | null, skip?: string) => {
+		const rest = shown(now).filter((item) => item.id !== skip)
+		const next = after === null ? rest[0] : rest[rest.findIndex((item) => item.id === after.id) + 1]
+		return placeBetween(after?.place ?? "", next?.place ?? null)
+	}
+	/** Adds blocks one under another, the first under `after`; the first keeps `gap` if given. */
+	const add = (blocks: ReadonlyArray<Block>, after: Item | null, gap?: string) => {
+		let above = after
+		blocks.forEach((block, index) => {
+			const id = makeId()
+			put({
+				item: id,
+				action: "add",
+				slot: "place",
+				before: null,
+				after: placeUnder(above),
+				kind: block.kind,
+			})
+			const added = now.items.get(id)
+			if (added === undefined) {
+				return
+			}
+			set(added, "content", block.content)
+			// the first block said nothing of the lines before it: one blank line, or none
+			// between two items of a list
+			const between = LISTS.has(block.kind) && above !== null && LISTS.has(above.kind) ? "0" : "1"
+			const here = now.items.get(id) ?? added
+			set(here, "gap", index === 0 ? (gap ?? between) : block.gap)
+			made.push(id)
+			above = now.items.get(id) ?? added
+		})
+	}
+	for (const [index, edit] of edits.entries()) {
+		if (edit._tag === "Insert") {
+			const blocks = blocksOf(edit.markdown)
+			const after = edit.after === null ? null : live(edit.after)
+			if (after === undefined) {
+				return refusedAt(index, "NotFound", edit.after)
+			}
+			if (blocks.length === 0) {
+				return refusedAt(index, "BadInput", edit.after)
+			}
+			add(blocks, after)
+			continue
+		}
+		const item = live(edit.block)
+		if (item === undefined) {
+			return refusedAt(index, "NotFound", edit.block)
+		}
+		if (edit._tag === "Move") {
+			const after = edit.after === null ? null : live(edit.after)
+			if (after === undefined) {
+				return refusedAt(index, "NotFound", edit.after)
+			}
+			if (after?.id === item.id) {
+				return refusedAt(index, "BadInput", edit.block)
+			}
+			const above = shown(now)
+			const at = above.findIndex((each) => each.id === item.id)
+			// already there: under that block, or first
+			if ((after === null ? undefined : after.id) !== above[at - 1]?.id) {
+				set(item, "place", placeUnder(after, item.id))
+			}
+			continue
+		}
+		if (edit.was !== undefined && settled(edit.was).trim() !== item.content.trim()) {
+			return refusedAt(index, "Changed", edit.block)
+		}
+		if (edit._tag === "Delete") {
+			set(item, "deleted", "1")
+			continue
+		}
+		const blocks = blocksOf(edit.markdown)
+		const first = blocks[0]
+		if (first === undefined) {
+			return refusedAt(index, "BadInput", edit.block)
+		}
+		if (blocks.length === 1 && first.kind === item.kind) {
+			set(item, "content", first.content)
+			continue
+		}
+		// a kind never changes, and one block may become several: new ones in its place
+		add(blocks, item, item.gap)
+		set(item, "deleted", "1")
+	}
+	// the blank lines before a block were right for the block that was above it: where another
+	// is above it now, the first block has none, and a block that sat tight under its
+	// neighbour (the next item of a list, the old first block) has one
+	const aboveBefore = new Map(shown(body).map((item, at, all) => [item.id, all[at - 1]?.id]))
+	shown(now).forEach((item, at, all) => {
+		const above = all[at - 1]
+		if (aboveBefore.has(item.id) && aboveBefore.get(item.id) === above?.id) {
+			return
+		}
+		if (above === undefined) {
+			set(item, "gap", "0")
+		} else if (item.gap === "0" && !(LISTS.has(item.kind) && LISTS.has(above.kind))) {
+			set(item, "gap", "1")
+		}
+	})
+	return { ops, made }
+}
