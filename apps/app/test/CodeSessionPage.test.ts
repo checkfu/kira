@@ -144,6 +144,10 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("status", { name: "Reading the session" })).toExist()
 			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toBeAbsent()
+			// who and how it stands; the model beside it says what runs, not the host's runtime
+			yield* page.expect(Locator.text(", working")).toExist()
+			yield* page.expect(Locator.text(", ready for you")).toBeAbsent()
+			yield* page.expect(Locator.text(" via Pi, working")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),

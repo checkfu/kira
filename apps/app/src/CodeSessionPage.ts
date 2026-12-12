@@ -9,7 +9,7 @@ import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { CodeEvent } from "@kira/board/CodeFeed"
-import { harnessLabel, modelLabel } from "./Code.ts"
+import { modelLabel } from "./Code.ts"
 import {
 	CodeFeed,
 	failureWords,
@@ -43,6 +43,7 @@ import { changesOf } from "./CodeChanges.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
+import { lifeWords } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session run on the agents' host: each message you sent and what the agent did with it,
@@ -398,7 +399,10 @@ export const CodeSessionPage = Html.component({
 					? "working"
 					: run === "failed"
 						? "didn't start"
-						: "ready for you"
+						: // before its turns are read, how the server last heard it stood
+							turns.length === 0 && card?.life._tag === "Hosted" && card.life.standing !== null
+							? (lifeWords(card.life) ?? "ready for you")
+							: "ready for you"
 			// what its agent changed, folded from the feed: only once there is something
 			const changes = changesOf(
 				model.events,
@@ -449,12 +453,11 @@ export const CodeSessionPage = Html.component({
 							.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
 					h.span.attrs(sx(styles.grow)),
 					card !== undefined &&
-						h.span
-							.attrs(sx(styles.byline))
-							.children(
-								h.span.attrs(sx(styles.person)).children(person),
-								` via ${harnessLabel(card.harness)}, ${state}`,
-							),
+						h.span.attrs(sx(styles.byline)).children(
+							h.span.attrs(sx(styles.person)).children(person),
+							// on Kira's host: the model beside it says what runs
+							`, ${state}`,
+						),
 					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
 					changes.files.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })
