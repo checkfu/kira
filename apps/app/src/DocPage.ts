@@ -24,23 +24,6 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 
 import { DocBody } from "./doc/Body.ts"
 
-const versionsOf = (
-	detail: AsyncResult.AsyncResult<
-		{
-			readonly versions: ReadonlyArray<{
-				readonly digest: string
-				readonly by: string
-				readonly at: number
-			}>
-		},
-		unknown
-	>,
-) =>
-	Option.getOrElse(
-		Option.map(AsyncResult.value(detail), (got) => got.versions),
-		() => [],
-	)
-
 const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
 
@@ -100,10 +83,6 @@ export const DocPage = Html.component({
 					body: doc.body,
 					archived: doc.archived || doc.hidden,
 					restorable: doc.archived,
-					versions: versionsOf(h.queries.detail).map((version) => ({
-						...version,
-						by: peopleOf(h.queries.people).find((p) => p.email === version.by)?.name ?? version.by,
-					})),
 					by:
 						peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
 						doc.createdBy,

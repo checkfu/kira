@@ -42,6 +42,7 @@ const REACH = {
 	DocList: "read",
 	DocGet: "read",
 	DocVersionGet: "read",
+	DocEdits: "read",
 	DocSuggestions: "read",
 	CodeList: "read",
 	CodeGet: "read",
