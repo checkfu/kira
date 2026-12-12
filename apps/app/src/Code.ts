@@ -551,7 +551,11 @@ export const turnsOf = (
 export const isWorking = (turns: ReadonlyArray<Turn>) => turns.at(-1)?.state === "running"
 
 /** "now", "5m", "3h", "2d" */
-export const ageOf = (at: number, now: number) => {
+export const ageOf = (at: number, now: number | null) => {
+	// before the shared clock's first reading there is no age to say
+	if (now === null) {
+		return ""
+	}
 	const minutes = Math.max(0, Math.round((now - at) / 60_000))
 	if (minutes < 1) {
 		return "now"

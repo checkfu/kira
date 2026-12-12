@@ -8,6 +8,7 @@ import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
+import { NowProvider } from "./Now.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -367,56 +368,60 @@ export const app = createApp({
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
-				AppShell(h, {
-					key: "shell",
-					props: {
-						label,
-						title: "Kira",
-						storageKey: "kira",
-						// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
-						sidebarToggle: false,
-						// an inbox row opens beside the list; the panel draws its own way back
-						panelOpen: notice !== null,
-						panelLabel: "Notice",
-						panelHeader: false,
-						panelWidth: 640,
-					},
-					onEmit: {},
-					slots: {
-						rail: h.div.attrs(sx(styles.rail)).children(
-							SECTIONS.map((to) =>
-								h.a
-									.key(to.id)
-									.attrs({
-										href: to.href,
-										"aria-label": to.label,
-										title: to.label,
-										"aria-current": to.id === section ? "page" : undefined,
-										...sx(styles.railButton, to.id === section && styles.railCurrent),
-									})
-									.children(
-										to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
-										// the inbox's dot sits on its button's corner
-										to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						AppShell(h, {
+							key: "shell",
+							props: {
+								label,
+								title: "Kira",
+								storageKey: "kira",
+								// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
+								sidebarToggle: false,
+								// an inbox row opens beside the list; the panel draws its own way back
+								panelOpen: notice !== null,
+								panelLabel: "Notice",
+								panelHeader: false,
+								panelWidth: 640,
+							},
+							onEmit: {},
+							slots: {
+								rail: h.div.attrs(sx(styles.rail)).children(
+									SECTIONS.map((to) =>
+										h.a
+											.key(to.id)
+											.attrs({
+												href: to.href,
+												"aria-label": to.label,
+												title: to.label,
+												"aria-current": to.id === section ? "page" : undefined,
+												...sx(styles.railButton, to.id === section && styles.railCurrent),
+											})
+											.children(
+												to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
+												// the inbox's dot sits on its button's corner
+												to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
+											),
 									),
-							),
-							h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
-							Search(h, { key: "search" }),
-							LiveTasks(h, { key: "live-tasks" }),
-							UndoKey(h, { key: "undo-key" }),
-							Settings(h, { key: "settings" }),
-						),
-						sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
-						panel:
-							notice === null
-								? null
-								: InboxSubject(h, {
-										key: `inbox-subject:${notice}`,
-										// a notice is only ever open beside one of the notice lists
-										props: { notice, shows: shows === "approvals" ? "all" : shows },
-									}),
-					},
+									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
+									Search(h, { key: "search" }),
+									LiveTasks(h, { key: "live-tasks" }),
+									UndoKey(h, { key: "undo-key" }),
+									Settings(h, { key: "settings" }),
+								),
+								sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
+								main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
+								panel:
+									notice === null
+										? null
+										: InboxSubject(h, {
+												key: `inbox-subject:${notice}`,
+												// a notice is only ever open beside one of the notice lists
+												props: { notice, shows: shows === "approvals" ? "all" : shows },
+											}),
+							},
+						}),
 				}),
 		})
 	},

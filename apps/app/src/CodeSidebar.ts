@@ -17,6 +17,7 @@ import { AppRoute, codeHref, codeMachinesHref, codeSessionHref } from "./routes.
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { defaultWorkspaceDisplay, WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -84,7 +85,7 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 export const CodeSidebar = Html.component({
 	name: "CodeSidebar",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
@@ -159,7 +160,7 @@ export const CodeSidebar = Html.component({
 		const sessions = everyones.filter((s) => s.owner === me?.email)
 		const others = everyones.filter((s) => me !== undefined && s.owner !== me.email)
 		const projects = liveProjectsOf(h.queries.projects)
-		const now = Date.now()
+		const now = nowOf(h)
 		const rowOf = (s: (typeof sessions)[number]) => ({
 			id: s.id,
 			title: s.title || "Session",
