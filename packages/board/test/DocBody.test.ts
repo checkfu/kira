@@ -297,7 +297,8 @@ describe("the items never go stale", () => {
 				`${after}: items say ${JSON.stringify(made)}, the text is ${JSON.stringify(text())}`,
 			)
 		}
-		const bot: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 20_000 }
+		// a person writing through the door: a bot writes a person's doc only by suggesting
+		const bot: Actor = { by: ADA, kind: "person", for: ADA, door: "mcp", at: 20_000 }
 		inStep("created")
 		// a screen's save of the whole text, before the doc has items
 		made.docs.save("d", digest(), "One.\n\nTwo, saved.\n", ada(1000), "s1")

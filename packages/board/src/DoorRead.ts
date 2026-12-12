@@ -318,6 +318,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		under: doc.home?.startsWith("doc:") === true ? doc.home.slice(4) : null,
 		archived: doc.archived || doc.hidden,
 		base: doc.body,
+		// answered by the rule the board refuses by, so it never says yes where a write is refused
+		...(doc.kind === "doc" ? { writable: board.docs.writable(doc.id, call.actor) } : {}),
 		updatedAt: new Date(doc.updatedAt).toISOString(),
 		url: call.link(`/${doc.kind === "design" ? "design" : "doc"}/${doc.id}`),
 	})
