@@ -17,6 +17,7 @@ import { makeStars } from "./Stars.ts"
 import { makeViews } from "./Views.ts"
 import { channelType, makeChannels } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
+import { makeSuggestions } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { makeUpdates, updateType } from "./Updates.ts"
@@ -110,6 +111,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records)
 	const designs = makeDesigns(sql, records, docs)
+	const suggestions = makeSuggestions(sql, docs)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
@@ -195,6 +197,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		issues,
 		projects,
 		docs,
+		suggestions,
 		designs,
 		code,
 		messages,

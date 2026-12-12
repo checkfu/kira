@@ -799,4 +799,36 @@ CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
 	DELETE FROM design_versions WHERE file = old.id;
 END;
 `,
+	`
+-- A suggestion (Suggestions.ts): changes to a doc's blocks that a bot holds out for a person
+-- to take or leave, one hunk each. by made it, for author when a bot did. A hunk keeps
+-- the block it is about and what that block read then; nothing of the doc is copied but that.
+CREATE TABLE suggestions (
+	id TEXT PRIMARY KEY,
+	doc TEXT NOT NULL,
+	by TEXT NOT NULL,
+	author TEXT,
+	summary TEXT NOT NULL,
+	state TEXT NOT NULL DEFAULT 'open',
+	created_at INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX suggestions_doc ON suggestions (doc, created_at);
+CREATE TABLE suggestion_hunks (
+	suggestion TEXT NOT NULL,
+	i INTEGER NOT NULL,
+	action TEXT NOT NULL,
+	block TEXT,
+	was TEXT,
+	markdown TEXT,
+	state TEXT NOT NULL DEFAULT 'open',
+	decided_by TEXT,
+	decided_at INTEGER,
+	PRIMARY KEY (suggestion, i)
+) WITHOUT ROWID;
+-- a purged doc takes what was suggested for it
+CREATE TRIGGER docs_removed_suggestions AFTER DELETE ON docs BEGIN
+	DELETE FROM suggestion_hunks WHERE suggestion IN (SELECT id FROM suggestions WHERE doc = old.id);
+	DELETE FROM suggestions WHERE doc = old.id;
+END;
+`,
 ]

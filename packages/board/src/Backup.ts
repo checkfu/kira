@@ -36,6 +36,8 @@ const TABLES = [
 	"session_marks",
 	"docs",
 	"doc_versions",
+	"suggestions",
+	"suggestion_hunks",
 	"design_pages",
 	"design_layers",
 	"design_heads",
