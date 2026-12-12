@@ -98,6 +98,33 @@ export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 	)
 }
 
+/** Adds a page to a canvas. The page's id is made here; the answer names it, to show it. */
+export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
+	args: { id: Id, name: Schema.String, place: Schema.String },
+	success: Schema.Struct({ page: Schema.String, outcome: CanvasOutcome }),
+	error: Failure,
+	invalidates: ({ id }) => [whole(id)],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ id, name, place }) =>
+					Effect.flatMap(newId("page"), (page) =>
+						UiRpc.wrap(
+							Effect.map(
+								client.DesignEdit({
+									id,
+									since: 0,
+									ops: [{ _tag: "AddPage", id: `add:${page}`, page, name, place }],
+								}),
+								(edited) => ({ page, outcome: edited.outcomes[0] ?? "NotThere" }),
+							),
+						),
+					),
+		),
+	)
+}
+
 /** This file's services, design files. */
 export const DesignsData = pipe(
 	// read again by a refresh
@@ -105,4 +132,5 @@ export const DesignsData = pipe(
 	// the rest: commands
 	and(held(EditCanvas)),
 	and(held(AddLayer)),
+	and(held(AddPage)),
 )

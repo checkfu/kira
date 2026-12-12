@@ -9,7 +9,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AddLayer, Canvas, DocGet, EditCanvas, failureText } from "../Kira.ts"
+import { AddLayer, AddPage, Canvas, DocGet, EditCanvas, failureText } from "../Kira.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -45,6 +45,7 @@ const styles = stylex.create({
 		borderInlineEndStyle: "solid",
 		borderInlineEndColor: color.line,
 	},
+	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	heading: {
 		margin: 0,
 		paddingInline: 8,
@@ -120,6 +121,10 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	ClickedAddPage: {},
+	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** move the selected layer among the layers beside it: -1 back, 1 forward */
+	ClickedOrder: { direction: Schema.Literals([1, -1]) },
 	Named: { name: Schema.String },
 	Wrote: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
@@ -261,6 +266,26 @@ export const DesignPage = Html.component({
 					}),
 				),
 			)
+		// the selected layer one step back or forward among the layers beside it
+		const order = (direction: 1 | -1) => {
+			if (selected === undefined) {
+				return $.model
+			}
+			const { tops, inside } = arranged(layers, selected.page ?? undefined)
+			const beside = selected.parent === null ? tops : inside(selected.parent)
+			const at = beside.findIndex((each) => each.id === selected.id)
+			const over = beside[at + direction]
+			if (at === -1 || over === undefined) {
+				return $.model
+			}
+			const place =
+				direction === 1
+					? placeBetween(over.place, beside[at + 2]?.place ?? null)
+					: placeBetween(beside[at - 2]?.place ?? "", over.place)
+			const home =
+				selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent }
+			return edit([{ _tag: "MoveLayer", layer: selected.id, home, place }])
+		}
 		return DesignPageMessage.match(message, {
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer }) => $.evolve({ selected: layer }),
@@ -296,8 +321,37 @@ export const DesignPage = Html.component({
 						selected: null,
 					})
 				}
+				if (key === "]" || key === "[") {
+					return order(key === "]" ? 1 : -1)
+				}
 				return $.model
 			},
+			ClickedOrder: ({ direction }) => order(direction),
+			ClickedAddPage: () => {
+				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+				return $.evolve({ error: null }).run(
+					AddPage.make({
+						id: $.props.id,
+						name: `Page ${pages.length + 1}`,
+						place: placeBetween(pages.at(-1)?.place ?? "", null),
+					}).pipe(
+						Command.match({
+							onSuccess: (done) =>
+								DesignPageMessage.AddedPage(
+									done.outcome === "applied"
+										? { page: done.page, reason: null }
+										: { page: null, reason: "The page could not be added." },
+								),
+							onFailure: (failure) =>
+								DesignPageMessage.AddedPage({ page: null, reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			AddedPage: ({ page, reason }) =>
+				page === null
+					? $.evolve({ error: reason })
+					: $.evolve({ page, selected: null, camera: FIRST_VIEW, error: null }),
 			ClickedAdd: ({ kind }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -436,6 +490,18 @@ export const DesignPage = Html.component({
 					selected !== undefined && !locked && add("text", "Text"),
 					selected !== undefined && !locked && add("box", "Rectangle"),
 					selected !== undefined &&
+						!locked &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: "Move back among the layers beside it  [" })
+							.on("click", DesignPageMessage.ClickedOrder({ direction: -1 }))
+							.children("Back"),
+					selected !== undefined &&
+						!locked &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: "Move forward among the layers beside it  ]" })
+							.on("click", DesignPageMessage.ClickedOrder({ direction: 1 }))
+							.children("Forward"),
+					selected !== undefined &&
 						CopyButton(h, {
 							key: `copy:${selected.id}`,
 							props: { value: layerHtml(engineCanvas(canvas), selected.id), label: "Copy HTML" },
@@ -445,7 +511,16 @@ export const DesignPage = Html.component({
 			h.div.attrs(sx(styles.root)).children(
 				h.aside.attrs({ "aria-label": "Pages and layers", ...sx(styles.side) }).children(
 					h.section.attrs({ "aria-label": "Pages" }).children(
-						h.h2.attrs(sx(styles.heading)).children("Pages"),
+						h.div
+							.attrs(sx(styles.headed))
+							.children(
+								h.h2.attrs(sx(styles.heading)).children("Pages"),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+										.attrs({ "aria-label": "Add a page" })
+										.on("click", DesignPageMessage.ClickedAddPage())
+										.children(FrameIcon(h, "plus")),
+							),
 						h.ul.attrs(sx(styles.list)).children(
 							pages.map((each) =>
 								h.li.key(each.id).children(
