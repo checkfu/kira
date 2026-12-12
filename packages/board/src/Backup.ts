@@ -33,6 +33,8 @@ const TABLES = [
 	"person_settings",
 	"session_reviews",
 	"session_marks",
+	"docs",
+	"doc_versions",
 	"imports",
 	"read_marks",
 	"notices",

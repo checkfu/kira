@@ -34,6 +34,7 @@ import {
 } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
+import { BodyDigest, Doc, DocField, DocFilter, DocListed, DocVersion, NewDoc } from "./Docs.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
@@ -199,6 +200,51 @@ export class TaskPurge extends Rpc.make("TaskPurge", {
 }) {}
 
 export class ProjectPurge extends Rpc.make("ProjectPurge", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
+/** Docs, oldest first: the whole tree, or one project's or one task's. */
+export class DocList extends Rpc.make("DocList", {
+	payload: { filter: DocFilter },
+	success: Schema.Array(DocListed),
+	error: Refused,
+}) {}
+
+/** A doc with its text, its history, and the versions of its text that are kept. */
+export class DocGet extends Rpc.make("DocGet", {
+	payload: { id: Id },
+	success: Schema.Struct({
+		doc: Doc,
+		history: Schema.Array(Change),
+		/** The fields whose current words an untrusted agent wrote: "body" for the text. */
+		outside: Schema.Array(Schema.String),
+		versions: Schema.Array(DocVersion),
+	}),
+	error: Refused,
+}) {}
+
+export class DocCreate extends Rpc.make("DocCreate", {
+	payload: { doc: NewDoc, key: Key },
+	success: Doc,
+	error: Refused,
+}) {}
+
+/** Renames a doc, moves it (home), sets its project, or archives it. */
+export class DocEdit extends Rpc.make("DocEdit", {
+	payload: { id: Id, field: DocField, was: Value, to: Value, key: Key },
+	success: Doc,
+	error: Refused,
+}) {}
+
+/** Saves a doc's text whole. `was` is the digest of the text the writer loaded; Changed if it moved. */
+export class DocSave extends Rpc.make("DocSave", {
+	payload: { id: Id, was: BodyDigest, text: Schema.String, key: Key },
+	success: Doc,
+	error: Refused,
+}) {}
+
+export class DocPurge extends Rpc.make("DocPurge", {
 	payload: { id: Id, key: Key },
 	error: Refused,
 }) {}
@@ -761,6 +807,12 @@ export const Api = RpcGroup.make(
 	ProjectCreate,
 	ProjectEdit,
 	ProjectPurge,
+	DocList,
+	DocGet,
+	DocCreate,
+	DocEdit,
+	DocSave,
+	DocPurge,
 	TaskPurge,
 	Channels,
 	ChannelGet,

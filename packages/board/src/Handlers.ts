@@ -217,6 +217,23 @@ export const handlers = (
 		ProjectPurge: ({ id, key }, { headers }) =>
 			change("ProjectPurge", headers, (actor) => board.projects.purge(id, actor, key)),
 
+		DocList: ({ filter }, { headers }) => read("DocList", headers, () => board.docs.list(filter)),
+		DocGet: ({ id }, { headers }) =>
+			read("DocGet", headers, () => ({
+				doc: found(board.docs.get(id)),
+				history: board.activity("doc", id),
+				outside: board.outside("doc", id).filter((field) => field !== "archived"),
+				versions: board.docs.versions(id),
+			})),
+		DocCreate: ({ doc, key }, { headers }) =>
+			change("DocCreate", headers, (actor) => board.docs.create(doc, actor, key)),
+		DocEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("DocEdit", headers, (actor) => board.docs.edit(id, field, was, to, actor, key)),
+		DocSave: ({ id, was, text, key }, { headers }) =>
+			change("DocSave", headers, (actor) => board.docs.save(id, was, text, actor, key)),
+		DocPurge: ({ id, key }, { headers }) =>
+			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
+
 		BackupTake: (_, { headers }) =>
 			read("BackupTake", headers, (actor) => {
 				personOnly("TakeBackup", actor)
