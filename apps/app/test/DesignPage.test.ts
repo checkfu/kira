@@ -183,6 +183,44 @@ describe("a design file's page", () => {
 		assert.strictEqual(title()?.content, "Goodbye")
 	})
 
+	it("picks a text's font from stacks every browser draws, and keeps one written otherwise", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.role("combobox", { name: "Font" }), "ui-serif, Georgia, serif")
+			yield* page
+				.expect(
+					Locator.tag("option").pipe(
+						Locator.and(Locator.attr("selected")),
+						Locator.and(Locator.attr("value", "ui-serif, Georgia, serif")),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(title()?.styles["font-family"], "ui-serif, Georgia, serif")
+		// a font written another way, by an agent or a paste, is still offered as it is
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o9", _tag: "SetStyle", layer: "title", prop: "font-family", value: "Lobster" }],
+			person(BEA, 10),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page
+				.expect(
+					Locator.tag("option").pipe(
+						Locator.and(Locator.attr("selected")),
+						Locator.and(Locator.attr("value", "Lobster")),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a text into the selected frame, selects it, and deletes it with the key", async () => {
 		const { board, layer } = seeded()
 		const inCard = () =>
