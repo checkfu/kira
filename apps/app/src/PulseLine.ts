@@ -1,6 +1,7 @@
 import { Command } from "effect/ui"
 import type { Cause } from "effect"
-import { Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
+import { Clock, Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
+import { POINT_GAP_MS } from "@kira/board/LiveLine"
 import { KiraClient } from "./Kira.ts"
 
 /** Where open pages hold their WebSocket: it sends the last change's number as text when it moves. */
@@ -58,6 +59,21 @@ interface Line {
 	here: string | null
 	readonly told: PubSub.PubSub<Told>
 	readonly points: PubSub.PubSub<typeof Point.Type>
+	readonly paced: Paced
+}
+
+/** A page's points, paced: when the last went, and the latest held back to go after it. */
+export interface Paced {
+	last: number
+	held: { readonly id: string; readonly said: string } | null
+	timer: ReturnType<typeof setTimeout> | null
+}
+
+/** What pacing needs of the line: where to send, and which record the page is on. */
+interface PointLine {
+	readonly socket: { readonly send: (said: string) => void } | null
+	readonly here: string | null
+	readonly paced: Paced
 }
 
 const sayHere = (line: Line) => {
@@ -65,6 +81,45 @@ const sayHere = (line: Line) => {
 		line.socket?.send(JSON.stringify({ here: line.here }))
 	} catch {
 		// a socket on its way down: the next one says it
+	}
+}
+
+const sendPoint = (line: PointLine, said: string) => {
+	try {
+		line.socket?.send(said)
+	} catch {
+		// a socket on its way down: the next move says it
+	}
+}
+
+/**
+ * Sends a point now, or holds it back until POINT_GAP_MS after the last one went: the room drops
+ * what goes past its limit, and a point held back is replaced by a later one, so the last place
+ * a gesture reached always arrives.
+ */
+export const pointPaced = (line: PointLine, id: string, said: string, now: number) => {
+	const paced = line.paced
+	const wait = paced.last + POINT_GAP_MS - now
+	if (wait <= 0 && paced.timer === null) {
+		paced.last = now
+		sendPoint(line, said)
+		return
+	}
+	paced.held = { id, said }
+	if (paced.timer === null) {
+		paced.timer = setTimeout(
+			() => {
+				paced.timer = null
+				const held = paced.held
+				paced.held = null
+				// said only while the page is still on the record it was said for
+				if (held !== null && line.here === held.id) {
+					paced.last = Date.now()
+					sendPoint(line, held.said)
+				}
+			},
+			Math.max(0, wait),
+		)
 	}
 }
 
@@ -166,7 +221,13 @@ class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
 		LiveLine,
 		Effect.map(
 			Effect.all([PubSub.unbounded<Told>(), PubSub.sliding<typeof Point.Type>(256)]),
-			([told, points]): Line => ({ socket: null, here: null, told, points }),
+			([told, points]): Line => ({
+				socket: null,
+				here: null,
+				told,
+				points,
+				paced: { last: 0, held: null, timer: null },
+			}),
 		),
 	)
 }
@@ -205,16 +266,13 @@ export class Presence extends Context.Service<
 		Presence,
 		Effect.map(LiveLine, (line) => ({
 			point: (id: string, at: unknown) =>
-				Effect.sync(() => {
-					if (line.here !== id) {
-						return
-					}
-					try {
-						line.socket?.send(JSON.stringify({ at: at ?? null }))
-					} catch {
-						// a socket on its way down: the next move says it
-					}
-				}),
+				Effect.flatMap(Clock.currentTimeMillis, (now) =>
+					Effect.sync(() => {
+						if (line.here === id) {
+							pointPaced(line, id, JSON.stringify({ at: at ?? null }), now)
+						}
+					}),
+				),
 			points: (id: string) =>
 				Stream.fromPubSub(line.points).pipe(
 					Stream.filter((point) => point.here === id),

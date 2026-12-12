@@ -131,6 +131,31 @@ export const sizedBy =
 				}
 			: layer
 
+/**
+ * What a person is doing to a layer while they drag, before anything is kept: the styles it is
+ * drawn with for now. Their page tells the others with its point; it is never stored.
+ */
+export interface Gesture {
+	readonly layer: string
+	readonly styles: Readonly<Record<string, string>>
+}
+
+/** A layer drawn as the others' gestures on it have it, for as long as they last. */
+export const gesturedBy =
+	(gestures: ReadonlyArray<Gesture>) =>
+	(layer: Layer): Layer => {
+		const on = gestures.filter((gesture) => gesture.layer === layer.id)
+		return on.length === 0
+			? layer
+			: {
+					...layer,
+					styles: Object.fromEntries([
+						...Object.entries(layer.styles),
+						...on.flatMap((gesture) => Object.entries(gesture.styles)),
+					]),
+				}
+	}
+
 /** The layers picked: the one the inspector shows, and the others with it. */
 export interface Picked {
 	readonly selected: string | null
