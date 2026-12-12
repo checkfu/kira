@@ -1000,6 +1000,7 @@ CREATE TABLE error_samples (
 );
 CREATE INDEX error_samples_group ON error_samples (group_id, release, at);
 CREATE INDEX error_samples_at ON error_samples (at);
+`,
 	// A design file's tokens (Canvas.ts): values its layers share by name, as `var(--name)`.
 	// Kept as rows like its pages and layers, each with the edit count it last changed at.
 	`
