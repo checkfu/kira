@@ -369,4 +369,28 @@ describe("a design file", () => {
 		// a version that was never kept is not one to go back to
 		assert.throws(() => made.designs.restore("f", 9999, ada(32), "nowhere"))
 	})
+
+	it("pastes HTML into a frame as one edit, and says what it cannot read", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame], ada(20))
+		const pasted = made.designs.paste(
+			"f",
+			{ parent: "card" },
+			'<div style="display: flex; position: sticky"><p>One</p><p>Two</p></div>',
+			ada(21),
+			"p1",
+		)
+		assert.strictEqual(pasted.layers.length, 1)
+		assert.deepStrictEqual(pasted.left, ["position: sticky"])
+		const inside = made.designs
+			.edit("f", 0, [], ada(22))
+			.layers.filter((layer) => layer.parent === pasted.layers[0])
+			.map((layer) => layer.content)
+			.toSorted()
+		assert.deepStrictEqual(inside, ["One", "Two"])
+		// sent again under the same key, nothing more is drawn
+		made.designs.paste("f", { parent: "card" }, "<p>One</p>", ada(23), "p1")
+		assert.strictEqual(made.designs.edit("f", 0, [], ada(24)).layers.length, 4)
+		assert.throws(() => made.designs.paste("f", { parent: "card" }, "   ", ada(25), "p2"))
+	})
 })
