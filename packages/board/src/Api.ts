@@ -274,7 +274,14 @@ export class DocEdit extends Rpc.make("DocEdit", {
 
 /** Saves a doc's text whole. `was` is the digest of the text the writer loaded; Changed if it moved. */
 export class DocSave extends Rpc.make("DocSave", {
-	payload: { id: Id, was: BodyDigest, text: Schema.String, key: Key },
+	payload: {
+		id: Id,
+		was: BodyDigest,
+		text: Schema.String,
+		key: Key,
+		/** a version brought back: a line of history of its own, whoever typed last */
+		back: Schema.optional(Schema.Boolean),
+	},
 	success: Doc,
 	error: Refused,
 }) {}

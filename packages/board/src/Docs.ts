@@ -434,8 +434,18 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		 * nothing is overwritten. A person's saves within ten minutes of
 		 * their last are one sitting: one line of history from the text
 		 * before the sitting to the text now, so undo puts back the sitting.
+		 * A version brought back (`back`) is a line of its own, never folded:
+		 * the text it replaced is kept and can be undone to.
 		 */
-		save: (id: string, was: string, text: string, actor: Actor, key: string): Doc =>
+		save: (
+			id: string,
+			was: string,
+			text: string,
+			actor: Actor,
+			key: string,
+			/** a version brought back, not more typing */
+			back = false,
+		): Doc =>
 			existing(
 				records.once(key, () => {
 					const doc = existing(id)
@@ -447,6 +457,12 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					}
 					const digest = keep(id, text, actor)
 					if (digest === doc.body) {
+						return id
+					}
+					if (back) {
+						// its own line, never folded into the sitting: folding a run that ends where it
+						// began leaves no line, and the text just replaced would be gone with it
+						records.edit("doc", id, "body", doc.body, digest, actor, key)
 						return id
 					}
 					// one sitting is one line: Records folds this save into the writer's own latest
