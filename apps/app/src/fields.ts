@@ -1,3 +1,4 @@
+import { filedOn } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Task, TaskChange, Person } from "./Task.ts"
@@ -109,13 +110,6 @@ export const healthField: Property = {
 /** A health's option: its label and dot. */
 export const healthOption = (health: string | null) =>
 	healthField.options?.find((option) => option.value === health)
-
-const filedOn = (at: number, now = new Date()) => {
-	const date = new Date(at)
-	return date.getFullYear() === now.getFullYear()
-		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
-}
 
 export const toItem =
 	(prefix: string) =>

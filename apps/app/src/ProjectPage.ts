@@ -1,3 +1,4 @@
+import { dayLabel } from "./Dates.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { DocsOn } from "./DocsOn.ts"
@@ -18,10 +19,10 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
-import type { Actor, Person, Status } from "./Task.ts"
+import type { Actor, Person } from "./Task.ts"
 import { taskKey } from "./Task.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
-import { dayLabel, percentOf, progressOf, projectStatusLabel } from "./Project.ts"
+import { percentOf, progressOf, projectStatusLabel } from "./Project.ts"
 import {
 	closedProjectPicker,
 	openProjectPicker,
@@ -35,6 +36,7 @@ import {
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import { OPEN } from "@kira/board/Tasks"
 import type { TaskListed } from "@kira/board/Tasks"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
@@ -42,7 +44,6 @@ import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, projectHref, projectTasksHref, projectUpdatesHref, taskHref } from "./routes.ts"
 
 /** What still needs doing: the statuses Overview lists. */
-const OPEN: ReadonlyArray<Status> = ["triage", "backlog", "todo", "in_progress", "in_review"]
 const OPEN_SHOWN = 8
 import { updateLine } from "./ProjectUpdates.ts"
 import type { Update } from "@kira/board/Updates"

@@ -12,7 +12,8 @@ import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { assigneeField, delegateField, projectField, taskFields } from "./fields.ts"
 import type { AgentChoice } from "./Kira.ts"
-import type { Person, Priority, Status } from "./Task.ts"
+import { Status } from "@kira/board/Tasks"
+import type { Person, Priority } from "./Task.ts"
 import type { Project } from "./Project.ts"
 
 // A list's filter: the fields picked one by one from a menu, each shown as a chip that says what
@@ -100,20 +101,7 @@ export const picked = (menu: FilterMenu, chosen: Chosen, value: string): Picked 
 	return { menu: null, chosen: { ...chosen, [field]: chosen[field][0] === value ? [] : [value] } }
 }
 
-const decodeStatuses = Schema.decodeUnknownOption(
-	Schema.Array(
-		Schema.Literals([
-			"backlog",
-			"todo",
-			"in_progress",
-			"in_review",
-			"done",
-			"canceled",
-			"duplicate",
-			"triage",
-		]),
-	),
-)
+const decodeStatuses = Schema.decodeUnknownOption(Schema.Array(Status))
 const decodePriorities = Schema.decodeUnknownOption(
 	Schema.Array(Schema.Literals(["urgent", "high", "medium", "low", "none"])),
 )

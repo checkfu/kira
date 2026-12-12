@@ -1,0 +1,55 @@
+import type { Day } from "@kira/board/Values"
+import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
+
+/**
+ * How the screens say a time: one place, so a day reads the same on a task,
+ * a project, a thread and in settings.
+ */
+
+export const HOUR = 3_600_000
+export const DAY = 24 * HOUR
+
+/** How long ago a moment was, shortly: "just now", "5m ago", "3d ago". */
+export const ago = (at: number, now = Date.now()) => {
+	const seconds = Math.max(0, (now - at) / 1000)
+	const steps: ReadonlyArray<[number, string]> = [
+		[60 * 60 * 24 * 365, "y"],
+		[60 * 60 * 24 * 30, "mo"],
+		[60 * 60 * 24, "d"],
+		[60 * 60, "h"],
+		[60, "m"],
+	]
+	for (const [size, unit] of steps) {
+		if (seconds >= size) {
+			return `${Math.floor(seconds / size)}${unit} ago`
+		}
+	}
+	return "just now"
+}
+
+/** Today, as a date field holds it: "2027-03-31". */
+export const todayIso = (now = new Date()): IsoDate =>
+	`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+
+/** 20270331 as "Mar 31", with the year when it isn't this one. */
+export const dayLabel = (day: Day | null, now = new Date()) => {
+	if (day === null) {
+		return null
+	}
+	const date = new Date(Math.floor(day / 10_000), Math.floor((day % 10_000) / 100) - 1, day % 100)
+	return date.getFullYear() === now.getFullYear()
+		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+		: date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+}
+
+/** When a row was filed, for a list's narrow column: "Mar 31", or "Mar 2026" when it wasn't this year. */
+export const filedOn = (at: number, now = new Date()) => {
+	const date = new Date(at)
+	return date.getFullYear() === now.getFullYear()
+		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+		: date.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+}
+
+/** A moment's day in full: "Mar 31, 2027". */
+export const fullDay = (at: number) =>
+	new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" })

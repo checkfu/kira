@@ -143,6 +143,7 @@ export {
 	agentsOf,
 	actorsOf,
 	actorName,
+	nameOf,
 	NOT_LOADED,
 	readFailed,
 	refusedAs,

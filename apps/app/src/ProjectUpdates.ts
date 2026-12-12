@@ -1,3 +1,4 @@
+import { ago } from "./Dates.ts"
 import type { Update } from "@kira/board/Updates"
 import { Health } from "@kira/board/Updates"
 import * as stylex from "@stylexjs/stylex"
@@ -5,7 +6,6 @@ import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { ago, nameOf } from "./ActivityFeed.ts"
 import { healthField, healthOption } from "./fields.ts"
 import {
 	actorsOf,
@@ -19,6 +19,7 @@ import {
 	TaskCounts,
 	totalOf,
 	UpdatesOf,
+	actorName,
 } from "./Kira.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute } from "./routes.ts"
@@ -88,9 +89,11 @@ export const updateLine = <M>(h: Html.H<M>, update: Update, actors: ReadonlyArra
 
 /** Who an update is from: "Ada", or "Ada via Claude" when an agent wrote it for them. */
 const byOf = (update: Update, actors: ReadonlyArray<Actor>) =>
-	update.by === update.author
-		? nameOf(actors, update.author)
-		: `${nameOf(actors, update.author)} via ${nameOf(actors, update.by)}`
+	actorName(actors, {
+		by: update.by,
+		for: update.author,
+		kind: update.by === update.author ? "person" : "agent",
+	})
 
 export const ProjectUpdatesMessage = UiSchema.TaggedEnum({
 	PickedHealth: { health: Health },

@@ -1,3 +1,4 @@
+import { todayIso, dayLabel } from "./Dates.ts"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
@@ -20,13 +21,12 @@ import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person, Priority } from "./Task.ts"
 import { assigneeField, priorityField } from "./fields.ts"
-import type { ProjectChange, ProjectStatus } from "./Project.ts"
+import { ProjectStatus } from "@kira/board/Projects"
+import type { ProjectChange } from "./Project.ts"
 import {
 	dayFromIso,
-	dayLabel,
 	dayToIso,
 	PROJECT_STATUSES,
-	todayIso,
 	projectRing,
 	projectStatusLabel,
 } from "./Project.ts"
@@ -62,9 +62,7 @@ export const leadField = (people: ReadonlyArray<Person>): Property => ({
 	empty: "No lead",
 })
 
-const decodeStatus = Schema.decodeUnknownOption(
-	Schema.Literals(["backlog", "planned", "started", "paused", "completed", "canceled"]),
-)
+const decodeStatus = Schema.decodeUnknownOption(ProjectStatus)
 const decodePriority = Schema.decodeUnknownOption(
 	Schema.Literals(["urgent", "high", "medium", "low", "none"]),
 )

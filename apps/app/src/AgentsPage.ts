@@ -1,3 +1,4 @@
+import { ago, HOUR, DAY } from "./Dates.ts"
 import type { RefusalNoted } from "@kira/board/Refusals"
 import { AgentId } from "@kira/board/Agents"
 import { REFUSALS } from "@kira/board/Refused"
@@ -9,7 +10,7 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { ConnectedAgents } from "./ConnectedAgents.ts"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { ago, nameOf, saidOf } from "./ActivityFeed.ts"
+import { saidOf } from "./ActivityFeed.ts"
 import type { Described } from "./ActivityFeed.ts"
 import { listFields } from "./fields.ts"
 import {
@@ -33,6 +34,8 @@ import {
 	GroupChangesOf,
 	PlanGroupUndo,
 	UndoGroupRun,
+	nameOf,
+	actorName,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { projectFields } from "./ProjectPage.ts"
@@ -154,8 +157,6 @@ const isGroup = (shows: AgentsShows): shows is GroupShown =>
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 const sinceText = (at: number) =>
 	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-
-const HOUR = 3_600_000
 
 /** "Claude for Ada": the agent's app, and the person it acted for. */
 const sessionName = (session: Pick<Session, "client" | "for">, actors: ReadonlyArray<Actor>) =>
@@ -450,12 +451,7 @@ export const AgentsPage = Html.component({
 		if (shows._tag === "Refused") {
 			const lines = Option.getOrUndefined(AsyncResult.value(h.queries.refusals))
 			// "Ada", or "Ada via Claude" when an agent sent it for her
-			const whoOf = (line: RefusalNoted) => {
-				const person = nameOf(actors, line.for ?? line.by ?? null)
-				const agent =
-					line.kind === "agent" ? actors.find((actor) => actor.email === line.by) : undefined
-				return agent?.via === undefined ? person : `${person} via ${agent.via}`
-			}
+			const whoOf = (line: RefusalNoted) => actorName(actors, line)
 			return Page(
 				h,
 				{ trail: [{ label: "Refused" }] },
@@ -560,8 +556,8 @@ export const AgentsPage = Html.component({
 								: (
 										[
 											["Last hour", HOUR],
-											["Last day", 24 * HOUR],
-											["Last week", 7 * 24 * HOUR],
+											["Last day", DAY],
+											["Last week", 7 * DAY],
 										] as const
 									).map(([label, span]) =>
 										ButtonLink(h, changesSinceHref(shows.by, Date.now() - span), {
