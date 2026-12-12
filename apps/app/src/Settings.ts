@@ -26,8 +26,6 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 // section is its own file under settings/, with its own state and its own reads; this file
 // is the dialog, the list, and which section is open.
 
-export { GetDoor } from "./settings/Door.ts"
-
 const Section = Schema.Literals([
 	"appearance",
 	"profile",
