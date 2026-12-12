@@ -546,4 +546,28 @@ CREATE TRIGGER views_project_removed AFTER DELETE ON projects BEGIN
 	DELETE FROM views WHERE home = old.id;
 END;
 `,
+	`
+-- Messages that name an agent (AgentMentions.ts): the agent's own state, as notices are a
+-- person's. Outside history. seen_at is set when the agent has been handed the message.
+CREATE TABLE agent_mentions (
+	agent TEXT NOT NULL,
+	message TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	seen_at INTEGER,
+	PRIMARY KEY (agent, message)
+);
+CREATE INDEX agent_mentions_waiting ON agent_mentions (agent, seen_at, at);
+-- a message that is gone names nobody
+CREATE TRIGGER agent_mentions_message_removed AFTER DELETE ON messages BEGIN
+	DELETE FROM agent_mentions WHERE message = old.id;
+END;
+-- an agent whose access ended reads nothing more: what named it is dropped
+CREATE TRIGGER agent_mentions_agent_disconnected AFTER UPDATE OF connected ON agents
+WHEN new.connected = 0 BEGIN
+	DELETE FROM agent_mentions WHERE agent = old.id;
+END;
+CREATE TRIGGER agent_mentions_agent_removed AFTER DELETE ON agents BEGIN
+	DELETE FROM agent_mentions WHERE agent = old.id;
+END;
+`,
 ]
