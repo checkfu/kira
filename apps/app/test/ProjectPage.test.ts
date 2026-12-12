@@ -1,0 +1,66 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { ProjectPage } from "../src/ProjectPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A project's page on a real board in memory: what is on the project is a row of small
+// controls until a part holds something, and its history and its thread are one stream.
+
+/** The project's page as the shell draws it: under the words, the clock and the toasts. */
+const TheProject = Html.component({
+	name: "TheProject",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ProjectPage(h, { key: "page", props: { id: "p1" } }),
+						}),
+				}),
+		}),
+})
+
+const heading = (name: string) => HtmlLocator.role("heading", { name })
+
+describe("a project's page", () => {
+	it("keeps empty parts to small controls and tells its history in one stream", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.messages.post(
+				{ id: "m1", homeType: "project", home: "p1", body: "Shipping Friday" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(HtmlLocator.label("Project name")).toHaveValue("Launch")
+			// nothing on it yet: no headed sections, a control each
+			yield* page.expect(heading("Docs")).toBeAbsent()
+			yield* page.expect(heading("Links")).toBeAbsent()
+			yield* page.expect(Locator.text("No files yet")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Add docs" })).toExist()
+			// one stream under one heading: what was said sits with what changed
+			yield* page.expect(heading("Activity")).toHaveCount(1)
+			yield* page.expect(heading("Thread")).toBeAbsent()
+			yield* page.expect(Locator.text("Shipping Friday")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
