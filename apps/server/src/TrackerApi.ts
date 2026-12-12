@@ -114,8 +114,11 @@ const HEALTH = new Map([
 	["offTrack", "off_track"],
 ])
 
+/** The kinds this tracker holds: a chat export's are not among them. */
+type Held = Exclude<Paged, "channels" | "messages">
+
 /** The queries, by kind: each reads one page after a cursor. */
-const QUERIES: Readonly<Record<Paged, string>> = {
+const QUERIES: Readonly<Record<Held, string>> = {
 	projects: `query($after: String) { projects(first: ${PAGE}, after: $after) {
 		nodes { id name description createdAt creator { id } lead { id } initiatives { nodes { name } } }
 		pageInfo { hasNextPage endCursor } } }`,
@@ -138,7 +141,7 @@ const QUERIES: Readonly<Record<Paged, string>> = {
 		pageInfo { hasNextPage endCursor } } }`,
 }
 
-const FIELD: Readonly<Record<Paged, string>> = {
+const FIELD: Readonly<Record<Held, string>> = {
 	projects: "projects",
 	issues: "issues",
 	comments: "comments",
@@ -229,6 +232,10 @@ export const trackerApi =
 			})
 
 		const page = (kind: Paged, after: string | null): Effect.Effect<SourcePage, SourceError> =>
+			kind === "channels" || kind === "messages"
+				? Effect.succeed({ items: [], next: null })
+				: held(kind, after)
+		const held = (kind: Held, after: string | null): Effect.Effect<SourcePage, SourceError> =>
 			Effect.gen(function* () {
 				const data = yield* ask(QUERIES[kind], { after })
 				const read = <A>(

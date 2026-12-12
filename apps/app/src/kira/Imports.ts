@@ -73,14 +73,22 @@ export class StartImport extends Command.Service<StartImport>()("kira/StartImpor
  */
 export class StartExportImport extends Command.Service<StartExportImport>()(
 	"kira/StartExportImport",
-	{ args: { file: Schema.instanceOf(File) }, success: Settled, invalidates: () => [ImportsOf] },
+	{
+		args: {
+			file: Schema.instanceOf(File),
+			/** what kind of export: a docs export (the default), or a chat export */
+			source: Schema.optional(Schema.Literals(["workspace", "chat"])),
+		},
+		success: Settled,
+		invalidates: () => [ImportsOf],
+	},
 ) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const random = yield* SecureRandom.SecureRandom
 			const http = yield* HttpClient.HttpClient
 			const upload = yield* makeUpload
-			return ({ file }) =>
+			return ({ file, source }) =>
 				Effect.gen(function* () {
 					const bytes = yield* Effect.tryPromise({
 						try: () => file.arrayBuffer(),
@@ -90,7 +98,7 @@ export class StartExportImport extends Command.Service<StartExportImport>()(
 					const id = (yield* random.uuidV4()).replaceAll("-", "")
 					const answer = yield* http.execute(
 						HttpClientRequest.post("/api/imports/start").pipe(
-							HttpClientRequest.bodyJsonUnsafe({ id, source: "workspace", key }),
+							HttpClientRequest.bodyJsonUnsafe({ id, source: source ?? "workspace", key }),
 						),
 					)
 					if (answer.status < 300) {

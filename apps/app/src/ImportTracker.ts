@@ -39,7 +39,7 @@ const WATCH = "3 seconds"
 /** A person there, as a member here or kept as a contact (""). */
 const CONTACT = ""
 
-const Source = Schema.Literals(["tracker", "github", "workspace"])
+const Source = Schema.Literals(["tracker", "github", "workspace", "chat"])
 
 const ImportTrackerMessage = UiSchema.TaggedEnum({
 	ChoseSource: { source: Source },
@@ -163,9 +163,10 @@ export const ImportTracker = Html.component({
 				$.model.busy
 					? $.model
 					: $.evolve({ busy: true, error: null }).run(
-							StartExportImport.make({ file }).pipe(
-								Command.map(({ error }) => ImportTrackerMessage.Started({ error })),
-							),
+							StartExportImport.make({
+								file,
+								source: $.model.source === "chat" ? "chat" : "workspace",
+							}).pipe(Command.map(({ error }) => ImportTrackerMessage.Started({ error }))),
 						),
 			TypedKey: ({ key }) => $.evolve({ key, error: null }),
 			ClickedStart: () => {
@@ -236,20 +237,28 @@ export const ImportTracker = Html.component({
 				.on("click", ImportTrackerMessage.ClickedStop({ id }))
 				.children("Stop")
 		const github = model.source === "github"
-		/** For a docs export: the file, which starts the import once picked. */
+		const exported = model.source === "workspace" || model.source === "chat"
+		const chat = model.source === "chat"
+		/** For an export: the file, which starts the import once picked. */
 		const exportView = () => [
 			h.p
 				.attrs(sx(styles.hint))
 				.children(
-					"Pick a docs export (.zip). Each page comes in as a doc, nested as it was, and each table of rows as a doc with the rows in it. Pictures and other files in it stay behind, with their links left as text.",
+					chat
+						? "Pick a chat export (.zip). Each public channel comes in with its messages and threads, and you say who is who. Private channels and direct messages come in only if you turn them on. Joins, pins and files stay behind, with file names left as text."
+						: "Pick a docs export (.zip). Each page comes in as a doc, nested as it was, and each table of rows as a doc with the rows in it. Pictures and other files in it stay behind, with their links left as text.",
 				),
 			FileField(h, {
-				key: "docs-export",
+				key: chat ? "chat-export" : "docs-export",
 				props: {
-					label: "Docs export",
+					label: chat ? "Chat export" : "Docs export",
 					accept: { types: [".zip", "application/zip"], typeLabel: "ZIP" },
 					value: [],
-					placeholder: model.busy ? "Sending it up…" : "Drop a docs export, or pick one",
+					placeholder: model.busy
+						? "Sending it up…"
+						: chat
+							? "Drop a chat export, or pick one"
+							: "Drop a docs export, or pick one",
 					disabled: model.busy,
 				},
 				onEmit: only({
@@ -272,14 +281,18 @@ export const ImportTracker = Html.component({
 							{ value: "tracker", label: "Another tracker" },
 							{ value: "github", label: "GitHub issues" },
 							{ value: "workspace", label: "A docs export (.zip)" },
+							{ value: "chat", label: "A chat export (.zip)" },
 						],
 						onChange: (value) =>
 							ImportTrackerMessage.ChoseSource({
-								source: value === "github" || value === "workspace" ? value : "tracker",
+								source:
+									value === "github" || value === "workspace" || value === "chat"
+										? value
+										: "tracker",
 							}),
 					}),
-					...(model.source === "workspace" ? exportView() : []),
-					model.source !== "workspace" &&
+					...(exported ? exportView() : []),
+					!exported &&
 						h.p
 							.attrs(sx(styles.hint))
 							.children(
@@ -287,7 +300,7 @@ export const ImportTracker = Html.component({
 									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: Kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
 									: "Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
 							),
-					model.source !== "workspace" &&
+					!exported &&
 						h.form
 							.attrs(sx(styles.row))
 							.on("submit", () => ImportTrackerMessage.ClickedStart())
@@ -386,7 +399,7 @@ export const ImportTracker = Html.component({
 						h.p
 							.attrs(sx(styles.hint))
 							.children(
-								"These were private there. Each comes in only if you turn it on, and then everyone in Kira, people and bots, can see it.",
+								"These were private there. Each comes in only if you turn it on, and then everyone in Kira, people and bots, can see it and all its messages.",
 							),
 						...open.offered.private.map((each) =>
 							Switch(h, {

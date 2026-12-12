@@ -6,7 +6,8 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
-import { makeImportRoutes, WORKSPACE } from "./ImportRoutes.ts"
+import { chatSource } from "./ChatExport.ts"
+import { CHAT, makeImportRoutes, WORKSPACE } from "./ImportRoutes.ts"
 import { workspaceSource } from "./WorkspaceExport.ts"
 import type { UploadUnread } from "./WorkspaceExport.ts"
 import { githubApi } from "./GitHubApi.ts"
@@ -37,9 +38,15 @@ export const makeImportScheduling = (
 		)
 		// a docs export: the person's own upload, which the import holds while it runs
 		const reading = yield* Effect.context<RuntimeContext>()
-		const workspace = workspaceSource({
+		const held = {
 			blobOf: board.imports.heldBlob,
-			read: (blob) => Effect.provideContext(readUpload(blob), reading),
+			read: (blob: string) => Effect.provideContext(readUpload(blob), reading),
+		}
+		const workspace = workspaceSource(held)
+		// a chat export: the same, and an email offered only when it is a member's already
+		const chat = chatSource({
+			...held,
+			isMember: (email) => board.people.get(email)?.state === "active",
 		})
 		// GitHub's issues: public repositories with no token, a private one with the person's own
 		const sourceFor: SourceFor = (source, key) =>
@@ -49,7 +56,9 @@ export const makeImportScheduling = (
 					? Option.fromNullishOr(githubApi(key))
 					: source === WORKSPACE
 						? Option.fromNullishOr(workspace(key))
-						: Option.none()
+						: source === CHAT
+							? Option.fromNullishOr(chat(key))
+							: Option.none()
 		const job = makeImportJob(board, store, sourceFor)
 		const made: StepHolder = {}
 		const again = (id: string, after: number, at: number) =>

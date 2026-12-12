@@ -33,6 +33,10 @@ const Start = Schema.Struct({
 
 /** The source read from an upload: a document workspace's export. */
 export const WORKSPACE = "workspace"
+/** The source read from an upload: a chat workspace's export. */
+export const CHAT = "chat"
+/** The sources whose key names the person's own upload, which the import holds. */
+const FROM_UPLOAD: ReadonlySet<string> = new Set([WORKSPACE, CHAT])
 
 const say = (status: number, message: string) => HttpServerResponse.text(message, { status })
 
@@ -86,19 +90,19 @@ export const makeImportRoutes = (
 		}
 		const outcome = (() => {
 			try {
-				// a docs export is read from the person's own upload: its key names the file
+				// an export is read from the person's own upload: its key names the file
 				return board.imports.start(
 					body.id,
 					body.source,
 					admitted,
-					body.source === WORKSPACE ? body.key : undefined,
+					FROM_UPLOAD.has(body.source) ? body.key : undefined,
 				)
 			} catch (error) {
 				return answerFor(error).status
 			}
 		})()
 		if (typeof outcome === "number") {
-			return outcome === 404 && body.source === WORKSPACE
+			return outcome === 404 && FROM_UPLOAD.has(body.source)
 				? say(404, "That upload is gone, or not yours. Upload it again.")
 				: say(outcome, "That import can't start.")
 		}
