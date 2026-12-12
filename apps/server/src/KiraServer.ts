@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
 import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
@@ -51,6 +52,9 @@ export default KiraServer.make(
 		return {
 			// errors Kira's collector took from Workers' traces, for the workspace to group
 			errorsSeen: (batch: ReadonlyArray<Seen>) => board().errorsSeen(batch).pipe(Effect.orDie),
+			// the Worker versions it saw serve calls, for the workspace's deploys
+			deploysSeen: (batch: ReadonlyArray<VersionSeen>) =>
+				board().deploysSeen(batch).pipe(Effect.orDie),
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
 				const path = pathOf(request.url)

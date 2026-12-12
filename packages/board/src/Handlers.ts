@@ -435,13 +435,18 @@ export const handlers = (
 				return {
 					group,
 					samples: board.errors.samples(id),
-					counts: board.errors.counts(id, actor.at),
+					counts: board.errors.counts(id, actor.at).map((each) => ({
+						...each,
+						deploy: board.deploys.ofVersion(group.source, each.release)?.number ?? null,
+					})),
 					issue:
 						issue === undefined || issue.archived
 							? null
 							: { number: issue.number, title: issue.title, status: issue.status },
 				}
 			}),
+		DeployList: ({ worker }, { headers }) =>
+			read("DeployList", headers, () => board.deploys.list(worker)),
 		ErrorEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("ErrorEdit", headers, (actor) => board.errors.edit(id, field, was, to, actor, key)),
 		TableList: ({ project }, { headers }) =>

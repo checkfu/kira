@@ -258,8 +258,14 @@ export const ErrorPage = Html.component({
 											.key(each.release)
 											.children(
 												h.td
-													.attrs(sx(styles.cell))
-													.children(each.release === "" ? "Unknown" : each.release),
+													.attrs({ title: each.release, ...sx(styles.cell) })
+													.children(
+														each.deploy !== null
+															? `Deploy ${each.deploy}`
+															: each.release === ""
+																? "Unknown"
+																: each.release,
+													),
 												h.td.attrs(sx(styles.cell, styles.number)).children(String(each.lastDay)),
 												h.td.attrs(sx(styles.cell, styles.number)).children(String(each.count)),
 											),

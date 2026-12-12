@@ -21,6 +21,7 @@ import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
 import { ErrorsPage } from "./ErrorsPage.ts"
+import { DeploysPage } from "./DeploysPage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
@@ -155,6 +156,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeSession: "code",
 	CodeMachines: "code",
 	Errors: "code",
+	Deploys: "code",
 	Error: "code",
 	Bots: "bots",
 	BotSession: "bots",
@@ -305,6 +307,8 @@ export const app = createApp({
 				return ChatPage(h, { key: "chat", props: { id: null } })
 			case "Channel":
 				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
+			case "Deploys":
+				return DeploysPage(h, { key: "deploys", props: {} })
 			case "Errors":
 				return ErrorsPage(h, { key: "errors", props: {} })
 			case "Error":
@@ -385,6 +389,7 @@ export const app = createApp({
 									route._tag === "CodeFromIssue",
 								machines: route._tag === "CodeMachines",
 								errors: route._tag === "Errors" || route._tag === "Error",
+								deploys: route._tag === "Deploys",
 							},
 						}),
 					]

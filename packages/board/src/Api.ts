@@ -30,6 +30,7 @@ import {
 	ErrorState,
 	ReleaseCount,
 } from "./Errors.ts"
+import { Deploy } from "./Deploys.ts"
 import {
 	Cells,
 	DataRow,
@@ -854,7 +855,10 @@ export class ErrorGet extends Rpc.make("ErrorGet", {
 	success: Schema.Struct({
 		group: ErrorGroup,
 		samples: Schema.Array(ErrorSample),
-		counts: Schema.Array(ReleaseCount),
+		/** each with the deploy its release was, by number, when Kira saw it serve */
+		counts: Schema.Array(
+			Schema.Struct({ ...ReleaseCount.fields, deploy: Schema.NullOr(Schema.Int) }),
+		),
 		/** the issue the board filed for it, while it stands */
 		issue: Schema.NullOr(
 			Schema.Struct({ number: Schema.Int, title: Schema.String, status: Schema.String }),
@@ -867,6 +871,13 @@ export class ErrorGet extends Rpc.make("ErrorGet", {
 export class ErrorEdit extends Rpc.make("ErrorEdit", {
 	payload: { id: Id, field: ErrorField, was: Value, to: Value, key: Key },
 	success: ErrorGroup,
+	error: Refused,
+}) {}
+
+/** The deploys of the team's Workers, newest first: of one Worker, or of all. */
+export class DeployList extends Rpc.make("DeployList", {
+	payload: { worker: Schema.optional(Schema.String) },
+	success: Schema.Array(Deploy),
 	error: Refused,
 }) {}
 
@@ -1257,6 +1268,7 @@ export const Api = RpcGroup.make(
 	ErrorList,
 	ErrorGet,
 	ErrorEdit,
+	DeployList,
 	TableList,
 	TableGet,
 	TableCreate,
