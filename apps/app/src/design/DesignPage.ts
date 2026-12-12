@@ -1,6 +1,4 @@
 import { placeBetween } from "@kira/board/Body"
-import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
-import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
@@ -51,13 +49,24 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { treeDrag } from "./LayerTree.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
-import type { Layer, Where } from "./Stage.ts"
+import type { Layer } from "./Stage.ts"
+import {
+	byPlace,
+	colorsIn,
+	dropped,
+	engineCanvas,
+	framesFor,
+	labelOf,
+	layerHtml,
+	pageOf,
+	sizedBy,
+	widened,
+} from "./Layers.ts"
 
 // A design file's page: its pages and layers at the left, the canvas, and the selected
 // layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
 // what the board answers.
 
-type CanvasPage = CanvasEdited["pages"][number]
 type Change = typeof CanvasChange.Type
 
 const styles = stylex.create({
@@ -264,9 +273,6 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 })
 type Message = typeof DesignPageMessage.Type
 
-const byPlace = (one: CanvasPage, other: CanvasPage) =>
-	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
-
 /** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
 const SCREEN = {
 	width: "390px",
@@ -321,60 +327,11 @@ const STARTS = {
 	},
 } as const
 
-/** What a row calls its layer: its name, a nameless text's words, or its kind. */
-const labelOf = (layer: Layer) =>
-	layer.name === ""
-		? layer.kind === "text" && layer.content !== ""
-			? layer.content
-			: layer.kind
-		: layer.name
 /** The other layers picked with the selected one: none once another is selected. */
 const alsoOf = (model: {
 	readonly selected: string | null
 	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
 }): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
-
-/** How many colors a picker offers from the design itself. */
-const COLORS_OFFERED = 24
-
-/**
- * The colors a design uses for fills, words and borders, the most used first: what its pickers
- * offer, so the same color is used again and not one near it.
- */
-export const colorsIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<string> => {
-	const counts = new Map<string, number>()
-	for (const layer of layers) {
-		if (layer.deleted) {
-			continue
-		}
-		for (const [prop, value] of Object.entries(layer.styles)) {
-			if (
-				(prop === "color" || prop.endsWith("-color")) &&
-				/^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(value)
-			) {
-				const color = value.toLowerCase()
-				counts.set(color, (counts.get(color) ?? 0) + 1)
-			}
-		}
-	}
-	return [...counts]
-		.toSorted(([a, one], [b, other]) => other - one || (a < b ? -1 : 1))
-		.slice(0, COLORS_OFFERED)
-		.map(([color]) => color)
-}
-
-/** The page a layer is on: its own, or the page of the top layer holding it. */
-const pageOf = (layers: ReadonlyArray<Layer>, layer: Layer): string | undefined => {
-	let at: Layer | undefined = layer
-	for (let step = 0; at !== undefined && step < layers.length; step++) {
-		if (at.parent === null) {
-			return at.page ?? undefined
-		}
-		const parent: string = at.parent
-		at = layers.find((each) => each.id === parent)
-	}
-	return undefined
-}
 
 /** A field that appears to be typed in takes the caret, with what it holds selected. */
 const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
@@ -385,23 +342,6 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 )
 
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
-
-/** The canvas as the engine holds it, to write a layer out as HTML. */
-const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => ({
-	pages: new Map((canvas?.pages ?? []).map((page) => [page.id, page])),
-	layers: new Map(
-		(canvas?.layers ?? []).map((layer) => [
-			layer.id,
-			{ ...layer, styles: new Map(Object.entries(layer.styles)) },
-		]),
-	),
-	seen: new Set(),
-})
-
-const layerHtml = (canvas: EngineCanvas, id: string): string => {
-	const layer = canvas.layers.get(id)
-	return layer === undefined ? "" : writeLayer(canvas, layer)
-}
 
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
@@ -414,127 +354,6 @@ const shortWhen = (at: number) =>
 		hour: "numeric",
 		minute: "2-digit",
 	})
-
-/** A layer drawn at the size its handle is being dragged to, while it still holds what it held. */
-const sizedBy =
-	(
-		sizing: {
-			readonly layer: string
-			readonly width: number | null
-			readonly height: number | null
-			readonly was: { readonly width: string; readonly height: string }
-		} | null,
-	) =>
-	(layer: Layer): Layer =>
-		sizing !== null &&
-		layer.id === sizing.layer &&
-		(layer.styles.width ?? "") === sizing.was.width &&
-		(layer.styles.height ?? "") === sizing.was.height
-			? {
-					...layer,
-					styles: {
-						...layer.styles,
-						...(sizing.width === null ? {} : { width: `${sizing.width}px` }),
-						...(sizing.height === null ? {} : { height: `${sizing.height}px` }),
-					},
-				}
-			: layer
-
-/** The frames a layer could go into: every frame but itself and those in it, named by their path. */
-/**
- * Where a layer let go over another goes: its new home and place, or nothing when it cannot go
- * there (onto itself or into what is in it). Only a frame stands on a page by itself, so
- * anything else dropped beside a top frame goes inside it.
- */
-/** The layers picked: the one the inspector shows, and the others with it. */
-export interface Picked {
-	readonly selected: string | null
-	readonly also: ReadonlyArray<string>
-}
-
-/**
- * The selection after a press with shift: the layer joins the others selected, or leaves them;
- * the first one picked stays the one the inspector shows, until it is the one let go.
- */
-export const widened = (
-	selected: string | null,
-	also: ReadonlyArray<string>,
-	layer: string,
-): Picked => {
-	if (selected === null) {
-		return { selected: layer, also: [] }
-	}
-	if (layer === selected) {
-		const [next = null, ...rest] = also
-		return { selected: next, also: rest }
-	}
-	return also.includes(layer)
-		? { selected, also: also.filter((each) => each !== layer) }
-		: { selected, also: [...also, layer] }
-}
-
-export const dropped = (
-	layers: ReadonlyArray<Layer>,
-	id: string,
-	over: string,
-	where: Where,
-): { readonly home: Home; readonly place: string } | undefined => {
-	const byId = new Map(layers.map((each) => [each.id, each]))
-	const layer = byId.get(id)
-	const target = byId.get(over)
-	if (layer === undefined || target === undefined) {
-		return undefined
-	}
-	for (let at: Layer | undefined = target; at !== undefined;) {
-		if (at.id === id) {
-			return undefined
-		}
-		at = at.parent === null ? undefined : byId.get(at.parent)
-	}
-	const { tops, inside } = arranged(layers, target.page ?? undefined)
-	if (where === "inside" || (target.parent === null && layer.kind !== "frame")) {
-		if (target.kind !== "frame") {
-			return undefined
-		}
-		const last = inside(target.id).findLast((each) => each.id !== id)
-		return { home: { parent: target.id }, place: placeBetween(last?.place ?? "", null) }
-	}
-	const beside = (target.parent === null ? tops : inside(target.parent)).filter(
-		(each) => each.id !== id,
-	)
-	const at = beside.findIndex((each) => each.id === target.id)
-	const home: Home =
-		target.parent === null ? { page: target.page ?? "" } : { parent: target.parent }
-	return {
-		home,
-		place:
-			where === "before"
-				? placeBetween(beside[at - 1]?.place ?? "", target.place)
-				: placeBetween(target.place, beside[at + 1]?.place ?? null),
-	}
-}
-type Home = { readonly page: string } | { readonly parent: string }
-
-const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
-	const byId = new Map(layers.map((each) => [each.id, each]))
-	const within = (each: Layer): boolean => {
-		for (let at: Layer | undefined = each; at !== undefined;) {
-			if (at.id === layer.id) {
-				return true
-			}
-			at = at.parent === null ? undefined : byId.get(at.parent)
-		}
-		return false
-	}
-	const named = (each: Layer): string => {
-		const own = each.name === "" ? "Frame" : each.name
-		const parent = each.parent === null ? undefined : byId.get(each.parent)
-		return parent === undefined ? own : `${named(parent)} / ${own}`
-	}
-	return layers.flatMap((each) =>
-		each.kind === "frame" && !within(each) ? [{ id: each.id, name: named(each) }] : [],
-	)
-}
 
 /** What a refused change says. */
 const REFUSED = new Map([
