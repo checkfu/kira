@@ -1,8 +1,9 @@
 import { branchOf } from "@kira/board/CodeSessions"
-import { repoName } from "@kira/board/Projects"
+import { repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import type { Actor } from "@kira/board/Values"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
@@ -14,7 +15,10 @@ const START_TIMEOUT = "45 seconds"
 /** The project's first issues the agent is told about. */
 const BRIEF_ISSUES = 200
 
-type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "start" | "models">
+type Checkfu = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	"start" | "models" | "environments" | "vaults"
+>
 
 /** A title from the first line of the prompt. */
 const titleOf = (prompt: string) => {
@@ -45,7 +49,13 @@ export const briefOf = (board: Board, project: string | null, session?: string):
 					`The project's repository, ${repoName(found.repo)}, is cloned at /workspace/${repoName(found.repo).split("/")[1] ?? ""}.`,
 					`Do your work on a branch named ${branchOf(session)}, commit it and push that branch.`,
 					"Never push to the repository's default branch, and never force a push.",
-				].join(" "),
+					// a vault may hold a token for the code host's API, which lets `gh` open the pull request
+					vaultsOf(found.vaults).length === 0
+						? ""
+						: "If `gh` is signed in, open a pull request for your branch when the work is done.",
+				]
+					.filter((line) => line !== "")
+					.join(" "),
 		found.description === "" ? "" : `Project description:\n${found.description}`,
 		issues.length === 0 ? "" : `Its issues:\n${issues.join("\n")}`,
 	]
@@ -71,6 +81,9 @@ export const attemptOf = (board: Board, session: string): string => {
  * run, or why it did not start. Runs after the caller has its answer, so it
  * reports through the session and never fails.
  */
+/** The project names an environment or vault the host no longer has. */
+class SettingsGone extends Data.TaggedError("SettingsGone") {}
+
 export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, actor: Actor) =>
 	Effect.gen(function* () {
 		// a session on a person's machine has no run on Checkfu to start
@@ -84,8 +97,10 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		}
 		const attempt = attemptOf(board, session.id)
 		const brief = briefOf(board, session.project, session.id)
-		const repo =
-			session.project === null ? null : (board.projects.get(session.project)?.repo ?? null)
+		const project = session.project === null ? undefined : board.projects.get(session.project)
+		const repo = project?.repo ?? null
+		const environment = project?.environment ?? null
+		const vaults = vaultsOf(project?.vaults ?? null)
 		const prompt = session.prompt
 		const started = yield* Effect.gen(function* () {
 			// a session that names no model runs on the host's first
@@ -96,12 +111,27 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 					message: "The host lists no model to run on.",
 				})
 			}
+			// what the project names must still be on the host: never another in its place
+			if (environment !== null || vaults.length > 0) {
+				const [environments, kept] = yield* Effect.all([
+					environment === null ? Effect.succeed([]) : checkfu.environments(),
+					vaults.length === 0 ? Effect.succeed([]) : checkfu.vaults(),
+				])
+				const gone =
+					(environment !== null && !environments.some((each) => each.id === environment)) ||
+					vaults.some((vault) => !kept.some((each) => each.id === vault))
+				if (gone) {
+					return yield* new SettingsGone()
+				}
+			}
 			return yield* checkfu.start({
 				kiraId: session.id,
 				attempt,
 				model,
 				title: titleOf(prompt),
 				...(repo === null ? {} : { repo }),
+				...(environment === null ? {} : { environment }),
+				...(vaults.length === 0 ? {} : { vaults }),
 				text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
@@ -120,7 +150,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			failure.status !== 429
 		board.code.fail(
 			session.id,
-			refused ? "refused" : "unreachable",
+			failure._tag === "SettingsGone" ? "settings" : refused ? "refused" : "unreachable",
 			actor,
 			`run:${attempt}:${board.history("code_session", session.id).length}:failed`,
 		)

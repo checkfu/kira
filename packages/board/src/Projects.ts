@@ -46,6 +46,35 @@ export const repoFrom = (typed: string): Repo | undefined => {
 	return Schema.is(Repo)(address) ? address : undefined
 }
 
+/** Something the agents' host names, such as an environment or a vault: its id, as the host gives it. */
+const HOST_ID = "[A-Za-z0-9][A-Za-z0-9_-]{0,99}"
+
+/** Of all a session may name, the vaults a project picks leave room for the one its repository's credential is in. */
+export const MOST_VAULTS = 19
+
+/** One of the host's environments, by id. */
+export const HostEnvironment = Schema.String.check(
+	Schema.isPattern(new RegExp(`^${HOST_ID}$`, "u")),
+)
+
+/**
+ * The host's vaults a project's sessions get the secrets of: their ids, a
+ * space between each, none twice. A field holds one value, so a list is one string.
+ */
+export const HostVaults = Schema.String.check(
+	Schema.isPattern(new RegExp(`^${HOST_ID}( ${HOST_ID}){0,${MOST_VAULTS - 1}}$`, "u")),
+	Schema.makeFilter(
+		(vaults: string) => new Set(vaults.split(" ")).size === vaults.split(" ").length,
+	),
+)
+
+/** A project's vaults as a list. */
+export const vaultsOf = (vaults: string | null): ReadonlyArray<string> =>
+	vaults === null ? [] : vaults.split(" ")
+
+/** The fields that decide which secrets a project's sessions get: only its lead, or whoever made it, sets them. */
+export const HOST_FIELDS: ReadonlyArray<string> = ["environment", "vaults"]
+
 export const ProjectFields = {
 	title: Title,
 	description: Description,
@@ -55,6 +84,8 @@ export const ProjectFields = {
 	start: Schema.NullOr(Day),
 	target: Schema.NullOr(Day),
 	repo: Schema.NullOr(Repo),
+	environment: Schema.NullOr(HostEnvironment),
+	vaults: Schema.NullOr(HostVaults),
 }
 
 export const ProjectField = Schema.Literals([
@@ -66,6 +97,8 @@ export const ProjectField = Schema.Literals([
 	"start",
 	"target",
 	"repo",
+	"environment",
+	"vaults",
 	"archived",
 ])
 
@@ -114,6 +147,15 @@ export type NewProject = typeof NewProject.Type
 const Row = Schema.Struct({ ...Project.fields, archived: Flag })
 const ListedRow = Schema.Struct({ ...ProjectListed.fields, archived: Flag })
 
+/** The person who made a project: who made it, or the person an agent made it for. */
+const makerOf = (sql: Sql, id: string): string | null =>
+	rows(
+		sql,
+		Schema.Struct({ maker: Schema.String }),
+		"SELECT COALESCE(on_behalf, by) AS maker FROM changes WHERE type = 'project' AND record = ? AND field = 'created' ORDER BY seq LIMIT 1",
+		id,
+	)[0]?.maker ?? null
+
 export const projectType = (sql: Sql): RecordType => ({
 	name: "project",
 	table: "projects",
@@ -127,6 +169,25 @@ export const projectType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound", "Nobody here has that email.")
 		}
 	},
+	// which secrets its sessions get is its lead's to say, or, with no lead, whoever made it
+	mayChange: (record, actor, field) => {
+		if (!HOST_FIELDS.includes(field)) {
+			return
+		}
+		if (actor.kind !== "person") {
+			throw refusal("PeopleOnly")
+		}
+		const lead = typeof record["lead"] === "string" ? record["lead"] : null
+		const answerable = lead ?? makerOf(sql, String(record["id"]))
+		if (actor.for !== answerable) {
+			throw refusal(
+				"NotYours",
+				lead === null
+					? "Only whoever made this project sets where its sessions run and the secrets they get."
+					: "Only this project's lead sets where its sessions run and the secrets they get.",
+			)
+		}
+	},
 	hasChildren: (id) =>
 		any(sql, "SELECT 1 FROM issues WHERE project = ? LIMIT 1", id) ||
 		any(sql, "SELECT 1 FROM code_sessions WHERE project = ? LIMIT 1", id),
@@ -138,7 +199,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -284,7 +345,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done,

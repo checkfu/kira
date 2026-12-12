@@ -18,6 +18,8 @@ import type { makeCheckfu } from "./Checkfu.ts"
  * What Code asks of a run on Checkfu, which is not the board's to answer:
  *
  *   GET  /api/code/models?harness=pi       the models that harness can run → { models }
+ *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
+ *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
  *   POST /api/code/sessions/:id/messages   { text }
  *   POST /api/code/sessions/:id/interrupt
@@ -29,7 +31,7 @@ import type { makeCheckfu } from "./Checkfu.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"models" | "follow" | "message" | "interrupt" | "end"
+	"models" | "environments" | "vaults" | "follow" | "message" | "interrupt" | "end"
 >
 
 const MessageRequest = Schema.Struct({
@@ -117,6 +119,15 @@ export const makeCodeRoutes = (
 		yield* caller
 		return HttpServerResponse.jsonUnsafe({ models: yield* checkfu.models() })
 	})
+	// what a project may pick, for members: ids and names, read from the host each time
+	const environments: Answer = Effect.gen(function* () {
+		yield* caller
+		return HttpServerResponse.jsonUnsafe({ environments: yield* checkfu.environments() })
+	})
+	const vaults: Answer = Effect.gen(function* () {
+		yield* caller
+		return HttpServerResponse.jsonUnsafe({ vaults: yield* checkfu.vaults() })
+	})
 	const feed = (id: string): Answer =>
 		Effect.gen(function* () {
 			const session = yield* shown(id)
@@ -188,6 +199,12 @@ export const makeCodeRoutes = (
 	const route = (path: string, method: string): Answer | undefined => {
 		if (path === "/api/code/models" && method === "GET") {
 			return models
+		}
+		if (path === "/api/code/environments" && method === "GET") {
+			return environments
+		}
+		if (path === "/api/code/vaults" && method === "GET") {
+			return vaults
 		}
 		const [, id = "", action] = SESSION_ROUTE.exec(path) ?? []
 		if (action === "feed" && method === "GET") {

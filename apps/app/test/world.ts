@@ -13,7 +13,8 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
-import { CodeModels } from "../src/CodeRun.ts"
+import { CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import type { HostThing } from "../src/CodeRun.ts"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
@@ -39,6 +40,11 @@ export const world = (
 	up: ReadonlyArray<string> = [],
 	/** The models the agents' host can run. None, as here by default, is a workspace with no host set up. */
 	models: ReadonlyArray<string> = [],
+	/** What the host has for a project to pick, where there is one. */
+	host: {
+		readonly environments: ReadonlyArray<HostThing>
+		readonly vaults: ReadonlyArray<HostThing>
+	} = { environments: [], vaults: [] },
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -103,6 +109,15 @@ export const world = (
 			CodeModels.toLayer(
 				Effect.succeed(() =>
 					models.length === 0 ? Effect.fail("No host is set up.") : Effect.succeed(models),
+				),
+			),
+		),
+		Layer.provideMerge(
+			CodeHostSettings.toLayer(
+				Effect.succeed(() =>
+					models.length === 0
+						? Effect.fail("No host is set up.")
+						: Effect.succeed({ environments: host.environments, vaults: host.vaults }),
 				),
 			),
 		),

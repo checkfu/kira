@@ -40,6 +40,8 @@ const setUp = () => {
 	const sent: Array<string> = []
 	const routes = makeCodeRoutes(board, {
 		models: () => Effect.succeed(["m"]),
+		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
+		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 		follow: () => Stream.empty,
 		message: (run, text) => Effect.sync(() => void sent.push(`${run}: ${text}`)),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
@@ -141,6 +143,16 @@ describe("Code's routes", () => {
 				assert.strictEqual(yield* ask(ADA, "POST", "/api/code/sessions/code_c/end"), 502)
 				assert.isFalse(ended("code_c"))
 			}),
+	)
+
+	it.effect("list the host's environments and vaults for members, by id and name only", () =>
+		Effect.gen(function* () {
+			const { ask } = setUp()
+			assert.strictEqual(yield* ask(null, "GET", "/api/code/environments"), 401)
+			assert.strictEqual(yield* ask(null, "GET", "/api/code/vaults"), 401)
+			assert.strictEqual(yield* ask(BEN, "GET", "/api/code/environments"), 200)
+			assert.strictEqual(yield* ask(BEN, "GET", "/api/code/vaults"), 200)
+		}),
 	)
 
 	it.effect("send to a run only once it has started", () =>

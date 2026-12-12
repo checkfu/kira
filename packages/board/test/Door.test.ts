@@ -1584,6 +1584,22 @@ describe("the door", () => {
 				board.approvals.get(id)?.shown ?? "",
 				"It works on acme/api and can push a branch to it.",
 			)
+			// with vaults, how many and what a token among them allows
+			board.projects.edit("p", "vaults", null, "vault_gh vault_npm", person(ADA, 4), "v")
+			const again = approvalIn(() =>
+				act(
+					{
+						command: "CodeStart",
+						input: { ...start, prompt: "Open the pull request", project: "Launch" },
+						key: "s2",
+					},
+					call,
+				),
+			)
+			assert.include(
+				board.approvals.get(again)?.shown ?? "",
+				"It gets the secrets saved in 2 vaults on the host, and with a GitHub token among them it can open a pull request on acme/api.",
+			)
 		})
 
 		it("runs without asking once its person says it may, on the host's first model when none is named", () => {
