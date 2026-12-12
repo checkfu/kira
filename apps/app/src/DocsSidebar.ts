@@ -9,6 +9,7 @@ import { AppRoute, docHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { sidebar, sidebarHeading } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -17,51 +18,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
-	heading: {
-		margin: 0,
-		height: 44,
-		marginBlockEnd: 8,
-		paddingInline: 8,
-		display: "flex",
-		alignItems: "center",
-		fontSize: text.base,
-		fontWeight: 500,
-		color: color.fg,
-	},
-	link: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		height: 28,
-		paddingInlineEnd: 8,
-		borderRadius: 6,
-		borderWidth: 0,
-		color: color.muted,
-		fontFamily: "inherit",
-		fontSize: text.base,
-		fontWeight: 500,
-		textAlign: "start",
-		textDecoration: "none",
-		cursor: "pointer",
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	section: { display: "flex", flexDirection: "column", gap: 2, marginBlockStart: 12 },
-	project: {
-		margin: 0,
-		paddingInline: 8,
-		height: 24,
-		display: "flex",
-		alignItems: "center",
-		fontSize: text.base,
-		fontWeight: 500,
-		color: color.muted,
-		overflow: "hidden",
-		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
-	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	current: { backgroundColor: color.hover, color: color.fg },
 	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
 	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
@@ -145,9 +102,9 @@ export const DocsSidebar = Html.component({
 					href: docHref(doc.id),
 					"aria-current": props.current === doc.id ? "page" : undefined,
 					...sx(
-						styles.link,
+						sidebar.link,
 						INDENT[level] ?? indent.l4,
-						props.current === doc.id && styles.current,
+						props.current === doc.id && sidebar.current,
 					),
 				})
 				.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title))
@@ -162,9 +119,9 @@ export const DocsSidebar = Html.component({
 			}))
 			.filter((section) => section.docs.length > 0)
 		return h.nav.attrs({ "aria-label": "Docs", ...sx(styles.root) }).children(
-			h.h2.attrs(sx(styles.heading)).children("Docs"),
+			sidebarHeading(h, "Docs"),
 			h.button
-				.attrs({ type: "button", ...sx(styles.link, indent.l0) })
+				.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 				.on("click", DocsSidebarMessage.ClickedNew())
 				.children(FrameIcon(h, "plus"), "New doc"),
 			model.error !== null &&
@@ -175,8 +132,8 @@ export const DocsSidebar = Html.component({
 			sections.map(({ project, docs: inside }) =>
 				h.section
 					.key(project.id)
-					.attrs({ "aria-label": project.title, ...sx(styles.section) })
-					.children(h.h3.attrs(sx(styles.project)).children(project.title), inside),
+					.attrs({ "aria-label": project.title, ...sx(sidebar.group) })
+					.children(h.h3.attrs(sx(sidebar.groupName)).children(project.title), inside),
 			),
 		)
 	},
