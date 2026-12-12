@@ -189,6 +189,27 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect("a doc's read names what it sits under: an issue by number, a doc by id", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const ada = person("ada@example.com", 5)
+			const issue = board.issues.file({ id: "t1", title: "Ship it" }, ada, "k1")
+			board.docs.create({ id: "top", title: "Plan" }, ada, "k2")
+			board.docs.create({ id: "onIssue", title: "Notes", home: "issue:t1" }, ada, "k3")
+			board.docs.create({ id: "inside", title: "Part", home: "doc:top" }, ada, "k4")
+			const api = yield* clientOf(board)
+			const under = (id: string) => Effect.map(api.DocGet({ id }, ADA), (got) => got.under)
+			assert.deepStrictEqual(
+				[yield* under("top"), yield* under("onIssue"), yield* under("inside")],
+				[
+					null,
+					{ type: "issue", number: issue.number, title: "Ship it" },
+					{ type: "doc", id: "top", title: "Plan" },
+				],
+			)
+		}),
+	)
+
 	it.effect("refusals reach the caller with their tag", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
