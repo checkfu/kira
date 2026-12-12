@@ -5,6 +5,8 @@ import type { Sql } from "@kira/board/Sql"
 import type { Paged } from "@kira/board/TrackerImport"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import { githubKey } from "@kira/board/GitHubKey"
+import { afterEach, vi } from "vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
@@ -14,6 +16,7 @@ import { CONFIRM_WITHIN, keyName, makeImportJob, SourceError } from "../src/Impo
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
 import { chatSource } from "../src/ChatExport.ts"
+import { githubApi } from "../src/GitHubApi.ts"
 import { workspaceSource } from "../src/WorkspaceExport.ts"
 import { zipOf } from "./zipOf.ts"
 
@@ -590,5 +593,148 @@ describe("an import of a chat export", () => {
 				assert.deepStrictEqual(sql.all("SELECT * FROM notices"), [])
 				assert.isFalse(everything(sql).includes("cy@elsewhere.example"))
 			}),
+	)
+})
+
+const TOKEN = "fake-github-token-8M4"
+
+/** GitHub with one private repository, answering each path; `refuse` answers every read with a 401 that says the token back. */
+const privateGitHub = (refuse: boolean) => {
+	const sent: Array<{ host: string; method: string; auth: string | null }> = []
+	const repo = "/repos/acme/secret"
+	const pages = new Map<string, unknown>([
+		[repo, { full_name: "acme/secret", private: true }],
+		[`${repo}/assignees`, [{ login: "octo" }]],
+		[
+			`${repo}/issues`,
+			[
+				{
+					number: 1,
+					title: "Fix the gate",
+					body: "Words",
+					state: "open",
+					state_reason: null,
+					created_at: "2026-01-02T03:04:05Z",
+					user: { login: "octo" },
+					assignee: { login: "octo" },
+				},
+			],
+		],
+		[
+			`${repo}/issues/comments`,
+			[
+				{
+					id: 9,
+					body: "Seen",
+					created_at: "2026-01-03T03:04:05Z",
+					user: { login: "someone" },
+					issue_url: "https://api.github.com/repos/acme/secret/issues/1",
+				},
+			],
+		],
+	])
+	vi.stubGlobal("fetch", (input: Request | string | URL, init?: RequestInit) => {
+		const request = new Request(input, init)
+		const url = new URL(request.url)
+		const auth = request.headers.get("authorization")
+		sent.push({ host: url.host, method: request.method, auth })
+		if (refuse) {
+			// a GitHub that says back what it was sent: none of it may reach Kira's words
+			return Promise.resolve(
+				Response.json({ message: `Bad credentials: ${auth ?? ""}` }, { status: 401 }),
+			)
+		}
+		const body = pages.get(url.pathname)
+		return Promise.resolve(
+			body === undefined ? new Response("{}", { status: 404 }) : Response.json(body),
+		)
+	})
+	return sent
+}
+
+/** Everything written to the console while `work` runs. */
+const logged = <A, E>(work: Effect.Effect<A, E>) =>
+	Effect.gen(function* () {
+		const lines: Array<string> = []
+		const keep = (...parts: ReadonlyArray<unknown>) => {
+			lines.push(
+				parts.map((part) => (typeof part === "string" ? part : JSON.stringify(part))).join(" "),
+			)
+		}
+		const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) =>
+			vi.spyOn(console, level).mockImplementation(keep),
+		)
+		const result = yield* Effect.ensuring(
+			work,
+			Effect.sync(() => {
+				for (const spy of spies) {
+					spy.mockRestore()
+				}
+			}),
+		)
+		return { result, lines }
+	})
+
+const githubBody = (id: string) =>
+	JSON.stringify({ id, source: "github", key: githubKey(["acme/secret"], TOKEN) })
+
+describe("a GitHub import with a token", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it.effect("sends it only to GitHub, and leaves it in no table, answer, storage or log", () =>
+		Effect.gen(function* () {
+			const sent = privateGitHub(false)
+			const { sql, board, kept, start, run } = setUp({ github: githubApi })
+			const { lines } = yield* logged(
+				Effect.gen(function* () {
+					assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, githubBody("g1")), 200)
+					yield* run("g1")
+					assert.deepStrictEqual(
+						board.imports.get("g1")?.offered.private.map((part) => part.id),
+						["acme/secret"],
+					)
+					board.imports.confirm("g1", { octo: ADA }, ["acme/secret"], person(ADA, 50))
+					yield* run("g1")
+				}),
+			)
+			const done = board.imports.get("g1")
+			assert.strictEqual(done?.state, "done")
+			assert.strictEqual(board.issues.get("github:acme.secret-1")?.title, "Fix the gate")
+			assert.isTrue(sent.length > 0)
+			assert.isTrue(
+				sent.every(
+					(each) =>
+						each.host === "api.github.com" &&
+						each.method === "GET" &&
+						each.auth === `Bearer ${TOKEN}`,
+				),
+			)
+			assert.strictEqual(kept.size, 0)
+			assert.isFalse(everything(sql).includes(TOKEN))
+			assert.isFalse(JSON.stringify(done).includes(TOKEN))
+			assert.isFalse(lines.some((line) => line.includes(TOKEN)))
+		}),
+	)
+
+	it.effect("ends in fixed words when GitHub refuses it and says it back", () =>
+		Effect.gen(function* () {
+			privateGitHub(true)
+			const { sql, board, kept, start, run } = setUp({ github: githubApi })
+			const { lines } = yield* logged(
+				Effect.gen(function* () {
+					yield* start({ [ACTOR_HEADER]: ADA }, githubBody("g2"))
+					yield* run("g2")
+				}),
+			)
+			const failed = board.imports.get("g2")
+			assert.strictEqual(failed?.state, "failed")
+			assert.strictEqual(failed?.why, "The source refused that key.")
+			assert.strictEqual(kept.size, 0)
+			assert.isFalse(everything(sql).includes(TOKEN))
+			assert.isFalse(JSON.stringify(failed).includes(TOKEN))
+			assert.isFalse(lines.some((line) => line.includes(TOKEN)))
+		}),
 	)
 })
