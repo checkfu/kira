@@ -79,6 +79,7 @@ const typing = (
 				comment: null,
 				commenting: false,
 				stored: [],
+				card: null,
 			},
 		},
 	}).typed

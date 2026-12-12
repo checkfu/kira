@@ -249,6 +249,8 @@ export const EditorEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	},
 	/** Cancel or Remove on a file's card: stop sending it. Its block is already gone, with a `RequestedChange` */
 	RequestedCancelUpload: { id: Schema.String, block: Schema.String },
+	/** one of a card's `actions` was pressed: `action` is its id */
+	RequestedEmbedAction: { id: Schema.String, block: Schema.String, action: Schema.String },
 	/** Retry on a file that stopped: send it again from its `preview` */
 	RequestedRetryUpload: { id: Schema.String, block: Schema.String },
 })

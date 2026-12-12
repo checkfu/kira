@@ -1,5 +1,13 @@
 import { assert, describe, it } from "vitest"
-import { cardNumbers, docIdOf, issueNumberOf, withCards, withoutCards } from "../src/DocCards.ts"
+import {
+	cardActionOf,
+	cardIssueOf,
+	cardNumbers,
+	docIdOf,
+	issueNumberOf,
+	withCards,
+	withoutCards,
+} from "../src/DocCards.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 
 const ORIGIN = "https://kira.example"
@@ -87,6 +95,50 @@ describe("an issue's card in a doc", () => {
 			),
 			TEXT,
 		)
+	})
+
+	it("an issue's card offers Set status, then the statuses it could have; a purged or archived one offers nothing", () => {
+		const blocks = fromMarkdown(TEXT)
+		const issues = new Map([
+			[
+				12,
+				{
+					number: 12,
+					key: "KIR-12",
+					title: "Fix the list",
+					detail: "In Progress · Ada",
+					change: { id: "i12", status: "in_progress" as const },
+				},
+			],
+			// archived: the read gives no change for it
+			[7, { number: 7, key: "KIR-7", title: "Ship it", detail: "Archived" }],
+		])
+		const known = { issues, docs: undefined }
+		const closed = withCards(blocks, ORIGIN, known, keyOf)
+		assert.deepStrictEqual(closed[1]?.embed?.actions, [{ id: "status", label: "Set status" }])
+		assert.isUndefined(closed[3]?.embed?.actions)
+		assert.isUndefined(closed[5]?.embed?.actions)
+		const open = withCards(blocks, ORIGIN, known, keyOf, blocks[1]?.id)
+		const offered = open[1]?.embed?.actions ?? []
+		assert.deepStrictEqual(
+			offered.map((each) => each.label),
+			["Backlog", "Todo", "In Review", "Done", "Canceled", "Triage"],
+		)
+		assert.deepStrictEqual(
+			[
+				cardActionOf("status"),
+				cardActionOf(offered[3]?.id ?? ""),
+				cardActionOf("status:duplicate"),
+			],
+			["offer", "done", undefined],
+		)
+		assert.isUndefined(cardActionOf("anything"))
+		assert.deepStrictEqual(
+			blocks.map((block) => cardIssueOf(block, ORIGIN)),
+			[undefined, 12, undefined, 7, undefined, 99],
+		)
+		// drawn with actions or without, the text kept is the same
+		assert.strictEqual(toMarkdown(withoutCards(open)), toMarkdown(blocks))
 	})
 
 	it("draws a line that is only another doc's link as that doc's card", () => {
