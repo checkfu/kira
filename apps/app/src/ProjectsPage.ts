@@ -1,3 +1,4 @@
+import { LIST_ROW } from "./Density.ts"
 import { dayLabel } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -332,6 +333,7 @@ export const ProjectsPage = Html.component({
 				RecordList(h, {
 					props: {
 						pageKeys: true,
+						rowHeight: LIST_ROW,
 						label: "Projects",
 						records: projects.map((project) =>
 							toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
