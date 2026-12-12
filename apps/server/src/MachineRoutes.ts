@@ -2,7 +2,7 @@ import type { Board } from "@kira/board/Board"
 import { CodeState, TerminalAddress } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
-import { isRefused } from "@kira/board/Refused"
+import { isRefused, refusal } from "@kira/board/Refused"
 import type { RefusalTag } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
@@ -157,7 +157,7 @@ export const makeMachineRoutes = (board: Board) => {
 			gated(() => {
 				// its own machine's word only: a session on another machine is not this one's to place
 				if (board.code.get(session)?.machine !== caller.machine.id) {
-					throw new Error("Not this machine's session")
+					throw refusal("NotYours", "That session is not on this machine.")
 				}
 				return {
 					terminal: board.code.placed(session, terminal, caller.owner, `placed:${session}`)
@@ -188,7 +188,7 @@ export const makeMachineRoutes = (board: Board) => {
 			gated(() => {
 				// its own machine's word only
 				if (board.code.get(session)?.machine !== caller.machine.id) {
-					throw new Error("Not this machine's session")
+					throw refusal("NotYours", "That session is not on this machine.")
 				}
 				return { state: board.code.told(session, state, caller.owner, at).state }
 			}),

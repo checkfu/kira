@@ -4,13 +4,14 @@ import "./base.css"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { app } from "./app.ts"
-import { CodeModels, MachinesOnline } from "./Code.ts"
+import { CodeModels, MachinesOnline, RefreshCode } from "./Code.ts"
 import { KiraLayer } from "./Kira.ts"
 import { GetDoor } from "./Settings.ts"
 
 const Services = Layer.mergeAll(
 	KiraLayer,
 	GetDoor.layer,
+	RefreshCode.layer,
 	CodeModels.layer,
 	MachinesOnline.layer,
 ).pipe(Layer.provideMerge(FetchHttpClient.layer))
