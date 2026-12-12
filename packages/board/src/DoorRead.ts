@@ -509,6 +509,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					? null
 					: { by: asked.by, in: asked.place.in, url: asked.place.url }
 			}
+			const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
+			const pulls = board.pullRequests.ofSession(session.id)
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
@@ -523,7 +525,21 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				askedIn: askedInOf(session.askedIn, call),
 				archived: session.archived,
 				url: call.link(`/code/${session.id}`),
-				...(board.outside("code_session", session.id).length > 0 ? { outside: true } : {}),
+				...(worksOn === undefined ? {} : { issue: keyOf(worksOn.number) }),
+				...(pulls.length === 0
+					? {}
+					: {
+							pullRequests: pulls.map(({ number, title, url, state }) => ({
+								number,
+								title,
+								url,
+								state,
+							})),
+						}),
+				// what GitHub says is from outside, as anything else that came from there
+				...(board.outside("code_session", session.id).length > 0 || pulls.length > 0
+					? { outside: true }
+					: {}),
 			}
 			return { code }
 		}

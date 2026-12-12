@@ -1,3 +1,4 @@
+import { pathIn } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { ChangedFile } from "./ui/uicontext/components/Diff.ts"
 
@@ -39,15 +40,6 @@ const joined = (whole: string | null, loose: ReadonlyArray<string>) =>
 	loose.length === 0
 		? (whole ?? "")
 		: [...(whole === null ? [] : [whole]), ...loose].map(piece).join(`${UNPLACED}\n`)
-
-/**
- * A path as the repository has it: the host clones it at /workspace/<name>, and
- * a path under there is shown from the repository's top. Any other is left whole.
- */
-export const pathIn = (path: string, root: string | undefined): string =>
-	root !== undefined && path.startsWith(`${root}/`) && path.length > root.length + 1
-		? path.slice(root.length + 1)
-		: path
 
 /** Where `part` stands in `text`, when it stands there exactly once. */
 const onlyPlace = (text: string, part: string): number | undefined => {

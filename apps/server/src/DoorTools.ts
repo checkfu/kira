@@ -36,6 +36,8 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import { changedFiles } from "@kira/board/CodeFeed"
+import { cloneRoot } from "@kira/board/Projects"
 import * as Schema from "effect/Schema"
 
 /** Said on an answer when messages name the agent and it has not read them. */
@@ -297,7 +299,7 @@ export const doorHandlers = (
 	board: Board,
 	names: CallerHeaders,
 	hosted = false,
-	host?: Pick<Checkfu, "latest">,
+	host?: Pick<Checkfu, "latest" | "calls">,
 ) => {
 	const door = makeDoor(board, hosted)
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
@@ -328,11 +330,26 @@ export const doorHandlers = (
 			if (last !== undefined && now - last.at < READ_AGAIN_AFTER) {
 				return last
 			}
-			const read = yield* Effect.option(host.latest(session.life.run))
+			const [read, calls] = yield* Effect.all(
+				[Effect.option(host.latest(session.life.run)), Effect.option(host.calls(session.life.run))],
+				{ concurrency: 2 },
+			)
 			if (Option.isNone(read)) {
 				return undefined
 			}
-			const reading = { turn: read.value.turn, said: read.value.said, at: now }
+			// its changes from the repository's top, when its project has one; without them if unread
+			const repo =
+				session.project === null ? null : (board.projects.get(session.project)?.repo ?? null)
+			const changed = Option.map(calls, ({ events, more }) => {
+				const folded = changedFiles(events, repo === null ? undefined : cloneRoot(repo))
+				return { files: folded.files, more: folded.more || more }
+			})
+			const reading: HostReading = {
+				turn: read.value.turn,
+				said: read.value.said,
+				at: now,
+				...(Option.isSome(changed) ? { changed: changed.value } : {}),
+			}
 			readings.set(session.id, reading)
 			// what the host said is how it stands: kept, so rows say it too
 			if (read.value.turn === "ended") {
@@ -427,7 +444,7 @@ export const doorMcp = (
 	board: Board,
 	names: CallerHeaders,
 	hosted = false,
-	host?: Pick<Checkfu, "latest">,
+	host?: Pick<Checkfu, "latest" | "calls">,
 ) => {
 	const handlers = doorHandlers(board, names, hosted, host)
 	return McpServer.toolkit(DoorTools).pipe(
