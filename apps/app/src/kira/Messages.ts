@@ -174,7 +174,10 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 			Schema.Struct({ name: Schema.String, type: Schema.String, uri: Schema.String }),
 		),
 	},
-	success: Schema.Void,
+	/** what was stored, in the order given: a picture's id is what a description names it by */
+	success: Schema.Array(
+		Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String }),
+	),
 	error: Failure,
 	invalidates: ({ homeType, home }) => [FilesOf.entry({ homeType, home })],
 }) {
@@ -185,20 +188,18 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 			const http = yield* HttpClient.HttpClient
 			const upload = yield* makeUpload
 			return ({ homeType, home, files }) =>
-				Effect.forEach(
-					files,
-					(file) =>
-						Effect.gen(function* () {
-							// the browser holds the file at its uri until it goes up
-							const bytes = yield* http.get(file.uri).pipe(
-								Effect.flatMap((answer) => answer.arrayBuffer),
-								Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
-							)
-							const id = yield* upload(file.name, file.type, bytes)
-							const key = yield* random.uuidV4()
-							yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
-						}),
-					{ discard: true },
+				Effect.forEach(files, (file) =>
+					Effect.gen(function* () {
+						// the browser holds the file at its uri until it goes up
+						const bytes = yield* http.get(file.uri).pipe(
+							Effect.flatMap((answer) => answer.arrayBuffer),
+							Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
+						)
+						const id = yield* upload(file.name, file.type, bytes)
+						const key = yield* random.uuidV4()
+						yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
+						return { id, name: file.name, type: file.type }
+					}),
 				)
 		}),
 	)

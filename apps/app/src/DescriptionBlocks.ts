@@ -1,0 +1,65 @@
+import type { Block } from "./ui/uicontext/components/Blocks.ts"
+import { fromMarkdown } from "./ui/uicontext/components/Blocks.ts"
+
+// A task's description is kept as the text its writer typed: people and agents write markdown
+// into it, agents read it raw, and search matches it. So it is never run through the editor and
+// written back. It is edited as plain text, and drawn as blocks only to be read.
+
+/** The address the board serves a stored file at, and nothing else. */
+const STORED = /^\/api\/files\/(file_[0-9a-f]{32})$/u
+
+/** The stored file a picture's address names, if it is one of the board's. */
+export const storedFileOf = (src: string): string | undefined => STORED.exec(src.trim())?.[1]
+
+/** The markdown that shows a stored picture: what a pasted screenshot adds to a description. */
+export const pictureMarkdown = (file: { readonly id: string; readonly name: string }) =>
+	`![${file.name.replaceAll(/[[\]\\]/gu, "")}](/api/files/${file.id})`
+
+/**
+ * A description's text as blocks to read. A picture is drawn only when its address is a stored
+ * file in `pictures` (the pictures attached to this task); any other picture in the text, a web
+ * address or another record's file, becomes a link with its words, so reading a task fetches
+ * nothing from elsewhere.
+ */
+export const descriptionBlocks = (
+	text: string,
+	pictures: ReadonlySet<string>,
+): ReadonlyArray<Block> =>
+	fromMarkdown(text).map((block): Block => {
+		if (block.type !== "image") {
+			return block
+		}
+		const src = block.image?.src ?? ""
+		const stored = storedFileOf(src)
+		if (stored !== undefined && pictures.has(stored)) {
+			return block
+		}
+		const words = block.content.map((part) => part.text).join("") || block.image?.alt || src
+		const { image: _, ...rest } = block
+		return {
+			...rest,
+			type: "paragraph",
+			content: [{ text: words, ...(src === "" ? {} : { href: src }) }],
+		}
+	})
+
+/**
+ * What leaving a description's field writes: the text exactly as typed, or nothing when it is
+ * the text already kept. So focus and blur with no typing never writes.
+ */
+export const descriptionChange = (kept: string, typed: string | undefined): string | undefined =>
+	typed === undefined || typed === kept ? undefined : typed
+
+/** A description with pictures' markdown put in at the caret, on lines of their own. */
+export const withPictures = (text: string, caret: number, pictures: ReadonlyArray<string>) => {
+	if (pictures.length === 0) {
+		return { text, caret }
+	}
+	const at = Math.max(0, Math.min(caret, text.length))
+	const before = text.slice(0, at)
+	const after = text.slice(at)
+	const lead = before === "" || before.endsWith("\n") ? "" : "\n\n"
+	const tail = after === "" || after.startsWith("\n") ? "" : "\n\n"
+	const added = `${lead}${pictures.join("\n\n")}${tail}`
+	return { text: `${before}${added}${after}`, caret: at + added.length }
+}

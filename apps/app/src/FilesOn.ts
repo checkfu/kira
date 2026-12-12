@@ -1,15 +1,17 @@
 import type { File } from "@kira/board/Files"
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { ArchiveFile, AttachFiles, FilesOf, settledAs } from "./Kira.ts"
+import { ArchiveFile, AttachFiles, failureText, FilesOf, settledAs } from "./Kira.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { RecordFiles } from "./ui/uicontext/components/RecordFiles.ts"
 
 /** The most a file may weigh, whatever it is: the board holds pictures and fonts to less, and says so. */
 const MAX_BYTES = 100 * 1024 * 1024
+
+const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
 
 const FilesOnMessage = UiSchema.TaggedEnum({
 	Add: {
@@ -20,6 +22,12 @@ const FilesOnMessage = UiSchema.TaggedEnum({
 	},
 	Remove: { request: Schema.String, id: Schema.String },
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	Attached: { request: Schema.String, files: Schema.Array(Stored) },
+})
+
+/** What the page hears: files were stored and attached, so a description can name a picture. */
+export const FilesOnEvents = UiSchema.TaggedEnum({
+	Attached: { files: Schema.Array(Stored) },
 })
 
 /** A file as the kit's list shows it: its bytes are where the board serves them. */
@@ -44,6 +52,7 @@ export const FilesOn = Html.component({
 	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: FilesOnMessage,
+	events: FilesOnEvents,
 	queries: {
 		files: {
 			query: FilesOf,
@@ -59,7 +68,11 @@ export const FilesOn = Html.component({
 			Add: ({ request, files }) =>
 				$.evolve({ outcome: pending(request) }).run(
 					AttachFiles.make({ homeType: $.props.homeType, home: $.props.home, files }).pipe(
-						settle(request),
+						Command.match({
+							onSuccess: (stored) => FilesOnMessage.Attached({ request, files: stored }),
+							onFailure: (failure) =>
+								FilesOnMessage.Settled({ request, reason: failureText(failure) }),
+						}),
 					),
 				),
 			Remove: ({ request, id }) =>
@@ -71,6 +84,8 @@ export const FilesOn = Html.component({
 						archived: true,
 					}).pipe(settle(request)),
 				),
+			Attached: ({ request, files }) =>
+				$.evolve({ outcome: accepted(request) }).emit(FilesOnEvents.Attached({ files })),
 			Settled: ({ request, reason }) =>
 				$.evolve({ outcome: reason === null ? accepted(request) : refused(request, reason) }),
 		})
