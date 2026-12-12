@@ -510,6 +510,14 @@ export const DesignPage = Html.component({
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			return pages.find((each) => each.id === $.model.page) ?? pages[0]
 		}
+		// a copy of the selected layer beside it, with what is in it
+		const duplicate = () =>
+			selected === undefined
+				? $.model
+				: paste(
+						selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent },
+						layerHtml(engineCanvas(canvas), selected.id),
+					)
 		return DesignPageMessage.match(message, {
 			Pasted: ({ html }) => {
 				const frame = frameOf()
@@ -535,15 +543,14 @@ export const DesignPage = Html.component({
 			},
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
-			ClickedDuplicate: () =>
-				selected === undefined
+			PressedDuplicate: duplicate,
+			CutLayer: () =>
+				selected === undefined || readFile($.queries)?.archived === true
 					? $.model
-					: paste(
-							selected.parent === null
-								? { page: selected.page ?? "" }
-								: { parent: selected.parent },
-							layerHtml(engineCanvas(canvas), selected.id),
-						),
+					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "deleted", value: "1" }]).evolve({
+							selected: null,
+						}),
+			ClickedDuplicate: duplicate,
 			PickedImage: ({ name, type, uri }) =>
 				type.startsWith("image/")
 					? $.evolve({ error: null }).run(
@@ -1080,6 +1087,7 @@ export const DesignPage = Html.component({
 						inside,
 						selected: model.selected,
 						typing: model.typing,
+						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>
 							point.page === page?.id
 								? [

@@ -367,6 +367,10 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Duplicate" }))
+			// what a copy or a cut puts on the clipboard: the selected layer as HTML
+			yield* page
+				.expect(HtmlLocator.role("application", { name: "Canvas" }))
+				.toHaveAttribute("data-html", /^<div[^>]*>\n {2}<div[^>]*>Hello there<\/div>/u)
 			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(topFrames(board), ["Card", "Card"])
