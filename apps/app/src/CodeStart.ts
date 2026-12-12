@@ -5,7 +5,7 @@ import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
-import { vaultsOf } from "@kira/board/Projects"
+import { repoName, vaultsOf } from "@kira/board/Projects"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
@@ -48,7 +48,11 @@ const styles = stylex.create({
 const pickers = <M>(
 	h: Html.H<M>,
 	options: {
-		readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>
+		readonly projects: ReadonlyArray<{
+			readonly id: string
+			readonly title: string
+			readonly repo: string | null
+		}>
 		readonly project: string | null
 		readonly harness: MachineHarness
 		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
@@ -109,17 +113,20 @@ const pickers = <M>(
 			allowNone: true,
 			value: options.project,
 			// the project a session is filed under: it runs on the machine picked, like any other
-			environments: options.projects.map((p) =>
-				options.machine === null
-					? { id: p.id, name: p.title, repo: p.title, location: "cloud" as const }
+			// each says the repository its sessions work on; on Kira's host all run in one place
+			environments: options.projects.map((p) => {
+				const repo = p.repo === null ? "No repository" : repoName(p.repo)
+				return options.machine === null
+					? { id: p.id, name: p.title, repo, location: "cloud" as const }
 					: {
 							id: p.id,
 							name: p.title,
-							repo: p.title,
+							repo,
 							location: "device" as const,
 							device: options.machine.id,
-						},
-			),
+						}
+			}),
+			showWhere: options.machine !== null,
 			devices: options.machine === null ? [] : [options.machine],
 			onChange: options.pickedProject,
 		}),

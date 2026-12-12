@@ -128,6 +128,49 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
+	it("offers each project with the repository its sessions work on, and nothing of where they run", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
+			const launch = HtmlLocator.role("menuitemradio", { name: /Launch/u })
+			// its name and its repository, and nothing more
+			yield* page.expect(launch).toHaveText(/^\s*Launch\s*acme\/api\s*$/u)
+			// a few projects are picked from the list; it isn't searched
+			yield* page.expect(HtmlLocator.role("searchbox")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
+			yield* page
+				.expect(HtmlLocator.role("menuitemradio", { name: /Launch/u }))
+				.toHaveText(/No repository/u)
+		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
+	})
+
+	it("finds a project by typing when there are many", async () => {
+		const many = world(
+			(board) => {
+				for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+					board.projects.create({ id: `p${n}`, title: `Project ${n}` }, person(BEA, n), `k${n}`)
+				}
+			},
+			[],
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.click(HtmlLocator.role("button", { name: "No project" }))
+			const find = HtmlLocator.role("searchbox", { name: "Find a project…" })
+			yield* page.type(find, "7")
+			yield* page.expect(HtmlLocator.role("menuitemradio")).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("menuitemradio", { name: /Project 7/u })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([many.layer, door]), Effect.runPromise)
+	})
+
 	it("says, in a project with a repository and vaults on the host, that the session can push to it, with their secrets", async () => {
 		const note = HtmlLocator.role("note")
 		await Effect.gen(function* () {
