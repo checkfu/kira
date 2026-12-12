@@ -144,6 +144,9 @@ const InboxRow = Schema.Struct({
 /** The person an actor is: a bot counts as the person it acts for. */
 const personOf = (actor: Actor) => actor.for ?? actor.by
 
+/** Whether a message names a person the way the editor writes it: "@ada@example.com". */
+export const namesAPerson = (body: string): boolean => body.match(MENTION) !== null
+
 /** A member as a mention can name them. */
 export interface Member {
 	readonly email: string

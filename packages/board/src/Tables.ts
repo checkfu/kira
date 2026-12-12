@@ -1313,4 +1313,6 @@ CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
 	DELETE FROM design_versions WHERE file = old.id;
 END;
 `,
+	// a channel's listener: the bot a person set to hear its unaddressed messages, or none
+	`ALTER TABLE channels ADD COLUMN listener TEXT;`,
 ]

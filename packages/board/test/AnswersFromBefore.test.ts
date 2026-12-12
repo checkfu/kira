@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
+import { ChannelListed } from "../src/Channels.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
@@ -99,5 +100,11 @@ describe("an answer from the version before", () => {
 			at: null,
 			stopped: 0,
 		})
+	})
+
+	it("reads a channel from before it could have a listener", () => {
+		const { listener } = ChannelListed.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ listener }))
+		assert.deepStrictEqual(read({}), { listener: null })
 	})
 })

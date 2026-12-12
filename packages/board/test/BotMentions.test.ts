@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { MENTION_KEPT_MS, MENTIONS_A_READ } from "../src/BotMentions.ts"
+import { MENTION_KEPT_MS, MENTIONS_A_READ, WAKES_AN_HOUR } from "../src/BotMentions.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -134,5 +134,79 @@ describe("bot mentions", () => {
 		older.restore({ ...taken, tables: before })
 		assert.strictEqual(older.botMentions.count(claude()), 0)
 		assert.strictEqual(older.messages.get("m1")?.body, `@${CLAUDE} one`)
+	})
+})
+
+/** Sets the channel's listener, as Ada. */
+const listen = (made: ReturnType<typeof board>, bot: string | null, was: string | null = null) =>
+	made.channels.edit("c1", "listener", was, bot, ada(4), `listen:${bot}`)
+
+describe("a channel's listener", () => {
+	it("is set by a person, only to a bot that is connected and not paused, and put back by undo", () => {
+		const made = board()
+		// a bot never sets one, not even itself
+		refused("PeopleOnly", () =>
+			made.channels.edit("c1", "listener", null, CLAUDE, claude(4), "self"),
+		)
+		refused("BadInput", () => listen(made, `agent_${"e".repeat(32)}`))
+		made.bots.set(CODEX, "paused", true, bob(4))
+		refused("BadInput", () => listen(made, CODEX))
+		listen(made, CLAUDE)
+		assert.strictEqual(made.channels.get("c1")?.listener, CLAUDE)
+		const [line] = made.history("channel", "c1").filter((each) => each.field === "listener")
+		made.undo(line?.seq ?? 0, ada(5), "undo")
+		assert.strictEqual(made.channels.get("c1")?.listener, null)
+	})
+
+	it("hears a person's top-level message that names nobody, and nothing else", () => {
+		const made = board()
+		listen(made, CLAUDE)
+		say(made, "m1", "Can someone look at the login bug?", bob(11))
+		// a reply is for its thread
+		made.messages.post(
+			{ id: "m2", homeType: "channel", home: "c1", parent: "m1", body: "Seen it too" },
+			ada(12),
+			"post:m2",
+		)
+		// one that names a person is for them, and one that names a bot for that bot
+		say(made, "m3", `@${ADA} what do you think?`, bob(13))
+		say(made, "m4", `@${CODEX} take this one`, ada(14))
+		// a bot's own message wakes no bot
+		say(made, "m5", "Done.", codex(15))
+		assert.deepStrictEqual(read(made), ["m1"])
+		assert.deepStrictEqual(read(made, codex()), ["m4"])
+	})
+
+	it("is not woken while paused: nothing waits for it when it resumes", () => {
+		const made = board()
+		listen(made, CLAUDE)
+		made.bots.set(CLAUDE, "paused", true, ada(5))
+		say(made, "m1", "Anyone?", bob(11))
+		made.bots.set(CLAUDE, "paused", false, ada(12))
+		say(made, "m2", "Anyone now?", bob(13))
+		assert.deepStrictEqual(read(made), ["m2"])
+	})
+
+	it("is woken at most WAKES_AN_HOUR times an hour in one channel", () => {
+		const made = board()
+		listen(made, CLAUDE)
+		for (let index = 0; index < WAKES_AN_HOUR + 5; index += 1) {
+			say(made, `m${index}`, `Question ${index}`, bob(100 + index))
+		}
+		assert.strictEqual(made.botMentions.count(claude(200)), WAKES_AN_HOUR)
+		// an hour on, it hears again
+		say(made, "later", "Another question", bob(100 + 60 * 60 * 1000))
+		assert.strictEqual(made.botMentions.count(claude(100 + 60 * 60 * 1000)), WAKES_AN_HOUR + 1)
+	})
+
+	it("stops when its bot is disconnected, or its person removed: each a change that can be put back", () => {
+		const made = board()
+		listen(made, CLAUDE)
+		made.disconnectBot(CLAUDE, ada(5))
+		assert.strictEqual(made.channels.get("c1")?.listener, null)
+		const other = board()
+		other.channels.edit("c1", "listener", null, CODEX, ada(4), "listen")
+		other.removePerson(BOB, ada(5), "gone")
+		assert.strictEqual(other.channels.get("c1")?.listener, null)
 	})
 })

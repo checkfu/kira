@@ -49,6 +49,7 @@ describe("channels", () => {
 			title: "general",
 			description: "",
 			project: null,
+			listener: null,
 			createdBy: ADA,
 			archived: false,
 			createdAt: 10,

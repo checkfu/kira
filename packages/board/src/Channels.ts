@@ -18,6 +18,10 @@ import type { Actor } from "./Values.ts"
  * restore one, and history says who; a bot posts but never makes,
  * renames or archives a channel. A project's talk is its own thread, not a
  * channel.
+ *
+ * A person may set a channel's listener: a bot that is told of every top-level message a
+ * person posts there naming nobody, as if it had been named. It answers with what it already
+ * may do, under the same approvals: hearing gives it nothing new.
  */
 
 /** A channel's name, shown as "# name". */
@@ -32,8 +36,19 @@ export const ChannelFields = {
 	description: Description,
 	/** The project it is about, if any: it shows on that project's page. */
 	project: Schema.NullOr(Id),
+	/**
+	 * The bot that hears what people say there to nobody in particular, or none. A person sets
+	 * it, and only to a bot that is connected and not paused; disconnecting the bot clears it.
+	 */
+	listener: Schema.NullOr(Id),
 }
-export const ChannelField = Schema.Literals(["title", "description", "project", "archived"])
+export const ChannelField = Schema.Literals([
+	"title",
+	"description",
+	"project",
+	"listener",
+	"archived",
+])
 export type ChannelField = typeof ChannelField.Type
 
 export const Channel = Schema.Struct({
@@ -41,6 +56,8 @@ export const Channel = Schema.Struct({
 	...ChannelFields,
 	// a channel from before a channel could name a project names none
 	project: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	// nor a listener, from before a channel could have one
+	listener: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdBy: Email,
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
@@ -97,7 +114,7 @@ const ThreadRow = Schema.Struct({ ...ThreadMine.fields, muted: Flag })
 
 const ListedRow = Schema.Struct({ ...ChannelListed.fields, archived: Flag, muted: Flag })
 const COLUMNS =
-	"channels.id, channels.title, channels.description, channels.project, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
+	"channels.id, channels.title, channels.description, channels.project, channels.listener, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
 
 export const channelType = (sql: Sql): RecordType => ({
 	name: "channel",
@@ -110,6 +127,13 @@ export const channelType = (sql: Sql): RecordType => ({
 			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
 		) {
 			throw refusal("NotFound", "There's no such project.")
+		}
+		if (
+			field === "listener" &&
+			typeof value === "string" &&
+			!any(sql, "SELECT 1 FROM bots WHERE id = ? AND connected = 1 AND paused = 0", value)
+		) {
+			throw refusal("BadInput", "Only a bot that is connected and not paused can listen.")
 		}
 	},
 	// a person's to change, and to erase: never a bot's

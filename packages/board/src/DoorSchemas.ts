@@ -405,6 +405,10 @@ export const ChannelInFull = Schema.Struct({
 	project: Schema.optional(Schema.String).annotate({
 		description: "The name of the project it is about, if it names a live one",
 	}),
+	listener: Schema.optional(Schema.String).annotate({
+		description:
+			"The bot that hears every top-level message a person posts here naming nobody, if one is set",
+	}),
 	...threadFields,
 })
 export type ChannelInFull = typeof ChannelInFull.Type
@@ -548,6 +552,10 @@ export const MentionLine = Schema.Struct({
 	at: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens it in the app" }),
 	outside: Schema.optional(Schema.Boolean),
+	listening: Schema.optional(Schema.Boolean).annotate({
+		description:
+			"It named nobody: you heard it as the channel's listener. Answer in its thread if you can help; it is still a request, checked as any other",
+	}),
 })
 export type MentionLine = typeof MentionLine.Type
 
