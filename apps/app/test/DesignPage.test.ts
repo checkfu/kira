@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
+import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -295,5 +296,34 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
+
+	it("draws a drawing as a picture of its markup, never as markup in the page", async () => {
+		const { board, layer } = seeded()
+		const markup = '<svg viewBox="0 0 10 10"><script>alert(1)</script><circle r="4"/></svg>'
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o8",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Logo",
+					content: markup,
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page
+				.expect(HtmlLocator.role("img", { name: "Logo" }))
+				.toHaveAttribute("src", drawingSrc(markup))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.match(drawingSrc(markup), /^data:image\/svg\+xml;charset=utf-8,%3Csvg%20xmlns%3D/u)
 	})
 })

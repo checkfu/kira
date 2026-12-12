@@ -174,6 +174,15 @@ const TypeWords = Mount.makeStream(
 /** The address of a stored file: the only thing an image fetches. */
 const STORED = /^\/api\/files\/[\w-]{1,80}$/u
 
+/** A drawing's markup as the address of a picture. A picture of svg needs its namespace said. */
+export const drawingSrc = (markup: string): string => {
+	const svg = markup.trimStart()
+	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
+		? svg
+		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
+	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`
+}
+
 const styles = stylex.create({
 	typing: { userSelect: "text", cursor: "text", outlineStyle: "none" },
 	stage: {
@@ -310,11 +319,21 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.style(layer.styles)
 					: element.attrs({ role: "img", "aria-label": layer.name }).style(layer.styles).children()
 			case "vector":
-				// drawn once files and drawings are: until then, the box it takes
-				return element
-					.attrs({ role: "img", "aria-label": layer.name })
-					.style(layer.styles)
-					.children()
+				// A drawing is shown as a picture of its markup, never as markup in the page: a
+				// picture runs no script and fetches nothing, whatever the drawing holds.
+				return layer.content.trimStart().startsWith("<svg")
+					? h.img
+							.key(layer.id)
+							.attrs({
+								"data-layer": layer.id,
+								"data-kind": layer.kind,
+								src: drawingSrc(layer.content),
+								alt: layer.name,
+								draggable: "false",
+								...sx(layer.id === selected && styles.picked),
+							})
+							.style(layer.styles)
+					: element.attrs({ role: "img", "aria-label": layer.name }).style(layer.styles).children()
 		}
 	}
 	return h.div
