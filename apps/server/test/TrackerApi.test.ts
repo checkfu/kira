@@ -44,6 +44,59 @@ describe("the tracker's API", () => {
 		}),
 	)
 
+	it.effect("reads a page of documents, asking for no more than it brings in", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = []
+			vi.stubGlobal("fetch", async (input: Request | string | URL, init?: RequestInit) => {
+				const body: unknown = await new Request(input, init).json()
+				asked.push(JSON.stringify(body))
+				return Response.json({
+					data: {
+						documents: {
+							nodes: [
+								{
+									id: "d1",
+									title: "Plan",
+									content: null,
+									createdAt: "2026-01-02T00:00:00.000Z",
+									creator: { id: "u1" },
+									project: null,
+									issue: { id: "i1" },
+									team: null,
+								},
+							],
+							pageInfo: { hasNextPage: true, endCursor: "c2" },
+						},
+					},
+				})
+			})
+			const source = trackerApi(ENDPOINT)(KEY)
+			const page = yield* source?.page("documents", "c1") ?? Effect.never
+			assert.deepStrictEqual(page, {
+				items: [
+					{
+						id: "d1",
+						title: "Plan",
+						content: "",
+						createdAt: Date.parse("2026-01-02T00:00:00.000Z"),
+						creatorId: "u1",
+						projectId: null,
+						issueId: "i1",
+						teamId: null,
+					},
+				],
+				next: "c2",
+			})
+			assert.strictEqual(asked.length, 1)
+			assert.isTrue(
+				asked[0]?.includes(
+					"nodes { id title content createdAt creator { id } project { id } issue { id } team { id } }",
+				) === true,
+			)
+			assert.isTrue(asked[0]?.includes('"after":"c1"') === true)
+		}),
+	)
+
 	it.effect("says what failed in its own words, never the answer's", () =>
 		Effect.gen(function* () {
 			vi.stubGlobal("fetch", () => Promise.resolve(new Response(`bad key ${KEY}`, { status: 401 })))

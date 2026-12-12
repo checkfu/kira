@@ -96,6 +96,17 @@ const Update = Schema.Struct({
 	health: Schema.NullOr(Schema.String),
 })
 
+const Document = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	content: Schema.NullOr(Schema.String),
+	createdAt: Schema.String,
+	creator: Ref,
+	project: Ref,
+	issue: Ref,
+	team: Ref,
+})
+
 const GROUPS = new Set(["triage", "backlog", "unstarted", "started", "completed", "canceled"])
 const HEALTH = new Map([
 	["onTrack", "on_track"],
@@ -122,6 +133,9 @@ const QUERIES: Readonly<Record<Paged, string>> = {
 	updates: `query($after: String) { projectUpdates(first: ${PAGE}, after: $after) {
 		nodes { id body createdAt user { id } project { id } health }
 		pageInfo { hasNextPage endCursor } } }`,
+	documents: `query($after: String) { documents(first: ${PAGE}, after: $after) {
+		nodes { id title content createdAt creator { id } project { id } issue { id } team { id } }
+		pageInfo { hasNextPage endCursor } } }`,
 }
 
 const FIELD: Readonly<Record<Paged, string>> = {
@@ -130,6 +144,7 @@ const FIELD: Readonly<Record<Paged, string>> = {
 	comments: "comments",
 	relations: "issueRelations",
 	updates: "projectUpdates",
+	documents: "documents",
 }
 
 /** A connection's nodes and page info, read with `decode` from the answer's `field`. */
@@ -309,6 +324,22 @@ export const trackerApi =
 								authorId: update.user?.id ?? null,
 								createdAt: time(update.createdAt),
 								health: HEALTH.get(update.health ?? "") ?? "on_track",
+							})),
+							next: forward(got.pageInfo),
+						}
+					}
+					case "documents": {
+						const got = yield* read(Schema.decodeUnknownEffect(connectionOf(Document)))
+						return {
+							items: got.nodes.map((document) => ({
+								id: document.id,
+								title: document.title,
+								content: document.content ?? "",
+								createdAt: time(document.createdAt),
+								creatorId: document.creator?.id ?? null,
+								projectId: document.project?.id ?? null,
+								issueId: document.issue?.id ?? null,
+								teamId: document.team?.id ?? null,
 							})),
 							next: forward(got.pageInfo),
 						}

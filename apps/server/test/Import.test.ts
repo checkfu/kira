@@ -99,6 +99,23 @@ const PAGES: Readonly<Record<Paged, ReadonlyArray<SourcePage>>> = {
 	comments: [{ items: [], next: null }],
 	relations: [{ items: [], next: null }],
 	updates: [{ items: [], next: null }],
+	documents: [
+		{
+			items: [
+				{
+					id: "d",
+					title: "Launch plan",
+					content: "Ship on Friday.",
+					createdAt: 40,
+					creatorId: "u1",
+					projectId: "p",
+					issueId: null,
+					teamId: null,
+				},
+			],
+			next: null,
+		},
+	],
 }
 
 /** A source that answers from PAGES, failing the next `failing` calls. */
@@ -235,13 +252,44 @@ describe("an import's job", () => {
 				assert.deepStrictEqual(asked.at(-1), { _tag: "Idle" })
 				const done = board.imports.get("i1")
 				assert.strictEqual(done?.state, "done")
-				assert.deepStrictEqual([done?.done, done?.total], [3, 3])
+				assert.deepStrictEqual([done?.done, done?.total], [4, 4])
 				assert.strictEqual(board.tasks.get("tracker:2")?.parent, "tracker:1")
+				// documents are the last kind read: the project theirs names is there by then
+				assert.deepStrictEqual(
+					[board.docs.get("tracker:d")?.title, board.docs.get("tracker:d")?.project],
+					["Launch plan", "tracker:p"],
+				)
+				assert.strictEqual(done?.counts["documents"], 1)
 				assert.strictEqual(kept.size, 0)
 				// a late delivery does nothing
 				assert.deepStrictEqual(yield* run("i1"), [{ _tag: "Idle" }])
 				assert.isFalse(everything(sql).includes(KEY))
 			}),
+	)
+
+	it.effect("a job kept from before documents were a kind goes on to read them", () =>
+		Effect.gen(function* () {
+			const { board, kept, start, run } = setUp()
+			yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+			yield* run("i1")
+			board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 50))
+			// as an older build left it: on its last kind then, with the kinds before it done
+			const state = [...kept.entries()].find(([key]) => key !== keyName("i1"))
+			assert.isDefined(state)
+			kept.set(state?.[0] ?? "", {
+				phase: "updates",
+				after: null,
+				failures: 0,
+				done: 3,
+				counts: { projects: 1, issues: 2 },
+			})
+			yield* run("i1")
+			const done = board.imports.get("i1")
+			assert.strictEqual(done?.state, "done")
+			// the documents page was read; its project never came in on this run, so the doc stays out with it
+			assert.strictEqual(done?.counts["documents"], 0)
+			assert.isUndefined(board.docs.get("tracker:d"))
+		}),
 	)
 
 	it.effect(

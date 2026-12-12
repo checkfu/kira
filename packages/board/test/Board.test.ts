@@ -9,7 +9,7 @@ import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 import { makeTrackerImport } from "../src/TrackerImport.ts"
-import type { TrackerIssue } from "../src/TrackerImport.ts"
+import type { TrackerDocument, TrackerIssue } from "../src/TrackerImport.ts"
 import { timedRead } from "./timed.ts"
 
 const ADA = "ada@example.com"
@@ -1702,6 +1702,19 @@ describe("an import", () => {
 	})
 })
 
+/** A document as a source reads it, with some fields changed. */
+const document = (id: string, more: Partial<TrackerDocument>): TrackerDocument => ({
+	id,
+	title: ` Doc ${id} `,
+	content: `Words of ${id}`,
+	createdAt: 40,
+	creatorId: "u1",
+	projectId: null,
+	issueId: null,
+	teamId: null,
+	...more,
+})
+
 /** An issue as a source reads it, with some fields changed. */
 const issue = (id: string, more: Partial<TrackerIssue>): TrackerIssue => ({
 	id,
@@ -1808,6 +1821,62 @@ describe("a tracker import's pages", () => {
 			added: 0,
 			skipped: 0,
 		})
+	})
+
+	it("brings documents in where they sat: on a project, under a task, or at the top; a private team's stay out", () => {
+		const made = started()
+		made.imports.confirm("i1", { u1: BEN, u2: null }, [], ada(12))
+		const run = makeTrackerImport(made, "i1")
+		run.page("projects", [
+			{ id: "p", name: "Launch", description: "", createdAt: 10, creatorId: "u1", leadId: "u1" },
+		])
+		// issue 3 is the private team's, and it is not ticked in
+		run.page("issues", [issue("1", {}), issue("3", { teamId: "t9" })])
+		const page = [
+			document("a", { projectId: "p" }),
+			document("b", { issueId: "1", creatorId: "u2" }),
+			document("c", {}),
+			// what must stay out: on the private team's issue, of the private team itself, on a project that never came
+			document("x", { issueId: "3" }),
+			document("y", { teamId: "t9" }),
+			document("z", { projectId: "never" }),
+		]
+		assert.deepStrictEqual(run.page("documents", page), { added: 3, skipped: 0 })
+		const [a, b, c] = ["a", "b", "c"].map((id) => made.docs.get(`tracker:${id}`))
+		assert.deepStrictEqual(
+			[a?.title, a?.text, a?.home, a?.project, a?.createdAt],
+			["Doc a", "Words of a", null, "tracker:p", 40],
+		)
+		// a doc on a task names no project of its own: it shows its task's
+		assert.deepStrictEqual([b?.home, b?.project], ["task:tracker:1", null])
+		assert.deepStrictEqual([c?.home, c?.project], [null, null])
+		for (const id of ["x", "y", "z"]) {
+			assert.isUndefined(made.docs.get(`tracker:${id}`), id)
+		}
+		// nothing of the left-out documents is anywhere on the board
+		assert.isFalse(JSON.stringify(made.backup().tables).includes("Words of x"))
+		assert.isFalse(JSON.stringify(made.backup().tables).includes("Words of y"))
+		// a member's words are inside; someone else's are outside, as an imported task's are
+		assert.deepStrictEqual(made.outside("doc", "tracker:a"), [])
+		assert.deepStrictEqual(made.outside("doc", "tracker:b"), ["created"])
+		// quiet: nobody is told
+		assert.strictEqual(made.notices.inbox(BEN).entries.length, 0)
+		assert.strictEqual(made.notices.inbox(ADA).entries.length, 0)
+		// a second run adds nothing, and leaves a doc edited here since as it is
+		const edited = made.docs.save("tracker:a", a?.body ?? "", "Edited here.", ada(500), "edit-a")
+		assert.deepStrictEqual(
+			run.page("documents", [document("a", { projectId: "p", content: "Changed there" })]),
+			{ added: 0, skipped: 0 },
+		)
+		assert.deepStrictEqual(run.page("documents", page), { added: 0, skipped: 0 })
+		assert.strictEqual(made.docs.get("tracker:a")?.text, edited.text)
+		// the import's undo takes the docs back with the rest
+		made.undoGroups.run({ import: "i1" }, ada(600), "undo-docs")
+		assert.deepStrictEqual(
+			["b", "c"].map((id) => made.docs.get(`tracker:${id}`)?.archived),
+			[true, true],
+		)
+		assert.strictEqual(made.tasks.get("tracker:1")?.archived, true)
 	})
 
 	it("brings a sub-issue too deep in under its nearest ancestor, linked to its old parent; the undo takes all back", () => {
