@@ -357,7 +357,7 @@ export const DocBody = Html.component({
 				$.model.saving || $.model.reading || $.model.dirty
 					? $.evolve({ error: "Wait until your text is saved, then bring the version back." })
 					: $.evolve({ saving: true, error: null }).run(
-							SaveDoc.make({ id: $.props.id, was: $.props.body, text: found }).pipe(
+							SaveDoc.make({ id: $.props.id, was: $.props.body, text: found, back: true }).pipe(
 								Command.match({
 									onSuccess: (doc) => DocBodyMessage.BroughtBack({ body: doc.body, reason: null }),
 									onFailure: (failure) =>

@@ -58,7 +58,13 @@ export class EditDoc extends Command.Service<EditDoc>()("kira/EditDoc", {
 
 /** Saves a doc's text whole, against the digest of the text the writer has. */
 export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
-	args: { id: Id, was: BodyDigest, text: Schema.String },
+	args: {
+		id: Id,
+		was: BodyDigest,
+		text: Schema.String,
+		/** a version brought back, not more typing: its own line of history */
+		back: Schema.optional(Schema.Boolean),
+	},
 	success: Doc,
 	error: Failure,
 	invalidates: ({ id }) => [DocGet.entry({ id })],
@@ -66,8 +72,12 @@ export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, was, text }) =>
-					UiRpc.wrap(keyed((key) => client.DocSave({ id, was, text, key }))),
+				({ id, was, text, back }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.DocSave({ id, was, text, key, ...(back === true ? { back } : {}) }),
+						),
+					),
 		),
 	)
 }

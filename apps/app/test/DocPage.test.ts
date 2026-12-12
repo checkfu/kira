@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -71,6 +71,74 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("Looks right")).toExist()
 			yield* page.expect(comments).toExist()
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("brings an earlier version back as a line of its own, and shows its words", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "First words.\n" },
+				person(BEA, 2),
+				"k1",
+			)
+			const made = board.docs.get("doc_a")
+			board.docs.save("doc_a", made?.body ?? "", "Second words.\n", person(BEA, 3), "k2")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Second words.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Bring back" }))
+			yield* page.expect(Locator.text("First words.")).toExist()
+			yield* page.expect(Locator.text("Second words.")).toBeAbsent()
+			assert.strictEqual(board.docs.get("doc_a")?.text, "First words.\n")
+			// its own line: the words it replaced are still a kept version, to bring back in turn
+			const bodies = board.history("doc", "doc_a").filter((line) => line.field === "body")
+			assert.lengthOf(bodies, 2)
+			yield* page.expect(HtmlLocator.role("button", { name: "Bring back" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("archives the doc from its header and leaves for the list", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Archive doc" }))
+			assert.isTrue(board.docs.get("doc_a")?.archived)
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("an archived doc says so, takes no typing, and comes back with Restore", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+			board.docs.edit("doc_a", "archived", false, true, person(BEA, 3), "k2")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("This doc is archived.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive doc" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			assert.isFalse(board.docs.get("doc_a")?.archived)
+			yield* page.expect(Locator.text("This doc is archived.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("sets the doc's project from its details", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Project: No project" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Launch" }))
+			assert.strictEqual(board.docs.get("doc_a")?.project, "p1")
+			yield* page.expect(HtmlLocator.role("button", { name: "Project: Launch" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 })
