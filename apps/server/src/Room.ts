@@ -2,11 +2,16 @@
 // others with the same record open are told who is there with them. Nothing here is kept: a
 // seat lives on its socket and goes with it. It is never a row, a line of history or a part of
 // a backup, and it carries who and where only, never a word of what anyone wrote.
+//
+// A page may also say where on the record it points (a caret, a pointer). The room does not
+// read that: it is a small value passed on to the others there as it came, and forgotten.
 
 /** A page's seat: who the gate said it is, and the record it has open. */
 export interface Seat {
 	readonly person: string
 	readonly here: string | null
+	/** A small number that tells this socket from the person's other tabs. */
+	readonly tab: number
 }
 
 /** One open page's socket, as the room uses it. */
@@ -18,14 +23,29 @@ export interface Sitter {
 }
 
 /** The longest message a page may send here; a longer one is dropped unread. */
-export const SAID_LIMIT = 200
+export const SAID_LIMIT = 300
+/** How many points a socket may send in a second; the rest are dropped. */
+export const POINTS_A_SECOND = 30
 /** A record's id: its kind, then 32 hex digits. The room knows no more of what it names. */
 const ID = /^[a-z]+_[0-9a-f]{32}$/u
 
-/** What a page said, when it is where it is now: `{"here": id}` or `{"here": null}`. */
+/** A number no seat here has: the smallest free one, from 1. */
+export const freeTab = (taken: ReadonlyArray<number>): number => {
+	const held = new Set(taken)
+	let tab = 1
+	while (held.has(tab)) {
+		tab += 1
+	}
+	return tab
+}
+
+/**
+ * What a page said: where it is now (`{"here": id}` or `{"here": null}`), or where it points
+ * (`{"at": value}`, the value its own business). Anything else is nothing.
+ */
 export const saidOf = (
 	data: string | ArrayBuffer,
-): { readonly here: string | null } | undefined => {
+): { readonly here: string | null } | { readonly at: string } | undefined => {
 	if (typeof data !== "string" || data.length > SAID_LIMIT) {
 		return undefined
 	}
@@ -35,7 +55,18 @@ export const saidOf = (
 	} catch {
 		return undefined
 	}
-	if (typeof said !== "object" || said === null || !("here" in said)) {
+	if (typeof said !== "object" || said === null) {
+		return undefined
+	}
+	// one thing at a time, and nothing beside it
+	if (Object.keys(said).length !== 1) {
+		return undefined
+	}
+	if ("at" in said) {
+		// written out again from what was read: the room passes on a value, never a page's own text
+		return { at: JSON.stringify(said.at) }
+	}
+	if (!("here" in said)) {
 		return undefined
 	}
 	const here = said.here
@@ -57,7 +88,24 @@ export const toldOf = (here: string, people: ReadonlyArray<string>): string =>
 export const makeRoom = (io: {
 	readonly sitters: () => ReadonlyArray<Sitter>
 	readonly mayRead: (person: string, id: string) => boolean
+	/** The time now, in milliseconds: what a socket's points are counted against. */
+	readonly now: () => number
 }) => {
+	/** Each socket's points this second, by tab: memory only, and nothing if it is lost. */
+	const counts = new Map<number, { readonly since: number; readonly sent: number }>()
+	/** Passes a sitter's point (or its going, `null`) to the others on its record. */
+	const point = (from: Sitter, here: string, at: string) => {
+		const told = `{"here":${JSON.stringify(here)},"from":${JSON.stringify(from.seat.person)},"tab":${from.seat.tab},"at":${at}}`
+		for (const each of io.sitters()) {
+			if (each.seat.here === here && each.seat.tab !== from.seat.tab) {
+				try {
+					each.send(told)
+				} catch {
+					// a page that has gone is told nothing
+				}
+			}
+		}
+	}
 	/** Tells everyone on a record who is on it now, leaving out a socket that is closing. */
 	const announce = (here: string, leaving?: Sitter) => {
 		const there = io.sitters().filter((each) => each !== leaving && each.seat.here === here)
@@ -80,6 +128,24 @@ export const makeRoom = (io: {
 			if (said === undefined) {
 				return
 			}
+			if ("at" in said) {
+				const here = sitter.seat.here
+				if (here === null) {
+					return
+				}
+				const now = io.now()
+				const count = counts.get(sitter.seat.tab)
+				if (count !== undefined && now - count.since < 1000) {
+					if (count.sent >= POINTS_A_SECOND) {
+						return
+					}
+					counts.set(sitter.seat.tab, { since: count.since, sent: count.sent + 1 })
+				} else {
+					counts.set(sitter.seat.tab, { since: now, sent: 1 })
+				}
+				point(sitter, here, said.at)
+				return
+			}
 			const was = sitter.seat.here
 			const now = said.here !== null && io.mayRead(sitter.seat.person, said.here) ? said.here : null
 			if (now === was) {
@@ -97,8 +163,10 @@ export const makeRoom = (io: {
 				}
 				return
 			}
-			sitter.sit({ person: sitter.seat.person, here: now })
+			sitter.sit({ ...sitter.seat, here: now })
 			if (was !== null) {
+				// where it pointed there is gone with it
+				point(sitter, was, "null")
 				announce(was)
 			}
 			if (now !== null) {
@@ -107,7 +175,9 @@ export const makeRoom = (io: {
 		},
 		/** A page's socket closed: the others on its record are told it is gone. */
 		left: (sitter: Sitter): void => {
+			counts.delete(sitter.seat.tab)
 			if (sitter.seat.here !== null) {
+				point(sitter, sitter.seat.here, "null")
 				announce(sitter.seat.here, sitter)
 			}
 		},

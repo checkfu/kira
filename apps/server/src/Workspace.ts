@@ -30,7 +30,7 @@ import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
-import { makeRoom } from "./Room.ts"
+import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
@@ -104,8 +104,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						"person" in kept &&
 						typeof kept.person === "string" &&
 						"here" in kept &&
-						(kept.here === null || typeof kept.here === "string")
-						? { person: kept.person, here: kept.here }
+						(kept.here === null || typeof kept.here === "string") &&
+						"tab" in kept &&
+						typeof kept.tab === "number"
+						? { person: kept.person, here: kept.here, tab: kept.tab }
 						: undefined
 				}
 				const sitterOf = (socket: Socket): Sitter | undefined => {
@@ -125,6 +127,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const doc = board.docs.get(id)
 						return board.people.member(person) && doc !== undefined && !doc.archived && !doc.hidden
 					},
+					now: Date.now,
 				})
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
@@ -204,7 +207,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// who the gate said this is, kept on the socket: a page is never asked who it is
 							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
 							if (person !== undefined) {
-								socket.ws.serializeAttachment({ person, here: null } satisfies Seat)
+								const tab = freeTab(
+									state.raw.getWebSockets().flatMap((each) => seatOf(each)?.tab ?? []),
+								)
+								socket.ws.serializeAttachment({ person, here: null, tab } satisfies Seat)
 							}
 							yield* socket.send(String(board.pulse()))
 							return response
