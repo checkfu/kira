@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { branchOf } from "./CodeSessions.ts"
+import { IssueRef } from "./Issues.ts"
 import type { Issue, Status } from "./Issues.ts"
 import { isRefused } from "./Refused.ts"
 import { rows } from "./Sql.ts"
@@ -62,6 +63,17 @@ export const PullRequest = Schema.Struct({
 	outside: Schema.Literal(true),
 })
 export type PullRequest = typeof PullRequest.Type
+
+/** How many open pull requests Reviews shows: the newest. */
+export const REVIEWS_SHOWN = 100
+
+/** An open pull request waiting on a person, with the issues it says it fixes. */
+export const Review = Schema.Struct({
+	pullRequest: PullRequest,
+	/** as they stand; one purged since is left out */
+	fixes: Schema.Array(IssueRef),
+})
+export type Review = typeof Review.Type
 
 /** What the code host said of one check run. Its name is outside text. */
 export interface CheckSeen {
@@ -339,6 +351,39 @@ export const makePullRequests = (
 				ORDER BY opened_at DESC, id DESC LIMIT 20`,
 				issue,
 			).map(shown),
+
+		/**
+		 * The open pull requests on the workspace's repositories, newest first,
+		 * each with the issues it says it fixes: what waits on a person. The
+		 * newest REVIEWS_SHOWN.
+		 */
+		open: (): ReadonlyArray<Review> => {
+			const open = rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM code_changes WHERE state = 'open'
+				ORDER BY opened_at DESC, id DESC LIMIT ${REVIEWS_SHOWN}`,
+			)
+			const fixes = new Map<string, Array<IssueRef>>()
+			for (const row of rows(
+				sql,
+				Schema.Struct({ change: Schema.String, ...IssueRef.fields }),
+				`SELECT f.change, i.id, i.number, i.title FROM code_change_fixes f
+				JOIN issues i ON i.id = f.issue
+				WHERE f.change IN (SELECT id FROM code_changes WHERE state = 'open'
+					ORDER BY opened_at DESC, id DESC LIMIT ${REVIEWS_SHOWN})
+				ORDER BY i.number`,
+			)) {
+				const { change, ...issue } = row
+				fixes.set(change, [...(fixes.get(change) ?? []), issue])
+			}
+			return open.map((row) => ({ pullRequest: shown(row), fixes: fixes.get(row.id) ?? [] }))
+		},
+
+		/** How many pull requests the code host has told of, open or not. */
+		told: (): number =>
+			rows(sql, Schema.Struct({ n: Schema.Int }), "SELECT count(*) AS n FROM code_changes")[0]?.n ??
+			0,
 
 		/** The pull requests from a coding session's branch, newest first. */
 		ofSession: (session: string): ReadonlyArray<PullRequest> =>

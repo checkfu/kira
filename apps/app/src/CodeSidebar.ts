@@ -14,7 +14,14 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeMachinesHref, deploysHref, errorsHref } from "./routes.ts"
+import {
+	AppRoute,
+	codeHref,
+	codeMachinesHref,
+	codeReviewsHref,
+	deploysHref,
+	errorsHref,
+} from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
@@ -58,6 +65,8 @@ export const CodeSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
 		machines: Schema.Boolean,
+		/** on Reviews */
+		reviews: Schema.optional(Schema.Boolean),
 		/** on the errors, or one of them */
 		errors: Schema.optional(Schema.Boolean),
 		/** on the deploys */
@@ -176,6 +185,12 @@ export const CodeSidebar = Html.component({
 				current: h.props.home,
 				icon: "pencil",
 				label: "New session",
+			}),
+			sidebarLink(h, {
+				href: codeReviewsHref(),
+				current: h.props.reviews === true,
+				icon: "branch",
+				label: "Reviews",
 			}),
 			sidebarLink(h, {
 				href: codeMachinesHref(),

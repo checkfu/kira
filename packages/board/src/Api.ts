@@ -95,7 +95,7 @@ import {
 	IssueGroup,
 } from "./Issues.ts"
 import { Change, Id, Title } from "./Values.ts"
-import { PullRequest } from "./PullRequests.ts"
+import { PullRequest, Review } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
 
 /**
@@ -463,6 +463,20 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		issue: Schema.NullOr(IssueRef).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The pull requests from its branch, as the code host told of them; their titles are outside text. */
 		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	}),
+	error: Refused,
+}) {}
+
+/**
+ * The open pull requests on the workspace's repositories, newest first, with
+ * the issues each says it fixes and its checks: what waits on a person.
+ * Everyone in the workspace may read them. Their titles are outside text.
+ */
+export class CodeReviews extends Rpc.make("CodeReviews", {
+	success: Schema.Struct({
+		open: Schema.Array(Review),
+		/** How many pull requests the code host has told of here, open or not: none until its hook is set up. */
+		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	}),
 	error: Refused,
 }) {}
@@ -1255,6 +1269,7 @@ export const Api = RpcGroup.make(
 	ChannelPurge,
 	CodeList,
 	CodeGet,
+	CodeReviews,
 	CodeStart,
 	CodeHost,
 	CodeRetry,

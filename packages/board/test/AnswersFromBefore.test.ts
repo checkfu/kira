@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { CodeGet, IssueGet } from "../src/Api.ts"
+import { CodeGet, CodeReviews, IssueGet } from "../src/Api.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
@@ -23,5 +23,11 @@ describe("an answer from the version before", () => {
 		const { checks } = PullRequest.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ checks }))
 		assert.deepStrictEqual(read({}), { checks: null })
+	})
+
+	it("reads reviews without the count of pull requests seen", () => {
+		const { seen } = CodeReviews.successSchema.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ seen }))
+		assert.deepStrictEqual(read({}), { seen: 0 })
 	})
 })
