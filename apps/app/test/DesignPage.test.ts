@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DesignPage, dropped } from "../src/design/DesignPage.ts"
+import { DesignPage, dropped, widened } from "../src/design/DesignPage.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -561,5 +561,14 @@ describe("a design file's page", () => {
 				)
 				.toHaveAttribute("aria-pressed", "true")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("widens a selection with shift: adds, takes away, and hands the inspector on", () => {
+		assert.deepStrictEqual(widened(null, [], "a"), { selected: "a", also: [] })
+		assert.deepStrictEqual(widened("a", [], "b"), { selected: "a", also: ["b"] })
+		assert.deepStrictEqual(widened("a", ["b"], "c"), { selected: "a", also: ["b", "c"] })
+		assert.deepStrictEqual(widened("a", ["b", "c"], "b"), { selected: "a", also: ["c"] })
+		assert.deepStrictEqual(widened("a", ["b", "c"], "a"), { selected: "b", also: ["c"] })
+		assert.deepStrictEqual(widened("a", [], "a"), { selected: null, also: [] })
 	})
 })

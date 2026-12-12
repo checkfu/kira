@@ -35,7 +35,7 @@ export type Where = typeof Where.Type
 /** What the stage tells the page: what was pressed, how the wheel moved, which key. */
 export const stageMessages = {
 	/** a press on a layer, or on the empty canvas (null) */
-	PressedLayer: { layer: Schema.NullOr(Schema.String) },
+	PressedLayer: { layer: Schema.NullOr(Schema.String), shift: Schema.Boolean },
 	/** the wheel moved at (x, y) on the stage; with the zoom key held, or a pinch, it zooms */
 	ScrolledWheel: {
 		x: Schema.Finite,
@@ -255,9 +255,9 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					// a locked layer is not picked here: what holds it is, or nothing
 					const layer = under.closest("[data-layer]:not([data-locked])")
 					const id = layer?.getAttribute("data-layer") ?? null
-					offer(StageMessage.PressedLayer({ layer: id }))
+					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
 					// a press on a layer may become a drag of it; words being typed are not dragged
-					if (id !== null && under.closest("[contenteditable]") === null) {
+					if (id !== null && !event.shiftKey && under.closest("[contenteditable]") === null) {
 						press = { layer: id, x: event.clientX, y: event.clientY, far: false }
 					}
 				}
@@ -692,6 +692,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
 		readonly selected: string | null
+		/** the other layers selected with it, picked with shift */
+		readonly also: ReadonlySet<string>
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
 		/** where a layer being dragged would go, in the stage's own pixels */
@@ -711,7 +713,14 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	const { camera, selected } = options
 	/** A layer as the element it is. Its styles were checked by the board before they were kept. */
 	const styled = (layer: Layer) =>
-		outlined(layer.styles, layer.id === selected ? undefined : options.theirs.get(layer.id))
+		outlined(
+			layer.styles,
+			layer.id === selected
+				? undefined
+				: options.also.has(layer.id)
+					? String(color.accent)
+					: options.theirs.get(layer.id),
+		)
 	const draw = (layer: Layer): View.Content<M> => {
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
