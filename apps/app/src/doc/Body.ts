@@ -47,6 +47,7 @@ import { Spot } from "@kira/board/Messages"
 import { byPlace, foundOf, spotOf } from "../DocComments.ts"
 import { cardActionOf, cardIssueOf, cardNumbers, withCards, withoutCards } from "../DocCards.ts"
 import { DocView } from "../DocView.ts"
+import { DocTable } from "../DocTable.ts"
 import { viewsIn, withViews } from "../DocViews.ts"
 import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
@@ -750,18 +751,28 @@ export const DocBody = Html.component({
 				// each line that is a filtered list's link, drawn live over its block, read as the reader
 				slots: {
 					databases: viewsIn(model.blocks, props.site).map((view) =>
-						DocView(h, {
-							key: `view:${view.block}:${view.href}`,
-							props: {
-								block: view.block,
-								label: view.label,
-								href: view.href,
-								list: view.list,
-								project: view.project,
-								chosen: view.chosen,
-								saved: view.saved,
-							},
-						}),
+						view.table !== null
+							? DocTable(h, {
+									key: `table:${view.block}:${view.href}`,
+									props: {
+										block: view.block,
+										label: view.label,
+										href: view.href,
+										table: view.table,
+									},
+								})
+							: DocView(h, {
+									key: `view:${view.block}:${view.href}`,
+									props: {
+										block: view.block,
+										label: view.label,
+										href: view.href,
+										list: view.list,
+										project: view.project,
+										chosen: view.chosen,
+										saved: view.saved,
+									},
+								}),
 					),
 				},
 				onEmit: only({
