@@ -759,6 +759,7 @@ export const DocBody = Html.component({
 								list: view.list,
 								project: view.project,
 								chosen: view.chosen,
+								saved: view.saved,
 							},
 						}),
 					),

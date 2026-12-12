@@ -27,6 +27,12 @@ describe("a live list in a doc", () => {
 		assert.isUndefined(listOf("//elsewhere.test/?status=todo", SITE))
 	})
 
+	it("is a link to a saved view, whose own filter it reads when drawn", () => {
+		assert.strictEqual(listOf("/view/v1", SITE)?.saved, "v1")
+		assert.strictEqual(listOf(`${SITE}/view/v1?layout=board`, SITE)?.saved, "v1")
+		assert.isNull(listOf("/?status=todo", SITE)?.saved ?? null)
+	})
+
 	it("draws such a line as a database block and writes it back word for word", () => {
 		const blocks = [
 			line("a", "Open bugs", "/?status=todo,in_progress"),
