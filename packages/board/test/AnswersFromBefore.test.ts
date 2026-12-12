@@ -1,0 +1,27 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { CodeGet, IssueGet } from "../src/Api.ts"
+import { PullRequest } from "../src/PullRequests.ts"
+
+// For a while after a deploy, a page on the new version still meets a Durable Object running
+// the one before: a field an answer gained reads as its default when that answer lacks it.
+
+describe("an answer from the version before", () => {
+	it("reads an issue without the pull requests it gained", () => {
+		const { pullRequests } = IssueGet.successSchema.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ pullRequests }))
+		assert.deepStrictEqual(read({}), { pullRequests: [] })
+	})
+
+	it("reads a session without its issue or pull requests", () => {
+		const { issue, pullRequests } = CodeGet.successSchema.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ issue, pullRequests }))
+		assert.deepStrictEqual(read({}), { issue: null, pullRequests: [] })
+	})
+
+	it("reads a pull request from before its checks", () => {
+		const { checks } = PullRequest.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ checks }))
+		assert.deepStrictEqual(read({}), { checks: null })
+	})
+})
