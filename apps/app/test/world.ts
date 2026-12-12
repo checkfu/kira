@@ -23,12 +23,24 @@ export const BEA = "bea@example.com"
  * client as Bea. Nothing is mocked, so a screen that passes here asks the
  * board for what the board gives.
  */
-export const world = (seed: (board: Board) => void = () => {}) => {
+export const world = (
+	seed: (board: Board) => void = () => {},
+	/** The machines whose line is up. The board does not know: a line is held outside it, so a test says. */
+	up: ReadonlyArray<string> = [],
+) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	seed(board)
 	const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
-		Layer.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Layer.provide(
+			Api.toLayer(
+				Effect.sync(() =>
+					handlers(board, PLAIN_HEADERS, undefined, (machines) =>
+						Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
+					),
+				),
+			),
+		),
 	)
 	const layer = KiraData.pipe(
 		Layer.provideMerge(client),

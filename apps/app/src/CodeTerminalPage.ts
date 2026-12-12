@@ -4,7 +4,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { harnessLabel, MachinesOnline } from "./Code.ts"
+import { harnessLabel } from "./Code.ts"
 import { mayMove } from "./CodeRows.ts"
 import {
 	AgentNames,
@@ -157,7 +157,6 @@ export const CodeTerminalPage = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
 		machines: { query: Machines, args: () => ({}) },
-		online: { query: MachinesOnline, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
@@ -182,10 +181,6 @@ export const CodeTerminalPage = Html.component({
 		)?.session
 		const machine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
 			(each) => each.id === card?.machine,
-		)
-		const online = Option.getOrElse(
-			AsyncResult.value(h.queries.online),
-			(): ReadonlyArray<string> => [],
 		)
 		const owner = Option.getOrElse(AsyncResult.value(h.queries.people), () => []).find(
 			(each) => each.email === card?.owner,
@@ -212,7 +207,7 @@ export const CodeTerminalPage = Html.component({
 					"an agent")
 		const from = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.asked ?? null
 		const machineName = machine?.name ?? "its machine"
-		const up = model.line?.online ?? (machine !== undefined && online.includes(machine.id))
+		const up = model.line?.online ?? machine?.online === true
 		const person =
 			card === undefined ? "" : mine ? (me?.name ?? "You") : (owner?.name ?? card.owner)
 		return h.div.attrs(sx(styles.page)).children(

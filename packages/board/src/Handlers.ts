@@ -83,6 +83,12 @@ export const handlers = (
 	names: CallerHeaders,
 	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
 	importMoved: (id: string) => Effect.Effect<void> = () => Effect.void,
+	/**
+	 * Which of these machines have their line up. The board does not know: a
+	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
+	 */
+	linesUp: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>> = () =>
+		Effect.succeed(new Set()),
 ) => {
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board)
@@ -341,7 +347,14 @@ export const handlers = (
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
 			),
-		Machines: (_, { headers }) => read("Machines", headers, (actor) => board.machines.all(actor)),
+		Machines: (_, { headers }) =>
+			Effect.flatMap(
+				read("Machines", headers, (actor) => board.machines.all(actor)),
+				(machines) =>
+					Effect.map(linesUp(machines.map((each) => each.id)), (up) =>
+						machines.map((machine) => ({ ...machine, online: up.has(machine.id) })),
+					),
+			),
 		MachineRename: ({ id, name }, { headers }) =>
 			change("MachineRename", headers, (actor) => board.machines.rename(id, name, actor)),
 		MachineRevoke: ({ id }, { headers }) =>

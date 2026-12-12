@@ -277,6 +277,40 @@ describe("code sessions", () => {
 			assert.ok(!history("code_session", "m1").some((line) => line.field === "state"))
 		})
 
+		it("a machine's word moves the pulse only when it changes how the session stands", () => {
+			const made = withMachines()
+			const { code, history, backup } = made
+			code.start(ON_MINI, ada(), "k1")
+			code.placed("m1", "t7", ada(), "k2")
+			const lines = history("code_session", "m1").length
+			let pulse = made.pulse()
+			const moved = () => {
+				const before = pulse
+				pulse = made.pulse()
+				return pulse - before
+			}
+			code.told("m1", "working", ada(), 5)
+			assert.strictEqual(moved(), 1)
+			// said again the same: nothing is written, and no page reads again
+			code.told("m1", "working", ada(), 6)
+			assert.strictEqual(moved(), 0)
+			assert.strictEqual(code.get("m1")?.updatedAt, 5)
+			code.told("m1", "waiting", ada(), 7)
+			code.told("m1", "ended", ada(), 8)
+			assert.strictEqual(moved(), 2)
+			// ended stays ended, silently
+			code.told("m1", "working", ada(), 9)
+			assert.strictEqual(moved(), 0)
+			// a reading is no change: no history, and a beat is nothing a backup holds
+			assert.strictEqual(history("code_session", "m1").length, lines)
+			assert.ok(!("beats" in backup().tables))
+			// a change after beats still moves it on: the pulse only grows
+			code.edit("m1", "title", ON_MINI.title, "Renamed", ada(), "k3")
+			assert.strictEqual(moved(), 1)
+			made.beat()
+			assert.strictEqual(moved(), 1)
+		})
+
 		it("leaves out a session whose columns hold no life, and says which", () => {
 			const sql = memory()
 			const said: Array<string> = []
