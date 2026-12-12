@@ -17,7 +17,7 @@ import { Spoken } from "./Spoken.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { workspaceListLabels } from "./locale/en/workspaceList.ts"
-import { actionsOf, displayEntries as entriesOf, displayPicked as pickedOf, foldWorking, statusWords, type WorkspaceAction, type WorkspaceDisplay, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus, type WorkspaceFact } from "./WorkspaceList.core.ts"
+import { actionsOf, type DisplaySection, displayEntries as entriesOf, displayPicked as pickedOf, foldWorking, statusWords, type WorkspaceAction, type WorkspaceDisplay, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus, type WorkspaceFact } from "./WorkspaceList.core.ts"
 import { countLabel } from "./locale/labels.ts"
 
 const { t } = labels(workspaceListLabels)
@@ -34,7 +34,7 @@ const { t } = labels(workspaceListLabels)
 //     onEmit: { RequestedOpen: ..., RequestedArchive: ..., RequestedNew: ..., RequestedToggleGroup: ... } })
 
 export { statusWords, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus }
-export { arrangeWorkspaces, defaultWorkspaceDisplay, displayEntries, displayPicked, dueToArchive, foldWorking, isWorking, statusGroupName, WorkspaceAction, WorkspaceDisplay } from "./WorkspaceList.core.ts"
+export { arrangeWorkspaces, defaultWorkspaceDisplay, DISPLAY_SECTIONS, type DisplaySection, displayEntries, displayPicked, dueToArchive, foldWorking, isWorking, statusGroupName, WorkspaceAction, WorkspaceDisplay } from "./WorkspaceList.core.ts"
 
 const WorkspaceListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedGroup: { group: Schema.String },
@@ -422,6 +422,8 @@ export interface WorkspaceDisplayMenuOptions<M> {
 	readonly key?: string
 	readonly display: WorkspaceDisplay
 	readonly onChange: (display: WorkspaceDisplay) => M
+	/** the parts the menu offers: every part by default; a list leaves out what it doesn't honor */
+	readonly sections?: ReadonlyArray<DisplaySection>
 }
 
 /** The Display menu for a Workspace List: grouping, order, folding working agents, archiving finished ones, the facts rows show. */
@@ -431,7 +433,7 @@ export const WorkspaceDisplayMenu = <M>(h: Html.H<M>, o: WorkspaceDisplayMenuOpt
 		...(o.key === undefined ? {} : { key: o.key }),
 		props: {
 			label: t(h, "workspaceList.display"), iconOnly: true, icon: "sliders", emphasis: "ghost", size: "sm", align: "end",
-			entries: entriesOf(o.display, (key, vars) => t(h, key, vars)),
+			entries: entriesOf(o.display, (key, vars) => t(h, key, vars), o.sections),
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) => changed(pickedOf(o.display, { _tag: "RequestedPickRadio", group, value })),

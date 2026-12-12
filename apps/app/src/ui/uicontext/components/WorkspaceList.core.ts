@@ -76,6 +76,8 @@ export const WorkspaceDisplay = /* @__PURE__ */ Schema.Struct({
 	archiveAfter: Schema.NullOr(Schema.Number),
 	/** the facts rows show */
 	facts: Schema.Array(WorkspaceFact),
+	/** whose workspaces show: the reader's own, or everyone's; absent where a list has only the reader's */
+	whose: Schema.optional(Schema.Literals(["mine", "everyone"])),
 })
 export type WorkspaceDisplay = typeof WorkspaceDisplay.Type
 
@@ -194,6 +196,7 @@ type Say = (key: WorkspaceListKey, vars?: Readonly<Record<string, string>>) => s
 
 const factKey = { activity: "workspaceList.factActivity", branch: "workspaceList.factBranch", change: "workspaceList.factChange", age: "workspaceList.factAge", owner: "workspaceList.factOwner" } as const
 const orderKey = { activity: "workspaceList.orderActivity", created: "workspaceList.orderCreated", title: "workspaceList.orderTitle" } as const
+const whoseKey = { mine: "workspaceList.whoseMine", everyone: "workspaceList.whoseEveryone" } as const
 const groupKey = { repository: "workspaceList.groupRepository", status: "workspaceList.groupStatus", none: "workspaceList.groupNone" } as const
 
 /** "1 hour", "1 day", "3 days", "1 week": an archive delay in the reader's words. */
@@ -201,23 +204,45 @@ export const archiveAfterWords = (hours: (typeof ARCHIVE_AFTER)[number], say: Sa
 
 const NEVER = "never"
 
-/** The Display menu: grouping, ordering, folding working agents, archiving finished ones, and the facts rows show. */
-export const displayEntries = (display: WorkspaceDisplay, say: Say): ReadonlyArray<MenuEntry> => [
-	{ _tag: "Radio", group: "grouping", label: say("workspaceList.grouping"), value: display.grouping, options: (["repository", "status", "none"] as const).map((g) => ({ value: g, label: say(groupKey[g]) })) },
-	{ _tag: "Radio", group: "ordering", label: say("workspaceList.ordering"), value: display.ordering, options: (["activity", "created", "title"] as const).map((g) => ({ value: g, label: say(orderKey[g]) })) },
-	{ _tag: "Separator" },
-	{ _tag: "Checkbox", value: "foldWorking", label: say("workspaceList.foldWorking"), checked: display.foldWorking },
-	{
-		_tag: "Submenu", value: "archiveAfter", label: say("workspaceList.archiveAfter"),
-		entries: [{
-			_tag: "Radio", group: "archiveAfter", label: say("workspaceList.archiveAfter"), value: display.archiveAfter === null ? NEVER : String(display.archiveAfter),
-			options: [{ value: NEVER, label: say("workspaceList.never") }, ...ARCHIVE_AFTER.map((h) => ({ value: String(h), label: archiveAfterWords(h, say) }))],
-		}],
-	},
-	{ _tag: "Separator" },
-	{ _tag: "Label", label: say("workspaceList.facts") },
-	...WORKSPACE_FACTS.map((f) => ({ _tag: "Checkbox" as const, value: `fact:${f}`, label: say(factKey[f]), checked: display.facts.includes(f) })),
-]
+/** The parts of a Display menu a list can offer: a list leaves out what it doesn't honor. */
+export type DisplaySection = "whose" | "grouping" | "ordering" | "foldWorking" | "archiveAfter" | "facts"
+export const DISPLAY_SECTIONS: ReadonlyArray<DisplaySection> = ["whose", "grouping", "ordering", "foldWorking", "archiveAfter", "facts"]
+
+/**
+ * The Display menu: whose workspaces show, grouping, ordering, folding working agents, archiving
+ * finished ones, and the facts rows show; only the `sections` given. "Whose" shows only when the
+ * display has one.
+ */
+export const displayEntries = (display: WorkspaceDisplay, say: Say, sections: ReadonlyArray<DisplaySection> = DISPLAY_SECTIONS): ReadonlyArray<MenuEntry> => {
+	const offers = (section: DisplaySection) => sections.includes(section)
+	const clusters: ReadonlyArray<ReadonlyArray<MenuEntry | false>> = [
+		[
+			offers("whose") && display.whose !== undefined && {
+				_tag: "Radio", group: "whose", label: say("workspaceList.whose"), value: display.whose,
+				options: (["mine", "everyone"] as const).map((w) => ({ value: w, label: say(whoseKey[w]) })),
+			},
+		],
+		[
+			offers("grouping") && { _tag: "Radio", group: "grouping", label: say("workspaceList.grouping"), value: display.grouping, options: (["repository", "status", "none"] as const).map((g) => ({ value: g, label: say(groupKey[g]) })) },
+			offers("ordering") && { _tag: "Radio", group: "ordering", label: say("workspaceList.ordering"), value: display.ordering, options: (["activity", "created", "title"] as const).map((g) => ({ value: g, label: say(orderKey[g]) })) },
+		],
+		[
+			offers("foldWorking") && { _tag: "Checkbox", value: "foldWorking", label: say("workspaceList.foldWorking"), checked: display.foldWorking },
+			offers("archiveAfter") && {
+				_tag: "Submenu", value: "archiveAfter", label: say("workspaceList.archiveAfter"),
+				entries: [{
+					_tag: "Radio", group: "archiveAfter", label: say("workspaceList.archiveAfter"), value: display.archiveAfter === null ? NEVER : String(display.archiveAfter),
+					options: [{ value: NEVER, label: say("workspaceList.never") }, ...ARCHIVE_AFTER.map((h) => ({ value: String(h), label: archiveAfterWords(h, say) }))],
+				}],
+			},
+		],
+		offers("facts")
+			? [{ _tag: "Label", label: say("workspaceList.facts") }, ...WORKSPACE_FACTS.map((f) => ({ _tag: "Checkbox" as const, value: `fact:${f}`, label: say(factKey[f]), checked: display.facts.includes(f) }))]
+			: [],
+	]
+	const kept = clusters.map((cluster) => cluster.filter((entry): entry is MenuEntry => entry !== false)).filter((cluster) => cluster.length > 0)
+	return kept.flatMap((cluster, i) => (i === 0 ? cluster : [{ _tag: "Separator" } as const, ...cluster]))
+}
 
 /** The display a Display menu pick asks for, or undefined when it changes nothing. */
 export const displayPicked = (display: WorkspaceDisplay, pick: { readonly _tag: "RequestedPickRadio"; readonly group: string; readonly value: string } | { readonly _tag: "RequestedToggle"; readonly value: string; readonly checked: boolean }): WorkspaceDisplay | undefined => {
@@ -228,6 +253,7 @@ export const displayPicked = (display: WorkspaceDisplay, pick: { readonly _tag: 
 		return { ...display, facts: WORKSPACE_FACTS.filter((f) => (f === fact ? pick.checked : display.facts.includes(f))) }
 	}
 	switch (pick.group) {
+		case "whose": return (pick.value === "mine" || pick.value === "everyone") && display.whose !== undefined && pick.value !== display.whose ? { ...display, whose: pick.value } : undefined
 		case "grouping": return pick.value === "repository" || pick.value === "status" || pick.value === "none" ? (pick.value === display.grouping ? undefined : { ...display, grouping: pick.value }) : undefined
 		case "ordering": return pick.value === "activity" || pick.value === "created" || pick.value === "title" ? (pick.value === display.ordering ? undefined : { ...display, ordering: pick.value }) : undefined
 		case "archiveAfter": {
