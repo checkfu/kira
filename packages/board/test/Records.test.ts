@@ -179,3 +179,26 @@ describe("Records.amend", () => {
 		assert.isUndefined(records.ran("a"))
 	})
 })
+
+describe("Records.undo on a field with no parts", () => {
+	it("keeps the whole value in the line, puts it back whole, and refuses as Changed once it moved", () => {
+		const made = board()
+		made.issues.edit("t", "title", "Fix", "Fix the door", person(ADA, 3), "e1")
+		const [line] = made.history("issue", "t").filter((each) => each.field === "title")
+		assert.deepStrictEqual([line?.was, line?.now, line?.undoes], ["Fix", "Fix the door", null])
+		made.undo(line?.seq ?? 0, person(ADA, 4), "u1")
+		const undo = made.history("issue", "t").at(-1)
+		assert.deepStrictEqual(
+			[undo?.field, undo?.was, undo?.now, undo?.undoes],
+			["title", "Fix the door", "Fix", line?.seq],
+		)
+		assert.strictEqual(made.issues.get("t")?.title, "Fix")
+		// a later change stands over the line: its undo is refused, and nothing moves
+		made.issues.edit("t", "title", "Fix", "Fix it", person(BEN, 5), "e2")
+		assert.strictEqual(
+			tagOf(() => made.undo(undo?.seq ?? 0, person(ADA, 6), "u2")),
+			"Changed",
+		)
+		assert.strictEqual(made.issues.get("t")?.title, "Fix it")
+	})
+})

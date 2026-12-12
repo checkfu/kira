@@ -222,11 +222,18 @@ const shownTable = (row: typeof TableRow.Type): DataTable => ({
 	fields: fieldsOf(row.fields),
 	archived: row.archived === 1,
 })
-const shownRow = (row: typeof RowRow.Type): DataRow => ({
-	...row,
-	cells: cellsOf(row.cells),
-	archived: row.archived === 1,
-})
+/**
+ * A row as read: only the cells of fields its table has, retired ones too, so a reader never
+ * meets a cell it can't place. Cells that can't be read at all read as none.
+ */
+const shownRow = (row: typeof RowRow.Type, fields: ReadonlyArray<TableField>): DataRow => {
+	const ids = new Set(fields.map((field) => field.id))
+	return {
+		...row,
+		cells: Object.fromEntries(Object.entries(cellsOf(row.cells)).filter(([id]) => ids.has(id))),
+		archived: row.archived === 1,
+	}
+}
 
 /** Whether a record a link names is here. */
 const LINKED: Readonly<Record<typeof LinkType.Type, string>> = {
@@ -400,13 +407,12 @@ const revertCells = (record: StoredRow, was: Value, now: Value) => {
 	const putBack: Record<string, CellValue> = {}
 	const leaving: Record<string, CellValue> = {}
 	for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
-		if (same(current[id], after[id])) {
-			putBack[id] = before[id] ?? null
-			leaving[id] = after[id] ?? null
+		// one cell moved since: nothing is put back, and the undo says Changed
+		if (!same(current[id], after[id])) {
+			return undefined
 		}
-	}
-	if (Object.keys(putBack).length === 0) {
-		return undefined
+		putBack[id] = before[id] ?? null
+		leaving[id] = after[id] ?? null
 	}
 	return {
 		full: cellsText({ ...current, ...putBack }),
@@ -485,7 +491,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 	}
 	const readRow = (id: string): DataRow | undefined => {
 		const [row] = rows(sql, RowRow, `SELECT ${ROW_COLUMNS} FROM data_rows WHERE id = ?`, id)
-		return row === undefined ? undefined : shownRow(row)
+		return row === undefined ? undefined : shownRow(row, readTable(row.table)?.fields ?? [])
 	}
 	const row = (id: string): DataRow => {
 		const found = readRow(id)
@@ -774,6 +780,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			) {
 				throw refusal("BadInput", "That isn't a place in this table.")
 			}
+			const fields = readTable(tableId)?.fields ?? []
 			const take = Math.min(Math.max(page.take, 1), 500)
 			const found = rows(
 				sql,
@@ -785,7 +792,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				page.archived === true ? 1 : 0,
 				...(page.after === undefined ? [] : [at ?? 0, at ?? 0, after ?? ""]),
 				take + 1,
-			).map(shownRow)
+			).map((each) => shownRow(each, fields))
 			const shown = found.slice(0, take)
 			const last = shown.at(-1)
 			return {

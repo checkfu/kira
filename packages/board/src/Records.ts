@@ -48,13 +48,14 @@ export interface RecordType {
 	/**
 	 * A field whose value has parts (a row's cells): a change of it writes the whole value to its
 	 * column, while its line holds only the parts that moved, before and after. Undoing a line
-	 * puts back each of its parts that still stands, through `revert`, and leaves the rest.
+	 * puts back all of its parts, through `revert`, the others as they are; when one of its parts
+	 * has moved since, the undo is refused as Changed, as an undo of any field is.
 	 */
 	readonly parts?: {
 		readonly field: string
 		/**
-		 * The value with a line's parts put back where they still stand, and the parts it puts
-		 * back as a line of its own; undefined when none still stands.
+		 * The value with a line's parts put back, and the parts it puts back as a line of its own;
+		 * undefined when one of them has moved since.
 		 */
 		readonly revert: (
 			record: Row,
