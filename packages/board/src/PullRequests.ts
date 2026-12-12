@@ -27,6 +27,24 @@ export const githubActor = (at: number): Actor => ({
 export const PullRequestState = Schema.Literals(["open", "merged", "closed"])
 export type PullRequestState = typeof PullRequestState.Type
 
+/** How one check on a pull request's head stands. */
+export const CheckState = Schema.Literals(["passed", "failed", "running"])
+export type CheckState = typeof CheckState.Type
+
+/** The most checks a pull request lists. */
+export const CHECKS_SHOWN = 50
+
+/** The checks the code host ran on a pull request's head, and how they stand together. */
+export const Checks = Schema.Struct({
+	/** failing if any failed, running while any runs, passing once all passed */
+	state: Schema.Literals(["passing", "failing", "running"]),
+	/** each by its name, which is the code host's words: from outside */
+	runs: Schema.Array(
+		Schema.Struct({ name: Schema.String, state: CheckState, url: Schema.NullOr(Schema.String) }),
+	),
+})
+export type Checks = typeof Checks.Type
+
 /** A pull request as Kira keeps it. Its title is the code host's words: from outside. */
 export const PullRequest = Schema.Struct({
 	id: Schema.String,
@@ -38,10 +56,39 @@ export const PullRequest = Schema.Struct({
 	state: PullRequestState,
 	/** the coding session whose branch it is, when it is one */
 	session: Schema.NullOr(Schema.String),
+	/** the checks on its head, once the code host told of one; null before */
+	checks: Schema.NullOr(Checks),
 	/** what it says is always from outside: its author is whoever the code host let write */
 	outside: Schema.Literal(true),
 })
 export type PullRequest = typeof PullRequest.Type
+
+/** What the code host said of one check run. Its name is outside text. */
+export interface CheckSeen {
+	/** owner/name, as the host spells it */
+	readonly repo: string
+	/** the commit it ran on */
+	readonly sha: string
+	readonly name: string
+	/** queued, in_progress, completed, and the like */
+	readonly status: string
+	/** once completed: success, failure, neutral, skipped, cancelled, timed_out, action_required */
+	readonly conclusion: string | null
+	/** where the code host shows it */
+	readonly url: string | null
+}
+
+/** How a check stands from what the code host said of it. */
+export const checkState = (status: string, conclusion: string | null): CheckState =>
+	status !== "completed"
+		? "running"
+		: conclusion === "success" || conclusion === "neutral" || conclusion === "skipped"
+			? "passed"
+			: "failed"
+
+/** An address on the code host itself, or nothing: a check's link is shown only if it goes there. */
+const onGitHub = (url: string | null): string | null =>
+	url !== null && url.startsWith("https://github.com/") ? url.slice(0, 500) : null
 
 /** What the code host said of a pull request. Its title, body and branch are outside text. */
 export interface PullRequestSeen {
@@ -54,6 +101,8 @@ export interface PullRequestSeen {
 	readonly body: string
 	/** the branch it is from */
 	readonly branch: string
+	/** the commit at its head, when the host said */
+	readonly head?: string
 }
 
 /** The statuses a pull request's opening moves on to in progress. */
@@ -91,8 +140,6 @@ const Row = Schema.Struct({
 })
 const COLUMNS = "id, repo, number, title, url, state, session, opened_at AS openedAt"
 
-const shown = ({ openedAt: _, ...row }: typeof Row.Type): PullRequest => ({ ...row, outside: true })
-
 export const makePullRequests = (
 	sql: Sql,
 	board: {
@@ -108,6 +155,40 @@ export const makePullRequests = (
 ) => {
 	const read = (id: string) =>
 		rows(sql, Row, `SELECT ${COLUMNS} FROM code_changes WHERE id = ?`, id)[0]
+	/** The checks on a pull request's head, once there is one. */
+	const checksOf = (change: string): Checks | null => {
+		const runs = rows(
+			sql,
+			Schema.Struct({
+				name: Schema.String,
+				status: Schema.String,
+				conclusion: Schema.NullOr(Schema.String),
+				url: Schema.NullOr(Schema.String),
+			}),
+			`SELECT name, status, conclusion, url FROM code_change_checks
+			WHERE change = ? AND sha = (SELECT head FROM code_changes WHERE id = ?)
+			ORDER BY name LIMIT ${CHECKS_SHOWN}`,
+			change,
+			change,
+		).map((run) => ({
+			name: run.name,
+			state: checkState(run.status, run.conclusion),
+			url: run.url,
+		}))
+		if (runs.length === 0) {
+			return null
+		}
+		const states = new Set(runs.map((run) => run.state))
+		return {
+			state: states.has("failed") ? "failing" : states.has("running") ? "running" : "passing",
+			runs,
+		}
+	}
+	const shown = ({ openedAt: _, ...row }: typeof Row.Type): PullRequest => ({
+		...row,
+		checks: checksOf(row.id),
+		outside: true,
+	})
 	return {
 		/**
 		 * What the code host said of a pull request. On a repository no
@@ -129,11 +210,14 @@ export const makePullRequests = (
 				const before = read(id)
 				const session = sessionOf(given.branch, board.sessionExists)
 				const openedAt = before?.openedAt ?? at
+				const head =
+					given.head !== undefined && /^[0-9a-f]{40}$/u.test(given.head) ? given.head : null
 				sql.run(
-					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END)
 					ON CONFLICT (id) DO UPDATE SET title = excluded.title, url = excluded.url,
-						state = excluded.state, session = excluded.session, at = excluded.at`,
+						state = excluded.state, session = excluded.session, at = excluded.at,
+						head = coalesce(excluded.head, head), merged_at = coalesce(merged_at, excluded.merged_at)`,
 					id,
 					repo,
 					given.number,
@@ -143,7 +227,14 @@ export const makePullRequests = (
 					session,
 					openedAt,
 					at,
+					head,
+					given.state,
+					at,
 				)
+				// a new head: checks on the old one are not its checks
+				if (head !== null) {
+					sql.run("DELETE FROM code_change_checks WHERE change = ? AND sha != ?", id, head)
+				}
 				// the issues it fixes, as its body says now: standing ones, in a project on this repository
 				const fixed = fixedIn(given.body, board.prefix()).flatMap((number) => {
 					const issue = board.issueByNumber(number)
@@ -195,6 +286,47 @@ export const makePullRequests = (
 					}
 					return [{ issue: issue.id, to: target }]
 				})
+			}),
+
+		/**
+		 * What the code host said of a check run: kept on each pull request on
+		 * that repository whose head it ran on, as a reading. One on another
+		 * commit, or a repository no project has, is not kept. Answers how many
+		 * pull requests it was kept on.
+		 */
+		checked: (given: CheckSeen, at: number): number =>
+			sql.atomically(() => {
+				const repo = given.repo.toLowerCase()
+				if (board.projectsOn(repo).length === 0 || !/^[0-9a-f]{40}$/u.test(given.sha)) {
+					return 0
+				}
+				const changes = rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM code_changes WHERE repo = ? AND head = ?",
+					repo,
+					given.sha,
+				)
+				for (const change of changes) {
+					sql.run(
+						`INSERT INTO code_change_checks (change, name, sha, status, conclusion, url, at)
+						VALUES (?, ?, ?, ?, ?, ?, ?)
+						ON CONFLICT (change, name) DO UPDATE SET sha = excluded.sha, status = excluded.status,
+							conclusion = excluded.conclusion, url = excluded.url, at = excluded.at
+						WHERE excluded.at >= code_change_checks.at`,
+						change.id,
+						given.name.slice(0, 200),
+						given.sha,
+						given.status.slice(0, 40),
+						given.conclusion === null ? null : given.conclusion.slice(0, 40),
+						onGitHub(given.url),
+						at,
+					)
+				}
+				if (changes.length > 0) {
+					board.beat()
+				}
+				return changes.length
 			}),
 
 		/** The pull requests that say they fix an issue, newest first. */

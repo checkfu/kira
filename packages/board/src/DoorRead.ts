@@ -529,11 +529,21 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				...(pulls.length === 0
 					? {}
 					: {
-							pullRequests: pulls.map(({ number, title, url, state }) => ({
+							pullRequests: pulls.map(({ number, title, url, state, checks }) => ({
 								number,
 								title,
 								url,
 								state,
+								...(checks === null
+									? {}
+									: {
+											checks: {
+												state: checks.state,
+												failed: checks.runs
+													.filter((run) => run.state === "failed")
+													.map((run) => run.name),
+											},
+										}),
 							})),
 						}),
 				// what GitHub says is from outside, as anything else that came from there

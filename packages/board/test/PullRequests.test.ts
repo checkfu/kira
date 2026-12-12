@@ -3,7 +3,7 @@ import { makeBoard } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { fixedIn, GITHUB } from "../src/PullRequests.ts"
-import type { PullRequestSeen } from "../src/PullRequests.ts"
+import type { CheckSeen, PullRequestSeen } from "../src/PullRequests.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -41,6 +41,7 @@ const pull = (over: Partial<PullRequestSeen> = {}): PullRequestSeen => ({
 })
 
 const statusOf = (made: ReturnType<typeof board>, id: string) => made.issues.get(id)?.status
+const checksOn = (made: ReturnType<typeof board>) => made.pullRequests.fixing("i1")[0]?.checks
 
 describe("pull requests from the code host", () => {
 	it("reads the issues a body says it fixes, under the workspace's prefix only", () => {
@@ -82,6 +83,7 @@ describe("pull requests from the code host", () => {
 				url: "https://github.com/acme/web/pull/7",
 				state: "merged",
 				session: null,
+				checks: null,
 				outside: true,
 			},
 		])
@@ -215,5 +217,114 @@ describe("pull requests from the code host", () => {
 			},
 		])
 		assert.isTrue(after?.outside)
+	})
+
+	describe("its checks", () => {
+		const HEAD = "a".repeat(40)
+		const NEXT = "b".repeat(40)
+		const check = (over: Partial<CheckSeen> = {}): CheckSeen => ({
+			repo: "acme/web",
+			sha: HEAD,
+			name: "test",
+			status: "completed",
+			conclusion: "success",
+			url: "https://github.com/acme/web/runs/1",
+			...over,
+		})
+
+		it("keeps a check run on the pull request whose head it ran on, and says how they stand together", () => {
+			const made = board()
+			made.pullRequests.seen(pull({ head: HEAD }), 100)
+			assert.isNull(checksOn(made))
+			assert.strictEqual(
+				made.pullRequests.checked(check({ status: "in_progress", conclusion: null }), 110),
+				1,
+			)
+			assert.strictEqual(checksOn(made)?.state, "running")
+			made.pullRequests.checked(check({ name: "lint", conclusion: "failure" }), 120)
+			assert.strictEqual(checksOn(made)?.state, "failing")
+			made.pullRequests.checked(check({ name: "lint", conclusion: "success" }), 130)
+			made.pullRequests.checked(check(), 140)
+			assert.deepStrictEqual(checksOn(made), {
+				state: "passing",
+				runs: [
+					{ name: "lint", state: "passed", url: "https://github.com/acme/web/runs/1" },
+					{ name: "test", state: "passed", url: "https://github.com/acme/web/runs/1" },
+				],
+			})
+		})
+
+		it("keeps none on another commit, another repository, or a pull request it never heard of", () => {
+			const made = board()
+			made.pullRequests.seen(pull({ head: HEAD }), 100)
+			assert.strictEqual(made.pullRequests.checked(check({ sha: NEXT }), 110), 0)
+			assert.strictEqual(made.pullRequests.checked(check({ repo: "evil/web" }), 110), 0)
+			assert.strictEqual(made.pullRequests.checked(check({ sha: "not a sha" }), 110), 0)
+			assert.isNull(checksOn(made))
+		})
+
+		it("drops the checks of an old head once the pull request moves on", () => {
+			const made = board()
+			made.pullRequests.seen(pull({ head: HEAD }), 100)
+			made.pullRequests.checked(check({ conclusion: "failure" }), 110)
+			made.pullRequests.seen(pull({ head: NEXT }), 120)
+			assert.isNull(checksOn(made))
+			// a late word of the old head is not kept
+			assert.strictEqual(made.pullRequests.checked(check(), 130), 0)
+			made.pullRequests.checked(check({ sha: NEXT }), 140)
+			assert.strictEqual(checksOn(made)?.state, "passing")
+		})
+
+		it("keeps the newest word of a check when words come out of order", () => {
+			const made = board()
+			made.pullRequests.seen(pull({ head: HEAD }), 100)
+			made.pullRequests.checked(check({ conclusion: "failure" }), 200)
+			made.pullRequests.checked(check({ status: "queued", conclusion: null }), 150)
+			assert.strictEqual(checksOn(made)?.state, "failing")
+		})
+
+		it("shows a check's link only when it goes to GitHub", () => {
+			const made = board()
+			made.pullRequests.seen(pull({ head: HEAD }), 100)
+			made.pullRequests.checked(check({ url: "https://evil.example/run" }), 110)
+			assert.isNull(checksOn(made)?.runs[0]?.url)
+		})
+
+		it("tells a bot how a session's pull request's checks stand, and which failed", () => {
+			const made = board()
+			made.bots.connect(CLAUDE, "Claude", person(ADA, 1))
+			const session = made.code.host(
+				{ id: "s1", title: "Fix", prompt: "Fix it", issue: "i1" },
+				ada(5),
+				"s1",
+			)
+			made.pullRequests.seen(pull({ branch: `kira/${session.id}`, head: HEAD }), 100)
+			made.pullRequests.checked(check({ name: "lint", conclusion: "failure" }), 110)
+			made.pullRequests.checked(check(), 110)
+			const call: DoorCall = {
+				actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+				link: (path) => `https://app.example${path}`,
+				newId: (type) => `${type}_x`,
+			}
+			const { get } = makeDoor(made, false)
+			assert.deepStrictEqual(get({ code: session.id }, call).code?.pullRequests?.[0]?.checks, {
+				state: "failing",
+				failed: ["lint"],
+			})
+		})
+	})
+
+	it("keeps when it first heard a pull request merged, whatever it hears of it after", () => {
+		const sql = memory()
+		const kept = makeBoard(sql)
+		kept.people.join(ADA, "Ada", person(ADA, 1))
+		kept.projects.create({ id: "p1", title: "Web" }, ada(2), "p1")
+		kept.projects.edit("p1", "repo", null, REPO, ada(2), "p1r")
+		kept.pullRequests.seen(pull(), 100)
+		kept.pullRequests.seen(pull({ state: "merged" }), 200)
+		kept.pullRequests.seen(pull({ state: "merged", title: "Renamed after" }), 300)
+		assert.deepStrictEqual(sql.all("SELECT at, merged_at AS mergedAt FROM code_changes"), [
+			{ at: 300, mergedAt: 200 },
+		])
 	})
 })

@@ -1048,5 +1048,20 @@ CREATE INDEX code_change_fixes_issue ON code_change_fixes (issue);
 	// an error group's issue, filed by the board when it spiked, and the day it last posted there
 	`ALTER TABLE error_groups ADD COLUMN issue TEXT;
 ALTER TABLE error_groups ADD COLUMN posted_day INTEGER;
+`, // a pull request's head commit, and the checks the code host ran on it: readings, no history
+	`
+ALTER TABLE code_changes ADD COLUMN head TEXT;
+-- when Kira first heard it was merged; at stays when it last heard anything of it
+ALTER TABLE code_changes ADD COLUMN merged_at INTEGER;
+CREATE TABLE code_change_checks (
+	change TEXT NOT NULL,
+	name TEXT NOT NULL,
+	sha TEXT NOT NULL,
+	status TEXT NOT NULL,
+	conclusion TEXT,
+	url TEXT,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (change, name)
+) WITHOUT ROWID;
 `,
 ]
