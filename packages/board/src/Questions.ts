@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
-import type { Sql, Value } from "./Sql.ts"
+import type { Bind, Sql } from "./Sql.ts"
 
 // Saved questions: what a dashboard's chart asks of the lake. The lake is a few fixed, read-only
 // views over the board's own tables, with columns only: no message, no description, no sample.
@@ -49,7 +49,12 @@ export const LAKE: Readonly<Record<string, Readonly<Record<string, Kind>>>> = {
 	},
 }
 
-export const LakeView = Schema.Literals(["lake_issues", "lake_sessions", "lake_changes", "lake_error_counts"])
+export const LakeView = Schema.Literals([
+	"lake_issues",
+	"lake_sessions",
+	"lake_changes",
+	"lake_error_counts",
+])
 export type LakeView = typeof LakeView.Type
 
 const Column = Schema.String.check(Schema.isMaxLength(64))
@@ -115,15 +120,21 @@ const timeOf = (view: LakeView) => {
 }
 
 /** A question as one SELECT and its bound values: every name checked, every value bound. */
-export const compile = (question: Question, now: number): { readonly query: string; readonly binds: ReadonlyArray<Value> } => {
+export const compile = (
+	question: Question,
+	now: number,
+): { readonly query: string; readonly binds: ReadonlyArray<Bind> } => {
 	if (!Schema.is(Question)(question)) {
-		throw refusal("BadInput", "That isn't a question: a view, filters, a measure, an order, a limit and a shape.")
+		throw refusal(
+			"BadInput",
+			"That isn't a question: a view, filters, a measure, an order, a limit and a shape.",
+		)
 	}
 	if (question.limit > MOST_ROWS) {
 		throw refusal("BadInput", `A question answers at most ${MOST_ROWS} rows.`)
 	}
 	const { view } = question
-	const binds: Array<Value> = []
+	const binds: Array<Bind> = []
 	const where = question.filters.map((filter) => {
 		if (filter.op === "since") {
 			if (typeof filter.value !== "number") {
@@ -134,17 +145,19 @@ export const compile = (question: Question, now: number): { readonly query: stri
 		}
 		const column = columnOf(view, filter.column)
 		if (filter.op === "in") {
-			const values = Array.isArray(filter.value) ? filter.value : [filter.value]
+			const given = filter.value
+			const values = typeof given === "object" ? given : [given]
 			if (values.length === 0) {
 				throw refusal("BadInput", "in takes at least one value.")
 			}
 			binds.push(...values)
 			return `${column} IN (${values.map(() => "?").join(", ")})`
 		}
-		if (Array.isArray(filter.value)) {
+		const one = filter.value
+		if (typeof one === "object") {
 			throw refusal("BadInput", `${filter.op} takes one value.`)
 		}
-		binds.push(filter.value)
+		binds.push(one)
 		return `${column} ${OPS[filter.op]} ?`
 	})
 	const measure =
@@ -185,7 +198,11 @@ export const ask = (sql: Sql, question: Question, now: number): ReadonlyArray<An
 	const { query, binds } = compile(question, now)
 	return rows(
 		sql,
-		Schema.Struct({ label: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])), series: Schema.NullOr(Schema.String), value: Schema.Finite }),
+		Schema.Struct({
+			label: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+			series: Schema.NullOr(Schema.String),
+			value: Schema.Finite,
+		}),
 		query,
 		...binds,
 	).map((row) => ({ ...row, label: row.label === null ? null : String(row.label) }))

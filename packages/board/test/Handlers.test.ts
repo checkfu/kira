@@ -512,6 +512,9 @@ describe("the server's answers", () => {
 				),
 				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
 				AcceptHunk: refusedTag(api.HunkAccept({ suggestion: "s", i: 0, key: "h" }, CLAUDE)),
+				Dashboard: refusedTag(
+					api.DashboardCreate({ dashboard: { id: "dash_x", title: "Mine" }, key: "dc" }, CLAUDE),
+				),
 				ReviewSession: refusedTag(
 					api.SessionReview({ bot: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),

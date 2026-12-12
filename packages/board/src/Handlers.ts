@@ -455,6 +455,25 @@ export const handlers = (
 							: { number: issue.number, title: issue.title, status: issue.status },
 				}
 			}),
+		DashboardList: ({ archived }, { headers }) =>
+			read("DashboardList", headers, () => board.dashboards.list(archived === true)),
+		DashboardGet: ({ id }, { headers }) =>
+			read("DashboardGet", headers, (actor) => {
+				const dashboard = found(board.dashboards.get(id))
+				return {
+					dashboard,
+					charts: board.dashboards.answered(dashboard, actor.at),
+					history: board.history("dashboard", id),
+				}
+			}),
+		DashboardCreate: ({ dashboard, key }, { headers }) =>
+			change("DashboardCreate", headers, (actor) => board.dashboards.create(dashboard, actor, key)),
+		DashboardEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("DashboardEdit", headers, (actor) =>
+				board.dashboards.edit(id, field, was, to, actor, key),
+			),
+		QuestionAsk: ({ question }, { headers }) =>
+			read("QuestionAsk", headers, (actor) => board.ask(question, actor.at)),
 		DeployList: ({ worker }, { headers }) =>
 			read("DeployList", headers, () => board.deploys.list(worker)),
 		ErrorEdit: ({ id, field, was, to, key }, { headers }) =>

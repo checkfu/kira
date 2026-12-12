@@ -1,0 +1,104 @@
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { DashboardPage } from "../src/DashboardPage.ts"
+import { DashboardsPage } from "../src/DashboardsPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { person } from "@kira/board/Values"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Dashboards on a real board in memory: the list, and one dashboard's charts, added from an
+// example with the answer shown before it is saved, and taken away again.
+
+const TheList = Html.component({
+	name: "TheList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => DashboardsPage(h, { key: "page", props: {} }),
+						}),
+				}),
+		}),
+})
+
+const TheDashboard = Html.component({
+	name: "TheDashboard",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => DashboardPage(h, { key: "page", props: { id: "dash_1" } }),
+						}),
+				}),
+		}),
+})
+
+describe("dashboards", () => {
+	it("lists each with how many charts it holds", async () => {
+		const { layer } = world((board) => {
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 2), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("Work")).toExist()
+			yield* page.expect(Locator.text("0 charts")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New dashboard" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("adds a chart from an example, shows its answer first, and takes it away again", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "a", title: "One" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Two" }, person(BEA, 3), "k2")
+			board.dashboards.create({ id: "dash_1", title: "Work" }, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboard, {})
+			yield* page.expect(Locator.text("No charts yet")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add chart" }))
+			// the first example: issues by status, asked before it is saved
+			yield* page.expect(HtmlLocator.label("Preview")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Table" }))
+			yield* page.expect(HtmlLocator.role("cell", { name: "Backlog" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save chart" }))
+			assert.deepStrictEqual(
+				board.dashboards.get("dash_1")?.charts.map((chart) => [chart.title, chart.question.group]),
+				[["Issues by status", "status"]],
+			)
+			yield* page.expect(HtmlLocator.role("article", { name: "Issues by status" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Remove Issues by status" }))
+			assert.deepStrictEqual(board.dashboards.get("dash_1")?.charts, [])
+			// each change a line of history
+			assert.deepStrictEqual(
+				board.history("dashboard", "dash_1").map((line) => line.field),
+				["created", "charts", "charts"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

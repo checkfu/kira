@@ -1087,4 +1087,27 @@ CREATE INDEX deploys_seen ON deploys (worker, first_seen);
 	// a doc's text lines that people wrote: whether a bot still writes it directly is one look
 	`CREATE INDEX changes_person_body ON changes (type, record) WHERE field = 'body' AND kind = 'person';
 `,
+	// the lake: fixed, read-only views of a few columns each, all a saved question may ask of
+	// (Questions.ts); and dashboards, pages of charts that ask them
+	`CREATE VIEW lake_issues AS
+	SELECT status, priority, assignee, project, created_at, updated_at FROM issues WHERE archived = 0;
+CREATE VIEW lake_sessions AS
+	SELECT owner, project, harness, model, created_at FROM code_sessions WHERE archived = 0;
+CREATE VIEW lake_changes AS SELECT type, field, by, kind, at FROM changes;
+CREATE VIEW lake_error_counts AS
+	SELECT error_groups.source AS source, error_counts.release AS release, error_counts.count AS count,
+		error_counts.slot AS at
+	FROM error_counts JOIN error_groups ON error_groups.id = error_counts.group_id;
+CREATE TABLE dashboards (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	charts TEXT NOT NULL DEFAULT '[]',
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX dashboards_listed ON dashboards (archived, created_at DESC, id);
+`,
 ]

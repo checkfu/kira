@@ -1,0 +1,167 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { compile, MOST_ROWS } from "../src/Questions.ts"
+import type { Question } from "../src/Questions.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// Saved questions and dashboards. A question is never SQL: it names a view of the lake, filters on
+// that view's own columns, a group or a bucket and a measure, and the board compiles it to one
+// SELECT whose every value is bound. SavedQuestionsAreBounded: at most 1,000 rows, of a fixed view.
+
+const ADA = "ada@example.com"
+const DAY = 24 * 60 * 60_000
+const NOW = 1_800_000_000_000
+
+const question = (more: Partial<Question> = {}): Question => ({
+	view: "lake_issues",
+	filters: [],
+	measure: { count: true },
+	order: "value_desc",
+	limit: 100,
+	shape: "bar",
+	...more,
+})
+
+const tagOf = (work: () => unknown): string => {
+	try {
+		work()
+		return "ran"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	return made
+}
+
+describe("saved questions", () => {
+	it("refuse an unknown view, an unknown column, a bad op and more than a thousand rows", () => {
+		const refusedFor = (given: unknown) => tagOf(() => compile(given as Question, NOW))
+		assert.strictEqual(refusedFor(question({ view: "issues" as Question["view"] })), "BadInput")
+		assert.strictEqual(refusedFor(question({ group: "title" })), "BadInput")
+		assert.strictEqual(
+			refusedFor(question({ filters: [{ column: "status", op: "like" as "eq", value: "%" }] })),
+			"BadInput",
+		)
+		assert.strictEqual(
+			refusedFor(question({ filters: [{ column: "description", op: "eq", value: "x" }] })),
+			"BadInput",
+		)
+		assert.strictEqual(refusedFor(question({ limit: MOST_ROWS + 1 })), "BadInput")
+		// a sum of a column that is no number, and since on one that is no time
+		assert.strictEqual(refusedFor(question({ measure: { sum: "status" } })), "BadInput")
+		assert.strictEqual(
+			refusedFor(question({ filters: [{ column: "status", op: "since", value: 7 }] })),
+			"BadInput",
+		)
+	})
+
+	it("bind every value a person typed: none of it is SQL", () => {
+		const { query, binds } = compile(
+			question({
+				filters: [
+					{ column: "status", op: "eq", value: "todo'; DROP TABLE issues; --" },
+					{ column: "priority", op: "in", value: ["high", "urgent"] },
+				],
+				group: "assignee",
+			}),
+			NOW,
+		)
+		assert.notInclude(query, "DROP")
+		assert.deepStrictEqual(binds, ["todo'; DROP TABLE issues; --", "high", "urgent", 100])
+	})
+
+	it("answer counts by a group, and by day", () => {
+		const made = board()
+		const ada = (at: number): Actor => person(ADA, at)
+		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - 2 * DAY), "k1")
+		made.issues.file({ id: "b", title: "Two", priority: "high" }, ada(NOW - DAY), "k2")
+		made.issues.file({ id: "c", title: "Three", priority: "low" }, ada(NOW - DAY), "k3")
+		assert.deepStrictEqual(
+			made.ask(question({ group: "priority" }), NOW).map((row) => [row.label, row.value]),
+			[
+				["high", 2],
+				["low", 1],
+			],
+		)
+		const days = made.ask(question({ bucket: "day", order: "label" }), NOW)
+		assert.deepStrictEqual(
+			days.map((row) => row.value),
+			[1, 2],
+		)
+		// since: within the last day and a half
+		assert.strictEqual(
+			made.ask(
+				question({ filters: [{ column: "created_at", op: "since", value: 1.5 }], shape: "number" }),
+				NOW,
+			)[0]?.value,
+			2,
+		)
+	})
+})
+
+describe("dashboards", () => {
+	it("are made and changed by people, each change a line of history, its charts answered", () => {
+		const made = board()
+		const ada = person(ADA, NOW)
+		made.issues.file({ id: "a", title: "One" }, ada, "k1")
+		const dash = made.dashboards.create({ id: "dash_1", title: "Work" }, ada, "d1")
+		const charts = [{ title: "By status", question: question({ group: "status" }) }]
+		made.dashboards.edit(
+			"dash_1",
+			"charts",
+			JSON.stringify(dash.charts),
+			JSON.stringify(charts),
+			ada,
+			"d2",
+		)
+		const now = made.dashboards.get("dash_1")
+		assert.deepStrictEqual(now?.charts, charts)
+		const [answered] = made.dashboards.answered(now ?? dash, NOW)
+		assert.deepStrictEqual(
+			answered?.answers.map((row) => [row.label, row.value]),
+			[["backlog", 1]],
+		)
+		assert.deepStrictEqual(
+			made.history("dashboard", "dash_1").map((line) => line.field),
+			["created", "charts"],
+		)
+		// undone, it has no charts again
+		const line = made.history("dashboard", "dash_1").at(-1)
+		made.undo(line?.seq ?? 0, person(ADA, NOW + 1), "u1")
+		assert.deepStrictEqual(made.dashboards.get("dash_1")?.charts, [])
+	})
+
+	it("take only charts that are questions, and at most twelve", () => {
+		const made = board()
+		const ada = person(ADA, NOW)
+		made.dashboards.create({ id: "dash_1", title: "Work" }, ada, "d1")
+		const bad = JSON.stringify([{ title: "Raw", question: { sql: "SELECT * FROM people" } }])
+		assert.strictEqual(
+			tagOf(() => made.dashboards.edit("dash_1", "charts", "[]", bad, ada, "d2")),
+			"BadInput",
+		)
+		const many = JSON.stringify(
+			Array.from({ length: 13 }, () => ({ title: "x", question: question() })),
+		)
+		assert.strictEqual(
+			tagOf(() => made.dashboards.edit("dash_1", "charts", "[]", many, ada, "d3")),
+			"BadInput",
+		)
+	})
+
+	it("are a person's to make: a bot is refused", () => {
+		const made = board()
+		const bot: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: NOW }
+		assert.strictEqual(
+			tagOf(() => made.dashboards.create({ id: "dash_1", title: "Mine" }, bot, "d1")),
+			"PeopleOnly",
+		)
+	})
+})
