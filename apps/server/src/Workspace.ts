@@ -222,6 +222,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const dump = makeDumpRoute(board, {
 					put: (key, text) => Effect.asVoid(bucket.put(key, text)),
 				})
+				/** A page's socket is gone: its seat is given up, and those it sat with are told. */
+				const gone = (socket: Cloudflare.WebSocket) =>
+					Effect.sync(() => {
+						const sitter = sitterOf(socket.ws)
+						if (sitter !== undefined) {
+							room.left(sitter)
+						}
+					})
 				return {
 					fetch: Effect.gen(function* () {
 						const request = yield* HttpServerRequest
@@ -311,12 +319,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							}
 						}),
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
-						Effect.sync(() => {
-							const sitter = sitterOf(socket.ws)
-							if (sitter !== undefined) {
-								room.left(sitter)
-							}
-						}).pipe(
+						gone(socket).pipe(
 							Effect.andThen(
 								Effect.try({
 									try: () => socket.ws.close(code, reason),
@@ -325,6 +328,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							),
 							Effect.ignore,
 						),
+					// a socket that drops with no goodbye (a page unloading, a lost network) has left too
+					webSocketError: (socket: Cloudflare.WebSocket) => gone(socket),
 				}
 			}).pipe(Effect.provide([SecureRandom.layerWebCrypto, Cloudflare.DurableObjectCallbacks])),
 	),

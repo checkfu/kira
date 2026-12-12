@@ -21,7 +21,16 @@ const workspace = () => {
 	/** people who may read nothing any more */
 	const barred = new Set<string>()
 	const room = makeRoom({
-		sitters: () => sitters,
+		// as the workspace does it: each reading of the sockets makes its sitters anew, so the room
+		// can never tell one from another by being the same object
+		sitters: () =>
+			sitters.map((each) => ({
+				get seat() {
+					return each.seat
+				},
+				sit: each.sit,
+				send: each.send,
+			})),
 		// Cy cannot read the secret doc; everyone reads the rest
 		mayRead: (person, id) => !(person === CY && id === SECRET) && !barred.has(person),
 		now: () => clock.at,
@@ -251,6 +260,18 @@ describe("who is here", () => {
 		const heard = ben.heard.length
 		room.said(ada, JSON.stringify({ at: 2 }))
 		room.said(ben, at(DOC))
+		assert.strictEqual(ben.heard.length, heard)
+	})
+
+	it("leaves a page that closed out of who is told and who is listed", () => {
+		const { room, join, close } = workspace()
+		const ada = join(ADA)
+		const ben = join(BEN)
+		room.said(ada, at(DOC))
+		room.said(ben, at(DOC))
+		const heard = ben.heard.length
+		close(ben)
+		assert.strictEqual(ada.heard.at(-1), toldOf(DOC, [ADA]))
 		assert.strictEqual(ben.heard.length, heard)
 	})
 })
