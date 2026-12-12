@@ -188,7 +188,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
-				const seed = makeSeedRoute(board, bucket)
+				const seed = makeSeedRoute(board, {
+					get: (key) => bucket.get(key),
+					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
+				})
 				return {
 					fetch: Effect.gen(function* () {
 						const request = yield* HttpServerRequest

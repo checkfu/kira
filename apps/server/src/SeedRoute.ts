@@ -1,4 +1,3 @@
-import type * as Cloudflare from "@alchemy.run/cloudflare"
 import { Backup } from "@kira/board/Backup"
 import type { Board } from "@kira/board/Board"
 import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
@@ -17,7 +16,16 @@ export const SEED_PATH = "/api/seed"
 export const SEED_KEY = "seed/backup.json"
 
 /** Takes the backup left in the bucket, if the board is empty and one is there. */
-export const makeSeedRoute = (board: Board, bucket: Cloudflare.R2.ReadWriteBucketClient) =>
+/** What seeding needs of the bucket: to read the backup left there, and to delete it. */
+export interface SeedBucket<E, R> {
+	readonly get: (
+		key: string,
+	) => Effect.Effect<{ readonly text: () => Effect.Effect<string, E, R> } | null, E, R>
+	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
+}
+
+/** Takes the backup left in the bucket, if the board is empty and one is there. */
+export const makeSeedRoute = <E, R>(board: Board, bucket: SeedBucket<E, R>) =>
 	Effect.gen(function* () {
 		const left = yield* bucket.get(SEED_KEY)
 		if (left === null) {
@@ -29,15 +37,16 @@ export const makeSeedRoute = (board: Board, bucket: Cloudflare.R2.ReadWriteBucke
 		if (backup === undefined) {
 			return HttpServerResponse.text("That is not a backup", { status: 400 })
 		}
-		yield* asking(() => board.restore(backup))
+		const refused = yield* Effect.match(
+			asking(() => board.restore(backup)),
+			{ onFailure: (refusal) => refusal, onSuccess: () => undefined },
+		)
+		if (refused !== undefined) {
+			return HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] })
+		}
 		yield* bucket.delete([SEED_KEY])
 		return HttpServerResponse.text("Restored", { status: 200 })
 	}).pipe(
-		Effect.catchTag("Refused", (refused) =>
-			Effect.succeed(
-				HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] }),
-			),
-		),
 		Effect.orElseSucceed(() =>
 			HttpServerResponse.text("The backup couldn't be read", { status: 502 }),
 		),
