@@ -10,7 +10,7 @@ import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
 import { CodeSessions, KiraClient, Machines, TeamCodeSessions } from "./Kira.ts"
-import { Failure } from "./kira/Client.ts"
+import { Failure, problemOf } from "./kira/Client.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // Code's side of the screen: start a session, talk to it, and follow what its agent does. Every call
@@ -83,8 +83,6 @@ export const runnerLabel = (session: {
 	readonly harness: CodeHarness
 }) => (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model))
 
-const Problem = Schema.Struct({ error: Schema.String })
-
 /** Sends a request; a refusal becomes the server's words for it. */
 export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	http: HttpClient.HttpClient,
@@ -99,12 +97,8 @@ export const call = <S extends Schema.Top & { readonly DecodingServices: never }
 						HttpClientResponse.schemaBodyJson(success)(response),
 						() => "The server answered something unexpected.",
 					)
-				: Effect.flatMap(
-						Effect.orElseSucceed(
-							Effect.map(HttpClientResponse.schemaBodyJson(Problem)(response), (p) => p.error),
-							() => `The server answered ${response.status}.`,
-						),
-						Effect.fail,
+				: Effect.flatMap(problemOf(response), (said) =>
+						Effect.fail(said ?? `The server answered ${response.status}.`),
 					),
 		),
 	)
