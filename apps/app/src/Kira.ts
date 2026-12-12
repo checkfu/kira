@@ -10,6 +10,7 @@ import { MessagesData } from "./kira/Messages.ts"
 import { NoticesData } from "./kira/Notices.ts"
 import { UndoData } from "./kira/Undo.ts"
 import { ImportsData } from "./kira/Imports.ts"
+import { ViewsData } from "./kira/Views.ts"
 
 /**
  * The screens' data: every read and change goes to the workspace's board
@@ -169,6 +170,8 @@ export {
 } from "./kira/Edits.ts"
 
 /** Every domain's services, put together. The app's layer and RefreshAll both come from this one list. */
+export { ViewsOf, SaveView, RenameView, DeleteView, ViewsData } from "./kira/Views.ts"
+
 const everything = pipe(
 	WorkspaceData,
 	and(TasksData),
@@ -178,6 +181,7 @@ const everything = pipe(
 	and(NoticesData),
 	and(UndoData),
 	and(ImportsData),
+	and(ViewsData),
 )
 
 /**
