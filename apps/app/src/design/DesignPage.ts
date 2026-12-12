@@ -1,4 +1,5 @@
 import { placeBetween } from "@kira/board/Body"
+import { Present, presentKey, stepped } from "./Present.ts"
 import { actionOf } from "./Keys.ts"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
@@ -77,28 +78,6 @@ type Change = typeof CanvasChange.Type
 
 const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
-	// the presentation covers the whole window, its bar above the frame shown
-	present: {
-		position: "fixed",
-		inset: 0,
-		zIndex: 50,
-		display: "flex",
-		flexDirection: "column",
-		backgroundColor: "#0b0b0c",
-		outline: "none",
-	},
-	presentBar: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		paddingBlock: 8,
-		paddingInline: 16,
-		color: "#e4e4e7",
-		fontSize: 13,
-		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
-	},
-	presentName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-	presentFrame: { flex: 1, width: "100%", borderWidth: 0, backgroundColor: "#0b0b0c" },
 	side: {
 		width: 232,
 		flexShrink: 0,
@@ -375,24 +354,6 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 		node.select()
 	}).pipe(Effect.as(Component.noop)),
 )
-
-/** What takes the keys as it opens: the presentation, so its arrows and Escape are heard. */
-const FocusHere = Mount.make("DesignPage.FocusHere", {}, (node: HTMLElement) =>
-	Effect.sync(() => node.focus({ preventScroll: true })).pipe(Effect.as(Component.noop)),
-)
-
-/**
- * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
- * tokens, on a dark ground. Shown in a frame that may load this file's pictures but runs no
- * script, so what is drawn is only ever looked at.
- */
-const presented = (html: string) =>
-	`<!doctype html><html><head><meta charset="utf-8"><style>` +
-	`html,body{margin:0}body{background:#0b0b0c;display:flex;justify-content:center;` +
-	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
-	// what the canvas draws on: words with no font of their own read as they do there
-	`font-family:Inter,system-ui,sans-serif;color:#111111}` +
-	`[hidden]{display:none!important}</style></head><body>${html}</body></html>`
 
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
 
@@ -1128,31 +1089,15 @@ export const DesignPage = Html.component({
 			},
 			SteppedPresent: ({ by }) => {
 				const { tops } = arranged(layers, shownPage()?.id)
-				return $.model.presenting === null
-					? $.model
-					: $.evolve({
-							presenting: Math.min(tops.length - 1, Math.max(0, $.model.presenting + by)),
-						})
+				const at = $.model.presenting
+				return at === null ? $.model : $.evolve({ presenting: stepped(at, by, tops.length) })
 			},
 			ClosedPresent: () => $.evolve({ presenting: null }),
 			PressedPresentKey: ({ key }) => {
 				const { tops } = arranged(layers, shownPage()?.id)
 				const at = $.model.presenting
-				if (at === null) {
-					return $.model
-				}
-				if (key === "Escape") {
-					return $.evolve({ presenting: null })
-				}
-				const by =
-					key === "ArrowRight" || key === "ArrowDown" || key === " " || key === "PageDown"
-						? 1
-						: key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp"
-							? -1
-							: 0
-				return by === 0
-					? $.model
-					: $.evolve({ presenting: Math.min(tops.length - 1, Math.max(0, at + by)) })
+				const next = at === null ? null : presentKey(at, key, tops.length)
+				return next === undefined || at === null ? $.model : $.evolve({ presenting: next })
 			},
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
@@ -1504,46 +1449,18 @@ export const DesignPage = Html.component({
 			},
 			h.div.attrs(sx(styles.root)).children(
 				presentingFrame !== undefined &&
-					h.div
-						.key("present")
-						.attrs({
-							role: "dialog",
-							"aria-modal": "true",
-							"aria-label": `Presenting ${file?.title ?? "the design"}`,
-							tabindex: "-1",
-							...sx(styles.present),
-						})
-						.onMount(FocusHere())
-						.on("keydown", ({ key }) => DesignPageMessage.PressedPresentKey({ key }))
-						.children(
-							h.div.attrs(sx(styles.presentBar)).children(
-								h.span.attrs(sx(styles.presentName)).children(labelOf(presentingFrame)),
-								h.span.children(`${(model.presenting ?? 0) + 1} / ${tops.length}`),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										"aria-label": "Previous frame",
-										disabled: model.presenting === 0 ? "" : undefined,
-									})
-									.on("click", DesignPageMessage.SteppedPresent({ by: -1 }))
-									.children("←"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										"aria-label": "Next frame",
-										disabled: model.presenting === tops.length - 1 ? "" : undefined,
-									})
-									.on("click", DesignPageMessage.SteppedPresent({ by: 1 }))
-									.children("→"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", DesignPageMessage.ClosedPresent())
-									.children("Done"),
-							),
-							h.iframe.key(presentingFrame.id).attrs({
-								title: labelOf(presentingFrame),
-								sandbox: "allow-same-origin",
-								srcdoc: presented(layerHtml(engineCanvas(canvas), presentingFrame.id, true)),
-								...sx(styles.presentFrame),
-							}),
-						),
+					Present(h, {
+						title: file?.title ?? "the design",
+						frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
+						at: model.presenting ?? 0,
+						count: tops.length,
+						html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
+						to: {
+							stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
+							closed: () => DesignPageMessage.ClosedPresent(),
+							pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
+						},
+					}),
 				h.aside.attrs({ "aria-label": "Pages and layers", ...sx(styles.side) }).children(
 					h.section.attrs({ "aria-label": "Pages" }).children(
 						h.div
