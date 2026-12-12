@@ -257,7 +257,7 @@ const markInstant = (node: HTMLElement) =>
 	)
 
 /** The dialog's own mount: `markInstant` and `keepPopupEscape`, for as long as it's on the page. */
-const DialogFrame = /* @__PURE__ */ Mount.makeStream("Dialog.Frame", {}, (node: HTMLElement) =>
+export const DialogFrame = /* @__PURE__ */ Mount.makeStream("Dialog.Frame", {}, (node: HTMLElement) =>
 	Stream.merge(markInstant(node), keepPopupEscape(node)))
 
 export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, unknown> = []>(
