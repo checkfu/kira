@@ -256,6 +256,10 @@ export type ProjectSummary = typeof ProjectSummary.Type
 /** A doc, without its text. `base` names the text as it is now: DocWrite sends it back. */
 export const DocSummary = Schema.Struct({
 	id: Schema.String.annotate({ description: "How commands name the doc" }),
+	kind: Schema.Literals(["doc", "design"]).annotate({
+		description:
+			"doc: a page of markdown. design: a canvas of layers, read as HTML and drawn with the Design commands",
+	}),
 	title: Schema.String,
 	project: Schema.NullOr(Schema.String).annotate({
 		description: "Its project's name: its own at the top, the top doc's under a doc",
@@ -281,12 +285,23 @@ export type DocBlock = typeof DocBlock.Type
 /** A doc in full: what get answers with. */
 export const DocInFull = Schema.Struct({
 	...DocSummary.fields,
-	markdown: Schema.String.annotate({ description: "Its whole text" }),
+	markdown: Schema.String.annotate({ description: "Its whole text; a design has none" }),
 	blocks: Schema.optional(
 		Schema.Array(DocBlock).annotate({
 			description:
 				"The same text block by block, in order: change one with DocEditBlocks and the rest are left alone",
 		}),
+	),
+	pages: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				name: Schema.String,
+				html: Schema.String.annotate({
+					description:
+						"The page's layers as HTML with inline styles. data-layer is a layer's id, as DesignDraw's into, DesignChange and DesignRemove take it",
+				}),
+			}),
+		).annotate({ description: "A design's pages, in order" }),
 	),
 	outside: Schema.optional(
 		Schema.Array(Schema.String).annotate({
@@ -705,6 +720,40 @@ export const Acts = {
 		does: "Bring an archived doc back.",
 		input: Schema.Struct({ doc: DocId }),
 	},
+	DesignCreate: {
+		does: "Start a design: a canvas of layers that are real HTML and CSS, with one empty page. Put it in a project (by name), on an issue (by key) or under a doc (by id): one of the three at most. Draw on it with DesignDraw.",
+		input: Schema.Struct({
+			title: Title,
+			project: Schema.optional(ProjectName),
+			issue: Schema.optional(Key),
+			under: Schema.optional(DocId),
+		}),
+	},
+	DesignDraw: {
+		does: "Draw on a design by writing HTML with inline styles: each element becomes a layer. An element holding only words is a text, an svg a drawing, an img an image, any other a frame laid out by its CSS (use display: flex). With `into` (a frame's data-layer id) the layers go at the end of that frame; without, each top element becomes a frame of its own on the page (the first page, or `page` by name): give it a width. Only the style attribute is read: no classes, style sheets or scripts. A style that is not allowed is left out and named in the answer; nothing loads from other sites. All of it is drawn or none. Read what you drew with get.",
+		input: Schema.Struct({
+			design: DocId,
+			html: Schema.String.check(Schema.isMaxLength(400_000)),
+			into: Schema.optional(
+				Schema.String.annotate({ description: "The data-layer id of a frame" }),
+			),
+			page: Schema.optional(Schema.String.annotate({ description: "A page's name" })),
+		}),
+	},
+	DesignChange: {
+		does: "Change one layer of a design, named by its data-layer id: its styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, or its name. Everything given is changed together or nothing is.",
+		input: Schema.Struct({
+			design: DocId,
+			layer: Schema.String,
+			styles: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+			text: Schema.optional(Schema.String),
+			name: Schema.optional(Schema.String),
+		}),
+	},
+	DesignRemove: {
+		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
+		input: Schema.Struct({ design: DocId, layer: Schema.String }),
+	},
 	CodeStart: {
 		does: `Start a coding session on a machine of the person you act for: their own coding tool, in a terminal there, asked your prompt first. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. Only their machines, never anyone else's; you cannot type in the terminal or read it afterwards. get with code reads how the session stands. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
@@ -774,6 +823,10 @@ export const COMMANDS = [
 	"DocSetProject",
 	"DocArchive",
 	"DocRestore",
+	"DesignCreate",
+	"DesignDraw",
+	"DesignChange",
+	"DesignRemove",
 	"Undo",
 	"UndoSession",
 	"CodeStart",

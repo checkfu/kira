@@ -282,6 +282,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 
 	const docSummaryOf = (doc: Doc, call: DoorCall): DocSummary => ({
 		id: doc.id,
+		kind: doc.kind,
 		title: doc.title,
 		project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
 		issue:
@@ -290,7 +291,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		archived: doc.archived || doc.hidden,
 		base: doc.body,
 		updatedAt: new Date(doc.updatedAt).toISOString(),
-		url: call.link(`/doc/${doc.id}`),
+		url: call.link(`/${doc.kind === "design" ? "design" : "doc"}/${doc.id}`),
 	})
 
 	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
@@ -402,6 +403,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					...docSummaryOf(doc, call),
 					markdown: doc.text,
 					blocks: blocksOfDoc(doc.id),
+					...(doc.kind === "design"
+						? { pages: board.designs.html(doc.id).map(({ name, html }) => ({ name, html })) }
+						: {}),
 					...outsideOf("doc", doc.id),
 					...threadOf("doc", doc.id),
 				},
