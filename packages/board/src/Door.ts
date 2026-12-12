@@ -660,8 +660,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 											changed: host.changed.files,
 											...(host.changed.more ? { changedMore: true as const } : {}),
 										}),
-								// its agent's words may carry what it read anywhere: reading them is reading outside text
-								...(host.said === null ? {} : { outside: true }),
+								// its agent's words, and the paths it wrote to, may carry what it read anywhere:
+								// reading them is reading outside text
+								...(host.said === null && (host.changed?.files.length ?? 0) === 0
+									? {}
+									: { outside: true }),
 							},
 						},
 			)

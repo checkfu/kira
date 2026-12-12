@@ -222,7 +222,7 @@ describe("the door's tools", () => {
 					tokens: 0,
 				})
 				const host = {
-					latest: () => Effect.succeed({ turn: "ready" as const, said: "Done.", asks: false }),
+					latest: () => Effect.succeed({ turn: "working" as const, said: null, asks: false }),
 					calls: () =>
 						Effect.succeed({
 							events: [
@@ -253,6 +253,8 @@ describe("the door's tools", () => {
 					'"changed":[{"path":"README.md","edits":2},{"path":"src/a.ts","edits":1}]',
 				)
 				assert.notInclude(answer, "changedMore")
+				// paths an agent wrote to are data from outside, even with nothing said
+				assert.include(answer, '"outside":true')
 			}),
 	)
 })

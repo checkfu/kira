@@ -69,6 +69,8 @@ export const pathIn = (path: string, root: string | undefined): string =>
 
 /** The most files a summary of a session's changes names. */
 export const CHANGED_PATHS_MOST = 100
+/** The most characters of paths a summary of a session's changes holds, all together. */
+export const CHANGED_PATHS_TEXT_MOST = 200_000
 
 /**
  * The files a session's events changed, in the order first changed, each with
@@ -83,6 +85,7 @@ export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) =>
 	)
 	const counts = new Map<string, number>()
 	let more = false
+	let size = 0
 	for (const event of events) {
 		const change = event.change
 		if (
@@ -93,10 +96,17 @@ export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) =>
 		) {
 			continue
 		}
-		const path = pathIn(change.path, root)
-		if (!counts.has(path) && counts.size >= CHANGED_PATHS_MOST) {
+		// a path is text an agent wrote: cut as any feed text is, and the whole kept within bounds
+		const path = pathIn(change.path, root).slice(0, CHANGE_TEXT_MOST)
+		if (
+			!counts.has(path) &&
+			(counts.size >= CHANGED_PATHS_MOST || size + path.length > CHANGED_PATHS_TEXT_MOST)
+		) {
 			more = true
 			continue
+		}
+		if (!counts.has(path)) {
+			size += path.length
 		}
 		counts.set(path, (counts.get(path) ?? 0) + 1)
 	}
