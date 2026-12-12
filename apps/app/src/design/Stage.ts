@@ -29,6 +29,8 @@ export const Box = Schema.Struct({
 })
 export type Box = typeof Box.Type
 const Edge = Schema.Literals(["right", "bottom", "corner"])
+const Where = Schema.Literals(["before", "after", "inside"])
+export type Where = typeof Where.Type
 
 /** What the stage tells the page: what was pressed, how the wheel moved, which key. */
 export const stageMessages = {
@@ -47,6 +49,10 @@ export const stageMessages = {
 	Measured: { box: Schema.NullOr(Box) },
 	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
 	MovedPointer: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	/** a layer is being dragged over this place: where it would go is marked; null when nowhere */
+	DraggedOver: { mark: Schema.NullOr(Box) },
+	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
+	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
 	/** the selected layer was cut: its HTML is on the clipboard, and it goes */
 	CutLayer: {},
 	/** the shortcut for a copy of the selected layer beside it */
@@ -92,6 +98,9 @@ export const scrolled = (
  * Follows presses and the wheel on the stage. Wheel moves are added up and sent once a frame,
  * so the page changes at most once a frame however fast they arrive.
  */
+/** How far a pressed layer is carried before it is a drag and not a click. */
+const DRAG_START = 6
+
 /** The least time between two reports of where the pointer is: under what the workspace passes on. */
 const POINT_GAP = 60
 
@@ -208,8 +217,96 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 						return
 					}
 					const layer = under.closest("[data-layer]")
-					offer(StageMessage.PressedLayer({ layer: layer?.getAttribute("data-layer") ?? null }))
+					const id = layer?.getAttribute("data-layer") ?? null
+					offer(StageMessage.PressedLayer({ layer: id }))
+					// a press on a layer may become a drag of it; words being typed are not dragged
+					if (id !== null && under.closest("[contenteditable]") === null) {
+						press = { layer: id, x: event.clientX, y: event.clientY, far: false }
+					}
 				}
+				// A drag of a layer: once the pointer has gone DRAG_START from the press, the place
+				// under it is marked, and letting go there moves the layer. Over the middle of a
+				// frame it goes inside; over the start or end of any layer, before or after it,
+				// along the way its frame lays things out.
+				let press: { layer: string; x: number; y: number; far: boolean } | null = null
+				let marked = ""
+				const aim = (event: PointerEvent) => {
+					const hit = document
+						.elementFromPoint(event.clientX, event.clientY)
+						?.closest("[data-plane] [data-kind][data-layer]")
+					const over = hit?.getAttribute("data-layer")
+					if (hit === null || hit === undefined || over === null || over === undefined) {
+						return null
+					}
+					const rect = hit.getBoundingClientRect()
+					const holder = hit.parentElement
+					const flow = holder === null ? "" : getComputedStyle(holder)
+					const across =
+						flow !== "" && flow.display.includes("flex") && flow.flexDirection.startsWith("row")
+					const part = across
+						? (event.clientX - rect.left) / Math.max(1, rect.width)
+						: (event.clientY - rect.top) / Math.max(1, rect.height)
+					const frame = hit.getAttribute("data-kind") === "frame"
+					const where: Where =
+						frame && part > 0.25 && part < 0.75 ? "inside" : part < 0.5 ? "before" : "after"
+					const stage = node.getBoundingClientRect()
+					const x = Math.round(rect.left - stage.left)
+					const y = Math.round(rect.top - stage.top)
+					const mark =
+						where === "inside"
+							? { x, y, width: Math.round(rect.width), height: Math.round(rect.height) }
+							: across
+								? {
+										x: where === "before" ? x - 1 : x + Math.round(rect.width) - 1,
+										y,
+										width: 2,
+										height: Math.round(rect.height),
+									}
+								: {
+										x,
+										y: where === "before" ? y - 1 : y + Math.round(rect.height) - 1,
+										width: Math.round(rect.width),
+										height: 2,
+									}
+					return { over, where, mark }
+				}
+				const onDrag = (event: PointerEvent) => {
+					if (press === null) {
+						return
+					}
+					if (
+						!press.far &&
+						Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START
+					) {
+						return
+					}
+					press.far = true
+					const aimed = aim(event)
+					const mark = aimed === null || aimed.over === press.layer ? null : aimed.mark
+					const said = JSON.stringify(mark)
+					if (said !== marked) {
+						marked = said
+						offer(StageMessage.DraggedOver({ mark }))
+					}
+				}
+				const onUp = (event: PointerEvent) => {
+					const was = press
+					press = null
+					if (was === null || !was.far) {
+						return
+					}
+					marked = ""
+					offer(StageMessage.DraggedOver({ mark: null }))
+					const aimed = aim(event)
+					if (aimed !== null && aimed.over !== was.layer) {
+						offer(
+							StageMessage.DroppedLayer({ layer: was.layer, over: aimed.over, where: aimed.where }),
+						)
+					}
+				}
+				window.addEventListener("pointermove", onDrag)
+				window.addEventListener("pointerup", onUp)
+				window.addEventListener("pointercancel", onUp)
 				// Where the selected layer is: read again whenever the plane is drawn again, the
 				// stage changes size or a picture arrives, and said only when it moved.
 				let last = ""
@@ -287,6 +384,9 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					drawn.disconnect()
 					sized.disconnect()
 					window.clearTimeout(saying)
+					window.removeEventListener("pointermove", onDrag)
+					window.removeEventListener("pointerup", onUp)
+					window.removeEventListener("pointercancel", onUp)
 					node.removeEventListener("pointermove", onMove)
 					node.removeEventListener("pointerleave", onLeave)
 					node.removeEventListener("load", soon, true)
@@ -359,6 +459,16 @@ export const drawingSrc = (markup: string): string => {
 
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
+	// where a dragged layer would go: a line between layers, or a frame's whole box
+	drop: {
+		position: "absolute",
+		pointerEvents: "none",
+		backgroundColor: "color-mix(in srgb, var(--drop) 25%, transparent)",
+		outlineStyle: "solid",
+		outlineWidth: 1,
+		outlineColor: color.accent,
+		"--drop": color.accent,
+	},
 	// someone else's pointer: its tip is the place, its flag says whose
 	pointer: {
 		position: "absolute",
@@ -504,6 +614,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly selected: string | null
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
+		/** where a layer being dragged would go, in the stage's own pixels */
+		readonly drop: Box | null
 		/** the selected layer as HTML, for a copy or a cut; null when nothing is selected */
 		readonly html: string | null
 		/** the others' pointers on this page, in the stage's own pixels */
@@ -636,6 +748,16 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
 					),
+			options.drop !== null &&
+				h.div
+					.key("drop")
+					.attrs(sx(styles.drop))
+					.style({
+						left: `${options.drop.x}px`,
+						top: `${options.drop.y}px`,
+						width: `${options.drop.width}px`,
+						height: `${options.drop.height}px`,
+					}),
 			options.pointers.map((pointer) =>
 				h.div
 					.key(`pointer:${pointer.key}`)

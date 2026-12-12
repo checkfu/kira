@@ -41,7 +41,7 @@ import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer, Where } from "./Stage.ts"
 
 // A design file's page: its pages and layers at the left, the canvas, and the selected
 // layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
@@ -312,6 +312,53 @@ const sizedBy =
 			: layer
 
 /** The frames a layer could go into: every frame but itself and those in it, named by their path. */
+/**
+ * Where a layer let go over another goes: its new home and place, or nothing when it cannot go
+ * there (onto itself or into what is in it). Only a frame stands on a page by itself, so
+ * anything else dropped beside a top frame goes inside it.
+ */
+export const dropped = (
+	layers: ReadonlyArray<Layer>,
+	id: string,
+	over: string,
+	where: Where,
+): { readonly home: Home; readonly place: string } | undefined => {
+	const byId = new Map(layers.map((each) => [each.id, each]))
+	const layer = byId.get(id)
+	const target = byId.get(over)
+	if (layer === undefined || target === undefined) {
+		return undefined
+	}
+	for (let at: Layer | undefined = target; at !== undefined;) {
+		if (at.id === id) {
+			return undefined
+		}
+		at = at.parent === null ? undefined : byId.get(at.parent)
+	}
+	const { tops, inside } = arranged(layers, target.page ?? undefined)
+	if (where === "inside" || (target.parent === null && layer.kind !== "frame")) {
+		if (target.kind !== "frame") {
+			return undefined
+		}
+		const last = inside(target.id).findLast((each) => each.id !== id)
+		return { home: { parent: target.id }, place: placeBetween(last?.place ?? "", null) }
+	}
+	const beside = (target.parent === null ? tops : inside(target.parent)).filter(
+		(each) => each.id !== id,
+	)
+	const at = beside.findIndex((each) => each.id === target.id)
+	const home: Home =
+		target.parent === null ? { page: target.page ?? "" } : { parent: target.parent }
+	return {
+		home,
+		place:
+			where === "before"
+				? placeBetween(beside[at - 1]?.place ?? "", target.place)
+				: placeBetween(target.place, beside[at + 1]?.place ?? null),
+	}
+}
+type Home = { readonly page: string } | { readonly parent: string }
+
 const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
 	const byId = new Map(layers.map((each) => [each.id, each]))
 	const within = (each: Layer): boolean => {
@@ -390,6 +437,8 @@ export const DesignPage = Html.component({
 		camera: Camera,
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
+		/** where a layer being dragged would go, as the stage marked it */
+		drop: Schema.NullOr(Box),
 		/** where each of the others' tabs points on this design */
 		points: Schema.Array(TabPoint),
 		error: Schema.NullOr(Schema.String),
@@ -425,6 +474,7 @@ export const DesignPage = Html.component({
 		box: null,
 		sizing: null,
 		here: [],
+		drop: null,
 		points: [],
 		camera: FIRST_VIEW,
 		error: null,
@@ -543,6 +593,13 @@ export const DesignPage = Html.component({
 			},
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
+			DraggedOver: ({ mark }) => $.evolve({ drop: mark }),
+			DroppedLayer: ({ layer, over, where }) => {
+				const move = dropped(layers, layer, over, where)
+				return move === undefined || readFile($.queries)?.archived === true
+					? $.model
+					: edit([{ _tag: "MoveLayer", layer, ...move }])
+			},
 			PressedDuplicate: duplicate,
 			CutLayer: () =>
 				selected === undefined || readFile($.queries)?.archived === true
@@ -1087,6 +1144,7 @@ export const DesignPage = Html.component({
 						inside,
 						selected: model.selected,
 						typing: model.typing,
+						drop: model.drop,
 						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>
 							point.page === page?.id
