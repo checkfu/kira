@@ -429,7 +429,7 @@ describe("the door", () => {
 			marked: false,
 			mentions: 0,
 		})
-		assert.strictEqual(describe().commands.length, 54)
+		assert.strictEqual(describe().commands.length, 55)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1119,6 +1119,31 @@ describe("the door", () => {
 			["Page 1", "Mobile"],
 		)
 		assert.include(pages[1]?.html ?? "", ">One<")
+		// a token set, read on each page's frames, refused when misnamed, and deleted
+		act(
+			{
+				command: "DesignSetToken",
+				input: { design: id, token: "brand", value: "#3355ff" },
+				key: "t1",
+			},
+			call,
+		)
+		assert.include(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", "--brand: #3355ff")
+		assert.include(
+			refusedBy(() =>
+				act(
+					{
+						command: "DesignSetToken",
+						input: { design: id, token: "Brand_1", value: "red" },
+						key: "t2",
+					},
+					call,
+				),
+			)?.message ?? "",
+			"lower case",
+		)
+		act({ command: "DesignSetToken", input: { design: id, token: "brand" }, key: "t3" }, call)
+		assert.notInclude(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", "--brand")
 		// hidden and locked, and shown again
 		act(
 			{

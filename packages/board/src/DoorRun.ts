@@ -3,6 +3,7 @@ import { HOSTED_HARNESS } from "./CodeSessions.ts"
 import type { Edit } from "./Body.ts"
 import { digestOf } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
+import { checkTokenValue, TOKEN_NAME } from "./Canvas.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
 import { readStyles } from "./CanvasHtml.ts"
 import { stemOf } from "./Designs.ts"
@@ -730,6 +731,48 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 				board.designs.addPage(design.id, given.name, call.actor, key)
 				return { done: `Added the page ${given.name} to ${design.title}`, doc: design.id }
+			}
+			case "DesignSetToken": {
+				const given = decode(Acts.DesignSetToken.input, input)
+				const design = findDesign(given.design)
+				if (!TOKEN_NAME.test(given.token)) {
+					throw refusal(
+						"BadInput",
+						"A token's name is lower case words joined by hyphens, at most 40 letters: brand, space-2.",
+					)
+				}
+				if (given.value !== undefined && !checkTokenValue(given.value)) {
+					throw refusal(
+						"BadInput",
+						"A token's value is one plain CSS value, such as #3355ff, 8px or Inter, sans-serif, and loads nothing.",
+					)
+				}
+				const held = board.designs
+					.edit(design.id, 0, [], call.actor)
+					.tokens.some((each) => each.name === given.token && !each.deleted)
+				if (given.value === undefined && !held) {
+					throw refusal("NotFound", `${design.title} has no token named ${given.token}.`)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetToken",
+							id: `${stemOf(key)}token`,
+							token: given.token,
+							value: given.value ?? null,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						given.value === undefined
+							? `Deleted the token ${given.token} of ${design.title}`
+							: `Set the token ${given.token} of ${design.title} to ${given.value}`,
+					doc: design.id,
+				}
 			}
 			case "DesignRenamePage": {
 				const given = decode(Acts.DesignRenamePage.input, input)
