@@ -303,6 +303,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					? issue(home.issue.number, "Posted on")
 					: { done: `Posted on ${home.project.title}`, project: home.project.id }
 			}
+			case "CodeSay": {
+				// from the agent, or from what its person said yes to; checked again, as things may have moved since
+				const given = decode(Acts.CodeSay.input, input)
+				const session = board.code.say(
+					given.code,
+					{ id: call.newId("say"), text: given.text },
+					call.actor,
+					key,
+				)
+				return {
+					done: `Said it to "${session.title}" on Kira's host: ${call.link(`/code/${session.id}`)}`,
+				}
+			}
 			case "CodeStart": {
 				// from the agent, or from what a person said yes to (there the machine is named by its id)
 				const given = decode(Acts.CodeStart.input, input)

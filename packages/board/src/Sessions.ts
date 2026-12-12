@@ -266,7 +266,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 * How many issues and projects a bot made or archived in a day: what
 		 * the board counts before it holds the next one for a person's yes.
 		 */
-		/** How many coding sessions this bot started that day. */
+		/** How many coding sessions this bot started that day, and times it said something to one: counted together. */
 		codeStarted: (bot: string, day: string): number => {
 			const start = startOf(day)
 			return (
@@ -274,7 +274,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 					sql,
 					Schema.Struct({ count: Schema.Int }),
 					`SELECT COUNT(*) AS count FROM changes
-				WHERE by = ? AND at >= ? AND at < ? AND type = 'code_session' AND field = 'created'`,
+				WHERE by = ? AND at >= ? AND at < ? AND type = 'code_session' AND field IN ('created', 'said')`,
 					bot,
 					start,
 					start + DAY,

@@ -904,4 +904,16 @@ ALTER TABLE views ADD COLUMN grouping TEXT;
 ALTER TABLE views ADD COLUMN ordering TEXT;
 ALTER TABLE views ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
 `,
+	`
+-- what a bot said to a hosted session, waiting to be sent to the host; gone once sent, and never in a backup
+CREATE TABLE code_says (
+	id TEXT PRIMARY KEY,
+	session TEXT NOT NULL,
+	text TEXT NOT NULL,
+	at INTEGER NOT NULL
+);
+-- when a session was last said something, and when something said to it was dropped unsent: its history says who, never what
+ALTER TABLE code_sessions ADD COLUMN said INTEGER;
+ALTER TABLE code_sessions ADD COLUMN unsent INTEGER;
+`,
 ]

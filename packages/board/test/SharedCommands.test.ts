@@ -19,6 +19,15 @@ type Reach =
 	| { readonly person: PersonOnly }
 	| { readonly notYet: string }
 
+/**
+ * Door commands whose screen does the same through one of the server's own
+ * routes rather than an RPC: what a screen sends to a session on the agents'
+ * host goes to the host, not into the board.
+ */
+const BY_ROUTE: Partial<Record<Command, string>> = {
+	CodeSay: "POST /api/code/sessions/:id/messages",
+}
+
 const REACH = {
 	Me: "read",
 	People: "read",
@@ -205,11 +214,12 @@ describe("screens and bots share commands", () => {
 	})
 
 	it("every door command serves some RPC: none reaches what the screens can't", () => {
-		const served = new Set(
-			Object.values<Reach>(REACH).flatMap((reach) =>
+		const served = new Set([
+			...Object.values<Reach>(REACH).flatMap((reach) =>
 				typeof reach === "object" && "act" in reach ? reach.act : [],
 			),
-		)
+			...Object.keys(BY_ROUTE),
+		])
 		assert.deepStrictEqual(
 			COMMANDS.filter((command) => !served.has(command)),
 			[],

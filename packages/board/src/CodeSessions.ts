@@ -266,6 +266,18 @@ const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(Co
 const COLUMNS =
 	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, archived, created_at AS createdAt, updated_at AS updatedAt"
 
+/** Something said to a hosted session that waits for the host. */
+const Unsaid = Schema.Struct({
+	id: Schema.String,
+	session: Schema.String,
+	text: Schema.String,
+	at: Schema.Int,
+})
+export type Unsaid = typeof Unsaid.Type
+
+/** How long something said waits for the host before it is dropped: steering goes stale. */
+export const SAY_WAITS = 60 * 60 * 1000
+
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
 
@@ -280,7 +292,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
 	fields: CodeSessionFields,
-	facts: ["terminal", "checkfu", "failure"],
+	facts: ["terminal", "checkfu", "failure", "said", "unsent"],
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -326,6 +338,35 @@ export const makeCodeSessions = (
 			throw refusal("NotFound")
 		}
 		return session
+	}
+	/**
+	 * Whether something may be said to a session now, refused in words if not:
+	 * only by its owner or their bot, only to a run on the host that has started
+	 * and not ended.
+	 */
+	const sayable = (id: string, actor: Actor): void => {
+		const found = existing(id)
+		if (found.owner !== personOf(actor)) {
+			throw refusal(
+				"NotYours",
+				"Only the person who started this session, or their bots, say anything to it.",
+			)
+		}
+		if (found.archived) {
+			throw refusal("Archived")
+		}
+		if (found.machine !== null) {
+			throw refusal(
+				"BadInput",
+				"This session runs on a machine: only its person types in its terminal.",
+			)
+		}
+		if (found.life._tag !== "Hosted") {
+			throw refusal("BadInput", "This session has no run yet. Say it once it has started.")
+		}
+		if (found.life.ended) {
+			throw refusal("BadInput", "This session has ended.")
+		}
 	}
 	/** A fact about a hosted session's run, recorded once: what the host said. */
 	const learned = (
@@ -517,6 +558,72 @@ export const makeCodeSessions = (
 				ORDER BY created_at, id LIMIT ?`,
 				take,
 			).flatMap(sessionOf),
+
+		/**
+		 * Something said to a hosted session's agent after it started, by its
+		 * owner's bot: kept only until whoever holds the board sends it to the
+		 * host. Its history says who said something and when, never what.
+		 */
+		say: (
+			session: string,
+			say: { readonly id: string; readonly text: string },
+			actor: Actor,
+			key: string,
+		): CodeSession =>
+			existing(
+				records.once(key, () => {
+					sayable(session, actor)
+					sql.run(
+						"INSERT INTO code_says (id, session, text, at) VALUES (?, ?, ?, ?)",
+						say.id,
+						session,
+						say.text,
+						actor.at,
+					)
+					records.set("code_session", session, "said", actor.at, actor, key)
+					return session
+				}),
+			),
+
+		sayable,
+
+		/** What waits to be sent to the host, the oldest first, with when it was said. */
+		unsaid: (take: number): ReadonlyArray<Unsaid> =>
+			rows(
+				sql,
+				Unsaid,
+				"SELECT id, session, text, at FROM code_says ORDER BY at, id LIMIT ?",
+				take,
+			),
+
+		/** The host took it: it is gone from the board. */
+		sent: (say: string): void => {
+			sql.run("DELETE FROM code_says WHERE id = ?", say)
+		},
+
+		/**
+		 * It will not be sent: it waited too long for the host, or its session
+		 * ended or went. Gone from the board, with a line in the session's
+		 * history that something said was not sent, if the session is still there.
+		 */
+		dropped: (say: string, actor: Actor): void => {
+			const [row] = rows(
+				sql,
+				Unsaid,
+				"SELECT id, session, text, at FROM code_says WHERE id = ?",
+				say,
+			)
+			if (row === undefined) {
+				return
+			}
+			records.once(`unsent:${say}`, () => {
+				sql.run("DELETE FROM code_says WHERE id = ?", say)
+				if (read(row.session) !== undefined) {
+					records.set("code_session", row.session, "unsent", actor.at, actor, `unsent:${say}`)
+				}
+				return say
+			})
+		},
 
 		/**
 		 * Its owner starts its run again after a failed start: the failure is

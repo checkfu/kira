@@ -215,7 +215,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					]),
 				)
 				const door = yield* HttpRouter.toHttpEffect(
-					doorMcp(board, names, checkfu !== undefined),
+					doorMcp(board, names, checkfu !== undefined, checkfu),
 				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
