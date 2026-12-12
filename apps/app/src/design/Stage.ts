@@ -94,8 +94,11 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 						return
 					}
 					const under = document.elementFromPoint(event.clientX, event.clientY)
-					const layer =
-						under !== null && node.contains(under) ? under.closest("[data-layer]") : null
+					// what floats over the canvas (the zoom buttons, a notice) is not the canvas
+					if (under === null || !(under === node || under.closest("[data-plane]") !== null)) {
+						return
+					}
+					const layer = under.closest("[data-layer]")
 					offer(StageMessage.PressedLayer({ layer: layer?.getAttribute("data-layer") ?? null }))
 				}
 				node.addEventListener("wheel", onWheel, { passive: false })
@@ -232,7 +235,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		.on("keydown", ({ key }) => options.to(StageMessage.PressedStageKey({ key })))
 		.children(
 			h.div
-				.attrs(sx(styles.plane))
+				.attrs({ "data-plane": "", ...sx(styles.plane) })
 				.style({
 					"--zoom": String(camera.zoom),
 					transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
