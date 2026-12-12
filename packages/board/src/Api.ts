@@ -152,8 +152,15 @@ export class BotNames extends Rpc.make("BotNames", {
 	error: Refused,
 }) {}
 
+/** A connected bot as its person's list shows it: with its memory doc, once it has one. */
+export const BotListed = Schema.Struct({
+	...Bot.fields,
+	memory: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+})
+export type BotListed = typeof BotListed.Type
+
 export class Bots extends Rpc.make("Bots", {
-	success: Schema.Array(Bot),
+	success: Schema.Array(BotListed),
 	error: Refused,
 }) {}
 

@@ -267,6 +267,11 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	if (actor.kind !== "agent") {
 		return true
 	}
+	// a bot's memory is its own to write, wherever its day began; a marked session suggests there too
+	const memory = memoryOf(sql, id)
+	if (memory !== null) {
+		return actor.outside !== true && actor.by === memory
+	}
 	const kind = rows(
 		sql,
 		Schema.Struct({ kind: Schema.String }),
@@ -289,6 +294,30 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 		)
 	)
 }
+
+/** The most a bot's memory holds, in characters: it is sent to the bot whole. */
+export const MEMORY_MOST = 12_000
+
+/** The bot whose memory a doc is, or null for any other doc. */
+export const memoryOf = (sql: Sql, id: string): string | null =>
+	rows(
+		sql,
+		Schema.Struct({ memory: Schema.NullOr(Schema.String) }),
+		"SELECT memory_of AS memory FROM docs WHERE id = ?",
+		id,
+	)[0]?.memory ?? null
+
+/** A bot's memory doc's id: from the bot's own, so it is made once. */
+export const memoryId = (bot: string) => `memory_${bot.replace(/^agent_/u, "")}`
+
+/** Who makes a bot's memory doc: the board, as the bot connects. */
+const memoryActor = (at: number): Actor => ({
+	by: "memory",
+	kind: "system",
+	for: null,
+	door: "system",
+	at,
+})
 
 /** A doc and every doc under it, as a recursive read names them. */
 const WITHIN = `WITH RECURSIVE within(id, level) AS (
@@ -356,6 +385,12 @@ export const docType = (sql: Sql): RecordType => ({
 	// suggests. And a bot its person doesn't trust changes nothing else of a doc it didn't make.
 	mayChange: (record, actor, field) => {
 		const id = String(record["id"])
+		if (
+			(field === "home" || field === "project" || field === "archived") &&
+			memoryOf(sql, id) !== null
+		) {
+			throw refusal("NotAllowedHere", "A bot's memory stays under its bot.")
+		}
 		if (field === "body" && !writesDirectly(sql, id, actor)) {
 			throw refusal("NotAllowedHere", ONLY_SUGGESTS)
 		}
@@ -467,6 +502,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 	const keep = (doc: string, text: string, actor: Actor): string => {
 		if (new TextEncoder().encode(text).length > BODY_LIMIT) {
 			throw refusal("BadInput", "A doc holds 512 KB of text at most.")
+		}
+		if (text.length > MEMORY_MOST && memoryOf(sql, doc) !== null) {
+			throw refusal(
+				"BadInput",
+				`A bot's memory holds ${MEMORY_MOST.toLocaleString("en")} characters at most: keep what matters.`,
+			)
 		}
 		const digest = digestOf(text)
 		sql.run(
@@ -786,6 +827,45 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		},
 
 		get: (id: string) => read(id),
+		/**
+		 * A bot's memory doc, made the first time the bot asks for it (whoami): an empty doc of its
+		 * own, under the bot. One that has it already is answered it as it is.
+		 */
+		remember: (bot: string, client: string, at: number): Doc => {
+			const id = memoryId(bot)
+			const had = read(id)
+			if (had !== undefined) {
+				return had
+			}
+			return sql.atomically(() => {
+				docs.create(
+					{ id, title: `${client} memory`.slice(0, 200) },
+					memoryActor(at),
+					`memory:${bot}`,
+				)
+				sql.run("UPDATE docs SET memory_of = ? WHERE id = ?", bot, id)
+				return existing(id)
+			})
+		},
+		/** A bot's memory doc, if it has one yet. */
+		memory: (bot: string): Doc | undefined => read(memoryId(bot)),
+		/**
+		 * Whether a doc's text reads to this reader as a bot's own words, from outside: a bot's
+		 * memory whose text its bot wrote last, read by anyone but that bot.
+		 */
+		bornOutside: (id: string, reader: string): boolean => {
+			const bot = memoryOf(sql, id)
+			return (
+				bot !== null &&
+				bot !== reader &&
+				any(
+					sql,
+					`SELECT 1 FROM (SELECT kind FROM changes WHERE type = 'doc' AND record = ? AND field = 'body'
+						ORDER BY seq DESC LIMIT 1) WHERE kind = 'agent'`,
+					id,
+				)
+			)
+		},
 
 		/** Whether this writer changes the doc's text directly; see `writesDirectly`. */
 		writable: (id: string, actor: Actor): boolean => writesDirectly(sql, id, actor),
@@ -900,6 +980,10 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			}
 			where.push("docs.kind = ?")
 			binds.push(filter.kind ?? "doc")
+			// a bot's memory lives under its bot, not in the tree or a list; a search still finds it
+			if ((filter.text ?? "").trim() === "") {
+				where.push("docs.memory_of IS NULL")
+			}
 			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
 			where.push(...found.where)
 			binds.push(...found.binds)

@@ -1,6 +1,7 @@
 import { fullDay } from "./Dates.ts"
 import { BotId } from "@kira/board/Bots"
-import type { Bot } from "@kira/board/Bots"
+import type { BotListed as Bot } from "@kira/board/Api"
+import { docHref } from "./routes.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -8,7 +9,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Bots, DisconnectBot, GetMe, People, peopleOf, SetBot, nameOf, settledAs } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -149,6 +150,11 @@ export const ConnectedBots = Html.component({
 														`Acts for ${nameOf(people, bot.owner)} · connected ${fullDay(bot.connectedAt)}${bot.paused ? " · paused: its calls are refused" : ""}`,
 													),
 											),
+										// what it keeps from one session to the next: its own doc, under it
+										bot.memory !== null &&
+											ButtonLink(h, docHref(bot.memory), { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `${bot.client}'s memory` })
+												.children("Memory"),
 										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", ConnectedBotsMessage.ClickedDisconnect({ agentId: bot.id }))
 											.children("Disconnect"),
