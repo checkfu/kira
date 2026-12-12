@@ -73,6 +73,9 @@ const feedOf = (id: string, session: SessionRecord | undefined) =>
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
+/** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
+const NARROW_SHELL = "@container shell (max-width: 639px)"
+
 const styles = stylex.create({
 	// where a session that could not be read says so
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
@@ -83,18 +86,26 @@ const styles = stylex.create({
 		height: "100%",
 		minHeight: 0,
 	},
-	// the changes open beside the conversation
-	withChanges: { gridTemplateColumns: "minmax(0, 1fr) minmax(360px, 48%)" },
+	// the changes open beside the conversation; on a phone, over it, until Changes closes them
+	withChanges: {
+		gridTemplateColumns: {
+			default: "minmax(0, 1fr) minmax(360px, 48%)",
+			[NARROW_SHELL]: "minmax(0, 1fr)",
+		},
+	},
 	changes: {
-		gridColumn: "2",
+		gridColumn: { default: "2", [NARROW_SHELL]: "1" },
 		gridRow: "2 / span 2",
+		position: "relative",
+		zIndex: 1,
+		backgroundColor: { default: "transparent", [NARROW_SHELL]: color.panel },
 		display: "flex",
 		flexDirection: "column",
 		gap: space.md,
 		minHeight: 0,
 		overflow: "auto",
 		padding: space.lg,
-		borderInlineStartWidth: 1,
+		borderInlineStartWidth: { default: 1, [NARROW_SHELL]: 0 },
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
 	},
@@ -102,9 +113,14 @@ const styles = stylex.create({
 		gridColumn: "1 / -1",
 		display: "flex",
 		alignItems: "center",
-		gap: space.md,
-		height: 44,
-		paddingInline: space.xl,
+		// on a phone the title takes its own line and the rest wraps under it, End session in reach
+		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
+		columnGap: space.md,
+		rowGap: space.xs,
+		height: { default: 44, [NARROW_SHELL]: "auto" },
+		minHeight: 44,
+		paddingBlock: { default: 0, [NARROW_SHELL]: space.sm },
+		paddingInline: { default: space.xl, [NARROW_SHELL]: space.lg },
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",
 		borderBlockEndColor: color.line,
@@ -119,6 +135,7 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		minWidth: 0,
+		flexBasis: { default: "auto", [NARROW_SHELL]: "100%" },
 	},
 	chip: {
 		display: "inline-flex",

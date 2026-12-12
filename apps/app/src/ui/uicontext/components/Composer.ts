@@ -406,11 +406,17 @@ const ComposerModel = Schema.Struct({
 type ComposerModel = typeof ComposerModel.Type
 
 const Draft = Html.ref("Composer.draft", "textarea")
-const FocusDraft = Mount.make("Composer.FocusDraft", { args: { focus: Schema.Boolean } }, (node: HTMLTextAreaElement, args) =>
-	Effect.sync(() => {
-		if (args.focus) node.focus({ preventScroll: true })
-	}).pipe(Effect.as(Component.noop)),
-)
+/** Takes focus when the composer mounts asking for it, and again each time it is asked anew, as a Reply opens it. */
+const FocusDraft = Mount.make("Composer.FocusDraft", { args: { focus: Schema.Boolean } }, (node: HTMLTextAreaElement, args, changes) => {
+	let asked = args.focus
+	if (asked) node.focus({ preventScroll: true })
+	return Stream.runForEach(changes, ({ focus }) =>
+		Effect.sync(() => {
+			if (focus && !asked) node.focus({ preventScroll: true })
+			asked = focus
+		}),
+	).pipe(Effect.as(Component.noop))
+})
 
 /** Anchors the typeahead to the field through the CSSOM (anchor names are per instance). */
 const AnchorTo = Mount.makeStream("Composer.AnchorTo", { args: { anchor: Schema.String } }, (node: HTMLElement, args) =>
