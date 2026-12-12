@@ -16,7 +16,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A channel: its name and topic, then what was said in it, with the composer. The messages are
-// the same thread panel a task has, on the channel as its home. Opening it, and staying on it,
+// the same thread panel an issue has, on the channel as its home. Opening it, and staying on it,
 // marks it seen.
 
 const styles = stylex.create({

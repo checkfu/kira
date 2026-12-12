@@ -20,9 +20,9 @@ import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
-import { TaskPage } from "./TaskPage.ts"
-import { LiveTasks } from "./LiveTasks.ts"
-import { TasksPage } from "./TasksPage.ts"
+import { IssuePage } from "./IssuePage.ts"
+import { LiveIssues } from "./LiveIssues.ts"
+import { IssuesPage } from "./IssuesPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { DocPage, DocsPage } from "./DocPage.ts"
@@ -105,17 +105,17 @@ type Section = "home" | "inbox" | "docs" | "chat" | "code" | "agents"
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
-	Tasks: "home",
+	Issues: "home",
 	View: "home",
-	MyTasks: "home",
+	MyIssues: "home",
 	Triage: "home",
-	Task: "home",
-	TaskByKey: "home",
-	OldTask: "home",
-	OldTaskByKey: "home",
+	Issue: "home",
+	IssueByKey: "home",
+	OldIssue: "home",
+	OldIssueByKey: "home",
 	Projects: "home",
 	Project: "home",
-	ProjectTasks: "home",
+	ProjectIssues: "home",
 	ProjectUpdates: "home",
 	NotFound: "home",
 	Settings: "home",
@@ -147,7 +147,7 @@ const SECTIONS: ReadonlyArray<{
 	/** "home" is drawn here; the rest are the frame's icons */
 	readonly icon: "home" | Parameters<typeof FrameIcon>[1]
 }> = [
-	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Tasks()), icon: "home" },
+	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Issues()), icon: "home" },
 	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
@@ -156,10 +156,10 @@ const SECTIONS: ReadonlyArray<{
 ]
 
 type NeedsOf<V> = V extends View.Input<infer _M, infer R> ? R : never
-type PageNeeds = NeedsOf<ReturnType<typeof TaskPage>>
+type PageNeeds = NeedsOf<ReturnType<typeof IssuePage>>
 
-const taskPage = <M>(h: Parameters<typeof TaskPage>[0] & Html.H<M>, key: string) =>
-	TaskPage(h, { key: `task:${key}`, props: { number: numberOfKey(key) ?? null } })
+const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
+	IssuePage(h, { key: `issue:${key}`, props: { number: numberOfKey(key) ?? null } })
 
 export const app = createApp({
 	name: "Kira",
@@ -174,9 +174,9 @@ export const app = createApp({
 	}),
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
-			case "Tasks":
-				return TasksPage(h, {
-					key: "tasks",
+			case "Issues":
+				return IssuesPage(h, {
+					key: "issues",
 					props: { project: null, list: "all", layout: route.search.view ?? "list" },
 				})
 			case "View":
@@ -184,9 +184,9 @@ export const app = createApp({
 					key: `view:${route.params.id}`,
 					props: { id: route.params.id, layout: route.search.layout ?? null },
 				})
-			case "MyTasks":
-				return TasksPage(h, {
-					key: "my-tasks",
+			case "MyIssues":
+				return IssuesPage(h, {
+					key: "my-issues",
 					props: { project: null, list: "mine", layout: route.search.view ?? "list" },
 				})
 			case "Inbox":
@@ -199,7 +199,7 @@ export const app = createApp({
 					props: { shows: route.params.filter, open: route.params.notice },
 				})
 			case "Triage":
-				return TasksPage(h, {
+				return IssuesPage(h, {
 					key: "triage",
 					props: { project: null, list: "triage", layout: "list" },
 				})
@@ -212,20 +212,20 @@ export const app = createApp({
 					key: `project-updates:${route.params.id}`,
 					props: { id: route.params.id },
 				})
-			case "ProjectTasks":
-				return TasksPage(h, {
-					key: `project-tasks:${route.params.id}`,
+			case "ProjectIssues":
+				return IssuesPage(h, {
+					key: `project-issues:${route.params.id}`,
 					props: {
 						project: route.params.id,
 						list: "all",
 						layout: route.search.view ?? "list",
 					},
 				})
-			case "Task":
-			case "TaskByKey":
-			case "OldTask":
-			case "OldTaskByKey":
-				return taskPage(h, route.params.key)
+			case "Issue":
+			case "IssueByKey":
+			case "OldIssue":
+			case "OldIssueByKey":
+				return issuePage(h, route.params.key)
 			case "Docs":
 				return DocsPage(h, { key: "docs" })
 			case "Doc":
@@ -273,8 +273,8 @@ export const app = createApp({
 			// Settings opens over the home list
 			case "Settings":
 			case "SettingsSection":
-				return TasksPage(h, {
-					key: "tasks",
+				return IssuesPage(h, {
+					key: "issues",
 					props: { project: null, list: "all", layout: "list" },
 				})
 			case "NotFound":
@@ -360,10 +360,10 @@ export const app = createApp({
 					return [
 						sidebarHeading(h, label),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.MyTasks()),
-							current: route._tag === "MyTasks",
+							href: AppRoute.print(AppRoute.MyIssues()),
+							current: route._tag === "MyIssues",
 							icon: "person",
-							label: "My tasks",
+							label: "My issues",
 						}),
 						sidebarLink(
 							h,
@@ -376,17 +376,17 @@ export const app = createApp({
 							TriageCount(h, { key: "triage-count" }),
 						),
 						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Tasks()),
-							current: route._tag === "Tasks",
+							href: AppRoute.print(AppRoute.Issues()),
+							current: route._tag === "Issues",
 							icon: "issues",
-							label: "Tasks",
+							label: "Issues",
 						}),
 						sidebarLink(h, {
 							href: AppRoute.print(AppRoute.Projects()),
 							current:
 								route._tag === "Projects" ||
 								route._tag === "Project" ||
-								route._tag === "ProjectTasks" ||
+								route._tag === "ProjectIssues" ||
 								route._tag === "ProjectUpdates",
 							icon: "target",
 							label: "Projects",
@@ -440,7 +440,7 @@ export const app = createApp({
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 									Search(h, { key: "search" }),
-									LiveTasks(h, { key: "live-tasks" }),
+									LiveIssues(h, { key: "live-issues" }),
 									UndoKey(h, { key: "undo-key" }),
 									Settings(h, {
 										key: "settings",

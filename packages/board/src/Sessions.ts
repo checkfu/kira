@@ -26,19 +26,19 @@ const startOf = (day: string): number => {
 }
 
 /**
- * The task or project a change is on, as a person finds it: a message's,
+ * The issue or project a change is on, as a person finds it: a message's,
  * an update's or a link's is the record it sits on. Null once it's erased.
  */
 export const Home = Schema.Struct({
-	type: Schema.Literals(["task", "project", "channel", "doc"]),
+	type: Schema.Literals(["issue", "project", "channel", "doc"]),
 	id: Schema.String,
-	/** the task's number, as in KIR-12; null for a project or a channel */
+	/** the issue's number, as in KIR-12; null for a project or a channel */
 	number: Schema.NullOr(Schema.Int),
 	title: Schema.String,
 })
 export type Home = typeof Home.Type
 
-/** A line of a session, with the task or project it is on. */
+/** A line of a session, with the issue or project it is on. */
 export const SessionLine = Schema.Struct({
 	...Change.fields,
 	home: Schema.NullOr(Home),
@@ -148,9 +148,9 @@ export type UndoGroup = typeof UndoGroup.Type
 
 /** Group undo: planned first, then run; both answer the same lines. Only a person may. */
 /**
- * Change lines with the task or project each is on. Homes are read a set at a
+ * Change lines with the issue or project each is on. Homes are read a set at a
  * time: one read for the messages, updates and links the lines name, and one
- * for their tasks and projects, however many lines there are.
+ * for their issues and projects, however many lines there are.
  */
 const linesWithHomes = (
 	sql: Sql,
@@ -161,7 +161,7 @@ const linesWithHomes = (
 		JSON.stringify([
 			...new Set(lines.flatMap((line) => (types.includes(line.type) ? [line.record] : []))),
 		])
-	// a message's, an update's and a link's place: the task or project it sits on
+	// a message's, an update's and a link's place: the issue or project it sits on
 	const placed = new Map(
 		rows(
 			sql,
@@ -175,7 +175,7 @@ const linesWithHomes = (
 		).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
 	)
 	const placeOf = (type: string, id: string) =>
-		type === "task" || type === "project" || type === "channel" || type === "doc"
+		type === "issue" || type === "project" || type === "channel" || type === "doc"
 			? { type, id }
 			: placed.get(`${type}:${id}`)
 	const places = lines.flatMap((line) => {
@@ -188,11 +188,11 @@ const linesWithHomes = (
 		rows(
 			sql,
 			Home,
-			`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
+			`SELECT 'issue' AS type, id, number, title FROM issues WHERE id IN (SELECT value FROM json_each(?1))
 			UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))
 			UNION ALL SELECT 'channel', id, NULL, title FROM channels WHERE id IN (SELECT value FROM json_each(?3))
 			UNION ALL SELECT 'doc', id, NULL, title FROM docs WHERE id IN (SELECT value FROM json_each(?4))`,
-			wanted("task"),
+			wanted("issue"),
 			wanted("project"),
 			wanted("channel"),
 			wanted("doc"),
@@ -263,7 +263,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 			).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
 
 		/**
-		 * How many tasks and projects an agent made or archived in a day: what
+		 * How many issues and projects an agent made or archived in a day: what
 		 * the board counts before it holds the next one for a person's yes.
 		 */
 		/** How many coding sessions this agent started that day. */
@@ -289,7 +289,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 					sql,
 					Schema.Struct({ count: Schema.Int }),
 					`SELECT COUNT(*) AS count FROM changes
-				WHERE by = ? AND at >= ? AND at < ? AND type IN ('task', 'project')
+				WHERE by = ? AND at >= ? AND at < ? AND type IN ('issue', 'project')
 					AND (field = 'created' OR (field = 'archived' AND now = 'true'))`,
 					agent,
 					start,
@@ -299,7 +299,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		},
 
 		/**
-		 * What a session changed, in the order it did, each line with the task or
+		 * What a session changed, in the order it did, each line with the issue or
 		 * project it is on, and whether it still stands.
 		 */
 		changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {

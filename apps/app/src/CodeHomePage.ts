@@ -306,7 +306,7 @@ export const CodeHome = Html.component({
 							props: {
 								label: "Start a session",
 								agentId: "code-start",
-								placeholder: "Describe a task, a bug, or a question about the code…",
+								placeholder: "Describe an issue, a bug, or a question about the code…",
 								outcome: model.outcome,
 								hints: false,
 							},

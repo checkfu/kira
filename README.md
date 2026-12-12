@@ -1,6 +1,6 @@
 # Kira
 
-An open source task tracker, with agents, that runs in your Cloudflare account.
+An open source issue tracker, with agents, that runs in your Cloudflare account.
 
 ## What you need
 
@@ -25,7 +25,7 @@ bun run deploy          # to your Cloudflare account, behind Access
 
 ### Claim the workspace
 
-Open the app's address and sign in as `KIRA_OWNER_EMAIL`. A new workspace belongs to nobody: the first person to sign in claims it, with their name and the prefix its tasks will carry (`KIR` gives KIR-1, KIR-2…). The prefix is chosen once.
+Open the app's address and sign in as `KIRA_OWNER_EMAIL`. A new workspace belongs to nobody: the first person to sign in claims it, with their name and the prefix its issues will carry (`KIR` gives KIR-1, KIR-2…). The prefix is chosen once.
 
 A workspace that holds nothing yet can instead be restored from a backup on that same screen.
 
@@ -67,11 +67,11 @@ claude mcp add --transport http kira <door URL>/mcp
 
 The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own agent: whatever it does is recorded as that agent, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The agent gets eight tools: `whoami`, `search`, `get`, `describe`, `act`, `act_many`, `approvals` and `activity`.
 
-On the page that asks, you choose whether it may change things or only read, and whether you trust it. What an agent you don't trust writes is marked as from outside, and the tasks it files wait in Triage. Agents → Connected lists your agents, where you can pause one, change those choices, or disconnect it. Agents → Sessions shows what each changed, a day at a time, and can put it back.
+On the page that asks, you choose whether it may change things or only read, and whether you trust it. What an agent you don't trust writes is marked as from outside, and the issues it files wait in Triage. Agents → Connected lists your agents, where you can pause one, change those choices, or disconnect it. Agents → Sessions shows what each changed, a day at a time, and can put it back.
 
 ## How it is built
 
-- `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: tasks, projects, people, agents, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what an agent can ask and do.
+- `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: issues, projects, people, agents, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what an agent can ask and do.
 - `apps/server`: one Durable Object, `Workspace`, holds that database and answers the contract, the MCP door, the live socket and Code. The worker in front of it is only the way in.
 - `apps/app`: the screens, and the worker that lets a signed-in person through.
 - `apps/door`: the worker agents sign in through.

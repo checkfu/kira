@@ -41,7 +41,7 @@ import {
 	nameOf,
 	settledAs,
 } from "./Kira.ts"
-import { taskKey } from "./Task.ts"
+import { issueKey } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -378,7 +378,7 @@ export const Settings = Html.component({
 					return open || $.props.at === null
 						? next
 						: next.run(
-								Router.push(AppRoute, AppRoute.Tasks()).pipe(Command.as(SettingsMessage.Noop())),
+								Router.push(AppRoute, AppRoute.Issues()).pipe(Command.as(SettingsMessage.Noop())),
 							)
 				},
 				Picked: ({ section }) => {
@@ -709,11 +709,11 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 						),
 						row(
 							h,
-							"Task prefix",
+							"Issue prefix",
 							h.span
 								.attrs(sx(styles.hint))
 								.children(
-									`Before each task's number, as in ${taskKey(data.prefix, { number: 12 })}`,
+									`Before each issue's number, as in ${issueKey(data.prefix, { number: 12 })}`,
 								),
 							h.span.attrs(sx(styles.value)).children(data.prefix),
 						),
@@ -730,7 +730,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			return [
 				...header(
 					"Backup",
-					"Everything the workspace holds, as one file: tasks, projects, people, history and code sessions. Keep it somewhere safe; a new, empty workspace can be restored from it before anyone joins.",
+					"Everything the workspace holds, as one file: issues, projects, people, history and code sessions. Keep it somewhere safe; a new, empty workspace can be restored from it before anyone joins.",
 				),
 				h.div
 					.attrs(sx(styles.card))
@@ -842,7 +842,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 					open: removing !== undefined,
 					title: `Remove ${removing?.name ?? "this member"}?`,
 					description:
-						"Their agents are disconnected, their tasks are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
+						"Their agents are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
 					confirmLabel: "Remove",
 					onCancel: SettingsMessage.CanceledRemove(),
 					onConfirm: SettingsMessage.ConfirmedRemove(),
@@ -854,7 +854,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			return [
 				...header(
 					"MCP server",
-					"Let agents like Claude Code read and change tasks. An agent signs in as you through Cloudflare Access, and everything it does is recorded as that agent.",
+					"Let agents like Claude Code read and change issues. An agent signs in as you through Cloudflare Access, and everything it does is recorded as that agent.",
 				),
 				h.div
 					.attrs(sx(styles.card))

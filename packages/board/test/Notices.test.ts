@@ -37,7 +37,7 @@ const say = (
 	home: string,
 	body: string,
 	actor: Actor,
-) => made.messages.post({ id, homeType: "task", home, body }, actor, key())
+) => made.messages.post({ id, homeType: "issue", home, body }, actor, key())
 const tagOf = (work: () => void) => {
 	try {
 		work()
@@ -98,9 +98,9 @@ describe("notices", () => {
 
 	it("an agent's @Name mentions the one member with that name; an edit tells only who it adds", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.messages.post(
-			{ id: "m", homeType: "task", home: "t", body: "Over to @Ben" },
+			{ id: "m", homeType: "issue", home: "t", body: "Over to @Ben" },
 			adasClaude,
 			key(),
 		)
@@ -113,7 +113,7 @@ describe("notices", () => {
 
 	it("story 27: a mention is retracted, then restored; the notice is withdrawn, then back", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m", "t", "@ben@example.com can you look?", ada())
 		const [notice] = inboxOf(made, BEN).entries
 		assert.strictEqual(notice?.reason, "mention")
@@ -129,17 +129,17 @@ describe("notices", () => {
 
 	it("nobody hears of their own action, nor of their agent's; agents and strangers hear nothing", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m", "t", "note to @ada@example.com and @nobody@example.com", ada())
-		made.tasks.edit("t", "assignee", null, ADA, adasClaude, key())
+		made.issues.edit("t", "assignee", null, ADA, adasClaude, key())
 		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
 		assert.deepStrictEqual(inboxOf(made, "nobody@example.com").entries, [])
 	})
 
 	it("an assignment by someone else, or by their agent, tells the new assignee", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
-		made.tasks.edit("t", "assignee", null, BEN, adasClaude, key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.edit("t", "assignee", null, BEN, adasClaude, key())
 		const [notice] = inboxOf(made, BEN).entries
 		assert.strictEqual(notice?.reason, "assigned")
 		assert.strictEqual(notice?.by, ADA)
@@ -149,7 +149,7 @@ describe("notices", () => {
 
 	it("posting follows the thread; followers hear replies, one notice per thread", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "First", ben())
 		say(made, "m2", "t", "Second", ada())
 		say(made, "m3", "t", "Third", cy())
@@ -160,25 +160,25 @@ describe("notices", () => {
 		assert.strictEqual(bens[0]?.by, CY)
 		// ada filed it, so she heard ben's and cy's
 		assert.strictEqual(inboxOf(made, ADA).entries[0]?.count, 2)
-		assert.isTrue(made.notices.following(BEN, "task", "t"))
+		assert.isTrue(made.notices.following(BEN, "issue", "t"))
 	})
 
 	it("an unfollow stands until the person posts there again, and a mention still reaches them", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "First", ben())
-		made.notices.follow("task", "t", false, ben())
+		made.notices.follow("issue", "t", false, ben())
 		say(made, "m2", "t", "Hello", ada())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		say(made, "m3", "t", "Ping @ben@example.com", ada())
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "mention")
 		say(made, "m4", "t", "Back", ben())
-		assert.isTrue(made.notices.following(BEN, "task", "t"))
+		assert.isTrue(made.notices.following(BEN, "issue", "t"))
 	})
 
 	it("read, unread and done: a new cause brings a done notice back unread", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "@ben@example.com one", ada())
 		const id = inboxOf(made, BEN).entries[0]?.id ?? 0
 		made.notices.mark(id, "read", ben(5000))
@@ -194,7 +194,7 @@ describe("notices", () => {
 
 	it("a notice is its person's: someone else's is not found, and an agent may not mark one", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "@ben@example.com one", ada())
 		const id = inboxOf(made, BEN).entries[0]?.id ?? 0
 		assert.strictEqual(
@@ -202,24 +202,24 @@ describe("notices", () => {
 			"NotFound",
 		)
 		assert.strictEqual(
-			tagOf(() => made.notices.follow("task", "t", true, adasClaude)),
+			tagOf(() => made.notices.follow("issue", "t", true, adasClaude)),
 			"PeopleOnly",
 		)
 	})
 
 	it("read marks only move forward, and a thread's unread count is others' live messages after it", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "One", ada(100))
 		say(made, "m2", "t", "Two", ben(200))
 		say(made, "m3", "t", "Three", ada(300))
-		assert.strictEqual(made.notices.unreadIn(BEN, "task", "t"), 2)
-		made.notices.seen("task", "t", ben(250))
-		assert.strictEqual(made.notices.unreadIn(BEN, "task", "t"), 1)
-		made.notices.seen("task", "t", ben(50))
-		assert.strictEqual(made.notices.unreadIn(BEN, "task", "t"), 1)
+		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 2)
+		made.notices.seen("issue", "t", ben(250))
+		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 1)
+		made.notices.seen("issue", "t", ben(50))
+		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 1)
 		made.messages.edit("m3", "archived", false, true, ada(), key())
-		assert.strictEqual(made.notices.unreadIn(BEN, "task", "t"), 0)
+		assert.strictEqual(made.notices.unreadIn(BEN, "issue", "t"), 0)
 	})
 
 	it("a project's creator and lead follow it; an update or a status change tells both", () => {
@@ -241,38 +241,38 @@ describe("notices", () => {
 		)
 	})
 
-	it("the last open task of a project done tells its lead, and only the last", () => {
+	it("the last open issue of a project done tells its lead, and only the last", () => {
 		const made = board()
 		made.projects.create({ id: "p", title: "Launch", lead: BEN }, ada(), key())
-		made.tasks.file({ id: "a", title: "A", project: "p", status: "todo" }, ada(), key())
-		made.tasks.file({ id: "b", title: "B", project: "p", status: "todo" }, ada(), key())
-		made.tasks.edit("a", "status", "todo", "done", ada(), key())
+		made.issues.file({ id: "a", title: "A", project: "p", status: "todo" }, ada(), key())
+		made.issues.file({ id: "b", title: "B", project: "p", status: "todo" }, ada(), key())
+		made.issues.edit("a", "status", "todo", "done", ada(), key())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
-		made.tasks.edit("b", "status", "todo", "done", ada(), key())
+		made.issues.edit("b", "status", "todo", "done", ada(), key())
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "lead")
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.subject, "p")
 	})
 
 	it("imports tell nobody; an archived subject's notices leave the inbox", () => {
 		const made = board()
-		made.tasks.import(
+		made.issues.import(
 			{ id: "i", number: 9, title: "Old", filedAt: 5 },
 			person(ADA, 1, "import"),
 			key(),
 		)
-		made.tasks.edit("i", "assignee", null, BEN, person(ADA, 2, "import"), key())
+		made.issues.edit("i", "assignee", null, BEN, person(ADA, 2, "import"), key())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
-		made.tasks.edit("t", "assignee", null, BEN, ada(), key())
-		made.tasks.edit("t", "archived", false, true, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.edit("t", "assignee", null, BEN, ada(), key())
+		made.issues.edit("t", "archived", false, true, ada(), key())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 	})
 
 	it("a removed member's work tells who follows it, once, and not the remover or a stranger to it", () => {
 		const made = board()
 		// Cy filed it, so Cy follows it; Ben is assigned; Ada removes Ben
-		made.tasks.file({ id: "t", title: "Fix", assignee: BEN }, cy(), key())
-		made.tasks.file({ id: "u", title: "Other", assignee: BEN }, ada(5), key())
+		made.issues.file({ id: "t", title: "Fix", assignee: BEN }, cy(), key())
+		made.issues.file({ id: "u", title: "Other", assignee: BEN }, ada(5), key())
 		made.projects.create({ id: "p", title: "Launch", lead: BEN }, cy(6), key())
 		made.removePerson(BEN, ada(10), key())
 		const told = inboxOf(made, CY).entries.map((entry) => [entry.subject, entry.reason, entry.by])
@@ -283,62 +283,62 @@ describe("notices", () => {
 				["t", "unassigned", ADA],
 			],
 		)
-		// Ada did it herself: she hears nothing, though she follows the task she filed
+		// Ada did it herself: she hears nothing, though she follows the issue she filed
 		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
-		// once someone has the task again, the word that it had nobody is withdrawn
-		made.tasks.edit("t", "assignee", null, ADA, ada(11), key())
+		// once someone has the issue again, the word that it had nobody is withdrawn
+		made.issues.edit("t", "assignee", null, ADA, ada(11), key())
 		assert.deepStrictEqual(
 			inboxOf(made, CY).entries.map((entry) => entry.subject),
 			["p"],
 		)
 		// an ordinary unassignment tells nobody
-		made.tasks.edit("t", "assignee", ADA, null, ada(12), key())
+		made.issues.edit("t", "assignee", ADA, null, ada(12), key())
 		assert.strictEqual(inboxOf(made, CY).entries.length, 1)
 	})
 
 	it("an assignment changed away withdraws; its undo notifies like any change", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
-		made.tasks.edit("t", "assignee", null, BEN, ada(), key())
-		made.tasks.edit("t", "assignee", BEN, CY, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.edit("t", "assignee", null, BEN, ada(), key())
+		made.issues.edit("t", "assignee", BEN, CY, ada(), key())
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 		assert.strictEqual(inboxOf(made, CY).entries[0]?.reason, "assigned")
-		const line = made.history("task", "t").at(-1)
+		const line = made.history("issue", "t").at(-1)
 		made.undo(line?.seq ?? 0, ada(), key())
 		assert.deepStrictEqual(inboxOf(made, CY).entries, [])
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "assigned")
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
 	})
 
-	it("a task's filer and assignee follow it: a comment there reaches them without their posting", () => {
+	it("an issue's filer and assignee follow it: a comment there reaches them without their posting", () => {
 		const made = board()
-		made.tasks.file({ id: "t", title: "Fix", assignee: CY }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix", assignee: CY }, ada(), key())
 		assert.strictEqual(inboxOf(made, CY).entries[0]?.reason, "assigned")
 		say(made, "m", "t", "Looked at it", ben())
 		assert.strictEqual(inboxOf(made, ADA).entries[0]?.reason, "reply")
 		assert.strictEqual(inboxOf(made, CY).entries[0]?.count, 2)
-		made.tasks.import(
+		made.issues.import(
 			{ id: "i", number: 9, title: "Old", filedAt: 5 },
 			person(ADA, 1, "import"),
 			key(),
 		)
-		assert.isFalse(made.notices.following(ADA, "task", "i"))
+		assert.isFalse(made.notices.following(ADA, "issue", "i"))
 	})
 
 	it("a backup carries notices, follows and read marks", () => {
 		const from = memory()
 		const made = board(from)
-		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "@ben@example.com hi", ada())
-		made.notices.seen("task", "t", ben(9000))
+		made.notices.seen("issue", "t", ben(9000))
 		const into = memory()
 		const copy = makeBoard(into)
 		restore(into, backup(from))
 		assert.deepStrictEqual(inboxOf(copy, BEN), inboxOf(made, BEN))
-		assert.isTrue(copy.notices.following(ADA, "task", "t"))
+		assert.isTrue(copy.notices.following(ADA, "issue", "t"))
 	})
 
-	it("costs: filing a task reads nothing more, and a post with 50 followers stays cheap", () => {
+	it("costs: filing an issue reads nothing more, and a post with 50 followers stays cheap", () => {
 		const sql = memory()
 		const made = makeBoard(sql)
 		for (let index = 0; index < 51; index++) {
@@ -350,8 +350,8 @@ describe("notices", () => {
 		}
 		const filing = timed(() => {
 			for (let index = 0; index < 1000; index++) {
-				made.tasks.file(
-					{ id: `t${index}`, title: `Task ${index}` },
+				made.issues.file(
+					{ id: `t${index}`, title: `Issue ${index}` },
 					person("p0@example.com", 2),
 					key(),
 				)

@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { containing } from "./Tasks.ts"
+import { containing } from "./Issues.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id } from "./Values.ts"
@@ -14,8 +14,8 @@ export const MessageBody = Schema.String.check(
 	Schema.isMaxLength(100_000),
 )
 
-/** What messages hang on: a task's or a project's thread, a channel, or a doc (its comments). */
-export const HomeType = Schema.Literals(["task", "project", "channel", "doc"])
+/** What messages hang on: an issue's or a project's thread, a channel, or a doc (its comments). */
+export const HomeType = Schema.Literals(["issue", "project", "channel", "doc"])
 export type HomeType = typeof HomeType.Type
 
 /** What may change on a message, one field at a time. */
@@ -91,9 +91,9 @@ export type ImportedMessage = typeof ImportedMessage.Type
 /** A message a search found, with the record its thread hangs on. */
 export const MessageFound = Schema.Struct({
 	...Message.fields,
-	/** The task's or project's title, or the channel's name. */
+	/** The issue's or project's title, or the channel's name. */
 	homeTitle: Schema.String,
-	/** The task's number, for its key; null for a project. */
+	/** The issue's number, for its key; null for a project. */
 	homeNumber: Schema.NullOr(Schema.Int),
 })
 export type MessageFound = typeof MessageFound.Type
@@ -117,7 +117,7 @@ const shaped = <R extends typeof MessageRow.Type>({ spotAt, ...row }: R) => ({
 	resolved: row.resolved === 1,
 	spot: row.spot === null ? null : { quote: row.spot, at: spotAt ?? 0 },
 })
-const TABLES = { task: "tasks", project: "projects", channel: "channels", doc: "docs" } as const
+const TABLES = { issue: "issues", project: "projects", channel: "channels", doc: "docs" } as const
 const tableOf = (homeType: Value): string =>
 	homeType === "project"
 		? "projects"
@@ -125,7 +125,7 @@ const tableOf = (homeType: Value): string =>
 			? "channels"
 			: homeType === "doc"
 				? "docs"
-				: "tasks"
+				: "issues"
 
 /**
  * Who may take down something written for a person (retract a message,
@@ -175,7 +175,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		}
 	},
 	belongingTo: (typeName, id) =>
-		typeName === "task" || typeName === "project" || typeName === "channel" || typeName === "doc"
+		typeName === "issue" || typeName === "project" || typeName === "channel" || typeName === "doc"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -201,7 +201,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 	return {
 		get: read,
 
-		/** Posts a message into a task's or project's thread, or as a reply in it. */
+		/** Posts a message into an issue's or project's thread, or as a reply in it. */
 		post: (message: NewMessage, actor: Actor, key: string): Message =>
 			existing(
 				records.once(key, () => {
@@ -356,7 +356,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 
 		/**
 		 * Messages with these words, newest first: not retracted ones, nor ones
-		 * on an archived task or project. No words, no messages.
+		 * on an archived issue or project. No words, no messages.
 		 */
 		find: (text: string, take: number): ReadonlyArray<MessageFound> => {
 			const found = containing(text, "message_words", "messages.body", "messages.rowid")
@@ -371,13 +371,13 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
-					COALESCE(tasks.title, projects.title, channels.title, docs.title) AS homeTitle, tasks.number AS homeNumber
+					COALESCE(issues.title, projects.title, channels.title, docs.title) AS homeTitle, issues.number AS homeNumber
 				FROM messages
-				LEFT JOIN tasks ON messages.home_type = 'task' AND tasks.id = messages.home
+				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
 				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
 				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
 				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
-				WHERE messages.archived = 0 AND COALESCE(tasks.archived, projects.archived, channels.archived, docs.archived) = 0
+				WHERE messages.archived = 0 AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0
 					AND ${found.where.join(" AND ")}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				...found.binds,

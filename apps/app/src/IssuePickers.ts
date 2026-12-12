@@ -16,16 +16,16 @@ import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Status } from "@kira/board/Tasks"
+import { Status } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
-import type { TaskChange, Person } from "./Task.ts"
+import type { IssueChange, Person } from "./Issue.ts"
 import type { AgentChoice } from "./Kira.ts"
 import {
 	assigneeField,
 	delegateField,
 	originalField,
 	parentField,
-	taskFields,
+	issueFields,
 	projectField,
 } from "./fields.ts"
 import type { Project } from "./Project.ts"
@@ -40,7 +40,7 @@ export const PickerKey = Schema.Literals([
 	"project",
 	"original",
 	"parent",
-	// a link to add: what the other task is to this one
+	// a link to add: what the other issue is to this one
 	"blocks",
 	"blocked_by",
 	"relates",
@@ -50,8 +50,8 @@ export const PickerKey = Schema.Literals([
 /** The pickers that add a link rather than set a field. */
 export const linking = (key: PickerKey | undefined) =>
 	key === "blocks" || key === "blocked_by" || key === "relates"
-/** The pickers that name another task, found by a search as one types. */
-export const pickingTask = (key: PickerKey | undefined) =>
+/** The pickers that name another issue, found by a search as one types. */
+export const pickingIssue = (key: PickerKey | undefined) =>
 	key === "original" || key === "parent" || linking(key)
 export type PickerKey = typeof PickerKey.Type
 
@@ -71,7 +71,7 @@ const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
 const decodeKey = Schema.decodeUnknownOption(PickerKey)
 
-export const pickedChange = (picking: PickerKey | null, value: string): TaskChange | undefined => {
+export const pickedChange = (picking: PickerKey | null, value: string): IssueChange | undefined => {
 	if (picking === "status") {
 		const status = decodeStatus(value)
 		return status._tag === "Some" ? { status: status.value } : undefined
@@ -152,13 +152,13 @@ const UNSET_ICON: Partial<Record<PickerKey, FrameIconName>> = {
 	original: "copy",
 }
 
-/** A task a picker offers: its id, and its key and title as shown. */
-export interface TaskChoice {
+/** An issue a picker offers: its id, and its key and title as shown. */
+export interface IssueChoice {
 	readonly id: string
 	readonly label: string
 }
 
-export const TaskPickers = <M>(
+export const IssuePickers = <M>(
 	h: Html.H<M>,
 	options: {
 		readonly status: Status
@@ -166,7 +166,7 @@ export const TaskPickers = <M>(
 		readonly assignee: string | null
 		readonly project: string | null
 		/**
-		 * Where the page offers an agent to do the task: the agents that can
+		 * Where the page offers an agent to do the issue: the agents that can
 		 * be given work, and the one doing it now.
 		 */
 		readonly delegation?: {
@@ -174,13 +174,13 @@ export const TaskPickers = <M>(
 			readonly agents: ReadonlyArray<AgentChoice>
 		}
 		/**
-		 * Where the page offers "Parent" and "Duplicate of": the tasks named
-		 * now, and the tasks the picker's search found.
+		 * Where the page offers "Parent" and "Duplicate of": the issues named
+		 * now, and the issues the picker's search found.
 		 */
 		readonly related?: {
-			readonly parent: TaskChoice | null
-			readonly original: TaskChoice | null
-			readonly candidates: ReadonlyArray<TaskChoice>
+			readonly parent: IssueChoice | null
+			readonly original: IssueChoice | null
+			readonly candidates: ReadonlyArray<IssueChoice>
 		}
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
@@ -192,8 +192,8 @@ export const TaskPickers = <M>(
 ) => {
 	const { state, messages, look } = options
 	const related = options.related
-	// the task named now stays a choice while the search looks elsewhere
-	const choices = (named: TaskChoice | null | undefined) => [
+	// the issue named now stays a choice while the search looks elsewhere
+	const choices = (named: IssueChoice | null | undefined) => [
 		...(named === null ||
 		named === undefined ||
 		related?.candidates.some((c) => c.id === named.id) === true
@@ -202,7 +202,7 @@ export const TaskPickers = <M>(
 		...(related?.candidates ?? []),
 	]
 	const fields = [
-		...taskFields,
+		...issueFields,
 		assigneeField(options.people),
 		delegateField(options.delegation?.agents ?? [], options.delegation?.delegate ?? null),
 		projectField(options.projects),
@@ -227,13 +227,13 @@ export const TaskPickers = <M>(
 								: options.priority === "none"
 									? null
 									: options.priority
-	// what "Add" offers: the properties a task may have that this one doesn't yet
+	// what "Add" offers: the properties an issue may have that this one doesn't yet
 	const unset: ReadonlyArray<{ readonly value: PickerKey; readonly label: string }> = [
 		...(options.delegation !== undefined && options.delegation.delegate === null
 			? [{ value: "delegate" as const, label: "Delegate to an agent" }]
 			: []),
 		...(related !== undefined && related.parent === null
-			? [{ value: "parent" as const, label: "Parent task" }]
+			? [{ value: "parent" as const, label: "Parent issue" }]
 			: []),
 		...(related !== undefined && related.original === null && options.status !== "duplicate"
 			? [{ value: "original" as const, label: "Duplicate of" }]
@@ -330,7 +330,7 @@ export const TaskPickers = <M>(
 						"original",
 						related.original?.id ?? "",
 						// a duplicate kept from before, with no original: say what's missing, not "Not a duplicate"
-						options.status === "duplicate" ? "Duplicate of an unknown task" : "Not a duplicate",
+						options.status === "duplicate" ? "Duplicate of an unknown issue" : "Not a duplicate",
 					),
 				look === "rows" &&
 					unset.length > 0 &&

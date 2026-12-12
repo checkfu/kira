@@ -9,11 +9,11 @@ import type { Actor } from "./Values.ts"
 const MB = 1024 * 1024
 /** How long uploaded bytes wait to be attached before they are deleted. */
 export const UPLOAD_LASTS = 3_600_000
-/** How many files one message, task or project may carry. */
-const FILES_A_HOME = { message: 10, task: 100, project: 100 } as const
+/** How many files one message, issue or project may carry. */
+const FILES_A_HOME = { message: 10, issue: 100, project: 100 } as const
 
 /** What a file may be attached to. */
-export const FileHome = Schema.Literals(["task", "project", "message"])
+export const FileHome = Schema.Literals(["issue", "project", "message"])
 export type FileHome = typeof FileHome.Type
 
 const IMAGES = new Set([
@@ -47,7 +47,7 @@ export type NewFile = typeof NewFile.Type
 
 /**
  * A file: a record with bytes behind it in the blob store, under a key
- * nobody can guess. It is uploaded first, then attached to a task, a
+ * nobody can guess. It is uploaded first, then attached to an issue, a
  * project or a message by whoever uploaded it; until then it has no home.
  */
 export const File = Schema.Struct({
@@ -68,7 +68,7 @@ export type File = typeof File.Type
 const FileRow = Schema.Struct({ ...File.fields, archived: Flag, blob: Schema.String })
 const COLUMNS =
 	"id, name, kind, size, digest, uploader, uploaded_at AS uploadedAt, home_type AS homeType, home, archived, blob"
-const HOME_TABLE = { task: "tasks", project: "projects", message: "messages" } as const
+const HOME_TABLE = { issue: "issues", project: "projects", message: "messages" } as const
 const Blob = Schema.Struct({ blob: Schema.String })
 
 export const fileType = (sql: Sql): RecordType => ({
@@ -76,9 +76,9 @@ export const fileType = (sql: Sql): RecordType => ({
 	table: "files",
 	// a file never changes: only whether it is archived
 	fields: {},
-	// what it is on goes: so does the file. A task's or project's messages carry files too.
+	// what it is on goes: so does the file. An issue's or project's messages carry files too.
 	belongingTo: (typeName, id) =>
-		typeName === "task" ||
+		typeName === "issue" ||
 		typeName === "project" ||
 		typeName === "channel" ||
 		typeName === "doc" ||
@@ -159,7 +159,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		},
 
 		/**
-		 * Attaches uploaded bytes to a task, a project or a message: only by
+		 * Attaches uploaded bytes to an issue, a project or a message: only by
 		 * whoever uploaded them, within the hour, and to something that is
 		 * there and not archived. From then on the file is a record with history.
 		 */
@@ -227,7 +227,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				),
 			),
 
-		/** The files on a task, a project or a message, oldest first; archived ones left out. */
+		/** The files on an issue, a project or a message, oldest first; archived ones left out. */
 		of: (homeType: FileHome, home: string): ReadonlyArray<File> =>
 			rows(
 				sql,
@@ -237,9 +237,9 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				home,
 			).map(shown),
 
-		/** The files on the messages of a task's or project's thread, in one read; archived ones left out. */
+		/** The files on the messages of an issue's or project's thread, in one read; archived ones left out. */
 		inThread: (
-			homeType: "task" | "project" | "channel" | "doc",
+			homeType: "issue" | "project" | "channel" | "doc",
 			home: string,
 		): ReadonlyArray<File> =>
 			rows(

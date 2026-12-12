@@ -17,7 +17,7 @@ const TABLES = [
 	"people",
 	"agents",
 	"projects",
-	"tasks",
+	"issues",
 	"machines",
 	"code_sessions",
 	"channels",

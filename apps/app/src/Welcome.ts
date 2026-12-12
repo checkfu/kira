@@ -61,7 +61,7 @@ export const Welcome = Html.component({
 	model: Schema.Struct({
 		/** what the person typed; null until they type, so their address's name shows */
 		name: Schema.NullOr(Schema.String),
-		/** the task prefix the claimer picks; null until they type, so KIR shows */
+		/** the issue prefix the claimer picks; null until they type, so KIR shows */
 		prefix: Schema.NullOr(Schema.String),
 		busy: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -129,12 +129,12 @@ export const Welcome = Html.component({
 						.attrs(sx(styles.hint))
 						.children(
 							me.claiming
-								? `You're signed in as ${me.email}, and the first here: you start this workspace. Pick the name others will see, and the letters before each task's number.`
+								? `You're signed in as ${me.email}, and the first here: you start this workspace. Pick the name others will see, and the letters before each issue's number.`
 								: `You're signed in as ${me.email}. Pick the name others will see.`,
 						),
 					me.claiming &&
 						h.label.attrs(sx(styles.field)).children(
-							h.span.attrs(sx(styles.label)).children("Task prefix"),
+							h.span.attrs(sx(styles.label)).children("Issue prefix"),
 							Input(h, { style: styles.prefix })
 								.attrs({
 									name: "prefix",

@@ -6,7 +6,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 
-// A record's page, shared by every record that has one (a task, a project): what it holds in
+// A record's page, shared by every record that has one (an issue, a project): what it holds in
 // a reading column, its properties in a panel beside it, and its actions in the page's bar. The
 // page is a container named "page" (Page's `contained`); narrow, the properties go under the
 // content.
@@ -43,12 +43,12 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	main: { paddingInline: { default: 56, [NARROW_PAGE]: 16 } },
-	// a task's title sits lower than a project's, under its key
-	mainTask: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
+	// an issue's title sits lower than a project's, under its key
+	mainIssue: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	mainProject: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
 	side: { paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 } },
-	sideTask: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
+	sideIssue: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
 	sideProject: { paddingBlock: { default: "40px 0", [NARROW_PAGE]: "0 32px" } },
 })
 
@@ -131,7 +131,7 @@ export const recordToggle = <M>(
 /** A record's actions, for the end of its page's bar: star, follow, copy its link, archive. */
 export const recordActions = <M>(
 	h: Html.H<M>,
-	/** what the record is, named for the toolbar: "Task" */
+	/** what the record is, named for the toolbar: "Issue" */
 	what: string,
 	actions: ReadonlyArray<View.Input<M, unknown>>,
 ) =>
@@ -143,7 +143,7 @@ export const RecordLayout = <M>(
 	options: {
 		/** the record's id: another record's page is another element */
 		readonly id: string
-		readonly kind: "task" | "project"
+		readonly kind: "issue" | "project"
 		readonly main: ReadonlyArray<View.Input<M, unknown>>
 		/** under the "Properties" heading */
 		readonly side: ReadonlyArray<View.Input<M, unknown>>
@@ -154,12 +154,12 @@ export const RecordLayout = <M>(
 		.attrs(sx(styles.layout))
 		.children(
 			h.div
-				.attrs(sx(styles.main, options.kind === "task" ? styles.mainTask : styles.mainProject))
+				.attrs(sx(styles.main, options.kind === "issue" ? styles.mainIssue : styles.mainProject))
 				.children(h.div.attrs(sx(styles.column)).children(...options.main)),
 			h.aside
 				.attrs({
 					"aria-label": "Properties",
-					...sx(styles.side, options.kind === "task" ? styles.sideTask : styles.sideProject),
+					...sx(styles.side, options.kind === "issue" ? styles.sideIssue : styles.sideProject),
 				})
 				.children(h.h2.attrs(sx(record.sideLabel)).children("Properties"), ...options.side),
 		)

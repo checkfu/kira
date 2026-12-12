@@ -10,14 +10,14 @@ import type { Line } from "./Notices.ts"
 /**
  * What every record type shares: a row in its own table, fields changed one
  * at a time, and one line in `changes` for each change. History, undo, safe
- * retries and purge are written here once, for tasks, projects and whatever
+ * retries and purge are written here once, for issues, projects and whatever
  * comes next.
  *
  * A record's table has at least: id, archived, created_at, updated_at, and
  * one column per field, named as the field.
  */
 export interface RecordType {
-	/** The type's name in `changes`: "task". */
+	/** The type's name in `changes`: "issue". */
 	readonly name: string
 	readonly table: string
 	/** The fields a caller may change, each with what it accepts. */
@@ -40,7 +40,7 @@ export interface RecordType {
 	readonly mayChange?: (record: Row, actor: Actor, field: string) => void
 	/**
 	 * The records of this type that live on a record of another type, such
-	 * as a task's messages: purging that record erases them with it.
+	 * as an issue's messages: purging that record erases them with it.
 	 */
 	readonly belongingTo?: (typeName: string, id: string) => ReadonlyArray<string>
 	/** Whether anything still points at the record: a purge is refused while it does. */
@@ -565,7 +565,7 @@ export const makeRecords = (
 			}
 			// what lives on it goes with it: its words stay nowhere
 			// found first, erased after: one kind may find its own through another's rows
-			// (a file on a message of this task), which must still be there to be found
+			// (a file on a message of this issue), which must still be there to be found
 			const belongings = types.flatMap((other) =>
 				(other.belongingTo?.(type.name, id) ?? []).map((belonging) => [other, belonging] as const),
 			)

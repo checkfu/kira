@@ -37,7 +37,7 @@ export const withClient = <A>(
 	})
 
 /**
- * The id of a record about to be made: "task_…", "doc_…". Made here, inside
+ * The id of a record about to be made: "issue_…", "doc_…". Made here, inside
  * the command and from the secure random source, never in a screen: a screen
  * says what to make, and reads the id off the answer.
  */
@@ -46,8 +46,8 @@ export type NewId = (prefix: string) => Effect.Effect<string>
 /** Sends a command with a key made once per intent, so the board runs it once whatever happens on the way. */
 export type Keyed = <A, E>(send: (key: string) => Effect.Effect<A, E>) => Effect.Effect<A, E>
 
-/** How many tasks a list asks for at a time. */
-export const TASKS_A_PAGE = 100
+/** How many issues a list asks for at a time. */
+export const ISSUES_A_PAGE = 100
 
 /** How many projects or sessions are read at a time when a screen needs them all. */
 export const ALL_A_PAGE = 200

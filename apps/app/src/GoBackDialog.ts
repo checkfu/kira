@@ -70,13 +70,13 @@ const sentenceOf = (plan: ReadonlyArray<GoBackLine>) => {
 }
 
 /**
- * Going back to one version of a task or a project: open, it reads what
+ * Going back to one version of an issue or a project: open, it reads what
  * would change, field by field, and runs it on confirm. Closing drops it.
  */
 export const GoBackDialog = Html.component({
 	name: "GoBackDialog",
 	props: Schema.Struct({
-		type: Schema.Literals(["task", "project"]),
+		type: Schema.Literals(["issue", "project"]),
 		id: Schema.String,
 		seq: Schema.Int,
 	}),

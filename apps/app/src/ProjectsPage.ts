@@ -19,8 +19,8 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Person } from "./Task.ts"
-import { Priority } from "./Task.ts"
+import type { Person } from "./Issue.ts"
+import { Priority } from "./Issue.ts"
 import { healthField, priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
 import { ProjectStatus, projectGroup } from "./Project.ts"
@@ -115,7 +115,7 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 		label: "Progress",
 		kind: "number",
 		format: { style: "percent", decimals: 0, ring: true },
-		readOnly: "Worked out from the project's tasks",
+		readOnly: "Worked out from the project's issues",
 	},
 ]
 
@@ -342,7 +342,7 @@ export const ProjectsPage = Html.component({
 							? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
 							: {
 									title: "No projects yet",
-									hint: "Start one to group tasks toward a goal.",
+									hint: "Start one to group issues toward a goal.",
 									art: "statuses",
 								},
 						fresh: model.fresh,

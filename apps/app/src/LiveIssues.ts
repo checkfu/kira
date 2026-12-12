@@ -4,7 +4,7 @@ import { Clock, Effect, Ref, Schema, Stream } from "effect"
 import { RefreshAll } from "./Kira.ts"
 import { pulses } from "./PulseLine.ts"
 
-const LiveTasksMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
+const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
 
 /** How long a burst (an import, an agent filing a batch) gets to finish before the lists read. */
 const SETTLE = 400
@@ -49,10 +49,10 @@ const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
  * while its socket is down); a moment after it moves, the screens read again,
  * less often while changes keep coming. It shows nothing.
  */
-export const LiveTasks = Html.component({
-	name: "LiveTasks",
+export const LiveIssues = Html.component({
+	name: "LiveIssues",
 	model: Schema.Struct({}),
-	message: LiveTasksMessage,
+	message: LiveIssuesMessage,
 }).make({
 	init: () => ({}),
 	subscriptions: () => [
@@ -61,14 +61,14 @@ export const LiveTasks = Html.component({
 				// The first is where the pulse stands now, not a change.
 				Stream.drop(1),
 				paced,
-				Stream.map(() => LiveTasksMessage.Pulsed()),
+				Stream.map(() => LiveIssuesMessage.Pulsed()),
 			),
 		),
 	],
 	update: ($, message) =>
-		LiveTasksMessage.match(message, {
+		LiveIssuesMessage.match(message, {
 			Pulsed: () =>
-				$.set($.model).run(RefreshAll.make({}).pipe(Command.as(LiveTasksMessage.Refreshed()))),
+				$.set($.model).run(RefreshAll.make({}).pipe(Command.as(LiveIssuesMessage.Refreshed()))),
 			Refreshed: () => $.model,
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),

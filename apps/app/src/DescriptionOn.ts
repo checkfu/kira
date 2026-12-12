@@ -47,7 +47,7 @@ const Field = Html.ref("DescriptionOn.field", "textarea")
 export const DescriptionOn = Html.component({
 	name: "DescriptionOn",
 	props: Schema.Struct({
-		homeType: Schema.Literals(["task", "project"]),
+		homeType: Schema.Literals(["issue", "project"]),
 		home: Schema.String,
 		text: Schema.String,
 	}),

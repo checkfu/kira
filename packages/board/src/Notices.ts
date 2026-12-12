@@ -6,7 +6,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
-export const SubjectType = Schema.Literals(["task", "project", "channel", "doc"])
+export const SubjectType = Schema.Literals(["issue", "project", "channel", "doc"])
 export type SubjectType = typeof SubjectType.Type
 
 /**
@@ -28,16 +28,16 @@ export type NoticeReason = typeof NoticeReason.Type
 export const NoticeState = Schema.Literals(["unread", "read", "done"])
 export type NoticeState = typeof NoticeState.Type
 
-/** One row of a person's inbox: a notice about one task or project. */
+/** One row of a person's inbox: a notice about one issue or project. */
 export const InboxNotice = Schema.Struct({
 	/** What kind of row it is: approvals will be another. */
 	kind: Schema.Literal("notice"),
 	id: Schema.Int,
 	subjectType: SubjectType,
 	subject: Schema.String,
-	/** The task's or project's title. */
+	/** The issue's or project's title. */
 	title: Schema.String,
-	/** A task's number, for its key; null for a project. */
+	/** An issue's number, for its key; null for a project. */
 	number: Schema.NullOr(Schema.Int),
 	state: NoticeState,
 	reason: NoticeReason,
@@ -192,7 +192,7 @@ export const makeNotices = (sql: Sql) => {
 					at,
 					person,
 				)
-	/** A task or project has someone again: the notices that it had nobody are withdrawn. */
+	/** An issue or project has someone again: the notices that it had nobody are withdrawn. */
 	const taken = (type: SubjectType, id: string) =>
 		sql.run(
 			"UPDATE notice_causes SET live = 0 WHERE reason = 'unassigned' AND source_type = ? AND source = ?",
@@ -285,43 +285,43 @@ export const makeNotices = (sql: Sql) => {
 						hear: added.map((person) => ({ person, reason: "mention" as const })),
 					}
 		}
-		if (type === "task" && field === "created") {
-			// whoever files a task follows it
-			follow(personOf(line.actor), "task", record, line.actor.at, false)
+		if (type === "issue" && field === "created") {
+			// whoever files an issue follows it
+			follow(personOf(line.actor), "issue", record, line.actor.at, false)
 			const assignee = one(
 				Schema.Struct({ assignee: Schema.NullOr(Schema.String) }),
-				"SELECT assignee FROM tasks WHERE id = ?",
+				"SELECT assignee FROM issues WHERE id = ?",
 				record,
 			)
 			if (typeof assignee?.assignee !== "string") {
 				return undefined
 			}
-			follow(assignee.assignee, "task", record, line.actor.at, false)
+			follow(assignee.assignee, "issue", record, line.actor.at, false)
 			return {
-				subject: ["task", record],
-				source: ["task", record],
+				subject: ["issue", record],
+				source: ["issue", record],
 				hear: [{ person: assignee.assignee, reason: "assigned" }],
 			}
 		}
-		if (type === "task" && field === "assignee") {
+		if (type === "issue" && field === "assignee") {
 			// the one it was taken from hears no more of the assignment
 			if (typeof line.was === "string") {
 				sql.run(
 					`UPDATE notice_causes SET live = 0
-					WHERE reason = 'assigned' AND source_type = 'task' AND source = ?
-						AND notice IN (SELECT id FROM notices WHERE person = ? AND subject_type = 'task' AND subject = ?)`,
+					WHERE reason = 'assigned' AND source_type = 'issue' AND source = ?
+						AND notice IN (SELECT id FROM notices WHERE person = ? AND subject_type = 'issue' AND subject = ?)`,
 					record,
 					line.was,
 					record,
 				)
 			}
 			if (typeof line.now !== "string") {
-				// taken from someone who was removed: whoever follows the task hears it has nobody now
+				// taken from someone who was removed: whoever follows the issue hears it has nobody now
 				return typeof line.was === "string" && removed(line.was)
 					? {
-							subject: ["task", record],
-							source: ["task", record],
-							hear: followers("task", record).map((person) => ({
+							subject: ["issue", record],
+							source: ["issue", record],
+							hear: followers("issue", record).map((person) => ({
 								person,
 								reason: "unassigned" as const,
 							})),
@@ -329,21 +329,25 @@ export const makeNotices = (sql: Sql) => {
 					: undefined
 			}
 			// someone has it again: the word that it had nobody is withdrawn
-			taken("task", record)
+			taken("issue", record)
 			// whoever is assigned follows it
-			follow(line.now, "task", record, line.actor.at, false)
+			follow(line.now, "issue", record, line.actor.at, false)
 			return {
-				subject: ["task", record],
-				source: ["task", record],
+				subject: ["issue", record],
+				source: ["issue", record],
 				hear: [{ person: line.now, reason: "assigned" }],
 			}
 		}
-		if (type === "task" && field === "status" && (line.now === "done" || line.now === "canceled")) {
-			// the last open task of a project is done: its lead hears of it
+		if (
+			type === "issue" &&
+			field === "status" &&
+			(line.now === "done" || line.now === "canceled")
+		) {
+			// the last open issue of a project is done: its lead hears of it
 			const project = one(
 				Schema.Struct({ id: Schema.String, lead: Schema.NullOr(Schema.String) }),
-				`SELECT projects.id, projects.lead FROM tasks JOIN projects ON projects.id = tasks.project
-				WHERE tasks.id = ? AND projects.lead IS NOT NULL`,
+				`SELECT projects.id, projects.lead FROM issues JOIN projects ON projects.id = issues.project
+				WHERE issues.id = ? AND projects.lead IS NOT NULL`,
 				record,
 			)
 			if (
@@ -351,7 +355,7 @@ export const makeNotices = (sql: Sql) => {
 				project.lead === null ||
 				any(
 					sql,
-					"SELECT 1 FROM tasks WHERE project = ? AND archived = 0 AND status NOT IN ('done', 'canceled', 'duplicate')",
+					"SELECT 1 FROM issues WHERE project = ? AND archived = 0 AND status NOT IN ('done', 'canceled', 'duplicate')",
 					project.id,
 				)
 			) {
@@ -359,7 +363,7 @@ export const makeNotices = (sql: Sql) => {
 			}
 			return {
 				subject: ["project", project.id],
-				source: ["task", record],
+				source: ["issue", record],
 				hear: [{ person: project.lead, reason: "lead" }],
 			}
 		}
@@ -495,20 +499,20 @@ export const makeNotices = (sql: Sql) => {
 
 		/**
 		 * One person's inbox: their notices that still have a cause standing,
-		 * on a task or project that isn't archived, newest first; done ones aren't in it.
+		 * on an issue or project that isn't archived, newest first; done ones aren't in it.
 		 */
 		inbox: (person: string): Inbox => {
 			const entries = rows(
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(tasks.title, projects.title, channels.title, docs.title) AS title, tasks.number AS number, n.state,
+					COALESCE(issues.title, projects.title, channels.title, docs.title) AS title, issues.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
 					substr(COALESCE(messages.body, updates.description), 1, ${EXCERPT}) AS excerpt
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
-				LEFT JOIN tasks ON n.subject_type = 'task' AND tasks.id = n.subject
+				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
 				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
 				LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
 				LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
@@ -516,7 +520,7 @@ export const makeNotices = (sql: Sql) => {
 				JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
-				WHERE n.person = ? AND n.state != 'done' AND COALESCE(tasks.archived, projects.archived, channels.archived, docs.archived) = 0
+				WHERE n.person = ? AND n.state != 'done' AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0
 				GROUP BY n.id
 				ORDER BY latest.seq DESC
 				LIMIT ${INBOX_TAKE}`,
@@ -553,14 +557,14 @@ export const makeNotices = (sql: Sql) => {
 			})
 		},
 
-		/** Follows a task's or project's thread, or stops: an unfollow stands until the person posts there. */
+		/** Follows an issue's or project's thread, or stops: an unfollow stands until the person posts there. */
 		follow: (type: SubjectType, id: string, on: boolean, actor: Actor) => {
 			personOnly("Follow", actor)
 			// a channel is not followed whole: its threads are, by posting in them
 			if (type === "channel") {
 				throw refusal("BadInput", "A channel's threads are followed by replying in them.")
 			}
-			const table = type === "task" ? "tasks" : type === "doc" ? "docs" : "projects"
+			const table = type === "issue" ? "issues" : type === "doc" ? "docs" : "projects"
 			if (!any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {
 				throw refusal("NotFound")
 			}

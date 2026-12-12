@@ -40,8 +40,8 @@ import {
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { projectFields } from "./ProjectPage.ts"
-import { agentSessionHref, AppRoute, changesSinceHref, projectHref, taskHref } from "./routes.ts"
-import type { Actor } from "./Task.ts"
+import { agentSessionHref, AppRoute, changesSinceHref, projectHref, issueHref } from "./routes.ts"
+import type { Actor } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -167,7 +167,7 @@ const sessionName = (session: Pick<Session, "client" | "for">, actors: ReadonlyA
 const countsOf = (session: Session) =>
 	`${session.changes} ${session.changes === 1 ? "change" : "changes"}, ${session.standing} still standing`
 
-/** A line on something other than a task or project itself, in words. */
+/** A line on something other than an issue or project itself, in words. */
 const otherSaid = (line: SessionLine): string => {
 	const what =
 		{ message: "a message", update: "an update", link: "a link" }[line.type] ?? `a ${line.type}`
@@ -181,7 +181,7 @@ const otherSaid = (line: SessionLine): string => {
 	}
 }
 
-/** Lines in groups, one per task or project, in the order each was first touched. */
+/** Lines in groups, one per issue or project, in the order each was first touched. */
 const groupsOf = (lines: ReadonlyArray<SessionLine>) => {
 	const groups = new Map<string, { home: SessionLine["home"]; lines: Array<SessionLine> }>()
 	for (const line of lines) {
@@ -196,7 +196,7 @@ const groupsOf = (lines: ReadonlyArray<SessionLine>) => {
 
 /**
  * The Agents app: what connected agents did, a day at a time, and what was
- * refused. A session opens to every change it made, under the task or project
+ * refused. A session opens to every change it made, under the issue or project
  * each is on, with Undo for one and Undo all for what still stands.
  */
 type Ending = UndoRun["lines"][number]
@@ -509,15 +509,15 @@ export const AgentsPage = Html.component({
 			const read = isGroup(shows) ? h.queries.group : h.queries.changes
 			const lines = Option.getOrUndefined(AsyncResult.value(read))
 			const prefix = prefixShown(h.queries.me)
-			const taskRecord: Described = {
-				what: "task",
+			const issueRecord: Described = {
+				what: "issue",
 				fields: listFields(people, projectsOf(h.queries.projects), agentsOf(h.queries.agents)),
 			}
 			const projectRecord: Described = { what: "project", fields: projectFields(people) }
 			const lineView = (line: SessionLine) => {
 				const said =
-					line.type === "task"
-						? saidOf(line, taskRecord, actors)
+					line.type === "issue"
+						? saidOf(line, issueRecord, actors)
 						: line.type === "project"
 							? saidOf(line, projectRecord, actors)
 							: otherSaid(line)
@@ -622,8 +622,8 @@ export const AgentsPage = Html.component({
 												: h.a
 														.attrs({
 															href:
-																group.home.type === "task" && group.home.number !== null
-																	? taskHref(prefix, {
+																group.home.type === "issue" && group.home.number !== null
+																	? issueHref(prefix, {
 																			number: group.home.number,
 																			title: group.home.title,
 																		})
@@ -631,7 +631,7 @@ export const AgentsPage = Html.component({
 															...sx(styles.home),
 														})
 														.children(
-															group.home.type === "task" && group.home.number !== null
+															group.home.type === "issue" && group.home.number !== null
 																? `${prefix}-${group.home.number} ${group.home.title}`
 																: group.home.title,
 														),

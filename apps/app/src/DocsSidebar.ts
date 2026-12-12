@@ -14,7 +14,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
-// start one. Docs on a task are listed on their task.
+// start one. Docs on an issue are listed on their issue.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
@@ -106,7 +106,7 @@ export const DocsSidebar = Html.component({
 					),
 				})
 				.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title))
-		// docs with no project first, then each project's; a doc on a task shows on its task
+		// docs with no project first, then each project's; a doc on an issue shows on its issue
 		const tops = under.get(null) ?? []
 		const tree = (doc: DocListed) => [row(doc, 0), ...rows(`doc:${doc.id}`, 1)]
 		const loose = tops.filter((doc) => doc.project === null).flatMap(tree)

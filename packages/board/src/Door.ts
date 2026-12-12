@@ -5,8 +5,8 @@ import type { Board } from "./Board.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { dayOf as utcDayOf } from "./Sessions.ts"
-import { OPEN } from "./Tasks.ts"
-import type { Status } from "./Tasks.ts"
+import { OPEN } from "./Issues.ts"
+import type { Status } from "./Issues.ts"
 import type { Actor } from "./Values.ts"
 import type {
 	ActAnswer,
@@ -39,7 +39,7 @@ const DOCS_FOUND = 20
 
 /** The answer to a key that ran before: nothing new runs. */
 const again = (where: WhereItIs): Done =>
-	where.task === undefined && where.project === undefined && where.doc === undefined
+	where.issue === undefined && where.project === undefined && where.doc === undefined
 		? { done: "This key ran before, so nothing new ran. What it changed has since been erased." }
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
@@ -57,7 +57,7 @@ const HeldOne = Schema.Struct({
 	key: Schema.optional(Schema.String),
 })
 
-/** How many tasks and projects an agent makes or archives in a day before the next waits for a yes. */
+/** How many issues and projects an agent makes or archives in a day before the next waits for a yes. */
 /** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */
 const carriesOutside = (value: unknown): boolean => {
 	if (Array.isArray(value)) {
@@ -74,10 +74,10 @@ const carriesOutside = (value: unknown): boolean => {
 }
 
 const ALLOWANCE = 20
-/** The commands that make or archive a task or a project: the ones that can be held. */
+/** The commands that make or archive an issue or a project: the ones that can be held. */
 const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
-	"TaskFile",
-	"TaskArchive",
+	"IssueFile",
+	"IssueArchive",
 	"ProjectCreate",
 	"ProjectArchive",
 ])
@@ -87,7 +87,7 @@ export const makeDoor = (board: Board) => {
 	const {
 		keyOf,
 
-		findTask,
+		findIssue,
 		findProject,
 
 		machineFor,
@@ -133,7 +133,7 @@ export const makeDoor = (board: Board) => {
 		more,
 	})
 	/**
-	 * Too big waits: once an agent has made or archived 20 tasks and projects
+	 * Too big waits: once an agent has made or archived 20 issues and projects
 	 * in a day, the next such command is held for a person's yes. Each yes
 	 * that ran allows 20 more. A person's own command is never held.
 	 */
@@ -236,7 +236,7 @@ export const makeDoor = (board: Board) => {
 				agent: actor.by,
 				for: actor.for,
 				day,
-				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${allowed} tasks and projects today. More than that waits for a yes.`,
+				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${allowed} issues and projects today. More than that waits for a yes.`,
 				held: { command, input: JSON.stringify(input), key },
 				shown: shownOf(command, input),
 			},
@@ -244,7 +244,7 @@ export const makeDoor = (board: Board) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`This waits for a person's yes: you have made or archived ${allowed} tasks and projects today (approval ${approval.id}, ${call.link("/inbox")}).`,
+			`This waits for a person's yes: you have made or archived ${allowed} issues and projects today (approval ${approval.id}, ${call.link("/inbox")}).`,
 		)
 	}
 	/**
@@ -274,7 +274,7 @@ export const makeDoor = (board: Board) => {
 				agent: actor.by,
 				for: actor.for,
 				day,
-				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${made} tasks and projects today, and this would make or archive ${more} more. More than ${allowed} in a day waits for a yes.`,
+				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${made} issues and projects today, and this would make or archive ${more} more. More than ${allowed} in a day waits for a yes.`,
 				held: { command: MANY_HELD, input: JSON.stringify(commands), key: "" },
 				shown: commands.map((one) => shownOf(one.command, one.input)).join("\n\n"),
 			},
@@ -282,7 +282,7 @@ export const makeDoor = (board: Board) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`These wait for a person's yes, all together: they would take you past ${allowed} tasks and projects made or archived today (approval ${approval.id}, ${call.link("/inbox")}).`,
+			`These wait for a person's yes, all together: they would take you past ${allowed} issues and projects made or archived today (approval ${approval.id}, ${call.link("/inbox")}).`,
 		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
@@ -338,13 +338,13 @@ export const makeDoor = (board: Board) => {
 				})),
 
 		/**
-		 * What changed after a position: on one task or project, in the caller's
+		 * What changed after a position: on one issue or project, in the caller's
 		 * own day session, or everywhere. Nothing is kept between calls.
 		 */
 		activity: (
 			given: {
 				readonly after?: number | undefined
-				readonly task?: string | undefined
+				readonly issue?: string | undefined
 				readonly project?: string | undefined
 				readonly mine?: boolean | undefined
 				readonly take?: number | undefined
@@ -352,11 +352,11 @@ export const makeDoor = (board: Board) => {
 			call: DoorCall,
 		) => {
 			const take = Math.min(Math.max(given.take ?? 50, 1), 100)
-			if (given.task !== undefined || given.project !== undefined) {
+			if (given.issue !== undefined || given.project !== undefined) {
 				const [type, id, on] =
-					given.task === undefined
+					given.issue === undefined
 						? ["project" as const, findProject(given.project ?? "").id, given.project ?? ""]
-						: ["task" as const, findTask(given.task).id, given.task]
+						: ["issue" as const, findIssue(given.issue).id, given.issue]
 				const outside = new Map(board.activity(type, id).map((line) => [line.seq, line.outside]))
 				const all = activityOf(type, id).filter(
 					(line) => given.after === undefined || line.change > given.after,
@@ -426,7 +426,7 @@ export const makeDoor = (board: Board) => {
 			call: DoorCall,
 		) => {
 			const words = (given.text ?? "").trim()
-			const page = board.tasks.list(
+			const page = board.issues.list(
 				{
 					...(given.status === undefined
 						? {}
@@ -446,7 +446,7 @@ export const makeDoor = (board: Board) => {
 				{ take: given.limit ?? 50, ...(given.after === undefined ? {} : { after: given.after }) },
 			)
 			// Projects come with a first page that asks only for words: a filter by
-			// status, project or assignee is a question about tasks.
+			// status, project or assignee is a question about issues.
 			const onlyWords =
 				given.after === undefined &&
 				given.status === undefined &&
@@ -462,7 +462,7 @@ export const makeDoor = (board: Board) => {
 							.slice(0, DOCS_FOUND)
 					: []
 			const answer = {
-				tasks: page.entries.map((task) => summaryOf(task, call)),
+				issues: page.entries.map((issue) => summaryOf(issue, call)),
 				more: page.cursor !== null,
 				cursor: page.cursor,
 				projects: onlyWords
@@ -485,16 +485,17 @@ export const makeDoor = (board: Board) => {
 				})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
-			const outsideTask = page.entries.find((task) => shownOutside("task", task.id, "title"))
+			const outsideIssue = page.entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
 			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
 			return handing(
 				call,
-				outsideTask === undefined
+				outsideIssue === undefined
 					? (outsideMessage?.in ?? outsideDoc?.title ?? "a search")
-					: keyOf(outsideTask.number),
+					: keyOf(outsideIssue.number),
 				answer,
-				() => outsideTask !== undefined || outsideMessage !== undefined || outsideDoc !== undefined,
+				() =>
+					outsideIssue !== undefined || outsideMessage !== undefined || outsideDoc !== undefined,
 			)
 		},
 
@@ -608,7 +609,7 @@ export const makeDoor = (board: Board) => {
 			call: DoorCall,
 		): ActAnswer => {
 			// A key is the agent's own: two agents may pick the same one.
-			const key = `${call.actor.by}:${given.key ?? call.newId("task")}`
+			const key = `${call.actor.by}:${given.key ?? call.newId("issue")}`
 			const ran = board.ran(key)
 			const result: Done =
 				ran === undefined
@@ -629,22 +630,22 @@ export const makeDoor = (board: Board) => {
 			}
 			return {
 				done: result.done,
-				...(result.task === undefined
+				...(result.issue === undefined
 					? {}
-					: { task: summaryOf(findTask(String(result.task)), call) }),
+					: { issue: summaryOf(findIssue(String(result.issue)), call) }),
 			}
 		},
 	}
 	/**
-	 * The task or project a record shows under, for an answer: a message's
-	 * home, an update's project, a link's first task end. What a retried key answers with;
+	 * The issue or project a record shows under, for an answer: a message's
+	 * home, an update's project, a link's first issue end. What a retried key answers with;
 	 * nothing once the record is erased.
 	 */
 	const whereItIs = (type: string, id: string): WhereItIs => {
 		switch (type) {
-			case "task": {
-				const task = board.tasks.get(id)
-				return task === undefined ? {} : { task: task.number }
+			case "issue": {
+				const issue = board.issues.get(id)
+				return issue === undefined ? {} : { issue: issue.number }
 			}
 			case "project":
 				return board.projects.get(id) === undefined ? {} : { project: id }
@@ -659,12 +660,12 @@ export const makeDoor = (board: Board) => {
 				return update === undefined ? {} : { project: update.project }
 			}
 			case "link": {
-				// its first task end, else its project
+				// its first issue end, else its project
 				const link = board.links.get(id)
 				if (link === undefined) {
 					return {}
 				}
-				return link.sourceType === "task" || link.targetType !== "task"
+				return link.sourceType === "issue" || link.targetType !== "issue"
 					? whereItIs(link.sourceType, link.source)
 					: whereItIs(link.targetType, link.target)
 			}
@@ -706,7 +707,7 @@ export const makeDoor = (board: Board) => {
 					index,
 					key,
 					done: result.success.done,
-					...(result.success.task === undefined ? {} : { task: result.success.task.key }),
+					...(result.success.issue === undefined ? {} : { issue: result.success.issue.key }),
 					...(result.success.project === undefined ? {} : { project: result.success.project.name }),
 					...(result.success.doc === undefined ? {} : { doc: result.success.doc.id }),
 				}

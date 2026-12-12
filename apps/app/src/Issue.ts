@@ -1,9 +1,9 @@
 import type { Change, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
-import { Status } from "@kira/board/Tasks"
-import type { Task as BoardTask, TaskListed } from "@kira/board/Tasks"
+import { Status } from "@kira/board/Issues"
+import type { Issue as BoardIssue, IssueListed } from "@kira/board/Issues"
 
-export { Status } from "@kira/board/Tasks"
+export { Status } from "@kira/board/Issues"
 export { Priority } from "@kira/board/Values"
 export { Day, Email } from "@kira/board/Values"
 export type { Day as DayType } from "@kira/board/Values"
@@ -11,16 +11,16 @@ export type { Day as DayType } from "@kira/board/Values"
 /** Ids as the screens hold them: plain strings the board checks. */
 export const ProjectId = Id
 export type ProjectId = string
-export const TaskId = Id
-export type TaskId = string
+export const IssueId = Id
+export type IssueId = string
 export const CodeSessionId = Id
 export type CodeSessionId = string
 
-/** How people name a task: the workspace's prefix and its number, such as KIR-12. */
-export const taskKey = (prefix: string, task: { readonly number: number }) =>
-	`${prefix}-${task.number}`
+/** How people name an issue: the workspace's prefix and its number, such as KIR-12. */
+export const issueKey = (prefix: string, issue: { readonly number: number }) =>
+	`${prefix}-${issue.number}`
 
-/** The number a key names: "KIR-12", or "12" alone. Any prefix is read, so an old link still finds its task. */
+/** The number a key names: "KIR-12", or "12" alone. Any prefix is read, so an old link still finds its issue. */
 export const numberOfKey = (key: string) => {
 	const digits = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
 	return digits === undefined ? undefined : Number(digits)
@@ -46,11 +46,11 @@ export interface Actor {
 /** One line of a record's history. */
 export type ActivityLine = Change
 
-/** A task as lists show it. */
-export type Task = TaskListed
+/** An issue as lists show it. */
+export type Issue = IssueListed
 
-/** A task with its description. */
-export type DetailedTask = BoardTask
+/** An issue with its description. */
+export type DetailedIssue = BoardIssue
 
 /** The board's statuses in the order pickers offer them: triage last, since little is moved back into it. */
 export const STATUSES: ReadonlyArray<Status> = [
@@ -77,17 +77,17 @@ export const priorityLabel: Record<Priority, string> = {
 	none: "No priority",
 }
 
-export interface TaskChange {
+export interface IssueChange {
 	readonly title?: string
 	readonly description?: string
 	readonly status?: Status
 	readonly priority?: Priority
 	readonly assignee?: string | null
 	readonly project?: string | null
-	/** the task this one duplicates; null unmarks it */
+	/** the issue this one duplicates; null unmarks it */
 	readonly original?: string | null
-	/** the task this one is a subtask of; null makes it a top task */
+	/** the issue this one is a sub-issue of; null makes it a top issue */
 	readonly parent?: string | null
-	/** the agent doing the task for its assignee; null takes the agent off */
+	/** the agent doing the issue for its assignee; null takes the agent off */
 	readonly delegate?: string | null
 }

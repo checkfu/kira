@@ -27,7 +27,7 @@ describe("leaving a backup in the workspace's own bucket", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", person(ADA, 1))
-			board.tasks.file({ id: "task_1", title: "Kept safe" }, person(ADA, 2), "k1")
+			board.issues.file({ id: "issue_1", title: "Kept safe" }, person(ADA, 2), "k1")
 			const held = new Map<string, string>()
 			const dump = makeDumpRoute(board, {
 				put: (key, text) => Effect.sync(() => void held.set(key, text)),
@@ -40,7 +40,7 @@ describe("leaving a backup in the workspace's own bucket", () => {
 			// what was kept restores into an empty board
 			const fresh = makeBoard(memory())
 			fresh.restore(yield* Schema.decodeEffect(Schema.fromJsonString(Backup))(text))
-			assert.strictEqual(fresh.tasks.list({}, { take: 5 }).entries[0]?.title, "Kept safe")
+			assert.strictEqual(fresh.issues.list({}, { take: 5 }).entries[0]?.title, "Kept safe")
 
 			// asked again at once, it keeps nothing more; a minute on, it does
 			assert.strictEqual((yield* dump).status, 429)

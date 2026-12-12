@@ -42,7 +42,7 @@ import {
 	nameOf,
 	settledAs,
 } from "./Kira.ts"
-import type { Actor } from "./Task.ts"
+import type { Actor } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Reactions } from "./ui/uicontext/components/Reactions.ts"
@@ -53,7 +53,7 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A task's or project's thread: what people and agents said about it. Replies go one level deep.
+// An issue's or project's thread: what people and agents said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
 // its writer can bring it back.
 
@@ -477,7 +477,7 @@ interface Shown {
 	readonly people: ReturnType<typeof namedIn>
 	readonly me: string | undefined
 	readonly editing: { readonly id: string; readonly body: string } | null
-	/** the workspace's key prefix, for links to tasks named in a message */
+	/** the workspace's key prefix, for links to issues named in a message */
 	readonly prefix: string
 	/** the message whose emoji picker is open */
 	readonly picking: string | null

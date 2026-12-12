@@ -69,7 +69,7 @@ export const makeContacts = (sql: Sql, records: Records) => {
 		 * date, a fact from outside that is not undone. People only, as imports are.
 		 */
 		mirror: (seen: SeenContact, actor: Actor, key: string): Contact => {
-			personOnly("ImportTask", actor)
+			personOnly("ImportIssue", actor)
 			if (!Schema.is(SeenContact)(seen)) {
 				throw refusal("BadInput", "A contact needs where it is from, its id there and a name.")
 			}

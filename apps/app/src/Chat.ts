@@ -8,7 +8,7 @@ import { Channels, InboxOf, KiraClient } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
 // Chat's own commands. A channel is a name and a topic; what is said in it is a Thread whose
-// home is the channel, read and posted with the same parts a task's thread uses.
+// home is the channel, read and posted with the same parts an issue's thread uses.
 
 /** Makes a channel with this name. */
 export class CreateChannel extends Command.Service<CreateChannel>()("kira/CreateChannel", {

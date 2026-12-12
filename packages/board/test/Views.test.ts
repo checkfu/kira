@@ -113,7 +113,7 @@ describe("saved views", () => {
 		views.save(view("v0"), person(ADA, 102))
 	})
 
-	it("a view of a project's tasks needs the project, hides while it is archived, and goes when it is purged", () => {
+	it("a view of a project's issues needs the project, hides while it is archived, and goes when it is purged", () => {
 		const { views, projects } = board()
 		refused("NotFound", () => views.save(view("v1", { home: "p1" }), person(ADA, 10)))
 		projects.create({ id: "p1", title: "Launch" }, person(ADA, 11), "k1")
