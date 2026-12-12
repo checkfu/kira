@@ -321,3 +321,96 @@ export const topOf = (layers: ReadonlyArray<Layer>, layer: Layer): Layer | undef
 	}
 	return undefined
 }
+
+/** How a layer is sized along one axis: as it is written, as it fits its content, or as its frame allows. */
+export type Sizing = "fixed" | "hug" | "fill"
+
+/** The axis a frame lays its layers along: a row unless it says column. */
+const mainAxisOf = (parent: Layer | undefined): "width" | "height" =>
+	parent !== undefined &&
+	(parent.styles["display"] ?? "") === "flex" &&
+	(parent.styles["flex-direction"] ?? "row").startsWith("column")
+		? "height"
+		: "width"
+
+/** Whether the frame a layer is in lays its layers out as a flex box. */
+const inFlex = (parent: Layer | undefined) => (parent?.styles["display"] ?? "") === "flex"
+
+/** How a layer is sized along an axis, read from its CSS; null when it is left as CSS has it. */
+export const sizingOf = (
+	layer: Layer,
+	parent: Layer | undefined,
+	axis: "width" | "height",
+): Sizing | null => {
+	const value = layer.styles[axis] ?? ""
+	const main = mainAxisOf(parent) === axis
+	if (inFlex(parent) && main && Number(layer.styles["flex-grow"] ?? "0") > 0) {
+		return "fill"
+	}
+	if (inFlex(parent) && !main && layer.styles["align-self"] === "stretch" && value === "") {
+		return "fill"
+	}
+	if (value === "100%") {
+		return "fill"
+	}
+	if (value === "fit-content" || value === "max-content") {
+		return "hug"
+	}
+	return /^\d+(?:\.\d+)?px$/u.test(value) ? "fixed" : null
+}
+
+/**
+ * The styles that size a layer along an axis as asked, each to set ("" clears it): fixed at
+ * the size it is drawn now, hugging its content, or filling its frame. Along the frame's main
+ * axis a filling layer grows into the space its siblings leave; across it, it stretches.
+ */
+export const sizedAs = (
+	layer: Layer,
+	parent: Layer | undefined,
+	axis: "width" | "height",
+	sizing: Sizing,
+	drawn: number | null,
+): ReadonlyArray<readonly [string, string]> => {
+	const main = mainAxisOf(parent) === axis
+	const flex = inFlex(parent)
+	// what filling set before is undone by the other two
+	const unfilled: ReadonlyArray<readonly [string, string]> = flex
+		? main
+			? [
+					["flex-grow", ""],
+					["flex-basis", ""],
+				]
+			: [
+					[
+						"align-self",
+						layer.styles["align-self"] === "stretch" ? "" : (layer.styles["align-self"] ?? ""),
+					],
+				]
+		: []
+	switch (sizing) {
+		case "fixed": {
+			const now = layer.styles[axis] ?? ""
+			const px = /^\d+(?:\.\d+)?px$/u.test(now)
+				? now
+				: drawn === null
+					? ""
+					: `${Math.round(drawn)}px`
+			return px === "" ? [] : [[axis, px], ...unfilled]
+		}
+		case "hug":
+			return [[axis, "fit-content"], ...unfilled]
+		case "fill":
+			return !flex
+				? [[axis, "100%"]]
+				: main
+					? [
+							[axis, ""],
+							["flex-grow", "1"],
+							["flex-basis", "0"],
+						]
+					: [
+							[axis, ""],
+							["align-self", "stretch"],
+						]
+	}
+}
