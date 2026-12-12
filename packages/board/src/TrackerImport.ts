@@ -76,6 +76,8 @@ export const TrackerComment = Schema.Struct({
 	issueId: Schema.String,
 	body: Schema.String,
 	authorId: Schema.NullOr(Schema.String),
+	/** The writer's name there, for a writer the source did not list among its people. */
+	authorName: Schema.optional(Schema.String),
 	createdAt: Schema.Int,
 	parentId: Schema.NullOr(Schema.String),
 })
@@ -213,7 +215,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		personId === null ? null : (running.people[personId] ?? null)
 
 	/** Who wrote something: a member, or a contact made for them (outside). */
-	const authorOf = (personId: string | null, at: number): string => {
+	const authorOf = (personId: string | null, at: number, named?: string): string => {
 		const member = memberOf(personId)
 		if (member !== null) {
 			return member
@@ -223,7 +225,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			{
 				source,
 				sourceId: personId ?? "someone",
-				name: seen?.name.trim() || "Someone",
+				name: seen?.name.trim() || named?.trim() || "Someone",
 			},
 			actorAt(at, personId),
 			keyOf("contact", personId ?? "someone"),
@@ -336,7 +338,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					home,
 					parent,
 					body,
-					author: authorOf(comment.authorId, comment.createdAt),
+					author: authorOf(comment.authorId, comment.createdAt, comment.authorName),
 					postedAt: comment.createdAt,
 				},
 				actorAt(comment.createdAt, comment.authorId),

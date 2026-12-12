@@ -1,0 +1,247 @@
+import type {
+	Paged,
+	TrackerComment,
+	TrackerIssue,
+	TrackerPerson,
+	TrackerTeam,
+} from "@kira/board/TrackerImport"
+import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Schema from "effect/Schema"
+import { readKey } from "@kira/board/GitHubKey"
+import { SourceError } from "./ImportJob.ts"
+import type { SourcePage, TrackerSource } from "./ImportJob.ts"
+
+// The one file that reads issues from GitHub for an import: its public REST API, and nothing
+// else. A public repository is read with no token. For a private one the person pastes a token
+// on the import screen; it goes only to api.github.com, over https, with redirects refused, and
+// is kept only while the import runs, like any import's key.
+//
+// What comes in: each repository as a team (a private one only if ticked in), its issues with
+// their comments, and its assignees as the people to match. Pull requests, labels and milestones
+// stay behind. Ids are made from the repository and the issue's number, so a second import adds
+// nothing.
+
+const API = "https://api.github.com"
+/** How many records a page asks for: GitHub's most. */
+const PAGE = 100
+const User = Schema.NullOr(Schema.Struct({ login: Schema.String }))
+const Repo = Schema.Struct({ full_name: Schema.String, private: Schema.Boolean })
+const Issue = Schema.Struct({
+	number: Schema.Int,
+	title: Schema.String,
+	body: Schema.NullOr(Schema.String),
+	state: Schema.String,
+	state_reason: Schema.optional(Schema.NullOr(Schema.String)),
+	created_at: Schema.String,
+	user: User,
+	assignee: User,
+	pull_request: Schema.optional(Schema.Unknown),
+})
+const Comment = Schema.Struct({
+	id: Schema.Int,
+	body: Schema.NullOr(Schema.String),
+	created_at: Schema.String,
+	user: User,
+	issue_url: Schema.String,
+})
+const decodeRepo = Schema.decodeUnknownEffect(Repo)
+const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(Issue))
+const decodeComments = Schema.decodeUnknownEffect(Schema.Array(Comment))
+const decodeUsers = Schema.decodeUnknownEffect(
+	Schema.Array(Schema.Struct({ login: Schema.String })),
+)
+
+const time = (iso: string) => Date.parse(iso)
+
+/** An issue's id here: its repository and number (owner.name-12), the same on every import. */
+export const issueIdOf = (repo: string, number: number) => `${repo.replace("/", ".")}-${number}`
+
+/** The key an issue is still found by: the repository's name in letters, and its number. */
+export const keyOf = (repo: string, number: number) => {
+	const name = (repo.split("/")[1] ?? "")
+		.replaceAll(/[^A-Za-z0-9]/gu, "")
+		.replace(/^[0-9]+/u, "")
+		.slice(0, 10)
+	return `${name === "" ? "GH" : name.toUpperCase()}-${number}`
+}
+
+/** A GitHub issue in the importer's shape; undefined for a pull request, which stays behind. */
+export const trackerIssueOf = (repo: string, issue: typeof Issue.Type): TrackerIssue | undefined =>
+	issue.pull_request === undefined
+		? {
+				id: issueIdOf(repo, issue.number),
+				key: keyOf(repo, issue.number),
+				title: issue.title,
+				description: issue.body ?? "",
+				createdAt: time(issue.created_at),
+				creatorId: issue.user?.login ?? null,
+				// open is still to do; closed as not planned is dropped; closed otherwise is done
+				group:
+					issue.state === "open"
+						? "unstarted"
+						: issue.state_reason === "not_planned"
+							? "canceled"
+							: "completed",
+				priority: 0,
+				assigneeId: issue.assignee?.login ?? null,
+				projectId: null,
+				parentId: null,
+				teamId: repo,
+			}
+		: undefined
+
+/** A comment in the importer's shape: on the issue its address names. */
+export const trackerCommentOf = (repo: string, comment: typeof Comment.Type): TrackerComment => ({
+	id: `${repo.replace("/", ".")}-comment-${comment.id}`,
+	issueId: issueIdOf(repo, Number(comment.issue_url.split("/").at(-1))),
+	body: comment.body ?? "",
+	authorId: comment.user?.login ?? null,
+	...(comment.user === null ? {} : { authorName: comment.user.login }),
+	createdAt: time(comment.created_at),
+	parentId: null,
+})
+
+/** A body that did not read as GitHub's, said in fixed words. */
+const shaped = <A, E>(decoded: Effect.Effect<A, E>) =>
+	Effect.mapError(
+		decoded,
+		() => new SourceError({ why: "GitHub answered in a shape it shouldn't." }),
+	)
+
+/** Where a page of a kind starts: which repository, and which of its pages. */
+const startOf = (after: string | null) => {
+	const [repo = 0, page = 1] = (after ?? "0:1").split(":").map(Number)
+	return { repo, page }
+}
+
+/** A source over GitHub with an import's key; none unless the key names repositories rightly. */
+export const githubApi = (key: string): TrackerSource | undefined => {
+	const read = readKey(key)
+	if (read === undefined) {
+		return undefined
+	}
+	const { repos, token } = read
+	/** One read of the API: its body, not yet decoded. */
+	const get = (path: string) =>
+		Effect.gen(function* () {
+			const http = yield* HttpClient.HttpClient
+			const request = HttpClientRequest.get(`${API}${path}`).pipe(
+				HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
+				HttpClientRequest.setHeader("user-agent", "kira-import"),
+				HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
+				token === null
+					? (same) => same
+					: HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
+			)
+			const response = yield* http.execute(request)
+			if (response.status === 403 || response.status === 429) {
+				// out of reads for the hour: worth trying again later, unless the token itself was refused
+				const left = response.headers["x-ratelimit-remaining"]
+				return yield* new SourceError({
+					why:
+						left === "0"
+							? "GitHub has no more reads for now. A token gives more; or it goes on later."
+							: "GitHub refused the token.",
+					refused: left !== "0",
+				})
+			}
+			if (response.status === 401) {
+				return yield* new SourceError({ why: "GitHub refused the token.", refused: true })
+			}
+			if (response.status === 404) {
+				return yield* new SourceError({
+					why: "GitHub has no such repository, or it is private and needs a token.",
+					refused: true,
+				})
+			}
+			if (response.status >= 300) {
+				return yield* new SourceError({ why: `GitHub answered ${response.status}.` })
+			}
+			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
+		}).pipe(
+			Effect.provide(FetchHttpClient.layer),
+			// the token goes to this one host: a redirect is refused, never followed
+			Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+			// what failed is said in fixed words: an error's own text could hold the request
+			Effect.mapError((error) =>
+				error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
+			),
+		)
+
+	/** One page of a repository's issues or comments, and where the next starts. */
+	const pageOf = <A>(
+		path: (repo: string, page: number) => string,
+		decode: (body: unknown) => Effect.Effect<ReadonlyArray<A>, Schema.SchemaError>,
+		shape: (repo: string, item: A) => TrackerIssue | TrackerComment | undefined,
+		after: string | null,
+	): Effect.Effect<SourcePage, SourceError> =>
+		Effect.gen(function* () {
+			const start = startOf(after)
+			const repo = repos[start.repo]
+			if (repo === undefined) {
+				return { items: [], next: null }
+			}
+			const got = yield* shaped(decode(yield* get(path(repo, start.page))))
+			const full = got.length === PAGE
+			const next = full
+				? `${start.repo}:${start.page + 1}`
+				: start.repo + 1 < repos.length
+					? `${start.repo + 1}:1`
+					: null
+			return { items: got.flatMap((item) => shape(repo, item) ?? []), next }
+		})
+
+	return {
+		// the people to match: each repository's assignees, one page of them
+		people: Effect.map(
+			Effect.forEach(repos, (repo) =>
+				Effect.flatMap(get(`/repos/${repo}/assignees?per_page=${PAGE}`), (body) =>
+					shaped(decodeUsers(body)),
+				),
+			),
+			(lists): ReadonlyArray<TrackerPerson> => {
+				const logins = [...new Set(lists.flat().map((user) => user.login))]
+				return logins.map((login) => ({ id: login, name: login, email: null }))
+			},
+		),
+		teams: Effect.forEach(repos, (repo) =>
+			Effect.map(
+				Effect.flatMap(get(`/repos/${repo}`), (body) => shaped(decodeRepo(body))),
+				(found): TrackerTeam => ({
+					id: repo,
+					name: found.full_name,
+					private: found.private,
+					members: null,
+				}),
+			),
+		),
+		page: (kind: Paged, after: string | null) => {
+			switch (kind) {
+				case "issues":
+					// the oldest first, so issues are numbered in the order they were filed
+					return pageOf(
+						(repo, page) =>
+							`/repos/${repo}/issues?state=all&sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
+						decodeIssues,
+						trackerIssueOf,
+						after,
+					)
+				case "comments":
+					return pageOf(
+						(repo, page) =>
+							`/repos/${repo}/issues/comments?sort=created&direction=asc&per_page=${PAGE}&page=${page}`,
+						decodeComments,
+						trackerCommentOf,
+						after,
+					)
+				default:
+					// GitHub issues have no projects, relations, updates or documents to bring
+					return Effect.succeed({ items: [], next: null })
+			}
+		},
+	}
+}
