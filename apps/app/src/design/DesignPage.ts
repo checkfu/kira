@@ -575,6 +575,34 @@ export const DesignPage = Html.component({
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			return pages.find((each) => each.id === $.model.page) ?? pages[0]
 		}
+		// The selected layer, or everything on the page, brought to fill the stage.
+		const fit = (whole: boolean) => {
+			const { view, camera, box } = $.model
+			const fitted = whole || selected === undefined ? view?.all : box
+			if (view === null || fitted === null || fitted === undefined) {
+				return $.model
+			}
+			return $.evolve({
+				camera: fitBounds(
+					{
+						x: fitted.x / camera.zoom + camera.x,
+						y: fitted.y / camera.zoom + camera.y,
+						w: fitted.width / camera.zoom,
+						h: fitted.height / camera.zoom,
+					},
+					{ w: view.width, h: view.height },
+					{ padding: 48, maxZoom: whole ? 1 : 2 },
+				),
+			})
+		}
+		// one step in or out about the corner, or back to the first view
+		const zoom = (direction: 1 | -1 | 0) =>
+			$.evolve({
+				camera:
+					direction === 0
+						? FIRST_VIEW
+						: zoomAt($.model.camera, { x: 0, y: 0 }, stepZoom($.model.camera.zoom, direction)),
+			})
 		// a copy of the selected layer beside it, with what is in it
 		const duplicate = () =>
 			selected === undefined
@@ -610,25 +638,7 @@ export const DesignPage = Html.component({
 				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
 			Viewed: (view) => $.evolve({ view }),
 			// The selected layer, or with none everything on the page, brought to fill the stage.
-			ClickedFit: () => {
-				const { view, camera, box } = $.model
-				const fitted = selected === undefined ? view?.all : box
-				if (view === null || fitted === null || fitted === undefined) {
-					return $.model
-				}
-				return $.evolve({
-					camera: fitBounds(
-						{
-							x: fitted.x / camera.zoom + camera.x,
-							y: fitted.y / camera.zoom + camera.y,
-							w: fitted.width / camera.zoom,
-							h: fitted.height / camera.zoom,
-						},
-						{ w: view.width, h: view.height },
-						{ padding: 48, maxZoom: selected === undefined ? 1 : 2 },
-					),
-				})
-			},
+			ClickedFit: () => fit(selected === undefined),
 			// "Custom" changes nothing: the sizes stay as they are, to be typed over
 			Screened: ({ width, height }) =>
 				selected === undefined || width === ""
@@ -802,14 +812,17 @@ export const DesignPage = Html.component({
 						})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
-			ClickedZoom: ({ direction }) =>
-				$.evolve({
-					camera:
-						direction === 0
-							? FIRST_VIEW
-							: zoomAt($.model.camera, { x: 0, y: 0 }, stepZoom($.model.camera.zoom, direction)),
-				}),
-			PressedStageKey: ({ key }) => {
+			ClickedZoom: ({ direction }) => zoom(direction),
+			PressedStageKey: ({ key, code, mod, shift }) => {
+				if (mod && (key === "=" || key === "+" || key === "-" || key === "0")) {
+					return zoom(key === "0" ? 0 : key === "-" ? -1 : 1)
+				}
+				if (shift && (code === "Digit1" || code === "Digit2")) {
+					return fit(code === "Digit1")
+				}
+				if (mod) {
+					return $.model
+				}
 				if (key === "Escape") {
 					return $.evolve({ selected: null })
 				}

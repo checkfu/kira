@@ -473,4 +473,20 @@ describe("a design file's page", () => {
 		assert.strictEqual(card?.styles["width"], "1440px")
 		assert.strictEqual(card?.styles["min-height"], "1024px")
 	})
+
+	it("zooms by the shortcuts, and back to the first view", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.keydown(canvas, "=", { meta: true })
+			yield* page.expect(Locator.text("150%")).toExist()
+			yield* page.keydown(canvas, "-", { meta: true })
+			yield* page.keydown(canvas, "-", { meta: true })
+			yield* page.expect(Locator.text("75%")).toExist()
+			yield* page.keydown(canvas, "0", { meta: true })
+			yield* page.expect(Locator.text("100%")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
