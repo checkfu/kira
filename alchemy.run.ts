@@ -41,7 +41,8 @@ export default Alchemy.Stack(
 		const signIn = yield* Cloudflare.Access.Application("SignIn", {
 			type: "self_hosted",
 			policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
-		})
+			// A deployment made before this was its own resource keeps its application.
+		}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
