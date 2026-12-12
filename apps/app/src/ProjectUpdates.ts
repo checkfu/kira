@@ -11,6 +11,7 @@ import { healthField, healthOption } from "./fields.ts"
 import {
 	actorsOf,
 	Agents,
+	AgentNames,
 	ArchiveUpdate,
 	GetMe,
 	People,
@@ -127,6 +128,8 @@ export const ProjectUpdates = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// every member's agents, by name: someone else's agent is named like your own
+		named: { query: AgentNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ health: "on_track" as const, outcome: null, error: null }),
@@ -169,7 +172,7 @@ export const ProjectUpdates = Html.component({
 			AsyncResult.value(h.queries.updates),
 			(): ReadonlyArray<Update> => [],
 		)
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const archived = detail?.project.archived ?? false
 		// who may take one down: its writer, or the person it was written for

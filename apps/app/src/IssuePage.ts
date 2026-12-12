@@ -34,6 +34,7 @@ import {
 	editIssue,
 	actorsOf,
 	Agents,
+	AgentNames,
 	peopleOf,
 	People,
 	archiveIssue,
@@ -239,6 +240,8 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// every member's agents, by name: someone else's agent is named like your own
+		named: { query: AgentNames, args: () => ({}) },
 		// the thread's count, in the side panel (the thread itself reads the same)
 		thread: {
 			query: Thread,
@@ -436,7 +439,7 @@ export const IssuePage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.people),
-							actorsOf(h.queries.people, h.queries.agents),
+							actorsOf(h.queries.people, h.queries.agents, h.queries.named),
 							activityOf(h.queries.detail),
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),

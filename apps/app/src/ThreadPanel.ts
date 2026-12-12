@@ -328,7 +328,7 @@ export const ThreadPanel = Html.component({
 	view: (h, model) => {
 		const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
 		const inDoc = h.props.homeType === "doc"
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length

@@ -9,6 +9,7 @@ import { AsyncResult } from "effect/reactivity"
 import {
 	actorsOf,
 	Agents,
+	AgentNames,
 	GetMe,
 	InboxOf,
 	MarkNotice,
@@ -110,6 +111,8 @@ export const InboxPage = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// every member's agents, by name: someone else's agent is named like your own
+		named: { query: AgentNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -144,7 +147,7 @@ export const InboxPage = Html.component({
 		const { shows } = h.props
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
 		return Page(
 			h,
 			{

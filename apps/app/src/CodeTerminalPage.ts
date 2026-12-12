@@ -5,7 +5,16 @@ import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel, MachinesOnline } from "./Code.ts"
-import { Agents, CodeGet, GetMe, liveProjectsOf, Machines, People, Projects } from "./Kira.ts"
+import {
+	AgentNames,
+	Agents,
+	CodeGet,
+	GetMe,
+	liveProjectsOf,
+	Machines,
+	People,
+	Projects,
+} from "./Kira.ts"
 import { projectHref } from "./routes.ts"
 import { LineState, TerminalView } from "./Terminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -151,6 +160,8 @@ export const CodeTerminalPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// every member's agents, by name: a watcher reads which agent asked too
+		named: { query: AgentNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ line: null, live: false }),
@@ -190,9 +201,13 @@ export const CodeTerminalPage = Html.component({
 		const asked =
 			first === undefined || first.kind !== "agent"
 				? undefined
-				: (Option.getOrElse(AsyncResult.value(h.queries.agents), () => []).find(
+				: (Option.getOrElse(AsyncResult.value(h.queries.named), () => []).find(
 						(agent) => agent.id === first.by,
-					)?.client ?? "an agent")
+					)?.client ??
+					Option.getOrElse(AsyncResult.value(h.queries.agents), () => []).find(
+						(agent) => agent.id === first.by,
+					)?.client ??
+					"an agent")
 		const from = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.asked ?? null
 		const machineName = machine?.name ?? "its machine"
 		const up = model.line?.online ?? (machine !== undefined && online.includes(machine.id))

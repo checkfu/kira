@@ -67,6 +67,7 @@ import {
 	restoreProject,
 	readFailed,
 	Agents,
+	AgentNames,
 	People,
 	ProjectGet,
 	UpdatesOf,
@@ -251,6 +252,8 @@ export const ProjectPage = Html.component({
 		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// every member's agents, by name: someone else's agent is named like your own
+		named: { query: AgentNames, args: () => ({}) },
 	},
 })
 	.make({
@@ -357,7 +360,7 @@ export const ProjectPage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.people),
-							actorsOf(h.queries.people, h.queries.agents),
+							actorsOf(h.queries.people, h.queries.agents, h.queries.named),
 							activityOf(h.queries.detail),
 							linksOf(h.queries.detail),
 							prefixShown(h.queries.me),
