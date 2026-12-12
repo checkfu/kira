@@ -5,7 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel, MachinesOnline } from "./Code.ts"
-import { CodeGet, GetMe, liveProjectsOf, Machines, People, Projects } from "./Kira.ts"
+import { Agents, CodeGet, GetMe, liveProjectsOf, Machines, People, Projects } from "./Kira.ts"
 import { projectHref } from "./routes.ts"
 import { LineState, TerminalView } from "./Terminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -110,6 +110,7 @@ export const CodeTerminalPage = Html.component({
 		online: { query: MachinesOnline, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ line: null }),
@@ -141,6 +142,16 @@ export const CodeTerminalPage = Html.component({
 				? undefined
 				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 		const mine = card !== undefined && card.owner === me?.email
+		// the agent that asked for it, when one did: the first line of its history is by that agent
+		const first = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.history.find(
+			(line) => line.field === "created",
+		)
+		const asked =
+			first === undefined || first.kind !== "agent"
+				? undefined
+				: (Option.getOrElse(AsyncResult.value(h.queries.agents), () => []).find(
+						(agent) => agent.id === first.by,
+					)?.client ?? "an agent")
 		const machineName = machine?.name ?? "its machine"
 		const up = model.line?.online ?? (machine !== undefined && online.includes(machine.id))
 		const person =
@@ -160,7 +171,7 @@ export const CodeTerminalPage = Html.component({
 							.attrs(sx(styles.byline))
 							.children(
 								h.span.attrs(sx(styles.person)).children(person),
-								` on ${machineName}, ${lineWords(model.line, mine, machineName)}`,
+								`${asked === undefined ? "" : `, asked by ${asked},`} on ${machineName}, ${lineWords(model.line, mine, machineName)}`,
 							),
 					card !== undefined &&
 						h.span

@@ -11,6 +11,7 @@ import {
 	AnswerApproval,
 	ApprovalsOf,
 	failureText,
+	GetMe,
 	People,
 	RefreshAll,
 } from "./Kira.ts"
@@ -66,6 +67,9 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
  * top of the inbox. The card shows why it was held and the command word for
  * word, as it will run; any member may approve or deny it.
  */
+/** A start runs a person's own coding tool on their machine: only they answer it. */
+const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
+
 export const ApprovalCards = Html.component({
 	name: "ApprovalCards",
 	/** what to say when nothing waits; null shows nothing, for a list that has rows of its own */
@@ -76,6 +80,7 @@ export const ApprovalCards = Html.component({
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ outcome: null }),
@@ -116,6 +121,7 @@ export const ApprovalCards = Html.component({
 			(): ReadonlyArray<HeldCommand> => [],
 		).filter((approval) => approval.state === "asked")
 		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		return open.length === 0
 			? h.props.whenNone === null
 				? h.div.attrs({ hidden: "" })
@@ -127,13 +133,21 @@ export const ApprovalCards = Html.component({
 							props: {
 								id: approval.id,
 								title: approval.why,
-								fields: [{ label: "Command", value: approval.shown, kind: "code" }],
+								fields: [
+									{
+										label: theirsAlone(approval) ? "Starts" : "Command",
+										value: approval.shown,
+										kind: "code",
+									},
+								],
 								digest: approval.id,
 								actor: { id: approval.agent, name: askerOf(approval, actors), kind: "agent" },
 								tool: approval.command,
 								choices: CHOICES,
-								can: ["answer"],
-								whoMayAnswer: "Any member",
+								can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
+								whoMayAnswer: theirsAlone(approval)
+									? `Only ${nameOf(actors, approval.for)}: it runs on their machine`
+									: "Any member",
 								state: { _tag: "Pending" },
 								listed: true,
 								outcome: model.outcome,
