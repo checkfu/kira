@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
+import { Definition, Problem } from "./Automations.ts"
 import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
@@ -407,6 +408,19 @@ export const ChannelInFull = Schema.Struct({
 	...threadFields,
 })
 export type ChannelInFull = typeof ChannelInFull.Type
+
+/** An automation as get shows it: on or off, and its newest version, to save the next from. */
+export const AutomationInFull = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	on: Schema.Boolean,
+	/** the newest version's number: AutomationSaveDraft takes it as was */
+	latest: Schema.Int,
+	/** the version that is on, or was last */
+	live: Schema.NullOr(Schema.Int),
+	definition: Schema.optional(Definition),
+	problems: Schema.optional(Schema.Array(Problem)),
+})
 
 /** A coding session as get shows it: how it stands, never what its terminal holds. */
 /** A pull request as the door says it: how it stands and how its checks do. Its title is from outside. */
@@ -1023,6 +1037,28 @@ export const Acts = {
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),
 		}),
 	},
+	AutomationCreate: {
+		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
+		input: Schema.Struct({
+			title: Title,
+			description: Schema.optional(Schema.String),
+			project: Schema.optional(ProjectName),
+		}),
+	},
+	AutomationSaveDraft: {
+		does: "Save a new draft of an automation: its whole definition (trigger, start, steps, bot, budget in cents, errorLimit). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+			was: Schema.Int,
+			definition: Definition,
+		}),
+	},
+	AutomationTurnOff: {
+		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+		}),
+	},
 	UndoSession: {
 		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
 		input: Schema.Struct({}),
@@ -1085,6 +1121,9 @@ export const COMMANDS = [
 	"UndoSession",
 	"CodeStart",
 	"CodeSay",
+	"AutomationCreate",
+	"AutomationSaveDraft",
+	"AutomationTurnOff",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
@@ -1163,7 +1202,8 @@ export interface DoorCall {
 			| "attachment"
 			| "doc"
 			| "code"
-			| "say",
+			| "say"
+			| "automation",
 	) => string
 }
 

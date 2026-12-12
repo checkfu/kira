@@ -1,0 +1,165 @@
+import type { Definition } from "@kira/board/Automations"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { AutomationPage } from "../src/AutomationPage.ts"
+import { AutomationsPage } from "../src/AutomationsPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Automations on a real board in memory: the list, and one automation's page, where a person
+// turns on the version shown with a policy for each step that reaches outside.
+
+const BOT = `agent_${"c".repeat(32)}`
+
+const morning: Definition = {
+	trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/London" },
+	start: "summarize",
+	steps: {
+		summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
+		post: {
+			kind: "web",
+			method: "POST",
+			url: "https://hooks.example.com/{{trigger.day}}",
+			next: null,
+		},
+	},
+	bot: BOT,
+	budget: 200,
+}
+
+const TheList = Html.component({
+	name: "TheList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationsPage(h, { key: "page", props: {} }),
+				}),
+		}),
+})
+
+const TheAutomation = Html.component({
+	name: "TheAutomation",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationPage(h, { key: "page", props: { id: "a1" } }),
+				}),
+		}),
+})
+
+describe("the automations page", () => {
+	it("says what an automation is when there are none", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("No automations yet")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists one with its state and draft", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /Morning summary/u }))
+				.toHaveAttribute("href", "/automation/a1")
+			yield* page.expect(Locator.text("Version 1")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("an automation's page", () => {
+	it("turns on the version shown, with the policy picked for each outward step", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("list", { name: "Steps" })).toExist()
+			// the web step's path is filled in at run time: it starts on ask
+			const policy = HtmlLocator.label("post: each run")
+			yield* page.expect(policy).toHaveValue("ask")
+			yield* page.change(policy, "always")
+			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
+			assert.isTrue(board.automations.get("a1")?.on)
+			assert.deepStrictEqual(board.automations.policies("a1"), { post: "always" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so plainly when an untrusted bot saved the draft", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				morning,
+				{ by: BOT, kind: "agent", for: BEA, door: "mcp", at: 4, untrusted: true, outside: true },
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(Locator.text("A bot its person doesn't trust saved this version"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers no turn-on while the draft has problems", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, { ...morning, start: "nowhere" }, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text("It can't be turned on yet")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn on version 1" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("starts a first draft from the page when there is none", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(Locator.text("Saved by")).toExist()
+			assert.strictEqual(board.automations.get("a1")?.latest, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

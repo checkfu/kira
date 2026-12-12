@@ -196,6 +196,13 @@ const REACH = {
 	QuestionAsk: "read",
 	DashboardCreate: { person: "Dashboard" },
 	DashboardEdit: { person: "Dashboard" },
+	AutomationList: "read",
+	AutomationGet: "read",
+	AutomationCreate: { act: ["AutomationCreate"] },
+	AutomationEdit: { notYet: "renaming or archiving an automation is on its page for now" },
+	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
+	AutomationTurnOn: { person: "TurnOnAutomation" },
+	AutomationTurnOff: { act: ["AutomationTurnOff"] },
 	ErrorEdit: {
 		notYet: "a door act to resolve or assign an error group comes with the errors screens",
 	},

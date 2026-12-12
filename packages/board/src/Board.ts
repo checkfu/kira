@@ -20,6 +20,7 @@ import { makeStars } from "./Stars.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
+import { automationType, makeAutomations } from "./Automations.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
@@ -109,6 +110,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			errorType(sql),
 			deployType(),
 			dashboardType(),
+			automationType(sql),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -144,6 +146,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const tables = makeDataTables(sql, records)
 	const deploys = makeDeploys(sql, records)
 	const dashboards = makeDashboards(sql, records)
+	// a bot an automation runs as acts only while connected, not paused, and allowed to write
+	const automations = makeAutomations(sql, records, (id) => {
+		const bot = bots.get(id)
+		return bot !== undefined && bot.connected && !bot.paused && bot.mayWrite
+	})
 	const errors = makeErrors(
 		sql,
 		records,
@@ -346,6 +353,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		errors,
 		deploys,
 		dashboards,
+		automations,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number) => ask(sql, question, now),
 		botMentions,

@@ -18,6 +18,8 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
 import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
+import { AutomationPage } from "./AutomationPage.ts"
+import { AutomationsPage } from "./AutomationsPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
@@ -165,6 +167,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Errors: "code",
 	Deploys: "code",
 	Dashboards: "home",
+	Automations: "home",
+	Automation: "home",
 	Dashboard: "home",
 	Error: "code",
 	Bots: "bots",
@@ -318,6 +322,13 @@ export const app = createApp({
 				return ThreadsPage(h, { key: "threads", props: {} })
 			case "Channel":
 				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
+			case "Automations":
+				return AutomationsPage(h, { key: "automations", props: {} })
+			case "Automation":
+				return AutomationPage(h, {
+					key: `automation:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Dashboards":
 				return DashboardsPage(h, { key: "dashboards", props: {} })
 			case "Dashboard":
@@ -514,6 +525,12 @@ export const app = createApp({
 							current: route._tag === "Dashboards" || route._tag === "Dashboard",
 							icon: "chart",
 							label: "Dashboards",
+						}),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.Automations()),
+							current: route._tag === "Automations" || route._tag === "Automation",
+							icon: "flow",
+							label: "Automations",
 						}),
 						SavedViewLinks(h, {
 							key: "saved-views",

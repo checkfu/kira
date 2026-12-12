@@ -475,9 +475,29 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			readonly channel?: string | undefined
 			readonly doc?: string | undefined
 			readonly code?: string | undefined
+			readonly automation?: string | undefined
 		},
 		call: DoorCall,
 	) => {
+		if (given.automation !== undefined) {
+			const automation = board.automations.get(given.automation)
+			if (automation === undefined) {
+				throw refusal("NotFound", "There is no automation with that id.")
+			}
+			const latest = board.automations.version(automation.id, automation.latest)
+			return {
+				automation: {
+					id: automation.id,
+					title: automation.title,
+					on: automation.on,
+					latest: automation.latest,
+					live: automation.live,
+					...(latest === undefined
+						? {}
+						: { definition: latest.definition, problems: latest.problems }),
+				},
+			}
+		}
 		if (given.mentions === true) {
 			return { mentions: mentionsOf(call) }
 		}

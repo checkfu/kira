@@ -1,0 +1,134 @@
+import { Api } from "@kira/board/Api"
+import {
+	Automation,
+	AutomationField,
+	Definition,
+	DraftSaved,
+	NewAutomation,
+	Policies,
+} from "@kira/board/Automations"
+import { Value } from "@kira/board/Sql"
+import { Id } from "@kira/board/Values"
+import { pipe, Effect, Schema } from "effect"
+import { Command, UiRpc } from "effect/ui"
+import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+
+// Automations as the screens read and change them: the list, one with its versions, a new one,
+// a change to one, a new draft, and turning a version on or off.
+
+/** The workspace's automations, newest first. */
+export class AutomationsOf extends UiRpc.QueryService<AutomationsOf>()("kira/Automations", {
+	group: Api,
+	client: KiraClient,
+	tag: "AutomationList",
+	staleTime: "1 minute",
+}) {}
+
+/** One automation: its newest versions, the newest's outward steps, its policies, its history. */
+export class AutomationOf extends UiRpc.QueryService<AutomationOf>()("kira/Automation", {
+	group: Api,
+	client: KiraClient,
+	tag: "AutomationGet",
+	staleTime: "30 seconds",
+}) {}
+
+/** Makes an automation under a new id, off and with no draft. */
+export class CreateAutomation extends Command.Service<CreateAutomation>()("kira/CreateAutomation", {
+	args: { automation: NewAutomation.mapFields(({ id: _, ...fields }) => fields) },
+	success: Automation,
+	error: Failure,
+	invalidates: () => [AutomationsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ automation }) =>
+					Effect.flatMap(newId("auto"), (id) =>
+						UiRpc.wrap(
+							keyed((key) => client.AutomationCreate({ automation: { ...automation, id }, key })),
+						),
+					),
+		),
+	)
+}
+
+/** Renames an automation, describes it, names its project, or archives it. */
+export class EditAutomation extends Command.Service<EditAutomation>()("kira/EditAutomation", {
+	args: { id: Id, field: AutomationField, was: Value, to: Value },
+	success: Automation,
+	error: Failure,
+	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
+/** Saves a new draft from the version the writer read. */
+export class SaveAutomationDraft extends Command.Service<SaveAutomationDraft>()(
+	"kira/SaveAutomationDraft",
+	{
+		args: { id: Id, was: Schema.Int, definition: Definition },
+		success: DraftSaved,
+		error: Failure,
+		invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, definition }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationSaveDraft({ id, was, definition, key }))),
+		),
+	)
+}
+
+/** Turns on the newest version, as the person was shown it, with a policy per outward step. */
+export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/TurnOnAutomation", {
+	args: { id: Id, was: Schema.Int, digest: Schema.String, policies: Policies },
+	success: Automation,
+	error: Failure,
+	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, digest, policies }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationTurnOn({ id, was, digest, policies, key }))),
+		),
+	)
+}
+
+/** Turns an automation off. */
+export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
+	"kira/TurnOffAutomation",
+	{
+		args: { id: Id },
+		success: Automation,
+		error: Failure,
+		invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationTurnOff({ id, key }))),
+		),
+	)
+}
+
+/** Everything automations need, read and changed. */
+export const AutomationsData = pipe(
+	refreshed(AutomationsOf),
+	and(refreshed(AutomationOf)),
+	and(held(CreateAutomation)),
+	and(held(EditAutomation)),
+	and(held(SaveAutomationDraft)),
+	and(held(TurnOnAutomation)),
+	and(held(TurnOffAutomation)),
+)
