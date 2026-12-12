@@ -3,11 +3,11 @@ import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddLayer,
@@ -15,16 +15,22 @@ import {
 	AttachFiles,
 	Canvas,
 	CanvasVersions,
+	GetMe,
+	meOf,
+	People,
+	peopleOf,
 	RestoreCanvas,
 	DocGet,
 	EditCanvas,
 	failureText,
 } from "../Kira.ts"
+import { Presence } from "../PulseLine.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
+import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { Camera, stepZoom, zoomAt, zoomLabel } from "../ui/uicontext/components/canvas/Camera.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -56,6 +62,7 @@ const styles = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	picker: { cursor: "pointer" },
+	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	versions: { marginBlockStart: "auto" },
 	version: {
 		display: "flex",
@@ -150,6 +157,7 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 		file: Schema.NullOr(Schema.String),
 		reason: Schema.NullOr(Schema.String),
 	},
+	Here: { people: Schema.Array(Schema.String) },
 	ClickedAddPage: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
@@ -357,6 +365,8 @@ export const DesignPage = Html.component({
 			}),
 		),
 		camera: Camera,
+		/** who has this design open, this person among them */
+		here: Schema.Array(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -364,8 +374,18 @@ export const DesignPage = Html.component({
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id, since: 0, ops: [] }) },
 		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
+	// this page is on the design for as long as it shows it, and hears who else is
+	subscriptions: ($) => [
+		Subscription.make("here", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
+			).pipe(Stream.map((people) => DesignPageMessage.Here({ people }))),
+		),
+	],
 	init: () => ({
 		page: null,
 		selected: null,
@@ -374,6 +394,7 @@ export const DesignPage = Html.component({
 		tint: null,
 		box: null,
 		sizing: null,
+		here: [],
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -490,6 +511,7 @@ export const DesignPage = Html.component({
 			PressedLayer: ({ layer }) =>
 				$.evolve({ selected: layer, picking: null, tint: null, sizing: null }),
 			Measured: ({ box }) => $.evolve({ box }),
+			Here: ({ people }) => $.evolve({ here: people }),
 			DraggedHandle: ({ edge, phase, dx, dy }) => {
 				const box = $.model.box
 				if (selected === undefined || box === null) {
@@ -719,6 +741,14 @@ export const DesignPage = Html.component({
 		const { tops, inside } = arranged(layers, page?.id)
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
+		// the others who have this design open, by name; this person's own tabs are not others
+		const mine = meOf(h.queries.me)?.email
+		const others = model.here
+			.filter((email) => email !== mine)
+			.map((email) => ({
+				id: email,
+				name: peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email,
+			}))
 		const versions = Option.getOrElse(
 			AsyncResult.value(h.queries.versions),
 			(): ReadonlyArray<CanvasVersion> => [],
@@ -770,6 +800,15 @@ export const DesignPage = Html.component({
 			{
 				trail: [{ label: "Designs", href: designsHref() }, { label: file?.title ?? "Design" }],
 				actions: [
+					others.length > 0 &&
+						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
+							others.map((who) =>
+								h.span
+									.key(who.id)
+									.attrs({ title: who.name })
+									.children(Avatar(h, who, 20)),
+							),
+						),
 					page !== undefined && !locked && add("frame", "Frame"),
 					selected !== undefined && !locked && add("text", "Text"),
 					selected !== undefined && !locked && add("box", "Rectangle"),
