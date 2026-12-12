@@ -136,7 +136,7 @@ const styles = stylex.create({
  * Enter on a search that names no choice adds it: the menu highlights its first match as the search
  * changes, before the new-choice row is drawn, so with nothing highlighted Enter presses that row.
  */
-const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.EnterAddsChoice", {}, (node: HTMLElement) =>
+export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.EnterAddsChoice", {}, (node: HTMLElement) =>
 	Stream.callback<never>(() =>
 		Effect.acquireRelease(
 			Effect.sync(() => {

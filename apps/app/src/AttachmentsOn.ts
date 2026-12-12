@@ -8,6 +8,7 @@ import { AttachLink, AttachmentsOf, DetachLink, failureText } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { quiet } from "./QuietRow.ts"
 import { RecordLinks } from "./ui/uicontext/components/RecordLinks.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
@@ -36,7 +37,12 @@ export const titleOfAddress = (address: string) => {
  */
 export const AttachmentsOn = Html.component({
 	name: "AttachmentsOn",
-	props: Schema.Struct({ homeType: Schema.Literals(["issue", "project"]), home: Schema.String }),
+	props: Schema.Struct({
+		homeType: Schema.Literals(["issue", "project"]),
+		home: Schema.String,
+		/** in a row of small controls until it holds a link */
+		quiet: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: AttachmentsMessage,
 	queries: {
@@ -90,28 +96,35 @@ export const AttachmentsOn = Html.component({
 			AsyncResult.value(h.queries.attachments),
 			(): ReadonlyArray<Attachment> => [],
 		)
-		return h.section.attrs({ "aria-label": "Attachments", ...sx(styles.section) }).children(
-			h.h2.attrs(sx(styles.head)).children("Attachments"),
-			RecordLinks(h, {
-				key: `attachments:${h.props.homeType}:${h.props.home}`,
-				props: {
-					id: h.props.home,
-					links: attachments
-						.filter((attachment) => !attachment.archived)
-						.map((attachment) => ({
+		const on = attachments.filter((attachment) => !attachment.archived)
+		const small = h.props.quiet === true && on.length === 0
+		return h.section
+			.attrs({
+				"aria-label": "Attachments",
+				...sx(styles.section, h.props.quiet === true && quiet.part),
+			})
+			.children(
+				!small && h.h2.attrs(sx(styles.head)).children("Attachments"),
+				RecordLinks(h, {
+					key: `attachments:${h.props.homeType}:${h.props.home}`,
+					props: {
+						id: h.props.home,
+						links: on.map((attachment) => ({
 							id: attachment.id,
 							url: attachment.address,
 							title: attachment.title,
 						})),
-					can: ["attach", "detach"],
-					outcome: model.outcome,
-				},
-				onEmit: only({
-					RequestedAttach: ({ request, url, title }) =>
-						AttachmentsMessage.Attach({ request, url, title }),
-					RequestedDetach: ({ request, link }) => AttachmentsMessage.Detach({ request, id: link }),
+						can: ["attach", "detach"],
+						outcome: model.outcome,
+						...(h.props.quiet === true ? { quiet: true } : {}),
+					},
+					onEmit: only({
+						RequestedAttach: ({ request, url, title }) =>
+							AttachmentsMessage.Attach({ request, url, title }),
+						RequestedDetach: ({ request, link }) =>
+							AttachmentsMessage.Detach({ request, id: link }),
+					}),
 				}),
-			}),
-		)
+			)
 	},
 })
