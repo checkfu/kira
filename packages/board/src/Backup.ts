@@ -21,6 +21,7 @@ const TABLES = [
 	"machines",
 	"code_sessions",
 	"channels",
+	"channel_mutes",
 	"messages",
 	"links",
 	"updates",

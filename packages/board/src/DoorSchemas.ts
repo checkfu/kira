@@ -401,6 +401,9 @@ export type UpdateLine = typeof UpdateLine.Type
 export const ChannelInFull = Schema.Struct({
 	name: Schema.String,
 	topic: Schema.String,
+	project: Schema.optional(Schema.String).annotate({
+		description: "The name of the project it is about, if it names a live one",
+	}),
 	...threadFields,
 })
 export type ChannelInFull = typeof ChannelInFull.Type

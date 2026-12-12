@@ -22,6 +22,7 @@ const styles = stylex.create({
 	// a channel's "#", where another row has its icon
 	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
 	unread: { color: color.fg, fontWeight: weight.semibold },
+	muted: { color: color.faint },
 	name: {
 		flexGrow: 1,
 		minWidth: 0,
@@ -143,13 +144,17 @@ export const ChatSidebar = Html.component({
 								...sx(
 									sidebar.link,
 									h.props.current === channel.id && sidebar.current,
-									channel.unread > 0 && styles.unread,
+									channel.unread > 0 && !channel.muted && styles.unread,
+									channel.muted && styles.muted,
 								),
+								title: channel.muted ? "Muted: it tells you only of a mention" : undefined,
 							})
 							.children(
 								h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
 								h.span.attrs(sx(styles.name)).children(channel.title),
-								channel.unread > 0 &&
+								// a muted channel shows no count: it waits until you look
+								!channel.muted &&
+									channel.unread > 0 &&
 									h.span
 										.attrs({ "aria-label": `${channel.unread} new`, ...sx(styles.count) })
 										.children(String(channel.unread)),

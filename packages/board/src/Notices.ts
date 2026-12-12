@@ -243,7 +243,19 @@ export const makeNotices = (sql: Sql) => {
 				// mentions. Each top message is a thread of its own, followed by whoever
 				// started it or replied, and a reply tells them.
 				const top = message.parent ?? record
-				const heard = message.parent === null ? [] : followers("message", top)
+				// one who muted the channel hears of a reply no more: only of a mention
+				const muted = new Set(
+					rows(
+						sql,
+						Schema.Struct({ person: Schema.String }),
+						"SELECT person FROM channel_mutes WHERE channel = ?",
+						message.home,
+					).map((row) => row.person),
+				)
+				const heard =
+					message.parent === null
+						? []
+						: followers("message", top).filter((person) => !muted.has(person))
 				follow(message.author, "message", top, line.actor.at, true)
 				return {
 					subject: ["channel", message.home],

@@ -151,6 +151,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				: own
 		return fields.length === 0 ? {} : { outside: fields }
 	}
+	/** The live project a channel is about, by its name; nothing for none, or one put away. */
+	const aboutOf = (project: string | null) => {
+		const found = project === null ? undefined : board.projects.get(project)
+		return found === undefined || found.archived ? {} : { project: found.title }
+	}
 	const threadOf = (type: "issue" | "project" | "channel" | "doc", id: string) => {
 		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
@@ -535,6 +540,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				channel: {
 					name: channel.title,
 					topic: channel.description,
+					...aboutOf(channel.project),
 					...threadOf("channel", channel.id),
 				},
 			}

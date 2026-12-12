@@ -48,6 +48,7 @@ describe("channels", () => {
 			id: "c1",
 			title: "general",
 			description: "",
+			project: null,
 			createdBy: ADA,
 			archived: false,
 			createdAt: 10,
@@ -132,6 +133,61 @@ describe("channels", () => {
 		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 2)
 		// a channel is not followed whole
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
+	})
+
+	it("muted, it tells a person only of a mention, and sits last in their list with no count", () => {
+		const made = board()
+		made.channels.create({ id: "c0", title: "alpha" }, ada(), "c0")
+		const post = (id: string, body: string, by: ReturnType<typeof ada>, parent?: string) =>
+			made.messages.post(
+				{ id, homeType: "channel", home: "c1", body, ...(parent === undefined ? {} : { parent }) },
+				by,
+				id,
+			)
+		post("m1", "Shipping today", ada(11))
+		made.channels.mute("c1", true, ada(12))
+		refused("PeopleOnly", () => made.channels.mute("c1", true, claude))
+		// a reply in the thread Ada started tells her nothing now
+		post("m2", "Nice", bob(13), "m1")
+		assert.deepStrictEqual(heard(made, ADA), [])
+		// a mention still does
+		post("m3", `Look @${ADA}`, bob(14))
+		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
+		// her list: general last and muted; Bob's as before
+		assert.deepStrictEqual(
+			made.channels.list(ADA).map((each) => [each.title, each.muted]),
+			[
+				["alpha", false],
+				["general", true],
+			],
+		)
+		assert.deepStrictEqual(
+			made.channels.list(BOB).map((each) => each.title),
+			["alpha", "general"],
+		)
+		made.channels.mute("c1", false, ada(15))
+		post("m4", "Again", cat(16), "m1")
+		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
+		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
+	})
+
+	it("names a project, shows on its page, and lets go of one that is purged", () => {
+		const made = board()
+		made.projects.create({ id: "p1", title: "Billing" }, ada(), "p1")
+		refused("NotFound", () => made.channels.edit("c1", "project", null, "nope", ada(), "x"))
+		refused("PeopleOnly", () => made.channels.edit("c1", "project", null, "p1", claude, "y"))
+		assert.strictEqual(made.channels.edit("c1", "project", null, "p1", bob(11), "k1").project, "p1")
+		assert.deepStrictEqual(
+			made.channels.of("p1").map((each) => each.id),
+			["c1"],
+		)
+		// a line of history, and undone like any
+		assert.strictEqual(made.history("channel", "c1").at(-1)?.field, "project")
+		made.projects.edit("p1", "archived", false, true, ada(12), "a")
+		assert.strictEqual(made.channels.get("c1")?.project, "p1")
+		made.projects.purge("p1", ada(13), "gone")
+		assert.strictEqual(made.channels.get("c1")?.project, null)
+		assert.deepStrictEqual(made.channels.of("p1"), [])
 	})
 
 	it("counts what is new to each person, until they have seen it", () => {

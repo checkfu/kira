@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -27,13 +27,20 @@ export const ChannelTitle = Schema.String.check(
 	Schema.isMaxLength(80),
 )
 
-export const ChannelFields = { title: ChannelTitle, description: Description }
-export const ChannelField = Schema.Literals(["title", "description", "archived"])
+export const ChannelFields = {
+	title: ChannelTitle,
+	description: Description,
+	/** The project it is about, if any: it shows on that project's page. */
+	project: Schema.NullOr(Id),
+}
+export const ChannelField = Schema.Literals(["title", "description", "project", "archived"])
 export type ChannelField = typeof ChannelField.Type
 
 export const Channel = Schema.Struct({
 	id: Id,
 	...ChannelFields,
+	// a channel from before a channel could name a project names none
+	project: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdBy: Email,
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
@@ -48,6 +55,8 @@ export const ChannelListed = Schema.Struct({
 	unread: Schema.Int,
 	/** When the latest message was posted; null in a channel nobody has posted in. */
 	lastAt: Schema.NullOr(Schema.Int),
+	/** The person muted it: it tells them only of a mention, and its count is not shown. */
+	muted: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type ChannelListed = typeof ChannelListed.Type
 
@@ -59,17 +68,26 @@ export const NewChannel = Schema.Struct({
 export type NewChannel = typeof NewChannel.Type
 
 const Row = Schema.Struct({ ...Channel.fields, archived: Flag })
-const ListedRow = Schema.Struct({ ...ChannelListed.fields, archived: Flag })
+const ListedRow = Schema.Struct({ ...ChannelListed.fields, archived: Flag, muted: Flag })
 const COLUMNS =
-	"channels.id, channels.title, channels.description, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
+	"channels.id, channels.title, channels.description, channels.project, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
 
-export const channelType: RecordType = {
+export const channelType = (sql: Sql): RecordType => ({
 	name: "channel",
 	table: "channels",
 	fields: ChannelFields,
+	check: (field, value) => {
+		if (
+			field === "project" &&
+			typeof value === "string" &&
+			!any(sql, "SELECT 1 FROM projects WHERE id = ? AND archived = 0", value)
+		) {
+			throw refusal("NotFound", "There's no such project.")
+		}
+	},
 	// a person's to change, and to erase: never a bot's
 	mayChange: (_, actor) => personOnly("Channel", actor),
-}
+})
 
 export const makeChannels = (sql: Sql, records: Records) => {
 	const read = (id: string): Channel | undefined => {
@@ -189,11 +207,40 @@ export const makeChannels = (sql: Sql, records: Records) => {
 								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
 								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS unread,
 					(SELECT MAX(messages.created_at) FROM messages
-						WHERE home_type = 'channel' AND home = channels.id AND messages.archived = 0) AS lastAt
+						WHERE home_type = 'channel' AND home = channels.id AND messages.archived = 0) AS lastAt,
+					EXISTS (SELECT 1 FROM channel_mutes WHERE person = ?1 AND channel = channels.id) AS muted
 				FROM channels ${archived ? "" : "WHERE channels.archived = 0"}
-				ORDER BY lower(channels.title), channels.id`,
+				ORDER BY muted, lower(channels.title), channels.id`,
 				person,
-			).map((row) => ({ ...row, archived: row.archived === 1 })),
+			).map((row) => ({ ...row, archived: row.archived === 1, muted: row.muted === 1 })),
+
+		/** The live channels that name a project, by name. */
+		of: (project: string): ReadonlyArray<Channel> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM channels WHERE project = ? AND archived = 0 ORDER BY lower(title), id`,
+				project,
+			).map((row) => ({ ...row, archived: false })),
+
+		/**
+		 * Mutes a channel for the person, or stops: muted, it tells them only of a mention.
+		 * Personal state: no history.
+		 */
+		mute: (id: string, on: boolean, actor: Actor): void => {
+			personOnly("Channel", actor)
+			existing(id)
+			if (on) {
+				sql.run(
+					"INSERT OR IGNORE INTO channel_mutes (person, channel, at) VALUES (?, ?, ?)",
+					actor.by,
+					id,
+					actor.at,
+				)
+			} else {
+				sql.run("DELETE FROM channel_mutes WHERE person = ? AND channel = ?", actor.by, id)
+			}
+		},
 	}
 }
 export type Channels = ReturnType<typeof makeChannels>

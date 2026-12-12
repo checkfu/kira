@@ -52,12 +52,14 @@ import {
 	projectIssuesHref,
 	projectUpdatesHref,
 	issueHref,
+	channelHref,
 } from "./routes.ts"
 
 /** What still needs doing: the statuses Overview lists. */
 const OPEN_SHOWN = 8
 import { updateLine } from "./ProjectUpdates.ts"
 import type { Update } from "@kira/board/Updates"
+import type { Channel } from "@kira/board/Channels"
 import {
 	actorsOf,
 	archiveProject,
@@ -71,6 +73,7 @@ import {
 	Bots,
 	BotNames,
 	People,
+	ProjectChannels,
 	ProjectGet,
 	UpdatesOf,
 	Issues,
@@ -249,6 +252,7 @@ export const ProjectPage = Html.component({
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		host: { query: CodeHostSettings, args: () => ({}) },
 		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
+		channels: { query: ProjectChannels, args: ({ props }) => ({ project: props.id }) },
 		open: {
 			query: Issues,
 			args: ({ props }) => ({
@@ -385,6 +389,7 @@ export const ProjectPage = Html.component({
 							loadedIssues(h.queries.open),
 							nowOf(h),
 							Option.getOrUndefined(AsyncResult.value(h.queries.host)),
+							Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
 						),
 				}),
 			)
@@ -458,6 +463,35 @@ const openView = (
 					}),
 				),
 	)
+
+/** The channels about this project, each a link: only when one names it. */
+const channelsView = (h: Html.H<ProjectPageMessage>, channels: ReadonlyArray<Channel>) =>
+	channels.length > 0 &&
+	h.section
+		.attrs({ "aria-labelledby": "channels-heading", ...sx(styles.progress) })
+		.children(
+			h.div
+				.attrs(sx(styles.progressHead))
+				.children(
+					h.h2.attrs({ id: "channels-heading", ...sx(styles.progressTitle) }).children("Channels"),
+				),
+			h.ul
+				.attrs(sx(styles.openList))
+				.children(
+					...channels.map((channel) =>
+						h.li
+							.key(channel.id)
+							.children(
+								h.a
+									.attrs({ href: channelHref(channel.id), ...sx(styles.openIssue) })
+									.children(
+										h.span.attrs(sx(styles.openKey)).children("#"),
+										h.span.attrs(sx(styles.openTitle)).children(channel.title),
+									),
+							),
+					),
+				),
+		)
 
 const progressView = (
 	h: Html.H<ProjectPageMessage>,
@@ -553,6 +587,8 @@ const projectView = (
 	host:
 		| { readonly environments: ReadonlyArray<HostThing>; readonly vaults: ReadonlyArray<HostThing> }
 		| undefined,
+	/** the channels that name the project */
+	channels: ReadonlyArray<Channel>,
 ) =>
 	RecordLayout(h, {
 		id: project.id,
@@ -600,6 +636,7 @@ const projectView = (
 			latestView(h, project.id, latest, actors, now),
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
+			channelsView(h, channels),
 			// one stream: what changed and what was said, in the order it happened, then the composer
 			RecordActivity(h, {
 				key: `activity:${project.id}`,

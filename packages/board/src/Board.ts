@@ -101,7 +101,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			fileType(sql),
 			contactType,
 			attachmentType(sql),
-			channelType,
+			channelType(sql),
 			docType(sql),
 			viewType(sql),
 			tableType(sql),
