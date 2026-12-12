@@ -90,6 +90,7 @@ export interface AgentChoice {
 	readonly client: string
 	readonly owner: string
 	readonly connected: boolean
+	readonly connectedAt: number
 }
 
 export type AgentsResult = Loaded<ReadonlyArray<AgentChoice>>
