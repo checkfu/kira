@@ -1,0 +1,67 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { assert, describe, it } from "vitest"
+import { InboxSubject } from "../src/InboxSubject.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// What an inbox row opens beside the inbox, on a real board in memory.
+
+const ADA = "ada@example.com"
+
+/** The panel as the shell draws it, for the notice the test names. */
+const stage = (notice: string) =>
+	Html.component({
+		name: "TheSubject",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () =>
+									InboxSubject(h, {
+										key: "subject",
+										props: { notice, shows: "all", site: "https://kira.test" },
+									}),
+							}),
+					}),
+			}),
+	})
+
+describe("what an inbox row opens", () => {
+	it("a notice about a doc opens the doc, and links to the doc's own page", async () => {
+		const { board, layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 1))
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.docs.create(
+				{ id: `doc_${"a".repeat(32)}`, title: "Plan", text: `Ask @${BEA} first.\n` },
+				person(ADA, 2),
+				"k1",
+			)
+		})
+		const [notice] = board.notices.inbox(BEA).entries
+		assert.deepStrictEqual([notice?.subjectType, notice?.reason], ["doc", "mention"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(String(notice?.id)), {})
+			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open on its own" }))
+				.toHaveAttribute("href", `/doc/doc_${"a".repeat(32)}`)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
