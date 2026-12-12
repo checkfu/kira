@@ -34,7 +34,11 @@ const EACH = 6
 /** One line of the palette: where it opens, and what it shows. */
 interface Hit {
 	readonly id: string
-	readonly route: ReturnType<typeof issueRoute> | ReturnType<typeof AppRoute.Project>
+	readonly route:
+		| ReturnType<typeof issueRoute>
+		| ReturnType<typeof AppRoute.Project>
+		| ReturnType<typeof AppRoute.Doc>
+		| ReturnType<typeof AppRoute.Channel>
 	/** An issue's key; empty for the rest. */
 	readonly key: string
 	readonly glyph: Glyph | undefined
@@ -95,13 +99,29 @@ const groupsOf = (
 					})),
 				},
 				{
+					name: "Docs",
+					hits: found.docs.map((doc) => ({
+						id: doc.id,
+						route: AppRoute.Doc({ params: { id: doc.id } }),
+						key: "",
+						glyph: undefined,
+						title: doc.title,
+						context: undefined,
+					})),
+				},
+				{
 					name: "Messages",
 					hits: found.messages.map((message) => ({
 						id: message.id,
+						// where it was said: on an issue, a project, a doc, or in a channel
 						route:
-							message.homeNumber === null
-								? AppRoute.Project({ params: { id: message.home } })
-								: issueRoute(prefix, { number: message.homeNumber, title: message.homeTitle }),
+							message.homeNumber !== null
+								? issueRoute(prefix, { number: message.homeNumber, title: message.homeTitle })
+								: message.homeType === "doc"
+									? AppRoute.Doc({ params: { id: message.home } })
+									: message.homeType === "channel"
+										? AppRoute.Channel({ params: { id: message.home } })
+										: AppRoute.Project({ params: { id: message.home } }),
 						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
 						glyph: undefined,
 						title: excerpt(message.body, query),
@@ -282,7 +302,7 @@ export const Search = Html.component({
 					.attrs({
 						type: "search",
 						name: "query",
-						placeholder: "Search issues, projects and messages…",
+						placeholder: "Search issues, projects, docs and messages…",
 						"aria-label": "Search",
 						autocomplete: "off",
 						autofocus: "",
