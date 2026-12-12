@@ -224,6 +224,13 @@ export class DocGet extends Rpc.make("DocGet", {
 	error: Refused,
 }) {}
 
+/** The text of one kept version of a doc: to read it, or to save it again as the doc's text. */
+export class DocVersionGet extends Rpc.make("DocVersionGet", {
+	payload: { id: Id, digest: BodyDigest },
+	success: Schema.Struct({ text: Schema.String, by: Schema.String, at: Schema.Int }),
+	error: Refused,
+}) {}
+
 export class DocCreate extends Rpc.make("DocCreate", {
 	payload: { doc: NewDoc, key: Key },
 	success: Doc,
@@ -809,6 +816,7 @@ export const Api = RpcGroup.make(
 	ProjectPurge,
 	DocList,
 	DocGet,
+	DocVersionGet,
 	DocCreate,
 	DocEdit,
 	DocSave,
