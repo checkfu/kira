@@ -345,7 +345,12 @@ export class CodeGet extends Rpc.make("CodeGet", {
  * person's to do, never an agent's. The machine then starts its terminal.
  */
 export class CodeStart extends Rpc.make("CodeStart", {
-	payload: { session: NewCodeSession, key: Key },
+	payload: {
+		session: NewCodeSession,
+		key: Key,
+		/** The message it is started from, if one: a standing message, which then shows the session under it. */
+		askedIn: Schema.optional(Id),
+	},
 	success: CodeSession,
 	error: Refused,
 }) {}
@@ -791,6 +796,17 @@ export class EmojiSet extends Rpc.make("EmojiSet", {
 	error: Refused,
 }) {}
 
+/**
+ * One standing message, with who wrote it and where in words: what a
+ * screen needs to start something from it. A retracted or purged message is
+ * not found.
+ */
+export class MessageGet extends Rpc.make("MessageGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ message: Message, asked: Schema.NullOr(Asked) }),
+	error: Refused,
+}) {}
+
 export class MessagePost extends Rpc.make("MessagePost", {
 	payload: { message: NewMessage, key: Key },
 	success: Message,
@@ -981,6 +997,7 @@ export const Api = RpcGroup.make(
 	UpdateImport,
 	MessageImport,
 	EmojiSet,
+	MessageGet,
 	MessagePost,
 	MessageEdit,
 	Undo,

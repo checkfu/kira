@@ -41,6 +41,8 @@ export const AppRoute = Route.union({
 	Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 	Code: Route.make("/code"),
 	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
+	/** Code's start, with a message's words to begin from. */
+	CodeFromMessage: Route.make("/code/from/:message", { params: { message: Schema.String } }),
 	Chat: Route.make("/chat"),
 	Channel: Route.make("/chat/:id", { params: { id: Schema.String } }),
 	CodeMachines: Route.make("/code/machines"),
@@ -107,6 +109,9 @@ export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
 export const codeSessionHref = (id: string) =>
 	AppRoute.print(AppRoute.CodeSession({ params: { id } }))
+
+export const codeFromMessageHref = (message: string) =>
+	AppRoute.print(AppRoute.CodeFromMessage({ params: { message } }))
 
 export const codeInProjectHref = (project: string) =>
 	AppRoute.print(AppRoute.CodeInProject({ params: { project } }))

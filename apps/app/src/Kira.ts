@@ -87,6 +87,7 @@ export {
 } from "./kira/Code.ts"
 export {
 	Channels,
+	GetMessage,
 	ProjectThreads,
 	Thread,
 	PostMessage,

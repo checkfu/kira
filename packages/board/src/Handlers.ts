@@ -125,6 +125,14 @@ export const handlers = (
 	 * A read: for members only. Someone not let in is refused, as an answer
 	 * the screen can word, not a defect.
 	 */
+	/** A message that still stands: not retracted, not purged. Anyone in the workspace reads it. */
+	const standingMessage = (id: string) => {
+		const message = board.messages.get(id)
+		if (message === undefined || message.archived) {
+			throw refusal("NotFound", "That message is gone.")
+		}
+		return message
+	}
 	const read = <A>(name: string, headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(member(headers), (actor) => unavailable(name)(run(() => work(actor))))
 	/** A command: by a member, who is written into history. */
@@ -293,8 +301,14 @@ export const handlers = (
 					asked: door.asked(session.askedIn),
 				}
 			}),
-		CodeStart: ({ session, key }, { headers }) =>
-			change("CodeStart", headers, (actor) => board.code.start(session, actor, key)),
+		CodeStart: ({ session, key, askedIn }, { headers }) =>
+			change("CodeStart", headers, (actor) => {
+				// started from a message: one that still stands, as the board has it, not as the caller says
+				if (askedIn !== undefined) {
+					standingMessage(askedIn)
+				}
+				return board.code.start(session, actor, key, askedIn ?? null)
+			}),
 		CodeTerminal: ({ id }, { headers }) =>
 			read("CodeTerminal", headers, (actor) => board.code.terminalOf(id, actor)),
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
@@ -432,6 +446,11 @@ export const handlers = (
 					),
 				}))
 			}),
+		MessageGet: ({ id }, { headers }) =>
+			read("MessageGet", headers, () => ({
+				message: standingMessage(id),
+				asked: door.asked(id),
+			})),
 		UpdateImport: ({ update, key }, { headers }) =>
 			change("UpdateImport", headers, (actor) => {
 				personOnly("ImportIssue", actor)

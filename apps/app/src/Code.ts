@@ -5,7 +5,7 @@ import { MachineHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
-import { CodeSessions, KiraClient, Machines, TeamCodeSessions } from "./Kira.ts"
+import { CodeSessions, KiraClient, Machines, TeamCodeSessions, Thread } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
 // Code's side of the screen: start a session in a terminal on one of your machines, and see how
@@ -39,16 +39,19 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		project: Schema.NullOr(Schema.String),
 		machine: MachineId,
 		harness: MachineHarness,
+		/** the message it is started from, when it is: that message then shows the session */
+		askedIn: Schema.NullOr(Schema.String),
 	},
 	success: CodeStarted,
 	error: Failure,
-	invalidates: () => [CodeSessions],
+	// a session started from a message shows under it: the threads read again
+	invalidates: () => [CodeSessions, TeamCodeSessions, Thread],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, machine, harness }) =>
+			return ({ prompt, project, machine, harness, askedIn }) =>
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -63,6 +66,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 							...(asked === "" ? {} : { prompt: asked }),
 						},
 						key,
+						...(askedIn === null ? {} : { askedIn }),
 					})
 					return { id }
 				}).pipe(UiRpc.wrap)
