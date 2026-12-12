@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
-import type { Body, Edit, Item, Op } from "./Body.ts"
+import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { hasVersion, show } from "./CanvasStore.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
@@ -564,6 +564,16 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		blocks: (id: string): ReadonlyArray<Item> => {
 			const doc = existing(id)
 			return doc.kind === "design" ? [] : shown(body.read(id, doc.text))
+		},
+
+		/** What a batch of block edits would do to the doc as it is now, without doing it. */
+		tryEdits: (id: string, edits: ReadonlyArray<Edit>): Edits => {
+			const doc = existing(id)
+			if (doc.kind === "design") {
+				throw refusal("NotAllowedHere", "A design file holds no text.")
+			}
+			let count = 0
+			return editsToOps(body.read(id, doc.text), edits, () => `try:${(count += 1)}`)
 		},
 
 		/**
