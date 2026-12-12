@@ -115,11 +115,11 @@ describe("code sessions", () => {
 			[kept?.machine, kept?.life, kept?.askedIn, kept?.prompt, kept?.createdAt],
 			[MINI.id, { _tag: "Running", terminal: "t7", standing: "idle" }, "m1", "Fix it", 5],
 		)
-		// the columns are gone from what a backup holds
+		// the runner's columns came back later, empty: what the hosted session held is gone
 		const [row] = backup().tables["code_sessions"] ?? []
 		assert.deepStrictEqual(
-			["model", "checkfu", "failure"].filter((column) => column in (row ?? {})),
-			[],
+			["model", "checkfu", "failure"].map((column) => (row ?? {})[column]),
+			[null, null, null],
 		)
 		// a terminal is still one session's alone, and a purged message still asks nothing
 		assert.throws(() =>
@@ -129,6 +129,86 @@ describe("code sessions", () => {
 				MINI.id,
 			),
 		)
+	})
+
+	it("a machine session's row is the same after the table is made again for hosted sessions", () => {
+		const sql = memory()
+		const step = MIGRATIONS.findLastIndex((migration) => migration.includes("code_sessions_kept"))
+		migrate(sql, MIGRATIONS.slice(0, step))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, 'Ada', 1)", ADA)
+		sql.run(
+			"INSERT INTO machines (id, owner, name, connected_at) VALUES (?, ?, 'Studio', 1)",
+			MINI.id,
+			ADA,
+		)
+		sql.run(
+			`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, terminal, state, start_failed, asked_in, archived, created_at, updated_at)
+			VALUES ('mine', ?, 'Mine', 'Fix it', NULL, 'claude-code', ?, 't7', 'idle', NULL, 'm1', 1, 5, 6)`,
+			ADA,
+			MINI.id,
+		)
+		const before = sql.all("SELECT * FROM code_sessions")
+		migrate(sql, MIGRATIONS)
+		const after = sql.all("SELECT * FROM code_sessions")
+		assert.deepStrictEqual(after, [{ ...before[0], model: null, checkfu: null, failure: null }])
+		// a terminal is still one session's alone
+		assert.throws(() =>
+			sql.run(
+				"INSERT INTO code_sessions (id, owner, title, harness, machine, terminal, created_at, updated_at) VALUES ('x', ?, 'X', 'codex', ?, 't7', 1, 1)",
+				ADA,
+				MINI.id,
+			),
+		)
+	})
+
+	describe("on the host", () => {
+		const HOSTED = { id: "h1", title: "Fix login", prompt: "Fix the login bug", model: "sonnet" }
+
+		it("starts with no machine, and is the caller's own", () => {
+			const { code } = board()
+			const session = code.host(HOSTED, ada(1), "k1")
+			assert.deepStrictEqual(
+				[session.owner, session.machine, session.harness, session.model, session.life],
+				[ADA, null, "pi", "sonnet", { _tag: "Starting" }],
+			)
+			// started again it is the same session; someone else's id is refused
+			assert.strictEqual(code.host(HOSTED, ada(2), "k2").createdAt, session.createdAt)
+			refused("NotYours", () => code.host(HOSTED, bob, "k3"))
+		})
+
+		it("takes one run from the host, never another", () => {
+			const { code } = board()
+			code.host(HOSTED, ada(1), "k1")
+			assert.deepStrictEqual(code.attach("h1", "run_1", ada(2), "k2").life, {
+				_tag: "Hosted",
+				run: "run_1",
+			})
+			assert.deepStrictEqual(code.attach("h1", "run_1", ada(3), "k3").life._tag, "Hosted")
+			refused("IdTaken", () => code.attach("h1", "run_2", ada(4), "k4"))
+			refused("IdTaken", () => code.fail("h1", "refused", ada(5), "k5"))
+		})
+
+		it("keeps why a start failed, may be tried again, and forgets the failure once it runs", () => {
+			const { code } = board()
+			code.host(HOSTED, ada(1), "k1")
+			refused("BadInput", () => code.retry("h1", ada(2)))
+			assert.deepStrictEqual(code.fail("h1", "unreachable", ada(2), "k2").life, {
+				_tag: "NotStarted",
+				why: "unreachable",
+			})
+			assert.strictEqual(code.retry("h1", ada(3)).prompt, "Fix the login bug")
+			refused("NotYours", () => code.retry("h1", bob))
+			assert.deepStrictEqual(code.attach("h1", "run_1", ada(4), "k4").life._tag, "Hosted")
+			refused("IdTaken", () => code.retry("h1", ada(5)))
+		})
+
+		it("has no terminal, and no machine may speak for it", () => {
+			const { code } = board()
+			code.host(HOSTED, ada(1), "k1")
+			refused("BadInput", () => code.placed("h1", "t1", ada(2), "k2"))
+			refused("BadInput", () => code.told("h1", "idle", ada(2), 2))
+			refused("NotFound", () => code.terminalOf("h1", ada(2)))
+		})
 	})
 
 	describe("on a machine", () => {

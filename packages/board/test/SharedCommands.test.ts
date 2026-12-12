@@ -148,6 +148,11 @@ const REACH = {
 	MachineRevoke: { person: "Machine" },
 	CodeStart: { act: ["CodeStart"] },
 	CodeTerminal: { person: "Machine" },
+	CodeHost: {
+		notYet:
+			"a bot starts a hosted session through the door once the door can ask the host for its run",
+	},
+	CodeRetry: { notYet: "trying a failed start again is its owner's, on the session's page" },
 	ChannelCreate: { person: "Channel" },
 	ChannelEdit: { person: "Channel" },
 	ChannelPurge: { person: "Channel" },
