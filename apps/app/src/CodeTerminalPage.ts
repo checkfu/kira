@@ -193,32 +193,39 @@ export const CodeTerminalPage = Html.component({
 							),
 				),
 			h.div.attrs(sx(styles.body)).children(
-				card !== undefined && card.terminal === null
-					? h.p
+				card !== undefined && card.terminal === null && card.state === "ended"
+					? // its machine could not start it: there was never a terminal
+						h.p
 							.attrs({ role: "status", ...sx(styles.wait) })
 							.children(
-								up
-									? `Starting ${harnessLabel(card.harness)} on ${machineName}…`
-									: `${machineName} is offline. This session starts when it is back: run the Kira connector there.`,
+								`${harnessLabel(card.harness)} could not start on ${machineName}. Check that it is installed and signed in there; the Kira connector's output on that machine says why. Then start a new session.`,
 							)
-					: card !== undefined &&
-						  (card.state === "ended" || (model.line !== null && model.line.ended !== null)) &&
-						  !model.live
-						? // it ended before this page saw it: there is no screen to show, so say so
-							h.p
+					: card !== undefined && card.terminal === null
+						? h.p
 								.attrs({ role: "status", ...sx(styles.wait) })
 								.children(
-									`This session ended. Its terminal closed with it on ${machineName}; Kira keeps nothing a terminal showed.`,
+									up
+										? `Starting ${harnessLabel(card.harness)} on ${machineName}…`
+										: `${machineName} is offline. This session starts when it is back: run the Kira connector there.`,
 								)
 						: card !== undefined &&
-							TerminalView(h)
-								.key(card.id)
-								.attrs({
-									"aria-label": `Terminal of ${card.title}`,
-									...sx(styles.terminal),
-								})
-								.session(card.id)
-								.on("line", (line) => TerminalPageMessage.LineChanged({ line })),
+							  (card.state === "ended" || (model.line !== null && model.line.ended !== null)) &&
+							  !model.live
+							? // it ended before this page saw it: there is no screen to show, so say so
+								h.p
+									.attrs({ role: "status", ...sx(styles.wait) })
+									.children(
+										`This session ended. Its terminal closed with it on ${machineName}; Kira keeps nothing a terminal showed.`,
+									)
+							: card !== undefined &&
+								TerminalView(h)
+									.key(card.id)
+									.attrs({
+										"aria-label": `Terminal of ${card.title}`,
+										...sx(styles.terminal),
+									})
+									.session(card.id)
+									.on("line", (line) => TerminalPageMessage.LineChanged({ line })),
 			),
 		)
 	},

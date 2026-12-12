@@ -212,6 +212,12 @@ describe("code sessions", () => {
 			code.open(ON_MINI, ada(), "k1")
 			// nothing to say of a session with no terminal
 			refused("BadInput", () => code.told("m1", "working", ada(), 5))
+			// a start that failed on the machine ends the session, with no terminal ever
+			code.open({ ...ON_MINI, id: "m7" }, ada(), "k7")
+			assert.deepStrictEqual(
+				[code.told("m7", "ended", ada(), 5).state, code.get("m7")?.terminal],
+				["ended", null],
+			)
 			code.placed("m1", "t7", ada(), "k2")
 			assert.strictEqual(code.get("m1")?.state, null)
 			assert.strictEqual(code.told("m1", "waiting", ada(), 6).state, "waiting")
