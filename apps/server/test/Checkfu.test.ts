@@ -4,7 +4,8 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
-import { covers, makeCheckfu } from "../src/Checkfu.ts"
+import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
+import { changeOf, covers, makeCheckfu } from "../src/Checkfu.ts"
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
 
@@ -138,4 +139,33 @@ describe("starting a run with a repository", () => {
 				assert.include(body, '"machine_credentials":[{"credential_id":"cred_api"}]')
 			}),
 	)
+})
+
+describe("what a tool call did to a file", () => {
+	it("reads an edit, in the shapes agents give it, and a write as the whole file", () => {
+		assert.deepStrictEqual(
+			changeOf({ path: "a.ts", edits: [{ oldText: "one", newText: "two" }] }),
+			{ path: "a.ts", edits: [{ before: "one", after: "two" }], whole: false, cut: false },
+		)
+		assert.deepStrictEqual(changeOf({ file_path: "b.ts", old_string: "x", new_string: "y" }), {
+			path: "b.ts",
+			edits: [{ before: "x", after: "y" }],
+			whole: false,
+			cut: false,
+		})
+		assert.deepStrictEqual(changeOf({ path: "c.ts", content: "all" }), {
+			path: "c.ts",
+			edits: [{ before: "", after: "all" }],
+			whole: true,
+			cut: false,
+		})
+	})
+
+	it("is nothing for any other call, and cuts what is too long, saying so", () => {
+		assert.isNull(changeOf({ path: "a.ts" }))
+		assert.isNull(changeOf({ command: "ls" }))
+		assert.isNull(changeOf(undefined))
+		const long = changeOf({ path: "a.ts", content: "x".repeat(CHANGE_TEXT_MOST + 5) })
+		assert.deepStrictEqual([long?.edits[0]?.after.length, long?.cut], [CHANGE_TEXT_MOST, true])
+	})
 })
