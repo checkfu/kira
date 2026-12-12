@@ -1,5 +1,4 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
 import { signInRules } from "@kira/board/ScreensDoor"
 import KiraServer from "@kira/server/KiraServer"
 import * as Alchemy from "alchemy"
@@ -11,10 +10,7 @@ import * as Layer from "effect/Layer"
 export default Alchemy.Stack(
 	"Kira",
 	{
-		// The Domain providers stay registered for one release: a deployment made before the
-		// board moved into the workspace object still lists Domain resources, and a deploy
-		// needs their provider to take them away.
-		providers: Layer.mergeAll(Cloudflare.providers(), DomainCloudflare.providers()),
+		providers: Cloudflare.providers(),
 		state: Layer.unwrap(
 			Effect.gen(function* () {
 				const context = yield* Alchemy.AlchemyContext
@@ -26,12 +22,6 @@ export default Alchemy.Stack(
 		const owner = yield* Config.String("KIRA_OWNER_EMAIL")
 		// Who else sign-in lets through to the screens; the board still decides who is in.
 		const allow = yield* Config.String("KIRA_ALLOW").pipe(Config.withDefault(""))
-		// The two databases the board lived in before it moved into the workspace object.
-		// Nothing reads or writes them now. They stay declared, so a deploy keeps them and
-		// what they hold, until the move has been checked on every deployment; then these
-		// two lines and the two folders of table files go.
-		yield* Cloudflare.D1.Database("Text", { migrations: "apps/server/migrations" })
-		yield* Cloudflare.D1.Database("History", { migrations: "apps/server/history" })
 		const server = yield* KiraServer
 		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
 		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
