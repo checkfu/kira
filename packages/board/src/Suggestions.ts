@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import type { Edit, Edits } from "./Body.ts"
 import type { Docs } from "./Docs.ts"
 import { personOnly } from "./People.ts"
+import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -113,7 +114,46 @@ const openHunk = (suggestion: Suggestion, i: number): Hunk => {
 	return hunk
 }
 
-export const makeSuggestions = (sql: Sql, docs: Docs) => {
+/**
+ * A suggestion in history: a record of its own, as a message is. Only its making is a line
+ * (who suggested what, for which doc); it has no field a caller changes.
+ */
+export const suggestionType = (sql: Sql): RecordType => ({
+	name: "suggestion",
+	table: "suggestions",
+	fields: {},
+	// undoing its making withdraws it, and undoing that opens what was not yet decided
+	follow: (record, field, to) => {
+		if (field === "archived") {
+			sql.run(
+				`UPDATE suggestions SET state = CASE
+					WHEN ?2 = 1 THEN CASE state WHEN 'open' THEN 'withdrawn' ELSE state END
+					WHEN state = 'withdrawn' THEN 'open' ELSE state END
+				WHERE id = ?1`,
+				String(record["id"]),
+				to === true ? 1 : 0,
+			)
+		}
+	},
+	// its maker takes it back, or a person does for them
+	mayChange: (record, actor) => {
+		if (actor.kind !== "person" && actor.by !== record["by"]) {
+			throw refusal("NotYours", "Only a person, or whoever made the suggestion, takes it back.")
+		}
+	},
+	// a purged doc takes its suggestions' lines with it
+	belongingTo: (typeName, id) =>
+		typeName === "doc"
+			? rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM suggestions WHERE doc = ?",
+					id,
+				).map((row) => row.id)
+			: [],
+})
+
+export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
 	const withHunks = (found: ReadonlyArray<typeof SuggestionRow.Type>): ReadonlyArray<Suggestion> =>
 		found.map((row) => ({
 			...row,
@@ -255,6 +295,15 @@ export const makeSuggestions = (sql: Sql, docs: Docs) => {
 						hunk.markdown,
 					)
 				}
+				// its making is a line of history: the doc's followers, and the person a bot made it
+				// for, hear of it
+				records.created(
+					"suggestion",
+					given.id,
+					{ doc: doc.id, summary: given.summary, hunks: hunks.length },
+					actor,
+					`suggestion:${given.id}`,
+				)
 				return existing(given.id)
 			}),
 
@@ -304,16 +353,9 @@ export const makeSuggestions = (sql: Sql, docs: Docs) => {
 				if (suggestion.state === "settled") {
 					throw refusal("NotAllowedHere", "Every change of this suggestion was already decided.")
 				}
-				sql.run("UPDATE suggestions SET state = 'withdrawn' WHERE id = ?", id)
+				sql.run("UPDATE suggestions SET state = 'withdrawn', archived = 1 WHERE id = ?", id)
 				return existing(id)
 			}),
-
-		/** Withdraws every open suggestion a maker has: what undoing its session does to them. */
-		withdrawAll: (by: string): number => {
-			const open = rows(sql, SuggestionRow, `${SELECT} WHERE by = ? AND state = 'open'`, by)
-			sql.run("UPDATE suggestions SET state = 'withdrawn' WHERE by = ? AND state = 'open'", by)
-			return open.length
-		},
 	}
 }
 export type Suggestions = ReturnType<typeof makeSuggestions>

@@ -17,7 +17,7 @@ import { makeStars } from "./Stars.ts"
 import { makeViews } from "./Views.ts"
 import { channelType, makeChannels } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
-import { makeSuggestions } from "./Suggestions.ts"
+import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
 import { makeUpdates, updateType } from "./Updates.ts"
@@ -85,6 +85,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			projectType(sql),
 			codeSessionType(sql),
 			messageType(sql),
+			suggestionType(sql),
 			updateType(sql),
 			linkType(sql),
 			fileType(sql),
@@ -111,7 +112,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records)
 	const designs = makeDesigns(sql, records, docs)
-	const suggestions = makeSuggestions(sql, docs)
+	const suggestions = makeSuggestions(sql, docs, records)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
@@ -285,6 +286,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			collapseImports(
 				[
 					...records.history(type, id),
+					// what was suggested for a doc is part of what happened to it
+					...(type === "doc"
+						? suggestions.forDoc(id).flatMap((each) => records.history("suggestion", each.id))
+						: []),
 					// links join issues and projects; a doc has none
 					...(type === "doc" ? [] : links.historyOf(type, id)),
 				].toSorted((a, b) => a.seq - b.seq),

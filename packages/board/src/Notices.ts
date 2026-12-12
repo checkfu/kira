@@ -19,6 +19,7 @@ export const NoticeReason = Schema.Literals([
 	"lead",
 	"update",
 	"status",
+	"suggested",
 	"unassigned",
 	"reply",
 ])
@@ -213,6 +214,8 @@ export const makeNotices = (sql: Sql) => {
 				readonly subject: readonly [SubjectType, string]
 				readonly hear: ReadonlyArray<Hears>
 				readonly source: readonly [string, string]
+				/** whoever did it hears of it too: a bot's suggestion waits on its own person */
+				readonly own?: boolean
 		  }
 		| undefined => {
 		const { type, field, record } = line
@@ -384,6 +387,25 @@ export const makeNotices = (sql: Sql) => {
 						})),
 					}
 		}
+		if (type === "suggestion" && field === "created") {
+			const suggestion = one(
+				Schema.Struct({ doc: Schema.String, author: Schema.NullOr(Schema.String) }),
+				"SELECT doc, author FROM suggestions WHERE id = ?",
+				record,
+			)
+			return suggestion === undefined
+				? undefined
+				: {
+						subject: ["doc", suggestion.doc],
+						source: ["suggestion", record],
+						hear: [
+							...followers("doc", suggestion.doc),
+							// the person a bot suggested for decides it, so they hear of it
+							...(suggestion.author === null ? [] : [suggestion.author]),
+						].map((person) => ({ person, reason: "suggested" as const })),
+						own: suggestion.author !== null,
+					}
+		}
 		if (type === "project" && field === "status") {
 			return {
 				subject: ["project", record],
@@ -454,7 +476,11 @@ export const makeNotices = (sql: Sql) => {
 		const strongest = new Map<string, NoticeReason>()
 		for (const { person, reason } of told.hear) {
 			const was = strongest.get(person)
-			if (person !== self && (was === undefined || RANK.indexOf(reason) < RANK.indexOf(was))) {
+			// a bot's suggestion is the one thing its own person is told of: it waits on them
+			if (
+				(person !== self || told.own === true) &&
+				(was === undefined || RANK.indexOf(reason) < RANK.indexOf(was))
+			) {
 				strongest.set(person, reason)
 			}
 		}
@@ -509,7 +535,7 @@ export const makeNotices = (sql: Sql) => {
 					COALESCE(issues.title, projects.title, channels.title, docs.title) AS title, issues.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
-					substr(COALESCE(messages.body, updates.description), 1, ${EXCERPT}) AS excerpt
+					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
@@ -520,6 +546,7 @@ export const makeNotices = (sql: Sql) => {
 				JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
+				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
 				WHERE n.person = ? AND n.state != 'done' AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0
 				GROUP BY n.id
 				ORDER BY latest.seq DESC

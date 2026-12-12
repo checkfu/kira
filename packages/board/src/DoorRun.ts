@@ -845,9 +845,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					call.actor,
 					key,
 				)
-				const withdrawn = board.suggestions.withdrawAll(call.actor.by)
 				return {
-					done: `${withdrawn === 0 ? "" : `Withdrew ${withdrawn} open ${withdrawn === 1 ? "suggestion" : "suggestions"}. `}Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be, because they have changed since`}`,
+					done: `Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be, because they have changed since`}`,
 				}
 			}
 			case "Undo": {
