@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import type { InboxNotice } from "@kira/board/Notices"
 import * as stylex from "@stylexjs/stylex"
@@ -98,6 +99,8 @@ const InboxPageMessage = UiSchema.TaggedEnum({
  */
 export const InboxPage = Html.component({
 	name: "InboxPage",
+	// the shell's clock: this screen says how long ago things were
+	reads: { now: nowSource },
 	props: Schema.Struct({
 		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
 		open: Schema.NullOr(Schema.String),
@@ -133,6 +136,7 @@ export const InboxPage = Html.component({
 	},
 	head: () => [Head.title("Inbox")],
 	view: (h) => {
+		const now = nowOf(h)
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
 		const shown = (inbox?.entries ?? []).filter(
 			(notice) =>
@@ -181,7 +185,8 @@ export const InboxPage = Html.component({
 										label: "Inbox",
 										items: shown.map((notice) => rowOf(notice, prefix, actors, shows)),
 										current: h.props.open,
-										now: new Date().toISOString(),
+										// the shell's shared time; before its first reading the list goes without
+										...(now === null ? {} : { now: new Date(now).toISOString() }),
 										loading: inbox === undefined,
 										preview: "two-lines",
 									},

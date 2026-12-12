@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { ago } from "./Dates.ts"
 import type { Update } from "@kira/board/Updates"
 import { Health } from "@kira/board/Updates"
@@ -77,14 +78,19 @@ export const HealthBadge = <M>(h: Html.H<M>, health: string | null) => {
 }
 
 /** "On track · Ada · 2d ago": the line a project's latest update reads as. */
-export const updateLine = <M>(h: Html.H<M>, update: Update, actors: ReadonlyArray<Actor>) =>
+export const updateLine = <M>(
+	h: Html.H<M>,
+	update: Update,
+	actors: ReadonlyArray<Actor>,
+	now: number | null,
+) =>
 	h.span
 		.attrs(sx(styles.head))
 		.children(
 			HealthBadge(h, update.health),
 			h.span
 				.attrs(sx(styles.muted))
-				.children(`· ${byOf(update, actors)} · ${ago(update.createdAt)}`),
+				.children(`· ${byOf(update, actors)} · ${ago(update.createdAt, now)}`),
 		)
 
 /** Who an update is from: "Ada", or "Ada via Claude" when an agent wrote it for them. */
@@ -113,7 +119,7 @@ export const ProjectUpdates = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: ProjectUpdatesMessage,
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
@@ -229,7 +235,7 @@ export const ProjectUpdates = Html.component({
 										.attrs(sx(styles.update))
 										.children(
 											h.div.attrs(sx(styles.head)).children(
-												updateLine(h, update, actors),
+												updateLine(h, update, actors, nowOf(h)),
 												!archived &&
 													mayArchive(update) &&
 													h.span.attrs(sx(styles.end)).children(

@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { ago, HOUR, DAY } from "./Dates.ts"
 import type { RefusalNoted } from "@kira/board/Refusals"
 import { AgentId } from "@kira/board/Agents"
@@ -246,6 +247,8 @@ const planSentence = (plan: UndoRun) => {
 
 export const AgentsPage = Html.component({
 	name: "AgentsPage",
+	// the shell's clock: this screen says how long ago things were
+	reads: { now: nowSource },
 	props: Schema.Struct({ shows: AgentsShows }),
 	model: Schema.Struct({
 		confirming: Schema.Boolean,
@@ -423,6 +426,7 @@ export const AgentsPage = Html.component({
 	},
 	view: (h, model) => {
 		const shows = h.props.shows
+		const now = nowOf(h)
 		const people = peopleOf(h.queries.people)
 		const actors = actorsOf(h.queries.people, h.queries.agents)
 		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
@@ -479,7 +483,7 @@ export const AgentsPage = Html.component({
 														h.span.attrs(sx(styles.label)).children(REFUSALS[line.refused]),
 														h.span
 															.attrs(sx(styles.hint))
-															.children(`${whoOf(line)} · ${line.command} · ${ago(line.at)}`),
+															.children(`${whoOf(line)} · ${line.command} · ${ago(line.at, now)}`),
 													),
 											),
 									),
@@ -528,7 +532,7 @@ export const AgentsPage = Html.component({
 							.attrs(sx(styles.lineText, undone && styles.undone))
 							.children(
 								line.undoes === null ? said : `${said}, undoing an earlier change`,
-								` · ${ago(line.at)}`,
+								` · ${ago(line.at, now)}`,
 							),
 						ending !== undefined && endingMark(h, ending, model.plan !== null),
 						line.standing &&
@@ -551,7 +555,8 @@ export const AgentsPage = Html.component({
 								.children(
 									`${shows._tag === "Import" ? "What the import brought in" : `What ${who} changed since then`} that still stands${lines === undefined ? "" : `: ${changes(lines.length)}`}. Undo all puts back each, newest first; a change someone has made since is left as it is.`,
 								),
-							...(shows._tag === "Import"
+							// the spans count back from the shared time: offered once it has been read
+							...(shows._tag === "Import" || now === null
 								? []
 								: (
 										[
@@ -560,7 +565,7 @@ export const AgentsPage = Html.component({
 											["Last week", 7 * DAY],
 										] as const
 									).map(([label, span]) =>
-										ButtonLink(h, changesSinceHref(shows.by, Date.now() - span), {
+										ButtonLink(h, changesSinceHref(shows.by, now - span), {
 											size: "sm",
 											emphasis: "ghost",
 										}).children(label),

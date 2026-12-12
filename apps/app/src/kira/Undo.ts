@@ -3,7 +3,7 @@ import { AgentId } from "@kira/board/Agents"
 import { GoBackLine } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { Clock, pipe, Effect, Layer, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 import { TaskCounts, TaskGet, ProjectGet, Tasks, Projects } from "./Tasks.ts"
@@ -182,19 +182,22 @@ export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGrou
 	)
 }
 
-/** When this page opened: Ctrl+Z reaches back no further than that. */
-export const PAGE_OPENED = Date.now()
-
 export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
 	args: {},
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
 	error: Failure,
 	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
 }) {
-	static readonly layer = this.toLayer(
-		withClient(
-			(client, keyed) => () =>
-				UiRpc.wrap(keyed((key) => client.UndoLast({ since: PAGE_OPENED, key }))),
+	// Ctrl+Z reaches back no further than when this page opened: the clock is read once, as the
+	// layer is built, which is as the app starts.
+	static readonly layer = Layer.unwrap(
+		Effect.map(Clock.currentTimeMillis, (opened) =>
+			this.toLayer(
+				withClient(
+					(client, keyed) => () =>
+						UiRpc.wrap(keyed((key) => client.UndoLast({ since: Math.floor(opened), key }))),
+				),
+			),
 		),
 	)
 }
