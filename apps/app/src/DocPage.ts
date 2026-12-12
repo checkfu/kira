@@ -186,6 +186,8 @@ const DocBody = Html.component({
 		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		docs: { query: Docs, args: () => ({ filter: {} }) },
+		projects: { query: Projects, args: () => ({}) },
 		// the tasks the text names as cards, all in one read; none named, nothing read
 		cards: {
 			query: Tasks,
@@ -428,6 +430,20 @@ const DocBody = Html.component({
 						]),
 					)
 				: undefined
+		// the other docs a line may name, from the list the sidebar already holds
+		const projects = projectsOf(h.queries.projects)
+		const docCards =
+			h.queries.docs._tag === "Success"
+				? new Map(
+						h.queries.docs.value.map((doc) => {
+							const project = projects.find((each) => each.id === doc.project)?.title
+							return [
+								doc.id,
+								{ title: doc.title, ...(project === undefined ? {} : { detail: project }) },
+							]
+						}),
+					)
+				: undefined
 		// each open comment that names words, with where those words are in the text now
 		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const places = thread.flatMap((message) =>
@@ -481,7 +497,7 @@ const DocBody = Html.component({
 					blocks: withCards(
 						model.blocks,
 						location.origin,
-						cards,
+						{ tasks: cards, docs: docCards },
 						(number) => `${prefix}-${number}`,
 					),
 					readOnly: props.archived,
