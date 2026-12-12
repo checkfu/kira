@@ -172,9 +172,15 @@ export const app = createApp({
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
 			case "Tasks":
-				return TasksPage(h, { key: "tasks", props: { project: null, list: "all" } })
+				return TasksPage(h, {
+					key: "tasks",
+					props: { project: null, list: "all", layout: route.search.view ?? "list" },
+				})
 			case "MyTasks":
-				return TasksPage(h, { key: "my-tasks", props: { project: null, list: "mine" } })
+				return TasksPage(h, {
+					key: "my-tasks",
+					props: { project: null, list: "mine", layout: route.search.view ?? "list" },
+				})
 			case "Inbox":
 				return InboxPage(h, { key: "inbox", props: { shows: "all", open: null } })
 			case "InboxFilter":
@@ -185,7 +191,10 @@ export const app = createApp({
 					props: { shows: route.params.filter, open: route.params.notice },
 				})
 			case "Triage":
-				return TasksPage(h, { key: "triage", props: { project: null, list: "triage" } })
+				return TasksPage(h, {
+					key: "triage",
+					props: { project: null, list: "triage", layout: "list" },
+				})
 			case "Projects":
 				return ProjectsPage(h, { key: "projects" })
 			case "Project":
@@ -198,7 +207,11 @@ export const app = createApp({
 			case "ProjectTasks":
 				return TasksPage(h, {
 					key: `project-tasks:${route.params.id}`,
-					props: { project: route.params.id, list: "all" },
+					props: {
+						project: route.params.id,
+						list: "all",
+						layout: route.search.view ?? "list",
+					},
 				})
 			case "Task":
 			case "TaskByKey":
@@ -252,7 +265,10 @@ export const app = createApp({
 			// Settings opens over the home list
 			case "Settings":
 			case "SettingsSection":
-				return TasksPage(h, { key: "tasks", props: { project: null, list: "all" } })
+				return TasksPage(h, {
+					key: "tasks",
+					props: { project: null, list: "all", layout: "list" },
+				})
 			case "NotFound":
 				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
 		}

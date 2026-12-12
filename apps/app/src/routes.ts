@@ -3,9 +3,13 @@ import { Schema } from "effect"
 import type { Task } from "./Task.ts"
 import { taskKey } from "./Task.ts"
 
+/** A task list's layout as its address holds it: the list has none, the board says so. */
+const LayoutInAddress = Schema.optional(Schema.Literals(["board"]))
+
 export const AppRoute = Route.union({
-	Tasks: Route.make("/"),
-	MyTasks: Route.make("/my-tasks"),
+	// `?view=board` is the board: a link and a reload keep the layout
+	Tasks: Route.make("/", { search: { view: LayoutInAddress } }),
+	MyTasks: Route.make("/my-tasks", { search: { view: LayoutInAddress } }),
 	Inbox: Route.make("/inbox"),
 	InboxFilter: Route.make("/inbox/:filter", {
 		params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
@@ -21,7 +25,10 @@ export const AppRoute = Route.union({
 	OldTaskByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
 	Projects: Route.make("/projects"),
 	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
-	ProjectTasks: Route.make("/project/:id/tasks", { params: { id: Schema.String } }),
+	ProjectTasks: Route.make("/project/:id/tasks", {
+		params: { id: Schema.String },
+		search: { view: LayoutInAddress },
+	}),
 	ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
 	Docs: Route.make("/docs"),
 	Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
