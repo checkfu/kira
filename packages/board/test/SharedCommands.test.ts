@@ -129,7 +129,7 @@ const REACH = {
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },
-	CodeOpen: { act: ["CodeStart"] },
+	CodeStart: { act: ["CodeStart"] },
 	CodeTerminal: { person: "Machine" },
 	ChannelCreate: { person: "Channel" },
 	ChannelEdit: { person: "Channel" },
@@ -144,8 +144,6 @@ const REACH = {
 	NoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },
 
-	CodeStart: { notYet: "a coding session is its person's own; agents start none in phase 1" },
-	CodeRetry: { notYet: "a coding session is its person's own; agents start none in phase 1" },
 	CodeEdit: { notYet: "a coding session is its person's own; agents start none in phase 1" },
 	FileAttach: { notYet: "the door takes no bytes yet, so an agent has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },

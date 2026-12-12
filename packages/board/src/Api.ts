@@ -9,7 +9,6 @@ import {
 	CodeSessionListed,
 	CodeTerminal as CodeTerminalReach,
 	NewCodeSession,
-	NewMachineSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Import, PeopleMatches } from "./Imports.ts"
@@ -294,21 +293,11 @@ export class CodeGet extends Rpc.make("CodeGet", {
 }) {}
 
 /**
- * Starts a session for the caller's person. The server then asks Checkfu for
- * its run, keyed by the session's id, and records what Checkfu answered.
- */
-export class CodeStart extends Rpc.make("CodeStart", {
-	payload: { session: NewCodeSession, key: Key },
-	success: CodeSession,
-	error: Refused,
-}) {}
-
-/**
  * Starts a session in a terminal on one of the caller's own machines. A
  * person's to do, never an agent's. The machine then starts its terminal.
  */
-export class CodeOpen extends Rpc.make("CodeOpen", {
-	payload: { session: NewMachineSession, key: Key },
+export class CodeStart extends Rpc.make("CodeStart", {
+	payload: { session: NewCodeSession, key: Key },
 	success: CodeSession,
 	error: Refused,
 }) {}
@@ -320,16 +309,6 @@ export class CodeOpen extends Rpc.make("CodeOpen", {
 export class CodeTerminal extends Rpc.make("CodeTerminal", {
 	payload: { id: Id },
 	success: CodeTerminalReach,
-	error: Refused,
-}) {}
-
-/**
- * Starts a session's run again after Checkfu did not start it. The server
- * starts the run after it answers, as after CodeStart.
- */
-export class CodeRetry extends Rpc.make("CodeRetry", {
-	payload: { id: Id },
-	success: CodeSession,
 	error: Refused,
 }) {}
 
@@ -882,9 +861,7 @@ export const Api = RpcGroup.make(
 	CodeList,
 	CodeGet,
 	CodeStart,
-	CodeOpen,
 	CodeTerminal,
-	CodeRetry,
 	CodeEdit,
 	Search,
 	LinkSet,
