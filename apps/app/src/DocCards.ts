@@ -1,3 +1,5 @@
+import { STATUSES, statusLabel } from "./Issue.ts"
+import type { Status } from "./Issue.ts"
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 
 // A record's card in a doc: an issue's, or another doc's. A doc is kept as markdown, and a card is
@@ -48,6 +50,12 @@ const linked = (block: Block, origin: string) => {
 		: { kind: "doc" as const, doc, href: only.href, label: only.text }
 }
 
+/** The number of the issue a block is the card of, when it is one. */
+export const cardIssueOf = (block: Block, origin: string): number | undefined => {
+	const found = linked(block, origin)
+	return found?.kind === "issue" ? found.number : undefined
+}
+
 /** The issues a doc's lines name as cards, each once: what one read fetches. */
 export const cardNumbers = (
 	blocks: ReadonlyArray<Block>,
@@ -68,7 +76,30 @@ export interface CardIssue {
 	readonly title: string
 	/** its status, and who has it: "In Progress · Ada" */
 	readonly detail: string
+	/** what its status can be set from, here on the card; an archived issue has none */
+	readonly change?: { readonly id: string; readonly status: Status }
 }
+
+const SET_STATUS = "status"
+const TO = "status:"
+
+/**
+ * What an issue's card offers: "Set status", and once that is pressed (`open`), the statuses
+ * it could have instead. A duplicate is marked on the issue's own page, where its original is named.
+ */
+export const cardActions = (status: Status, open: boolean) =>
+	open
+		? STATUSES.filter((each) => each !== status && each !== "duplicate").map((each) => ({
+				id: `${TO}${each}`,
+				label: statusLabel[each],
+			}))
+		: [{ id: SET_STATUS, label: "Set status" }]
+
+/** What a pressed card action asks for: the statuses to be offered, or one of them chosen. */
+export const cardActionOf = (action: string): "offer" | Status | undefined =>
+	action === SET_STATUS
+		? "offer"
+		: STATUSES.find((each) => each !== "duplicate" && action === `${TO}${each}`)
 
 /** Another doc as its card shows it. */
 export interface CardDoc {
@@ -93,6 +124,8 @@ export const withCards = (
 		readonly docs: ReadonlyMap<string, CardDoc> | undefined
 	},
 	keyOf: (number: number) => string,
+	/** the card whose statuses are offered: its block */
+	open?: string | null,
 ): ReadonlyArray<Block> =>
 	blocks.map((block): Block => {
 		const found = linked(block, origin)
@@ -103,6 +136,7 @@ export const withCards = (
 			readonly kind: string
 			readonly title: string
 			readonly detail?: string | undefined
+			readonly actions?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 		}): Block => ({
 			...block,
 			type: "embed",
@@ -114,6 +148,7 @@ export const withCards = (
 				title: shown.title,
 				...(shown.detail === undefined ? {} : { detail: shown.detail }),
 				href: found.href,
+				...(shown.actions === undefined ? {} : { actions: shown.actions }),
 			},
 		})
 		if (found.kind === "issue") {
@@ -125,6 +160,10 @@ export const withCards = (
 				kind: issue?.key ?? keyOf(found.number),
 				title: issue?.title ?? "This issue was purged",
 				detail: issue?.detail,
+				actions:
+					issue?.change === undefined
+						? undefined
+						: cardActions(issue.change.status, open === block.id),
 			})
 		}
 		if (known.docs === undefined) {

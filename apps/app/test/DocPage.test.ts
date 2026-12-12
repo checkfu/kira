@@ -7,6 +7,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -243,6 +244,38 @@ describe("a doc's page", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: "Elsewhere" })).toExist()
 			// read that way, the text is as it was
 			assert.include(board.docs.get("doc_a")?.text, "![Elsewhere](https://example.com/x.png)")
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("sets an issue's status from its card in the doc, and the card says the new one", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the list" }, person(BEA, 2), "k0")
+			const number = board.issues.get("i1")?.number ?? 0
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: `Before.\n\n[the issue](/issue/KIR-${number})\n` },
+				person(BEA, 3),
+				"k1",
+			)
+		})
+		const was = board.issues.get("i1")?.status
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Fix the list")).toExist()
+			// the card's buttons are the live editor's: a press is what it reports
+			const block = board.docs.editBody("doc_a", 0, [], person(BEA, 9), "r").items[1]?.id ?? ""
+			yield* page.mounted(AttachEditor, { _tag: "PressedEmbedAction", block, action: "status" })
+			yield* page.mounted(AttachEditor, {
+				_tag: "PressedEmbedAction",
+				block,
+				action: "status:done",
+			})
+			yield* TestHost.settle
+			assert.notStrictEqual(was, "done")
+			assert.strictEqual(board.issues.get("i1")?.status, "done")
+			yield* page.expect(Locator.text("Done")).toExist()
+			// the doc's text is the line it was
+			assert.include(board.docs.get("doc_a")?.text, "[the issue](/issue/KIR-")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 })

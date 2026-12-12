@@ -89,6 +89,8 @@ export const Embed = /* @__PURE__ */ Schema.Struct({
 	media: Schema.optional(EmbedMedia),
 	/** a file the app is still storing: `href` is a local preview until `storedFile` gives its address */
 	uploading: Schema.optional(Schema.Boolean),
+	/** what the card offers to do, as small buttons under it: a press comes in as `RequestedEmbedAction` */
+	actions: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String }))),
 })
 export type Embed = typeof Embed.Type
 
