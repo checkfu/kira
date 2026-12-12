@@ -456,7 +456,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
 		})
 
-	return {
+	const docs = {
 		create: (doc: NewDoc, actor: Actor, key: string): Doc =>
 			existing(
 				records.once(key, () => {
@@ -718,6 +718,15 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				digest,
 			)[0],
 
+		/**
+		 * Docs and design files whose words match, the newest first: what a search finds. A
+		 * design is found by its title, having no text.
+		 */
+		found: (text: string, archived = false): ReadonlyArray<DocListed> =>
+			(["doc", "design"] as const)
+				.flatMap((kind) => docs.list({ text, kind, ...(archived ? { archived } : {}) }))
+				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)),
+
 		/** Docs, oldest first, a thousand at most: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
 			const where: Array<string> = []
@@ -771,5 +780,6 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				.map((row) => ({ ...row, archived: row.archived === 1 }))
 		},
 	}
+	return docs
 }
 export type Docs = ReturnType<typeof makeDocs>

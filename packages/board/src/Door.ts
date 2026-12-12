@@ -518,9 +518,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const messages = onlyWords ? messagesWith(words) : []
 			const docs =
 				onlyWords && words !== ""
-					? board.docs
-							.list({ text: words, ...(given.archived === true ? { archived: true } : {}) })
-							.slice(0, DOCS_FOUND)
+					? board.docs.found(words, given.archived === true).slice(0, DOCS_FOUND)
 					: []
 			const answer = {
 				issues: page.entries.map((issue) => summaryOf(issue, call)),
@@ -542,7 +540,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					id: doc.id,
 					title: doc.title,
 					project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
-					url: call.link(`/doc/${doc.id}`),
+					url: call.link(`/${doc.kind === "design" ? "design" : "doc"}/${doc.id}`),
 				})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
