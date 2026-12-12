@@ -32,6 +32,9 @@ const Key = Schema.String.annotate({
 	description: "A task's key: the workspace's prefix and the task's number, such as KIR-12",
 })
 const ProjectName = Schema.String.annotate({ description: "A project's name, as search shows it" })
+const ChannelName = Schema.String.annotate({
+	description: 'A channel\'s name, with or without its "#": "general"',
+})
 const DelegateName = Schema.NullOr(Schema.String).annotate({
 	description:
 		'"me" (this agent), an agent\'s id, or its name among connected agents; null for none',
@@ -210,7 +213,8 @@ export const TaskInFull = Schema.Struct({
 /** A message search found: where it is, who wrote it, and its words. */
 export const MessageHit = Schema.Struct({
 	in: Schema.String.annotate({
-		description: "The task's key or the project's name whose thread holds it; get reads the thread",
+		description:
+			"The task's key or the project's name whose thread holds it, or the channel as \"# name\"; get reads the thread",
 	}),
 	id: Schema.String,
 	by: Schema.String,
@@ -246,6 +250,14 @@ export const UpdateLine = Schema.Struct({
 	at: Schema.String,
 })
 export type UpdateLine = typeof UpdateLine.Type
+
+/** A channel as get shows it: its name, its topic and what was said in it. */
+export const ChannelInFull = Schema.Struct({
+	name: Schema.String,
+	topic: Schema.String,
+	...threadFields,
+})
+export type ChannelInFull = typeof ChannelInFull.Type
 
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
@@ -334,10 +346,11 @@ export const Acts = {
 		input: Schema.Struct({ task: Key }),
 	},
 	MessagePost: {
-		does: "Say something in a task's or project's thread: give the task's key or the project's name. replyTo answers a message there, by its id; replies go one level deep.",
+		does: "Say something in a task's or project's thread, or in a channel: give the task's key, the project's name or the channel's name. replyTo answers a message there, by its id; replies go one level deep.",
 		input: Schema.Struct({
 			task: Schema.optional(Key),
 			project: Schema.optional(ProjectName),
+			channel: Schema.optional(ChannelName),
 			body: Schema.String,
 			replyTo: Schema.optional(Schema.String),
 		}),
@@ -716,6 +729,14 @@ export const makeDoor = (board: Board) => {
 		}
 		return only
 	}
+	/** The live channel an agent names, with or without its "#", any case. */
+	const findChannel = (name: string) => {
+		const found = board.channels.named(name)
+		if (found === undefined) {
+			throw refusal("NotFound", "There is no channel with that name. A person makes one in Chat.")
+		}
+		return found
+	}
 	/** The person an agent names: "me", or a member's email or name, any case. */
 	const personNamed = (value: string, call: DoorCall): string => {
 		if (value === "me") {
@@ -794,7 +815,12 @@ export const makeDoor = (board: Board) => {
 			const person = names.get(message.author) ?? message.author
 			const via = message.by === message.author ? undefined : board.agentName(message.by)
 			return {
-				in: message.homeNumber === null ? message.homeTitle : keyOf(message.homeNumber),
+				in:
+					message.homeType === "channel"
+						? `# ${message.homeTitle}`
+						: message.homeNumber === null
+							? message.homeTitle
+							: keyOf(message.homeNumber),
 				id: message.id,
 				by: via === undefined ? person : `${person} via ${via}`,
 				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,
@@ -843,7 +869,7 @@ export const makeDoor = (board: Board) => {
 		const fields = board.outside(type, id).filter((field) => field !== "archived")
 		return fields.length === 0 ? {} : { outside: fields }
 	}
-	const threadOf = (type: "task" | "project", id: string) => {
+	const threadOf = (type: "task" | "project" | "channel", id: string) => {
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		const all = board.messages.thread(type, id)
 		return {
@@ -1332,21 +1358,34 @@ export const makeDoor = (board: Board) => {
 						? { homeType: "task" as const, task: findTask(given.task) }
 						: given.project !== undefined
 							? { homeType: "project" as const, project: findProject(given.project) }
-							: undefined
+							: given.channel !== undefined
+								? { homeType: "channel" as const, channel: findChannel(given.channel) }
+								: undefined
 				if (home === undefined) {
-					throw refusal("BadInput", "Give the task's key or the project's name to post in.")
+					throw refusal(
+						"BadInput",
+						"Give the task's key, the project's name or the channel's name to post in.",
+					)
 				}
 				board.messages.post(
 					{
 						id: call.newId("message"),
 						homeType: home.homeType,
-						home: home.homeType === "task" ? home.task.id : home.project.id,
+						home:
+							home.homeType === "task"
+								? home.task.id
+								: home.homeType === "project"
+									? home.project.id
+									: home.channel.id,
 						body: given.body.trim(),
 						...(given.replyTo === undefined ? {} : { parent: given.replyTo }),
 					},
 					call.actor,
 					key,
 				)
+				if (home.homeType === "channel") {
+					return { done: `Posted in # ${home.channel.title}` }
+				}
 				return home.homeType === "task"
 					? task(home.task.number, "Posted on")
 					: { done: `Posted on ${home.project.title}`, project: home.project.id }
@@ -1618,7 +1657,11 @@ export const makeDoor = (board: Board) => {
 
 	/** A task or a project in full: what `get` answers with. */
 	const read = (
-		given: { readonly key?: string | undefined; readonly project?: string | undefined },
+		given: {
+			readonly key?: string | undefined
+			readonly project?: string | undefined
+			readonly channel?: string | undefined
+		},
 		call: DoorCall,
 	) => {
 		if (given.key !== undefined) {
@@ -1655,7 +1698,17 @@ export const makeDoor = (board: Board) => {
 				},
 			}
 		}
-		throw refusal("BadInput", "Give a task's key, or a project's name.")
+		if (given.channel !== undefined) {
+			const channel = findChannel(given.channel)
+			return {
+				channel: {
+					name: channel.title,
+					topic: channel.description,
+					...threadOf("channel", channel.id),
+				},
+			}
+		}
+		throw refusal("BadInput", "Give a task's key, a project's name, or a channel's name.")
 	}
 	const door = {
 		/** What waits for a yes in the caller's day session, and the answers given. */
@@ -1812,9 +1865,20 @@ export const makeDoor = (board: Board) => {
 		},
 
 		get: (
-			given: { readonly key?: string | undefined; readonly project?: string | undefined },
+			given: {
+				readonly key?: string | undefined
+				readonly project?: string | undefined
+				readonly channel?: string | undefined
+			},
 			call: DoorCall,
-		) => handing(call, given.key?.toUpperCase() ?? given.project ?? "a record", read(given, call)),
+		) =>
+			handing(
+				call,
+				given.key?.toUpperCase() ??
+					given.project ??
+					(given.channel === undefined ? "a record" : `# ${given.channel.replace(/^#\s*/u, "")}`),
+				read(given, call),
+			),
 
 		describe: () => ({
 			commands: COMMANDS.map((name) => ({
