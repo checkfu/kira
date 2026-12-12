@@ -697,4 +697,54 @@ INSERT INTO beats (only, count) VALUES (1, 0);
 -- How many blank lines a doc's text has before a block: with it the items say the text exactly.
 ALTER TABLE doc_items ADD COLUMN gap TEXT NOT NULL DEFAULT '1';
 `,
+	`
+-- A row of docs is a doc or a design file: the same placing, moving, putting away and finding.
+ALTER TABLE docs ADD COLUMN kind TEXT NOT NULL DEFAULT 'doc';
+-- A design file's canvas (Canvas.ts, DesignCanvas.ts): its pages, and its layers with one value
+-- per CSS property. Unlike a doc's items these are the canvas itself, not made from a text, so
+-- backups hold them. \`seq\` is the file's edit count at the row's last change.
+CREATE TABLE design_pages (
+	file TEXT NOT NULL,
+	page TEXT NOT NULL,
+	name TEXT NOT NULL,
+	place TEXT NOT NULL,
+	deleted INTEGER NOT NULL DEFAULT 0,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, page)
+);
+CREATE TABLE design_layers (
+	file TEXT NOT NULL,
+	layer TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	page TEXT,
+	parent TEXT,
+	place TEXT NOT NULL,
+	name TEXT NOT NULL DEFAULT '',
+	content TEXT NOT NULL DEFAULT '',
+	deleted INTEGER NOT NULL DEFAULT 0,
+	styles TEXT NOT NULL DEFAULT '{}',
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, layer)
+);
+CREATE INDEX design_layers_seq ON design_layers (file, seq);
+-- The ids of the ops a file has applied, so one sent again does nothing. Old ones go; \`kept\`
+-- in the head says from which edit on they are still known.
+CREATE TABLE design_ops (
+	file TEXT NOT NULL,
+	id TEXT NOT NULL,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, id)
+);
+CREATE TABLE design_heads (
+	file TEXT PRIMARY KEY,
+	seq INTEGER NOT NULL,
+	kept INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
+	DELETE FROM design_pages WHERE file = old.id;
+	DELETE FROM design_layers WHERE file = old.id;
+	DELETE FROM design_ops WHERE file = old.id;
+	DELETE FROM design_heads WHERE file = old.id;
+END;
+`,
 ]

@@ -259,6 +259,10 @@ export const handlers = (
 			),
 		DocBodyEdit: ({ id, since, ops, key }, { headers }) =>
 			change("DocBodyEdit", headers, (actor) => board.docs.editBody(id, since, ops, actor, key)),
+		DesignEdit: ({ id, since, ops }, { headers }) =>
+			ops.length === 0
+				? read("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor))
+				: change("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor)),
 		DocPurge: ({ id, key }, { headers }) =>
 			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
 

@@ -1,0 +1,224 @@
+import { assert, describe, it } from "vitest"
+import type { Op } from "../src/Canvas.ts"
+import { makeBoard } from "../src/Board.ts"
+import { FIRST_PAGE } from "../src/Designs.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A design file on a real board: a row of docs with a canvas for a body.
+
+const ADA = "ada@example.com"
+const ada = (at = 1000): Actor => person(ADA, at)
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
+	return made
+}
+
+const refusedAs = <A>(work: () => A): string => {
+	try {
+		work()
+	} catch (error) {
+		if (isRefused(error)) {
+			return error.tag
+		}
+		throw error
+	}
+	return "not refused"
+}
+
+const frame: Op = {
+	id: "o1",
+	_tag: "AddLayer",
+	layer: "card",
+	kind: "frame",
+	home: { page: FIRST_PAGE },
+	place: "i",
+}
+const title: Op = {
+	id: "o2",
+	_tag: "AddLayer",
+	layer: "title",
+	kind: "text",
+	home: { parent: "card" },
+	place: "i",
+	content: "Hello",
+	styles: { color: "red" },
+}
+
+describe("a design file", () => {
+	it("is a row of docs of its own kind: listed apart from docs, and found by its id", () => {
+		const made = board()
+		made.docs.create({ id: "d", title: "Plan", text: "Words." }, ada(11), "doc")
+		assert.deepStrictEqual(
+			made.docs.list({}).map((doc) => doc.id),
+			["d"],
+		)
+		assert.deepStrictEqual(
+			made.docs.list({ kind: "design" }).map((doc) => `${doc.id}: ${doc.kind}`),
+			["f: design"],
+		)
+		assert.strictEqual(made.docs.get("f")?.kind, "design")
+		assert.strictEqual(made.docs.get("d")?.kind, "doc")
+	})
+
+	it("holds no text, and nothing sits under it", () => {
+		const made = board()
+		const file = made.docs.get("f")
+		assert.strictEqual(
+			refusedAs(() => made.docs.save("f", file?.body ?? "", "Words.", ada(20), "save")),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedAs(() => made.docs.editBody("f", 0, [], ada(20), "ops")),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedAs(() =>
+				made.docs.create({ id: "under", title: "Under", home: "doc:f" }, ada(20), "under"),
+			),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedAs(() =>
+				made.docs.create(
+					{ id: "g", kind: "design", title: "With text", text: "Words." },
+					ada(20),
+					"g",
+				),
+			),
+			"BadInput",
+		)
+	})
+
+	it("is placed like a doc: under a doc, taking its project, and put away with it", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Site" }, ada(11), "p")
+		made.docs.create({ id: "d", title: "Plan", project: "p" }, ada(12), "d")
+		made.docs.create(
+			{ id: "inside", kind: "design", title: "Mock", home: "doc:d" },
+			ada(13),
+			"inside",
+		)
+		assert.strictEqual(made.docs.get("inside")?.project, "p")
+		made.docs.edit("d", "archived", false, true, ada(14), "archive")
+		assert.isTrue(made.docs.get("inside")?.hidden)
+		assert.strictEqual(
+			refusedAs(() => made.designs.edit("inside", 0, [frame], ada(15))),
+			"Archived",
+		)
+	})
+
+	it("starts with one page, and takes layers by ops", () => {
+		const made = board()
+		const first = made.designs.edit("f", 0, [], ada(20))
+		assert.deepStrictEqual(first.pages, [
+			{ id: FIRST_PAGE, name: "Page 1", place: "i", deleted: false },
+		])
+		assert.deepStrictEqual(first.layers, [])
+
+		const edited = made.designs.edit("f", first.seq, [frame, title], ada(21))
+		assert.deepStrictEqual(edited.outcomes, ["applied", "applied"])
+		assert.strictEqual(edited.seq, first.seq + 1)
+		assert.deepStrictEqual(
+			edited.layers.map((layer) => `${layer.id}: ${layer.kind} in ${layer.parent ?? layer.page}`),
+			["card: frame in page-1", "title: text in card"],
+		)
+		assert.deepStrictEqual(edited.layers[1]?.styles, { color: "red" })
+		assert.strictEqual(made.docs.get("f")?.updatedAt, 21)
+	})
+
+	it("answers each op on its own: one sent again does nothing, one the engine refuses says why", () => {
+		const made = board()
+		const { seq } = made.designs.edit("f", 0, [frame, title], ada(20))
+		const again = made.designs.edit(
+			"f",
+			seq,
+			[
+				frame,
+				{ id: "o3", _tag: "SetStyle", layer: "title", prop: "position", value: "fixed" },
+				{ id: "o4", _tag: "MoveLayer", layer: "title", home: { page: FIRST_PAGE }, place: "i" },
+				{ id: "o5", _tag: "SetStyle", layer: "title", prop: "font-size", value: "20px" },
+			],
+			ada(21),
+		)
+		assert.deepStrictEqual(again.outcomes, ["nothing", "BadStyle", "TopNotAFrame", "applied"])
+		assert.deepStrictEqual(
+			again.layers.map((layer) => layer.id),
+			["title"],
+		)
+		assert.deepStrictEqual(again.layers[0]?.styles, { color: "red", "font-size": "20px" })
+	})
+
+	it("tells a second screen only what changed since it last asked, the deleted too", () => {
+		const made = board()
+		const one = made.designs.edit("f", 0, [frame, title], ada(20))
+		// another screen read the file then, and the first goes on
+		made.designs.edit(
+			"f",
+			one.seq,
+			[{ id: "o3", _tag: "SetLayer", layer: "title", slot: "deleted", value: "1" }],
+			ada(21),
+		)
+		const other = made.designs.edit("f", one.seq, [], ada(22))
+		assert.deepStrictEqual(
+			other.layers.map((layer) => `${layer.id}: ${layer.deleted ? "deleted" : "shown"}`),
+			["title: deleted"],
+		)
+		// a screen that holds nothing is told only what is shown
+		const fresh = made.designs.edit("f", 0, [], ada(23))
+		assert.deepStrictEqual(
+			fresh.layers.map((layer) => layer.id),
+			["card"],
+		)
+	})
+
+	it("moves the pulse when its canvas changes, so open screens read again", () => {
+		const made = board()
+		const before = made.pulse()
+		made.designs.edit("f", 0, [], ada(20))
+		assert.strictEqual(made.pulse(), before)
+		made.designs.edit("f", 0, [frame], ada(21))
+		assert.isAbove(made.pulse(), before)
+	})
+
+	it("goes with a backup, canvas and all", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame, title], ada(20))
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.strictEqual(copy.docs.get("f")?.kind, "design")
+		const read = copy.designs.edit("f", 0, [], ada(30))
+		assert.deepStrictEqual(
+			read.layers.map((layer) => `${layer.id}: ${layer.content}`),
+			["card: ", "title: Hello"],
+		)
+		// and it can be edited on from there
+		assert.deepStrictEqual(
+			copy.designs.edit(
+				"f",
+				read.seq,
+				[{ id: "o9", _tag: "SetLayer", layer: "title", slot: "content", value: "Hi" }],
+				ada(31),
+			).outcomes,
+			["applied"],
+		)
+	})
+
+	it("is only a design file's: a doc has no canvas", () => {
+		const made = board()
+		made.docs.create({ id: "d", title: "Plan" }, ada(11), "doc")
+		assert.strictEqual(
+			refusedAs(() => made.designs.edit("d", 0, [], ada(20))),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedAs(() => made.designs.edit("nope", 0, [], ada(20))),
+			"NotFound",
+		)
+	})
+})
