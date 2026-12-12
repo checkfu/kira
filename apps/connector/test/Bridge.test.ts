@@ -7,7 +7,9 @@ import * as Queue from "effect/Queue"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
 import { execFileSync } from "node:child_process"
+import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { makeBridge, SESSION_LABEL } from "../src/Bridge.ts"
 import type { MachineSession } from "../src/Bridge.ts"
 import { connectCore } from "../src/Core.ts"
@@ -32,6 +34,8 @@ const setUp = (
 	waiting: ReadonlyArray<string>,
 	shell: ReadonlyArray<string> = ["sh"],
 	cwd: string = tmpdir(),
+	/** The folders this machine keeps, by project id; every waiting session is filed under "p1". */
+	folders?: Record<string, string>,
 ) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
@@ -40,7 +44,10 @@ const setUp = (
 			title: "A session",
 			harness: "shell",
 			terminal: null,
+			...(folders === undefined ? {} : { project: { id: "p1", title: "Billing" } }),
 		}))
+		/** What the bridge said it did. */
+		const logged: Array<string> = []
 		/** Why each session that could not start was said not to have. */
 		const whys = new Map<string, string>()
 		const bridge = yield* makeBridge(
@@ -67,7 +74,14 @@ const setUp = (
 						}
 					}),
 			},
-			{ cwd, commands: { shell } },
+			{
+				cwd,
+				commands: { shell },
+				log: (line) => Effect.sync(() => void logged.push(line)),
+				...(folders === undefined
+					? {}
+					: { folderOf: (project: string) => Effect.succeed(folders[project]) }),
+			},
 		)
 		const toMachine = yield* Queue.unbounded<string | Uint8Array>()
 		const fromMachine = yield* Queue.unbounded<string | Uint8Array>()
@@ -129,7 +143,7 @@ const setUp = (
 				}),
 			),
 		)
-		return { core, bridge, sessions, say, keys, until, whys }
+		return { core, bridge, sessions, say, keys, until, whys, logged }
 	})
 
 describe.skipIf(!installed)("the bridge", () => {
@@ -169,6 +183,41 @@ describe.skipIf(!installed)("the bridge", () => {
 			yield* bridge.reconcile
 			expect([sessions[0]?.state, whys.get(id)]).toEqual(["ended", "folder_missing"])
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"starts a project's session in the folder kept for it, and others where it was started",
+		() =>
+			Effect.gen(function* () {
+				const kept = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "kira-kept-")))
+				const mapped = yield* setUp([fresh()], ["sh"], tmpdir(), { p1: kept })
+				yield* mapped.bridge.reconcile
+				expect(mapped.sessions[0]?.terminal).not.toBeNull()
+				expect(mapped.logged.join("\n")).toContain(`in ${kept} (kept for Billing)`)
+				// a project this machine keeps no folder for starts where the connector was started
+				const unmapped = yield* setUp([fresh()], ["sh"], tmpdir(), { other: kept })
+				yield* unmapped.bridge.reconcile
+				expect(unmapped.logged.join("\n")).toContain(`in ${tmpdir()}`)
+				expect(unmapped.logged.join("\n")).not.toContain("kept for")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"never falls back when a project's kept folder is gone: the session ends, folder missing",
+		() =>
+			Effect.gen(function* () {
+				const id = fresh()
+				const { core, bridge, sessions, whys } = yield* setUp([id], ["sh"], tmpdir(), {
+					p1: "/nonexistent/kira-kept-folder",
+				})
+				yield* bridge.reconcile
+				expect([sessions[0]?.state, sessions[0]?.terminal, whys.get(id)]).toEqual([
+					"ended",
+					null,
+					"folder_missing",
+				])
+				expect((yield* core.list).some((each) => each.labels?.[SESSION_LABEL] === id)).toBe(false)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
 	it.live("tells the board how a session stands, and that it ended with its terminal", () =>

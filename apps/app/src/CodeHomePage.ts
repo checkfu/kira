@@ -119,13 +119,15 @@ const pickers = <M>(
 			key: "project",
 			allowNone: true,
 			value: options.project,
-			// the project a session is filed under; its repository comes with environments
+			// the project a session is filed under: it runs on the machine picked, like any other
 			environments: options.projects.map((p) => ({
 				id: p.id,
 				name: p.title,
 				repo: p.title,
-				location: "cloud" as const,
+				location: "device" as const,
+				device: options.machine.id,
 			})),
+			devices: [options.machine],
 			onChange: options.pickedProject,
 		}),
 		AgentPicker(h, {
