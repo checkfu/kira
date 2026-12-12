@@ -75,6 +75,10 @@ const setUp = () => {
 				runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
 				return `cr_${run}`
 			}),
+		signal: (checkfuRun: string, at: { readonly node: string; readonly visit: number }) =>
+			Effect.sync(() => {
+				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
+			}),
 		automationRun: (checkfuRun: string) =>
 			Effect.sync(() => runs.get(checkfuRun) ?? { id: checkfuRun, status: "running", steps: [] }),
 		cancelRun: (checkfuRun: string) =>
@@ -99,6 +103,30 @@ const setUp = () => {
 		runs,
 		refuse: () => void (refuseStart = true),
 	}
+}
+
+/** a1 runs a2 as a step; a2 is on. */
+const withChild = () => {
+	const made = setUp()
+	const { board } = made
+	board.automations.create({ id: "a2", title: "Child" }, person(ADA, 6), "a2")
+	const child = board.automations.saveDraft("a2", 0, morning, person(ADA, 7), "c1")
+	board.automations.turnOn("a2", 1, child.digest, {}, person(ADA, 8), "c-on")
+	return made
+}
+const parentOn = (board: ReturnType<typeof setUp>["board"]) => {
+	const parent = board.automations.saveDraft(
+		"a1",
+		1,
+		{
+			...morning,
+			start: "child",
+			steps: { child: { kind: "sub", automation: "a2", next: null } },
+		},
+		person(ADA, 9),
+		"p2",
+	)
+	board.automations.turnOn("a1", 2, parent.digest, {}, person(ADA, 9), "p-on")
 }
 
 describe("running automations on Checkfu", () => {
@@ -328,5 +356,55 @@ describe("running automations on Checkfu", () => {
 					{ step: "post", would: { method: "POST", url: "https://x" } },
 				])
 			}),
+	)
+
+	it.effect(
+		"runs another automation as a step through admit, and wakes the run when it is done",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, asked, runs } = withChild()
+				yield* runner.pass
+				parentOn(board)
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				runs.set("cr_a1.1", {
+					id: "cr_a1.1",
+					status: "waiting",
+					wait: { node: "child", kind: "signal", visit: 1 },
+					steps: [],
+				})
+				yield* runner.pass
+				const child = board.automations.run("a2.1")
+				assert.deepStrictEqual([child?.cause, child?.depth], [{ kind: "run", run: "a1.1" }, 1])
+				yield* runner.pass
+				runs.set("cr_a2.1", { id: "cr_a2.1", status: "succeeded", steps: [] })
+				yield* runner.pass
+				yield* runner.pass
+				assert.ok(asked.includes("signal cr_a1.1 child 1"))
+				assert.strictEqual(asked.filter((each) => each.startsWith("run aut_1 a2.")).length, 1)
+			}),
+	)
+
+	it.effect("fails the run when the automation it runs as a step fails", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, runs } = withChild()
+			yield* runner.pass
+			parentOn(board)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			runs.set("cr_a1.1", {
+				id: "cr_a1.1",
+				status: "waiting",
+				wait: { node: "child", kind: "signal", visit: 1 },
+				steps: [],
+			})
+			yield* runner.pass
+			yield* runner.pass
+			runs.set("cr_a2.1", { id: "cr_a2.1", status: "failed", steps: [] })
+			yield* runner.pass
+			yield* runner.pass
+			assert.ok(asked.includes("cancel cr_a1.1"))
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "failed")
+		}),
 	)
 })

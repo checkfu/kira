@@ -150,7 +150,8 @@ const stepWords = (step: Step): string => {
 		case "approve":
 			return step.message
 		case "sub":
-			return step.automation
+			// Checkfu cannot hand a woken run a value yet: what the other automation answers stays there
+			return `${step.automation} · its result isn't passed on yet`
 		case "parallel":
 			return step.branches.join(", ")
 		case "end":
