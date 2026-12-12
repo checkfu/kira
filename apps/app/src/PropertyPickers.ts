@@ -1,0 +1,276 @@
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Menu } from "effect/ui/kit"
+import * as stylex from "@stylexjs/stylex"
+import {
+	ChoicePicker,
+	choicePickerStyle,
+	digitPick,
+} from "./ui/uicontext/components/ChoicePicker.ts"
+import { choiceItems } from "./ui/uicontext/components/Detail.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import type { Property } from "./ui/uicontext/components/domain/Record.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
+import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A record's properties as menus: one trigger a property, one menu that the open one fills.
+// The page owns which picker is open and what was typed into it; this draws them and says
+// what was opened, typed and picked. An issue's, a project's and a doc's pickers are each a
+// list of rows handed to this.
+
+/** The value a menu sends for "none of these". */
+export const NONE = ":none"
+
+/** The picker that is open, and what was typed into it. */
+export interface PickerOpen<K extends string> {
+	readonly key: K
+	readonly query: string
+}
+
+export interface PickerMessages<K extends string, M> {
+	readonly opened: (key: K) => M
+	readonly closed: M
+	readonly typed: (query: string) => M
+	readonly picked: (value: string) => M
+}
+
+/** What a trigger draws where its value's own mark would be, while it has none. */
+export type Unset =
+	| { readonly _tag: "Person" }
+	| { readonly _tag: "Bars" }
+	| { readonly _tag: "Icon"; readonly name: FrameIconName }
+	| { readonly _tag: "Dashes" }
+
+/** One property: its field, the value it has, and how it reads with none. */
+export interface PickerRow<K extends string> {
+	readonly key: K
+	readonly field: Property
+	/** the option the trigger shows; "" for none */
+	readonly value: string
+	/** the option the open menu marks as chosen, where that is not `value` (a priority of none) */
+	readonly current?: string | null
+	/** the trigger's words while it has no value */
+	readonly empty: string
+	readonly unset: Unset
+	/**
+	 * A property that waits behind "Add" in rows until it is set: what "Add" calls it.
+	 * Its row shows once it is set, or while it is being picked.
+	 */
+	readonly addLabel?: string
+	/** whether it counts as set, where that is more than having a value */
+	readonly set?: boolean
+}
+
+const styles = stylex.create({
+	chips: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
+	rows: { display: "flex", flexDirection: "column" },
+	button: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: 8,
+		height: 28,
+		borderWidth: 0,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.fg,
+		fontFamily: "inherit",
+		fontSize: text.base,
+		fontWeight: 500,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	chip: {
+		paddingInline: 10,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+	},
+	row: {
+		width: "100%",
+		height: 32,
+		paddingInline: space.sm,
+		borderRadius: 6,
+		textAlign: "start",
+		fontSize: text.base,
+	},
+	empty: { color: color.muted },
+	icon: { display: "grid", placeItems: "center" },
+	positioner: {
+		zIndex: 60,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		overflow: "visible",
+		color: "inherit",
+	},
+	popup: { outline: { default: "none", ":focus": "none", ":focus-visible": "none" } },
+})
+
+/** The look of one trigger, for a control that sits among them (a project's day pickers). */
+export const pickerTrigger = (look: "chips" | "rows") =>
+	sx(styles.button, look === "chips" ? styles.chip : styles.row)
+/** A trigger's mark and words while it has no value. */
+export const pickerEmpty = (empty: boolean) => sx(empty && styles.empty)
+export const pickerIcon = (empty: boolean) => sx(styles.icon, empty && styles.empty)
+
+export const PropertyPickers = <K extends string, M>(
+	h: Html.H<M>,
+	options: {
+		readonly rows: ReadonlyArray<PickerRow<K>>
+		readonly state: PickerOpen<K> | null
+		readonly messages: PickerMessages<K, M>
+		readonly look: "chips" | "rows"
+		/** the key that means "Add" is open, where rows may wait behind it */
+		readonly add?: K
+		/** drawn after the triggers, as one of them: a project's start and target days */
+		readonly after?: ReadonlyArray<View.Input<M, never>>
+	},
+) => {
+	const { rows, state, messages, look } = options
+	const isSet = (row: PickerRow<K>) => row.set ?? row.value !== ""
+	// what "Add" offers: the properties that wait behind it and aren't set yet
+	const unset =
+		options.add === undefined ? [] : rows.filter((row) => row.addLabel !== undefined && !isSet(row))
+	const adding = options.add !== undefined && state?.key === options.add
+	const picking = state === null || adding ? undefined : rows.find((row) => row.key === state.key)
+	const items = adding
+		? unset
+				.map((row) => ({ value: row.key as string, label: row.addLabel ?? row.field.label }))
+				.filter(({ label }) => label.toLowerCase().includes(state.query.trim().toLowerCase()))
+		: picking === undefined
+			? []
+			: choiceItems(
+					picking.field,
+					picking.current === undefined
+						? picking.value === ""
+							? null
+							: picking.value
+						: picking.current,
+					NONE,
+				)
+	const triggerId = h.id("picker")
+	const open = adding || picking !== undefined
+
+	return Menu(h, {
+		key: "pickers-menu",
+		props: {
+			open,
+			triggerId: open ? triggerId : null,
+			items,
+			query: state?.query ?? "",
+			autoHighlight: "always",
+			side: "bottom",
+			align: "start",
+			sideOffset: 4,
+		},
+		onEmit: only({
+			// the menu asks to close after a pick too; where rows wait behind "Add" the pick itself
+			// decides (a value closes the picker, a pick from "Add" opens the next one), so only the
+			// other closes are followed
+			RequestedClose: ({ reason }) =>
+				look === "rows" && options.add !== undefined && reason === "item-press"
+					? undefined
+					: messages.closed,
+			RequestedQuery: ({ query }) => {
+				const value = digitPick(items, NONE, state?.query ?? "", query)
+				return value === undefined || adding ? messages.typed(query) : messages.picked(value)
+			},
+			// a pick from "Add" opens that property's own picker; any other is the property's new value
+			Picked: ({ value }) => {
+				const row = adding ? rows.find((each) => each.key === value) : undefined
+				return row === undefined ? messages.picked(value) : messages.opened(row.key)
+			},
+		}),
+		view: (menu) => {
+			const trigger = (row: PickerRow<K>) => {
+				const option = row.field.options?.find((o) => o.value === row.value)
+				const words = option?.label ?? row.empty
+				const button = h.button.attrs({
+					type: "button",
+					"aria-haspopup": "menu",
+					"aria-label": `${row.field.label}: ${words}`,
+					id: state?.key === row.key ? triggerId : undefined,
+					...sx(styles.button, look === "chips" ? styles.chip : styles.row),
+				})
+				return (
+					state?.key === row.key
+						? menu.trigger({ element: button })
+						: button.on("click", messages.opened(row.key))
+				).children(
+					option?.glyph === undefined
+						? row.unset._tag === "Person"
+							? NoOne(h, row.empty)
+							: row.unset._tag === "Bars"
+								? h.span
+										.attrs(sx(styles.empty, styles.icon))
+										.children(GlyphView(h, { _tag: "Bars", level: 0, label: row.empty }, 14))
+								: row.unset._tag === "Icon"
+									? h.span
+											.attrs(sx(styles.empty, styles.icon))
+											.children(FrameIcon(h, row.unset.name, 14))
+									: h.span.attrs(sx(styles.empty)).children("---")
+						: GlyphView(h, option.glyph, 14),
+					h.span.attrs(sx(option === undefined && styles.empty)).children(words),
+				)
+			}
+			// in rows, what isn't set waits behind "Add": a row shows once it is set, or while it is being picked
+			const shown = (row: PickerRow<K>) =>
+				row.addLabel === undefined ||
+				options.add === undefined ||
+				look === "chips" ||
+				isSet(row) ||
+				state?.key === row.key
+			const addKey = options.add
+			const addButton = h.button.attrs({
+				type: "button",
+				"aria-haspopup": "menu",
+				"aria-label": "Add a property",
+				id: adding ? triggerId : undefined,
+				...sx(styles.button, styles.row),
+			})
+			return h.div.attrs(sx(look === "chips" ? styles.chips : styles.rows)).children(
+				...rows.map((row) => shown(row) && trigger(row)),
+				look === "rows" &&
+					addKey !== undefined &&
+					unset.length > 0 &&
+					(adding
+						? menu.trigger({ element: addButton })
+						: addButton.on("click", messages.opened(addKey))
+					).children(
+						h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, "plus", 14)),
+						h.span.attrs(sx(styles.empty)).children("Add"),
+					),
+				...(options.after ?? []),
+				menu
+					.positioner(h.div)
+					.attrs(sx(styles.positioner))
+					.children(
+						menu
+							.popup(h.div)
+							.attrs(sx(choicePickerStyle.popup, styles.popup))
+							.children(
+								...ChoicePicker(h, menu, {
+									label: adding ? "Add a property" : (picking?.field.label ?? ""),
+									placeholder: adding
+										? "Add…"
+										: picking === undefined
+											? ""
+											: `Change ${picking.field.label.toLowerCase()}…`,
+									items: items.map((item) => ({
+										...item,
+										glyph: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
+									})),
+									none: NONE,
+									empty: "No matches",
+								}),
+							),
+					),
+			)
+		},
+	})
+}
