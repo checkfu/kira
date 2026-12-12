@@ -128,6 +128,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	Named: { name: Schema.String },
 	Wrote: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
+	TogglePicker: { prop: Schema.NullOr(Schema.String) },
+	Tinted: { prop: Schema.String, value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
 })
 type Message = typeof DesignPageMessage.Type
@@ -233,6 +235,20 @@ export const DesignPage = Html.component({
 		selected: Schema.NullOr(Schema.String),
 		/** the text whose words are being typed on the canvas */
 		typing: Schema.NullOr(Schema.String),
+		/** the color property of the selected layer whose picker is open */
+		picking: Schema.NullOr(Schema.String),
+		/**
+		 * A color being dragged in the picker: shown on the canvas without being kept, for as
+		 * long as the layer still holds `was`. The release keeps it as one change.
+		 */
+		tint: Schema.NullOr(
+			Schema.Struct({
+				layer: Schema.String,
+				prop: Schema.String,
+				value: Schema.String,
+				was: Schema.String,
+			}),
+		),
 		camera: Camera,
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -242,7 +258,15 @@ export const DesignPage = Html.component({
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id, since: 0, ops: [] }) },
 	},
 }).make({
-	init: () => ({ page: null, selected: null, typing: null, camera: FIRST_VIEW, error: null }),
+	init: () => ({
+		page: null,
+		selected: null,
+		typing: null,
+		picking: null,
+		tint: null,
+		camera: FIRST_VIEW,
+		error: null,
+	}),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
 		const layers = canvas?.layers ?? []
@@ -288,8 +312,21 @@ export const DesignPage = Html.component({
 		}
 		return DesignPageMessage.match(message, {
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
-			PickedLayer: ({ layer }) => $.evolve({ selected: layer }),
-			PressedLayer: ({ layer }) => $.evolve({ selected: layer }),
+			PickedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
+			PressedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
+			TogglePicker: ({ prop }) => $.evolve({ picking: prop, tint: null }),
+			Tinted: ({ prop, value, live }) => {
+				if (selected === undefined) {
+					return $.model
+				}
+				const was = selected.styles[prop] ?? ""
+				const shown = $.evolve({ tint: { layer: selected.id, prop, value, was } })
+				return live || value === was
+					? shown
+					: edit([{ _tag: "SetStyle", layer: selected.id, prop, value }]).evolve({
+							tint: { layer: selected.id, prop, value, was },
+						})
+			},
 			OpenedText: ({ layer }) =>
 				readFile($.queries)?.archived === true
 					? $.evolve({ selected: layer })
@@ -424,7 +461,9 @@ export const DesignPage = Html.component({
 								value: value === "" ? null : value,
 							})),
 						),
-			Edited: ({ reason }) => $.evolve({ error: reason }),
+			// a refused color is no longer shown
+			Edited: ({ reason }) =>
+				$.evolve(reason === null ? { error: null } : { error: reason, tint: null }),
 		})
 	},
 	head: ({ queries }) => [
@@ -434,7 +473,13 @@ export const DesignPage = Html.component({
 		const file = readFile(h.queries)
 		const canvas = readCanvas(h.queries)
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-		const layers = canvas?.layers ?? []
+		const tint = model.tint
+		// the color being dragged is drawn as if the layer held it
+		const layers = (canvas?.layers ?? []).map((layer) =>
+			tint !== null && layer.id === tint.layer && (layer.styles[tint.prop] ?? "") === tint.was
+				? { ...layer, styles: { ...layer.styles, [tint.prop]: tint.value } }
+				: layer,
+		)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops, inside } = arranged(layers, page?.id)
 		const selected = layers.find((layer) => layer.id === model.selected)
@@ -592,7 +637,10 @@ export const DesignPage = Html.component({
 				Inspector(h, {
 					layer: selected,
 					locked,
+					picking: model.picking,
 					to: {
+						picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
+						tinted: (prop, value, live) => DesignPageMessage.Tinted({ prop, value, live }),
 						named: (name) => DesignPageMessage.Named({ name }),
 						wrote: (content) => DesignPageMessage.Wrote({ content }),
 						styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),

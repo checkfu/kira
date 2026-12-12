@@ -196,4 +196,20 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(inCard(), ["Text", "Hello there"])
 	})
+
+	it("picks a color from the picker: a typed hex is kept on the board", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Pick background" }))
+			yield* page.type(HtmlLocator.label("Hex"), "ff8800")
+			yield* page.keydown(HtmlLocator.label("Hex"), "Enter")
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ff8800")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "card")?.styles["background-color"],
+			"#ff8800",
+		)
+	})
 })
