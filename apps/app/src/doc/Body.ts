@@ -4,8 +4,10 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
+	AttachFiles,
 	CreateDoc,
 	Docs,
+	FilesOf,
 	EditDoc,
 	failureText,
 	People,
@@ -33,6 +35,7 @@ import {
 	fromMarkdown,
 	newBlockId,
 	Range,
+	storedImage,
 	toMarkdown,
 } from "../ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
@@ -42,6 +45,7 @@ import { statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
+import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { drawn, Held, merged, opsFor, ownersOf, redrawn, wanted } from "./Items.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
@@ -103,6 +107,19 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	/** a comment's words in the text, or its quote in the list, was pressed */
 	OpenedComment: { id: Schema.String },
 	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** a picture or another file was pasted, dropped or chosen: its block is already in the text */
+	AddedFile: {
+		block: Schema.String,
+		name: Schema.String,
+		type: Schema.String,
+		preview: Schema.String,
+	},
+	/** the picture was stored with the doc's files, or could not be, with why */
+	StoredPicture: {
+		block: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
 })
 
 export const DocBody = Html.component({
@@ -165,6 +182,8 @@ export const DocBody = Html.component({
 		comment: Schema.NullOr(Schema.String),
 		/** the comments part is open though the doc has no comment yet */
 		commenting: Schema.Boolean,
+		/** the pictures this page stored: drawn at once, before the doc's files are read again */
+		stored: Schema.Array(Schema.String),
 	}),
 	message: DocBodyMessage,
 	queries: {
@@ -174,6 +193,8 @@ export const DocBody = Html.component({
 		people: { query: People, args: () => ({}) },
 		docs: { query: Docs, args: () => ({ filter: {} }) },
 		projects: { query: Projects, args: () => ({}) },
+		// the doc's files: a picture in the text is drawn only when it is one of them
+		files: { query: FilesOf, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
 		// the issues the text names as cards, all in one read; none named, nothing read
 		cards: {
 			query: Issues,
@@ -203,6 +224,7 @@ export const DocBody = Html.component({
 		spot: null,
 		comment: null,
 		commenting: false,
+		stored: [],
 	}),
 	subscriptions: ($) => {
 		const unsent = $.model.dirty
@@ -251,7 +273,7 @@ export const DocBody = Html.component({
 			if (!$.model.dirty || $.model.saving || $.model.reading || held === null) {
 				return $.evolve({ leaving: $.model.saving || $.model.reading ? leaving : null })
 			}
-			const want = wanted($.model.blocks, $.model.owners, held)
+			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
 			const ops = opsFor(held, want, newBlockId)
 			const owners = ownersOf(want)
 			if (ops.length === 0) {
@@ -276,8 +298,55 @@ export const DocBody = Html.component({
 		}
 		return DocBodyMessage.match(message, {
 			// a card is drawn, never kept: the model holds the line it was drawn from
+			// (nor is the link that stands in for a picture this doc does not hold)
 			ChangedBlocks: ({ blocks }) =>
-				$.evolve({ blocks: withoutCards(blocks), dirty: true, tick: (tick) => tick + 1 }),
+				$.evolve({
+					blocks: withoutCards(withoutLinks(blocks, $.model.blocks)),
+					dirty: true,
+					tick: (tick) => tick + 1,
+				}),
+			AddedFile: ({ block, name, type, preview }) =>
+				type.startsWith("image/")
+					? $.evolve({ error: null }).run(
+							AttachFiles.make({
+								homeType: "doc",
+								home: $.props.id,
+								files: [{ name, type, uri: preview }],
+							}).pipe(
+								Command.match({
+									onSuccess: (stored) =>
+										DocBodyMessage.StoredPicture({
+											block,
+											file: stored[0]?.id ?? null,
+											reason: null,
+										}),
+									onFailure: (failure) =>
+										DocBodyMessage.StoredPicture({
+											block,
+											file: null,
+											reason: failureText(failure),
+										}),
+								}),
+							),
+						)
+					: // a doc's text is markdown: it can say a picture, not any other file
+						$.evolve({
+							blocks: (blocks) => blocks.filter((each) => each.id !== block),
+							error: "Only pictures go in a doc's text.",
+						}),
+			StoredPicture: ({ block, file, reason }) =>
+				file === null
+					? $.evolve({
+							blocks: (blocks) => blocks.filter((each) => each.id !== block),
+							error: reason ?? "The picture couldn't be stored.",
+						})
+					: // the block names the stored file now: that is text to save
+						$.evolve({
+							blocks: (blocks) => storedImage(blocks, block, fileSrc(file)),
+							stored: (stored) => [...stored, file],
+							dirty: true,
+							tick: (tick) => tick + 1,
+						}),
 			SaveDue: () => save(),
 			LeftEditor: () => save(),
 			ChoseWords: ({ range }) => {
@@ -495,6 +564,12 @@ export const DocBody = Html.component({
 				: undefined
 		// each open comment that names words, with where those words are in the text now
 		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const pictures = new Set([
+			...model.stored,
+			...Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
+				.filter((file) => !file.archived && file.kind.startsWith("image/"))
+				.map((file) => file.id),
+		])
 		const places = thread.flatMap((message) =>
 			message.parent !== null || message.spot === null || message.archived || message.resolved
 				? []
@@ -539,11 +614,14 @@ export const DocBody = Html.component({
 				props: {
 					id: `doc-${props.id}`,
 					label: "Doc text",
-					blocks: withCards(
-						model.blocks,
-						props.site,
-						{ issues: cards, docs: docCards },
-						(number) => `${prefix}-${number}`,
+					blocks: withLinks(
+						withCards(
+							model.blocks,
+							props.site,
+							{ issues: cards, docs: docCards },
+							(number) => `${prefix}-${number}`,
+						),
+						pictures,
 					),
 					// nothing is typed until the items are here: a block must belong to one
 					readOnly: props.archived || model.held === null,
@@ -558,6 +636,8 @@ export const DocBody = Html.component({
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
+					RequestedUpload: ({ block, name, type, preview }) =>
+						DocBodyMessage.AddedFile({ block, name, type, preview }),
 					Blurred: () => DocBodyMessage.LeftEditor(),
 					RequestedAction: ({ action, range }) =>
 						action === "comment" ? DocBodyMessage.ChoseWords({ range }) : undefined,

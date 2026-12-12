@@ -18,4 +18,6 @@ export const DOC_BLOCKS = [
 	"code",
 	"divider",
 	"table",
+	// a picture stored with the doc's files
+	"image",
 ] as const satisfies ReadonlyArray<BlockType>
