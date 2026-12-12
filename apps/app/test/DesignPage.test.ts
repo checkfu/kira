@@ -174,4 +174,26 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(inCard(), ["Hello there"])
 	})
+
+	it("moves the selected layer back among the layers beside it, and adds a page", async () => {
+		const { board, layer } = seeded()
+		const inCard = () =>
+			read(board)
+				.filter((each) => each.parent === "card" && !each.deleted)
+				.toSorted((one, other) => (one.place < other.place ? -1 : 1))
+				.map((each) => each.content)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Text" }))
+			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
+			yield* page.click(HtmlLocator.role("button", { name: "Back" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
+			// the new page is shown, and it is empty
+			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toExist()
+			yield* page.expect(Locator.text("Nothing on this page yet.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(inCard(), ["Text", "Hello there"])
+	})
 })

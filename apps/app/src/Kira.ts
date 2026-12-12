@@ -76,7 +76,7 @@ export {
 	ReadDocVersion,
 	DocsData,
 } from "./kira/Docs.ts"
-export { AddLayer, Canvas, EditCanvas, DesignsData } from "./kira/Designs.ts"
+export { AddLayer, AddPage, Canvas, EditCanvas, DesignsData } from "./kira/Designs.ts"
 export {
 	CodeGet,
 	Machines,
