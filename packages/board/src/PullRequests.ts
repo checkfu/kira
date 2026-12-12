@@ -213,11 +213,11 @@ export const makePullRequests = (
 				const head =
 					given.head !== undefined && /^[0-9a-f]{40}$/u.test(given.head) ? given.head : null
 				sql.run(
-					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END)
 					ON CONFLICT (id) DO UPDATE SET title = excluded.title, url = excluded.url,
 						state = excluded.state, session = excluded.session, at = excluded.at,
-						head = coalesce(excluded.head, head)`,
+						head = coalesce(excluded.head, head), merged_at = coalesce(merged_at, excluded.merged_at)`,
 					id,
 					repo,
 					given.number,
@@ -228,6 +228,8 @@ export const makePullRequests = (
 					openedAt,
 					at,
 					head,
+					given.state,
+					at,
 				)
 				// a new head: checks on the old one are not its checks
 				if (head !== null) {

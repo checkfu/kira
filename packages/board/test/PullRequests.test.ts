@@ -313,4 +313,18 @@ describe("pull requests from the code host", () => {
 			})
 		})
 	})
+
+	it("keeps when it first heard a pull request merged, whatever it hears of it after", () => {
+		const sql = memory()
+		const kept = makeBoard(sql)
+		kept.people.join(ADA, "Ada", person(ADA, 1))
+		kept.projects.create({ id: "p1", title: "Web" }, ada(2), "p1")
+		kept.projects.edit("p1", "repo", null, REPO, ada(2), "p1r")
+		kept.pullRequests.seen(pull(), 100)
+		kept.pullRequests.seen(pull({ state: "merged" }), 200)
+		kept.pullRequests.seen(pull({ state: "merged", title: "Renamed after" }), 300)
+		assert.deepStrictEqual(sql.all("SELECT at, merged_at AS mergedAt FROM code_changes"), [
+			{ at: 300, mergedAt: 200 },
+		])
+	})
 })

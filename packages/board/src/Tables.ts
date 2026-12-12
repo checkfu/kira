@@ -1051,6 +1051,8 @@ ALTER TABLE error_groups ADD COLUMN posted_day INTEGER;
 `, // a pull request's head commit, and the checks the code host ran on it: readings, no history
 	`
 ALTER TABLE code_changes ADD COLUMN head TEXT;
+-- when Kira first heard it was merged; at stays when it last heard anything of it
+ALTER TABLE code_changes ADD COLUMN merged_at INTEGER;
 CREATE TABLE code_change_checks (
 	change TEXT NOT NULL,
 	name TEXT NOT NULL,
