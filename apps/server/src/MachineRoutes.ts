@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { CodeState, TerminalAddress } from "@kira/board/CodeSessions"
+import { CodeStartFailed, CodeState, TerminalAddress } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -29,7 +29,8 @@ import * as Schema from "effect/Schema"
  *
  *   GET  /machine/sessions   the live sessions on this machine → { sessions }
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
- *   POST /machine/told       { session, state }: how the session's coding agent stands
+ *   POST /machine/told       { session, state, why? }: how the session's coding agent stands,
+ *                            and with "ended" before a terminal, why it could not start
  *
  * A machine is connected in Kira the first time its sign-in is used: the
  * door names it, its owner and what it called itself, and the board makes
@@ -82,7 +83,12 @@ export const nameIn = (headers: Headers.Headers) => {
 }
 
 const Placed = Schema.Struct({ session: Schema.String, terminal: TerminalAddress })
-const Told = Schema.Struct({ session: Schema.String, state: CodeState })
+const Told = Schema.Struct({
+	session: Schema.String,
+	state: CodeState,
+	/** why it could not start, with "ended" before a terminal; older connectors send none */
+	why: Schema.optional(CodeStartFailed),
+})
 
 export const makeMachineRoutes = (board: Board) => {
 	/**
@@ -175,14 +181,14 @@ export const makeMachineRoutes = (board: Board) => {
 				{ status: 400 },
 			)
 		}
-		const { session, state } = body.value
+		const { session, state, why } = body.value
 		return answer(
 			gated(() => {
 				// its own machine's word only
 				if (board.code.get(session)?.machine !== caller.machine.id) {
 					throw refusal("NotYours", "That session is not on this machine.")
 				}
-				return { state: board.code.told(session, state, caller.owner, at).state }
+				return { state: board.code.told(session, state, caller.owner, at, why).state }
 			}),
 			(done) => ({ state: done.state }),
 		)

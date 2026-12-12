@@ -28,7 +28,11 @@ let made = 0
 const fresh = () => `code_test_${process.pid}_${++made}`
 
 /** A bridge over the real core, a board that keeps what it was told, and a line held by the test. */
-const setUp = (waiting: ReadonlyArray<string>, shell: ReadonlyArray<string> = ["sh"]) =>
+const setUp = (
+	waiting: ReadonlyArray<string>,
+	shell: ReadonlyArray<string> = ["sh"],
+	cwd: string = tmpdir(),
+) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
 		const sessions: Array<MachineSession> = waiting.map((id) => ({
@@ -37,12 +41,17 @@ const setUp = (waiting: ReadonlyArray<string>, shell: ReadonlyArray<string> = ["
 			harness: "shell",
 			terminal: null,
 		}))
+		/** Why each session that could not start was said not to have. */
+		const whys = new Map<string, string>()
 		const bridge = yield* makeBridge(
 			core,
 			{
 				sessions: Effect.sync(() => [...sessions]),
-				told: (id, state) =>
+				told: (id, state, why) =>
 					Effect.sync(() => {
+						if (why !== undefined) {
+							whys.set(id, why)
+						}
 						const at = sessions.findIndex((each) => each.id === id)
 						const session = sessions[at]
 						if (session !== undefined) {
@@ -58,7 +67,7 @@ const setUp = (waiting: ReadonlyArray<string>, shell: ReadonlyArray<string> = ["
 						}
 					}),
 			},
-			{ cwd: tmpdir(), commands: { shell } },
+			{ cwd, commands: { shell } },
 		)
 		const toMachine = yield* Queue.unbounded<string | Uint8Array>()
 		const fromMachine = yield* Queue.unbounded<string | Uint8Array>()
@@ -120,7 +129,7 @@ const setUp = (waiting: ReadonlyArray<string>, shell: ReadonlyArray<string> = ["
 				}),
 			),
 		)
-		return { core, bridge, sessions, say, keys, until }
+		return { core, bridge, sessions, say, keys, until, whys }
 	})
 
 describe.skipIf(!installed)("the bridge", () => {
@@ -139,12 +148,26 @@ describe.skipIf(!installed)("the bridge", () => {
 	it.live("ends a session whose program cannot start here, once, and starts no terminal", () =>
 		Effect.gen(function* () {
 			const id = fresh()
-			const { core, bridge, sessions } = yield* setUp([id], ["/nonexistent/kira-test-program"])
+			const { core, bridge, sessions, whys } = yield* setUp(
+				[id],
+				["/nonexistent/kira-test-program"],
+			)
 			yield* bridge.reconcile
 			expect([sessions[0]?.state, sessions[0]?.terminal]).toEqual(["ended", null])
+			// the tool is what is missing: the folder is there
+			expect(whys.get(id)).toBe("tool_missing")
 			// it is not tried again
 			yield* bridge.reconcile
 			expect((yield* core.list).some((each) => each.labels?.[SESSION_LABEL] === id)).toBe(false)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("says the folder is missing when it is, whatever the tool", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { bridge, sessions, whys } = yield* setUp([id], ["sh"], "/nonexistent/kira-test-dir")
+			yield* bridge.reconcile
+			expect([sessions[0]?.state, whys.get(id)]).toEqual(["ended", "folder_missing"])
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 

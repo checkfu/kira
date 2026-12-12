@@ -584,4 +584,9 @@ CREATE TRIGGER docs_removed_notices AFTER DELETE ON docs BEGIN
 	DELETE FROM notices WHERE subject_type = 'doc' AND subject = old.id;
 END;
 `,
+	`
+-- Why a session's machine could not start it: one word from a closed set (CodeSessions.ts),
+-- never the machine's own text. NULL for a session that started, or has not been tried.
+ALTER TABLE code_sessions ADD COLUMN start_failed TEXT;
+`,
 ]

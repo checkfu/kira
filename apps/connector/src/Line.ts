@@ -58,11 +58,13 @@ export const kiraOf = (kept: Kept): Kira => {
 				kiraError("Kira's sessions were not understood"),
 			),
 		).pipe(Effect.map(({ sessions }): ReadonlyArray<MachineSession> => sessions)),
-		told: (session, state) =>
+		told: (session, state, why) =>
 			Effect.asVoid(
 				call(
 					HttpClientRequest.post(`${kept.door}/machine/told`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({ session, state }),
+						HttpClientRequest.bodyJsonUnsafe(
+							why === undefined ? { session, state } : { session, state, why },
+						),
 					),
 				),
 			),
