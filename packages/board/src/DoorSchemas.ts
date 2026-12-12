@@ -1,10 +1,12 @@
-import { Schema } from "effect"
+import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
 import { CodePrompt, CodeState, CodeTitle, MachineHarness } from "./CodeSessions.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { SettableStatus, Status } from "./Tasks.ts"
 import { Priority, Title } from "./Values.ts"
+import { refusal } from "./Refused.ts"
+import type { Actor } from "./Values.ts"
 
 /**
  * The shapes of the door: what its tools take and answer, and the table of
@@ -716,3 +718,40 @@ export const ActLine = Schema.Union([
 	}),
 ])
 export type ActLine = typeof ActLine.Type
+
+/** The call an agent makes: who it is, and how the door makes links and ids for it. */
+export interface DoorCall {
+	readonly actor: Actor
+	/** A path in the app as a link a person can open. */
+	readonly link: (path: string) => string
+	/** A new record's id. */
+	readonly newId: (
+		type: "task" | "project" | "message" | "update" | "approval" | "attachment" | "doc" | "code",
+	) => string
+}
+
+export const decode = <S extends Schema.Codec<unknown, unknown>>(
+	schema: S,
+	input: unknown,
+): S["Type"] => {
+	const result = Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error" })
+	if (Result.isFailure(result)) {
+		throw refusal("BadInput", `${result.failure.message}\n(describe lists what each command takes)`)
+	}
+	return result.success
+}
+
+/** Where a record shows, for an answer: a task by its number, or a project by its id. */
+export interface WhereItIs {
+	readonly task?: number
+	readonly project?: string
+	readonly doc?: string
+}
+
+/** What a command did, and the task or project to show for it. */
+export type Done = {
+	readonly done: string
+	readonly task?: number
+	readonly project?: string
+	readonly doc?: string
+}
