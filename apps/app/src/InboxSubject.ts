@@ -6,7 +6,15 @@ import { AsyncResult } from "effect/reactivity"
 import { GetMe, InboxOf, prefixShown } from "./Kira.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
-import { AppRoute, channelHref, docHref, inboxHref, projectHref, issueHref } from "./routes.ts"
+import {
+	AppRoute,
+	channelHref,
+	docHref,
+	inboxHref,
+	projectHref,
+	issueHref,
+	rowHref,
+} from "./routes.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -100,7 +108,9 @@ export const InboxSubject = Html.component({
 						? docHref(notice.subject)
 						: notice.subjectType === "channel"
 							? channelHref(notice.subject)
-							: projectHref(notice.subject)
+							: notice.subjectType === "row"
+								? rowHref(notice.subject)
+								: projectHref(notice.subject)
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
 				h.span
@@ -145,15 +155,19 @@ export const InboxSubject = Html.component({
 									key: `inbox-doc:${notice.subject}`,
 									props: { id: notice.subject, site: h.props.site },
 								})
-							: notice.subjectType === "channel"
-								? // a channel is a place of its own: it opens there, not beside the inbox
-									h.p
-										.attrs(sx(styles.gone))
-										.children(
-											h.a
-												.attrs({ href: channelHref(notice.subject), ...sx(styles.link) })
-												.children(`Open ${notice.title}`),
-										)
+							: notice.subjectType === "channel" || notice.subjectType === "row"
+								? // a channel or a row is a place of its own: it opens there, not beside the inbox
+									h.p.attrs(sx(styles.gone)).children(
+										h.a
+											.attrs({
+												href:
+													notice.subjectType === "row"
+														? rowHref(notice.subject)
+														: channelHref(notice.subject),
+												...sx(styles.link),
+											})
+											.children(`Open ${notice.title}`),
+									)
 								: ProjectPage(h, {
 										key: `inbox-project:${notice.subject}`,
 										props: { id: notice.subject },

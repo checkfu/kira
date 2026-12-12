@@ -350,3 +350,37 @@ describe("a table's rows", () => {
 		)
 	})
 })
+
+describe("a row's thread", () => {
+	it("is posted in like an issue's, frozen while the row is archived, and goes when the row is purged", () => {
+		const { messages, tables, records } = tasks()
+		messages.post(
+			{ id: "m1", homeType: "row", home: "r1", body: "Who writes this?" },
+			person(ADA, 40),
+			"k-m1",
+		)
+		assert.deepStrictEqual(
+			messages.thread("row", "r1").map((message) => message.body),
+			["Who writes this?"],
+		)
+		refused("NotFound", () =>
+			messages.post(
+				{ id: "m2", homeType: "row", home: "r_nope", body: "Lost" },
+				person(ADA, 41),
+				"k-m2",
+			),
+		)
+		tables.editRow("r1", "archived", false, true, person(ADA, 42), "k-arch")
+		refused("NotFound", () =>
+			messages.post(
+				{ id: "m3", homeType: "row", home: "r1", body: "Late" },
+				person(ADA, 43),
+				"k-m3",
+			),
+		)
+		// still there to read on the row, while it is archived
+		assert.strictEqual(messages.get("m1")?.body, "Who writes this?")
+		records.purge("row", "r1", person(ADA, 44), "k-purge")
+		assert.isUndefined(messages.get("m1"))
+	})
+})

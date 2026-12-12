@@ -908,6 +908,13 @@ export class RowList extends Rpc.make("RowList", {
 	error: Refused,
 }) {}
 
+/** One row, with its table and its history: what a row's own page shows beside its thread. */
+export class RowGet extends Rpc.make("RowGet", {
+	payload: { id: Id },
+	success: Schema.Struct({ row: DataRow, table: DataTable, history: Schema.Array(Change) }),
+	error: Refused,
+}) {}
+
 /** Adds a row to a table. */
 export class RowAdd extends Rpc.make("RowAdd", {
 	payload: { row: NewRow, key: Key },
@@ -1241,6 +1248,7 @@ export const Api = RpcGroup.make(
 	FieldAdd,
 	FieldEdit,
 	RowList,
+	RowGet,
 	RowAdd,
 	RowCells,
 	RowEdit,

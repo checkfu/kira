@@ -39,6 +39,7 @@ interface Hit {
 		| ReturnType<typeof AppRoute.Doc>
 		| ReturnType<typeof AppRoute.Design>
 		| ReturnType<typeof AppRoute.Channel>
+		| ReturnType<typeof AppRoute.Row>
 	/** An issue's key; empty for the rest. */
 	readonly key: string
 	readonly glyph: Glyph | undefined
@@ -125,7 +126,9 @@ const groupsOf = (
 									? AppRoute.Doc({ params: { id: message.home } })
 									: message.homeType === "channel"
 										? AppRoute.Channel({ params: { id: message.home } })
-										: AppRoute.Project({ params: { id: message.home } }),
+										: message.homeType === "row"
+											? AppRoute.Row({ params: { id: message.home } })
+											: AppRoute.Project({ params: { id: message.home } }),
 						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
 						glyph: undefined,
 						title: excerpt(message.body, query),

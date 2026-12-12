@@ -190,6 +190,7 @@ const REACH = {
 	TableList: "read",
 	TableGet: "read",
 	RowList: "read",
+	RowGet: "read",
 	TableCreate: { notYet: "a door act to make a table comes with the table screen (KIR-194)" },
 	TableEdit: {
 		notYet: "a door act to rename or archive a table comes with the table screen (KIR-194)",

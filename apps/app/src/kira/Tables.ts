@@ -28,6 +28,14 @@ export class TableOf extends UiRpc.QueryService<TableOf>()("kira/Table", {
 	staleTime: "30 seconds",
 }) {}
 
+/** One row, with its table and its history: a row's own page. */
+export class RowOf extends UiRpc.QueryService<RowOf>()("kira/Row", {
+	group: Api,
+	client: KiraClient,
+	tag: "RowGet",
+	staleTime: "30 seconds",
+}) {}
+
 const RowPage = Schema.Struct({ rows: Schema.Array(DataRow), next: Schema.NullOr(Schema.String) })
 
 /** A table's rows, a page at a time, in the order they were added: more as the reader scrolls. */
@@ -175,7 +183,7 @@ export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 	args: { table: Id, id: Id, was: Cells, now: Cells },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ table }) => [RowsOf.entry({ table })],
+	invalidates: ({ table, id }) => [RowsOf.entry({ table }), RowOf.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -213,6 +221,7 @@ export const TablesData = pipe(
 	refreshed(TablesOf),
 	and(refreshed(TableOf)),
 	and(refreshed(RowsOf)),
+	and(refreshed(RowOf)),
 	and(held(CreateTable)),
 	and(held(RenameTable)),
 	and(held(AddField)),
