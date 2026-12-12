@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import type { Canvas, Kind, Layer, Page, Token } from "./Canvas.ts"
+import type { Canvas, Font, Kind, Layer, Page, Token } from "./Canvas.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -44,6 +44,12 @@ const TokenRow = Schema.Struct({
 	deleted: Flag,
 	seq: Schema.Int,
 })
+const FontRow = Schema.Struct({
+	family: Schema.String,
+	file: Schema.String,
+	deleted: Flag,
+	seq: Schema.Int,
+})
 const Seen = Schema.Struct({ id: Schema.String })
 
 export const pagesOf = (sql: Sql, file: string, after: number) =>
@@ -70,6 +76,15 @@ export const tokensOf = (sql: Sql, file: string, after: number) =>
 		sql,
 		TokenRow,
 		"SELECT token AS name, value, deleted, seq FROM design_tokens WHERE file = ? AND seq > ?",
+		file,
+		after,
+	)
+
+export const fontsOf = (sql: Sql, file: string, after: number) =>
+	rows(
+		sql,
+		FontRow,
+		"SELECT family, address AS file, deleted, seq FROM design_fonts WHERE file = ? AND seq > ?",
 		file,
 		after,
 	)
@@ -102,6 +117,12 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 			{ ...token, deleted: deleted === 1 },
 		]),
 	),
+	fonts: new Map(
+		fontsOf(sql, file, 0).map(({ seq: _, deleted, ...font }): [string, Font] => [
+			font.family,
+			{ ...font, deleted: deleted === 1 },
+		]),
+	),
 	seen: new Set(
 		rows(sql, Seen, "SELECT id FROM design_ops WHERE file = ?", file).map((op) => op.id),
 	),
@@ -129,6 +150,18 @@ const writeToken = (sql: Sql, file: string, token: Token, seq: number) =>
 		token.name,
 		token.value,
 		token.deleted ? 1 : 0,
+		seq,
+	)
+
+const writeFont = (sql: Sql, file: string, font: Font, seq: number) =>
+	sql.run(
+		`INSERT INTO design_fonts (file, family, address, deleted, seq) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (file, family) DO UPDATE SET address = excluded.address, deleted = excluded.deleted,
+			seq = excluded.seq`,
+		file,
+		font.family,
+		font.file,
+		font.deleted ? 1 : 0,
 		seq,
 	)
 
@@ -209,6 +242,10 @@ const Version = Schema.fromJsonString(
 		tokens: Schema.Array(
 			Schema.Struct({ name: Schema.String, value: Schema.String, deleted: Schema.Boolean }),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		// nor fonts, before a file could carry any
+		fonts: Schema.Array(
+			Schema.Struct({ family: Schema.String, file: Schema.String, deleted: Schema.Boolean }),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 )
 
@@ -233,6 +270,7 @@ export const keepVersion = (sql: Sql, file: string, mark: number, canvas: Canvas
 			styles: Object.fromEntries(layer.styles),
 		})),
 		tokens: [...canvas.tokens.values()],
+		fonts: [...canvas.fonts.values()],
 	})
 	sql.run(
 		"INSERT INTO design_versions (file, mark, canvas) VALUES (?, ?, ?) ON CONFLICT (file, mark) DO NOTHING",
@@ -323,6 +361,20 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	for (const token of now.tokens.values()) {
 		if (!tokens.has(token.name) && !token.deleted) {
 			writeToken(sql, file, { ...token, deleted: true }, seq)
+			wrote = true
+		}
+	}
+	const fonts = new Map(kept.canvas.fonts.map((font) => [font.family, font]))
+	for (const font of fonts.values()) {
+		const held = now.fonts.get(font.family)
+		if (held === undefined || held.file !== font.file || held.deleted !== font.deleted) {
+			writeFont(sql, file, font, seq)
+			wrote = true
+		}
+	}
+	for (const font of now.fonts.values()) {
+		if (!fonts.has(font.family) && !font.deleted) {
+			writeFont(sql, file, { ...font, deleted: true }, seq)
 			wrote = true
 		}
 	}

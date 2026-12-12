@@ -71,10 +71,23 @@ export interface Token {
 	readonly deleted: boolean
 }
 
+/**
+ * A font the file carries: a family name its layers use in `font-family`, drawn from a font
+ * file attached to this design. A deleted one stays, marked, as a token does.
+ */
+export interface Font {
+	readonly family: string
+	/** the font file's address: /api/files/ and the id of a file attached to this design */
+	readonly file: string
+	readonly deleted: boolean
+}
+
 export interface Canvas {
 	readonly pages: ReadonlyMap<string, Page>
 	readonly layers: ReadonlyMap<string, Layer>
 	readonly tokens: ReadonlyMap<string, Token>
+	/** by family */
+	readonly fonts: ReadonlyMap<string, Font>
 	/** the id of every op applied */
 	readonly seen: ReadonlySet<string>
 }
@@ -83,6 +96,7 @@ export const empty: Canvas = {
 	pages: new Map(),
 	layers: new Map(),
 	tokens: new Map(),
+	fonts: new Map(),
 	seen: new Set(),
 }
 
@@ -154,6 +168,13 @@ export type Op =
 			readonly token: string
 			/** null deletes the token */
 			readonly value: string | null
+	  } & Strict<string | null>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetFont"
+			readonly family: string
+			/** the font file's address; null deletes the font */
+			readonly file: string | null
 	  } & Strict<string | null>)
 
 export type Refusal =
@@ -392,6 +413,36 @@ export const checkStyle = (
 export const TOKEN_NAME = /^[a-z][a-z0-9-]{0,39}$/u
 
 /**
+ * A font's family name: letters, digits, spaces and hyphens, as `font-family` names it in
+ * quotes. Never a generic family or a keyword, so a font carried never stands for one.
+ */
+export const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u
+const NOT_A_FAMILY = new Set([
+	"serif",
+	"sans-serif",
+	"monospace",
+	"cursive",
+	"fantasy",
+	"math",
+	"emoji",
+	"fangsong",
+	"system-ui",
+	"ui-serif",
+	"ui-sans-serif",
+	"ui-monospace",
+	"ui-rounded",
+	"inherit",
+	"initial",
+	"unset",
+	"revert",
+	"revert-layer",
+	"default",
+])
+/** Whether a font may go by this family name. */
+export const checkFamily = (family: string): boolean =>
+	FONT_FAMILY.test(family) && family.trim() === family && !NOT_A_FAMILY.has(family.toLowerCase())
+
+/**
  * Whether a token may hold this value: short, plain CSS as a style's value is, that loads
  * nothing at all, since a token may be used by any property.
  */
@@ -565,6 +616,12 @@ const flag = (value: string): boolean | undefined =>
 const withToken = (canvas: Canvas, id: string, token: Token): Canvas => ({
 	...canvas,
 	tokens: new Map(canvas.tokens).set(token.name, token),
+	seen: new Set(canvas.seen).add(id),
+})
+
+const withFont = (canvas: Canvas, id: string, font: Font): Canvas => ({
+	...canvas,
+	fonts: new Map(canvas.fonts).set(font.family, font),
 	seen: new Set(canvas.seen).add(id),
 })
 
@@ -772,6 +829,25 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				? applied(withToken(canvas, op.id, { name: op.token, value: op.value, deleted: false }))
 				: refuse("BadStyle")
 		}
+		case "SetFont": {
+			if (!checkFamily(op.family)) {
+				return refuse("BadValue")
+			}
+			const held = canvas.fonts.get(op.family)
+			const was = held === undefined || held.deleted ? null : held.file
+			if (op.strict === true && was !== (op.before ?? null)) {
+				return refuse("Changed")
+			}
+			if (op.file === null) {
+				return held === undefined || held.deleted
+					? refuse("NotThere")
+					: applied(withFont(canvas, op.id, { ...held, deleted: true }))
+			}
+			// a font is drawn from a file of this design's, as an image is
+			return mayLoad(op.file)
+				? applied(withFont(canvas, op.id, { family: op.family, file: op.file, deleted: false }))
+				: refuse("BadValue")
+		}
 	}
 }
 
@@ -804,6 +880,12 @@ export const tokensOf = (canvas: Canvas): ReadonlyArray<Token> =>
 	[...canvas.tokens.values()]
 		.filter((token) => !token.deleted)
 		.sort((one, other) => (one.name < other.name ? -1 : 1))
+
+/** The fonts carried, by family. */
+export const fontsOf = (canvas: Canvas): ReadonlyArray<Font> =>
+	[...canvas.fonts.values()]
+		.filter((font) => !font.deleted)
+		.sort((one, other) => (one.family < other.family ? -1 : 1))
 
 /** The pages shown, in order. */
 export const pagesOf = (canvas: Canvas): ReadonlyArray<Page> =>

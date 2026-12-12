@@ -1,6 +1,6 @@
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Mount, UiSchema } from "effect/ui"
+import { Component, Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -711,6 +711,45 @@ export const arranged = (layers: ReadonlyArray<Layer>, page: string | undefined)
 }
 
 /** Someone else's pointer over the stage. */
+/**
+ * Loads the fonts the design carries into the page's document, so its layers are drawn in them;
+ * a font it stops carrying is taken out again. Only what the board let through is loaded: a
+ * family it allows, from a file of the design's.
+ */
+const CarryFonts = Mount.make(
+	"DesignStage.CarryFonts",
+	{
+		args: {
+			fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
+		},
+	},
+	(node: HTMLElement, { fonts }) =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const set = node.ownerDocument.fonts
+				const faces = fonts
+					.filter(
+						(font) =>
+							/^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u.test(font.family) &&
+							/^\/api\/files\/[\w-]{1,80}$/u.test(font.file),
+					)
+					.map((font) => new FontFace(font.family, `url("${font.file}")`))
+				for (const face of faces) {
+					set.add(face)
+					// a file that is not a font is left undrawn; the stack after it draws the words
+					face.load().catch(() => undefined)
+				}
+				return faces
+			}),
+			(faces) =>
+				Effect.sync(() => {
+					for (const face of faces) {
+						node.ownerDocument.fonts.delete(face)
+					}
+				}),
+		).pipe(Effect.as(Component.noop)),
+)
+
 export interface Pointer {
 	readonly key: string
 	readonly name: string
@@ -762,6 +801,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		}>
 		/** the file's tokens: custom properties every layer may name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		/** the fonts the design carries, loaded for its layers to be drawn in */
+		readonly fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>
 		/** where those layers were last measured to be */
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		readonly to: (message: StageMessage) => M
@@ -859,6 +900,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		.children(
 			h.div
 				.attrs({ "data-plane": "", ...sx(styles.plane) })
+				.onMount(CarryFonts({ fonts: options.fonts.map(({ family, file }) => ({ family, file })) }))
 				.style({
 					// the stage's own properties have an underscore, which no token's name has
 					...Object.fromEntries(options.tokens.map((token) => [`--${token.name}`, token.value])),
