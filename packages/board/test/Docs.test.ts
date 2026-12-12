@@ -307,7 +307,7 @@ describe("docs", () => {
 		copy.undo(seq, ada(30 * MINUTE), key())
 		assert.strictEqual(copy.docs.get("d")?.text, "One.")
 		const older = makeBoard(memory())
-		const { docs: _, doc_versions: __, doc_saves: ___, ...tables } = taken.tables
+		const { docs: _, doc_versions: __, ...tables } = taken.tables
 		older.restore({ ...taken, tables })
 		assert.deepStrictEqual(older.docs.list({}), [])
 	})

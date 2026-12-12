@@ -35,7 +35,6 @@ const TABLES = [
 	"session_marks",
 	"docs",
 	"doc_versions",
-	"doc_saves",
 	"imports",
 	"read_marks",
 	"notices",
