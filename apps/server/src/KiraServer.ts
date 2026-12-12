@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import type { Seen } from "@kira/board/Errors"
 import { ACTOR_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
 import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
@@ -15,6 +16,7 @@ import {
 	TERMINAL_HEADER,
 } from "./Machine.ts"
 import { nameIn } from "./MachineRoutes.ts"
+import { KiraServer } from "./Server.ts"
 import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /** A page's line to a session's terminal. */
@@ -37,8 +39,7 @@ const refused = (status: number, error: string) =>
  * Then the line is handed to that machine's object, which passes bytes and
  * keeps none.
  */
-export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
-	"KiraServer",
+export default KiraServer.make(
 	{
 		main: import.meta.url,
 		workersDev: false,
@@ -48,6 +49,8 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 		const board = yield* workspace
 		const machines = yield* Machine
 		return {
+			// errors Kira's collector took from Workers' traces, for the workspace to group
+			errorsSeen: (batch: ReadonlyArray<Seen>) => board().errorsSeen(batch).pipe(Effect.orDie),
 			fetch: Effect.gen(function* () {
 				const request = yield* HttpServerRequest
 				const path = pathOf(request.url)
@@ -114,4 +117,4 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 			}),
 		}
 	}).pipe(Effect.provide(Cloudflare.Telemetry())),
-) {}
+)
