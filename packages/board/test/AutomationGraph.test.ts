@@ -1,3 +1,5 @@
+import { Schema } from "effect"
+import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
 import { graphOf } from "../src/AutomationGraph.ts"
 import type { Definition } from "../src/Automations.ts"
@@ -239,5 +241,76 @@ describe("an automation as Checkfu's workflow", () => {
 		assert.deepStrictEqual(made, {
 			problems: [{ step: "post", why: "Rename post__gate or post__ask: Kira puts its yes there." }],
 		})
+	})
+})
+
+/** Runs a code step's script as Checkfu does: given what the trigger sent and what steps gave back. */
+/** What Checkfu hands a code step: what the trigger sent, or what the steps before gave back. */
+type Given = Readonly<Record<string, Schema.Json>>
+const Script = Schema.Struct({ script: Schema.String })
+const Sent = Schema.Struct({ would_send: Schema.Struct({ body: Schema.String }) })
+const ran = (node: unknown, trigger: Given, nodes: Given = {}) => {
+	const { script } = Schema.decodeUnknownSync(Script)(node)
+	return runInNewContext(`(() => { ${script} })()`, { trigger, nodes }) as unknown
+}
+
+describe("a dry run's graph", () => {
+	it("answers each request with what it would have sent, filled in, and asks for no yes", () => {
+		const steps: Definition["steps"] = {
+			think: { kind: "agent", prompt: "Say hello to {{trigger.body.name}}.", next: "post" },
+			post: {
+				kind: "web",
+				method: "POST",
+				url: "https://hooks.example.com/{{trigger.body.room}}",
+				body: '{"text": "{{nodes.think.output}}"}',
+				next: "each",
+			},
+			each: { kind: "loop", items: "{{trigger.body.urls}}", max: 3, each: "ping", next: null },
+			ping: { kind: "web", method: "GET", url: "https://example.com/ping", next: null },
+		}
+		const made = graphOf(definition(steps), none, { post: "ask" }, { dry: true })
+		const graph = "graph" in made ? made.graph : undefined
+		assert.strictEqual(graph?.start, "think")
+		assert.deepStrictEqual(Object.keys(graph?.nodes ?? {}), ["think", "post", "each"])
+		assert.strictEqual(graph?.nodes["think"]?.["type"], "agent")
+		assert.deepStrictEqual(graph?.nodes["post"]?.["then"], { out: "each", error: null })
+		assert.deepStrictEqual(
+			ran(
+				graph?.nodes["post"],
+				{ body: { room: "general", run: "a1.1" } },
+				{ think: { output: "hi Ada" } },
+			),
+			{
+				dry: true,
+				would_send: {
+					method: "POST",
+					url: "https://hooks.example.com/general",
+					headers: { "Idempotency-Key": "kira-a1.1-post" },
+					body: '{"text": "hi Ada"}',
+				},
+			},
+		)
+		const each = graph?.nodes["each"]?.["do"]
+		assert.deepStrictEqual(ran(each, {}), {
+			dry: true,
+			would_send: { method: "GET", url: "https://example.com/ping", headers: {}, body: null },
+		})
+	})
+	it("shows a secret as ‹secret›, never its value", () => {
+		const steps: Definition["steps"] = {
+			post: {
+				kind: "web",
+				method: "POST",
+				url: "https://hooks.example.com/x",
+				body: '{"key": "{{trigger.body.api_key}}", "who": "{{trigger.body.name}}"}',
+				next: null,
+			},
+		}
+		const made = graphOf(definition(steps), none, {}, { dry: true })
+		const graph = "graph" in made ? made.graph : undefined
+		const sent = Schema.decodeUnknownSync(Sent)(
+			ran(graph?.nodes["post"], { body: { api_key: "sk-123", name: "Ada" } }),
+		)
+		assert.strictEqual(sent.would_send.body, '{"key": "‹secret›", "who": "Ada"}')
 	})
 })

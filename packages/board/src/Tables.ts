@@ -1315,4 +1315,11 @@ END;
 `,
 	// a channel's listener: the bot a person set to hear its unaddressed messages, or none
 	`ALTER TABLE channels ADD COLUMN listener TEXT;`,
+	`
+-- An automation's dry twin on Checkfu: where its dry runs go, and the version's digest it holds.
+ALTER TABLE automations ADD COLUMN dry_checkfu_id TEXT;
+ALTER TABLE automations ADD COLUMN dry_sent TEXT;
+-- what a dry run's outward steps would have sent, as JSON, secrets shown as such
+ALTER TABLE automation_runs ADD COLUMN result TEXT;
+`,
 ]
