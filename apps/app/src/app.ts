@@ -9,6 +9,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NowProvider } from "./Now.ts"
+import { SavedViewPage } from "./SavedViewPage.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -104,6 +105,7 @@ type Section = "home" | "inbox" | "docs" | "chat" | "code" | "agents"
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Tasks: "home",
+	View: "home",
 	MyTasks: "home",
 	Triage: "home",
 	Task: "home",
@@ -175,6 +177,11 @@ export const app = createApp({
 				return TasksPage(h, {
 					key: "tasks",
 					props: { project: null, list: "all", layout: route.search.view ?? "list" },
+				})
+			case "View":
+				return SavedViewPage(h, {
+					key: `view:${route.params.id}`,
+					props: { id: route.params.id, layout: route.search.layout ?? null },
 				})
 			case "MyTasks":
 				return TasksPage(h, {

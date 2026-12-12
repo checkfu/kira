@@ -36,6 +36,7 @@ import { closedPicker, openPicker, PickerKey } from "./TaskPickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
 import { AppRoute, projectHref } from "./routes.ts"
+import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
 	countsOf,
@@ -195,6 +196,14 @@ export const TasksPage = Html.component({
 		list: TaskList,
 		/** from the address (`?view=board`), so a link and a reload keep it */
 		layout: Schema.Literals(["list", "board"]),
+		/** the saved view this page shows: the list starts as it was saved */
+		view: Schema.optional(
+			Schema.Struct({
+				id: Schema.String,
+				tab: Schema.Literals(["all", "active", "backlog"]),
+				chosen: Chosen,
+			}),
+		),
 	}),
 	model: Schema.Struct({
 		tab: Schema.Literals(["all", "active", "backlog"]),
@@ -243,13 +252,13 @@ export const TasksPage = Html.component({
 		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
-	init: () => ({
-		tab: "all",
+	init: ($) => ({
+		tab: $.props.view?.tab ?? ("all" as const),
 		draft: closedDraft,
 		fresh: [],
 		outcomes: [],
 		palette: null,
-		chosen: nothingChosen,
+		chosen: $.props.view?.chosen ?? nothingChosen,
 		filterMenu: null,
 	}),
 	update: ($, message) => {
@@ -268,15 +277,18 @@ export const TasksPage = Html.component({
 			// the layout lives in the address: choosing one replaces it, and the page follows
 			ChoseLayout: ({ layout }) => {
 				const search = layout === "board" ? { view: "board" as const } : {}
-				const { project, list } = $.props
+				const { project, list, view } = $.props
 				return $.run(
 					Router.replace(
 						AppRoute,
-						project !== null
-							? AppRoute.ProjectTasks({ params: { id: project }, search })
-							: list === "mine"
-								? AppRoute.MyTasks({ search })
-								: AppRoute.Tasks({ search }),
+						// a saved view keeps its own address: the layout chosen here rides on it
+						view !== undefined
+							? AppRoute.View({ params: { id: view.id }, search: { layout } })
+							: project !== null
+								? AppRoute.ProjectTasks({ params: { id: project }, search })
+								: list === "mine"
+									? AppRoute.MyTasks({ search })
+									: AppRoute.Tasks({ search }),
 					).pipe(Command.as(TasksPageMessage.Went())),
 				)
 			},
@@ -475,6 +487,16 @@ export const TasksPage = Html.component({
 								TasksPageMessage.ChoseTab({
 									tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
 								}),
+						}),
+						SavedViews(h, {
+							key: "saved-views",
+							props: {
+								home: h.props.project ?? (h.props.list === "mine" ? "mine" : "all"),
+								current: h.props.view?.id ?? null,
+								tab: model.tab,
+								chosen: model.chosen,
+								layout: h.props.layout,
+							},
 						}),
 					),
 				h.div.attrs(sx(listToolbar.end)).children(
