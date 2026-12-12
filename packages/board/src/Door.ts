@@ -4,7 +4,8 @@ import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { personOnly } from "./People.ts"
-import { pushesTo, SENT_TO_HOST } from "./CodeSessions.ts"
+import { pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
+import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { dayOf as utcDayOf } from "./Sessions.ts"
 import { OPEN } from "./Issues.ts"
@@ -238,6 +239,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 									...(project === undefined || project.repo === null
 										? []
 										: [pushesTo(project.repo)]),
+									// a project with vaults: a yes gives the session their secrets
+									...(project === undefined || project.vaults === null
+										? []
+										: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
 								]
 							: [
 									`Machine: ${machine.name}`,

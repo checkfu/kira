@@ -33,6 +33,46 @@ export class CodeModels extends Query.Service<CodeModels>()("kira/CodeModels", {
 	)
 }
 
+/** Something of the host's a project may pick: its id and its name, nothing of what it holds. */
+const HostThing = Schema.Struct({ id: Schema.String, name: Schema.String })
+export type HostThing = typeof HostThing.Type
+
+/** The host's environments and vaults, as a project picks them. None where no host is set up. */
+export class CodeHostSettings extends Query.Service<CodeHostSettings>()("kira/CodeHostSettings", {
+	args: {},
+	success: Schema.Struct({
+		environments: Schema.Array(HostThing),
+		vaults: Schema.Array(HostThing),
+	}),
+	error: Schema.String,
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) => () =>
+				Effect.all({
+					environments: Effect.map(
+						call(
+							http,
+							HttpClientRequest.get("/api/code/environments"),
+							Schema.Struct({ environments: Schema.Array(HostThing) }),
+						),
+						({ environments }) => environments,
+					),
+					vaults: Effect.map(
+						call(
+							http,
+							HttpClientRequest.get("/api/code/vaults"),
+							Schema.Struct({ vaults: Schema.Array(HostThing) }),
+						),
+						({ vaults }) => vaults,
+					),
+				}),
+		),
+	)
+}
+
 /** Sends a request; a refusal becomes the server's words for it. */
 export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
 	http: HttpClient.HttpClient,
@@ -155,10 +195,12 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 }
 
 /** Why a start failed, in the person's words. */
-export const failureWords = (failure: "refused" | "unreachable") =>
+export const failureWords = (failure: "refused" | "unreachable" | "settings") =>
 	failure === "refused"
 		? "The agent host wouldn't start this run. The model may not be available to your keys."
-		: "Couldn't reach the agent host to start this run."
+		: failure === "settings"
+			? "The project's environment or secrets aren't on the agent host any more. Check the project's settings, then try again."
+			: "Couldn't reach the agent host to start this run."
 
 /** What the screen hears from a session: the feed's items, or that it can't reach the session. */
 export type CodeFeedNews = CodeFeedItem | { readonly _tag: "Lost" }

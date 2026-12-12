@@ -40,6 +40,23 @@ const TheProject = Html.component({
 
 const heading = (name: string) => HtmlLocator.role("heading", { name })
 
+/** A workspace with the project "p1", and a host with these models, an environment and two vaults. */
+const seeded = (models: ReadonlyArray<string>) =>
+	world(
+		(board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		},
+		[],
+		models,
+		{
+			environments: [{ id: "env_node", name: "Node 24" }],
+			vaults: [
+				{ id: "vault_gh", name: "GitHub" },
+				{ id: "vault_npm", name: "npm" },
+			],
+		},
+	)
+
 describe("a project's page", () => {
 	it("keeps empty parts to small controls and tells its history in one stream", async () => {
 		const { layer } = world((board) => {
@@ -85,5 +102,29 @@ describe("a project's page", () => {
 			yield* page.expect(repo).toHaveValue("")
 			assert.strictEqual(board.projects.get("p1")?.repo, null)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("picks where its sessions run and the secrets they get from what the host has, and only with a host", async () => {
+		const hosted = seeded(["sonnet"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Environment: Kira's default" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Node 24" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Environment: Node 24" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Secrets: No secrets" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "GitHub" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Secrets: GitHub" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
+		assert.deepStrictEqual(
+			[hosted.board.projects.get("p1")?.environment, hosted.board.projects.get("p1")?.vaults],
+			["env_node", "vault_gh"],
+		)
+		// no host: neither is offered
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(HtmlLocator.label("Repository")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Environment/u })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Secrets/u })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(seeded([]).layer)), Effect.runPromise)
 	})
 })

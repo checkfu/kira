@@ -27,6 +27,8 @@ const setUp = (
 	const held: Array<Effect.Effect<void>> = []
 	const checkfu = {
 		models: () => Effect.succeed(["first"]),
+		environments: () => Effect.succeed([]),
+		vaults: () => Effect.succeed([]),
 		start: (options: { readonly attempt: string }) => {
 			asked.push(options.attempt)
 			const said = answer(options.attempt)

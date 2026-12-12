@@ -891,4 +891,9 @@ END;
 ALTER TABLE design_layers ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE design_layers ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
 `,
+	`
+-- where a project's coding sessions run on the agents' host, and the host's vaults whose secrets they get
+ALTER TABLE projects ADD COLUMN environment TEXT;
+ALTER TABLE projects ADD COLUMN vaults TEXT;
+`,
 ]

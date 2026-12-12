@@ -52,6 +52,18 @@ export const SENT_TO_HOST =
 export const pushesTo = (repo: string): string =>
 	`It works on ${repo.slice("https://github.com/".length)} and can push a branch to it.`
 
+/**
+ * What a session in a project with vaults gets, said wherever one is started
+ * or agreed to. The host keeps what is in them, so it says how many, and that
+ * with a repository a token among them lets the session open a pull request.
+ */
+export const secretsFrom = (vaults: number, repo: string | null): string =>
+	`It gets the secrets saved in ${vaults === 1 ? "1 vault" : `${vaults} vaults`} on the host${
+		repo === null
+			? ""
+			: `, and with a GitHub token among them it can open a pull request on ${repo.slice("https://github.com/".length)}`
+	}.`
+
 /** The branch a session pushes its work to: its own, never the repository's default. */
 export const branchOf = (session: string): string => `kira/${session}`
 
@@ -62,7 +74,11 @@ export const CodeModel = Schema.String.check(Schema.isMinLength(1), Schema.isMax
 export const HostedRun = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
 /** Why the host did not start a run: it said no, or it could not be reached in time. */
-export const HostedStartFailed = Schema.Literals(["refused", "unreachable"])
+/**
+ * Why a run on the host did not start: the host said no, could not be
+ * reached, or the project names an environment or vault the host no longer has.
+ */
+export const HostedStartFailed = Schema.Literals(["refused", "unreachable", "settings"])
 export type HostedStartFailed = typeof HostedStartFailed.Type
 
 export { TerminalAddress }

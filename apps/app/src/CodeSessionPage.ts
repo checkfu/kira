@@ -410,7 +410,9 @@ export const CodeSessionPage = Html.component({
 									!model.retrying &&
 									card !== undefined &&
 									card.life._tag === "NotStarted" &&
-									(card.life.why === "refused" || card.life.why === "unreachable") &&
+									(card.life.why === "refused" ||
+										card.life.why === "unreachable" ||
+										card.life.why === "settings") &&
 									InlineNotice(h, {
 										tone: "danger",
 										text: failureWords(card.life.why),

@@ -47,7 +47,11 @@ const host = (credentials: ReadonlyArray<{ readonly id: string; readonly auth: u
 	return { made, paths, layer }
 }
 
-const start = (repo: string | undefined, layer: Layer.Layer<HttpClient.HttpClient>) =>
+const start = (
+	repo: string | undefined,
+	layer: Layer.Layer<HttpClient.HttpClient>,
+	more: { readonly environment?: string; readonly vaults?: ReadonlyArray<string> } = {},
+) =>
 	Effect.flatMap(
 		makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer),
 		(checkfu) =>
@@ -58,6 +62,7 @@ const start = (repo: string | undefined, layer: Layer.Layer<HttpClient.HttpClien
 				title: "Go",
 				text: "Build it",
 				repo,
+				...more,
 			}),
 	)
 
@@ -118,6 +123,19 @@ describe("starting a run with a repository", () => {
 				yield* start(undefined, bare.layer)
 				assert.notInclude(asked(bare.made), "resources")
 				assert.notInclude(bare.paths.join(" "), "/v1/vaults")
+			}),
+	)
+
+	it.effect(
+		"runs in the project's environment, with its vaults and the repository's, each once",
+		() =>
+			Effect.gen(function* () {
+				const { made, layer } = host([prefix("cred_api", REPO)])
+				yield* start(REPO, layer, { environment: "env_node", vaults: ["vault_npm", "vault_1"] })
+				const body = asked(made)
+				assert.include(body, '"environment_id":"env_node"')
+				assert.include(body, '"vault_ids":["vault_npm","vault_1"]')
+				assert.include(body, '"machine_credentials":[{"credential_id":"cred_api"}]')
 			}),
 	)
 })

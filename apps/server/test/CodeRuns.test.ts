@@ -22,24 +22,38 @@ const memory = (): Sql => {
 }
 
 /** A Checkfu that answers each start with the next of `answers`, and keeps what it was asked. */
-const checkfuAnswering = (answers: ReadonlyArray<string | number>) => {
-	const asked: Array<{
+const checkfuAnswering = (
+	answers: ReadonlyArray<string | number>,
+	/** What the host has: its environments' and vaults' ids. */
+	has: { readonly environments: ReadonlyArray<string>; readonly vaults: ReadonlyArray<string> } = {
+		environments: [],
+		vaults: [],
+	},
+) => {
+	type Asked = {
 		readonly attempt: string
 		readonly text: string
 		readonly repo?: string | undefined
-	}> = []
-	const start = (options: {
-		readonly attempt: string
-		readonly text: string
-		readonly repo?: string | undefined
-	}) => {
+		readonly environment?: string | undefined
+		readonly vaults?: ReadonlyArray<string> | undefined
+	}
+	const asked: Array<Asked> = []
+	const start = (options: Asked) => {
 		const answer = answers[asked.length]
-		asked.push({ attempt: options.attempt, text: options.text, repo: options.repo })
+		asked.push(options)
 		return typeof answer === "string"
 			? Effect.succeed(answer)
 			: Effect.fail(new CheckfuError({ status: answer ?? 500, message: "no" }))
 	}
-	return { asked, checkfu: { start, models: () => Effect.succeed(["first"]) } }
+	return {
+		asked,
+		checkfu: {
+			start,
+			models: () => Effect.succeed(["first"]),
+			environments: () => Effect.succeed(has.environments.map((id) => ({ id, name: id }))),
+			vaults: () => Effect.succeed(has.vaults.map((id) => ({ id, name: id }))),
+		},
+	}
 }
 
 const started = () => {
@@ -65,6 +79,8 @@ describe("starting a run", () => {
 				const models: Array<string> = []
 				const host = (listed: ReadonlyArray<string>) => ({
 					models: () => Effect.succeed([...listed]),
+					environments: () => Effect.succeed([]),
+					vaults: () => Effect.succeed([]),
 					start: (options: { readonly model: string }) => {
 						models.push(options.model)
 						return Effect.succeed("cf_1")
@@ -120,6 +136,40 @@ describe("starting a run", () => {
 				const second = checkfuAnswering(["cf_2"])
 				yield* startRun(board, second.checkfu, bare, ada)
 				assert.strictEqual(second.asked[0]?.repo, undefined)
+			}),
+	)
+
+	it.effect(
+		"runs in its project's environment with its vaults' secrets, and never in another when the host lost one",
+		() =>
+			Effect.gen(function* () {
+				const { board, session } = started()
+				board.projects.edit("p", "repo", null, "https://github.com/acme/api", ada, "k4")
+				board.projects.edit("p", "environment", null, "env_node", ada, "k5")
+				board.projects.edit("p", "vaults", null, "vault_gh vault_npm", ada, "k6")
+				// the host has lost one of the vaults: nothing starts, and the session says why
+				const lost = checkfuAnswering(["cf_0"], {
+					environments: ["env_node"],
+					vaults: ["vault_gh"],
+				})
+				yield* startRun(board, lost.checkfu, session, ada)
+				assert.deepStrictEqual(lost.asked, [])
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "settings" })
+				// all there again: the run is asked for in that environment, with those vaults
+				const again = board.code.retry("s1", ada, "r1")
+				const kept = checkfuAnswering(["cf_1"], {
+					environments: ["env_node"],
+					vaults: ["vault_gh", "vault_npm"],
+				})
+				yield* startRun(board, kept.checkfu, again, ada)
+				assert.deepStrictEqual(
+					[kept.asked[0]?.environment, kept.asked[0]?.vaults],
+					["env_node", ["vault_gh", "vault_npm"]],
+				)
+				assert.include(kept.asked[0]?.text ?? "", "If `gh` is signed in, open a pull request")
+				// a project with neither asks the host for neither, and says nothing of `gh`
+				board.projects.edit("p", "vaults", "vault_gh vault_npm", null, ada, "k7")
+				assert.notInclude(briefOf(board, "p", "s1"), "gh")
 			}),
 	)
 

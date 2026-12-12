@@ -98,6 +98,7 @@ const seeded = (repo: string | null) =>
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 			if (repo !== null) {
 				board.projects.edit("p1", "repo", null, repo, person(BEA, 3), "k2")
+				board.projects.edit("p1", "vaults", null, "vault_gh", person(BEA, 4), "k3")
 			}
 		},
 		[],
@@ -124,11 +125,15 @@ describe("Code's home", () => {
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
 	})
 
-	it("says, in a project with a repository on the host, that the session can push a branch to it", async () => {
+	it("says, in a project with a repository and vaults on the host, that the session can push to it, with their secrets", async () => {
 		const note = HtmlLocator.role("note")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(InProject, {})
-			yield* page.expect(note).toHaveText(/It works on acme\/api and can push a branch to it\./u)
+			yield* page
+				.expect(note)
+				.toHaveText(
+					/It works on acme\/api and can push a branch to it\. It gets the secrets saved in 1 vault on the host, and with a GitHub token among them it can open a pull request on acme\/api\./u,
+				)
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
