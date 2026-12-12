@@ -1,3 +1,4 @@
+import { listToolbar } from "./ListToolbar.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -166,28 +167,11 @@ const listFilter = (
 }
 
 const styles = stylex.create({
-	filters: {
-		display: "flex",
-		flexDirection: "row-reverse",
-		alignItems: "center",
-		justifyContent: "space-between",
-		paddingInline: 16,
-		paddingBlock: 6,
-	},
-	layouts: { display: "flex", gap: 6 },
 	newTask: {
 		color: { default: color.muted, ":hover": color.fg },
 		fontSize: text.base,
 		fontWeight: 500,
 		gap: 6,
-	},
-	tabs: {
-		display: "flex",
-		alignItems: "center",
-		gap: 6,
-		height: 44,
-		paddingInline: 12,
-		flexShrink: 0,
 	},
 
 	list: {
@@ -457,9 +441,50 @@ export const TasksPage = Html.component({
 			},
 			inProject !== null &&
 				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
-			h.div.attrs(sx(styles.filters)).children(
+			// one row under the title: the views at the start; the filter and the layout at the end
+			h.div.attrs(sx(listToolbar.bar)).children(
 				h.props.list !== "triage" &&
-					h.div.attrs(sx(styles.layouts)).children(
+					h.div.attrs(sx(listToolbar.start)).children(
+						// one Tab stop: the arrow keys move between the views and pick one
+						SegmentedControl(h, {
+							key: "views",
+							label: "Views",
+							size: "sm",
+							value: model.tab,
+							options: TABS.map(({ tab, label }) => ({ value: tab, label })),
+							onChange: (value) =>
+								TasksPageMessage.ChoseTab({
+									tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+								}),
+						}),
+					),
+				h.div.attrs(sx(listToolbar.end)).children(
+					FilterBar(h, {
+						chosen: model.chosen,
+						menu: model.filterMenu,
+						people: peopleOf(h.queries.people),
+						projects: projectsOf(h.queries.projects),
+						agents: agentsOf(h.queries.agents),
+						parents: tasks
+							.filter((task) => task.subtasks > 0)
+							.map((task) => ({
+								value: task.id,
+								label: `${taskKey(prefixShown(h.queries.me), task)} ${task.title}`,
+							})),
+						fixed: [
+							...(h.props.list === "triage" ? (["status"] as const) : []),
+							...(h.props.list === "mine" ? (["assignee"] as const) : []),
+							...(h.props.project === null ? [] : (["project"] as const)),
+						],
+						messages: {
+							opened: TasksPageMessage.OpenedFilter(),
+							closed: TasksPageMessage.ClosedFilter(),
+							typed: (query) => TasksPageMessage.TypedFilter({ query }),
+							picked: (value) => TasksPageMessage.PickedFilter({ value }),
+							removed: (field) => TasksPageMessage.RemovedFilter({ field }),
+						},
+					}),
+					h.props.list !== "triage" &&
 						SegmentedControl(h, {
 							key: "layout",
 							label: "Layout",
@@ -472,48 +497,8 @@ export const TasksPage = Html.component({
 							onChange: (value) =>
 								TasksPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" }),
 						}),
-					),
-				FilterBar(h, {
-					chosen: model.chosen,
-					menu: model.filterMenu,
-					people: peopleOf(h.queries.people),
-					projects: projectsOf(h.queries.projects),
-					agents: agentsOf(h.queries.agents),
-					parents: tasks
-						.filter((task) => task.subtasks > 0)
-						.map((task) => ({
-							value: task.id,
-							label: `${taskKey(prefixShown(h.queries.me), task)} ${task.title}`,
-						})),
-					fixed: [
-						...(h.props.list === "triage" ? (["status"] as const) : []),
-						...(h.props.list === "mine" ? (["assignee"] as const) : []),
-						...(h.props.project === null ? [] : (["project"] as const)),
-					],
-					messages: {
-						opened: TasksPageMessage.OpenedFilter(),
-						closed: TasksPageMessage.ClosedFilter(),
-						typed: (query) => TasksPageMessage.TypedFilter({ query }),
-						picked: (value) => TasksPageMessage.PickedFilter({ value }),
-						removed: (field) => TasksPageMessage.RemovedFilter({ field }),
-					},
-				}),
-			),
-			h.props.list !== "triage" &&
-				// one Tab stop: the arrow keys move between the views and pick one
-				h.div.attrs(sx(styles.tabs)).children(
-					SegmentedControl(h, {
-						key: "views",
-						label: "Views",
-						size: "sm",
-						value: model.tab,
-						options: TABS.map(({ tab, label }) => ({ value: tab, label })),
-						onChange: (value) =>
-							TasksPageMessage.ChoseTab({
-								tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
-							}),
-					}),
 				),
+			),
 			onBoard(h.props.list, model.layout)
 				? boardFilter === undefined
 					? null
