@@ -5,8 +5,7 @@ import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Layer, Option, Schema, Stream } from "effect"
-import { SecureRandom } from "effect/crypto"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { modelLabel } from "./Code.ts"
@@ -644,12 +643,7 @@ export const CodeSessionPage = Html.component({
 			)
 		},
 	})
-	.pipe(
-		Component.provide(SendCode.layer),
-		Component.provide(EndCode.layer),
-		Component.provide(RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
-		Component.provide(CodeFeed.layer),
-	)
+	.pipe(Component.provide(CodeFeed.layer))
 
 /** How long ago, in words: "just now", "5 minutes ago". */
 const ago = (at: number, now: number | null) => {

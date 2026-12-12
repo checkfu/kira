@@ -216,6 +216,16 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 	)
 }
 
+/**
+ * The commands a session is steered with: sending to it, ending it, starting it again. Wired
+ * once with the app's other services, so any screen (a session's page, a thread) just uses them.
+ */
+export const CodeCommands = Layer.mergeAll(
+	SendCode.layer,
+	EndCode.layer,
+	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
+)
+
 /** Why a start failed, in the person's words. */
 export const failureWords = (failure: "refused" | "unreachable" | "settings") =>
 	failure === "refused"
