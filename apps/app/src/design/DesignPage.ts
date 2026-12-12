@@ -208,7 +208,7 @@ const TabPoint = Schema.Struct({ from: Schema.String, tab: Schema.Finite, ...Can
 const DesignPageMessage = UiSchema.TaggedEnum({
 	...stageMessages,
 	PickedPage: { page: Schema.String },
-	PickedLayer: { layer: Schema.String },
+	PickedLayer: { layer: Schema.String, shift: Schema.Boolean },
 	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
@@ -328,6 +328,12 @@ const labelOf = (layer: Layer) =>
 			? layer.content
 			: layer.kind
 		: layer.name
+/** The other layers picked with the selected one: none once another is selected. */
+const alsoOf = (model: {
+	readonly selected: string | null
+	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
+}): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
+
 /** The page a layer is on: its own, or the page of the top layer holding it. */
 const pageOf = (layers: ReadonlyArray<Layer>, layer: Layer): string | undefined => {
 	let at: Layer | undefined = layer
@@ -411,6 +417,33 @@ const sizedBy =
  * there (onto itself or into what is in it). Only a frame stands on a page by itself, so
  * anything else dropped beside a top frame goes inside it.
  */
+/** The layers picked: the one the inspector shows, and the others with it. */
+export interface Picked {
+	readonly selected: string | null
+	readonly also: ReadonlyArray<string>
+}
+
+/**
+ * The selection after a press with shift: the layer joins the others selected, or leaves them;
+ * the first one picked stays the one the inspector shows, until it is the one let go.
+ */
+export const widened = (
+	selected: string | null,
+	also: ReadonlyArray<string>,
+	layer: string,
+): Picked => {
+	if (selected === null) {
+		return { selected: layer, also: [] }
+	}
+	if (layer === selected) {
+		const [next = null, ...rest] = also
+		return { selected: next, also: rest }
+	}
+	return also.includes(layer)
+		? { selected, also: also.filter((each) => each !== layer) }
+		: { selected, also: [...also, layer] }
+}
+
 export const dropped = (
 	layers: ReadonlyArray<Layer>,
 	id: string,
@@ -497,6 +530,11 @@ export const DesignPage = Html.component({
 		/** the page shown; null until one is picked: the first */
 		page: Schema.NullOr(Schema.String),
 		selected: Schema.NullOr(Schema.String),
+		/** the other layers picked with shift, while `with` is the one selected */
+		also: Schema.Struct({
+			with: Schema.NullOr(Schema.String),
+			layers: Schema.Array(Schema.String),
+		}),
 		/** the text whose words are being typed on the canvas */
 		typing: Schema.NullOr(Schema.String),
 		/** the color property of the selected layer whose picker is open */
@@ -573,6 +611,7 @@ export const DesignPage = Html.component({
 	init: () => ({
 		page: null,
 		selected: null,
+		also: { with: null, layers: [] },
 		typing: null,
 		picking: null,
 		tint: null,
@@ -612,6 +651,20 @@ export const DesignPage = Html.component({
 				),
 			)
 		// the selected layer one step back or forward among the layers beside it
+		// a press picks one layer; with shift it adds to the layers picked, or takes one away
+		const pick = (layer: string | null, shift: boolean) => {
+			const picked =
+				shift && layer !== null
+					? widened($.model.selected, alsoOf($.model), layer)
+					: { selected: layer, also: [] }
+			return $.evolve({
+				selected: picked.selected,
+				also: { with: picked.selected, layers: [...picked.also] },
+				picking: null,
+				tint: null,
+				sizing: null,
+			})
+		}
 		const order = (direction: 1 | -1) => {
 			if (selected === undefined) {
 				return $.model
@@ -835,10 +888,8 @@ export const DesignPage = Html.component({
 				})
 			},
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
-			PickedLayer: ({ layer }) =>
-				$.evolve({ selected: layer, picking: null, tint: null, sizing: null }),
-			PressedLayer: ({ layer }) =>
-				$.evolve({ selected: layer, picking: null, tint: null, sizing: null }),
+			PickedLayer: ({ layer, shift }) => pick(layer, shift),
+			PressedLayer: ({ layer, shift }) => pick(layer, shift),
 			Measured: ({ box }) => $.evolve({ box }),
 			// someone who left takes their pointers with them
 			Here: ({ people }) =>
@@ -967,16 +1018,21 @@ export const DesignPage = Html.component({
 				if (key === "Escape") {
 					return $.evolve({ selected: null })
 				}
-				if (
-					(key === "Backspace" || key === "Delete") &&
-					selected !== undefined &&
-					!selected.locked
-				) {
-					return edit([
-						{ _tag: "SetLayer", layer: selected.id, slot: "deleted", value: "1" },
-					]).evolve({
-						selected: null,
-					})
+				if ((key === "Backspace" || key === "Delete") && selected !== undefined) {
+					// every layer picked goes in one edit, but not a locked one
+					const gone = [selected.id, ...alsoOf($.model)].filter(
+						(id) => layers.find((each) => each.id === id)?.locked === false,
+					)
+					return gone.length === 0
+						? $.model
+						: edit(
+								gone.map((id) => ({
+									_tag: "SetLayer" as const,
+									layer: id,
+									slot: "deleted" as const,
+									value: "1",
+								})),
+							).evolve({ selected: null })
 				}
 				if (key === "]" || key === "[") {
 					return order(key === "]" ? 1 : -1)
@@ -1101,16 +1157,19 @@ export const DesignPage = Html.component({
 				selected === undefined || content === selected.content
 					? $.model
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content }]),
+			// a style set in the inspector goes on every layer picked, as one edit
 			Styled: ({ props, value }) =>
 				selected === undefined
 					? $.model
 					: edit(
-							props.map((prop) => ({
-								_tag: "SetStyle" as const,
-								layer: selected.id,
-								prop,
-								value: value === "" ? null : value,
-							})),
+							[selected.id, ...alsoOf($.model)].flatMap((layer) =>
+								props.map((prop) => ({
+									_tag: "SetStyle" as const,
+									layer,
+									prop,
+									value: value === "" ? null : value,
+								})),
+							),
 						),
 			// a refused color is no longer shown
 			Edited: ({ reason }) =>
@@ -1142,6 +1201,7 @@ export const DesignPage = Html.component({
 		const { tops, inside } = arranged(layers, page?.id)
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
+		const also = new Set(alsoOf(model))
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
@@ -1209,11 +1269,13 @@ export const DesignPage = Html.component({
 									...sx(
 										styles.row,
 										depth > 0 && styles.inner,
-										layer.id === model.selected && styles.current,
+										(layer.id === model.selected || also.has(layer.id)) && styles.current,
 										layer.hidden && styles.faded,
 									),
 								})
-								.on("click", DesignPageMessage.PickedLayer({ layer: layer.id }))
+								.on("click", ({ shift }) =>
+									DesignPageMessage.PickedLayer({ layer: layer.id, shift }),
+								)
 								.on("dblclick", DesignPageMessage.RenamingLayer({ layer: layer.id }))
 								// as a file is renamed: F2 on its row
 								.on("keydown", ({ key }) =>
@@ -1420,6 +1482,7 @@ export const DesignPage = Html.component({
 									]
 								: [],
 						),
+						also,
 						theirs: new Map(
 							model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
 								point.layer === null ? [] : [[point.layer, personColor(point.from)]],
