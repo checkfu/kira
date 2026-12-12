@@ -417,8 +417,10 @@ export const handlers = (
 				)
 				const files = board.files.inThread(homeType, home)
 				const emoji = board.emoji.inThread(homeType, home)
+				const asked = board.code.askedInThread(homeType, home)
 				return thread.map((message) => ({
 					...message,
+					sessions: asked.flatMap((each) => (each.message === message.id ? [each.session] : [])),
 					outside: outside.has(message.id),
 					files: files.filter((file) => file.home === message.id),
 					emoji: emoji.flatMap((each) =>
