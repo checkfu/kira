@@ -5,7 +5,7 @@ import { Effect, Stream } from "effect"
 import { GlyphView, NoOne } from "./Glyph.ts"
 import { sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, font, space, stroke, weight } from "./tokens.stylex.ts"
+import { color, corner, density, font, signal, space, stroke, weight } from "./tokens.stylex.ts"
 
 // Typed properties, as the work-object kit shares them: List, Table, Board, Timeline and Detail
 // describe their rows, columns and fields with these, so an app maps its own domain onto plain
@@ -118,6 +118,8 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	number: { fontVariantNumeric: "tabular-nums" },
+	// a percent with its ring: the ring, a small gap, the number
+	meter: { display: "inline-flex", alignItems: "center", gap: space.xs },
 	// a long address ends in an ellipsis inside its cell; the title holds the whole of it
 	link: {
 		display: "inline-block", maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom",
@@ -419,8 +421,15 @@ export const ValueView = <M>(
 			)
 		case "checkbox":
 			return h.span.attrs(sx(styles.value)).children(value === true ? "✓" : "")
-		case "number":
-			return h.span.attrs(sx(styles.value, styles.number)).children(formatValue(property, value, locale))
+		case "number": {
+			const words = formatValue(property, value, locale)
+			return property.format?.style === "percent" && property.format.ring === true && typeof value === "number"
+				? h.span.attrs(sx(styles.value, styles.number, styles.meter)).children(
+						GlyphView(h, { _tag: "Ring", color: value >= 1 ? signal.success : color.muted, progress: Math.max(0, Math.min(1, value)), label: words }),
+						words,
+					)
+				: h.span.attrs(sx(styles.value, styles.number)).children(words)
+		}
 		case "url":
 			return h.a
 				.attrs({
