@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { codeSessionsOf } from "./Code.ts"
-import { DISPLAY, rowOf } from "./CodeRows.ts"
+import { DISPLAY, isOver, rowOf } from "./CodeRows.ts"
 import {
 	EditCode,
 	failureText,
@@ -31,6 +31,8 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 const OTHERS = ":others"
 /** The group of everyone else's sessions. */
 const TEAM = ":team"
+/** The group of your sessions that are over. */
+const ENDED = ":ended"
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
@@ -74,11 +76,14 @@ export const CodeSidebar = Html.component({
 		const go = (route: typeof AppRoute.Type) =>
 			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
 		return CodeSidebarMessage.match(message, {
-			ToggledGroup: ({ group, collapsed }) =>
-				$.evolve({
+			ToggledGroup: ({ group, collapsed: asked }) => {
+				// the Ended group is closed until opened: listed, it is open
+				const collapsed = group === ENDED ? !asked : asked
+				return $.evolve({
 					collapsed: (all) =>
 						collapsed ? [...all.filter((g) => g !== group), group] : all.filter((g) => g !== group),
-				}),
+				})
+			},
 			RequestedOpen: ({ href }) => {
 				const id = /^\/code\/([^/]+)$/u.exec(href)?.[1]
 				return id === undefined ? $.model : $.run(go(AppRoute.CodeSession({ params: { id } })))
@@ -108,9 +113,12 @@ export const CodeSidebar = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const everyones = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
-		// yours, by project; then everyone else's, to watch
-		const sessions = everyones.filter((s) => s.owner === me?.email)
-		const others = everyones.filter((s) => me !== undefined && s.owner !== me.email)
+		// yours that are live, by project; then everyone else's live ones, to watch; then yours that are over
+		const sessions = everyones.filter((s) => s.owner === me?.email && !isOver(s.life))
+		const over = everyones.filter((s) => s.owner === me?.email && isOver(s.life))
+		const others = everyones.filter(
+			(s) => me !== undefined && s.owner !== me.email && !isOver(s.life),
+		)
 		const projects = liveProjectsOf(h.queries.projects)
 		const now = nowOf(h)
 		const groups: Array<WorkspaceGroup> = projects
@@ -144,6 +152,16 @@ export const CodeSidebar = Html.component({
 					return rowOf(s, now, whose)
 				}),
 				collapsed: model.collapsed.includes(TEAM),
+				readOnly: true,
+			})
+		}
+		if (over.length > 0) {
+			groups.push({
+				id: ENDED,
+				name: "Ended",
+				workspaces: over.map((s) => rowOf(s, now)),
+				// closed until opened: what is over stays out of the way
+				collapsed: !model.collapsed.includes(ENDED),
 				readOnly: true,
 			})
 		}

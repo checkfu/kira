@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, sseOf } from "./Checkfu.ts"
+import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 
 /**
@@ -54,6 +55,8 @@ const runOf = (session: CodeSession) =>
 
 /** The host's event that a run is over for good. */
 const TERMINATED = "session.status_terminated"
+/** How old an event may be and still say how a session stands now. */
+const FRESH = 60_000
 
 /**
  * A run's feed, with the board told when the host says the run is over: by
@@ -72,9 +75,27 @@ export const keepingEnd =
 			Effect.catchCause((cause) => Effect.logWarning("Code: an ended run was not kept", cause)),
 		)
 		return feed.pipe(
-			Stream.tap((item) =>
-				item._tag === "Event" && item.event.type === TERMINATED ? ended : Effect.void,
-			),
+			Stream.tap((item) => {
+				if (item._tag !== "Event") {
+					return Effect.void
+				}
+				if (item.event.type === TERMINATED) {
+					return ended
+				}
+				// how its agent stands, kept as it is seen: rows say it without opening the session
+				const standing = standingAfter(item.event)
+				return standing === undefined
+					? Effect.void
+					: Effect.flatMap(Clock.currentTimeMillis, (at) =>
+							// a page that opens replays the session from its start: only what is new now counts
+							Date.parse(item.event.at) < at - FRESH
+								? Effect.void
+								: Effect.andThen(
+										Effect.sync(() => stand(board, id, standing, at)),
+										told,
+									),
+						)
+			}),
 			Stream.tapError((error) => (isGone(error) ? ended : Effect.void)),
 		)
 	}

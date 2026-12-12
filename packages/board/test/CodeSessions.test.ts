@@ -216,6 +216,7 @@ describe("code sessions", () => {
 				_tag: "Hosted",
 				run: "run_1",
 				ended: false,
+				standing: null,
 			})
 			assert.deepStrictEqual(code.attach("h1", "run_1", ada(3), "k3").life._tag, "Hosted")
 			refused("IdTaken", () => code.attach("h1", "run_2", ada(4), "k4"))
@@ -260,14 +261,51 @@ describe("code sessions", () => {
 				_tag: "Hosted",
 				run: "run_1",
 				ended: true,
+				standing: null,
 			})
 			// said again it changes nothing, not even when it was said
 			const again = code.finished("h1", 20)
 			assert.deepStrictEqual([again.life._tag, again.updatedAt], ["Hosted", 9])
 			assert.deepStrictEqual(
 				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.life,
-				{ _tag: "Hosted", run: "run_1", ended: true },
+				{ _tag: "Hosted", run: "run_1", ended: true, standing: null },
 			)
+		})
+
+		it("stands as the server last saw it: a reading with its time, no history, none once over", () => {
+			const { code, history } = board()
+			code.host(HOSTED, ada(1), "k1")
+			// no run yet, or on a machine: nothing stands
+			refused("BadInput", () => code.stood("h1", "working", 2))
+			code.start(NEW, claude, "k8")
+			refused("BadInput", () => code.stood(NEW.id, "working", 2))
+			refused("NotFound", () => code.stood("nope", "working", 2))
+			code.attach("h1", "run_1", ada(3), "k3")
+			const working = code.stood("h1", "working", 5)
+			assert.deepStrictEqual(
+				[working.life, working.updatedAt],
+				[{ _tag: "Hosted", run: "run_1", ended: false, standing: "working" }, 5],
+			)
+			// said again it changes nothing, not even when; a new standing is kept with its time
+			assert.strictEqual(code.stood("h1", "working", 7).updatedAt, 5)
+			const waiting = code.stood("h1", "waiting", 8)
+			assert.deepStrictEqual(
+				[waiting.life, waiting.updatedAt],
+				[{ _tag: "Hosted", run: "run_1", ended: false, standing: "waiting" }, 8],
+			)
+			assert.strictEqual(
+				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.life._tag,
+				"Hosted",
+			)
+			assert.ok(!history("code_session", "h1").some((line) => line.field === "state"))
+			// over, it stands no way, and nothing makes it stand again
+			assert.deepStrictEqual(code.finished("h1", 9).life, {
+				_tag: "Hosted",
+				run: "run_1",
+				ended: true,
+				standing: null,
+			})
+			refused("BadInput", () => code.stood("h1", "idle", 10))
 		})
 
 		it("has no terminal, and no machine may speak for it", () => {
