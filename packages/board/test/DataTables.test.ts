@@ -25,7 +25,8 @@ const refused = (tag: RefusalTag, work: () => void, words?: string) => {
 }
 
 const board = () => {
-	const made = makeBoard(memory())
+	const sql = memory()
+	const made = { ...makeBoard(sql), sql }
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.people.invite(BOB, person(ADA, 2))
 	made.people.join(BOB, "Bob", person(BOB, 3))
@@ -238,7 +239,7 @@ describe("a table's rows", () => {
 		)
 	})
 
-	it("keep only the written cells in each line, and an undo puts back each that still stands", () => {
+	it("keep only the written cells in each line, and refuse an undo when one of them moved since", () => {
 		const { tables, records } = tasks()
 		tables.setCells(
 			"r1",
@@ -247,7 +248,6 @@ describe("a table's rows", () => {
 			person(ADA, 40),
 			"k1",
 		)
-		tables.setCells("r1", { f_size: 5 }, { f_size: 8 }, person(BOB, 41), "k2")
 		const [first] = records.history("row", "r1").filter((line) => line.field === "cells")
 		assert.deepStrictEqual(
 			[first?.was, first?.now],
@@ -256,16 +256,46 @@ describe("a table's rows", () => {
 				JSON.stringify({ f_name: "Write it", f_size: 5 }),
 			],
 		)
-		// Bob has moved the size since: undoing Ada's write puts back only the name
-		records.undo(first?.seq ?? 0, person(ADA, 42), "k-undo")
+		// Bob moves the size: undoing Ada's write is refused, as any undo over a later change is
+		tables.setCells("r1", { f_size: 5 }, { f_size: 8 }, person(BOB, 41), "k2")
+		refused("Changed", () => records.undo(first?.seq ?? 0, person(ADA, 42), "k-undo"))
 		assert.deepStrictEqual(
 			[tables.row("r1")?.cells["f_name"], tables.row("r1")?.cells["f_size"]],
-			["Write the post", 8],
+			["Write it", 8],
 		)
-		// and an undo of that undo puts the name forward again
+		// Bob's write undoes, then Ada's, leaving her later write of another cell alone
+		tables.setCells("r1", { f_state: null }, { f_state: "On it" }, person(ADA, 43), "k3")
+		const lines = records.history("row", "r1").filter((line) => line.field === "cells")
+		records.undo(lines[1]?.seq ?? 0, person(BOB, 44), "k-undo-bob")
+		records.undo(first?.seq ?? 0, person(ADA, 45), "k-undo-ada")
+		assert.deepStrictEqual(tables.row("r1")?.cells, {
+			f_name: "Write the post",
+			f_size: 3,
+			f_state: "On it",
+		})
+		// and an undo of that undo puts both forward again
 		const undone = records.history("row", "r1").at(-1)
-		records.undo(undone?.seq ?? 0, person(ADA, 43), "k-redo")
-		assert.strictEqual(tables.row("r1")?.cells["f_name"], "Write it")
+		records.undo(undone?.seq ?? 0, person(ADA, 46), "k-redo")
+		assert.deepStrictEqual(
+			[tables.row("r1")?.cells["f_name"], tables.row("r1")?.cells["f_size"]],
+			["Write it", 5],
+		)
+	})
+
+	it("read only the cells of fields their table has, and nothing from cells that can't be read", () => {
+		const { tables, sql } = tasks()
+		tables.setCells("r1", { f_name: "Write the post" }, { f_name: "Kept" }, person(ADA, 50), "k1")
+		sql.run(
+			"UPDATE data_rows SET cells = ? WHERE id = 'r1'",
+			JSON.stringify({ f_name: "Kept", f_gone: "never a field here" }),
+		)
+		assert.deepStrictEqual(tables.row("r1")?.cells, { f_name: "Kept" })
+		assert.deepStrictEqual(
+			tables.rows("t1", { take: 10 }).rows.find((row) => row.id === "r1")?.cells,
+			{ f_name: "Kept" },
+		)
+		sql.run("UPDATE data_rows SET cells = 'not json' WHERE id = 'r1'")
+		assert.deepStrictEqual(tables.row("r1")?.cells, {})
 	})
 
 	it("stay in their table, page in the order they came, and follow the schema they were written to", () => {
