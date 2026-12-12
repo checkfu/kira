@@ -421,6 +421,22 @@ export const handlers = (
 			change("ViewShare", headers, (actor) => board.views.share(id, shared, actor)),
 		ViewEdit: ({ id, field, was, now, key }, { headers }) =>
 			change("ViewEdit", headers, (actor) => board.views.change(id, field, was, now, actor, key)),
+		ErrorList: ({ state }, { headers }) =>
+			read("ErrorList", headers, () => board.errors.list(state)),
+		ErrorGet: ({ id }, { headers }) =>
+			read("ErrorGet", headers, (actor) => {
+				const group = board.errors.get(id)
+				if (group === undefined) {
+					throw refusal("NotFound")
+				}
+				return {
+					group,
+					samples: board.errors.samples(id),
+					counts: board.errors.counts(id, actor.at),
+				}
+			}),
+		ErrorEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("ErrorEdit", headers, (actor) => board.errors.edit(id, field, was, to, actor, key)),
 		TableList: ({ project }, { headers }) =>
 			read("TableList", headers, () => board.tables.list(project)),
 		TableGet: ({ id }, { headers }) =>

@@ -181,6 +181,11 @@ const REACH = {
 	ViewRename: { person: "View" },
 	ViewShare: { person: "View" },
 	ViewEdit: { person: "View" },
+	ErrorList: "read",
+	ErrorGet: "read",
+	ErrorEdit: {
+		notYet: "a door act to resolve or assign an error group comes with the errors screens",
+	},
 	TableList: "read",
 	TableGet: "read",
 	RowList: "read",

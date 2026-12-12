@@ -958,4 +958,47 @@ CREATE INDEX data_rows_paging ON data_rows (table_id, archived, created_at, id);
 ALTER TABLE code_sessions ADD COLUMN issue TEXT;
 CREATE INDEX code_sessions_issue ON code_sessions (issue) WHERE issue IS NOT NULL;
 `,
+	// errors from the team's own Worker: a group per kind, its counts by release and ten
+	// minutes, and a few scrubbed samples; counts and samples are kept 30 days
+	`CREATE TABLE error_groups (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	fingerprint TEXT NOT NULL,
+	title TEXT NOT NULL,
+	state TEXT NOT NULL DEFAULT 'open',
+	how TEXT,
+	first_release TEXT NOT NULL,
+	last_release TEXT NOT NULL,
+	resolved_release TEXT,
+	spike_window INTEGER,
+	opened INTEGER NOT NULL DEFAULT 1,
+	project TEXT,
+	assignee TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	overflow INTEGER NOT NULL DEFAULT 0,
+	last_seen INTEGER NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX error_groups_new ON error_groups (source, overflow, created_at);
+CREATE INDEX error_groups_seen ON error_groups (state, archived, last_seen);
+CREATE TABLE error_counts (
+	group_id TEXT NOT NULL,
+	release TEXT NOT NULL,
+	slot INTEGER NOT NULL,
+	count INTEGER NOT NULL,
+	PRIMARY KEY (group_id, release, slot)
+);
+CREATE INDEX error_counts_slot ON error_counts (slot);
+CREATE TABLE error_samples (
+	id INTEGER PRIMARY KEY,
+	group_id TEXT NOT NULL,
+	release TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	message TEXT NOT NULL,
+	text TEXT NOT NULL
+);
+CREATE INDEX error_samples_group ON error_samples (group_id, release, at);
+CREATE INDEX error_samples_at ON error_samples (at);
+`,
 ]
