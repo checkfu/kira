@@ -921,4 +921,35 @@ ALTER TABLE code_sessions ADD COLUMN unsent INTEGER;
 -- the upload is swept like any other nobody attached
 ALTER TABLE imports ADD COLUMN file TEXT;
 `,
+	`
+-- A table: fields kept on it as one value (each change a line of its history, the schema's
+-- version growing with each), at the top of the workspace (home null, where it may name a
+-- project) or in a doc (home doc:<id>). Its rows are records whose cells are one value each,
+-- read a page at a time in the order they were added.
+CREATE TABLE data_tables (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	home TEXT,
+	project TEXT,
+	fields TEXT NOT NULL DEFAULT '[]',
+	schema INTEGER NOT NULL DEFAULT 0,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX data_tables_home ON data_tables (home, archived, created_at);
+CREATE TABLE data_rows (
+	id TEXT PRIMARY KEY,
+	table_id TEXT NOT NULL,
+	cells TEXT NOT NULL DEFAULT '{}',
+	schema INTEGER NOT NULL DEFAULT 0,
+	assignee TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX data_rows_paging ON data_rows (table_id, archived, created_at, id);
+`,
 ]

@@ -45,6 +45,23 @@ export interface RecordType {
 	readonly belongingTo?: (typeName: string, id: string) => ReadonlyArray<string>
 	/** Whether anything still points at the record: a purge is refused while it does. */
 	readonly hasChildren?: (id: string) => boolean
+	/**
+	 * A field whose value has parts (a row's cells): a change of it writes the whole value to its
+	 * column, while its line holds only the parts that moved, before and after. Undoing a line
+	 * puts back each of its parts that still stands, through `revert`, and leaves the rest.
+	 */
+	readonly parts?: {
+		readonly field: string
+		/**
+		 * The value with a line's parts put back where they still stand, and the parts it puts
+		 * back as a line of its own; undefined when none still stands.
+		 */
+		readonly revert: (
+			record: Row,
+			was: Value,
+			now: Value,
+		) => { readonly full: Value; readonly was: Value; readonly now: Value } | undefined
+	}
 }
 
 const Row = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null]))
@@ -160,6 +177,41 @@ export const makeRecords = (
 		)
 		type.follow?.(before, field, to)
 		record(key, type, id, field, was, to, actor, undoes)
+	}
+	/**
+	 * Changes a field with parts (see `RecordType.parts`): the column takes `full`, and the line
+	 * holds only `was` and `now`, the parts that moved. The caller has checked each part was as
+	 * its caller saw it.
+	 */
+	const changeParts = (
+		type: RecordType,
+		id: string,
+		field: string,
+		full: Value,
+		was: Value,
+		now: Value,
+		actor: Actor,
+		key: string,
+		undoes: number | null,
+	) => {
+		if (type.parts?.field !== field) {
+			throw refusal("BadInput", `The ${field} of a ${type.name} has no parts.`)
+		}
+		accepted(type, field, full)
+		const before = existing(type, id)
+		type.mayChange?.(before, actor, field)
+		if (before["archived"] === 1) {
+			throw refusal("Archived")
+		}
+		type.checkChange?.(before, field, full)
+		sql.run(
+			`UPDATE ${type.table} SET "${field}" = ?, updated_at = ? WHERE id = ?`,
+			stored(full),
+			actor.at,
+			id,
+		)
+		type.follow?.(before, field, full)
+		record(key, type, id, field, was, now, actor, undoes)
 	}
 	/** Deletes a record's row and what its history lines held. */
 	const erase = (from: RecordType, id: string) => {
@@ -293,6 +345,16 @@ export const makeRecords = (
 			if (line.field === "created") {
 				change(type, line.record, "archived", false, true, actor, key, seq)
 			} else if (
+				type.parts?.field === line.field &&
+				Schema.is(Value)(line.was) &&
+				Schema.is(Value)(line.now)
+			) {
+				const back = type.parts.revert(existing(type, line.record), line.was, line.now)
+				if (back === undefined) {
+					throw refusal("Changed")
+				}
+				changeParts(type, line.record, line.field, back.full, back.was, back.now, actor, key, seq)
+			} else if (
 				(line.field === "archived" || line.field in type.fields) &&
 				Schema.is(Value)(line.was) &&
 				Schema.is(Value)(line.now) &&
@@ -335,6 +397,18 @@ export const makeRecords = (
 			actor: Actor,
 			key: string,
 		) => change(typeOf(typeName), id, field, was, to, actor, key, null),
+
+		/** Changes some parts of a field with parts; see `changeParts` above. */
+		editParts: (
+			typeName: string,
+			id: string,
+			field: string,
+			full: Value,
+			was: Value,
+			now: Value,
+			actor: Actor,
+			key: string,
+		) => changeParts(typeOf(typeName), id, field, full, was, now, actor, key, null),
 
 		/** Changes one field, folding it into the caller's own latest line of it; see `amend` above. */
 		amend: (
