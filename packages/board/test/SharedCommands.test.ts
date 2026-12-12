@@ -187,6 +187,11 @@ const REACH = {
 	ErrorList: "read",
 	ErrorGet: "read",
 	DeployList: "read",
+	DashboardList: "read",
+	DashboardGet: "read",
+	QuestionAsk: "read",
+	DashboardCreate: { person: "Dashboard" },
+	DashboardEdit: { person: "Dashboard" },
 	ErrorEdit: {
 		notYet: "a door act to resolve or assign an error group comes with the errors screens",
 	},
