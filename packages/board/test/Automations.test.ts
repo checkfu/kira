@@ -760,3 +760,52 @@ describe("a dry run", () => {
 		assert.strictEqual(made.automations.get("a1")?.errorsInRow, 0)
 	})
 })
+
+/** a1 runs a2 as its one step; a2 is made, and on when asked. */
+const parentAndChild = (childOn: boolean) => {
+	const made = board()
+	made.automations.create({ id: "a2", title: "Post the summary" }, ada(4), "a2")
+	if (childOn) {
+		const child = made.automations.saveDraft("a2", 0, morning, ada(5), "c1")
+		made.automations.turnOn("a2", 1, child.digest, {}, ada(6), "c-on")
+		made.automations.sent("a2", "aut_2", made.automations.work().send[0]?.digest ?? "")
+	}
+	const parent = made.automations.saveDraft(
+		"a1",
+		0,
+		{ ...morning, start: "child", steps: { child: { kind: "sub", automation: "a2", next: null } } },
+		ada(7),
+		"p1",
+	)
+	made.automations.turnOn("a1", 1, parent.digest, {}, ada(8), "p-on")
+	manual(made, "k1", 20)
+	return made
+}
+
+describe("another automation run as a step", () => {
+	it("is admitted once for each visit, one deeper in the chain, for the same person", () => {
+		const made = parentAndChild(true)
+		const first = made.automations.child("a1.1", "child", 1, 21)
+		assert.deepStrictEqual(made.automations.child("a1.1", "child", 1, 22), first)
+		assert.deepStrictEqual(first, { outcome: "admitted", run: "a2.1" })
+		const run = made.automations.run("a2.1")
+		assert.deepStrictEqual(
+			[run?.cause, run?.depth, run?.forPerson, run?.dry],
+			[{ kind: "run", run: "a1.1" }, 1, ADA, false],
+		)
+		assert.deepStrictEqual(made.automations.child("a1.1", "child", 2, 23), {
+			outcome: "admitted",
+			run: "a2.2",
+		})
+	})
+
+	it("starts nothing when the other automation is off, or the step runs none", () => {
+		const made = parentAndChild(false)
+		assert.deepStrictEqual(made.automations.child("a1.1", "child", 1, 21), {
+			outcome: "dropped",
+			why: "Post the summary is off.",
+		})
+		assert.strictEqual(made.automations.child("a1.1", "nothing", 1, 22).outcome, "dropped")
+		assert.deepStrictEqual(made.automations.runs("a2"), [])
+	})
+})

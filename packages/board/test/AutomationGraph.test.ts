@@ -132,7 +132,7 @@ describe("an automation as Checkfu's workflow", () => {
 		)
 	})
 
-	it("puts a loop's step inside it, and runs another automation by its Checkfu id", () => {
+	it("puts a loop's step inside it, and waits for another automation Kira runs as a step", () => {
 		const made = graphOf(
 			definition({
 				each: {
@@ -158,7 +158,11 @@ describe("an automation as Checkfu's workflow", () => {
 						do: { type: "http", method: "POST", url: "{{trigger.item}}", body: "{}" },
 						then: { out: "other", error: null },
 					},
-					other: { type: "run", automation_id: "aut_2", then: { out: null, error: null } },
+					other: {
+						type: "wait",
+						until: { signal: "other", timeout: 86_400 },
+						then: { out: null, timed_out: null },
+					},
 				},
 			},
 		})

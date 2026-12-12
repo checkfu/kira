@@ -80,6 +80,8 @@ export const covers = (targets: ReadonlyArray<string>, repo: string): boolean =>
 	targets.includes(repo)
 
 const Created = Schema.Struct({ id: Schema.String })
+/** The one-time token that wakes a run waiting at a signal. */
+const SignalToken = Schema.Struct({ token: Schema.String })
 
 /** A run on Checkfu, with the fields Kira mirrors; the rest are ignored. */
 export const CheckfuRun = Schema.Struct({
@@ -783,6 +785,23 @@ export const makeCheckfu = (
 				),
 			).pipe(Effect.asVoid)
 
+		/**
+		 * Wakes a run waiting at a signal: its one-time token is read, then handed back. A run no
+		 * longer waiting there refuses, and is as it was.
+		 */
+		const signal = (checkfuRun: string, at: { readonly node: string; readonly visit: number }) =>
+			Effect.gen(function* () {
+				const { token } = yield* json(
+					SignalToken,
+					HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}/signal_token`),
+				)
+				yield* send(
+					HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/resume`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ node: at.node, visit: at.visit, token }),
+					),
+				)
+			})
+
 		/** Stops a run; one already over stays as it ended. */
 		const cancelRun = (checkfuRun: string) =>
 			send(HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/cancel`)).pipe(
@@ -797,6 +816,7 @@ export const makeCheckfu = (
 			twin,
 			runAutomation,
 			rerun,
+			signal,
 			automationRun,
 			cancelRun,
 			resolveApproval,

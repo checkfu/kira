@@ -55,7 +55,7 @@ const refused = (error: CheckfuError) =>
 
 type Calls = Pick<
 	Checkfu,
-	"twin" | "runAutomation" | "rerun" | "automationRun" | "cancelRun" | "resolveApproval"
+	"twin" | "runAutomation" | "rerun" | "signal" | "automationRun" | "cancelRun" | "resolveApproval"
 >
 
 /** What a dry run's stand-in for an outward step gives back. */
@@ -63,7 +63,6 @@ const readDry = Schema.decodeUnknownOption(
 	Schema.Struct({
 		dry: Schema.Literal(true),
 		would_send: Schema.optional(Schema.Json),
-		would_run: Schema.optional(Schema.Json),
 	}),
 )
 
@@ -72,9 +71,7 @@ export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
 	run.steps.flatMap((step) =>
 		Option.match(readDry(step.output), {
 			onNone: () => [],
-			onSome: (output) => [
-				{ step: step.node, would: output.would_send ?? output.would_run ?? null },
-			],
+			onSome: (output) => [{ step: step.node, would: output.would_send ?? null }],
 		}),
 	)
 /** The step a run failed at: the last one that says what went wrong. */
@@ -224,6 +221,29 @@ export const makeAutomationRunner = (
 				}
 			} else {
 				const wait = read.success.wait
+				if (read.success.status === "waiting" && wait?.kind === "signal") {
+					// another automation run as a step: Kira admits it, then wakes this run when it is done
+					const at = { node: wait.node, visit: wait.visit ?? 1 }
+					const sub = board.automations.child(going.run, at.node, at.visit, now())
+					const child = sub.outcome === "admitted" ? board.automations.run(sub.run) : undefined
+					const failed =
+						sub.outcome !== "admitted" || (child?.state === "ended" && child.endedHow !== "done")
+					if (failed) {
+						const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
+						if (stopped._tag === "Success") {
+							board.automations.ended(going.run, "failed", spent, now())
+						}
+						continue
+					}
+					if (child?.state === "ended") {
+						const woke = yield* Effect.result(checkfu.signal(going.checkfuRun, at))
+						if (woke._tag === "Failure") {
+							yield* Effect.logWarning(
+								`automations: ${going.run} could not be woken: ${woke.failure.message}`,
+							)
+						}
+					}
+				}
 				if (read.success.status === "waiting" && wait?.kind === "approval") {
 					const at = { node: wait.node, visit: wait.visit ?? 1 }
 					const answer = board.automations.yesFor(
