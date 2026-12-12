@@ -202,6 +202,7 @@ const REACH = {
 	AutomationEdit: { notYet: "renaming or archiving an automation is on its page for now" },
 	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
 	AutomationTurnOn: { person: "TurnOnAutomation" },
+	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationTurnOff: { act: ["AutomationTurnOff"] },
 	AutomationRunNow: { act: ["AutomationRun"] },
 	ErrorEdit: {

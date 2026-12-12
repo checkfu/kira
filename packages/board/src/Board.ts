@@ -21,6 +21,7 @@ import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
 import { automationRunType, automationType, makeAutomations } from "./Automations.ts"
+import { makeDeliveries } from "./Deliveries.ts"
 import type { Automations } from "./Automations.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
@@ -162,6 +163,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const deploys = makeDeploys(sql, records)
 	const dashboards = makeDashboards(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
+	const deliveries = makeDeliveries(sql)
 	const automations = makeAutomations(sql, records, (id) => {
 		const bot = bots.get(id)
 		return bot !== undefined && bot.connected && !bot.paused && bot.mayWrite
@@ -370,6 +372,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		deploys,
 		dashboards,
 		automations,
+		deliveries,
 		/** Asks a question of the lake; see Questions.ts. */
 		ask: (question: Question, now: number) => ask(sql, question, now),
 		botMentions,

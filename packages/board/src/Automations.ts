@@ -364,6 +364,8 @@ export interface Trigger_ {
 	readonly forPerson?: string
 	/** A smaller budget for this run; never more than the version's. */
 	readonly budget?: number
+	/** What was delivered with it, as JSON: a webhook's body. */
+	readonly input?: string
 }
 
 /** Whether a version reaches outside content on its own: a web request does. */
@@ -407,6 +409,9 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
 	outside, budget, spent, depth, state, ended_how AS endedHow, created_at AS createdAt,
 	started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
 
+/** How long an address just replaced still works, so a sender being changed drops nothing. */
+export const HOOK_OVERLAP = 10 * 60 * 1000
+
 /** How a run ended. Over its budget counts as failed. */
 export type EndedHow = "done" | "failed" | "stopped" | "over_budget"
 
@@ -419,7 +424,12 @@ export interface Work {
 		readonly checkfuId: string | null
 		readonly translated: Translated
 	}>
-	readonly start: ReadonlyArray<{ readonly run: AutomationRun; readonly checkfuId: string }>
+	readonly start: ReadonlyArray<{
+		readonly run: AutomationRun
+		readonly checkfuId: string
+		/** what a webhook delivered, as JSON */
+		readonly input: string | null
+	}>
 	readonly follow: ReadonlyArray<{
 		readonly run: string
 		readonly checkfuRun: string
@@ -526,7 +536,7 @@ export const automationType = (sql: Sql): RecordType => ({
 	table: "automations",
 	fields: FIELDS,
 	// what only the server writes: a new draft, and turning a version on or off
-	facts: ["latest", "live", "turned_on"],
+	facts: ["latest", "live", "turned_on", "hook_made_at"],
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -715,8 +725,8 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 			const forPerson = trigger.forPerson ?? automation.turnedOnBy ?? automation.createdBy
 			sql.run(
 				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
-					outside, budget, depth, before, state, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+					outside, budget, depth, before, input, state, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
 				run,
 				id,
 				number,
@@ -728,6 +738,7 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 				budget,
 				before.length,
 				JSON.stringify(before),
+				trigger.input ?? null,
 				at,
 				at,
 			)
@@ -1182,11 +1193,15 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 			}))
 			const start = rows(
 				sql,
-				Schema.Struct({ ...RunRow.fields, checkfuId: Schema.String }),
+				Schema.Struct({
+					...RunRow.fields,
+					checkfuId: Schema.String,
+					input: Schema.NullOr(Schema.String),
+				}),
 				`SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
 					run.for_person AS forPerson, run.outside, run.budget, run.spent, run.depth, run.state,
 					run.ended_how AS endedHow, run.created_at AS createdAt, run.started_at AS startedAt,
-					run.ended_at AS endedAt, automations.checkfu_id AS checkfuId
+					run.ended_at AS endedAt, automations.checkfu_id AS checkfuId, run.input
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				WHERE run.state = 'queued' AND automations.turned_on = 1 AND automations.run_in_flight IS NULL
@@ -1212,13 +1227,67 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 			)
 			return {
 				send,
-				start: start.map(({ checkfuId, ...run }) => ({
+				start: start.map(({ checkfuId, input, ...run }) => ({
 					run: { ...run, outside: run.outside === 1 },
 					checkfuId,
+					input,
 				})),
 				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
 			}
 		},
+
+		/**
+		 * A new webhook address for it, by a person: the digest of its secret is kept, never the
+		 * secret. The address before keeps working for HOOK_OVERLAP, then not. Answers whether this
+		 * key made it now: sent again, the address is not made twice, and is never shown again.
+		 */
+		makeHook: (id: string, secretDigest: string, actor: Actor, key: string): boolean => {
+			let made = false
+			records.once(key, () => {
+				personOnly("MakeAutomationHook", actor)
+				const automation = existing(id)
+				if (automation.archived) {
+					throw refusal("Archived")
+				}
+				sql.run(
+					"UPDATE automation_hooks SET retired_at = ? WHERE automation = ? AND retired_at IS NULL",
+					actor.at,
+					id,
+				)
+				sql.run(
+					"INSERT INTO automation_hooks (automation, secret_digest, created_at) VALUES (?, ?, ?)",
+					id,
+					secretDigest,
+					actor.at,
+				)
+				records.set("automation", id, "hook_made_at", actor.at, actor, key)
+				made = true
+				return id
+			})
+			return made
+		},
+
+		/** The digests of its addresses that work at this moment: the newest, and one just retired. */
+		hookDigests: (id: string, at: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ digest: Schema.String }),
+				`SELECT secret_digest AS digest FROM automation_hooks
+				WHERE automation = ? AND (retired_at IS NULL OR retired_at > ?)`,
+				id,
+				at - HOOK_OVERLAP,
+			).map((row) => row.digest),
+
+		/**
+		 * A delivery to its address, already checked: a trigger keyed by the delivery, marked
+		 * outside, carrying what was delivered. While it is off, nothing is recorded.
+		 */
+		delivered: (id: string, delivery: string, input: string, at: number): Admitted =>
+			admit(
+				id,
+				{ key: `webhook:${delivery}`, cause: { kind: "webhook" }, outside: true, input },
+				at,
+			),
 
 		/** Checkfu holds this digest of it now, under this id. */
 		sent: (id: string, checkfuId: string, digest: string) =>

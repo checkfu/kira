@@ -178,4 +178,27 @@ describe("an automation's page", () => {
 			assert.strictEqual(board.automations.runs("a1")[0]?.forPerson, BEA)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("makes a webhook address and shows it once", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft(
+				"a1",
+				0,
+				{ ...morning, trigger: { kind: "webhook" } },
+				person(BEA, 4),
+				"d1",
+			)
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Webhook" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
+			yield* page.expect(HtmlLocator.label("Webhook address")).toExist()
+			yield* page.expect(Locator.text("won't show it again")).toExist()
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

@@ -5,6 +5,7 @@ import { actorOf } from "./Bots.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { makeDoor } from "./Door.ts"
+import { automationHookPath, newHookSecret } from "./HookSecret.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
@@ -525,6 +526,14 @@ export const handlers = (
 			),
 		AutomationTurnOff: ({ id, key }, { headers }) =>
 			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
+		AutomationHookMake: ({ id, key }, { headers }) =>
+			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
+				change("AutomationHookMake", headers, (actor) => ({
+					path: board.automations.makeHook(id, digest, actor, key)
+						? automationHookPath(id, secret)
+						: null,
+				})),
+			),
 		AutomationRunNow: ({ id, key }, { headers }) =>
 			change("AutomationRunNow", headers, (actor) => board.automations.runNow(id, actor, key)),
 		QuestionAsk: ({ question }, { headers }) =>

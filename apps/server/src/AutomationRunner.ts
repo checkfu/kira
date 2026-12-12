@@ -1,6 +1,8 @@
 import type { EndedHow } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 
 /**
@@ -41,6 +43,11 @@ export const endedHowOf = (status: string): EndedHow | undefined => {
 			return undefined
 	}
 }
+
+/** What a webhook delivered: its JSON as a value, or text that is not JSON as it came. */
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+const bodyOf = (delivered: string): Schema.Json =>
+	Option.getOrElse(readJson(delivered), () => delivered)
 
 /** Refused outright: asking again will not change the answer. */
 const refused = (error: CheckfuError) =>
@@ -99,12 +106,13 @@ export const makeAutomationRunner = (
 				}
 			}
 		}
-		for (const { run, checkfuId } of board.automations.work().start) {
+		for (const { run, checkfuId, input: delivered } of board.automations.work().start) {
 			const input = {
 				run: run.id,
 				automation: run.automation,
 				cause: run.cause,
 				for: run.forPerson,
+				...(delivered === null ? {} : { body: bodyOf(delivered) }),
 			}
 			const queued = yield* Effect.result(checkfu.runAutomation(checkfuId, run.id, input))
 			if (queued._tag === "Success") {

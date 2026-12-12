@@ -1240,4 +1240,31 @@ END;
 -- A run is a record whose facts the server writes: it needs the time of the last one.
 ALTER TABLE automation_runs ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
 `,
+	`
+-- Deliveries already taken from each sender, by the sender's own id for each: a replay is answered
+-- as before and does nothing again. Kept thirty days, pruned as new ones come.
+CREATE TABLE deliveries_seen (
+	source TEXT NOT NULL,
+	id TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (source, id)
+);
+CREATE INDEX deliveries_seen_at ON deliveries_seen (at);
+-- An automation's webhook addresses: only a digest of each secret is kept. A new one retires the
+-- one before, which still works for a short while so a sender being changed drops nothing.
+CREATE TABLE automation_hooks (
+	automation TEXT NOT NULL,
+	secret_digest TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	retired_at INTEGER,
+	PRIMARY KEY (automation, secret_digest)
+);
+CREATE TRIGGER automation_hooks_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM automation_hooks WHERE automation = old.id;
+END;
+-- when its webhook address was last made, for its history
+ALTER TABLE automations ADD COLUMN hook_made_at INTEGER;
+-- what a webhook delivered, for the run it started to read
+ALTER TABLE automation_runs ADD COLUMN input TEXT;
+`,
 ]

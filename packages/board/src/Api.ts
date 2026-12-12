@@ -1047,6 +1047,17 @@ export class AutomationTurnOn extends Rpc.make("AutomationTurnOn", {
 	error: Refused,
 }) {}
 
+/**
+ * A new webhook address for an automation, by a person. The address holds its secret and is
+ * answered only this once; the one before keeps working ten minutes. Sent again with the same key,
+ * nothing new is made and no address is answered.
+ */
+export class AutomationHookMake extends Rpc.make("AutomationHookMake", {
+	payload: { id: Id, key: Key },
+	success: Schema.Struct({ path: Schema.NullOr(Schema.String) }),
+	error: Refused,
+}) {}
+
 /** Turns an automation off: nothing new runs. */
 export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
 	payload: { id: Id, key: Key },
@@ -1480,6 +1491,7 @@ export const Api = RpcGroup.make(
 	AutomationTurnOn,
 	AutomationTurnOff,
 	AutomationRunNow,
+	AutomationHookMake,
 	QuestionAsk,
 	TableList,
 	TableGet,
