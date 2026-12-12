@@ -8,6 +8,7 @@ import {
 	canvasOf,
 	dropOld,
 	dropUnnamed,
+	fontsOf,
 	keepVersion,
 	layersOf,
 	opened,
@@ -99,6 +100,13 @@ const CHANGES = {
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
 	},
+	SetFont: {
+		family: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+		/** the font file's address, /api/files/ and its id; null deletes the font */
+		file: Schema.NullOr(Schema.String.check(Schema.isMaxLength(200))),
+		before: Schema.optional(Schema.NullOr(Schema.String)),
+		...strict,
+	},
 } as const
 
 /** One change to one part of a canvas, before it has an id: what a screen decides. See Canvas.ts. */
@@ -110,6 +118,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("SetLayer", CHANGES.SetLayer),
 	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
 	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
+	Schema.TaggedStruct("SetFont", CHANGES.SetFont),
 ])
 
 /** A change as it is sent: under an id, so one sent again is applied once. */
@@ -121,6 +130,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("SetLayer", { id: Part, ...CHANGES.SetLayer }),
 	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
 	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
+	Schema.TaggedStruct("SetFont", { id: Part, ...CHANGES.SetFont }),
 ])
 
 export const CanvasOutcome = Schema.Literals([
@@ -171,6 +181,13 @@ export const TokenTold = Schema.Struct({
 	deleted: Schema.Boolean,
 })
 
+/** A font the file carries: a family its layers use, drawn from a file of the design's. */
+export const FontTold = Schema.Struct({
+	family: Schema.String,
+	file: Schema.String,
+	deleted: Schema.Boolean,
+})
+
 /** What an edit of a canvas answers: each op's outcome, and what the caller lacks. */
 export const CanvasEdited = Schema.Struct({
 	outcomes: Schema.Array(CanvasOutcome),
@@ -181,6 +198,8 @@ export const CanvasEdited = Schema.Struct({
 	layers: Schema.Array(LayerTold),
 	/** the tokens changed since that count, the same way */
 	tokens: Schema.Array(TokenTold),
+	/** and the fonts; a page newer than the server meets answers from before fonts (Api.ts) */
+	fonts: Schema.Array(FontTold).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type CanvasEdited = typeof CanvasEdited.Type
 
@@ -212,6 +231,7 @@ export const mergeTold = (held: CanvasEdited, told: CanvasEdited): CanvasEdited 
 	pages: merged(held.pages, told.pages, (page) => page.id),
 	layers: merged(held.layers, told.layers, (layer) => layer.id),
 	tokens: merged(held.tokens, told.tokens, (token) => token.name),
+	fonts: merged(held.fonts, told.fonts, (font) => font.family),
 })
 
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
@@ -259,7 +279,10 @@ const WHY = new Map([
 	["TopNotAFrame", "Only a frame sits straight on a page: wrap it in a div, or draw into a frame."],
 	["BadStyle", "A style is not allowed there."],
 	["BadValue", "A name or a text is too long."],
-	["BadImage", "An image shows a file attached to this design: /api/files/ and the file's id."],
+	[
+		"BadImage",
+		"An image or a font shows a file attached to this design: /api/files/ and the file's id.",
+	],
 	["InsideItself", "A layer cannot go inside itself, nor an instance draw itself."],
 	["NotAComponent", "An instance is of a component: a frame made one, that is still there."],
 	[
@@ -308,6 +331,9 @@ export const makeDesigns = (
 		tokens: tokensOf(sql, file, since)
 			.filter((token) => since > 0 || token.deleted === 0)
 			.map(({ seq: _, deleted, ...token }) => ({ ...token, deleted: deleted === 1 })),
+		fonts: fontsOf(sql, file, since)
+			.filter((font) => since > 0 || font.deleted === 0)
+			.map(({ seq: _, deleted, ...font }) => ({ ...font, deleted: deleted === 1 })),
 	})
 
 	const designs = {
@@ -348,13 +374,15 @@ export const makeDesigns = (
 					return file !== undefined && attached(id, file)
 				}
 				const shows = (op: Op): string | undefined =>
-					op._tag === "AddLayer" && op.kind === "image"
-						? op.content
-						: op._tag === "SetLayer" &&
-							  op.slot === "content" &&
-							  canvas.layers.get(op.layer)?.kind === "image"
-							? op.value
-							: undefined
+					op._tag === "SetFont"
+						? (op.file ?? undefined)
+						: op._tag === "AddLayer" && op.kind === "image"
+							? op.content
+							: op._tag === "SetLayer" &&
+								  op.slot === "content" &&
+								  canvas.layers.get(op.layer)?.kind === "image"
+								? op.value
+								: undefined
 				const done: Array<string> = []
 				const outcomes = ops.map((op) => {
 					// its id would be known if it had been applied since: older than that, nobody can say

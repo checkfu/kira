@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet } from "../src/Api.ts"
-import { LayerTold } from "../src/Designs.ts"
+import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 
@@ -49,6 +49,12 @@ describe("an answer from the version before", () => {
 		const { component, master } = LayerTold.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ component, master }))
 		assert.deepStrictEqual(read({}), { component: false, master: null })
+	})
+
+	it("reads a canvas from before fonts", () => {
+		const { fonts } = CanvasEdited.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ fonts }))
+		assert.deepStrictEqual(read({}), { fonts: [] })
 	})
 
 	it("reads an automation from before its runs and triggers", () => {
