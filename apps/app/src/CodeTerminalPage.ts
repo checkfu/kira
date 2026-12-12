@@ -9,6 +9,7 @@ import { Agents, CodeGet, GetMe, liveProjectsOf, Machines, People, Projects } fr
 import { projectHref } from "./routes.ts"
 import { LineState, TerminalView } from "./Terminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { terminal } from "./terminal.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -67,7 +68,12 @@ const styles = stylex.create({
 		backgroundColor: color.muted,
 	},
 	dotLive: { backgroundColor: color.success },
-	body: { minHeight: 0, display: "flex", flexDirection: "column", backgroundColor: "#111113" },
+	body: {
+		minHeight: 0,
+		display: "flex",
+		flexDirection: "column",
+		backgroundColor: terminal.ground,
+	},
 	terminal: { flexGrow: 1, minHeight: 0, paddingInline: space.md, paddingBlock: space.sm },
 	wait: {
 		margin: "auto",
@@ -76,7 +82,7 @@ const styles = stylex.create({
 		textAlign: "center",
 		fontSize: font.sm,
 		lineHeight: 1.5,
-		color: "#b4b4bf",
+		color: terminal.quiet,
 	},
 })
 
