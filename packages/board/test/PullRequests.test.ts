@@ -350,6 +350,8 @@ describe("pull requests from the code host", () => {
 				[7, [1, 5]],
 			],
 		)
+		// the merged one is still counted among those seen
+		assert.strictEqual(made.pullRequests.told(), 3)
 		// an issue purged since is left out, not the pull request
 		made.issues.edit("i5", "archived", false, true, ada(450), "archive")
 		made.issues.purge("i5", ada(500), "gone")

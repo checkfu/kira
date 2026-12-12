@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { Review } from "@kira/board/PullRequests"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -62,7 +62,10 @@ export const CodeReviewsPage = Html.component({
 	head: () => [Head.title("Reviews")],
 	view: (h) => {
 		const prefix = prefixShown(h.queries.me)
-		const reviews = AsyncResult.getOrElse(h.queries.reviews, () => [])
+		const reviews = Option.getOrElse(
+			Option.map(AsyncResult.value(h.queries.reviews), (answer) => answer.open),
+			() => [],
+		)
 		const failed = readFailed(h.queries.reviews)
 		return Page(
 			h,

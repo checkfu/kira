@@ -380,6 +380,11 @@ export const makePullRequests = (
 			return open.map((row) => ({ pullRequest: shown(row), fixes: fixes.get(row.id) ?? [] }))
 		},
 
+		/** How many pull requests the code host has told of, open or not. */
+		told: (): number =>
+			rows(sql, Schema.Struct({ n: Schema.Int }), "SELECT count(*) AS n FROM code_changes")[0]?.n ??
+			0,
+
 		/** The pull requests from a coding session's branch, newest first. */
 		ofSession: (session: string): ReadonlyArray<PullRequest> =>
 			rows(

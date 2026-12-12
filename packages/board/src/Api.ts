@@ -465,7 +465,11 @@ export class CodeGet extends Rpc.make("CodeGet", {
  * Everyone in the workspace may read them. Their titles are outside text.
  */
 export class CodeReviews extends Rpc.make("CodeReviews", {
-	success: Schema.Array(Review),
+	success: Schema.Struct({
+		open: Schema.Array(Review),
+		/** How many pull requests the code host has told of here, open or not: none until its hook is set up. */
+		seen: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	}),
 	error: Refused,
 }) {}
 
