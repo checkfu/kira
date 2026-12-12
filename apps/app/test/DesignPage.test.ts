@@ -221,6 +221,25 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("gives a frame a gradient, and changes a stop's color", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add gradient" }))
+			yield* page.expect(HtmlLocator.label("Stop 2 color")).toHaveValue("#3b82f6")
+			yield* page.change(HtmlLocator.label("Stop 2 color"), "#22aa55")
+			yield* page.expect(HtmlLocator.label("Stop 2 color")).toHaveValue("#22aa55")
+			yield* page.change(HtmlLocator.label("Angle"), "90")
+			yield* page.expect(HtmlLocator.label("Angle")).toHaveValue("90")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			card()?.styles["background-image"],
+			"linear-gradient(90deg, #ffffff 0%, #22aa55 100%)",
+		)
+	})
+
 	it("adds a text into the selected frame, selects it, and deletes it with the key", async () => {
 		const { board, layer } = seeded()
 		const inCard = () =>

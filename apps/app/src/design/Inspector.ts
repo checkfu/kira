@@ -8,6 +8,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import type { Layer } from "./Stage.ts"
@@ -278,6 +279,96 @@ export const Inspector = <M>(
 				}),
 		)
 	}
+	// a linear gradient: its angle and each stop's color, picked as any color is
+	const gradient = () => {
+		const props = ["background-image"]
+		const now = shared(layer, props)
+		const read = readGradient(now)
+		if (read === undefined) {
+			return (
+				now === "" &&
+				!locked &&
+				h.div.attrs(sx(styles.field, styles.wide)).children(
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.styled(props, writeGradient(FIRST_GRADIENT)))
+						.children("Add gradient"),
+				)
+			)
+		}
+		return h.div.attrs(sx(styles.field, styles.wide)).children(
+			h.span.children("Gradient"),
+			h.label.attrs(sx(styles.field)).children(
+				"Angle",
+				Input(h, { style: styles.control })
+					.key(`${layer.id}:gradient-angle:${read.angle}`)
+					.attrs({
+						value: `${read.angle}`,
+						inputmode: "numeric",
+						disabled: locked ? "" : undefined,
+					})
+					.on("change", ({ value }) => {
+						const angle = Number.parseFloat(value)
+						return to.styled(
+							props,
+							Number.isFinite(angle) ? writeGradient({ ...read, angle }) : now,
+						)
+					}),
+			),
+			...read.stops.map((stop, index) => {
+				const key = `background-image:${index}`
+				const open = options.picking === key && !locked
+				const label = `Stop ${index + 1} color`
+				return h.div.key(key).children(
+					h.div.attrs(sx(styles.tinted)).children(
+						h.button
+							.attrs({
+								type: "button",
+								"aria-label": `Pick ${label.toLowerCase()}`,
+								"aria-expanded": open ? "true" : "false",
+								disabled: locked ? "" : undefined,
+								...sx(styles.swatch, styles.shade(stop.color)),
+							})
+							.on("click", to.picking(open ? null : key)),
+						Input(h, { style: styles.control })
+							.key(`${layer.id}:${key}:${stop.color}`)
+							.attrs({
+								"aria-label": label,
+								value: stop.color,
+								disabled: locked ? "" : undefined,
+								spellcheck: "false",
+							})
+							.on("change", ({ value }) =>
+								to.styled(props, writeGradient(recolored(read, index, value.trim()))),
+							),
+					),
+					open &&
+						ColorPicker(h, {
+							key: `pick:${layer.id}:${key}`,
+							props: {
+								value: /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(stop.color) ? stop.color : "#FFFFFF",
+								token: tokenIn(stop.color) ?? null,
+								swatches: options.colors.map((each) => ({ color: each, name: each })),
+								tokens: options.tokens.map((each) => ({ color: each.value, name: each.name })),
+							},
+							onEmit: only({
+								RequestedColor: ({ color: picked, live }) =>
+									to.tinted(
+										props,
+										writeGradient(recolored(read, index, picked.toLowerCase())),
+										live,
+									),
+								RequestedToken: ({ token }) =>
+									to.styled(props, writeGradient(recolored(read, index, `var(--${token})`))),
+							}),
+						}),
+				)
+			}),
+			!locked &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", to.styled(props, ""))
+					.children("Remove gradient"),
+		)
+	}
 	const choice = (
 		label: string,
 		over: string | ReadonlyArray<string>,
@@ -429,6 +520,7 @@ export const Inspector = <M>(
 			"Fill",
 			layer.kind !== "text" && tint("Background", ["background-color"]),
 			layer.kind === "text" && tint("Color", ["color"]),
+			layer.kind !== "text" && gradient(),
 			layer.kind !== "text" && field("Gradient or image", ["background-image"], true),
 			layer.kind === "image" &&
 				choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
