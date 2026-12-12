@@ -21,7 +21,7 @@ const styles = stylex.create({
 		marginBlockEnd: 4,
 		fontSize: text.base,
 		fontWeight: 500,
-		color: color.muted,
+		color: color.fg,
 	},
 	row: {
 		display: "flex",
