@@ -16,6 +16,22 @@ import type { Layer } from "./Stage.ts"
 // is written ("390px", "#ffffff", "1.4"): the board checks it, and one it refuses is said so.
 // A field over several properties (the four paddings) shows a value only when they agree.
 
+/**
+ * The fonts a text layer may pick: stacks every browser can draw without fetching anything,
+ * so what is drawn here is what an export shows. Inter is the app's own.
+ */
+export const FONTS = [
+	"Inter, system-ui, sans-serif",
+	"system-ui, sans-serif",
+	"ui-sans-serif, Helvetica, Arial, sans-serif",
+	"ui-serif, Georgia, serif",
+	"ui-rounded, system-ui, sans-serif",
+	"ui-monospace, Menlo, monospace",
+	"Georgia, serif",
+	'"Times New Roman", serif',
+	'"Courier New", monospace',
+] as const
+
 const styles = stylex.create({
 	root: {
 		width: 248,
@@ -265,12 +281,14 @@ export const Inspector = <M>(
 	const choice = (
 		label: string,
 		over: string | ReadonlyArray<string>,
-		values: ReadonlyArray<string>,
+		given: ReadonlyArray<string>,
 		wide = false,
 	) => {
 		const props = typeof over === "string" ? [over] : over
 		const prop = props[0] ?? label
 		const now = shared(layer, props)
+		// a value written some other way stays a choice, so picking does not lose it unseen
+		const values = now === "" || given.includes(now) ? given : [now, ...given]
 		return h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			label,
 			Select(h, { style: styles.control })
@@ -452,7 +470,7 @@ export const Inspector = <M>(
 		layer.kind === "text" &&
 			group(
 				"Type",
-				field("Font", ["font-family"], true),
+				choice("Font", "font-family", FONTS, true),
 				field("Font size", ["font-size"]),
 				choice("Weight", "font-weight", ["300", "400", "500", "600", "700", "800"]),
 				field("Line height", ["line-height"]),
