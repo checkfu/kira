@@ -352,9 +352,9 @@ describe("notices", () => {
 		save("Ask @ben@example.com and @ada@example.com, soon.\n", ada(4000))
 		save("Ask @ben@example.com, @ada@example.com and @Cy, soon.\n", ada(5000))
 		assert.deepStrictEqual(inbox(CY), [["d", "mention", 1]])
-		// Ada's bot adds a block that names Ada and Cy in another doc: her own bot does not tell
+		// Ada's bot adds a block that names Ada and Cy in a doc of its own: her own bot does not tell
 		// her; Cy hears of that doc too
-		made.docs.create({ id: "f", title: "Notes", text: "First.\n" }, ada(6000), key())
+		made.docs.create({ id: "f", title: "Notes", text: "First.\n" }, adasClaude, key())
 		const read = made.docs.editBody("f", 0, [], adasClaude, key())
 		made.docs.editBlocks(
 			"f",

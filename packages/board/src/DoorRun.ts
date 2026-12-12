@@ -1,7 +1,7 @@
 import type { Board } from "./Board.ts"
 import { HOSTED_HARNESS } from "./CodeSessions.ts"
 import type { Edit } from "./Body.ts"
-import { digestOf } from "./Docs.ts"
+import { digestOf, marked } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
 import { checkTokenValue, TOKEN_NAME } from "./Canvas.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
@@ -555,18 +555,35 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						"A doc goes in a project, on an issue or under a doc: name one.",
 					)
 				}
+				// a marked session starts it empty, and its text waits as a suggestion for a person
+				const held = marked(call.actor) ? (given.markdown ?? "") : ""
 				const created = board.docs.create(
 					{
 						id: call.newId("doc"),
 						title: given.title,
-						text: given.markdown ?? "",
+						text: held === "" ? (given.markdown ?? "") : "",
 						home: homeOfDoc(given),
 						project: given.project === undefined ? null : findProject(given.project).id,
 					},
 					call.actor,
 					key,
 				)
-				return { done: `Started the doc ${given.title}`, doc: created.id }
+				if (held.trim() === "") {
+					return { done: `Started the doc ${given.title}`, doc: created.id }
+				}
+				const suggestion = board.suggestions.suggest(
+					{
+						id: `suggestion_${digestOf(key)}`,
+						doc: created.id,
+						summary: given.title,
+						edits: [{ _tag: "Insert", markdown: held, after: null }],
+					},
+					call.actor,
+				)
+				return {
+					done: `Started the doc ${given.title} empty: your session is marked, so its text is ${suggestion.id}, for a person to take or leave.`,
+					doc: created.id,
+				}
 			}
 			case "DesignCreate": {
 				const given = decode(Acts.DesignCreate.input, input)
