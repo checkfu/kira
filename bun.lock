@@ -88,7 +88,6 @@
     "packages/board": {
       "name": "@kira/board",
       "dependencies": {
-        "@kira/wire": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -99,6 +98,7 @@
     "packages/wire": {
       "name": "@kira/wire",
       "dependencies": {
+        "@kira/board": "workspace:*",
         "effect": "catalog:",
       },
     },

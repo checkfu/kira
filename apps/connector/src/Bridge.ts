@@ -1,4 +1,4 @@
-import type { SessionState, StartFailed } from "@kira/wire/MachineWords"
+import type { SessionState, StartFailed } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"

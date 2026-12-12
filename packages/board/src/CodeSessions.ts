@@ -1,4 +1,4 @@
-import { MachineTool, SessionState, StartFailed, TerminalAddress } from "@kira/wire/MachineWords"
+import { MachineTool, SessionState, StartFailed, TerminalAddress } from "./MachineWords.ts"
 import { Schema } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
@@ -21,8 +21,9 @@ export const CodeTitle = Schema.String.check(
 export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))
 
 /**
- * The words a machine and Kira say to each other are the wire's: the board
- * keeps them under its own names, and cannot drift from what a machine sends.
+ * The words a machine and Kira say to each other are in MachineWords, which
+ * the wire's declaration of a machine's calls is written in: what a machine
+ * sends cannot drift from what the board keeps.
  */
 
 /** The coding agents a person runs on their own machine, with their own login. */

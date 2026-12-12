@@ -1,7 +1,7 @@
 import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
-import { MachineTool, SessionState, StartFailed, TerminalAddress } from "./MachineWords.ts"
+import { MachineTool, SessionState, StartFailed, TerminalAddress } from "@kira/board/MachineWords"
 
 /**
  * What a person's machine asks Kira, declared once: the server answers from
@@ -11,6 +11,9 @@ import { MachineTool, SessionState, StartFailed, TerminalAddress } from "./Machi
  * The paths, methods and bodies are the ones machines have always used: a
  * connector built before this was declared keeps working.
  */
+
+/** The board's words, for whoever speaks to Kira through this declaration. */
+export { MachineTool, SessionState, StartFailed, TerminalAddress }
 
 /** A project as a machine is told of it: its id and its name, nothing else. */
 export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })

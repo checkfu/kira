@@ -1,13 +1,13 @@
 import * as Schema from "effect/Schema"
 
 /**
- * The words a machine and Kira say to each other about a session: said on
- * the wire, and kept by the board under its own names.
+ * The words a machine and Kira say to each other about a session: the
+ * board's own, and what the wire's declaration of a machine's calls is
+ * written in.
  *
- * This file is schemas only and imports nothing but the schema library: it
- * is the one thing of another Kira package the board takes, so taking it
- * must bring nothing else along. Nothing of a server, a platform or an API's
- * declaration belongs here.
+ * This file is schemas only and imports nothing but the schema library, so
+ * the wire (and through it the connector) takes the words without taking
+ * the board.
  */
 
 /** The coding tools a machine runs, on its person's own sign-in there. */

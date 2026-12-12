@@ -3,12 +3,8 @@ import { strict as effectStrict } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "oxlint"
 
 // The board is the bottom of the repo: it imports no other Kira package, by name or by path.
-// One file excepted: the words a machine and Kira say to each other, which are schemas and nothing else.
 const boardStandsAlone = [
-	{
-		group: ["@kira/**", "!@kira/wire/MachineWords"],
-		message: "The board imports no other Kira package, but the wire's MachineWords.",
-	},
+	{ group: ["@kira/**"], message: "The board imports no other Kira package." },
 	{ group: ["**/apps/**"], message: "The board imports nothing from an app." },
 ]
 
