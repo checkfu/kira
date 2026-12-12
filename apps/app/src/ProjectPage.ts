@@ -1,5 +1,6 @@
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
+import { DocsOn } from "./DocsOn.ts"
 import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, UiSchema } from "effect/ui"
@@ -540,6 +541,10 @@ const projectView = (
 			FilesOn(h, {
 				key: `files:${project.id}`,
 				props: { homeType: "project", home: project.id },
+			}),
+			DocsOn(h, {
+				key: `docs:${project.id}`,
+				props: { homeType: "project", home: project.id, readOnly: project.archived },
 			}),
 			AttachmentsOn(h, {
 				key: `attachments:${project.id}`,

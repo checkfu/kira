@@ -1,5 +1,6 @@
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
+import { DocsOn } from "./DocsOn.ts"
 import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
@@ -592,6 +593,10 @@ const taskView = (
 					TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
 				),
 			FilesOn(h, { key: `files:${task.id}`, props: { homeType: "task", home: task.id } }),
+			DocsOn(h, {
+				key: `docs:${task.id}`,
+				props: { homeType: "task", home: task.id, readOnly: task.archived },
+			}),
 			Subtasks(h, prefix, task, links.subtasks, model.subtask),
 			AttachmentsOn(h, {
 				key: `attachments:${task.id}`,
