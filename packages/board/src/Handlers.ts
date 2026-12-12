@@ -544,8 +544,13 @@ export const handlers = (
 			change("AutomationRunRetry", headers, (actor) => ({
 				run: board.automations.retry(was, actor, key),
 			})),
-		AutomationRunNow: ({ id, key }, { headers }) =>
-			change("AutomationRunNow", headers, (actor) => board.automations.runNow(id, actor, key)),
+		AutomationRunNow: ({ id, key, dry, version }, { headers }) =>
+			change("AutomationRunNow", headers, (actor) =>
+				board.automations.runNow(id, actor, key, {
+					...(dry === undefined ? {} : { dry }),
+					...(version === undefined ? {} : { version }),
+				}),
+			),
 		QuestionAsk: ({ question }, { headers }) =>
 			read("QuestionAsk", headers, (actor) => board.ask(question, actor.at)),
 		DeployList: ({ worker }, { headers }) =>

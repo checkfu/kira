@@ -1014,7 +1014,14 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 
 /** Runs an automation that is on, now, by hand; the run is for the caller. The key makes a retry one run. */
 export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
-	payload: { id: Id, key: Key },
+	payload: {
+		id: Id,
+		key: Key,
+		/** A dry run, by a person: outward steps say what they would have sent. */
+		dry: Schema.optional(Schema.Boolean),
+		/** A version that is not live, run dry, by a person: a draft tried before it is turned on. */
+		version: Schema.optional(Schema.Int),
+	},
 	success: Admitted,
 	error: Refused,
 }) {}

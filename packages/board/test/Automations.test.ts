@@ -720,3 +720,43 @@ describe("retrying a failed run", () => {
 		refused("NotAllowedHere", () => made.automations.retry("a1.1", ada(40), "r6"))
 	})
 })
+
+describe("a dry run", () => {
+	it("tries a draft while the automation is off, on its dry twin, and counts toward nothing", () => {
+		const made = board()
+		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+		refused("PeopleOnly", () =>
+			made.automations.runNow("a1", claude(12), "k0", { dry: true, version: 1 }),
+		)
+		refused("NotAllowedHere", () => made.automations.runNow("a1", ada(12), "k1", { version: 1 }))
+		const tried = made.automations.runNow("a1", ada(13), "k2", { dry: true, version: 1 })
+		assert.deepStrictEqual(tried, { outcome: "admitted", run: "a1.1" })
+		assert.strictEqual(made.automations.run("a1.1")?.dry, true)
+		// tidying leaves it: a dry run goes on while the automation is off
+		made.automations.tidy(14)
+		const sending = made.automations.work().drySend
+		assert.deepStrictEqual(
+			sending.map((each) => [each.id, each.run, each.checkfuId]),
+			[["a1", "a1.1", null]],
+		)
+		const graph =
+			sending[0] !== undefined && "graph" in sending[0].translated
+				? sending[0].translated.graph
+				: undefined
+		assert.strictEqual(graph?.nodes["post"]?.["type"], "code")
+		assert.deepStrictEqual(made.automations.work().start, [])
+		made.automations.drySent("a1", "aut_dry", sending[0]?.digest ?? "")
+		assert.deepStrictEqual(made.automations.work().drySend, [])
+		assert.deepStrictEqual(
+			made.automations.work().start.map((each) => [each.run.id, each.checkfuId]),
+			[["a1.1", "aut_dry"]],
+		)
+		made.automations.started("a1.1", "cr_1", 15)
+		assert.deepStrictEqual(
+			made.automations.work().follow.map((each) => each.on),
+			[true],
+		)
+		made.automations.ended("a1.1", "failed", 0, 16)
+		assert.strictEqual(made.automations.get("a1")?.errorsInRow, 0)
+	})
+})

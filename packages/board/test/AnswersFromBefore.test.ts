@@ -3,6 +3,7 @@ import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
 import { ChannelListed } from "../src/Channels.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
+import { AutomationRun } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 
@@ -106,5 +107,11 @@ describe("an answer from the version before", () => {
 		const { listener } = ChannelListed.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ listener }))
 		assert.deepStrictEqual(read({}), { listener: null })
+	})
+
+	it("reads a run from before dry runs as not dry", () => {
+		const { dry } = AutomationRun.fields
+		const read = Schema.decodeSync(Schema.Struct({ dry }))
+		assert.deepStrictEqual(read({}), { dry: false })
 	})
 })

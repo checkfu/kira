@@ -100,6 +100,8 @@ export const CheckfuRun = Schema.Struct({
 			guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
 			/** what went wrong at this step, if it failed */
 			error: Schema.optional(Schema.Struct({ message: Schema.String })),
+			/** what it gave back: in a dry run, what an outward step would have sent */
+			output: Schema.optional(Schema.Json),
 		}),
 	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })

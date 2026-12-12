@@ -147,7 +147,8 @@ export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
 
 /** Runs an automation now, by hand: what became of it, a run or why none. */
 export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/RunAutomationNow", {
-	args: { id: Id },
+	/** dry: a try, sending nothing outside; version: a draft to try, when not the live one */
+	args: { id: Id, dry: Schema.optional(Schema.Boolean), version: Schema.optional(Schema.Int) },
 	success: Admitted,
 	error: Failure,
 	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
@@ -155,8 +156,17 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id }) =>
-					UiRpc.wrap(keyed((key) => client.AutomationRunNow({ id, key }))),
+				({ id, dry, version }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.AutomationRunNow({
+								id,
+								key,
+								...(dry === undefined ? {} : { dry }),
+								...(version === undefined ? {} : { version }),
+							}),
+						),
+					),
 		),
 	)
 }
