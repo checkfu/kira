@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Agent, AgentChoice, AgentId } from "./Agents.ts"
+import { Agent, AgentChoice, AgentId, AgentName } from "./Agents.ts"
 import { Approval, Asked } from "./Approvals.ts"
 import {
 	CodeSession,
@@ -95,6 +95,15 @@ export class People extends Rpc.make("People", {
 }) {}
 
 /** The apps the caller connected, newest first. */
+/**
+ * Every connected agent in the workspace, by its app's name and its person: what a
+ * member needs to name someone else's agent in a message. `Agents` is the caller's own, in full.
+ */
+export class AgentNames extends Rpc.make("AgentNames", {
+	success: Schema.Array(AgentName),
+	error: Refused,
+}) {}
+
 export class Agents extends Rpc.make("Agents", {
 	success: Schema.Array(Agent),
 	error: Refused,
@@ -843,6 +852,7 @@ export const Api = RpcGroup.make(
 	Join,
 	People,
 	Agents,
+	AgentNames,
 	AgentDisconnect,
 	Pulse,
 	IssueList,
