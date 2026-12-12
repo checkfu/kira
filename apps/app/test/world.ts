@@ -122,8 +122,9 @@ export const world = (
 			),
 		),
 		Layer.provide(SecureRandom.layerWebCrypto),
-		// what goes round the board (uploads, a terminal's line) has no server here: it fails if asked
-		Layer.provide(FetchHttpClient.layer),
+		// what goes round the board (uploads, a terminal's line, telling a session) has no server
+		// here: it fails if asked
+		Layer.provideMerge(FetchHttpClient.layer),
 		Layer.provideMerge(TestHost.layer()),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
 		Layer.provideMerge(

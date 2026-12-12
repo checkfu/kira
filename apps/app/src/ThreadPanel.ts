@@ -6,7 +6,7 @@ import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { mentionablesOf, storedMentions } from "./Mentions.ts"
@@ -23,7 +23,10 @@ import {
 	Thread,
 	nameOf,
 	settledAs,
+	TeamCodeSessions,
 } from "./Kira.ts"
+import { SendCode } from "./CodeRun.ts"
+import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -101,6 +104,10 @@ export const ThreadEvents = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 })
 
+const told = Command.match({
+	onSuccess: () => ThreadMessage.Told({ error: null }),
+	onFailure: (error: string) => ThreadMessage.Told({ error }),
+})
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
 const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
 
@@ -140,6 +147,8 @@ export const ThreadPanel = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** in a doc: settled threads are shown too */
 		resolvedShown: Schema.Boolean,
+		/** the session a reply on its way is also for, and its words: told once the reply is posted */
+		telling: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 	}),
 	message: ThreadMessage,
 	events: ThreadEvents,
@@ -153,296 +162,342 @@ export const ThreadPanel = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		// everyone's bots, by name: a message can name someone else's
 		named: { query: BotNames, args: () => ({}) },
-	},
-}).make({
-	init: () => ({
-		replyTo: null,
-		editing: null,
-		outcome: null,
-		error: null,
-		held: [],
-		picking: null,
-		resolvedShown: false,
-	}),
-	update: ($, message) => {
-		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
-		const shown = (id: string) => messages.find((m) => m.id === id)
-		return ThreadMessage.match(message, {
-			Sent: ({ text: words, request, files }) => {
-				const uploads = files.flatMap(
-					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
-				)
-				return words.trim() === "" && uploads.length === 0
-					? $.model
-					: $.evolve({ outcome: pending(request), error: null }).run(
-							PostMessage.make({
-								message: {
-									homeType: $.props.homeType,
-									home: $.props.home,
-									body: words.trim(),
-									parent: $.model.replyTo,
-									// a new comment is about the words chosen; a reply is about its thread
-									...($.model.replyTo === null &&
-									$.props.spot !== undefined &&
-									$.props.spot !== null
-										? { spot: $.props.spot }
-										: {}),
-								},
-								uploads,
-							}).pipe(settle(request)),
-						)
-			},
-			Attached: ({ ids, added }) =>
-				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
-			Posted: ({ request, reason }) =>
-				reason === null
-					? $.evolve({ outcome: accepted(request), replyTo: null, held: [] }).emit(
-							ThreadEvents.Posted(),
-						)
-					: $.evolve({ outcome: refused(request, reason) }),
-			ClickedResolve: ({ id, resolved }) =>
-				$.evolve({ error: null }).run(
-					EditMessage.make({
-						id,
-						homeType: $.props.homeType,
-						home: $.props.home,
-						field: "resolved",
-						was: !resolved,
-						to: resolved,
-					}).pipe(edited),
-				),
-			ToggledResolved: () => $.evolve({ resolvedShown: (shown) => !shown }),
-			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
-			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
-			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
-			ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
-			CanceledReply: () => $.evolve({ replyTo: null }),
-			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
-			TypedEdit: ({ body }) =>
-				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, body }) }),
-			CanceledEdit: () => $.evolve({ editing: null }),
-			SavedEdit: ({ id, was }) => {
-				// names typed back as the emails they mention, as the composer sends them
-				const to = storedMentions(
-					$.model.editing?.body.trim() ?? "",
-					mentionablesOf(namedIn($.queries)),
-				)
-				return to === "" || to === was
-					? $.evolve({ editing: null })
-					: $.evolve({ editing: null, error: null }).run(
-							EditMessage.make({
-								id,
-								homeType: $.props.homeType,
-								home: $.props.home,
-								field: "body",
-								was,
-								to,
-							}).pipe(edited),
-						)
-			},
-			ClickedRetract: ({ id, archived }) =>
-				shown(id) === undefined
-					? $.model
-					: $.evolve({ error: null }).run(
-							EditMessage.make({
-								id,
-								homeType: $.props.homeType,
-								home: $.props.home,
-								field: "archived",
-								was: archived,
-								to: !archived,
-							}).pipe(edited),
-						),
-			Edited: ({ reason }) => $.evolve({ error: reason }),
-			ToggledPicker: ({ id, open }) =>
-				$.evolve({ picking: open ? id : $.model.picking === id ? null : $.model.picking }),
-			PickedEmoji: ({ id, emoji, on }) =>
-				$.evolve({ picking: null, error: null }).run(
-					SetEmoji.make({
-						message: id,
-						homeType: $.props.homeType,
-						home: $.props.home,
-						emoji,
-						on,
-					}).pipe(edited),
-				),
-		})
-	},
-	view: (h, model) => {
-		const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
-		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
-		const inDoc = h.props.homeType === "doc"
-		const firsts = messages.filter((m) => m.parent === null)
-		const settled = firsts.filter((m) => m.resolved && !m.archived).length
-		// a settled thread is out of the way until asked for
-		const order = h.props.order ?? []
-		// in a doc the threads read down the page as the text does; the rest keep their time
-		const placed = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
-		const top = firsts
-			.filter((m) => !m.resolved || model.resolvedShown)
-			.map((m, at) => ({ m, at }))
-			.toSorted((a, b) => placed(a.m.id) - placed(b.m.id) || a.at - b.at)
-			.map(({ m }) => m)
-		const gone = new Set(h.props.gone ?? [])
-		const changed = new Set(h.props.changed ?? [])
-		const spot = h.props.spot ?? null
-		const shown: Shown = {
-			now: nowOf(h),
-			actors,
-			people: namedIn(h.queries),
-			me: me?.email,
-			editing: model.editing,
-			prefix: prefixShown(h.queries.me),
-			picking: model.picking,
-		}
-		const replyingTo =
-			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
-		const live = messages.filter((m) => !m.archived).length
-		const lines = h.props.lines ?? []
-		return h.section
-			.attrs({
-				id: "thread",
-				"aria-label": h.props.heading ?? (inDoc ? "Comments" : "Thread"),
-				...sx(styles.thread, h.props.lines !== undefined && styles.stream),
-			})
-			.children(
-				// a channel's page names it already: the heading is for a thread under a record
-				h.props.homeType !== "channel" &&
-					// the heading names the part alone: the count sits beside it
-					h.div
-						.attrs(sx(styles.headRow))
-						.children(
-							h.h2
-								.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
-								.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
-							live > 0 &&
-								h.span
-									.attrs(sx(styles.count))
-									.children(`${live} ${live === 1 ? "message" : "messages"}`),
-						),
-				...byTime(
-					top.map((first) => ({
-						at: first.createdAt,
-						view: () => [
-							inDoc &&
-								first.spot !== null &&
-								!first.archived &&
-								h.button
-									.key(`quote:${first.id}`)
-									.attrs({
-										type: "button",
-										title: gone.has(first.id)
-											? "These words are no longer in the text"
-											: changed.has(first.id)
-												? "Its block no longer says these words"
-												: "Show in the text",
-										"aria-pressed": h.props.open === first.id ? "true" : "false",
-										...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
-									})
-									.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
-									.children(
-										gone.has(first.id) &&
-											h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
-										changed.has(first.id) &&
-											h.span.attrs(sx(styles.goneMark)).children("The words changed · "),
-										first.spot.quote,
-									),
-							messageView(
-								h,
-								first,
-								shown,
-								false,
-								!h.props.archived,
-								inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
-							),
-							...messages
-								.filter((m) => m.parent === first.id)
-								.map((reply) => messageView(h, reply, shown, true, false)),
-						],
-					})),
-					lines.map((line, index) => ({
-						at: line.at,
-						view: () => [
-							streamLine(h, {
-								line,
-								actors,
-								now: shown.now,
-								// joined to the line after it when nothing was said between them
-								joined:
-									index < lines.length - 1 &&
-									!top.some(
-										(m) => m.createdAt > line.at && m.createdAt <= (lines[index + 1]?.at ?? 0),
-									),
-								element: "div",
-								press: (action) => ThreadMessage.PressedLine({ line: line.id, action }),
-							}),
-						],
-					})),
-				),
-				settled > 0 &&
-					h.div.children(
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", ThreadMessage.ToggledResolved())
-							.children(model.resolvedShown ? "Hide resolved" : `Show resolved (${settled})`),
-					),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-				!h.props.archived &&
-					replyingTo === undefined &&
-					spot !== null &&
-					h.div
-						.attrs(sx(styles.replying))
-						.children(
-							h.span.attrs(sx(styles.quote, styles.quotePending)).children(spot.quote),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ThreadMessage.CanceledSpot())
-								.children("Cancel"),
-						),
-				!h.props.archived &&
-					replyingTo !== undefined &&
-					h.div
-						.attrs(sx(styles.replying))
-						.children(
-							`Replying to ${nameOf(actors, replyingTo.author)}`,
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ThreadMessage.CanceledReply())
-								.children("Cancel"),
-						),
-				!h.props.archived &&
-					Composer(h, {
-						key: `thread:${h.props.home}`,
-						props: {
-							label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
-							agentId: `thread:${h.props.homeType}:${h.props.home}`,
-							placeholder:
-								replyingTo !== undefined
-									? "Reply…"
-									: h.props.homeType === "channel"
-										? "Message the channel…"
-										: "Leave a comment…",
-							outcome: model.outcome,
-							hints: false,
-							mentionables: mentionablesOf(namedIn(h.queries)),
-							attachments: true,
-						},
-						onEmit: (event) =>
-							event._tag === "Sent"
-								? ThreadMessage.Sent({
-										text: storedMentions(event.text, event.mentions ?? []),
-										// the composer names every send
-										request: event.request ?? "",
-										files: (event.files ?? []).map((file) => file.id),
-									})
-								: event._tag === "Attached"
-									? ThreadMessage.Attached({
-											ids: (event.files ?? []).map((file) => file.id),
-											added: event.added ?? [],
-										})
-									: undefined,
-					}),
-			)
+		// the sessions started here: a reply may also tell its person's own
+		sessions: { query: TeamCodeSessions, args: () => ({}) },
 	},
 })
+	.make({
+		init: () => ({
+			replyTo: null,
+			editing: null,
+			outcome: null,
+			error: null,
+			held: [],
+			picking: null,
+			resolvedShown: false,
+			telling: null,
+		}),
+		update: ($, message) => {
+			const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+			const shown = (id: string) => messages.find((m) => m.id === id)
+			return ThreadMessage.match(message, {
+				Sent: ({ text: words, request, files, mode }) => {
+					const uploads = files.flatMap(
+						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
+					)
+					// told only to the reader's own session under the message replied to, checked again here
+					const tell =
+						mode !== STEER || $.model.replyTo === null || words.trim() === ""
+							? undefined
+							: steerableOf(
+									shown($.model.replyTo)?.sessions ?? [],
+									Option.getOrElse(AsyncResult.value($.queries.sessions), () => []),
+									Option.getOrUndefined(AsyncResult.value($.queries.me))?.email,
+								)
+					return words.trim() === "" && uploads.length === 0
+						? $.model
+						: $.evolve({
+								outcome: pending(request),
+								error: null,
+								telling: tell === undefined ? null : { id: tell.id, text: words.trim() },
+							}).run(
+								PostMessage.make({
+									message: {
+										homeType: $.props.homeType,
+										home: $.props.home,
+										body: words.trim(),
+										parent: $.model.replyTo,
+										// a new comment is about the words chosen; a reply is about its thread
+										...($.model.replyTo === null &&
+										$.props.spot !== undefined &&
+										$.props.spot !== null
+											? { spot: $.props.spot }
+											: {}),
+									},
+									uploads,
+								}).pipe(settle(request)),
+							)
+				},
+				Attached: ({ ids, added }) =>
+					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
+				Posted: ({ request, reason }) => {
+					if (reason !== null) {
+						return $.evolve({ outcome: refused(request, reason), telling: null })
+					}
+					const posted = $.evolve({
+						outcome: accepted(request),
+						replyTo: null,
+						held: [],
+						telling: null,
+					}).emit(ThreadEvents.Posted())
+					// the reply is in the thread: now its words go to the session too
+					const telling = $.model.telling
+					return telling === null
+						? posted
+						: posted.run(SendCode.make({ id: telling.id, text: telling.text }).pipe(told))
+				},
+				Told: ({ error }) =>
+					$.evolve({
+						error:
+							error === null
+								? null
+								: `The reply is in the thread, but the agent didn't get it: ${error}`,
+					}),
+				ClickedResolve: ({ id, resolved }) =>
+					$.evolve({ error: null }).run(
+						EditMessage.make({
+							id,
+							homeType: $.props.homeType,
+							home: $.props.home,
+							field: "resolved",
+							was: !resolved,
+							to: resolved,
+						}).pipe(edited),
+					),
+				ToggledResolved: () => $.evolve({ resolvedShown: (shown) => !shown }),
+				CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
+				ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
+				PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
+				ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
+				CanceledReply: () => $.evolve({ replyTo: null }),
+				ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
+				TypedEdit: ({ body }) =>
+					$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, body }) }),
+				CanceledEdit: () => $.evolve({ editing: null }),
+				SavedEdit: ({ id, was }) => {
+					// names typed back as the emails they mention, as the composer sends them
+					const to = storedMentions(
+						$.model.editing?.body.trim() ?? "",
+						mentionablesOf(namedIn($.queries)),
+					)
+					return to === "" || to === was
+						? $.evolve({ editing: null })
+						: $.evolve({ editing: null, error: null }).run(
+								EditMessage.make({
+									id,
+									homeType: $.props.homeType,
+									home: $.props.home,
+									field: "body",
+									was,
+									to,
+								}).pipe(edited),
+							)
+				},
+				ClickedRetract: ({ id, archived }) =>
+					shown(id) === undefined
+						? $.model
+						: $.evolve({ error: null }).run(
+								EditMessage.make({
+									id,
+									homeType: $.props.homeType,
+									home: $.props.home,
+									field: "archived",
+									was: archived,
+									to: !archived,
+								}).pipe(edited),
+							),
+				Edited: ({ reason }) => $.evolve({ error: reason }),
+				ToggledPicker: ({ id, open }) =>
+					$.evolve({ picking: open ? id : $.model.picking === id ? null : $.model.picking }),
+				PickedEmoji: ({ id, emoji, on }) =>
+					$.evolve({ picking: null, error: null }).run(
+						SetEmoji.make({
+							message: id,
+							homeType: $.props.homeType,
+							home: $.props.home,
+							emoji,
+							on,
+						}).pipe(edited),
+					),
+			})
+		},
+		view: (h, model) => {
+			const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+			const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+			const inDoc = h.props.homeType === "doc"
+			const firsts = messages.filter((m) => m.parent === null)
+			const settled = firsts.filter((m) => m.resolved && !m.archived).length
+			// a settled thread is out of the way until asked for
+			const order = h.props.order ?? []
+			// in a doc the threads read down the page as the text does; the rest keep their time
+			const placed = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+			const top = firsts
+				.filter((m) => !m.resolved || model.resolvedShown)
+				.map((m, at) => ({ m, at }))
+				.toSorted((a, b) => placed(a.m.id) - placed(b.m.id) || a.at - b.at)
+				.map(({ m }) => m)
+			const gone = new Set(h.props.gone ?? [])
+			const changed = new Set(h.props.changed ?? [])
+			const spot = h.props.spot ?? null
+			const shown: Shown = {
+				now: nowOf(h),
+				actors,
+				people: namedIn(h.queries),
+				me: me?.email,
+				editing: model.editing,
+				prefix: prefixShown(h.queries.me),
+				picking: model.picking,
+			}
+			const replyingTo =
+				model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
+			const steerable =
+				replyingTo === undefined
+					? undefined
+					: steerableOf(
+							replyingTo.sessions ?? [],
+							Option.getOrElse(AsyncResult.value(h.queries.sessions), () => []),
+							me?.email,
+						)
+			const live = messages.filter((m) => !m.archived).length
+			const lines = h.props.lines ?? []
+			return h.section
+				.attrs({
+					id: "thread",
+					"aria-label": h.props.heading ?? (inDoc ? "Comments" : "Thread"),
+					...sx(styles.thread, h.props.lines !== undefined && styles.stream),
+				})
+				.children(
+					// a channel's page names it already: the heading is for a thread under a record
+					h.props.homeType !== "channel" &&
+						// the heading names the part alone: the count sits beside it
+						h.div
+							.attrs(sx(styles.headRow))
+							.children(
+								h.h2
+									.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
+									.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
+								live > 0 &&
+									h.span
+										.attrs(sx(styles.count))
+										.children(`${live} ${live === 1 ? "message" : "messages"}`),
+							),
+					...byTime(
+						top.map((first) => ({
+							at: first.createdAt,
+							view: () => [
+								inDoc &&
+									first.spot !== null &&
+									!first.archived &&
+									h.button
+										.key(`quote:${first.id}`)
+										.attrs({
+											type: "button",
+											title: gone.has(first.id)
+												? "These words are no longer in the text"
+												: changed.has(first.id)
+													? "Its block no longer says these words"
+													: "Show in the text",
+											"aria-pressed": h.props.open === first.id ? "true" : "false",
+											...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
+										})
+										.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
+										.children(
+											gone.has(first.id) &&
+												h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
+											changed.has(first.id) &&
+												h.span.attrs(sx(styles.goneMark)).children("The words changed · "),
+											first.spot.quote,
+										),
+								messageView(
+									h,
+									first,
+									shown,
+									false,
+									!h.props.archived,
+									inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
+								),
+								...messages
+									.filter((m) => m.parent === first.id)
+									.map((reply) => messageView(h, reply, shown, true, false)),
+							],
+						})),
+						lines.map((line, index) => ({
+							at: line.at,
+							view: () => [
+								streamLine(h, {
+									line,
+									actors,
+									now: shown.now,
+									// joined to the line after it when nothing was said between them
+									joined:
+										index < lines.length - 1 &&
+										!top.some(
+											(m) => m.createdAt > line.at && m.createdAt <= (lines[index + 1]?.at ?? 0),
+										),
+									element: "div",
+									press: (action) => ThreadMessage.PressedLine({ line: line.id, action }),
+								}),
+							],
+						})),
+					),
+					settled > 0 &&
+						h.div.children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ThreadMessage.ToggledResolved())
+								.children(model.resolvedShown ? "Hide resolved" : `Show resolved (${settled})`),
+						),
+					model.error !== null &&
+						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					!h.props.archived &&
+						replyingTo === undefined &&
+						spot !== null &&
+						h.div
+							.attrs(sx(styles.replying))
+							.children(
+								h.span.attrs(sx(styles.quote, styles.quotePending)).children(spot.quote),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", ThreadMessage.CanceledSpot())
+									.children("Cancel"),
+							),
+					!h.props.archived &&
+						replyingTo !== undefined &&
+						h.div
+							.attrs(sx(styles.replying))
+							.children(
+								`Replying to ${nameOf(actors, replyingTo.author)}`,
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", ThreadMessage.CanceledReply())
+									.children("Cancel"),
+							),
+					!h.props.archived &&
+						Composer(h, {
+							key: `thread:${h.props.home}`,
+							props: {
+								label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
+								agentId: `thread:${h.props.homeType}:${h.props.home}`,
+								placeholder:
+									replyingTo !== undefined
+										? "Reply…"
+										: h.props.homeType === "channel"
+											? "Message the channel…"
+											: "Leave a comment…",
+								outcome: model.outcome,
+								hints: false,
+								mentionables: mentionablesOf(namedIn(h.queries)),
+								attachments: true,
+								// replying where the reader's own session started: the reply can go to its agent too
+								...(steerable === undefined ? {} : { modes: STEER_MODES }),
+							},
+							onEmit: (event) =>
+								event._tag === "Sent"
+									? ThreadMessage.Sent({
+											text: storedMentions(event.text, event.mentions ?? []),
+											// the composer names every send
+											request: event.request ?? "",
+											files: (event.files ?? []).map((file) => file.id),
+											mode: event.mode,
+										})
+									: event._tag === "Attached"
+										? ThreadMessage.Attached({
+												ids: (event.files ?? []).map((file) => file.id),
+												added: event.added ?? [],
+											})
+										: undefined,
+						}),
+				)
+		},
+	})
+	.pipe(Component.provide(SendCode.layer))
 
 /** Who a message here can name: the members, then every member's connected bots. */

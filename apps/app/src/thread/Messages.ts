@@ -17,7 +17,15 @@ export type Message = Stored & {
 
 // What a thread's screen parts say: the panel answers them, a message's drawing sends them.
 export const ThreadMessage = UiSchema.TaggedEnum({
-	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
+	Sent: {
+		text: Schema.String,
+		request: Schema.String,
+		files: Schema.Array(Schema.String),
+		/** the composer's mode: "agent" also tells the session the reply is under */
+		mode: Schema.NullOr(Schema.String),
+	},
+	/** the session a reply was also for heard it, or why not */
+	Told: { error: Schema.NullOr(Schema.String) },
 	/** the composer's files now, and the browser's `File`s for any just added */
 	Attached: {
 		ids: Schema.Array(Schema.String),

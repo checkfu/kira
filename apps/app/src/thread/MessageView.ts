@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Html } from "effect/ui/html"
-import { CodeChip, withCodeChips } from "../CodeChips.ts"
+import { CodeChip, SessionPullChip, withCodeChips } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
 import type { Actor } from "../Issue.ts"
 import { withKeyLinks } from "../KeyLinks.ts"
@@ -221,9 +221,11 @@ export const messageView = (
 					h.div
 						.attrs({ role: "group", "aria-label": "Sessions started here", ...sx(styles.sessions) })
 						.children(
-							...(message.sessions ?? []).map((id) =>
+							...(message.sessions ?? []).flatMap((id) => [
 								CodeChip(h, { key: `asked:${message.id}:${id}`, props: { kind: "Session", id } }),
-							),
+								// and what came of it on the code host
+								SessionPullChip(h, { key: `pull:${message.id}:${id}`, props: { id } }),
+							]),
 						),
 				!message.archived &&
 					Reactions(h, {
