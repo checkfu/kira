@@ -13,6 +13,7 @@ import { makeImports } from "./Imports.ts"
 import { makeSessions, makeUndoGroups } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
+import { channelType, makeChannels } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
 import { makeMessages, messageType } from "./Messages.ts"
 import type { Message, NewMessage } from "./Messages.ts"
@@ -79,6 +80,7 @@ export const makeBoard = (sql: Sql) => {
 			fileType(sql),
 			contactType,
 			attachmentType(sql),
+			channelType,
 		],
 		notices.tell,
 	)
@@ -95,6 +97,7 @@ export const makeBoard = (sql: Sql) => {
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines)
 	const messages = makeMessages(sql, records)
+	const channels = makeChannels(sql, records)
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -151,6 +154,7 @@ export const makeBoard = (sql: Sql) => {
 		projects,
 		code,
 		messages,
+		channels,
 		updates,
 		links,
 		stars,

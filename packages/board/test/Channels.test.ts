@@ -1,0 +1,171 @@
+import { assert, describe, it } from "vitest"
+import { actorOf } from "../src/Agents.ts"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const CAT = "cat@example.com"
+const ada = (at = 10) => person(ADA, at)
+const bob = (at = 10) => person(BOB, at)
+const cat = (at = 10) => person(CAT, at)
+const claude = actorOf(ADA, `agent_${"c".repeat(32)}`, "mcp", 20)
+
+const refused = (tag: RefusalTag, work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	for (const [email, name] of [
+		[BOB, "Bob"],
+		[CAT, "Cat"],
+	] as const) {
+		made.people.invite(email, person(ADA, 1))
+		made.people.join(email, name, person(email, 1))
+	}
+	made.channels.create({ id: "c1", title: "general" }, ada(), "c1")
+	return made
+}
+const heard = (made: ReturnType<typeof board>, who: string) =>
+	made.notices
+		.inbox(who)
+		.entries.map((entry) => `${entry.subjectType}:${entry.title}:${entry.reason}`)
+
+describe("channels", () => {
+	it("a person makes one; an agent does not, and no two live ones share a name", () => {
+		const { channels, history } = board()
+		assert.deepStrictEqual(channels.get("c1"), {
+			id: "c1",
+			title: "general",
+			description: "",
+			createdBy: ADA,
+			archived: false,
+			createdAt: 10,
+			updatedAt: 10,
+		})
+		assert.strictEqual(history("channel", "c1")[0]?.field, "created")
+		refused("PeopleOnly", () => channels.create({ id: "c2", title: "bots" }, claude, "k1"))
+		refused("NameTaken", () => channels.create({ id: "c2", title: "General" }, bob(), "k2"))
+		refused("BadInput", () => channels.create({ id: "c2", title: "x".repeat(81) }, bob(), "k3"))
+		// sent again, the same channel answers
+		assert.strictEqual(channels.create({ id: "c1", title: "general" }, ada(), "c1").id, "c1")
+		assert.strictEqual(channels.named("# GENERAL")?.id, "c1")
+	})
+
+	it("any person renames, describes, archives and restores it; a taken name is refused", () => {
+		const { channels } = board()
+		channels.create({ id: "c2", title: "design" }, bob(), "k1")
+		assert.strictEqual(channels.edit("c1", "title", "general", "lobby", bob(), "k2").title, "lobby")
+		refused("PeopleOnly", () => channels.edit("c1", "title", "lobby", "bots", claude, "k3"))
+		refused("NameTaken", () => channels.edit("c1", "title", "lobby", "Design", bob(), "k4"))
+		channels.edit("c1", "description", "", "Say hello", cat(), "k5")
+		channels.edit("c2", "archived", false, true, ada(), "k6")
+		// the name is free while its channel is archived, and restoring into a taken name is refused
+		channels.edit("c1", "title", "lobby", "design", ada(), "k7")
+		refused("NameTaken", () => channels.edit("c2", "archived", true, false, ada(), "k8"))
+		assert.deepStrictEqual(
+			channels.list(ADA).map((each) => each.title),
+			["design"],
+		)
+		assert.deepStrictEqual(
+			channels.list(ADA, true).map((each) => `${each.title}:${each.archived}`),
+			["design:false", "design:true"],
+		)
+	})
+
+	it("people and agents post and reply in it, and nothing is posted once it is archived", () => {
+		const made = board()
+		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Hello" }, ada(), "k1")
+		made.messages.post(
+			{ id: "m2", homeType: "channel", home: "c1", parent: "m1", body: "Hi" },
+			claude,
+			"k2",
+		)
+		assert.deepStrictEqual(
+			made.messages.thread("channel", "c1").map((each) => `${each.body}:${each.author}:${each.by}`),
+			[`Hello:${ADA}:${ADA}`, `Hi:${ADA}:${claude.by}`],
+		)
+		assert.deepStrictEqual(
+			made.search("hello", 5).messages.map((each) => each.homeTitle),
+			["general"],
+		)
+		made.channels.edit("c1", "archived", false, true, bob(), "k3")
+		refused("NotFound", () =>
+			made.messages.post({ id: "m3", homeType: "channel", home: "c1", body: "Late" }, ada(), "k4"),
+		)
+		refused("Archived", () => made.messages.edit("m1", "body", "Hello", "Changed", ada(), "k5"))
+		assert.deepStrictEqual(made.search("hello", 5).messages, [])
+	})
+
+	it("a post is news to nobody but whom it mentions; a reply tells its thread", () => {
+		const made = board()
+		const post = (id: string, body: string, by: ReturnType<typeof ada>, parent?: string) =>
+			made.messages.post(
+				{ id, homeType: "channel", home: "c1", body, ...(parent === undefined ? {} : { parent }) },
+				by,
+				id,
+			)
+		post("m1", "Shipping today", ada(11))
+		post("m2", "Lunch?", bob(12))
+		// two posts, and nobody was told: not even the two who posted
+		assert.deepStrictEqual([heard(made, ADA), heard(made, BOB), heard(made, CAT)], [[], [], []])
+		// a mention tells the one it names
+		post("m3", `Ask @${CAT}`, ada(13))
+		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
+		// a reply tells who started the thread, and not who posted elsewhere in the channel
+		post("m4", "Nice", cat(14), "m1")
+		assert.deepStrictEqual(heard(made, ADA), ["channel:general:reply"])
+		assert.deepStrictEqual(heard(made, BOB), [])
+		// and the next reply tells both who are in the thread, but not its own writer
+		post("m5", "Thanks", ada(15), "m1")
+		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
+		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 2)
+		// a channel is not followed whole
+		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
+	})
+
+	it("counts what is new to each person, until they have seen it", () => {
+		const made = board()
+		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "One" }, ada(11), "k1")
+		made.messages.post({ id: "m2", homeType: "channel", home: "c1", body: "Two" }, ada(12), "k2")
+		assert.deepStrictEqual(
+			[made.channels.list(ADA)[0]?.unread, made.channels.list(BOB)[0]?.unread],
+			[0, 2],
+		)
+		assert.strictEqual(made.channels.list(BOB)[0]?.lastAt, 12)
+		made.notices.seen("channel", "c1", bob(13))
+		assert.strictEqual(made.channels.list(BOB)[0]?.unread, 0)
+		assert.strictEqual(made.notices.unreadIn(BOB, "channel", "c1"), 0)
+	})
+
+	it("goes with a backup, and a purge erases what was said in it", () => {
+		const made = board()
+		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Hello" }, ada(), "k1")
+		made.emoji.set("m1", "👍", true, bob())
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.deepStrictEqual(copy.channels.get("c1"), made.channels.get("c1"))
+		assert.deepStrictEqual(
+			copy.messages.thread("channel", "c1"),
+			made.messages.thread("channel", "c1"),
+		)
+		refused("NotArchived", () => made.channels.purge("c1", ada(), "k2"))
+		made.channels.edit("c1", "archived", false, true, ada(), "k3")
+		refused("PeopleOnly", () => made.channels.purge("c1", claude, "k4"))
+		made.channels.purge("c1", ada(), "k5")
+		assert.strictEqual(made.channels.get("c1"), undefined)
+		assert.strictEqual(made.messages.get("m1"), undefined)
+		assert.deepStrictEqual(made.emoji.inThread("channel", "c1"), [])
+		assert.isFalse(JSON.stringify(made.backup()).includes("Hello"))
+	})
+})

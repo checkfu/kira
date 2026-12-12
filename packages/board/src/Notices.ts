@@ -6,7 +6,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
-export const SubjectType = Schema.Literals(["task", "project"])
+export const SubjectType = Schema.Literals(["task", "project", "channel"])
 export type SubjectType = typeof SubjectType.Type
 
 /**
@@ -221,14 +221,34 @@ export const makeNotices = (sql: Sql) => {
 				Schema.Struct({
 					home_type: SubjectType,
 					home: Schema.String,
+					parent: Schema.NullOr(Schema.String),
 					author: Schema.String,
 					body: Schema.String,
 				}),
-				"SELECT home_type, home, author, body FROM messages WHERE id = ?",
+				"SELECT home_type, home, parent, author, body FROM messages WHERE id = ?",
 				record,
 			)
 			if (message === undefined) {
 				return undefined
+			}
+			if (message.home_type === "channel") {
+				// A channel is many conversations: a post there is news to nobody but whom it
+				// mentions. Each top message is a thread of its own, followed by whoever
+				// started it or replied, and a reply tells them.
+				const top = message.parent ?? record
+				const heard = message.parent === null ? [] : followers("message", top)
+				follow(message.author, "message", top, line.actor.at, true)
+				return {
+					subject: ["channel", message.home],
+					source: ["message", record],
+					hear: [
+						...mentionsIn(message.body, members()).map((person) => ({
+							person,
+							reason: "mention" as const,
+						})),
+						...heard.map((person) => ({ person, reason: "reply" as const })),
+					],
+				}
 			}
 			// posting in a thread follows it, even after an unfollow
 			follow(message.author, message.home_type, message.home, line.actor.at, true)
@@ -482,7 +502,7 @@ export const makeNotices = (sql: Sql) => {
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(tasks.title, projects.title) AS title, tasks.number AS number, n.state,
+					COALESCE(tasks.title, projects.title, channels.title) AS title, tasks.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
 					substr(COALESCE(messages.body, updates.description), 1, ${EXCERPT}) AS excerpt
@@ -490,11 +510,12 @@ export const makeNotices = (sql: Sql) => {
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
 				LEFT JOIN tasks ON n.subject_type = 'task' AND tasks.id = n.subject
 				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
+				LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
 				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
 				JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
-				WHERE n.person = ? AND n.state != 'done' AND COALESCE(tasks.archived, projects.archived) = 0
+				WHERE n.person = ? AND n.state != 'done' AND COALESCE(tasks.archived, projects.archived, channels.archived) = 0
 				GROUP BY n.id
 				ORDER BY latest.seq DESC
 				LIMIT ${INBOX_TAKE}`,
@@ -534,6 +555,10 @@ export const makeNotices = (sql: Sql) => {
 		/** Follows a task's or project's thread, or stops: an unfollow stands until the person posts there. */
 		follow: (type: SubjectType, id: string, on: boolean, actor: Actor) => {
 			personOnly("Follow", actor)
+			// a channel is not followed whole: its threads are, by posting in them
+			if (type === "channel") {
+				throw refusal("BadInput", "A channel's threads are followed by replying in them.")
+			}
 			const table = type === "task" ? "tasks" : "projects"
 			if (!any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {
 				throw refusal("NotFound")
