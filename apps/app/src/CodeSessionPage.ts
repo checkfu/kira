@@ -39,6 +39,9 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
+import { changesOf } from "./CodeChanges.ts"
+import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
+import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session run on the agents' host: each message you sent and what the agent did with it,
@@ -61,10 +64,27 @@ const styles = stylex.create({
 	session: {
 		display: "grid",
 		gridTemplateRows: "auto minmax(0, 1fr) auto",
+		gridTemplateColumns: "minmax(0, 1fr)",
 		height: "100%",
 		minHeight: 0,
 	},
+	// the changes open beside the conversation
+	withChanges: { gridTemplateColumns: "minmax(0, 1fr) minmax(360px, 48%)" },
+	changes: {
+		gridColumn: "2",
+		gridRow: "2 / span 2",
+		display: "flex",
+		flexDirection: "column",
+		gap: space.md,
+		minHeight: 0,
+		overflow: "auto",
+		padding: space.lg,
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
 	header: {
+		gridColumn: "1 / -1",
 		display: "flex",
 		alignItems: "center",
 		gap: space.md,
@@ -178,6 +198,7 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	CanceledEnd: {},
 	ConfirmedEnd: {},
 	CodeEnded: { error: Schema.NullOr(Schema.String) },
+	ToggledChanges: {},
 })
 
 /** How a message or a stop ended, as the session page hears it. */
@@ -202,6 +223,8 @@ export const CodeSessionPage = Html.component({
 		retrying: Schema.Boolean,
 		/** asking its owner whether to end it */
 		ending: Schema.Boolean,
+		/** what its agent changed, open beside the conversation */
+		changesOpen: Schema.Boolean,
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
@@ -223,6 +246,7 @@ export const CodeSessionPage = Html.component({
 			latest: "",
 			retrying: false,
 			ending: false,
+			changesOpen: false,
 		}),
 		subscriptions: ($) => [
 			// a session on a machine has no feed: its terminal is its own line. Until the session
@@ -280,6 +304,7 @@ export const CodeSessionPage = Html.component({
 				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null }),
 				ClickedEnd: () => $.evolve({ ending: true }),
 				CanceledEnd: () => $.evolve({ ending: false }),
+				ToggledChanges: () => $.evolve({ changesOpen: (open) => !open }),
 				ConfirmedEnd: () =>
 					$.evolve({ ending: false, error: null }).run(
 						EndCode.make({ id: $.props.id }).pipe(
@@ -352,7 +377,11 @@ export const CodeSessionPage = Html.component({
 					: run === "failed"
 						? "didn't start"
 						: "ready for you"
-			return h.div.attrs(sx(styles.session)).children(
+			// what its agent changed, folded from the feed: only once there is something
+			const changes = changesOf(model.events)
+			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
+			const changesOpen = model.changesOpen && changes.files.length > 0
+			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
 				h.header.attrs(sx(styles.header)).children(
 					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
 					project !== undefined &&
@@ -390,6 +419,14 @@ export const CodeSessionPage = Html.component({
 								` via ${harnessLabel(card.harness)}, ${state}`,
 							),
 					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
+					changes.files.length > 0 &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
+							.on("click", CodeSessionMessage.ToggledChanges())
+							.children(
+								`Changes, ${changes.files.length} ${changes.files.length === 1 ? "file" : "files"}`,
+								DiffStat(h, total),
+							),
 					// its owner ends a run on the host for good; a machine's session ends on its machine
 					card !== undefined &&
 						card.owner === me?.email &&
@@ -492,6 +529,26 @@ export const CodeSessionPage = Html.component({
 						},
 					}),
 				),
+				changesOpen &&
+					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"What its agent changed in this session, as it asked for it: not a diff of its branch. Checks show once Kira hears from the code host.",
+								changes.cut ? " Some long text is cut short." : "",
+								changes.more ? " There are more changes than shown." : "",
+							),
+						ChangedFiles(h, {
+							key: `changes:${h.props.id}`,
+							props: {
+								id: h.props.id,
+								agentId: `code-changes:${h.props.id}`,
+								label: "Changes in this session",
+								files: changes.files,
+								layout: "unified",
+							},
+						}),
+					),
 				h.div.attrs(sx(styles.dock)).children(
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					Composer(h, {
