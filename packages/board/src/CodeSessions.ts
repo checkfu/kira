@@ -61,6 +61,14 @@ export type CodeSessionField = typeof CodeSessionField.Type
 export const CodeState = Schema.Literals(["working", "waiting", "idle", "ended"])
 export type CodeState = typeof CodeState.Type
 
+/**
+ * Why a machine could not start a session: its coding tool is not there, the
+ * folder it was to start in is not there, or something else. One word the
+ * machine picks; nothing it printed is kept.
+ */
+export const CodeStartFailed = Schema.Literals(["tool_missing", "folder_missing", "other"])
+export type CodeStartFailed = typeof CodeStartFailed.Type
+
 export const CodeSession = Schema.Struct({
 	id: Id,
 	owner: Email,
@@ -80,6 +88,8 @@ export const CodeSession = Schema.Struct({
 	state: Schema.NullOr(CodeState),
 	/** Why its run did not start; null once it has, or while it is starting. */
 	failure: Schema.NullOr(CodeStartFailure),
+	/** Why its machine could not start it; null if it started, or for one that ended later. */
+	startFailed: Schema.NullOr(CodeStartFailed),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -132,7 +142,7 @@ export type CodeSessionFilter = typeof CodeSessionFilter.Type
 const Row = Schema.Struct({ ...CodeSession.fields, archived: Flag })
 const ListedRow = Schema.Struct({ ...CodeSessionListed.fields, archived: Flag })
 const COLUMNS =
-	"id, owner, title, project, harness, model, checkfu, machine, terminal, state, failure, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, model, checkfu, machine, terminal, state, failure, start_failed AS startFailed, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
@@ -325,7 +335,14 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 		 * anyone made: it is kept on the session and writes no history. Once a
 		 * session has ended it stays ended.
 		 */
-		told: (id: string, state: CodeState, actor: Actor, at: number): CodeSession => {
+		told: (
+			id: string,
+			state: CodeState,
+			actor: Actor,
+			at: number,
+			/** Why it could not start, said with "ended" before there is a terminal; a machine that says none means "other". */
+			why?: CodeStartFailed,
+		): CodeSession => {
 			const session = existing(id)
 			ownedBy(session.owner, actor)
 			if (session.machine === null || !Schema.is(CodeState)(state)) {
@@ -336,7 +353,14 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 				throw refusal("BadInput")
 			}
 			if (session.state !== state && session.state !== "ended") {
-				sql.run("UPDATE code_sessions SET state = ?, updated_at = ? WHERE id = ?", state, at, id)
+				sql.run(
+					"UPDATE code_sessions SET state = ?, start_failed = ?, updated_at = ? WHERE id = ?",
+					state,
+					// only a start that never got its terminal failed to start
+					session.terminal === null && state === "ended" ? (why ?? "other") : null,
+					at,
+					id,
+				)
 			}
 			return existing(id)
 		},

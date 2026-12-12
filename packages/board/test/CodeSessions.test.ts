@@ -214,16 +214,24 @@ describe("code sessions", () => {
 			refused("BadInput", () => code.told("m1", "working", ada(), 5))
 			// a start that failed on the machine ends the session, with no terminal ever
 			code.open({ ...ON_MINI, id: "m7" }, ada(), "k7")
+			const failed = code.told("m7", "ended", ada(), 5, "tool_missing")
 			assert.deepStrictEqual(
-				[code.told("m7", "ended", ada(), 5).state, code.get("m7")?.terminal],
-				["ended", null],
+				[failed.state, failed.terminal, failed.startFailed],
+				["ended", null, "tool_missing"],
 			)
+			// said again with another word, the first stands: it ended once
+			assert.strictEqual(code.told("m7", "ended", ada(), 6, "other").startFailed, "tool_missing")
+			// a machine that gives no word, as an older connector does, means "other"
+			code.open({ ...ON_MINI, id: "m8" }, ada(), "k8")
+			assert.strictEqual(code.told("m8", "ended", ada(), 5).startFailed, "other")
 			code.placed("m1", "t7", ada(), "k2")
 			assert.strictEqual(code.get("m1")?.state, null)
 			assert.strictEqual(code.told("m1", "waiting", ada(), 6).state, "waiting")
 			// the session's own person only
 			refused("NotYours", () => code.told("m1", "idle", bob, 7))
-			assert.strictEqual(code.told("m1", "ended", ada(), 8).state, "ended")
+			// one that had its terminal and ended did not fail to start, whatever is said
+			const ended = code.told("m1", "ended", ada(), 8, "other")
+			assert.deepStrictEqual([ended.state, ended.startFailed], ["ended", null])
 			assert.strictEqual(code.told("m1", "working", ada(), 9).state, "ended")
 			// it goes with a backup, and a backup from before it was kept still restores
 			const taken = backup()
@@ -235,10 +243,14 @@ describe("code sessions", () => {
 				...taken,
 				tables: {
 					...taken.tables,
-					code_sessions: (taken.tables["code_sessions"] ?? []).map(({ state: _, ...row }) => row),
+					code_sessions: (taken.tables["code_sessions"] ?? []).map(
+						({ state: _, start_failed: __, ...row }) => row,
+					),
 				},
 			})
 			assert.strictEqual(older.code.get("m1")?.state, null)
+			assert.strictEqual(copy.code.get("m7")?.startFailed, "tool_missing")
+			assert.strictEqual(older.code.get("m7")?.startFailed, null)
 			// a reading, not a change: no history line
 			assert.ok(!history("code_session", "m1").some((line) => line.field === "state"))
 		})

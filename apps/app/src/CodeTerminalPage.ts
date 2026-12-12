@@ -223,7 +223,13 @@ export const CodeTerminalPage = Html.component({
 						h.p
 							.attrs({ role: "status", ...sx(styles.wait) })
 							.children(
-								`${harnessLabel(card.harness)} could not start on ${machineName}. Check that it is installed and signed in there; the Kira connector's output on that machine says why. Then start a new session.`,
+								`${
+									card.startFailed === "tool_missing"
+										? `${harnessLabel(card.harness)} is not installed on ${machineName}, or the connector there cannot find it.`
+										: card.startFailed === "folder_missing"
+											? `The folder this session was to start in is not there on ${machineName}.`
+											: `${harnessLabel(card.harness)} could not start on ${machineName}.`
+								} The Kira connector's output on that machine says more. Fix it there, then start a new session.`,
 							)
 					: card !== undefined && card.terminal === null
 						? h.p

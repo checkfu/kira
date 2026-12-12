@@ -2,6 +2,7 @@ import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
+import * as FileSystem from "effect/FileSystem"
 import * as Result from "effect/Result"
 import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
@@ -44,11 +45,19 @@ export interface Kira {
 	readonly sessions: Effect.Effect<ReadonlyArray<MachineSession>, KiraError>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
 	/** How a session's coding agent stands now. */
-	readonly told: (session: string, state: SessionState) => Effect.Effect<void, KiraError>
+	readonly told: (
+		session: string,
+		state: SessionState,
+		/** with "ended" for a session that never got its terminal: why it could not start */
+		why?: StartFailed,
+	) => Effect.Effect<void, KiraError>
 }
 
 /** How a session's coding agent stands in its terminal. */
 export type SessionState = "working" | "waiting" | "idle" | "ended"
+
+/** Why a session could not start here, in the one word Kira keeps of it. */
+export type StartFailed = "tool_missing" | "folder_missing" | "other"
 
 /**
  * A terminal's standing in the board's words. The program says of itself
@@ -115,6 +124,9 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		const log = options.log ?? (() => Effect.void)
 		const commands = new Map([...COMMANDS, ...Object.entries(options.commands ?? {})])
 		const one = yield* Semaphore.make(1)
+		const files = yield* FileSystem.FileSystem
+		/** Whether a folder is there. One that cannot be looked at is not. */
+		const there = (path: string) => Effect.orElseSucceed(files.exists(path), () => false)
 
 		/** Start a terminal for every session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one
@@ -149,7 +161,13 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							yield* log(
 								`Could not start ${session.harness} for "${session.title}": ${started.failure.message}`,
 							)
-							yield* kira.told(session.id, "ended")
+							// one word for the page; what the core said stays in this output
+							const why: StartFailed = !(yield* there(options.cwd))
+								? "folder_missing"
+								: started.failure.kind === "spawn_failed"
+									? "tool_missing"
+									: "other"
+							yield* kira.told(session.id, "ended", why)
 							continue
 						}
 						const terminal = started.success
