@@ -300,6 +300,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					},
 					call.actor,
 					key,
+					// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
+					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined
+						? given.askedIn
+						: null,
 				)
 				return {
 					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
