@@ -1,4 +1,5 @@
 import { AgentId } from "@kira/board/Agents"
+import type { Undone } from "@kira/board/Api"
 import type { IssueListed } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { Command } from "effect/ui"
@@ -23,33 +24,37 @@ export const settled = (request: string) =>
 
 export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
 	reason: Schema.NullOr(Schema.String),
+	/** a doc's blocks the undo left as they are, changed by someone since */
+	left: Schema.optional(Schema.Int),
+})
+
+const undone = Command.match({
+	onSuccess: ({ left }: typeof Undone.Type) =>
+		UndoSettled.make({ reason: null, ...(left === undefined ? {} : { left }) }),
+	onFailure: (failure: typeof Failure.Type) => UndoSettled.make({ reason: failureText(failure) }),
 })
 
 /** Puts back one change from a record's activity; the page says how it went in a toast. */
-export const undoChange = (seq: number) =>
-	UndoChange.make({ seq }).pipe(
-		Command.match({
-			onSuccess: () => UndoSettled.make({ reason: null }),
-			onFailure: (failure: typeof Failure.Type) =>
-				UndoSettled.make({ reason: failureText(failure) }),
-		}),
-	)
+export const undoChange = (seq: number) => UndoChange.make({ seq }).pipe(undone)
 
 /** Ctrl+Z: puts back your own latest change; the page says how it went in a toast. */
-export const undoLast = () =>
-	UndoLastChange.make({}).pipe(
-		Command.match({
-			onSuccess: () => UndoSettled.make({ reason: null }),
-			onFailure: (failure: typeof Failure.Type) =>
-				UndoSettled.make({ reason: failureText(failure) }),
-		}),
-	)
+export const undoLast = () => UndoLastChange.make({}).pipe(undone)
 
-/** The toast after an undo: done, or the board's reason it couldn't be. */
-export const undoToast = (reason: string | null) => ({
+/** What an undo of a doc's line left alone, in words; nothing when it put everything back. */
+export const leftWords = (left: number | undefined) => {
+	if (left === undefined || left === 0) {
+		return null
+	}
+	return left === 1
+		? "1 block was changed since, and was left as it is."
+		: `${left} blocks were changed since, and were left as they are.`
+}
+
+/** The toast after an undo: done (and what it left alone), or the board's reason it couldn't be. */
+export const undoToast = (reason: string | null, left?: number) => ({
 	id: "undo",
 	title: reason === null ? "Undone" : "Couldn't undo",
-	...(reason === null ? {} : { description: reason }),
+	...((reason ?? leftWords(left)) === null ? {} : { description: reason ?? leftWords(left) ?? "" }),
 	variant: reason === null ? ("success" as const) : ("danger" as const),
 })
 

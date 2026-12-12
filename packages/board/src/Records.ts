@@ -352,6 +352,19 @@ export const makeRecords = (
 		undo,
 
 		/**
+		 * Undoes a line in part: the field goes from what it is to `to`, as a line that says
+		 * which one it undoes. For a field whose value has parts (a doc's body), where what
+		 * the line did is put back part by part and the rest is left as it is.
+		 */
+		undoneTo: (seq: number, was: Value, to: Value, actor: Actor, key: string) => {
+			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
+			if (line === undefined) {
+				throw refusal("NotFound")
+			}
+			change(typeOf(line.type), line.record, line.field, was, to, actor, key, seq)
+		},
+
+		/**
 		 * The person's own latest change made on a screen since `since` that
 		 * nothing has put back, and that is not itself an undo: what Ctrl+Z
 		 * puts back. Imported and restored changes, and agents', are never it.
