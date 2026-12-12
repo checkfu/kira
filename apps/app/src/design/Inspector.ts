@@ -63,6 +63,7 @@ const styles = stylex.create({
 
 const SIDES = ["top", "right", "bottom", "left"] as const
 const PADDING = SIDES.map((side) => `padding-${side}`)
+const BORDER = SIDES.map((side) => `border-${side}`)
 const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
 	(corner) => `border-${corner}-radius`,
 )
@@ -81,7 +82,7 @@ export interface InspectorTo<M> {
 	/** a color's swatch was pressed: its picker opens, or closes when it was open */
 	readonly picking: (prop: string | null) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
-	readonly tinted: (prop: string, value: string, live: boolean) => M
+	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
 }
 
 export const Inspector = <M>(
@@ -113,8 +114,9 @@ export const Inspector = <M>(
 				.on("change", ({ value }) => to.styled(props, value.trim())),
 		)
 	// a color: its value as written, a swatch of it, and under them its picker when open
-	const tint = (label: string, prop: string) => {
-		const value = layer.styles[prop] ?? ""
+	const tint = (label: string, props: ReadonlyArray<string>) => {
+		const prop = props[0] ?? label
+		const value = shared(layer, props)
 		const open = options.picking === prop && !locked
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			// the caption names the field alone: a label around both would name the swatch
@@ -137,7 +139,7 @@ export const Inspector = <M>(
 						disabled: locked ? "" : undefined,
 						spellcheck: "false",
 					})
-					.on("change", ({ value: typed }) => to.styled([prop], typed.trim())),
+					.on("change", ({ value: typed }) => to.styled(props, typed.trim())),
 			),
 			open &&
 				ColorPicker(h, {
@@ -145,27 +147,36 @@ export const Inspector = <M>(
 					props: { value: value === "" ? "#FFFFFF" : value },
 					onEmit: only({
 						RequestedColor: ({ color: picked, live }) =>
-							to.tinted(prop, picked.toLowerCase(), live),
+							to.tinted(props, picked.toLowerCase(), live),
 					}),
 				}),
 		)
 	}
-	const choice = (label: string, prop: string, values: ReadonlyArray<string>, wide = false) =>
-		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
+	const choice = (
+		label: string,
+		over: string | ReadonlyArray<string>,
+		values: ReadonlyArray<string>,
+		wide = false,
+	) => {
+		const props = typeof over === "string" ? [over] : over
+		const prop = props[0] ?? label
+		const now = shared(layer, props)
+		return h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			label,
 			Select(h, { style: styles.control })
-				.key(`${layer.id}:${prop}:${layer.styles[prop] ?? ""}`)
+				.key(`${layer.id}:${prop}:${now}`)
 				.attrs({ disabled: locked ? "" : undefined })
-				.on("change", ({ value }) => to.styled([prop], value))
+				.on("change", ({ value }) => to.styled(props, value))
 				.children(
 					["", ...values].map((value) =>
 						h.option
 							.key(value)
-							.attrs({ value, selected: (layer.styles[prop] ?? "") === value ? "" : undefined })
+							.attrs({ value, selected: now === value ? "" : undefined })
 							.children(value === "" ? "—" : value),
 					),
 				),
 		)
+	}
 	const group = <const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		name: string,
 		...fields: C
@@ -234,10 +245,42 @@ export const Inspector = <M>(
 			),
 		group(
 			"Fill",
-			layer.kind !== "text" && tint("Background", "background-color"),
-			layer.kind === "text" && tint("Color", "color"),
+			layer.kind !== "text" && tint("Background", ["background-color"]),
+			layer.kind === "text" && tint("Color", ["color"]),
+			layer.kind !== "text" && field("Gradient or image", ["background-image"], true),
 			field("Corners", RADIUS),
 			field("Opacity", ["opacity"]),
+		),
+		group(
+			"Border",
+			field(
+				"Width",
+				BORDER.map((side) => `${side}-width`),
+			),
+			choice(
+				"Style",
+				BORDER.map((side) => `${side}-style`),
+				["solid", "dashed", "dotted", "none"],
+			),
+			tint(
+				"Border color",
+				BORDER.map((side) => `${side}-color`),
+			),
+		),
+		group(
+			"Effects",
+			field("Shadow", ["box-shadow"], true),
+			field("Filter", ["filter"], true),
+			choice("Blend", "mix-blend-mode", [
+				"normal",
+				"multiply",
+				"screen",
+				"overlay",
+				"darken",
+				"lighten",
+				"difference",
+			]),
+			choice("Overflow", ["overflow-x", "overflow-y"], ["visible", "hidden", "auto"]),
 		),
 		layer.kind === "text" &&
 			group(
@@ -248,6 +291,8 @@ export const Inspector = <M>(
 				field("Line height", ["line-height"]),
 				field("Spacing", ["letter-spacing"]),
 				choice("Align", "text-align", ["left", "center", "right", "justify"], true),
+				choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
+				choice("Line", "text-decoration-line", ["none", "underline", "line-through"]),
 			),
 	)
 }
