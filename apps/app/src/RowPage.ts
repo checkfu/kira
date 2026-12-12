@@ -1,0 +1,238 @@
+import { Command, Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Cells } from "@kira/board/DataTables"
+import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
+import type { Change } from "@kira/board/Values"
+import { People, peopleOf, readFailed, refusedAs, RowOf, undoChange, undoToast } from "./Kira.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { record } from "./RecordPage.ts"
+import { docsHref, tableHref } from "./routes.ts"
+import type { StreamLine } from "./StreamLines.ts"
+import { text } from "./text.stylex.ts"
+import { ThreadPanel } from "./ThreadPanel.ts"
+import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A row's own page, /row/:id: its cells under its table's live fields, then what changed and what
+// was said about it, with a composer. Its cells are written on the table's grid; here a change can
+// be put back. An archived row's thread is still read here, and takes no new words.
+
+const styles = stylex.create({
+	body: { display: "flex", flexDirection: "column", gap: 20, paddingBlock: 32 },
+	title: { margin: 0, fontSize: 24, fontWeight: 600, color: color.fg },
+	fields: {
+		display: "grid",
+		gridTemplateColumns: "minmax(120px, max-content) 1fr",
+		columnGap: 24,
+		rowGap: 8,
+		margin: 0,
+		fontSize: text.base,
+	},
+	name: { color: color.muted },
+	value: { margin: 0, color: color.fg, overflowWrap: "anywhere" },
+	empty: { color: color.muted },
+})
+
+const readCells = Schema.decodeOption(Schema.fromJsonString(Cells))
+
+const RowPageMessage = UiSchema.TaggedEnum({
+	PressedLine: { line: Schema.String, action: Schema.String },
+	UndoSettled: { reason: Schema.NullOr(Schema.String) },
+})
+
+/** A cell as words: a member by name, a link by what it names, nothing as nothing. */
+const words = (
+	value: CellValue | undefined,
+	field: TableField | undefined,
+	names: ReadonlyMap<string, string>,
+) =>
+	value === undefined || value === null
+		? null
+		: typeof value === "object"
+			? `${value.type} ${value.id}`
+			: field?.kind === "person" && typeof value === "string"
+				? (names.get(value) ?? value)
+				: String(value)
+
+/** Cells as a line of history holds them: the written cells only, and none from a line it can't read. */
+const cellsIn = (value: unknown): Readonly<Record<string, CellValue>> =>
+	typeof value === "string" ? Option.getOrElse(readCells(value), () => ({})) : {}
+
+/**
+ * What a line of a row's history says, in words: each written cell under its field's name as it
+ * is now, "(retired)" after a retired one.
+ */
+export const rowSaid = (
+	line: Change,
+	table: DataTable,
+	names: ReadonlyMap<string, string>,
+): string => {
+	switch (line.field) {
+		case "created":
+			return "added the row"
+		case "purged":
+			return "erased the row"
+		case "archived":
+			return line.now === true ? "archived the row" : "restored the row"
+		case "assignee":
+			return typeof line.now === "string"
+				? `assigned it to ${names.get(line.now) ?? line.now}`
+				: "removed its assignee"
+		case "cells": {
+			const was = cellsIn(line.was)
+			const now = cellsIn(line.now)
+			return [...new Set([...Object.keys(was), ...Object.keys(now)])]
+				.map((id) => {
+					const field = table.fields.find((each) => each.id === id)
+					const name =
+						field === undefined
+							? "a field since taken back"
+							: `${field.name}${field.retired ? " (retired)" : ""}`
+					const from = words(was[id], field, names)
+					const to = words(now[id], field, names)
+					return to === null
+						? `cleared ${name}${from === null ? "" : ` (was ${from})`}`
+						: from === null
+							? `set ${name} to ${to}`
+							: `changed ${name} from ${from} to ${to}`
+				})
+				.join("; ")
+		}
+		default:
+			return `changed the ${line.field}`
+	}
+}
+
+const linesOf = (
+	history: ReadonlyArray<Change>,
+	table: DataTable,
+	names: ReadonlyMap<string, string>,
+) =>
+	history.map((line): StreamLine => {
+		const said = rowSaid(line, table, names)
+		const shown = line.undoes === null ? said : `${said}, undoing an earlier change`
+		return {
+			id: String(line.seq),
+			at: line.at,
+			by: line.by,
+			said: shown,
+			...(line.outside === undefined ? {} : { outside: line.outside }),
+			actions:
+				line.field === "purged"
+					? []
+					: [{ key: "undo", label: "Undo", name: `Undo: ${shown}`, title: "Undo this change" }],
+		}
+	})
+
+/** A row's own page. */
+export const RowPage = Html.component({
+	name: "RowPage",
+	reads: { locale: localeSource },
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({}),
+	message: RowPageMessage,
+	queries: {
+		row: { query: RowOf, args: ({ props }) => ({ id: props.id }) },
+		people: { query: People, args: () => ({}) },
+	},
+}).make({
+	init: () => ({}),
+	update: ($, message) =>
+		RowPageMessage.match(message, {
+			PressedLine: ({ line, action }) =>
+				action === "undo"
+					? $.run(
+							undoChange(Number(line)).pipe(
+								Command.map(({ reason }) => RowPageMessage.UndoSettled({ reason })),
+							),
+						)
+					: $.model,
+			UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
+		}),
+	head: ({ queries }) => [
+		Head.title(Option.getOrUndefined(AsyncResult.value(queries.row))?.table.title ?? "Row"),
+	],
+	view: (h) => {
+		const read = Option.getOrUndefined(AsyncResult.value(h.queries.row))
+		if (read === undefined) {
+			return Page(
+				h,
+				{ trail: [{ label: "Docs", href: docsHref() }, { label: "Row" }] },
+				PageColumn(
+					h,
+					{ width: "reading" },
+					readFailed(h.queries.row) && !refusedAs(h.queries.row, "NotFound")
+						? NotLoaded(h, { key: "not-loaded", props: { what: "this row", page: true } })
+						: h.p
+								.attrs(sx(record.muted))
+								.children(
+									refusedAs(h.queries.row, "NotFound") ? "There's no such row." : "Loading…",
+								),
+				),
+			)
+		}
+		const { row, table, history } = read
+		const names = new Map(peopleOf(h.queries.people).map((person) => [person.email, person.name]))
+		const live = table.fields.filter((field) => !field.retired)
+		const titleField = live.find((field) => field.kind === "text")
+		const title =
+			(titleField === undefined ? null : words(row.cells[titleField.id], titleField, names)) ??
+			"Untitled row"
+		return Page(
+			h,
+			{
+				trail: [
+					{ label: "Docs", href: docsHref() },
+					{ label: table.title, href: tableHref(table.id) },
+					{ label: title },
+				],
+				heading: false,
+			},
+			PageColumn(
+				h,
+				{ width: "reading", style: styles.body },
+				h.h1.attrs(sx(styles.title)).children(title),
+				row.archived &&
+					InlineNotice(h, {
+						tone: "neutral",
+						text: "This row is archived. Its thread can be read, not added to.",
+					}),
+				h.dl.attrs({ "aria-label": "Cells", ...sx(styles.fields) }).children(
+					live
+						.filter((field) => field !== titleField)
+						.flatMap((field) => {
+							const value = words(row.cells[field.id], field, names)
+							return [
+								h.dt.key(`${field.id}:name`).attrs(sx(styles.name)).children(field.name),
+								h.dd
+									.key(`${field.id}:value`)
+									.attrs(sx(styles.value, value === null && styles.empty))
+									.children(value ?? "Empty"),
+							]
+						}),
+				),
+				ThreadPanel(h, {
+					key: `thread:${row.id}`,
+					props: {
+						homeType: "row",
+						home: row.id,
+						archived: row.archived,
+						heading: "Activity",
+						lines: linesOf(history, table, names),
+					},
+					onEmit: only({
+						PressedLine: ({ line, action }) => RowPageMessage.PressedLine({ line, action }),
+					}),
+				}),
+			),
+		)
+	},
+})

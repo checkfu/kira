@@ -6,7 +6,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
-export const SubjectType = Schema.Literals(["issue", "project", "channel", "doc"])
+export const SubjectType = Schema.Literals(["issue", "project", "channel", "doc", "row"])
 export type SubjectType = typeof SubjectType.Type
 
 /**
@@ -605,7 +605,7 @@ export const makeNotices = (sql: Sql) => {
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(issues.title, projects.title, channels.title, docs.title) AS title, issues.number AS number, n.state,
+					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS title, issues.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
 					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt
@@ -615,12 +615,15 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
 				LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
 				LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
+				LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
+				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
 				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
 				JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
-				WHERE n.person = ? AND n.state != 'done' AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0
+				WHERE n.person = ? AND n.state != 'done'
+					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived) = 0
 				GROUP BY n.id
 				ORDER BY latest.seq DESC
 				LIMIT ${INBOX_TAKE}`,

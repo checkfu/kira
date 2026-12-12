@@ -6,6 +6,7 @@ import { stateIn } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
+import type { HomeType } from "./Messages.ts"
 import type {
 	DocBlock,
 	ActivityLine,
@@ -319,7 +320,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 
 	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
 	const placeOf = (
-		message: { readonly homeType: "issue" | "project" | "channel" | "doc"; readonly home: string },
+		message: { readonly homeType: HomeType; readonly home: string },
 		call: Pick<DoorCall, "link">,
 	): { readonly in: string; readonly url: string } | undefined => {
 		if (message.homeType === "channel") {
@@ -331,6 +332,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		if (message.homeType === "doc") {
 			const doc = board.docs.get(message.home)
 			return doc === undefined ? undefined : { in: doc.title, url: call.link(`/doc/${doc.id}`) }
+		}
+		if (message.homeType === "row") {
+			const row = board.tables.row(message.home)
+			const table = row === undefined ? undefined : board.tables.get(row.table)
+			return row === undefined || table === undefined
+				? undefined
+				: { in: `a row of ${table.title}`, url: call.link(`/row/${row.id}`) }
 		}
 		if (message.homeType === "issue") {
 			const key = keyOfIssue(message.home)

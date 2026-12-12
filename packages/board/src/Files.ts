@@ -5,6 +5,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import type { HomeType } from "./Messages.ts"
 
 const MB = 1024 * 1024
 /** How long uploaded bytes wait to be attached before they are deleted. */
@@ -254,10 +255,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 			).map(shown),
 
 		/** The files on the messages of an issue's or project's thread, in one read; archived ones left out. */
-		inThread: (
-			homeType: "issue" | "project" | "channel" | "doc",
-			home: string,
-		): ReadonlyArray<File> =>
+		inThread: (homeType: HomeType, home: string): ReadonlyArray<File> =>
 			rows(
 				sql,
 				FileRow,

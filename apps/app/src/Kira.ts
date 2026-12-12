@@ -207,6 +207,7 @@ export {
 	TablesOf,
 	TableOf,
 	RowsOf,
+	RowOf,
 	CreateTable,
 	RenameTable,
 	AddField,
