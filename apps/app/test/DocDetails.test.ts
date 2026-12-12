@@ -5,6 +5,7 @@ import { Command } from "effect/ui"
 import { describe, it } from "vitest"
 import { Details, DetailsEvents } from "../src/doc/Details.ts"
 import { ReadDocVersion } from "../src/Kira.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
 
 // The side of a doc's page: where the doc sits, and its earlier versions.
@@ -12,6 +13,7 @@ import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
 const doc = {
 	id: "doc_a",
 	body: "now",
+	text: "One.\n\nTwo, as it is now.\n\nThree.\n",
 	archived: false,
 	versions: [
 		{ digest: "now", by: "Ada", at: 2 },
@@ -32,7 +34,10 @@ const scene = (
 ) =>
 	Effect.runSync(
 		Effect.scoped(
-			Effect.map(HtmlScene.make(Details, props), (s) => work(s.loaded("projects", []))),
+			Effect.map(HtmlScene.make(Details, props), (s) =>
+				// the compare dialog is in the page while closed, as a closed dialog is
+				work(s.loaded("projects", []).expectMount(DialogFrame({}))),
+			),
 		),
 	)
 
@@ -75,6 +80,22 @@ describe("a doc's details", () => {
 	it("brings nothing back while the text is on its way", () => {
 		scene({ ...doc, top: false, held: true }, (s) => {
 			s.click(HtmlLocator.role("button", { name: "Bring back" })).expectNone()
+		})
+	})
+
+	it("compares an earlier version with the text now, and brings it back from there", () => {
+		scene({ ...doc, top: false }, (s) => {
+			s.click(HtmlLocator.role("button", { name: /Ben/u }))
+				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "then" }).pipe(asked))
+				.resolve(ReadDocVersion, "One.\n\nTwo, as it was.\n\nThree.\n")
+				.expect(Locator.text("Compared with the text now: 1 only in this version, 1 added since."))
+				.toExist()
+				.expect(Locator.text("Two, as it was."))
+				.toExist()
+				.expect(Locator.text("Two, as it is now."))
+				.toExist()
+				.expect(Locator.text("1 block the same"))
+				.toExist()
 		})
 	})
 })
