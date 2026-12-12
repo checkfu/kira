@@ -43,6 +43,10 @@ export interface Layer {
 	readonly content: string
 	/** a deleted layer stays, marked, and what is inside it is not shown */
 	readonly deleted: boolean
+	/** a hidden layer is kept but not drawn, with what is in it */
+	readonly hidden: boolean
+	/** a locked layer is not picked or moved on the canvas: only from the list of layers */
+	readonly locked: boolean
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
 }
@@ -107,7 +111,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | "deleted"
+			readonly slot: "name" | "content" | FlagSlot
 			readonly value: string
 	  } & Strict<string>)
 	| ({
@@ -404,6 +408,11 @@ const withPage = (canvas: Canvas, id: string, page: Page): Canvas => ({
 	seen: new Set(canvas.seen).add(id),
 })
 
+/** The slots of a layer that are yes or no, written "1" or "". */
+export type FlagSlot = "deleted" | "hidden" | "locked"
+const isFlagSlot = (slot: string): slot is FlagSlot =>
+	slot === "deleted" || slot === "hidden" || slot === "locked"
+
 const flag = (value: string): boolean | undefined =>
 	value === "1" ? true : value === "" ? false : undefined
 
@@ -480,6 +489,8 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					name,
 					content,
 					deleted: false,
+					hidden: false,
+					locked: false,
 					styles: new Map(styles),
 				}),
 			)
@@ -518,15 +529,16 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (layer === undefined) {
 				return refuse("NotThere")
 			}
-			const was = op.slot === "deleted" ? (layer.deleted ? "1" : "") : layer[op.slot]
+			const slot = op.slot
+			const was = isFlagSlot(slot) ? (layer[slot] ? "1" : "") : layer[slot]
 			if (op.strict === true && was !== op.before) {
 				return refuse("Changed")
 			}
-			if (op.slot === "deleted") {
-				const deleted = flag(op.value)
-				return deleted === undefined
+			if (isFlagSlot(slot)) {
+				const value = flag(op.value)
+				return value === undefined
 					? refuse("BadValue")
-					: applied(withLayer(canvas, op.id, { ...layer, deleted }))
+					: applied(withLayer(canvas, op.id, { ...layer, [slot]: value }))
 			}
 			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
 				return refuse("BadValue")

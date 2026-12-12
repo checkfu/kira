@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import type { Canvas, Kind, Layer, Page } from "./Canvas.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -31,6 +31,8 @@ const LayerRow = Schema.Struct({
 	name: Schema.String,
 	content: Schema.String,
 	deleted: Flag,
+	hidden: Flag,
+	locked: Flag,
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	seq: Schema.Int,
 })
@@ -49,7 +51,7 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, styles, seq
+		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, hidden, locked, styles, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
@@ -63,10 +65,18 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 		]),
 	),
 	layers: new Map(
-		layersOf(sql, file, 0).map(({ seq: _, deleted, styles, ...layer }): [string, Layer] => [
-			layer.id,
-			{ ...layer, deleted: deleted === 1, styles: new Map(Object.entries(styles)) },
-		]),
+		layersOf(sql, file, 0).map(
+			({ seq: _, deleted, hidden, locked, styles, ...layer }): [string, Layer] => [
+				layer.id,
+				{
+					...layer,
+					deleted: deleted === 1,
+					hidden: hidden === 1,
+					locked: locked === 1,
+					styles: new Map(Object.entries(styles)),
+				},
+			],
+		),
 	),
 	seen: new Set(
 		rows(sql, Seen, "SELECT id FROM design_ops WHERE file = ?", file).map((op) => op.id),
@@ -88,11 +98,12 @@ const writePage = (sql: Sql, file: string, page: Page, seq: number) =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, styles, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, hidden, locked, styles, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content,
-			deleted = excluded.deleted, styles = excluded.styles, seq = excluded.seq`,
+			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
+			styles = excluded.styles, seq = excluded.seq`,
 		file,
 		layer.id,
 		kind,
@@ -102,6 +113,8 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: numbe
 		layer.name,
 		layer.content,
 		layer.deleted ? 1 : 0,
+		layer.hidden ? 1 : 0,
+		layer.locked ? 1 : 0,
 		JSON.stringify(Object.fromEntries(layer.styles)),
 		seq,
 	)
@@ -142,6 +155,9 @@ const Version = Schema.fromJsonString(
 				name: Schema.String,
 				content: Schema.String,
 				deleted: Schema.Boolean,
+				// versions kept before layers could be hidden or locked hold neither
+				hidden: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+				locked: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 				styles: Schema.Record(Schema.String, Schema.String),
 			}),
 		),
@@ -187,6 +203,8 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.name === other.name &&
 	one.content === other.content &&
 	one.deleted === other.deleted &&
+	one.hidden === other.hidden &&
+	one.locked === other.locked &&
 	one.styles.size === other.styles.size &&
 	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
 

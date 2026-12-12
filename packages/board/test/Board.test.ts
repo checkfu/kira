@@ -251,7 +251,6 @@ describe("projects", () => {
 		const at = MIGRATIONS.findIndex((migration) =>
 			migration.includes("ALTER TABLE projects ADD COLUMN repo"),
 		)
-		assert.strictEqual(at, MIGRATIONS.length - 1)
 		migrate(sql, MIGRATIONS.slice(0, at))
 		sql.run(
 			"INSERT INTO projects (id, title, status, priority, created_at, updated_at) VALUES ('p1', 'Launch', 'started', 'none', 1, 1)",

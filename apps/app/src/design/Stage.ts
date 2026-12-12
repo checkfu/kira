@@ -252,7 +252,8 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					) {
 						return
 					}
-					const layer = under.closest("[data-layer]")
+					// a locked layer is not picked here: what holds it is, or nothing
+					const layer = under.closest("[data-layer]:not([data-locked])")
 					const id = layer?.getAttribute("data-layer") ?? null
 					offer(StageMessage.PressedLayer({ layer: id }))
 					// a press on a layer may become a drag of it; words being typed are not dragged
@@ -269,7 +270,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				const aim = (event: PointerEvent) => {
 					const hit = document
 						.elementFromPoint(event.clientX, event.clientY)
-						?.closest("[data-plane] [data-kind][data-layer]")
+						?.closest("[data-plane] [data-kind][data-layer]:not([data-locked])")
 					const over = hit?.getAttribute("data-layer")
 					if (hit === null || hit === undefined || over === null || over === undefined) {
 						return null
@@ -681,6 +682,9 @@ const outlined = (held: Layer["styles"], color: string | undefined): Layer["styl
 				"outline-offset": "calc(-1px / var(--zoom))",
 			}
 
+/** A hidden layer is kept and listed, but not drawn: nor is what is in it. */
+const shown = (layers: ReadonlyArray<Layer>) => layers.filter((layer) => !layer.hidden)
+
 export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	options: {
@@ -712,6 +716,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
 			"data-kind": layer.kind,
+			"data-locked": layer.locked ? "" : undefined,
 			...sx(
 				(layer.kind === "image" || layer.kind === "vector") && styles.placeholder,
 				layer.id === selected && styles.picked,
@@ -719,7 +724,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		})
 		switch (layer.kind) {
 			case "frame":
-				return element.style(styled(layer)).children(options.inside(layer.id).map(draw))
+				return element.style(styled(layer)).children(shown(options.inside(layer.id)).map(draw))
 			case "text":
 				return layer.id === options.typing
 					? // an element of its own while it is typed in, so the caret is given on its making
@@ -743,6 +748,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({
 								"data-layer": layer.id,
 								"data-kind": layer.kind,
+								"data-locked": layer.locked ? "" : undefined,
 								src: layer.content,
 								alt: layer.name,
 								draggable: "false",
@@ -759,6 +765,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({
 								"data-layer": layer.id,
 								"data-kind": layer.kind,
+								"data-locked": layer.locked ? "" : undefined,
 								src: drawingSrc(layer.content),
 								alt: layer.name,
 								draggable: "false",
@@ -789,7 +796,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
 				})
 				.children(
-					options.tops.map((layer) =>
+					shown(options.tops).map((layer) =>
 						h.div
 							.key(layer.id)
 							.attrs(sx(styles.artboard))

@@ -72,7 +72,7 @@ const CHANGES = {
 	},
 	SetLayer: {
 		layer: Part,
-		slot: Schema.Literals(["name", "content", "deleted"]),
+		slot: Schema.Literals(["name", "content", "deleted", "hidden", "locked"]),
 		value: Schema.String,
 		before: Schema.optional(Schema.String),
 		...strict,
@@ -137,6 +137,8 @@ export const LayerTold = Schema.Struct({
 	name: Schema.String,
 	content: Schema.String,
 	deleted: Schema.Boolean,
+	hidden: Schema.Boolean,
+	locked: Schema.Boolean,
 	styles: Schema.Record(Schema.String, Schema.String),
 })
 
@@ -230,7 +232,12 @@ export const makeDesigns = (
 			.map(({ seq: _, deleted, ...page }) => ({ ...page, deleted: deleted === 1 })),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
-			.map(({ seq: _, deleted, ...layer }) => ({ ...layer, deleted: deleted === 1 })),
+			.map(({ seq: _, deleted, hidden, locked, ...layer }) => ({
+				...layer,
+				deleted: deleted === 1,
+				hidden: hidden === 1,
+				locked: locked === 1,
+			})),
 	})
 
 	const designs = {

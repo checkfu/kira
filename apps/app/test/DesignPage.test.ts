@@ -100,6 +100,8 @@ const plain = (id: string, kind: "frame" | "text", parent: string | null, place:
 	name: id,
 	content: "",
 	deleted: false,
+	hidden: false,
+	locked: false,
 	styles: {},
 })
 
@@ -488,5 +490,28 @@ describe("a design file's page", () => {
 			yield* page.keydown(canvas, "0", { meta: true })
 			yield* page.expect(Locator.text("100%")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("hides a layer from the canvas and locks it, from its row in the list", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hide Card" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Show Card" })).toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("application", { name: "Canvas" }),
+						Locator.text("Hello there"),
+					),
+				)
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Show Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Lock Card" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Unlock Card" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")
+		assert.deepStrictEqual([card?.hidden, card?.locked], [false, true])
 	})
 })
