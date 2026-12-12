@@ -824,7 +824,38 @@ export const Acts = {
 			styles: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
 			text: Schema.optional(Schema.String),
 			name: Schema.optional(Schema.String),
+			hidden: Schema.optional(
+				Schema.Boolean.annotate({
+					description: "Hidden: kept, and written with the hidden attribute, but not drawn",
+				}),
+			),
+			locked: Schema.optional(
+				Schema.Boolean.annotate({
+					description:
+						"Locked: people cannot pick or move it on the canvas, only from the list of layers",
+				}),
+			),
 		}),
+	},
+	DesignMove: {
+		does: "Move a layer of a design, with the layers in it: before another layer (`before`, its data-layer id: beside it, in what holds it), or at the end of a frame (`into`), or at the end of a page (`page`, by name: only a frame sits straight on a page). Name one. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			layer: Schema.String,
+			before: Schema.optional(Schema.String),
+			into: Schema.optional(
+				Schema.String.annotate({ description: "The data-layer id of a frame" }),
+			),
+			page: Schema.optional(Schema.String.annotate({ description: "A page's name" })),
+		}),
+	},
+	DesignAddPage: {
+		does: "Add a page at the end of a design. Draw on it with DesignDraw and its name.",
+		input: Schema.Struct({ design: DocId, name: Title }),
+	},
+	DesignRenamePage: {
+		does: "Rename a page of a design, named by its present name.",
+		input: Schema.Struct({ design: DocId, page: Schema.String, name: Title }),
 	},
 	DesignRemove: {
 		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
@@ -913,6 +944,9 @@ export const COMMANDS = [
 	"DesignDraw",
 	"DesignChange",
 	"DesignRemove",
+	"DesignMove",
+	"DesignAddPage",
+	"DesignRenamePage",
 	"Undo",
 	"UndoSession",
 	"CodeStart",
