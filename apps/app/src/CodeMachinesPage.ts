@@ -164,6 +164,11 @@ export const CodeMachinesPage = Html.component({
 					.children(h.h1.attrs(sx(styles.title)).children("Machines")),
 				h.div.attrs(sx(styles.body)).children(
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+					h.p
+						.attrs(sx(styles.note))
+						.children(
+							"Everyone in this workspace can watch the sessions on a connected machine. Only its owner can type in them.",
+						),
 					// said once the list is read, not while it loads
 					AsyncResult.isSuccess(h.queries.machines) &&
 						machines.length === 0 &&
