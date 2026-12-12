@@ -1,3 +1,4 @@
+import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import type { View as SavedView } from "@kira/board/Views"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -98,8 +99,16 @@ export const differences = (
 		readonly tab: SavedView["tab"]
 		readonly chosen: SavedView["chosen"]
 		readonly layout: SavedView["layout"]
+		readonly grouping: ViewGrouping | null
+		readonly ordering: ViewOrdering | null
 	},
 ) => [
+	...((view.grouping ?? null) === now.grouping
+		? []
+		: [{ field: "grouping" as const, was: view.grouping ?? null, now: now.grouping }]),
+	...((view.ordering ?? null) === now.ordering
+		? []
+		: [{ field: "ordering" as const, was: view.ordering ?? null, now: now.ordering }]),
 	...(view.tab === now.tab ? [] : [{ field: "tab" as const, was: view.tab, now: now.tab }]),
 	...(JSON.stringify(view.chosen) === JSON.stringify(now.chosen)
 		? []
@@ -128,6 +137,8 @@ export const SavedViews = Html.component({
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		chosen: Chosen,
 		layout: Schema.Literals(["list", "board"]),
+		grouping: Schema.NullOr(ViewGrouping),
+		ordering: Schema.NullOr(ViewOrdering),
 	}),
 	model: Schema.Struct({
 		naming: Naming,
@@ -191,6 +202,8 @@ export const SavedViews = Html.component({
 										tab: $.props.tab,
 										chosen: $.props.chosen,
 										layout: $.props.layout,
+										grouping: $.props.grouping,
+										ordering: $.props.ordering,
 									})
 						return view === undefined || changes.length === 0 || $.model.busy
 							? $.model
@@ -246,9 +259,9 @@ export const SavedViews = Html.component({
 								),
 							)
 				}
-				const { home: of, tab, chosen, layout } = $.props
+				const { home: of, tab, chosen, layout, grouping, ordering } = $.props
 				return $.evolve({ busy: true, error: null }).run(
-					SaveView.make({ view: { name, home: of, tab, chosen, layout } }).pipe(
+					SaveView.make({ view: { name, home: of, tab, chosen, layout, grouping, ordering } }).pipe(
 						Command.match({
 							onSuccess: (id) => SavedViewsMessage.Saved({ id, reason: null }),
 							onFailure: (failure) =>
@@ -281,8 +294,13 @@ export const SavedViews = Html.component({
 		const rights = current === undefined ? undefined : rightsOver(current, me)
 		const changed =
 			current !== undefined &&
-			differences(current, { tab: props.tab, chosen: props.chosen, layout: props.layout }).length >
-				0
+			differences(current, {
+				tab: props.tab,
+				chosen: props.chosen,
+				layout: props.layout,
+				grouping: props.grouping,
+				ordering: props.ordering,
+			}).length > 0
 		const naming = model.naming
 		return h.span.children(
 			Menu(h, {
@@ -355,7 +373,7 @@ export const SavedViews = Html.component({
 				description:
 					naming?.mode === "rename"
 						? undefined
-						: "Keeps this list's tab, filters and layout under a name. Only you see it, until you share it.",
+						: "Keeps this list's tab, filters, layout, grouping and ordering under a name. Only you see it, until you share it.",
 				size: "sm",
 				onSubmit: SavedViewsMessage.Submitted(),
 				children: DialogBody(

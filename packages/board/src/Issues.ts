@@ -145,7 +145,86 @@ const Ranked = Schema.Struct({
 	...ListedRow.fields,
 	statusRank: Schema.Int,
 	priorityRank: Schema.Int,
+	cursorKeys: Schema.String,
 })
+
+/** The orders a list is read in: newest, oldest, by priority, or the board's (status, priority). */
+export const IssueOrder = Schema.Literals(["newest", "oldest", "board", "priority"])
+export type IssueOrder = typeof IssueOrder.Type
+/** What a list's issues are kept together by, the groups in order. */
+export const IssueGroup = Schema.Literals(["status", "project", "assignee", "priority"])
+export type IssueGroup = typeof IssueGroup.Type
+
+/** One key a page is read in: a column or expression, rising or falling. None is ever null. */
+interface Key {
+	readonly expr: string
+	readonly desc?: true
+}
+const NEWEST: Key = { expr: "number", desc: true }
+const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
+	newest: [NEWEST],
+	oldest: [{ expr: "number" }],
+	board: [{ expr: "status_rank" }, { expr: "priority_rank" }, NEWEST],
+	priority: [{ expr: "priority_rank" }, NEWEST],
+}
+const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
+	status: [{ expr: "status_rank" }],
+	priority: [{ expr: "priority_rank" }],
+	// by the project's name, those with none last; two of one name kept apart by id
+	project: [
+		{ expr: "(projects.title IS NULL)" },
+		{ expr: "COALESCE(projects.title, '')" },
+		{ expr: "COALESCE(issues.project, '')" },
+	],
+	// by address, the unassigned last
+	assignee: [{ expr: "(issues.assignee IS NULL)" }, { expr: "COALESCE(issues.assignee, '')" }],
+}
+
+/** Where a page starts: after the row whose keys are `at`, in the keys' own directions. */
+const afterKeys = (keys: ReadonlyArray<Key>) =>
+	`(${keys
+		.map((key, index) =>
+			[
+				...keys.slice(0, index).map((before) => `${before.expr} = ?`),
+				`${key.expr} ${key.desc === true ? "<" : ">"} ?`,
+			].join(" AND "),
+		)
+		.join(") OR (")})`
+/** The binds `afterKeys` asks for: each key's value, with every key before it again. */
+const afterBinds = (at: ReadonlyArray<string | number>) =>
+	at.flatMap((_, index) => [...at.slice(0, index), at[index] ?? 0])
+
+const CursorKeys = Schema.fromJsonString(Schema.Array(Schema.Union([Schema.String, Schema.Finite])))
+const readCursor = Schema.decodeUnknownOption(CursorKeys)
+/**
+ * A page's cursor, read back: the last row's keys. One from before groups ("status:priority:
+ * number") still reads for the order it was made in.
+ */
+const cursorAt = (
+	cursor: string,
+	order: IssueOrder | undefined,
+	length: number,
+): ReadonlyArray<string | number> => {
+	const read = readCursor(cursor)
+	if (read._tag === "Some" && read.value.length === length) {
+		return read.value
+	}
+	const [status = 0, priority = 0, number = 0] = cursor.split(":").map(Number)
+	const old =
+		order === "board"
+			? [status, priority, number]
+			: order === "priority"
+				? [priority, number]
+				: [number]
+	if (
+		read._tag === "Some" ||
+		old.length !== length ||
+		old.some((value) => !Number.isFinite(value))
+	) {
+		throw refusal("BadInput", "That is not where a page of this list starts.")
+	}
+	return old
+}
 const LISTED =
 	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
 
@@ -646,34 +725,37 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			return row === undefined ? undefined : read(row.id)
 		},
 
-		/** A page of issues: newest first, oldest first (triage), or in the board's order. */
+		/**
+		 * A page of issues: newest first, oldest first (triage), by priority, or in the board's
+		 * order; and when grouped, each group's issues together, the groups in order.
+		 */
 		list: (
 			filter: IssueFilter,
 			page: {
-				readonly order?: "newest" | "oldest" | "board"
+				readonly order?: IssueOrder
+				readonly group?: IssueGroup
 				readonly after?: string
 				readonly take: number
 			},
 		): Page<IssueListed> => {
 			const { where, binds } = whereOf(filter, prefixHere(sql))
-			const board = page.order === "board"
+			// the keys a page is read in: a group's first, then the order's
+			const keys = [
+				...(page.group === undefined ? [] : GROUP_KEYS[page.group]),
+				...ORDER_KEYS[page.order ?? "newest"],
+			]
 			if (page.after !== undefined) {
-				const [status, priority, number] = page.after.split(":").map(Number)
-				if (board) {
-					where.push("(status_rank, priority_rank, -number) > (?, ?, ?)")
-					binds.push(status ?? 0, priority ?? 0, -(number ?? 0))
-				} else {
-					where.push(page.order === "oldest" ? "number > ?" : "number < ?")
-					binds.push(number ?? 0)
-				}
+				where.push(afterKeys(keys))
+				binds.push(...afterBinds(cursorAt(page.after, page.order, keys.length)))
 			}
 			const found = rows(
 				sql,
 				Ranked,
-				`SELECT ${LISTED}, status_rank AS statusRank, priority_rank AS priorityRank, projects.title AS projectTitle
+				`SELECT ${LISTED}, status_rank AS statusRank, priority_rank AS priorityRank, projects.title AS projectTitle,
+					json_array(${keys.map((key) => key.expr).join(", ")}) AS cursorKeys
 				FROM issues LEFT JOIN projects ON projects.id = issues.project
 				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
-				ORDER BY ${board ? "status_rank, priority_rank, number DESC" : page.order === "oldest" ? "number" : "number DESC"} LIMIT ?`,
+				ORDER BY ${keys.map((key) => `${key.expr}${key.desc === true ? " DESC" : ""}`).join(", ")} LIMIT ?`,
 				...binds,
 				page.take + 1,
 			)
@@ -690,16 +772,15 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				).map((row) => [row.parent, row]),
 			)
 			return {
-				entries: held.map(({ statusRank: _s, priorityRank: _p, archived, ...row }) => ({
-					...row,
-					archived: archived === 1,
-					subIssues: progress.get(row.id)?.total ?? 0,
-					subIssuesDone: progress.get(row.id)?.done ?? 0,
-				})),
-				cursor:
-					found.length > page.take && last !== undefined
-						? `${last.statusRank}:${last.priorityRank}:${last.number}`
-						: null,
+				entries: held.map(
+					({ statusRank: _s, priorityRank: _p, cursorKeys: _c, archived, ...row }) => ({
+						...row,
+						archived: archived === 1,
+						subIssues: progress.get(row.id)?.total ?? 0,
+						subIssuesDone: progress.get(row.id)?.done ?? 0,
+					}),
+				),
+				cursor: found.length > page.take && last !== undefined ? last.cursorKeys : null,
 			}
 		},
 
