@@ -21,14 +21,26 @@ import {
 	turnsOf,
 } from "./CodeRun.ts"
 import type { Turn } from "./CodeRun.ts"
-import { BotNames, Bots, CodeGet, failureText, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
+import {
+	BotNames,
+	Bots,
+	CodeGet,
+	failureText,
+	GetMe,
+	liveProjectsOf,
+	Projects,
+	readFailed,
+	refusedAs,
+} from "./Kira.ts"
+import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
 import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
@@ -62,6 +74,8 @@ const feedOf = (id: string, session: SessionRecord | undefined) =>
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
 const styles = stylex.create({
+	// where a session that could not be read says so
+	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
 	session: {
 		display: "grid",
 		gridTemplateRows: "auto minmax(0, 1fr) auto",
@@ -347,6 +361,26 @@ export const CodeSessionPage = Html.component({
 			// the newest pull request from its branch, as the code host told of it
 			const pull = detail?.pullRequests[0]
 			const prefix = prefixShown(h.queries.me)
+			// it could not be read: say why in its place, never a page that waits on nothing
+			if (card === undefined && readFailed(h.queries.detail)) {
+				const gone = refusedAs(h.queries.detail, "NotFound")
+				return h.div.attrs(sx(styles.session)).children(
+					h.header
+						.attrs(sx(styles.header))
+						.children(h.h1.attrs(sx(styles.title)).children("Session")),
+					h.div.attrs(sx(styles.unread)).children(
+						gone
+							? EmptyState(h, {
+									title: "There's no such session",
+									hint: "Its address may be wrong, or it was removed for good.",
+									actions: ButtonLink(h, codeHref(), { size: "sm" }).children(
+										"Start a new session",
+									),
+								})
+							: NotLoaded(h, { key: "not-loaded", props: { what: "this session", page: true } }),
+					),
+				)
+			}
 			// a session on a person's machine is its terminal, not a conversation
 			if (card !== undefined && card.machine !== null) {
 				return CodeTerminalPage(h, { key: `terminal:${card.id}`, props: { id: card.id } })
