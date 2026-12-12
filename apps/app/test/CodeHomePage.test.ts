@@ -68,8 +68,8 @@ describe("Code's home", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, online([STUDIO]), door]), Effect.runPromise)
 		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
 		assert.deepStrictEqual(
-			[session?.owner, session?.machine, session?.harness, session?.terminal],
-			[BEA, STUDIO, "claude-code", null],
+			[session?.owner, session?.machine, session?.harness, session?.life],
+			[BEA, STUDIO, "claude-code", { _tag: "Starting" }],
 		)
 		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
