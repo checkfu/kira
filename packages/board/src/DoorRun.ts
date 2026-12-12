@@ -1,5 +1,8 @@
 import type { Board } from "./Board.ts"
 import type { Edit } from "./Body.ts"
+import type { Op as CanvasOp } from "./Canvas.ts"
+import { fromHtml, readStyles } from "./CanvasHtml.ts"
+import { stemOf } from "./Designs.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -12,6 +15,13 @@ const titleOfPrompt = (prompt: string): string => {
 	const line = (prompt.trim().split("\n")[0] ?? "").trim()
 	return line === "" ? "Coding session" : line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
+
+/** Why HTML could not be read, in words for whoever wrote it. */
+const UNREAD = {
+	TooMany: "That is too much to draw at once: 2000 elements at most. Draw it in parts.",
+	TooDeep: "That is nested too deep: 40 levels at most.",
+	Unclosed: "The HTML ends inside a tag: close it and send it again.",
+} as const
 
 /** The door's commands: what `act` runs, one case a command. */
 export const makeDoorRun = (board: Board, finders: DoorFinders) => {
@@ -29,6 +39,17 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		findDoc,
 		homeOfDoc,
 	} = finders
+	/** A design file, named by its id; a doc of text is not one. */
+	const findDesign = (id: string) => {
+		const doc = findDoc(id)
+		if (doc.kind !== "design") {
+			throw refusal(
+				"NotAllowedHere",
+				"That is a doc of text, not a design: write it with DocWrite.",
+			)
+		}
+		return doc
+	}
 	/** Changes one field of an issue the agent names by key. `was` left out is the field as it is now. */
 	const editIssue = (
 		key: string,
@@ -512,6 +533,142 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					key,
 				)
 				return { done: `Started the doc ${given.title}`, doc: created.id }
+			}
+			case "DesignCreate": {
+				const given = decode(Acts.DesignCreate.input, input)
+				const places = [given.project, given.issue, given.under].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal(
+						"BadInput",
+						"A design goes in a project, on an issue or under a doc: name one.",
+					)
+				}
+				const created = board.docs.create(
+					{
+						id: call.newId("doc"),
+						kind: "design",
+						title: given.title,
+						home: homeOfDoc(given),
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Started the design ${given.title}`, doc: created.id }
+			}
+			case "DesignDraw": {
+				const given = decode(Acts.DesignDraw.input, input)
+				const design = findDesign(given.design)
+				const read = fromHtml(given.html)
+				if (typeof read === "string") {
+					throw refusal("BadInput", UNREAD[read])
+				}
+				if (read.layers.length === 0) {
+					throw refusal("BadInput", "There is nothing to draw in that HTML.")
+				}
+				const pages = board.designs.html(design.id)
+				const page =
+					given.page === undefined ? pages[0] : pages.find((each) => each.name === given.page)
+				if (given.into === undefined && page === undefined) {
+					throw refusal(
+						"NotFound",
+						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
+					)
+				}
+				const tops = board.designs.draw(
+					design.id,
+					given.into === undefined ? { page: page?.id ?? "" } : { parent: given.into },
+					read.layers,
+					call.actor,
+					key,
+				)
+				const left =
+					read.left.length === 0 ? "" : ` Left out, as not allowed: ${read.left.join("; ")}.`
+				return {
+					done: `Drew on ${design.title}: ${tops.length === 1 ? "layer" : "layers"} ${tops.join(", ")} and what is in them.${left}`,
+					doc: design.id,
+				}
+			}
+			case "DesignChange": {
+				const given = decode(Acts.DesignChange.input, input)
+				const design = findDesign(given.design)
+				const set = Object.entries(given.styles ?? {})
+				const read = readStyles(
+					set.flatMap(([prop, value]) => (value === null ? [] : [`${prop}: ${value}`])).join("; "),
+				)
+				if (read.left.length > 0) {
+					throw refusal("BadInput", `Not allowed, so nothing was changed: ${read.left.join("; ")}.`)
+				}
+				const ops: ReadonlyArray<CanvasOp> = [
+					...set.flatMap(([prop, value]) =>
+						value === null
+							? [
+									{
+										_tag: "SetStyle" as const,
+										id: `${stemOf(key)}off:${prop}`,
+										layer: given.layer,
+										prop,
+										value: null,
+									},
+								]
+							: [],
+					),
+					...[...read.styles].map(([prop, value]) => ({
+						_tag: "SetStyle" as const,
+						id: `${stemOf(key)}${prop}`,
+						layer: given.layer,
+						prop,
+						value,
+					})),
+					...(given.text === undefined
+						? []
+						: [
+								{
+									_tag: "SetLayer" as const,
+									id: `${stemOf(key)}text`,
+									layer: given.layer,
+									slot: "content" as const,
+									value: given.text,
+								},
+							]),
+					...(given.name === undefined
+						? []
+						: [
+								{
+									_tag: "SetLayer" as const,
+									id: `${stemOf(key)}name`,
+									layer: given.layer,
+									slot: "name" as const,
+									value: given.name,
+								},
+							]),
+				]
+				if (ops.length === 0) {
+					throw refusal("BadInput", "Give styles, text or a name to change.")
+				}
+				board.designs.change(design.id, ops, call.actor, key)
+				return { done: `Changed the layer ${given.layer} of ${design.title}`, doc: design.id }
+			}
+			case "DesignRemove": {
+				const given = decode(Acts.DesignRemove.input, input)
+				const design = findDesign(given.design)
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetLayer",
+							id: `${stemOf(key)}remove`,
+							layer: given.layer,
+							slot: "deleted",
+							value: "1",
+						},
+					],
+					call.actor,
+					key,
+				)
+				return { done: `Took the layer ${given.layer} off ${design.title}`, doc: design.id }
 			}
 			case "DocWrite": {
 				const given = decode(Acts.DocWrite.input, input)
