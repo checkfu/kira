@@ -45,6 +45,8 @@ A rehearsal is a second, empty board with its own workers, database and bucket: 
 
 It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`, `CHECKFU_URL` and `CHECKFU_API_KEY`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
 
+The `CLOUDFLARE_API_TOKEN` needs to edit everything the deploy makes: Workers Scripts, Workers KV Storage, D1, Workers R2 Storage, and Access: Apps and Policies; and to read Access: Organizations. A token short of one fails the deploy at that resource.
+
 Before starting it, read what has merged since the last deploy. A change that says it needs a step after its deploy, such as an import, is deployed by whoever will take that step. Don't run `bun run deploy` against that stage from a working tree: it ships whatever the tree holds.
 
 ### More people
