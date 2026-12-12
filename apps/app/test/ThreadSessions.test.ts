@@ -174,9 +174,19 @@ describe("a thread", () => {
 				yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
 				// the modes come with the reply, after the composer: the first is the one in force
 				yield* page.expect(mode).toHaveValue("reply")
-				yield* page.change(mode, "agent")
 				// the reply's own field: the composer around it carries the same name
 				const box = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
+				// Reply goes straight to it: on a phone, no second tap to start typing
+				// (the host records mounts instead of running them: the field's is asked to focus)
+				const { host } = yield* TestHost.TestHost
+				assert.deepStrictEqual(
+					host
+						.mounts()
+						.filter((m) => m.mount.name === "Composer.FocusDraft")
+						.map((m) => m.mount.args),
+					[{ focus: true }],
+				)
+				yield* page.change(mode, "agent")
 				yield* page.type(box, "Use the new session cookie")
 				yield* page.keydown(box, "Enter")
 				yield* TestHost.settle

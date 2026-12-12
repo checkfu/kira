@@ -28,9 +28,11 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		alignItems: "center",
-		justifyContent: "center",
+		// centered while it fits; taller than the screen, as on a phone with the first-run steps, it
+		// starts at the top and the page scrolls, never spilling above where it can't be reached
+		justifyContent: "safe center",
 		gap: space.xl,
-		height: "100%",
+		minHeight: "100%",
 		paddingInline: space.xl,
 		paddingBlockEnd: "12vh",
 	},

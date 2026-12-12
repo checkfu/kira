@@ -464,6 +464,8 @@ export const ThreadPanel = Html.component({
 						key: `thread:${h.props.home}`,
 						props: {
 							label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
+							// Reply goes straight to the field: on a phone, no second tap to start typing
+							autoFocus: replyingTo !== undefined,
 							agentId: `thread:${h.props.homeType}:${h.props.home}`,
 							placeholder:
 								replyingTo !== undefined
