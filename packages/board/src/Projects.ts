@@ -34,6 +34,10 @@ export type Repo = typeof Repo.Type
 /** A repository as people say it: its owner and its name. */
 export const repoName = (repo: string): string => repo.slice("https://github.com/".length)
 
+/** Where the agents' host clones a project's repository: /workspace/<name>. */
+export const cloneRoot = (repo: string): string =>
+	`/workspace/${repoName(repo).split("/")[1] ?? ""}`
+
 /**
  * A repository's address from what a person typed or pasted: spaces, a last
  * slash and a ".git" are theirs to leave in. Undefined when it is not one.
