@@ -217,7 +217,8 @@ export const Inspector = <M>(
 			label,
 			Select(h, { style: styles.control })
 				.key(`${layer.id}:${prop}:${now}`)
-				.attrs({ disabled: locked ? "" : undefined })
+				// named by its caption alone: the label around it would also say every option
+				.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
 				.on("change", ({ value }) => to.styled(props, value))
 				.children(
 					["", ...values].map((value) =>
@@ -353,6 +354,9 @@ export const Inspector = <M>(
 			layer.kind !== "text" && tint("Background", ["background-color"]),
 			layer.kind === "text" && tint("Color", ["color"]),
 			layer.kind !== "text" && field("Gradient or image", ["background-image"], true),
+			layer.kind === "image" &&
+				choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
+			layer.kind === "image" && field("Position", ["object-position"]),
 			field("Corners", RADIUS),
 			field("Opacity", ["opacity"]),
 		),
