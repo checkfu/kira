@@ -292,7 +292,15 @@ describe("a design file's page", () => {
 				.toHaveAttribute("src", "/api/files/pic")
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.label("Add a picture")).toExist()
+			// a picture fits its box as asked
+			yield* page.click(HtmlLocator.role("button", { name: "Team photo" }))
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Team photo")
+			yield* page.change(HtmlLocator.label("Fit"), "contain")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "photo")?.styles["object-fit"],
+			"contain",
+		)
 	})
 
 	it("lists the canvas's versions and brings an earlier one back", async () => {
