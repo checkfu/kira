@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -87,6 +88,8 @@ export interface InspectorTo<M> {
 	readonly moved: (frame: string) => M
 	/** the page shown takes this name */
 	readonly pageNamed: (name: string) => M
+	/** the page shown is deleted, with what is on it */
+	readonly pageRemoved: () => M
 }
 
 export const Inspector = <M>(
@@ -98,6 +101,8 @@ export const Inspector = <M>(
 		readonly picking: string | null
 		/** the page shown: its name is changed here while no layer is selected */
 		readonly page: { readonly name: string } | undefined
+		/** whether the page shown may be deleted: not the only one */
+		readonly spare: boolean
 		/** the frames the selected layer could go into: not itself, nor anything in it */
 		readonly frames: ReadonlyArray<{ readonly id: string; readonly name: string }>
 		readonly to: InspectorTo<M>
@@ -116,6 +121,11 @@ export const Inspector = <M>(
 							.attrs({ value: options.page.name, disabled: locked ? "" : undefined })
 							.on("change", ({ value }) => to.pageNamed(value.trim())),
 					),
+					options.spare &&
+						!locked &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", to.pageRemoved())
+							.children("Delete page"),
 				),
 			h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
 		)

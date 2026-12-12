@@ -396,4 +396,20 @@ describe("a design file's page", () => {
 			yield* page.expect(pointer).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("deletes the page shown when it is not the only one, and shows the one before it", async () => {
+		const { board, layer } = seeded()
+		const remove = HtmlLocator.role("button", { name: "Delete page" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(remove).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toExist()
+			yield* page.click(remove)
+			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toBeAbsent()
+			yield* page.expect(Locator.text("Hello there")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.designs.html("f").length, 1)
+	})
 })

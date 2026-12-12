@@ -182,6 +182,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	/** delete the page shown, with what is on it */
+	RemovedPage: {},
 	/** show an earlier version of the canvas again */
 	ClickedVersion: { mark: Schema.Int },
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
@@ -730,6 +732,27 @@ export const DesignPage = Html.component({
 					},
 				])
 			},
+			// the page before it is shown next; undone like any other edit
+			RemovedPage: () => {
+				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+				const page = shownPage()
+				if (page === undefined || pages.length < 2) {
+					return $.model
+				}
+				const at = pages.indexOf(page)
+				const next = pages[at === 0 ? 1 : at - 1]
+				return $.evolve({ page: next?.id ?? null, selected: null, error: null }).run(
+					EditCanvas.make({
+						id: $.props.id,
+						changes: [{ _tag: "SetPage", page: page.id, slot: "deleted", value: "1" }],
+					}).pipe(
+						Command.match({
+							onSuccess: () => DesignPageMessage.Edited({ reason: null }),
+							onFailure: (failure) => DesignPageMessage.Edited({ reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1115,10 +1138,12 @@ export const DesignPage = Html.component({
 					locked,
 					picking: model.picking,
 					page,
+					spare: pages.length > 1,
 					frames: selected === undefined ? [] : framesFor(selected, layers),
 					to: {
 						moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 						pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
+						pageRemoved: () => DesignPageMessage.RemovedPage(),
 						picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 						tinted: (props, value, live) =>
 							DesignPageMessage.Tinted({ props: [...props], value, live }),
