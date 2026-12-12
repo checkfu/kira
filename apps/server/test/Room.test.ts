@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { freeTab, makeRoom, POINTS_A_SECOND, SAID_LIMIT, saidOf, toldOf } from "../src/Room.ts"
+import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
+import { freeTab, makeRoom, saidOf, toldOf } from "../src/Room.ts"
 import type { Seat, Sitter } from "../src/Room.ts"
 
 // Who is here, on the sockets open pages already hold. Nothing of it is kept anywhere.
