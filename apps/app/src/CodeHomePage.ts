@@ -4,15 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import {
-	ageOf,
-	codeSessionsOf,
-	harnessLabel,
-	MACHINE_HARNESSES,
-	MachinesOnline,
-	OpenCode,
-	runnerLabel,
-} from "./Code.ts"
+import { ageOf, codeSessionsOf, harnessLabel, HARNESSES, MachinesOnline, OpenCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeSessions, failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
@@ -132,7 +124,7 @@ const pickers = <M>(
 		}),
 		AgentPicker(h, {
 			key: "agent",
-			agents: MACHINE_HARNESSES.map((x) => ({ id: x.id, name: x.label })),
+			agents: HARNESSES.map((x) => ({ id: x.id, name: x.label })),
 			// the tool picks its own model on the machine: the button names the tool
 			models: [{ id: options.harness, name: harnessLabel(options.harness) }],
 			value: { harness: options.harness, model: options.harness, effort: "default", fast: false },
@@ -272,7 +264,7 @@ export const CodeHome = Html.component({
 				.map((s) => ({
 					id: s.id,
 					title: s.title || "Session",
-					branch: runnerLabel(s),
+					branch: harnessLabel(s.harness),
 					href: codeSessionHref(s.id),
 					...statusOf(s),
 					age: ageOf(s.updatedAt, now),

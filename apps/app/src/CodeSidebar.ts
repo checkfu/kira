@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ageOf, CODE_WATCH, codeSessionsOf, RefreshCode, runnerLabel, runStateOf } from "./Code.ts"
+import { ageOf, CODE_WATCH, codeSessionsOf, harnessLabel, RefreshCode } from "./Code.ts"
 import {
 	EditCode,
 	failureText,
@@ -35,7 +35,7 @@ const TEAM = ":team"
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
 export const statusOf = (
-	card: Parameters<typeof runStateOf>[0] & { readonly state?: string | null },
+	card: { readonly state?: string | null; readonly terminal?: string | null },
 	/** Whose session it is, when it is not the reader's own: its agent then waits on them, not on the reader. */
 	theirs?: string,
 ): Pick<WorkspaceRow, "status" | "activity"> => {
@@ -56,17 +56,10 @@ export const statusOf = (
 			break
 		}
 	}
-	switch (runStateOf(card)) {
-		case "starting": {
-			return { status: "setup", activity: "Starting the agent" }
-		}
-		case "failed": {
-			return { status: "failed", activity: "Didn't start" }
-		}
-		case "running": {
-			return { status: "idle" }
-		}
-	}
+	// its machine has not said yet: its terminal is being started, or stands at its prompt
+	return typeof card.terminal === "string"
+		? { status: "idle" }
+		: { status: "setup", activity: "Starting on its machine" }
 }
 
 const styles = stylex.create({
@@ -168,7 +161,7 @@ export const CodeSidebar = Html.component({
 		const rowOf = (s: (typeof sessions)[number]) => ({
 			id: s.id,
 			title: s.title || "Session",
-			branch: runnerLabel(s),
+			branch: harnessLabel(s.harness),
 			href: codeSessionHref(s.id),
 			...statusOf(s),
 			age: ageOf(s.updatedAt, now),
