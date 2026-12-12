@@ -27,7 +27,8 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
-import { Presence } from "../PulseLine.ts"
+import { PointAt, Presence } from "../PulseLine.ts"
+import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "../routes.ts"
@@ -123,6 +124,12 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	},
 	/** who has this doc open now, this person among them */
 	Here: { people: Schema.Array(Schema.String) },
+	/** this person's caret or selection moved, or left the text */
+	MovedCaret: { range: Schema.NullOr(Range) },
+	/** it was said; nothing follows */
+	Pointed: {},
+	/** where someone else on this doc points now; `at` is whatever their page sent */
+	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
 	/** one of an issue card's actions was pressed; `issue` is the issue as the card had it */
 	PressedCard: {
 		block: Schema.String,
@@ -203,6 +210,8 @@ export const DocBody = Html.component({
 		card: Schema.NullOr(Schema.String),
 		/** who has this doc open now, as the workspace last said */
 		here: Schema.Array(Schema.String),
+		/** where the others on this doc are in its text: one for each of their tabs */
+		carets: Schema.Array(Caret),
 	}),
 	message: DocBodyMessage,
 	queries: {
@@ -246,6 +255,7 @@ export const DocBody = Html.component({
 		stored: [],
 		card: null,
 		here: [],
+		carets: [],
 	}),
 	subscriptions: ($) => {
 		const unsent = $.model.dirty
@@ -259,6 +269,12 @@ export const DocBody = Html.component({
 					Stream.unwrap(
 						Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
 					).pipe(Stream.map((people) => DocBodyMessage.Here({ people }))),
+				),
+			!$.props.archived &&
+				Subscription.make("points", $.props.id, () =>
+					Stream.unwrap(
+						Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
+					).pipe(Stream.map((point) => DocBodyMessage.PointedBy(point))),
 				),
 			unread &&
 				!$.model.saving &&
@@ -333,7 +349,13 @@ export const DocBody = Html.component({
 					dirty: true,
 					tick: (tick) => tick + 1,
 				}),
-			Here: ({ people }) => $.evolve({ here: people }),
+			Here: ({ people }) => $.evolve({ here: people, carets: (carets) => present(carets, people) }),
+			MovedCaret: ({ range }) =>
+				$.run(
+					PointAt.make({ id: $.props.id, at: range }).pipe(Command.as(DocBodyMessage.Pointed())),
+				),
+			Pointed: () => $.model,
+			PointedBy: (point) => $.evolve({ carets: (carets) => pointed(carets, point) }),
 			PressedCard: ({ block, action, issue }) => {
 				const asked = cardActionOf(action)
 				if (asked === "offer") {
@@ -715,9 +737,14 @@ export const DocBody = Html.component({
 						found._tag === "Words" ? [{ id, range: found.range, count }] : [],
 					),
 					activeComment: model.comment,
+					carets: drawnCarets(
+						model.carets,
+						(email) => people.find((person) => person.email === email)?.name ?? email,
+					),
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
+					ChangedSelection: ({ range }) => DocBodyMessage.MovedCaret({ range }),
 					RequestedEmbedAction: ({ block, action }) => {
 						const at = model.blocks.find((each) => each.id === block)
 						const number = at === undefined ? undefined : cardIssueOf(at, props.site)

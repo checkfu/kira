@@ -1,3 +1,4 @@
+import { Command } from "effect/ui"
 import type { Cause } from "effect"
 import { Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
 import { KiraClient } from "./Kira.ts"
@@ -232,4 +233,20 @@ export class Presence extends Context.Service<
 				),
 		})),
 	).pipe(Layer.provide(LiveLine.layer))
+}
+
+/** Says where this page points on a record to the others there: `Presence.point`, as a command. */
+export class PointAt extends Command.Service<PointAt>()("kira/PointAt", {
+	args: { id: Schema.String, at: Schema.Unknown },
+	success: Schema.Void,
+	error: Schema.Never,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(Presence),
+			(presence) =>
+				({ id, at }) =>
+					presence.point(id, at),
+		),
+	)
 }
