@@ -1,0 +1,103 @@
+import { Api } from "@kira/board/Api"
+import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
+import { Refused } from "@kira/board/Refused"
+import { Value } from "@kira/board/Sql"
+import { Id } from "@kira/board/Values"
+import { pipe, Schema } from "effect"
+import { Command, Query, UiRpc } from "effect/ui"
+import {
+	KiraClient,
+	withClient,
+	ALL_A_PAGE,
+	Failure,
+	allPages,
+	and,
+	held,
+	refreshed,
+} from "./Client.ts"
+
+export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodeGet",
+	staleTime: "30 seconds",
+}) {}
+
+/** Every machine people connected to run Code sessions on: everyone sees them all. */
+export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
+	group: Api,
+	client: KiraClient,
+	tag: "Machines",
+	staleTime: "1 minute",
+}) {}
+
+/** The caller's coding sessions, archived ones too, newest first. */
+export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessions", {
+	success: Schema.Array(CodeSessionListed),
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				allPages((after) =>
+					client.CodeList({
+						filter: { archived: true },
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+		),
+	)
+}
+
+/** Everyone's coding sessions, the caller's among them, newest first. */
+export class TeamCodeSessions extends Query.Service<TeamCodeSessions>()("kira/TeamCodeSessions", {
+	success: Schema.Array(CodeSessionListed),
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				allPages((after) =>
+					client.CodeList({
+						filter: { everyone: true },
+						take: ALL_A_PAGE,
+						...(after === undefined ? {} : { after }),
+					}),
+				),
+		),
+	)
+}
+
+export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
+	args: { id: Id, field: CodeSessionField, was: Value, to: Value },
+	success: CodeSession,
+	error: Failure,
+	optimistic: ({ id, field, to }) => [
+		CodeSessions.patchAll((list) =>
+			list.map((session) => (session.id === id ? { ...session, [field]: to } : session)),
+		),
+	],
+	invalidates: ({ id }) => [CodeSessions, CodeGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.CodeEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
+/** This file's services, coding sessions and the machines they run on. */
+export const CodeData = pipe(
+	// read again by a refresh
+	refreshed(CodeGet),
+	and(refreshed(Machines)),
+	and(refreshed(CodeSessions)),
+	and(refreshed(TeamCodeSessions)),
+	// the rest: commands
+	and(held(EditCode)),
+)

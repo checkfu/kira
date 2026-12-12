@@ -1,0 +1,153 @@
+import { Api } from "@kira/board/Api"
+import { NoticeState } from "@kira/board/Notices"
+import { Approval } from "@kira/board/Approvals"
+import { pipe, Effect, Schema } from "effect"
+import { Command, UiRpc } from "effect/ui"
+import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+
+/** The signed-in person's inbox: their notices and how many are unread. */
+export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
+	group: Api,
+	client: KiraClient,
+	tag: "InboxRead",
+	staleTime: "1 minute",
+}) {}
+
+/** Marks one of the signed-in person's notices read, unread or done: their own, not history. */
+export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice", {
+	args: { id: Schema.Int, state: NoticeState },
+	success: Schema.Void,
+	error: Failure,
+	// no pulse moves for it: this read is the one that shows it
+	invalidates: () => [InboxOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, state }) =>
+					UiRpc.wrap(client.NoticeMark({ id, state })),
+		),
+	)
+}
+
+/** How the signed-in person hears of things: a browser notice while Kira is in another tab. */
+export class NotifySettingsOf extends UiRpc.QueryService<NotifySettingsOf>()(
+	"kira/NotifySettings",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "NotificationsGet",
+		staleTime: "1 hour",
+	},
+) {}
+
+/** Changes how the signed-in person hears of things. */
+export class SetNotifySettings extends UiRpc.CommandService<SetNotifySettings>()(
+	"kira/SetNotifySettings",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "NotificationsSet",
+		invalidates: () => [NotifySettingsOf],
+	},
+) {}
+
+/** What this browser allows: "granted", "denied", "default", or "unsupported" where it has no notices. */
+export const notifyPermission = (): string =>
+	typeof Notification === "undefined" ? "unsupported" : Notification.permission
+
+/** Asks this browser to allow notices, and answers what it allows now. */
+export class AskNotifyPermission extends Command.Service<AskNotifyPermission>()(
+	"kira/AskNotifyPermission",
+	{
+		args: {},
+		success: Schema.String,
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			typeof Notification === "undefined"
+				? Effect.succeed("unsupported")
+				: Effect.promise(() => Notification.requestPermission()).pipe(
+						Effect.orElseSucceed(() => notifyPermission()),
+					),
+		),
+	)
+}
+
+/** Shows a notice from the browser, if it allows them; pressing it brings Kira forward on `href`. */
+export class ShowBrowserNotice extends Command.Service<ShowBrowserNotice>()(
+	"kira/ShowBrowserNotice",
+	{
+		args: { title: Schema.String, body: Schema.String, href: Schema.String, tag: Schema.String },
+		success: Schema.Void,
+	},
+) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(({ title, body, href, tag }) =>
+			Effect.sync(() => {
+				if (notifyPermission() !== "granted") {
+					return
+				}
+				const shown = new Notification(title, { body, tag })
+				shown.addEventListener("click", () => {
+					window.focus()
+					location.assign(href)
+					shown.close()
+				})
+			}),
+		),
+	)
+}
+
+/** Commands held for a person's yes, oldest first. Every member sees them. */
+export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approvals", {
+	group: Api,
+	client: KiraClient,
+	tag: "Approvals",
+	// a held command moves no pulse: read again soon, and when the tab comes back
+	staleTime: "15 seconds",
+}) {}
+
+/** Answers a held command: on a yes it runs as the agent, and the settled approval says what became of it. */
+export class AnswerApproval extends Command.Service<AnswerApproval>()("kira/AnswerApproval", {
+	args: { id: Schema.String, yes: Schema.Boolean },
+	success: Approval,
+	error: Failure,
+	invalidates: () => [ApprovalsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, yes }) =>
+					UiRpc.wrap(client.ApprovalAnswer({ id, yes })),
+		),
+	)
+}
+
+/** Reads the inbox and the held commands again: when the tab comes back, as nothing else would tell it. */
+export class RefreshInbox extends Command.Service<RefreshInbox>()("kira/RefreshInbox", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			Effect.all([InboxOf.invalidate(), ApprovalsOf.invalidate()], { discard: true }),
+		),
+	)
+}
+
+/** This file's services, the inbox, approvals and how a person is told. */
+export const NoticesData = pipe(
+	// read again by a refresh
+	refreshed(InboxOf),
+	and(refreshed(NotifySettingsOf)),
+	and(refreshed(ApprovalsOf)),
+	// the rest: commands
+	and(held(MarkNotice)),
+	and(held(SetNotifySettings)),
+	and(held(AskNotifyPermission)),
+	and(held(ShowBrowserNotice)),
+	and(held(AnswerApproval)),
+	and(held(RefreshInbox)),
+)
