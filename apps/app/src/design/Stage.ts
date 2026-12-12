@@ -47,6 +47,8 @@ export const stageMessages = {
 	PressedStageKey: { key: Schema.String },
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
+	/** how large the stage is, and where everything drawn on it is, in the stage's own pixels */
+	Viewed: { width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) },
 	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
 	MovedPointer: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
 	/** a layer is being dragged over this place: where it would go is marked; null when nowhere */
@@ -310,6 +312,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				// Where the selected layer is: read again whenever the plane is drawn again, the
 				// stage changes size or a picture arrives, and said only when it moved.
 				let last = ""
+				let lastView = ""
 				let measuring = 0
 				const measure = () => {
 					measuring = 0
@@ -331,6 +334,25 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					if (said !== last) {
 						last = said
 						offer(StageMessage.Measured({ box }))
+					}
+					const plane = node.querySelector("[data-plane]")?.getBoundingClientRect()
+					const viewed = {
+						width: Math.round(stage.width),
+						height: Math.round(stage.height),
+						all:
+							plane === undefined || plane.width === 0
+								? null
+								: {
+										x: Math.round(plane.left - stage.left),
+										y: Math.round(plane.top - stage.top),
+										width: Math.round(plane.width),
+										height: Math.round(plane.height),
+									},
+					}
+					const seen = JSON.stringify(viewed)
+					if (seen !== lastView) {
+						lastView = seen
+						offer(StageMessage.Viewed(viewed))
 					}
 				}
 				const soon = () => {
