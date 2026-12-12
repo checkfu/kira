@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DesignPage, dropped, widened } from "../src/design/DesignPage.ts"
+import { colorsIn, DesignPage, dropped, widened } from "../src/design/DesignPage.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -103,6 +103,13 @@ const plain = (id: string, kind: "frame" | "text", parent: string | null, place:
 	hidden: false,
 	locked: false,
 	styles: {},
+})
+
+/** A frame with these styles, for reading a design's colors. */
+const styled = (id: string, styles: Record<string, string>, deleted = false) => ({
+	...plain(id, "frame", null, "i"),
+	styles,
+	deleted,
 })
 
 describe("a design file's page", () => {
@@ -595,5 +602,26 @@ describe("a design file's page", () => {
 			display: "flex",
 			"background-color": "#ffffff",
 		})
+	})
+
+	it("offers the design's own colors in a picker, the most used first", async () => {
+		assert.deepStrictEqual(
+			colorsIn([
+				styled("a", { color: "#FF0000", "background-color": "#ffffff" }),
+				styled("b", { "border-top-color": "#ff0000", "font-size": "12px" }),
+				styled("c", { color: "red", "background-color": "#00ff0080" }),
+				styled("d", { color: "#123456" }, true),
+			]),
+			["#ff0000", "#00ff0080", "#ffffff"],
+		)
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Pick background" }))
+			// the title's red and the card's white are there to pick again
+			yield* page.expect(HtmlLocator.role("button", { name: "red" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "#ffffff" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
