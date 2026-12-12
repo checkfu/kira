@@ -38,6 +38,7 @@ import { BotsPage } from "./BotsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
+import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
 import {
 	AppRoute,
@@ -127,6 +128,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Project: "home",
 	ProjectIssues: "home",
 	ProjectUpdates: "home",
+	ProjectDocs: "home",
 	NotFound: "home",
 	Settings: "home",
 	SettingsSection: "home",
@@ -221,6 +223,11 @@ export const app = createApp({
 			case "ProjectUpdates":
 				return ProjectUpdates(h, {
 					key: `project-updates:${route.params.id}`,
+					props: { id: route.params.id },
+				})
+			case "ProjectDocs":
+				return ProjectDocs(h, {
+					key: `project-docs:${route.params.id}`,
 					props: { id: route.params.id },
 				})
 			case "ProjectIssues":
