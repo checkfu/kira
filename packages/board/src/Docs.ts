@@ -9,7 +9,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { containing } from "./Issues.ts"
+import { containing, prefixHere } from "./Issues.ts"
 import { Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
@@ -96,6 +96,13 @@ export const DocFilter = Schema.Struct({
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
 	/** Docs unless it says design files: a list is of one kind. */
 	kind: Schema.optional(DocKind),
+	/**
+	 * Docs whose text names the issue of this number by its key ("KIR-12"): in a card, a link or
+	 * plain words. A longer number ("KIR-120") is another issue.
+	 */
+	mentions: Schema.optional(
+		Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),
+	),
 })
 export type DocFilter = typeof DocFilter.Type
 
@@ -731,6 +738,25 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
 			where.push(...found.where)
 			binds.push(...found.binds)
+			// the index finds the key as a run of letters; whether it stands alone is read from the text
+			const key =
+				filter.mentions === undefined ? undefined : `${prefixHere(sql)}-${filter.mentions}`
+			if (key !== undefined) {
+				where.push("docs.rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?)")
+				binds.push(`"${key}"`)
+			}
+			const alone =
+				key === undefined ? undefined : new RegExp(`(?<![A-Za-z0-9])${key}(?![0-9])`, "u")
+			const named = (id: string) =>
+				alone === undefined ||
+				alone.test(
+					rows(
+						sql,
+						Schema.Struct({ text: Schema.String }),
+						"SELECT text FROM docs WHERE id = ?",
+						id,
+					)[0]?.text ?? "",
+				)
 			return rows(
 				sql,
 				ListedRow,
@@ -740,7 +766,9 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
 				ORDER BY docs.created_at, docs.id LIMIT 1000`,
 				...binds,
-			).map((row) => ({ ...row, archived: row.archived === 1 }))
+			)
+				.filter((row) => named(row.id))
+				.map((row) => ({ ...row, archived: row.archived === 1 }))
 		},
 	}
 }

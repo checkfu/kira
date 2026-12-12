@@ -157,7 +157,7 @@ export const numberIn = (text: string): number | undefined => {
 }
 
 /** The workspace's own issue prefix, as its settings hold it. */
-const prefixHere = (sql: Sql) =>
+export const prefixHere = (sql: Sql) =>
 	rows(
 		sql,
 		Schema.Struct({ value: Schema.String }),
