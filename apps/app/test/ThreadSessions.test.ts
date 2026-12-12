@@ -172,6 +172,8 @@ describe("a thread", () => {
 				// a new message in the channel goes nowhere else
 				yield* page.expect(mode).toBeAbsent()
 				yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
+				// the modes come with the reply, after the composer: the first is the one in force
+				yield* page.expect(mode).toHaveValue("reply")
 				yield* page.change(mode, "agent")
 				// the reply's own field: the composer around it carries the same name
 				const box = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
