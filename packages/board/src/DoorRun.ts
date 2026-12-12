@@ -643,7 +643,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					)
 				}
 				const undone = board.undo(given.change, call.actor, key)
-				const done = `Undid change ${given.change}`
+				const done =
+					undone.left === undefined || undone.left === 0
+						? `Undid change ${given.change}`
+						: `Undid change ${given.change} where it still stood; ${undone.left} changed since ${undone.left === 1 ? "was" : "were"} left`
 				if (undone.type === "project") {
 					return { done, project: undone.record }
 				}

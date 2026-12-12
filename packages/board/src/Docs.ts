@@ -1,5 +1,6 @@
 import { Schema } from "effect"
-import type { Op } from "./Body.ts"
+import { applyAll, revertOps, toMarkdown } from "./Body.ts"
+import type { Body, Op } from "./Body.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -516,6 +517,49 @@ export const makeDocs = (sql: Sql, records: Records) => {
 				}
 				const now = existing(id)
 				return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
+			}),
+
+		/**
+		 * Undoes one line of the body's history on a doc that has moved on since: each block the
+		 * line changed is put back if it still says what the line left, and a block someone has
+		 * changed since is left as it is. Answers how many were left. Refused as Changed when
+		 * nothing the line did still stands, or a text it names is no longer kept.
+		 */
+		revert: (seq: number, actor: Actor, key: string): number =>
+			sql.atomically(() => {
+				const line = records.line(seq)
+				if (line === undefined || line.type !== "doc" || line.field !== "body") {
+					throw refusal("CannotUndo")
+				}
+				const doc = existing(line.record)
+				const text = (digest: unknown) =>
+					typeof digest === "string"
+						? rows(
+								sql,
+								Schema.Struct({ text: Schema.String }),
+								"SELECT body AS text FROM doc_versions WHERE doc = ? AND digest = ?",
+								doc.id,
+								digest,
+							)[0]?.text
+						: undefined
+				const was = text(line.was)
+				const now = text(line.now)
+				if (was === undefined || now === undefined) {
+					throw refusal("Changed")
+				}
+				const held = body.since(doc.id, doc.text, 0).items.filter((item) => item.deleted === "")
+				const before: Body = { items: new Map(held.map((item) => [item.id, item])), log: [] }
+				// worked out here and written as text: these ops' ids never leave this call
+				let made = 0
+				const undo = revertOps(before, was, now, () => `undo-${(made += 1)}`)
+				const after = applyAll(before, undo.ops)
+				const put = toMarkdown(after.body)
+				if (undo.ops.length === 0 || put === doc.text) {
+					throw refusal("Changed")
+				}
+				// the items follow the text, keeping every block that did not change
+				records.undoneTo(seq, doc.body, keep(doc.id, put, actor), actor, key)
+				return undo.left
 			}),
 
 		/** Erases an archived doc with nothing under it: its text, its versions, its words in history. Only a person may. */

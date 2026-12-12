@@ -11,7 +11,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 const UndoKeyMessage = UiSchema.TaggedEnum({
 	Pressed: {},
-	Settled: { reason: Schema.NullOr(Schema.String) },
+	Settled: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
 })
 
 const undoPresses = presses(
@@ -42,10 +42,14 @@ export const UndoKey = Html.component({
 				$.model.busy
 					? $.model
 					: $.evolve({ busy: true }).run(
-							undoLast().pipe(Command.map(({ reason }) => UndoKeyMessage.Settled({ reason }))),
+							undoLast().pipe(
+								Command.map(({ reason, left }) =>
+									UndoKeyMessage.Settled({ reason, ...(left === undefined ? {} : { left }) }),
+								),
+							),
 						),
-			Settled: ({ reason }) =>
-				$.evolve({ busy: false }).send(ToastProvider, showToast(undoToast(reason))),
+			Settled: ({ reason, left }) =>
+				$.evolve({ busy: false }).send(ToastProvider, showToast(undoToast(reason, left))),
 		}),
 	view: (h) => h.span.attrs({ hidden: "" }),
 })
