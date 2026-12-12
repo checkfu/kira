@@ -30,6 +30,8 @@ const seeded = () =>
 		doc("doc_steps", "Steps", { home: "doc:doc_plan" })
 		doc("doc_notes", "Notes", { project: "p1" })
 		doc("doc_other", "Other project's", { project: "p2" })
+		board.tables.create({ id: "t1", title: "Launch tasks", project: "p1" }, person(BEA, 3), "k-t1")
+		board.tables.create({ id: "t2", title: "Other tasks", project: "p2" }, person(BEA, 3), "k-t2")
 	})
 
 /** A listed doc of project p1, sitting at `home`. */
@@ -65,6 +67,28 @@ describe("a project's docs", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Docs" }))
 				.toHaveAttribute("aria-current", "page")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("lists the tables that name the project, and starts one in it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage, {})
+			yield* TestHost.settle
+			const tables = HtmlLocator.role("list", { name: "Tables" })
+			yield* page
+				.expect(Locator.inside(tables, HtmlLocator.role("link", { name: "Launch tasks" })))
+				.toHaveAttribute("href", "/table/t1")
+			yield* page.expect(HtmlLocator.role("link", { name: "Other tasks" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "New table" }))
+			yield* TestHost.settle
+			const made = board.tables.list("p1").find((table) => table.id !== "t1")
+			assert.strictEqual(made?.title, "Untitled table")
+			// it starts with a Name field, the title column of its page
+			assert.deepStrictEqual(
+				made?.fields.map((field) => [field.name, field.kind]),
+				[["Name", "text"]],
+			)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
