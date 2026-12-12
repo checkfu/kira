@@ -165,10 +165,18 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				}
 				const room = makeRoom({
 					sitters: () => state.raw.getWebSockets().flatMap((socket) => sitterOf(socket) ?? []),
-					// a member may open any doc that is there and not put away: a page or a design file
+					// a member may open any doc that is there and not put away: a page or a design file; and
+					// the thread of a channel or a project that is there and not put away
 					mayRead: (person, id) => {
+						if (!board.people.member(person)) {
+							return false
+						}
 						const doc = board.docs.get(id)
-						return board.people.member(person) && doc !== undefined && !doc.archived && !doc.hidden
+						if (doc !== undefined) {
+							return !doc.archived && !doc.hidden
+						}
+						const home = board.channels.get(id) ?? board.projects.get(id)
+						return home !== undefined && !home.archived
 					},
 					removed: (person) => board.people.get(person)?.state === "removed",
 					now: Date.now,
@@ -180,6 +188,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					// be, and a removed person's pages close; asked after every call, since removing
 					// someone need not move the pulse
 					room.checked()
+					// a thread that changed: the pages on its home read it again now, not at the paced pulse
+					for (const home of board.threadsChanged()) {
+						room.nudge(home)
+					}
 					const pulse = board.pulse()
 					if (pulse === sent) {
 						return

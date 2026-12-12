@@ -90,6 +90,9 @@ interface Hearing {
 	automations?: Automations
 }
 
+/** A message's home, for the pages that have its thread open. */
+const Home = Schema.Struct({ home: Schema.String })
+
 export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
@@ -98,6 +101,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
 	const botMentions = makeBotMentions(sql)
+	/**
+	 * The homes whose threads changed (a message posted, edited, retracted or restored) since the
+	 * server last asked, so the pages on them read again at once. Memory only: never a table or a
+	 * backup; lost, the pulse still brings the change a moment later.
+	 */
+	const threads = new Set<string>()
 	const records = makeRecords(
 		sql,
 		[
@@ -126,6 +135,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		(line) => {
 			notices.tell(line)
 			botMentions.tell(line)
+			if (line.type === "message") {
+				const [found] = rows(sql, Home, "SELECT home FROM messages WHERE id = ?", line.record)
+				if (found !== undefined) {
+					threads.add(found.home)
+				}
+			}
 			// what an automation makes of a change never stops the change itself
 			try {
 				hearing.automations?.heard(line)
@@ -574,6 +589,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					throw error
 				}
 			})
+		},
+		/** The homes whose threads changed since this was last asked, each once; asking empties it. */
+		threadsChanged: (): ReadonlyArray<string> => {
+			const changed = [...threads]
+			threads.clear()
+			return changed
 		},
 		/** The last change's number. A screen holding an older one reads again. */
 		pulse: records.pulse,

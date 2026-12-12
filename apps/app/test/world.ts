@@ -66,6 +66,9 @@ export const world = (
 	// where the others point, as the test says; what this page points at is kept for the test to read
 	const pointed = Effect.runSync(PubSub.unbounded<Pointed & { readonly here: string }>())
 	const sent: Array<{ readonly here: string; readonly at: unknown }> = []
+	// a thread's nudge, as the workspace would send it to the pages on its home: when the test says
+	const nudged = Effect.runSync(PubSub.unbounded<string>())
+	const seated: Array<string> = []
 	const presence = Layer.succeed(Presence, {
 		point: (id: string, at: unknown) =>
 			Effect.sync(() => {
@@ -80,8 +83,15 @@ export const world = (
 			Stream.fromPubSub(told).pipe(
 				Stream.filter((each) => each.here === id),
 				Stream.map((each) => each.people),
+				Stream.onStart(Effect.sync(() => seated.push(id))),
+			),
+		nudges: (id: string) =>
+			Stream.fromPubSub(nudged).pipe(
+				Stream.filter((each) => each === id),
+				Stream.map(() => undefined),
 			),
 	})
+	const nudge = (home: string) => PubSub.publish(nudged, home)
 	const here = (id: string, people: ReadonlyArray<string>) =>
 		PubSub.publish(told, { here: id, people })
 	const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
@@ -134,7 +144,7 @@ export const world = (
 		),
 	)
 	const points = (id: string, point: Pointed) => PubSub.publish(pointed, { here: id, ...point })
-	return { board, layer, pulse, here, points, sent }
+	return { board, layer, pulse, here, points, sent, nudge, seated }
 }
 
 /**

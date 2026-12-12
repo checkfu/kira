@@ -59,6 +59,17 @@ export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
 }) {}
 
 /**
+ * Reads one home's thread again now: what the workspace's nudge asks of the pages on that home,
+ * so a message someone else saved shows without waiting for the pulse's paced reading of all.
+ */
+export class RereadThread extends Command.Service<RereadThread>()("kira/RereadThread", {
+	args: { homeType: HomeType, home: Id },
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(Effect.succeed((args) => Thread.invalidate(args)))
+}
+
+/**
  * Posts a message with the files picked for it: each goes up first, then
  * one post names them all, so the message and its files arrive together.
  */
@@ -318,6 +329,7 @@ export const MessagesData = pipe(
 	and(refreshed(GetMessage)),
 	and(refreshed(FilesOf)),
 	and(refreshed(AttachmentsOf)),
+	and(held(RereadThread)),
 	// the rest: commands
 	and(held(PostMessage)),
 	and(held(SetEmoji)),

@@ -42,6 +42,14 @@ const pointIn = (data: unknown): typeof Point.Type | undefined =>
 				found._tag === "Some" ? found.value : undefined,
 			)
 		: undefined
+/** A message in a home's thread was saved: the workspace's nudge to the pages on that home. */
+const Nudge = Schema.Struct({ here: Schema.String, thread: Schema.String })
+const nudgeIn = (data: unknown): string | undefined =>
+	typeof data === "string" && data.startsWith("{") && data.includes('"thread"')
+		? Schema.decodeOption(Schema.fromJsonString(Nudge))(data).pipe((found) =>
+				found._tag === "Some" ? found.value.thread : undefined,
+			)
+		: undefined
 const toldIn = (data: unknown): Told | undefined =>
 	typeof data === "string" && data.startsWith("{")
 		? Schema.decodeOption(Schema.fromJsonString(Told))(data).pipe((found) =>
@@ -60,6 +68,8 @@ interface Line {
 	readonly told: PubSub.PubSub<Told>
 	readonly points: PubSub.PubSub<typeof Point.Type>
 	readonly paced: Paced
+	/** the homes whose threads the workspace says changed, as it says so */
+	readonly threads: PubSub.PubSub<string>
 }
 
 /** A page's points, paced: when the last went, and the latest held back to go after it. */
@@ -150,6 +160,11 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 						Effect.runFork(PubSub.publish(line.points, point))
 						return
 					}
+					const nudged = nudgeIn(event.data)
+					if (nudged !== undefined) {
+						Effect.runFork(PubSub.publish(line.threads, nudged))
+						return
+					}
 					const told = toldIn(event.data)
 					if (told !== undefined) {
 						Effect.runFork(PubSub.publish(line.told, told))
@@ -220,12 +235,17 @@ class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
 	static readonly layer = Layer.effect(
 		LiveLine,
 		Effect.map(
-			Effect.all([PubSub.unbounded<Told>(), PubSub.sliding<typeof Point.Type>(256)]),
-			([told, points]): Line => ({
+			Effect.all([
+				PubSub.unbounded<Told>(),
+				PubSub.sliding<typeof Point.Type>(256),
+				PubSub.sliding<string>(64),
+			]),
+			([told, points, threads]): Line => ({
 				socket: null,
 				here: null,
 				told,
 				points,
+				threads,
 				paced: { last: 0, held: null, timer: null },
 			}),
 		),
@@ -260,6 +280,12 @@ export class Presence extends Context.Service<
 		readonly point: (id: string, at: unknown) => Effect.Effect<void>
 		/** Where the others on the record point, each time one of them moves. */
 		readonly points: (id: string) => Stream.Stream<Pointed>
+		/**
+		 * Each time a message in this home's thread is saved, by anyone: heard only while this page
+		 * is on the home (`on(id)`, here or by another part of the page), and only as a nudge to
+		 * read the thread again, never the message itself.
+		 */
+		readonly nudges: (id: string) => Stream.Stream<void>
 	}
 >()("kira/Presence") {
 	static readonly layer = Layer.effect(
@@ -272,6 +298,11 @@ export class Presence extends Context.Service<
 							pointPaced(line, id, JSON.stringify({ at: at ?? null }), now)
 						}
 					}),
+				),
+			nudges: (id: string) =>
+				Stream.fromPubSub(line.threads).pipe(
+					Stream.filter((thread) => thread === id),
+					Stream.map(() => undefined),
 				),
 			points: (id: string) =>
 				Stream.fromPubSub(line.points).pipe(

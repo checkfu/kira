@@ -306,3 +306,39 @@ describe("channels", () => {
 		)
 	})
 })
+
+describe("threads that changed", () => {
+	it("names each home once whose thread a message changed, posted, edited, retracted or restored, then empties", () => {
+		const made = board()
+		made.projects.create({ id: "p1", title: "Launch" }, ada(), "p1")
+		// a new channel is no message: no thread changed yet
+		made.threadsChanged()
+		made.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: "Shipping Friday" },
+			ada(),
+			"m1",
+		)
+		made.messages.post(
+			{ id: "m2", homeType: "channel", home: "c1", parent: "m1", body: "Good" },
+			bob(),
+			"m2",
+		)
+		made.messages.post({ id: "m3", homeType: "project", home: "p1", body: "On track" }, ada(), "m3")
+		assert.deepStrictEqual([...made.threadsChanged()].toSorted(), ["c1", "p1"])
+		// asked again with nothing new: nothing
+		assert.deepStrictEqual(made.threadsChanged(), [])
+		made.messages.edit("m1", "body", "Shipping Friday", "Shipping Monday", ada(11), "e1")
+		assert.deepStrictEqual(made.threadsChanged(), ["c1"])
+		made.messages.edit("m3", "archived", false, true, ada(12), "e2")
+		assert.deepStrictEqual(made.threadsChanged(), ["p1"])
+		made.messages.edit("m3", "archived", true, false, ada(13), "e3")
+		assert.deepStrictEqual(made.threadsChanged(), ["p1"])
+	})
+
+	it("names none for a change that is no message", () => {
+		const made = board()
+		made.threadsChanged()
+		made.channels.edit("c1", "description", "", "Where we talk", ada(), "d1")
+		assert.deepStrictEqual(made.threadsChanged(), [])
+	})
+})
