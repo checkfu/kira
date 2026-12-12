@@ -24,7 +24,7 @@ import { DOC_BLOCKS } from "./DocBlocks.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { saveFile } from "./Download.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { record, recordButton } from "./RecordPage.ts"
+import { record, recordActions, recordButton } from "./RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -53,8 +53,6 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: 16,
 	},
-	head: { display: "flex", alignItems: "flex-start", gap: 12 },
-	title: { flexGrow: 1 },
 	versions: {
 		display: "flex",
 		flexDirection: "column",
@@ -356,25 +354,21 @@ const DocBody = Html.component({
 		const takeTheirs = Button(h, { size: "sm", emphasis: "ghost" })
 			.on("click", DocBodyMessage.ClickedTakeTheirs())
 			.children("Show their text")
-		return h.div.attrs(sx(styles.column)).children(
-			h.div.attrs(sx(styles.head)).children(
-				h.textarea
-					.attrs({
-						"aria-label": "Title",
-						rows: "1",
-						...sx(record.field, record.title, styles.title),
-					})
-					.value(model.title ?? props.title)
-					.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
-					.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
-				!props.archived &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", DocBodyMessage.ClickedNewInside())
-						.children(FrameIcon(h, "plus"), "New doc inside"),
-				recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
-				!props.archived &&
-					recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
-			),
+		// its actions sit at the end of the page's bar, as a task's and a project's do
+		const actions = recordActions(h, "Doc", [
+			!props.archived &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", DocBodyMessage.ClickedNewInside())
+					.children(FrameIcon(h, "plus"), "New doc inside"),
+			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
+			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
+		])
+		const body = h.div.attrs(sx(styles.column)).children(
+			h.textarea
+				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+				.value(model.title ?? props.title)
+				.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
+				.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
 			h.p
 				.attrs(sx(styles.meta))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
@@ -438,6 +432,17 @@ const DocBody = Html.component({
 				.attrs({ role: "status", ...sx(styles.saved) })
 				.children(model.saving ? "Saving…" : model.dirty && !model.theirs ? "Not saved yet" : ""),
 		)
+		return Page(
+			h,
+			{
+				trail: [
+					{ label: "Docs", href: docsHref() },
+					{ label: model.title ?? props.title, href: docHref(props.id) },
+				],
+				actions,
+			},
+			PageColumn(h, { width: "reading" }, body),
+		)
 	},
 })
 
@@ -480,47 +485,46 @@ export const DocPage = Html.component({
 	view: (h) => {
 		const props = h.props
 		const doc = docOf(h.queries.detail)
+		// a doc that is here draws its own page: its bar carries the doc's actions
+		if (doc !== undefined) {
+			return DocBody(h, {
+				key: `body:${doc.id}`,
+				props: {
+					id: doc.id,
+					title: doc.title,
+					text: doc.text,
+					body: doc.body,
+					archived: doc.archived || doc.hidden,
+					restorable: doc.archived,
+					versions: versionsOf(h.queries.detail).map((version) => ({
+						...version,
+						by: peopleOf(h.queries.people).find((p) => p.email === version.by)?.name ?? version.by,
+					})),
+					by:
+						peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
+						doc.createdBy,
+					project: projectsOf(h.queries.projects).find((p) => p.id === doc.project)?.title ?? null,
+				},
+			})
+		}
 		return Page(
 			h,
 			{
 				trail: [
 					{ label: "Docs", href: docsHref() },
-					{ label: doc?.title ?? "Doc", href: docHref(props.id) },
+					{ label: "Doc", href: docHref(props.id) },
 				],
 			},
 			PageColumn(
 				h,
 				{ width: "reading" },
-				doc === undefined
-					? readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
-						? NotLoaded(h, { key: "not-loaded", props: { what: "this doc", page: true } })
-						: h.p
-								.attrs(sx(record.muted))
-								.children(
-									refusedAs(h.queries.detail, "NotFound") ? "There's no such doc." : "Loading…",
-								)
-					: DocBody(h, {
-							key: `body:${doc.id}`,
-							props: {
-								id: doc.id,
-								title: doc.title,
-								text: doc.text,
-								body: doc.body,
-								archived: doc.archived || doc.hidden,
-								restorable: doc.archived,
-								versions: versionsOf(h.queries.detail).map((version) => ({
-									...version,
-									by:
-										peopleOf(h.queries.people).find((p) => p.email === version.by)?.name ??
-										version.by,
-								})),
-								by:
-									peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
-									doc.createdBy,
-								project:
-									projectsOf(h.queries.projects).find((p) => p.id === doc.project)?.title ?? null,
-							},
-						}),
+				readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+					? NotLoaded(h, { key: "not-loaded", props: { what: "this doc", page: true } })
+					: h.p
+							.attrs(sx(record.muted))
+							.children(
+								refusedAs(h.queries.detail, "NotFound") ? "There's no such doc." : "Loading…",
+							),
 			),
 		)
 	},
