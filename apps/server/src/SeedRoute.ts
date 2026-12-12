@@ -1,0 +1,44 @@
+import type * as Cloudflare from "@alchemy.run/cloudflare"
+import { Backup } from "@kira/board/Backup"
+import type { Board } from "@kira/board/Board"
+import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
+import * as Effect from "effect/Effect"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+
+/**
+ * Asks an empty workspace to take the backup its deployer left in its bucket.
+ * Anyone may ask; it does something only when the board holds nothing and the
+ * bucket, which only the deployment's owner can write to, holds a backup under
+ * this key. The backup is deleted once taken.
+ */
+export const SEED_PATH = "/api/seed"
+export const SEED_KEY = "seed/backup.json"
+
+/** Takes the backup left in the bucket, if the board is empty and one is there. */
+export const makeSeedRoute = (board: Board, bucket: Cloudflare.R2.ReadWriteBucketClient) =>
+	Effect.gen(function* () {
+		const left = yield* bucket.get(SEED_KEY)
+		if (left === null) {
+			return HttpServerResponse.text("Nothing to restore", { status: 404 })
+		}
+		const backup = Option.getOrUndefined(
+			Schema.decodeOption(Schema.fromJsonString(Backup))(yield* left.text()),
+		)
+		if (backup === undefined) {
+			return HttpServerResponse.text("That is not a backup", { status: 400 })
+		}
+		yield* asking(() => board.restore(backup))
+		yield* bucket.delete([SEED_KEY])
+		return HttpServerResponse.text("Restored", { status: 200 })
+	}).pipe(
+		Effect.catchTag("Refused", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] }),
+			),
+		),
+		Effect.orElseSucceed(() =>
+			HttpServerResponse.text("The backup couldn't be read", { status: 502 }),
+		),
+	)
