@@ -1,3 +1,5 @@
+import { Backup } from "@kira/board/Backup"
+import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { actorOf } from "@kira/board/Agents"
@@ -43,6 +45,14 @@ export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
 export const CONNECT_PATH = "/door/connect"
 export const LIVE_PATH = "/api/live"
+/**
+ * Asks an empty workspace to take the backup its deployer left in its bucket.
+ * Anyone may ask; it does something only when the board holds nothing and the
+ * bucket, which only the deployment's owner can write to, holds a backup under
+ * this key. The backup is deleted once taken.
+ */
+export const SEED_PATH = "/api/seed"
+export const SEED_KEY = "seed/backup.json"
 
 const ConnectRequest = Schema.Struct({
 	agent: Schema.String,
@@ -300,10 +310,38 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					)
 					return HttpServerResponse.jsonUnsafe({ agent: connected.id })
 				}).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("Refused", { status: 403 })))
+				/** Takes the backup left in the bucket, if the board is empty and one is there. */
+				const seed = Effect.gen(function* () {
+					const left = yield* bucket.get(SEED_KEY)
+					if (left === null) {
+						return HttpServerResponse.text("Nothing to restore", { status: 404 })
+					}
+					const backup = Option.getOrUndefined(
+						Schema.decodeOption(Schema.fromJsonString(Backup))(yield* left.text()),
+					)
+					if (backup === undefined) {
+						return HttpServerResponse.text("That is not a backup", { status: 400 })
+					}
+					yield* asking(() => board.restore(backup))
+					yield* bucket.delete([SEED_KEY])
+					return HttpServerResponse.text("Restored", { status: 200 })
+				}).pipe(
+					Effect.catchTag("Refused", (refused) =>
+						Effect.succeed(
+							HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] }),
+						),
+					),
+					Effect.orElseSucceed(() =>
+						HttpServerResponse.text("The backup couldn't be read", { status: 502 }),
+					),
+				)
 				return {
 					fetch: Effect.gen(function* () {
 						const request = yield* HttpServerRequest
 						const path = pathOf(request.url)
+						if (path === SEED_PATH && request.method === "POST") {
+							return yield* Effect.ensuring(seed, tell)
+						}
 						if (path === LIVE_PATH) {
 							if (Option.getOrUndefined(Headers.get(request.headers, "upgrade")) !== "websocket") {
 								return HttpServerResponse.text("Expected a WebSocket", { status: 426 })

@@ -338,6 +338,13 @@ export default {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)
 			}
+			// An empty workspace takes the backup its deployer left in its bucket. The call
+			// carries nothing: no body, no claim of who is calling.
+			if (url.pathname === "/seed" && request.method === "POST") {
+				return await env.KIRA.fetch(
+					new Request("https://kira.internal/api/seed", { method: "POST" }),
+				)
+			}
 			if (url.pathname === RETURN_PATH && request.method === "GET") {
 				return await answered(clean, env, auth)
 			}
