@@ -69,7 +69,7 @@ export const makeAutomationRunner = (
 			return null
 		}
 		const work = board.automations.work()
-		if (work.send.length > 0 || work.start.length > 0) {
+		if (work.send.length > 0 || work.start.length > 0 || (work.paused && work.follow.length > 0)) {
 			return at
 		}
 		return work.follow.length > 0 ? at + FOLLOW_EVERY : null
@@ -130,11 +130,20 @@ export const makeAutomationRunner = (
 				)
 			}
 		}
-		for (const going of board.automations.work().follow) {
-			if (!going.on) {
+		const following = board.automations.work()
+		for (const going of following.follow) {
+			// turned off, or every automation paused: it stops, and a stop is not counted as an error
+			if (!going.on || following.paused) {
 				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
 				if (stopped._tag === "Success") {
-					board.automations.ended(going.run, "stopped", 0, now())
+					// turned off, it is stopped as before; paused, it is stopped for the person who paused
+					board.automations.ended(
+						going.run,
+						"stopped",
+						0,
+						now(),
+						going.on ? (following.pausedBy ?? undefined) : undefined,
+					)
 				}
 				continue
 			}
