@@ -1,4 +1,5 @@
 import type { View } from "effect/ui"
+import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
@@ -68,6 +69,7 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	wide: { gridColumn: "1 / -1" },
+	actions: { display: "flex", flexWrap: "wrap", gap: 4 },
 	scrub: { cursor: "ew-resize", userSelect: "none", touchAction: "none", alignSelf: "flex-start" },
 	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	control: { width: "100%", minWidth: 0, boxSizing: "border-box" },
@@ -122,6 +124,16 @@ export interface InspectorTo<M> {
 	readonly tokenSet: (name: string, value: string | null) => M
 	/** a new color token is made */
 	readonly tokenAdded: () => M
+	/** the frame becomes a component, or stops being one */
+	readonly componentToggled: () => M
+	/** a new instance of the component, beside it */
+	readonly instanceAdded: () => M
+	/** the instance's component is selected and shown */
+	readonly wentToComponent: () => M
+	/** the instance becomes a plain frame holding copies of its component's layers */
+	readonly detached: () => M
+	/** the instance's own words for one of its component's texts; "" gives back the component's */
+	readonly worded: (text: string, words: string) => M
 }
 
 /** The screens a frame on the page is commonly sized as. */
@@ -158,6 +170,9 @@ export const Inspector = <M>(
 		readonly parent: Layer | undefined
 		/** the size the selected layer is drawn at now, in its own pixels; null before it is measured */
 		readonly drawn: { readonly width: number; readonly height: number } | null
+		/** for an instance, its component while it is there, and the texts it may give words */
+		readonly component: Layer | undefined
+		readonly texts: ReadonlyArray<Layer>
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -446,6 +461,61 @@ export const Inspector = <M>(
 				h.div.attrs(sx(styles.grid)).children(...fields),
 			)
 	const flex = layer.styles.display === "flex" || layer.styles.display === "inline-flex"
+	// what a frame is as a part: a component to use again, an instance of one, or neither
+	const components = () => {
+		if (layer.master === null) {
+			return h.div.attrs(sx(styles.field, styles.wide)).children(
+				layer.component && h.span.children("Component"),
+				!locked &&
+					h.div.attrs(sx(styles.actions)).children(
+						layer.component &&
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", to.instanceAdded())
+								.children("Create instance"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", to.componentToggled())
+							.children(layer.component ? "Stop being a component" : "Make component"),
+					),
+			)
+		}
+		const component = options.component
+		return h.div.attrs(sx(styles.field, styles.wide)).children(
+			h.span.children(
+				component === undefined
+					? "Instance of a component that is gone"
+					: `Instance of ${component.name === "" ? "a component" : component.name}`,
+			),
+			h.div
+				.attrs(sx(styles.actions))
+				.children(
+					component !== undefined &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", to.wentToComponent())
+							.children("Go to component"),
+					!locked &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", to.detached())
+							.children("Detach"),
+				),
+			// the instance's own words for each text of its component
+			options.texts.map((text) =>
+				h.label
+					.key(text.id)
+					.attrs(sx(styles.field))
+					.children(
+						text.name === "" ? "Text" : text.name,
+						Input(h, { style: styles.control })
+							.key(`${layer.id}:words:${text.id}:${layer.content}`)
+							.attrs({
+								value: wordsOf(layer.content).get(text.id) ?? "",
+								placeholder: text.content,
+								disabled: locked ? "" : undefined,
+							})
+							.on("change", ({ value }) => to.worded(text.id, value)),
+					),
+			),
+		)
+	}
 	return h.aside.attrs({ "aria-label": "Inspector", ...sx(styles.root) }).children(
 		group(
 			"Layer",
@@ -475,6 +545,7 @@ export const Inspector = <M>(
 							),
 						),
 				),
+			layer.kind === "frame" && components(),
 			layer.kind === "text" &&
 				h.label.attrs(sx(styles.field, styles.wide)).children(
 					"Text",
