@@ -114,7 +114,7 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 		key: "progress",
 		label: "Progress",
 		kind: "number",
-		format: { style: "percent" },
+		format: { style: "percent", decimals: 0, ring: true },
 		readOnly: "Worked out from the project's tasks",
 	},
 ]

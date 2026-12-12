@@ -894,7 +894,9 @@ const numericWidth = (column: RecordListColumn, property: Property, records: Rea
 	if (iconOnly(column) || !MEASURED.has(property.kind)) return null
 	const chars = widestValue(records, property, locale)
 	const least = property.kind === "number" ? 48 : 96
-	return styles.sized(`clamp(${least}px, calc(${chars}ch + 16px), 200px)`)
+	// a percent with its ring needs the ring's room (the ring and its gap) beside the number
+	const beside = property.format?.ring === true ? 36 : 16
+	return styles.sized(`clamp(${least}px, calc(${chars}ch + ${beside}px), 200px)`)
 }
 
 /** Kinds whose chip is a label of any length: their slot fits the longest one the records hold. */

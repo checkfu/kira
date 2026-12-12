@@ -53,6 +53,8 @@ export const NumberFormat = /* @__PURE__ */ Schema.Struct({
 	style: Schema.Literals(["number", "integer", "percent", "currency"]),
 	currency: Schema.optional(Schema.String),
 	decimals: Schema.optional(Schema.Number),
+	/** for percent: a small ring filled that far, drawn before the number */
+	ring: Schema.optional(Schema.Boolean),
 })
 export type NumberFormat = typeof NumberFormat.Type
 
