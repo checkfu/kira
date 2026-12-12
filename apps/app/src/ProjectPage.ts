@@ -70,6 +70,7 @@ import {
 	TaskCounts,
 	GetMe,
 	prefixShown,
+	ON_ITS_PAGE,
 } from "./Kira.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -184,8 +185,6 @@ const fillWidth = stylex.create({
 	at: (percent: number) => ({ width: `${percent}%` }),
 })
 
-const newRequest = () => `edit_${crypto.randomUUID()}`
-
 type Detail = AsyncResult.AsyncResult<
 	{
 		readonly project: DetailedProject
@@ -259,8 +258,8 @@ export const ProjectPage = Html.component({
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedProjectPicker, error: null }).run(
 					description === undefined
-						? editProject(newRequest(), project, rest)
-						: describeProject(newRequest(), project, description),
+						? editProject(ON_ITS_PAGE, project, rest)
+						: describeProject(ON_ITS_PAGE, project, description),
 				)
 			}
 			return ProjectPageMessage.match(message, {
@@ -289,8 +288,8 @@ export const ProjectPage = Html.component({
 					const projectId = $.props.id
 					return $.evolve({ error: null }).run(
 						archived
-							? restoreProject(newRequest(), projectId)
-							: archiveProject(newRequest(), projectId),
+							? restoreProject(ON_ITS_PAGE, projectId)
+							: archiveProject(ON_ITS_PAGE, projectId),
 					)
 				},
 				CopySettled: ({ title, copied }) =>

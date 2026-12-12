@@ -139,3 +139,19 @@ export const editProject = (
 }
 
 export { AgentId }
+/**
+ * Ends a command as one message that carries why it failed, in the board's
+ * own words, or null when it didn't: `.pipe(settledAs((reason) => Saved({ reason })))`.
+ */
+export const settledAs = <M>(to: (reason: string | null) => M) =>
+	Command.match({
+		onSuccess: () => to(null),
+		onFailure: (failure: typeof Failure.Type) => to(failureText(failure)),
+	})
+
+/**
+ * The name of an edit made on a page of one record. A list names each edit
+ * so its answer marks the right row; a record's own page has no row to mark,
+ * so its edits share this one.
+ */
+export const ON_ITS_PAGE = "page"

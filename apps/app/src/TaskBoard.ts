@@ -2,12 +2,11 @@ import { TaskFilter } from "@kira/board/Tasks"
 import type { TaskListed } from "@kira/board/Tasks"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { priorityField, statusField } from "./fields.ts"
 import {
 	EditTask,
-	failureText,
 	GetMe,
 	hasMoreTasks,
 	loadedTasks,
@@ -16,6 +15,7 @@ import {
 	prefixShown,
 	TaskCounts,
 	Tasks,
+	settledAs,
 } from "./Kira.ts"
 import { taskHref } from "./routes.ts"
 import type { Person } from "./Task.ts"
@@ -58,11 +58,7 @@ const column = (status: Column) => ({
 			: undefined,
 })
 
-const settled = Command.match({
-	onSuccess: () => TaskBoardMessage.Settled({ reason: null }),
-	onFailure: (failure: Parameters<typeof failureText>[0]) =>
-		TaskBoardMessage.Settled({ reason: failureText(failure) }),
-})
+const settled = settledAs((reason) => TaskBoardMessage.Settled({ reason }))
 
 const cardOf =
 	(prefix: string, people: ReadonlyArray<Person>) =>

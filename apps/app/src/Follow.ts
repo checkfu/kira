@@ -1,4 +1,4 @@
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -7,7 +7,7 @@ import { SubjectType } from "@kira/board/Notices"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { failureText, FollowingOf, SetFollow } from "./Kira.ts"
+import { FollowingOf, SetFollow, settledAs } from "./Kira.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 const styles = stylex.create({
@@ -53,10 +53,7 @@ export const FollowButton = Html.component({
 			Clicked: ({ on }) =>
 				$.run(
 					SetFollow.make({ type: $.props.type, id: $.props.id, on }).pipe(
-						Command.match({
-							onSuccess: () => FollowButtonMessage.Settled({ reason: null }),
-							onFailure: (failure) => FollowButtonMessage.Settled({ reason: failureText(failure) }),
-						}),
+						settledAs((reason) => FollowButtonMessage.Settled({ reason })),
 					),
 				),
 			Settled: ({ reason }) =>

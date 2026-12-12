@@ -38,6 +38,7 @@ import {
 	WithdrawInvite,
 	RemovePerson,
 	nameOf,
+	settledAs,
 } from "./Kira.ts"
 import { taskKey } from "./Task.ts"
 import { text } from "./text.stylex.ts"
@@ -389,22 +390,14 @@ export const Settings = Html.component({
 							)
 						: $.evolve({ error: null }).run(
 								SetNotifySettings.make({ browser: false }).pipe(
-									Command.match({
-										onSuccess: () => SettingsMessage.NotifySaved({ reason: null }),
-										onFailure: (failure) =>
-											SettingsMessage.NotifySaved({ reason: failureText(failure) }),
-									}),
+									settledAs((reason) => SettingsMessage.NotifySaved({ reason })),
 								),
 							),
 				Permitted: ({ state }) =>
 					state === "granted"
 						? $.evolve({ permission: state }).run(
 								SetNotifySettings.make({ browser: true }).pipe(
-									Command.match({
-										onSuccess: () => SettingsMessage.NotifySaved({ reason: null }),
-										onFailure: (failure) =>
-											SettingsMessage.NotifySaved({ reason: failureText(failure) }),
-									}),
+									settledAs((reason) => SettingsMessage.NotifySaved({ reason })),
 								),
 							)
 						: $.evolve({ permission: state }),

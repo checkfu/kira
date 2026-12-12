@@ -3,7 +3,7 @@ import type { Update } from "@kira/board/Updates"
 import { Health } from "@kira/board/Updates"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { healthField, healthOption } from "./fields.ts"
@@ -11,7 +11,6 @@ import {
 	actorsOf,
 	Agents,
 	ArchiveUpdate,
-	failureText,
 	GetMe,
 	People,
 	PostUpdate,
@@ -20,6 +19,7 @@ import {
 	totalOf,
 	UpdatesOf,
 	actorName,
+	settledAs,
 } from "./Kira.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute } from "./routes.ts"
@@ -137,24 +137,14 @@ export const ProjectUpdates = Html.component({
 									health: $.model.health,
 									description: words.trim(),
 								},
-							}).pipe(
-								Command.match({
-									onSuccess: () => ProjectUpdatesMessage.Posted({ request, reason: null }),
-									onFailure: (failure) =>
-										ProjectUpdatesMessage.Posted({ request, reason: failureText(failure) }),
-								}),
-							),
+							}).pipe(settledAs((reason) => ProjectUpdatesMessage.Posted({ request, reason }))),
 						),
 			Posted: ({ request, reason }) =>
 				$.evolve({ outcome: reason === null ? accepted(request) : refused(request, reason) }),
 			ClickedArchive: ({ id }) =>
 				$.evolve({ error: null }).run(
 					ArchiveUpdate.make({ id, project: $.props.id, archived: true }).pipe(
-						Command.match({
-							onSuccess: () => ProjectUpdatesMessage.Archived({ reason: null }),
-							onFailure: (failure) =>
-								ProjectUpdatesMessage.Archived({ reason: failureText(failure) }),
-						}),
+						settledAs((reason) => ProjectUpdatesMessage.Archived({ reason })),
 					),
 				),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
@@ -220,7 +210,8 @@ export const ProjectUpdates = Html.component({
 								event._tag === "Sent"
 									? ProjectUpdatesMessage.Sent({
 											text: event.text,
-											request: event.request ?? crypto.randomUUID(),
+											// the composer names every send
+											request: event.request ?? "",
 										})
 									: undefined,
 						}),

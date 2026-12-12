@@ -151,6 +151,8 @@ export {
 } from "./kira/Selectors.ts"
 export type { AgentChoice } from "./kira/Selectors.ts"
 export {
+	settledAs,
+	ON_ITS_PAGE,
 	EditSettled,
 	UndoSettled,
 	undoChange,
