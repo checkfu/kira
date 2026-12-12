@@ -31,8 +31,10 @@ export const docIdOf = (href: string, origin: string): string | undefined => {
 	return DOC_PATH.exec(path)?.[1]
 }
 
-/** The record a block is a link to and nothing else: one run of text, all of it the link. */
-const linked = (block: Block, origin: string) => {
+/** A line that is a link and nothing else: one run of plain text, all of it the link. */
+export const soleLink = (
+	block: Block,
+): { readonly href: string; readonly label: string } | undefined => {
 	const [only, ...more] = block.content
 	if (block.type !== "paragraph" || only === undefined || more.length > 0) {
 		return undefined
@@ -40,14 +42,23 @@ const linked = (block: Block, origin: string) => {
 	if (only.href === undefined || only.mention !== undefined || (only.marks ?? []).length > 0) {
 		return undefined
 	}
+	return { href: only.href, label: only.text }
+}
+
+/** The record a block is a link to and nothing else. */
+const linked = (block: Block, origin: string) => {
+	const only = soleLink(block)
+	if (only === undefined) {
+		return undefined
+	}
 	const number = issueNumberOf(only.href, origin)
 	if (number !== undefined) {
-		return { kind: "issue" as const, number, href: only.href, label: only.text }
+		return { kind: "issue" as const, number, href: only.href, label: only.label }
 	}
 	const doc = docIdOf(only.href, origin)
 	return doc === undefined
 		? undefined
-		: { kind: "doc" as const, doc, href: only.href, label: only.text }
+		: { kind: "doc" as const, doc, href: only.href, label: only.label }
 }
 
 /** The number of the issue a block is the card of, when it is one. */
@@ -108,7 +119,8 @@ export interface CardDoc {
 	readonly detail?: string
 }
 
-const CARD = "card:"
+/** An embed drawn from a line: its id keeps the line's words, to write them back. */
+export const CARD = "card:"
 
 /**
  * The blocks to draw: each line that is only an issue's or a doc's link becomes that record's
@@ -177,11 +189,15 @@ export const withCards = (
 		})
 	})
 
-/** The blocks to keep: each card is the line it was drawn from again, word for word. */
+/** The blocks to keep: each card or live list is the line it was drawn from again, word for word. */
 export const withoutCards = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
 	blocks.map((block): Block => {
 		const embed = block.embed
-		if (block.type !== "embed" || embed === undefined || !embed.id.startsWith(CARD)) {
+		if (
+			(block.type !== "embed" && block.type !== "database") ||
+			embed === undefined ||
+			!embed.id.startsWith(CARD)
+		) {
 			return block
 		}
 		const { embed: _, ...rest } = block
