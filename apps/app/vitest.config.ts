@@ -1,5 +1,5 @@
-import { defineConfig } from "vitest/config"
+import { defineConfig, mergeConfig } from "vitest/config"
+import app from "./vite.config.ts"
 
-export default defineConfig({
-	test: { include: ["test/**/*.test.ts"] },
-})
+// Tests compile styles as the app does: a screen under test is the screen that ships.
+export default mergeConfig(app, defineConfig({ test: { include: ["test/**/*.test.ts"] } }))

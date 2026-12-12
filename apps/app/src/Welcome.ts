@@ -133,20 +133,24 @@ export const Welcome = Html.component({
 								: `You're signed in as ${me.email}. Pick the name others will see.`,
 						),
 					me.claiming &&
-						h.label.attrs(sx(styles.field)).children(
-							h.span.attrs(sx(styles.label)).children("Issue prefix"),
-							Input(h, { style: styles.prefix })
-								.attrs({
-									name: "prefix",
-									maxlength: "5",
-									autocomplete: "off",
-									spellcheck: "false",
-									readonly: model.busy ? "" : undefined,
-								})
-								.value(model.prefix ?? me.prefix)
-								.on("input", ({ value }) => WelcomeMessage.TypedPrefix({ prefix: value })),
+						h.div.attrs(sx(styles.field)).children(
+							// the hint describes the field; it is not part of its name
+							h.label.attrs(sx(styles.field)).children(
+								h.span.attrs(sx(styles.label)).children("Issue prefix"),
+								Input(h, { style: styles.prefix })
+									.attrs({
+										name: "prefix",
+										maxlength: "5",
+										autocomplete: "off",
+										spellcheck: "false",
+										"aria-describedby": "welcome-prefix-hint",
+										readonly: model.busy ? "" : undefined,
+									})
+									.value(model.prefix ?? me.prefix)
+									.on("input", ({ value }) => WelcomeMessage.TypedPrefix({ prefix: value })),
+							),
 							h.span
-								.attrs(sx(styles.hint))
+								.attrs({ id: "welcome-prefix-hint", ...sx(styles.hint) })
 								.children(
 									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. It can't change later.`,
 								),
