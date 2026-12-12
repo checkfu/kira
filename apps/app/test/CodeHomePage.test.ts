@@ -69,6 +69,25 @@ const FromMessage = Html.component({
 })
 
 describe("Code's home", () => {
+	it("starts a session on the agents' host where there is one: no machine, the first model", async () => {
+		const { board, layer } = world(undefined, [], ["sonnet"])
+		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.type(prompt, "Fix the login bug")
+			yield* page.keydown(prompt, "Enter")
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
+		assert.deepStrictEqual(
+			[session?.owner, session?.machine, session?.harness, session?.model, session?.life],
+			[BEA, null, "pi", "sonnet", { _tag: "Starting" }],
+		)
+		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
+		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
 	it("starts a session on the person's own machine, and the board holds it after", async () => {
 		const { board, layer } = world(
 			(board) => {

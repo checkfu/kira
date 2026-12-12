@@ -13,6 +13,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
+import { CodeModels } from "../src/CodeRun.ts"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
@@ -36,6 +37,8 @@ export const world = (
 	seed: (board: Board) => void = () => {},
 	/** The machines whose line is up. The board does not know: a line is held outside it, so a test says. */
 	up: ReadonlyArray<string> = [],
+	/** The models the agents' host can run. None, as here by default, is a workspace with no host set up. */
+	models: ReadonlyArray<string> = [],
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -79,8 +82,13 @@ export const world = (
 		Layer.provide(
 			Api.toLayer(
 				Effect.sync(() =>
-					handlers(board, PLAIN_HEADERS, undefined, (machines) =>
-						Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
+					handlers(
+						board,
+						PLAIN_HEADERS,
+						undefined,
+						(machines) => Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
+						// with a host, a run is asked for and nothing answers: the session stays starting
+						models.length === 0 ? undefined : () => Effect.void,
 					),
 				),
 			),
@@ -91,6 +99,13 @@ export const world = (
 		Layer.provideMerge(pulses),
 		Layer.provideMerge(PointAt.layer.pipe(Layer.provide(presence))),
 		Layer.provideMerge(presence),
+		Layer.provideMerge(
+			CodeModels.toLayer(
+				Effect.succeed(() =>
+					models.length === 0 ? Effect.fail("No host is set up.") : Effect.succeed(models),
+				),
+			),
+		),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line) has no server here: it fails if asked
 		Layer.provide(FetchHttpClient.layer),
