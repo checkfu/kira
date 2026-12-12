@@ -79,7 +79,15 @@ export {
 	RejectHunk,
 	DocsData,
 } from "./kira/Docs.ts"
-export { AddLayer, AddPage, Canvas, EditCanvas, DesignsData } from "./kira/Designs.ts"
+export {
+	AddLayer,
+	AddPage,
+	Canvas,
+	CanvasVersions,
+	EditCanvas,
+	DesignsData,
+	RestoreCanvas,
+} from "./kira/Designs.ts"
 export {
 	CodeGet,
 	Machines,

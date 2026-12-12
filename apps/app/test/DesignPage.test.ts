@@ -275,4 +275,25 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Add a picture")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("lists the canvas's versions and brings an earlier one back", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Second words")).toExist()
+			const versions = HtmlLocator.role("region", { name: "Versions" })
+			yield* page.expect(Locator.inside(versions, Locator.text("Shown"))).toExist()
+			yield* page.click(
+				Locator.inside(versions, HtmlLocator.role("button", { name: "Bring back" })),
+			)
+			yield* page.expect(Locator.text("Hello there")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
 })

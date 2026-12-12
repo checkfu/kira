@@ -1,7 +1,7 @@
 import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
-import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
+import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command, Head, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
@@ -9,7 +9,17 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AddLayer, AddPage, AttachFiles, Canvas, DocGet, EditCanvas, failureText } from "../Kira.ts"
+import {
+	AddLayer,
+	AddPage,
+	AttachFiles,
+	Canvas,
+	CanvasVersions,
+	RestoreCanvas,
+	DocGet,
+	EditCanvas,
+	failureText,
+} from "../Kira.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -46,6 +56,17 @@ const styles = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	picker: { cursor: "pointer" },
+	versions: { marginBlockStart: "auto" },
+	version: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		minHeight: 28,
+		paddingInline: 8,
+		fontSize: text.base,
+		color: color.muted,
+	},
+	now: { flexShrink: 0, paddingInline: 8 },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	heading: {
 		margin: 0,
@@ -130,6 +151,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	ClickedAddPage: {},
+	/** show an earlier version of the canvas again */
+	ClickedVersion: { mark: Schema.Int },
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** move the selected layer among the layers beside it: -1 back, 1 forward */
 	ClickedOrder: { direction: Schema.Literals([1, -1]) },
@@ -218,6 +241,18 @@ const layerHtml = (canvas: EngineCanvas, id: string): string => {
 	return layer === undefined ? "" : writeLayer(canvas, layer)
 }
 
+/** How many versions the side lists: the newest. */
+const SHOWN_VERSIONS = 12
+
+/** A time in the narrow side: the day and the hour. */
+const shortWhen = (at: number) =>
+	new Date(at).toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadStyle", "That value can't be used there."],
@@ -264,6 +299,7 @@ export const DesignPage = Html.component({
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id, since: 0, ops: [] }) },
+		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
 	},
 }).make({
 	init: () => ({
@@ -440,6 +476,15 @@ export const DesignPage = Html.component({
 				return $.model
 			},
 			ClickedOrder: ({ direction }) => order(direction),
+			ClickedVersion: ({ mark }) =>
+				$.evolve({ error: null, selected: null, picking: null, tint: null, typing: null }).run(
+					RestoreCanvas.make({ id: $.props.id, mark }).pipe(
+						Command.match({
+							onSuccess: () => DesignPageMessage.Edited({ reason: null }),
+							onFailure: (failure) => DesignPageMessage.Edited({ reason: failureText(failure) }),
+						}),
+					),
+				),
 			ClickedAddPage: () => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				return $.evolve({ error: null }).run(
@@ -546,6 +591,10 @@ export const DesignPage = Html.component({
 		const { tops, inside } = arranged(layers, page?.id)
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
+		const versions = Option.getOrElse(
+			AsyncResult.value(h.queries.versions),
+			(): ReadonlyArray<CanvasVersion> => [],
+		)
 
 		const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<Message>> => [
 			h.li.key(layer.id).children(
@@ -678,6 +727,31 @@ export const DesignPage = Html.component({
 								: h.ul
 										.attrs(sx(styles.list))
 										.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+						),
+					versions.length > 1 &&
+						h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
+							h.h2.attrs(sx(styles.heading)).children("Versions"),
+							h.ul.attrs(sx(styles.list)).children(
+								versions.slice(0, SHOWN_VERSIONS).map((version) =>
+									h.li
+										.key(String(version.mark))
+										.attrs(sx(styles.version))
+										.children(
+											h.span
+												.attrs({
+													title: `${version.by} · ${new Date(version.at).toLocaleString()}`,
+													...sx(styles.name),
+												})
+												.children(`${shortWhen(version.at)} · ${version.by}`),
+											version.shown
+												? h.span.attrs(sx(styles.now)).children("Shown")
+												: !locked &&
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.on("click", DesignPageMessage.ClickedVersion({ mark: version.mark }))
+															.children("Bring back"),
+										),
+								),
+							),
 						),
 				),
 				Stage(
