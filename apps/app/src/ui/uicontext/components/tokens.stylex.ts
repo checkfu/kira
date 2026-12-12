@@ -199,6 +199,8 @@ export const elevation = stylex.defineVars({
 
 export const state = stylex.defineVars({
 	disabled: "0.5",
+	pressed: "0.6",
+	dragged: "0.4",
 })
 
 export const density = stylex.defineVars({
