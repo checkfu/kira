@@ -24,6 +24,7 @@ import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
+import { makeDesigns } from "./Designs.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -108,6 +109,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records)
+	const designs = makeDesigns(sql, records, docs)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
@@ -193,6 +195,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		issues,
 		projects,
 		docs,
+		designs,
 		code,
 		messages,
 		channels,
