@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
+import type { Seen } from "@kira/board/Errors"
 import {
 	ACTOR_HEADER,
 	AGENT_HEADER,
@@ -9,6 +10,7 @@ import {
 	handlers,
 } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
+import * as Data from "effect/Data"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Stream from "effect/Stream"
@@ -60,6 +62,9 @@ export const pathOf = (url: string) =>
  * board's pulse whenever it moves; a page that hears a newer pulse than it
  * holds reads its lists again. The sockets sleep with the object.
  */
+/** The board would not take a collector's hand-over: nothing of it was kept. */
+class ErrorsRefused extends Data.TaggedError("ErrorsRefused")<{ readonly cause: unknown }> {}
+
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
 	Effect.map(
@@ -322,6 +327,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						return HttpServerResponse.text("Not Found", { status: 404 })
 					}),
+					/**
+					 * What the collector saw in the team's own Workers' traces: each error into its
+					 * group, all of a hand-over or none; open pages are told.
+					 */
+					errorsSeen: (batch: ReadonlyArray<Seen>) =>
+						Effect.try({
+							try: () => board.errors.seen(batch),
+							catch: (cause) => new ErrorsRefused({ cause }),
+						}).pipe(Effect.andThen(tell)),
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					reach: (session: string, email: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),

@@ -22,6 +22,7 @@ import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { NewView, View, ViewField } from "./Views.ts"
+import { ErrorField, ErrorGroup, ErrorSample, ErrorState, ReleaseCount } from "./Errors.ts"
 import {
 	Cells,
 	DataRow,
@@ -828,6 +829,31 @@ export class ViewEdit extends Rpc.make("ViewEdit", {
 	error: Refused,
 }) {}
 
+/** Error groups in one state, the most lately seen first: the open ones by default. */
+export class ErrorList extends Rpc.make("ErrorList", {
+	payload: { state: Schema.optional(ErrorState) },
+	success: Schema.Array(ErrorGroup),
+	error: Refused,
+}) {}
+
+/** One error group, with its samples (outside text, scrubbed) and its counts by release. */
+export class ErrorGet extends Rpc.make("ErrorGet", {
+	payload: { id: Id },
+	success: Schema.Struct({
+		group: ErrorGroup,
+		samples: Schema.Array(ErrorSample),
+		counts: Schema.Array(ReleaseCount),
+	}),
+	error: Refused,
+}) {}
+
+/** Assigns an error group, puts it in a project, resolves, ignores or opens it, or archives it. */
+export class ErrorEdit extends Rpc.make("ErrorEdit", {
+	payload: { id: Id, field: ErrorField, was: Value, to: Value, key: Key },
+	success: ErrorGroup,
+	error: Refused,
+}) {}
+
 /** The tables at the top of the workspace, or of one project, newest first. */
 export class TableList extends Rpc.make("TableList", {
 	payload: { project: Schema.optional(Id) },
@@ -1205,6 +1231,9 @@ export const Api = RpcGroup.make(
 	ViewDelete,
 	ViewShare,
 	ViewEdit,
+	ErrorList,
+	ErrorGet,
+	ErrorEdit,
 	TableList,
 	TableGet,
 	TableCreate,
