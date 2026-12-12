@@ -25,24 +25,34 @@ export const NoticeReason = Schema.Literals([
 	"reply",
 ])
 export type NoticeReason = typeof NoticeReason.Type
+/** A reason this version knows; one from a newer version is not. */
+export const isNoticeReason = Schema.is(NoticeReason)
+/** A subject this version knows; one from a newer version is not. */
+export const isSubjectType = Schema.is(SubjectType)
 
 /** Where a person has a notice: unread until opened, done once cleared. */
 export const NoticeState = Schema.Literals(["unread", "read", "done"])
 export type NoticeState = typeof NoticeState.Type
 
-/** One row of a person's inbox: a notice about one issue or project. */
+/**
+ * One row of a person's inbox: a notice about one issue or project. Its subject's kind and its
+ * reason are open on the wire: a page from before reads a kind or a reason added since, and says it
+ * in general words, linking to `path`.
+ */
 export const InboxNotice = Schema.Struct({
 	/** What kind of row it is: approvals will be another. */
 	kind: Schema.Literal("notice"),
 	id: Schema.Int,
-	subjectType: SubjectType,
+	/** One of SubjectType, or a kind added since. */
+	subjectType: Schema.String,
 	subject: Schema.String,
 	/** The issue's or project's title. */
 	title: Schema.String,
 	/** An issue's number, for its key; null for a project. */
 	number: Schema.NullOr(Schema.Int),
 	state: NoticeState,
-	reason: NoticeReason,
+	/** One of NoticeReason, or a reason added since. */
+	reason: Schema.String,
 	/** How many changes caused it and still stand. */
 	count: Schema.Int,
 	/** Who made the latest of them: the person, and the bot if one acted for them. */
@@ -53,6 +63,11 @@ export const InboxNotice = Schema.Struct({
 	excerpt: Schema.NullOr(Schema.String),
 	/** The message behind the latest, so a link opens at it; null when no message caused it. */
 	message: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * Where its subject opens, for a kind of subject a page may not know; null for the kinds every
+	 * page knows, which link to their own screens.
+	 */
+	path: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type InboxNotice = typeof InboxNotice.Type
 
@@ -675,7 +690,7 @@ export const makeNotices = (sql: Sql) => {
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
 					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
-					messages.id AS message
+					messages.id AS message, NULL AS path
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
