@@ -249,6 +249,8 @@ export const handlers = (
 			change("DocEdit", headers, (actor) => board.docs.edit(id, field, was, to, actor, key)),
 		DocSave: ({ id, was, text, key }, { headers }) =>
 			change("DocSave", headers, (actor) => board.docs.save(id, was, text, actor, key)),
+		DocBodyEdit: ({ id, since, ops, key }, { headers }) =>
+			change("DocBodyEdit", headers, (actor) => board.docs.editBody(id, since, ops, actor, key)),
 		DocPurge: ({ id, key }, { headers }) =>
 			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
 

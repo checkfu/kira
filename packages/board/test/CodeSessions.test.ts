@@ -90,8 +90,11 @@ describe("code sessions", () => {
 
 	it("a workspace from before keeps its machine sessions and loses the hosted runner's", () => {
 		const sql = memory()
-		// as it stood one step ago: the runner's columns, and a session with no machine
-		migrate(sql, MIGRATIONS.slice(0, -1))
+		// as it stood before the step that dropped them: the runner's columns, and a session with
+		// no machine. The step is found by what it makes, so a later migration does not move it.
+		const step = MIGRATIONS.findIndex((migration) => migration.includes("code_sessions_kept"))
+		assert.isAtLeast(step, 0)
+		migrate(sql, MIGRATIONS.slice(0, step))
 		sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, 'Ada', 1)", ADA)
 		sql.run(
 			"INSERT INTO machines (id, owner, name, connected_at) VALUES (?, ?, 'Studio', 1)",
