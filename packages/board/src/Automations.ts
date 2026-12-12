@@ -5,6 +5,7 @@ import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { personOnly } from "./People.ts"
 import type { Line } from "./Notices.ts"
+import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -409,6 +410,15 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
 	outside, budget, spent, depth, state, ended_how AS endedHow, created_at AS createdAt,
 	started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
 
+/**
+ * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
+ * was turned on with, since a yes asked for is part of the workflow.
+ */
+const SENT = "(automations.live_digest || '|' || automations.policies)"
+
+/** What an approval holds when a run's step waits for it: the yes or no goes to the run. */
+export const STEP_HELD = "automation_step"
+
 /** How long an address just replaced still works, so a sender being changed drops nothing. */
 export const HOOK_OVERLAP = 10 * 60 * 1000
 
@@ -578,7 +588,12 @@ const VersionRow = Schema.Struct({
 })
 const VERSION = `SELECT automation, number, digest, definition, problems, by, outside, at FROM automation_versions`
 
-export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: string) => boolean) => {
+export const makeAutomations = (
+	sql: Sql,
+	records: Records,
+	approvals: Approvals,
+	botReady: (bot: string) => boolean,
+) => {
 	const read = (id: string): Automation | undefined =>
 		rows(sql, Row, `${SELECT} WHERE id = ?`, id).map(automationOf)[0]
 	const existing = (id: string): Automation => {
@@ -1170,15 +1185,16 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 					digest: Schema.String,
 					checkfuId: Schema.NullOr(Schema.String),
 					definition: Schema.fromJsonString(Definition),
+					policies: Schema.fromJsonString(Policies),
 				}),
-				`SELECT automations.id, automations.title, automations.live_digest AS digest,
-					automations.checkfu_id AS checkfuId, automation_versions.definition
+				`SELECT automations.id, automations.title, ${SENT} AS digest,
+					automations.checkfu_id AS checkfuId, automation_versions.definition, automations.policies
 				FROM automations
 				JOIN automation_versions ON automation_versions.automation = automations.id
 					AND automation_versions.number = automations.live
 				WHERE automations.turned_on = 1 AND automations.archived = 0
 					AND automations.live_digest IS NOT NULL
-					AND automations.checkfu_digest IS NOT automations.live_digest`,
+					AND automations.checkfu_digest IS NOT ${SENT}`,
 			)
 			const checkfuOf = (other: string) =>
 				rows(
@@ -1187,9 +1203,9 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 					"SELECT checkfu_id AS checkfuId FROM automations WHERE id = ?",
 					other,
 				)[0]?.checkfuId ?? undefined
-			const send = twins.map(({ definition, ...twin }) => ({
+			const send = twins.map(({ definition, policies, ...twin }) => ({
 				...twin,
-				translated: graphOf(definition, checkfuOf),
+				translated: graphOf(definition, checkfuOf, policies),
 			}))
 			const start = rows(
 				sql,
@@ -1205,7 +1221,7 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				WHERE run.state = 'queued' AND automations.turned_on = 1 AND automations.run_in_flight IS NULL
-					AND automations.checkfu_id IS NOT NULL AND automations.checkfu_digest = automations.live_digest
+					AND automations.checkfu_id IS NOT NULL AND automations.checkfu_digest = ${SENT}
 					AND run.version = automations.live
 					AND run.number = (SELECT MIN(number) FROM automation_runs
 						WHERE automation = run.automation AND state = 'queued')
@@ -1287,6 +1303,95 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 				id,
 				{ key: `webhook:${delivery}`, cause: { kind: "webhook" }, outside: true, input },
 				at,
+			),
+
+		/**
+		 * A run waits at a step for a person's yes, showing what Checkfu will send. The question is
+		 * asked once for each step and visit, of every member, under the automation's bot and for the
+		 * run's person. The yes is for that exact input: the approval holds its digest, and an input
+		 * that changed withdraws the question and asks a new one. Answers what became of it: approved,
+		 * declined (a no), expired (no answer in time, which fails the run), or undefined while it
+		 * waits or once its answer went to Checkfu.
+		 */
+		yesFor: (
+			run: string,
+			wait: { readonly node: string; readonly visit: number; readonly message: string },
+			at: number,
+		): "approved" | "declined" | "expired" | undefined => {
+			const known = runOf(run)
+			if (known === undefined || known.state === "ended") {
+				return undefined
+			}
+			const asked = rows(
+				sql,
+				Schema.Struct({
+					approval: Schema.NullOr(Schema.String),
+					approvalFor: Schema.NullOr(Schema.String),
+				}),
+				"SELECT approval, approval_for AS approvalFor FROM automation_runs WHERE id = ?",
+				run,
+			)[0]
+			const visit = `${wait.node}:${wait.visit}`
+			if (asked?.approvalFor === `${visit}:sent`) {
+				return undefined
+			}
+			const input = digestOf(wait.message)
+			const step = `${visit}:${input}`
+			if (asked?.approvalFor === step && asked.approval !== null) {
+				const state = approvals.stateAt(asked.approval, at)
+				return state === undefined || state === "asked"
+					? undefined
+					: state === "used"
+						? "approved"
+						: state === "denied"
+							? "declined"
+							: "expired"
+			}
+			if (asked?.approval !== null && asked?.approval !== undefined) {
+				// the same step, asked about a different input: that yes is not for this one
+				approvals.settle(asked.approval, "withdrawn", null, at, "The step's input changed.")
+			}
+			const automation = existing(known.automation)
+			const live = version(known.automation, known.version)
+			const id = `approval_${run}_${wait.node}_${wait.visit}_${input}`
+			const shown = [
+				`${automation.title}, run ${known.number}`,
+				`step: ${wait.node.replace(/__ask$/u, "")}`,
+				`for: ${known.forPerson}${known.outside ? " (marked outside)" : ""}`,
+				"",
+				wait.message,
+			].join("\n")
+			approvals.ask(
+				{
+					id,
+					bot: live?.definition.bot ?? automation.createdBy,
+					for: known.forPerson,
+					day: new Date(at).toISOString().slice(0, 10),
+					why: "An automation's step waits for a yes before it runs.",
+					held: {
+						command: STEP_HELD,
+						input: JSON.stringify({ run, node: wait.node, visit: wait.visit, input }),
+						key: `${run}:${step}`,
+					},
+					shown,
+				},
+				at,
+			)
+			sql.run(
+				"UPDATE automation_runs SET approval = ?, approval_for = ? WHERE id = ?",
+				id,
+				step,
+				run,
+			)
+			return undefined
+		},
+
+		/** The answer to the yes a run waited for went to Checkfu: it is never asked or sent again. */
+		yesSent: (run: string, wait: { readonly node: string; readonly visit: number }) =>
+			sql.run(
+				"UPDATE automation_runs SET approval = NULL, approval_for = ? WHERE id = ?",
+				`${wait.node}:${wait.visit}:sent`,
+				run,
 			),
 
 		/** Checkfu holds this digest of it now, under this id. */

@@ -29,8 +29,6 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { personColor } from "../PersonColor.ts"
-import { SAID_LIMIT } from "@kira/board/LiveLine"
-import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
@@ -67,7 +65,6 @@ import {
 	nextToken,
 	pageOf,
 	sizedBy,
-	gesturedBy,
 	topOf,
 	ungrouped,
 	widened,
@@ -215,21 +212,12 @@ const styles = stylex.create({
 
 const Kind = Schema.Literals(["frame", "text", "box"])
 
-/** What a person drags a layer to, for now: see `Gesture`. */
-const GestureSchema = Schema.Struct({
-	layer: Schema.String,
-	styles: Schema.Record(Schema.String, Schema.String),
-})
-/**
- * Where a page points on a canvas: a place on one of its pages (none while the pointer is off
- * the stage), the layer selected there, and what it is dragging that layer to, if anything.
- */
+/** Where a page points on a canvas: a place on one of its pages, and the layer selected there. */
 const CanvasPoint = Schema.Struct({
 	page: Schema.String,
-	x: Schema.NullOr(Schema.Finite),
-	y: Schema.NullOr(Schema.Finite),
+	x: Schema.Finite,
+	y: Schema.Finite,
 	layer: Schema.NullOr(Schema.String),
-	gesture: Schema.optionalKey(Schema.NullOr(GestureSchema)),
 })
 const TabPoint = Schema.Struct({ from: Schema.String, tab: Schema.Finite, ...CanvasPoint.fields })
 
@@ -469,10 +457,6 @@ export const DesignPage = Html.component({
 		drop: Schema.NullOr(Box),
 		/** where each of the others' tabs points on this design */
 		points: Schema.Array(TabPoint),
-		/** where this page last said it points on the canvas, to say it again with a gesture */
-		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
-		/** what this page last told the others it is dragging a layer to; null when nothing */
-		gesture: Schema.NullOr(GestureSchema),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -517,8 +501,6 @@ export const DesignPage = Html.component({
 		view: null,
 		drop: null,
 		points: [],
-		aim: null,
-		gesture: null,
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -526,36 +508,6 @@ export const DesignPage = Html.component({
 		const canvas = readCanvas($.queries)
 		const layers = canvas?.layers ?? []
 		const selected = layers.find((layer) => layer.id === $.model.selected)
-		/**
-		 * Tells the others where this page points and what it is dragging a layer to. Off the stage
-		 * and dragging nothing, it points nowhere. A gesture too long for the room goes unsaid; the
-		 * point still goes.
-		 */
-		const tell = (
-			gesture: Gesture | null,
-			aim: { readonly x: number; readonly y: number } | null,
-		) => {
-			const page = shownPage()
-			const point =
-				page === undefined || (aim === null && gesture === null)
-					? null
-					: {
-							page: page.id,
-							x: aim?.x ?? null,
-							y: aim?.y ?? null,
-							layer: $.model.selected,
-							gesture,
-						}
-			return PointAt.make({
-				id: $.props.id,
-				at:
-					point !== null && JSON.stringify({ at: point }).length > SAID_LIMIT
-						? { ...point, gesture: null }
-						: point,
-			}).pipe(Command.as(DesignPageMessage.Pointed()))
-		}
-		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
-		const untold = () => ($.model.gesture === null ? [] : [tell(null, $.model.aim)])
 		const edit = (changes: ReadonlyArray<Change>) =>
 			$.evolve({ error: null }).run(
 				EditCanvas.make({ id: $.props.id, changes }).pipe(
@@ -932,14 +884,21 @@ export const DesignPage = Html.component({
 			// Said in the canvas's own measure, so it lands on the same spot whatever each one's view.
 			MovedPointer: ({ at }) => {
 				const { camera } = $.model
-				const aim =
-					at === null
-						? null
-						: {
-								x: Math.round(at.x / camera.zoom + camera.x),
-								y: Math.round(at.y / camera.zoom + camera.y),
-							}
-				return $.evolve({ aim }).run(tell($.model.gesture, aim))
+				const page = shownPage()
+				return $.run(
+					PointAt.make({
+						id: $.props.id,
+						at:
+							at === null || page === undefined
+								? null
+								: {
+										page: page.id,
+										x: Math.round(at.x / camera.zoom + camera.x),
+										y: Math.round(at.y / camera.zoom + camera.y),
+										layer: $.model.selected,
+									},
+					}).pipe(Command.as(DesignPageMessage.Pointed())),
+				)
 			},
 			Pointed: () => $.model,
 			PointedBy: ({ from, tab, at }) => {
@@ -970,64 +929,41 @@ export const DesignPage = Html.component({
 				const height = edge === "right" ? null : Math.max(1, Math.round(from.height + dy / zoom))
 				const sizing = { layer: selected.id, width, height, from, was }
 				if (phase !== "end") {
-					const gesture = {
-						layer: selected.id,
-						styles: {
-							...(width === null ? {} : { width: `${width}px` }),
-							...(height === null ? {} : { height: `${height}px` }),
-						},
-					}
-					return $.evolve({ sizing, gesture }).run(tell(gesture, $.model.aim))
+					return $.evolve({ sizing })
 				}
 				const sized = [
 					...(width === null || `${width}px` === was.width ? [] : [["width", width] as const]),
 					...(height === null || `${height}px` === was.height ? [] : [["height", height] as const]),
 				]
 				// a press that moved nothing changes nothing
-				return (
-					sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
-						? $.evolve({ sizing: null })
-						: edit(
-								sized.map(([prop, value]) => ({
-									_tag: "SetStyle" as const,
-									layer: selected.id,
-									prop,
-									value: `${value}px`,
-								})),
-							).evolve({ sizing })
-				)
-					.evolve({ gesture: null })
-					.run(...untold())
+				return sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
+					? $.evolve({ sizing: null })
+					: edit(
+							sized.map(([prop, value]) => ({
+								_tag: "SetStyle" as const,
+								layer: selected.id,
+								prop,
+								value: `${value}px`,
+							})),
+						).evolve({ sizing })
 			},
-			TogglePicker: ({ prop }) =>
-				$.evolve({ picking: prop, tint: null, gesture: null }).run(...untold()),
+			TogglePicker: ({ prop }) => $.evolve({ picking: prop, tint: null }),
 			Tinted: ({ props, value, live }) => {
 				if (selected === undefined) {
 					return $.model
 				}
 				const was = shared(selected, props)
 				const tint = { layer: selected.id, props, value, was }
-				if (live && value !== was) {
-					const gesture = {
-						layer: selected.id,
-						styles: Object.fromEntries(props.map((prop) => [prop, value])),
-					}
-					return $.evolve({ tint, gesture }).run(tell(gesture, $.model.aim))
-				}
-				return (
-					value === was
-						? $.evolve({ tint })
-						: edit(
-								props.map((prop) => ({
-									_tag: "SetStyle" as const,
-									layer: selected.id,
-									prop,
-									value,
-								})),
-							).evolve({ tint })
-				)
-					.evolve({ gesture: null })
-					.run(...untold())
+				return live || value === was
+					? $.evolve({ tint })
+					: edit(
+							props.map((prop) => ({
+								_tag: "SetStyle" as const,
+								layer: selected.id,
+								prop,
+								value,
+							})),
+						).evolve({ tint })
 			},
 			OpenedText: ({ layer }) =>
 				readFile($.queries)?.archived === true
@@ -1285,24 +1221,17 @@ export const DesignPage = Html.component({
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
 		const sizing = model.sizing
-		// what the others are dragging is drawn as they drag it, under this page's own drag
-		const theirs = model.points.flatMap((point) =>
-			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
+		const layers = (canvas?.layers ?? []).map(sizedBy(sizing)).map((layer) =>
+			tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
+				? {
+						...layer,
+						styles: {
+							...layer.styles,
+							...Object.fromEntries(tint.props.map((prop) => [prop, tint.value])),
+						},
+					}
+				: layer,
 		)
-		const layers = (canvas?.layers ?? [])
-			.map(gesturedBy(theirs))
-			.map(sizedBy(sizing))
-			.map((layer) =>
-				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
-					? {
-							...layer,
-							styles: {
-								...layer.styles,
-								...Object.fromEntries(tint.props.map((prop) => [prop, tint.value])),
-							},
-						}
-					: layer,
-			)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops, inside } = arranged(layers, page?.id)
 		const presentingFrame = model.presenting === null ? undefined : tops[model.presenting]
@@ -1605,7 +1534,7 @@ export const DesignPage = Html.component({
 						drop: model.drop,
 						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>
-							point.page === page?.id && point.x !== null && point.y !== null
+							point.page === page?.id
 								? [
 										{
 											key: `${point.from}:${point.tab}`,

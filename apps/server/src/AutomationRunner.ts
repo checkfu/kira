@@ -53,7 +53,10 @@ const bodyOf = (delivered: string): Schema.Json =>
 const refused = (error: CheckfuError) =>
 	error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
 
-type Calls = Pick<Checkfu, "twin" | "runAutomation" | "automationRun" | "cancelRun">
+type Calls = Pick<
+	Checkfu,
+	"twin" | "runAutomation" | "automationRun" | "cancelRun" | "resolveApproval"
+>
 
 export const makeAutomationRunner = (
 	board: Board,
@@ -112,6 +115,7 @@ export const makeAutomationRunner = (
 				automation: run.automation,
 				cause: run.cause,
 				for: run.forPerson,
+				outside: run.outside,
 				...(delivered === null ? {} : { body: bodyOf(delivered) }),
 			}
 			const queued = yield* Effect.result(checkfu.runAutomation(checkfuId, run.id, input))
@@ -151,6 +155,31 @@ export const makeAutomationRunner = (
 					board.automations.ended(going.run, "over_budget", spent, now())
 				}
 			} else {
+				const wait = read.success.wait
+				if (read.success.status === "waiting" && wait?.kind === "approval") {
+					const at = { node: wait.node, visit: wait.visit ?? 1 }
+					const answer = board.automations.yesFor(
+						going.run,
+						{ ...at, message: wait.message ?? "" },
+						now(),
+					)
+					if (answer === "expired") {
+						// nobody answered in time: the run fails rather than waiting for ever
+						const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
+						if (stopped._tag === "Success") {
+							board.automations.ended(going.run, "failed", spent, now())
+						}
+						continue
+					}
+					if (answer !== undefined) {
+						const resolved = yield* Effect.result(
+							checkfu.resolveApproval(going.checkfuRun, at, answer),
+						)
+						if (resolved._tag === "Success") {
+							board.automations.yesSent(going.run, at)
+						}
+					}
+				}
 				board.automations.mirrored(
 					going.run,
 					{ waitingOn: read.success.wait === undefined ? null : read.success.wait.node, spent },
