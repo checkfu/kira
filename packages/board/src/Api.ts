@@ -21,7 +21,7 @@ import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
-import { NewView, View } from "./Views.ts"
+import { NewView, View, ViewField } from "./Views.ts"
 import { Channel, ChannelField, ChannelListed, NewChannel } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -767,7 +767,7 @@ export class StarSet extends Rpc.make("StarSet", {
 	error: Refused,
 }) {}
 
-/** The caller's saved views, oldest first. Nobody else's. */
+/** The caller's saved views and the workspace's shared ones, oldest first. */
 export class Views extends Rpc.make("Views", {
 	success: Schema.Array(View),
 	error: Refused,
@@ -790,6 +790,23 @@ export class ViewRename extends Rpc.make("ViewRename", {
 /** Deletes one of the caller's views. Someone else's answers NotFound. */
 export class ViewDelete extends Rpc.make("ViewDelete", {
 	payload: { id: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Shares one of the caller's views with the workspace, or takes it back. Only its owner. */
+export class ViewShare extends Rpc.make("ViewShare", {
+	payload: { id: Id, shared: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/**
+ * Changes what a view shows, from `was` to `now`: the caller's own, or a shared one, whose change
+ * is a line of history anyone can undo.
+ */
+export class ViewEdit extends Rpc.make("ViewEdit", {
+	payload: { id: Id, field: ViewField, was: Value, now: Value, key: Key },
 	success: Schema.Void,
 	error: Refused,
 }) {}
@@ -1091,6 +1108,8 @@ export const Api = RpcGroup.make(
 	ViewSave,
 	ViewRename,
 	ViewDelete,
+	ViewShare,
+	ViewEdit,
 	Machines,
 	MachineRename,
 	MachineRevoke,

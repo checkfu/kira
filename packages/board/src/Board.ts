@@ -14,7 +14,7 @@ import { makeImports } from "./Imports.ts"
 import { makeSessions, makeUndoGroups } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
-import { makeViews } from "./Views.ts"
+import { makeViews, viewType } from "./Views.ts"
 import { channelType, makeChannels } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
@@ -93,6 +93,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			attachmentType(sql),
 			channelType,
 			docType(sql),
+			viewType(sql),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -124,7 +125,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
-	const views = makeViews(sql)
+	const views = makeViews(sql, records)
 	const emoji = makeEmoji(sql)
 	const refusals = makeRefusals(sql)
 	const contacts = makeContacts(sql, records)

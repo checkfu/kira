@@ -1,0 +1,120 @@
+import { person } from "@kira/board/Values"
+import type { NewView } from "@kira/board/Views"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { SavedViewPage } from "../src/SavedViewPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A saved view's page on a real board in memory: the reader's own views, and the ones another
+// member shared, which the reader may change but not share or delete.
+
+const CY = "cy@example.com"
+
+/** The saved view v1's page, as the shell draws it. */
+const TheView = Html.component({
+	name: "TheView",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => SavedViewPage(h, { key: "page", props: { id: "v1", layout: null } }),
+						}),
+				}),
+		}),
+})
+
+const NOTHING = {
+	status: [],
+	priority: [],
+	assignee: [],
+	delegate: [],
+	project: [],
+	archived: [],
+	parent: [],
+	outside: [],
+}
+/** What still needs doing: a view of the todo issues. */
+const TODO: NewView = {
+	id: "v1",
+	name: "Still to do",
+	home: "all",
+	tab: "all",
+	chosen: { ...NOTHING, status: ["todo"] },
+	layout: "list",
+}
+
+describe("a saved view's page", () => {
+	it("opens a view another member shared, with its list as saved; a member may rename it, not share or delete it", async () => {
+		const { board, layer } = world((board) => {
+			board.people.invite(CY, person(BEA, 2))
+			board.people.join(CY, "Cy", person(CY, 3))
+			board.issues.file({ id: "issue_a", title: "Not yet", status: "todo" }, person(BEA, 4), "k1")
+			board.issues.file({ id: "issue_b", title: "All done", status: "done" }, person(BEA, 5), "k2")
+			board.views.save(TODO, person(CY, 6))
+			board.views.share("v1", true, person(CY, 7))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("Not yet")).toExist()
+			yield* page.expect(Locator.text("All done")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Rename…" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "Share with the workspace" }))
+				.toBeAbsent()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Stop sharing" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Delete view" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename…" }))
+			yield* page.type(HtmlLocator.label("View name"), "Open work")
+			yield* page.click(HtmlLocator.role("button", { name: "Rename" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.views.of(CY)[0]?.name, "Open work")
+			// a line of history, by Bea
+			assert.deepStrictEqual(
+				board.history("view", "v1").map((line) => [line.field, line.by]),
+				[["name", BEA]],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("its owner shares it, and saves the list's changes back into it", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Not yet", status: "todo" }, person(BEA, 4), "k1")
+			board.views.save(TODO, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("Not yet")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			// as saved: nothing to save
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Share with the workspace" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.views.of(BEA)[0]?.shared, true)
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the status filter" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.views.of(BEA)[0]?.chosen.status, [])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
