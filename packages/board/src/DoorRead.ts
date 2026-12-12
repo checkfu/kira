@@ -130,7 +130,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					replyTo: message.parent,
 					by: via === undefined ? person : `${person} via ${via}`,
 					body: message.archived ? null : message.body,
-					edited: message.updatedAt !== message.createdAt,
+					edited: message.editedAt !== null,
 					at: new Date(message.createdAt).toISOString(),
 					...(board.outside("message", message.id).some((field) => field !== "archived")
 						? { outside: true }
