@@ -116,6 +116,31 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	current: { backgroundColor: color.selected },
+	rowLine: { position: "relative", display: "flex", alignItems: "center" },
+	faded: { opacity: 0.5 },
+	flag: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 22,
+		height: 22,
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: 4,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.muted,
+		cursor: "pointer",
+		opacity: {
+			default: 0,
+			":focus-visible": 1,
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
+			"@media (hover: none)": 1,
+		},
+	},
+	flagOn: { opacity: 1, color: color.fg },
 	name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	inner: { paddingInlineStart: 14 },
 	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
@@ -189,6 +214,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
+	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
 	/** bring the selected layer, or everything on the page, to fill the stage */
 	ClickedFit: {},
 	Screened: { width: Schema.String, height: Schema.String },
@@ -647,16 +674,25 @@ export const DesignPage = Html.component({
 							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
 							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
 						]),
+			ToggledFlag: ({ layer, slot }) => {
+				const held = layers.find((each) => each.id === layer)
+				return held === undefined || readFile($.queries)?.archived === true
+					? $.model
+					: edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
+			},
 			DraggedOver: ({ mark }) => $.evolve({ drop: mark }),
 			DroppedLayer: ({ layer, over, where }) => {
 				const move = dropped(layers, layer, over, where)
-				return move === undefined || readFile($.queries)?.archived === true
+				// a locked layer stays where it is
+				return move === undefined ||
+					layers.find((each) => each.id === layer)?.locked === true ||
+					readFile($.queries)?.archived === true
 					? $.model
 					: edit([{ _tag: "MoveLayer", layer, ...move }])
 			},
 			PressedDuplicate: duplicate,
 			CutLayer: () =>
-				selected === undefined || readFile($.queries)?.archived === true
+				selected === undefined || selected.locked || readFile($.queries)?.archived === true
 					? $.model
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "deleted", value: "1" }]).evolve({
 							selected: null,
@@ -820,13 +856,27 @@ export const DesignPage = Html.component({
 				if (shift && (code === "Digit1" || code === "Digit2")) {
 					return fit(code === "Digit1")
 				}
+				if (mod && shift && selected !== undefined && (code === "KeyH" || code === "KeyL")) {
+					return edit([
+						{
+							_tag: "SetLayer",
+							layer: selected.id,
+							slot: code === "KeyH" ? "hidden" : "locked",
+							value: selected[code === "KeyH" ? "hidden" : "locked"] ? "" : "1",
+						},
+					])
+				}
 				if (mod) {
 					return $.model
 				}
 				if (key === "Escape") {
 					return $.evolve({ selected: null })
 				}
-				if ((key === "Backspace" || key === "Delete") && selected !== undefined) {
+				if (
+					(key === "Backspace" || key === "Delete") &&
+					selected !== undefined &&
+					!selected.locked
+				) {
 					return edit([
 						{ _tag: "SetLayer", layer: selected.id, slot: "deleted", value: "1" },
 					]).evolve({
@@ -1009,33 +1059,50 @@ export const DesignPage = Html.component({
 			(): ReadonlyArray<CanvasVersion> => [],
 		)
 
+		// a row's own switches: shown while it is pointed at, and always when they are on
+		const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
+			h.button
+				.attrs({
+					type: "button",
+					"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${layer.name === "" ? layer.kind : layer.name}`,
+					"aria-pressed": layer[slot] ? "true" : "false",
+					disabled: locked ? "" : undefined,
+					...sx(styles.flag, layer[slot] && styles.flagOn),
+				})
+				.on("click", DesignPageMessage.ToggledFlag({ layer: layer.id, slot }))
+				.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
 		const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<Message>> => [
 			h.li.key(layer.id).children(
-				h.button
-					.attrs({
-						type: "button",
-						"aria-pressed": layer.id === model.selected ? "true" : "false",
-						"data-row": layer.id,
-						"data-kind": layer.kind,
-						...sx(
-							styles.row,
-							depth > 0 && styles.inner,
-							layer.id === model.selected && styles.current,
-						),
-					})
-					.on("click", DesignPageMessage.PickedLayer({ layer: layer.id }))
-					.children(
-						FrameIcon(h, ICON_OF[layer.kind]),
-						h.span
-							.attrs(sx(styles.name))
-							.children(
-								layer.name === ""
-									? layer.kind === "text" && layer.content !== ""
-										? layer.content
-										: layer.kind
-									: layer.name,
+				h.div.attrs(sx(styles.rowLine, stylex.defaultMarker())).children(
+					h.button
+						.attrs({
+							type: "button",
+							"aria-pressed": layer.id === model.selected ? "true" : "false",
+							"data-row": layer.id,
+							"data-kind": layer.kind,
+							...sx(
+								styles.row,
+								depth > 0 && styles.inner,
+								layer.id === model.selected && styles.current,
+								layer.hidden && styles.faded,
 							),
-					),
+						})
+						.on("click", DesignPageMessage.PickedLayer({ layer: layer.id }))
+						.children(
+							FrameIcon(h, ICON_OF[layer.kind]),
+							h.span
+								.attrs(sx(styles.name))
+								.children(
+									layer.name === ""
+										? layer.kind === "text" && layer.content !== ""
+											? layer.content
+											: layer.kind
+										: layer.name,
+								),
+						),
+					flagButton(layer, "locked"),
+					flagButton(layer, "hidden"),
+				),
 				layer.kind === "frame" &&
 					inside(layer.id).length > 0 &&
 					h.ul.attrs(sx(styles.list, styles.inner)).children(
@@ -1222,7 +1289,10 @@ export const DesignPage = Html.component({
 								point.layer === null ? [] : [[point.layer, personColor(point.from)]],
 							),
 						),
-						handles: selected === undefined || locked || model.typing !== null ? null : model.box,
+						handles:
+							selected === undefined || selected.locked || locked || model.typing !== null
+								? null
+								: model.box,
 						to: (message) => message,
 					},
 					model.error !== null &&

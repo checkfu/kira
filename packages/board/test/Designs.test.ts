@@ -74,6 +74,15 @@ const behind = (id: string, value: string) => ({
 	value,
 })
 
+/** Sets a yes-or-no slot of the title layer. */
+const setFlag = (slot: "hidden" | "locked", value: string, id: string): Op => ({
+	id,
+	_tag: "SetLayer",
+	layer: "title",
+	slot,
+	value,
+})
+
 describe("a design file", () => {
 	it("is a row of docs of its own kind: listed apart from docs, and found by its id", () => {
 		const made = board()
@@ -392,5 +401,29 @@ describe("a design file", () => {
 		made.designs.paste("f", { parent: "card" }, "<p>One</p>", ada(23), "p1")
 		assert.strictEqual(made.designs.edit("f", 0, [], ada(24)).layers.length, 4)
 		assert.throws(() => made.designs.paste("f", { parent: "card" }, "   ", ada(25), "p2"))
+	})
+
+	it("hides and locks a layer, writes a hidden one as hidden, and brings a version back with both", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame, title], ada(20))
+		const done = made.designs.edit(
+			"f",
+			0,
+			[setFlag("hidden", "1", "h1"), setFlag("locked", "1", "l1")],
+			ada(21),
+		)
+		assert.deepStrictEqual(done.outcomes, ["applied", "applied"])
+		const held = done.layers.find((layer) => layer.id === "title")
+		assert.deepStrictEqual([held?.hidden, held?.locked], [true, true])
+		assert.match(made.designs.html("f")[0]?.html ?? "", /data-layer="title"[^>]* hidden/u)
+		// only yes or no
+		assert.deepStrictEqual(
+			made.designs.edit("f", 0, [setFlag("hidden", "maybe", "h2")], ada(22)).outcomes,
+			["BadValue"],
+		)
+		const [, first] = made.designs.history("f")
+		made.designs.restore("f", first?.mark ?? 0, ada(23), "back")
+		const back = made.designs.edit("f", 0, [], ada(24)).layers.find((layer) => layer.id === "title")
+		assert.deepStrictEqual([back?.hidden, back?.locked], [false, false])
 	})
 })

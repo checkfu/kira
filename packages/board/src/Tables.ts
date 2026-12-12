@@ -886,4 +886,9 @@ END;
 `,
 	// a project's repository, which its coding sessions work on
 	"ALTER TABLE projects ADD COLUMN repo TEXT;",
+	`
+-- A design's layer may be hidden (kept, not drawn) or locked (not picked or moved on the canvas).
+ALTER TABLE design_layers ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE design_layers ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
+`,
 ]

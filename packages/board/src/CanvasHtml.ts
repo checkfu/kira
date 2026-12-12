@@ -44,6 +44,8 @@ const write = (canvas: Canvas, layer: Layer, depth: number, lines: Array<string>
 	const open =
 		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
+		// a hidden layer is written, and a page drawing it does not show it
+		(layer.hidden ? " hidden" : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
 		">"
 	if (layer.kind === "image") {
