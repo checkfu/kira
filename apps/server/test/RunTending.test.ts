@@ -26,6 +26,7 @@ const setUp = (
 	const asked: Array<string> = []
 	const held: Array<Effect.Effect<void>> = []
 	const checkfu = {
+		models: () => Effect.succeed(["first"]),
 		start: (options: { readonly attempt: string }) => {
 			asked.push(options.attempt)
 			const said = answer(options.attempt)
@@ -98,22 +99,25 @@ describe("tending runs", () => {
 		}),
 	)
 
-	it.effect("asks for a few at a time, the oldest first, and the rest on later looks", () =>
-		Effect.gen(function* () {
-			const { board, asked, held, tend, land } = setUp(STARTS_A_TEND + 2)
-			yield* tend
-			yield* tend
-			assert.strictEqual(held.length, STARTS_A_TEND)
-			yield* land
-			assert.deepStrictEqual(
-				asked,
-				Array.from({ length: STARTS_A_TEND }, (_, n) => `s${n}`),
-			)
-			yield* tend
-			yield* land
-			assert.strictEqual(asked.length, STARTS_A_TEND + 2)
-			assert.strictEqual(board.code.unstarted(10).length, 0)
-		}),
+	it.effect(
+		"asks for a few at a time, the oldest first; the rest start as those are recorded, with no other change",
+		() =>
+			Effect.gen(function* () {
+				const { board, asked, held, tend, land } = setUp(STARTS_A_TEND + 2)
+				yield* tend
+				yield* tend
+				assert.strictEqual(held.length, STARTS_A_TEND)
+				yield* land
+				assert.deepStrictEqual(
+					asked,
+					Array.from({ length: STARTS_A_TEND }, (_, n) => `s${n}`),
+				)
+				// each start recorded made room: the two that waited are held now, untended by anyone
+				assert.strictEqual(held.length, 2)
+				yield* land
+				assert.strictEqual(asked.length, STARTS_A_TEND + 2)
+				assert.deepStrictEqual([board.code.unstarted(10).length, held.length], [0, 0])
+			}),
 	)
 
 	it.effect("leaves a failed start alone until its owner tries again", () =>

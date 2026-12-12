@@ -203,7 +203,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						RpcSerialization.layerNdjson,
 					]),
 				)
-				const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
+				const door = yield* HttpRouter.toHttpEffect(
+					doorMcp(board, names, checkfu !== undefined),
+				).pipe(Effect.orDie)
 				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
 				const seed = makeSeedRoute(board, {

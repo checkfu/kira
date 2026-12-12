@@ -2,6 +2,7 @@ import type { Board } from "@kira/board/Board"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import type { Actor } from "@kira/board/Values"
 import * as Effect from "effect/Effect"
+import { CheckfuError } from "./Checkfu.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 
 /** Between what the agent should know about the project and what the person asked. */
@@ -11,7 +12,7 @@ const START_TIMEOUT = "45 seconds"
 /** The project's first issues the agent is told about. */
 const BRIEF_ISSUES = 200
 
-type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "start">
+type Checkfu = Pick<Effect.Success<ReturnType<typeof makeCheckfu>>, "start" | "models">
 
 /** A title from the first line of the prompt. */
 const titleOf = (prompt: string) => {
@@ -63,7 +64,6 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		if (
 			session.life._tag === "Hosted" ||
 			session.prompt === null ||
-			session.model === null ||
 			session.machine !== null ||
 			session.archived
 		) {
@@ -71,15 +71,24 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		}
 		const attempt = attemptOf(board, session.id)
 		const brief = briefOf(board, session.project)
-		const started = yield* checkfu
-			.start({
+		const prompt = session.prompt
+		const started = yield* Effect.gen(function* () {
+			// a session that names no model runs on the host's first
+			const model = session.model ?? (yield* checkfu.models())[0]
+			if (model === undefined) {
+				return yield* new CheckfuError({
+					status: 400,
+					message: "The host lists no model to run on.",
+				})
+			}
+			return yield* checkfu.start({
 				kiraId: session.id,
 				attempt,
-				model: session.model,
-				title: titleOf(session.prompt),
-				text: brief === "" ? session.prompt : `${brief}${BRIEF_END}${session.prompt}`,
+				model,
+				title: titleOf(prompt),
+				text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
 			})
-			.pipe(Effect.timeout(START_TIMEOUT), Effect.result)
+		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {
 			board.code.attach(session.id, started.success, actor, `run:${attempt}:attached`)
 			return

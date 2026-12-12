@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import type { Board } from "./Board.ts"
+import { HOSTED_HARNESS, NO_HOST } from "./CodeSessions.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import { refusal } from "./Refused.ts"
@@ -8,7 +9,7 @@ import type { IssueListed } from "./Issues.ts"
 import type { DoorCall } from "./DoorSchemas.ts"
 
 /** How the door finds what an agent names: an issue by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
-export const makeDoorFinders = (board: Board) => {
+export const makeDoorFinders = (board: Board, hosted = false) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
 	/** An issue's key from its id: how agents name issues. */
 	const keyOfIssue = (id: string | null) => {
@@ -50,6 +51,36 @@ export const makeDoorFinders = (board: Board) => {
 			throw refusal("NotFound", "There is no channel with that name. A person makes one in Chat.")
 		}
 		return found
+	}
+	/**
+	 * Whether a start is for the agents' host: its harness says so. What does
+	 * not go together is refused in words, never guessed: a machine with the
+	 * host's harness, a model with a machine's tool, the host where there is none.
+	 */
+	const onHost = (given: {
+		readonly harness: string
+		readonly machine?: string | undefined
+		readonly model?: string | undefined
+	}): boolean => {
+		if (given.harness !== HOSTED_HARNESS) {
+			if (given.model !== undefined) {
+				throw refusal(
+					"BadInput",
+					`A model is for a session on Kira's host (harness ${HOSTED_HARNESS}). On a machine its coding tool picks its own: leave model out.`,
+				)
+			}
+			return false
+		}
+		if (given.machine !== undefined) {
+			throw refusal(
+				"BadInput",
+				`Harness ${HOSTED_HARNESS} runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
+			)
+		}
+		if (!hosted) {
+			throw refusal("Unavailable", NO_HOST)
+		}
+		return true
 	}
 	/** The standing machine of this person that a start names: by id, by name, or their only one. */
 	const machineFor = (owner: string, named: string | undefined) => {
@@ -173,6 +204,7 @@ export const makeDoorFinders = (board: Board) => {
 		findProject,
 		findChannel,
 		machineFor,
+		onHost,
 		personNamed,
 		botNamed,
 		botOrNone,

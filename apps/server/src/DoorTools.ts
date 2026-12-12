@@ -282,8 +282,8 @@ export const DoorTools = Toolkit.make(
 
 /** The door's MCP endpoint over a board: request-scoped, so nothing outlives a request. */
 /** The door's tools, answered from one board: what the MCP server serves. */
-export const doorHandlers = (board: Board, names: CallerHeaders) => {
-	const door = makeDoor(board)
+export const doorHandlers = (board: Board, names: CallerHeaders, hosted = false) => {
+	const door = makeDoor(board, hosted)
 	/** The agent calling, admitted by the board on every call, with how its links and ids are made. */
 	const call = Effect.gen(function* () {
 		const request = yield* Effect.serviceOption(HttpServerRequest)
@@ -356,8 +356,9 @@ export const doorHandlers = (board: Board, names: CallerHeaders) => {
 	return handlers
 }
 
-export const doorMcp = (board: Board, names: CallerHeaders) => {
-	const handlers = doorHandlers(board, names)
+/** `hosted`: whether this workspace has an agents' host. */
+export const doorMcp = (board: Board, names: CallerHeaders, hosted = false) => {
+	const handlers = doorHandlers(board, names, hosted)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(

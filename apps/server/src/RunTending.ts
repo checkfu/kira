@@ -25,7 +25,7 @@ export const STARTS_A_TEND = 5
 export const makeRunTending = (
 	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
-	checkfu: Pick<Checkfu, "start"> | undefined,
+	checkfu: Pick<Checkfu, "start" | "models"> | undefined,
 	later: (start: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,
 ) => {
@@ -34,7 +34,7 @@ export const makeRunTending = (
 	}
 	/** The sessions whose run is being asked for now. */
 	const flying = new Set<string>()
-	return Effect.gen(function* () {
+	const tend: Effect.Effect<void> = Effect.gen(function* () {
 		const room = STARTS_A_TEND - flying.size
 		if (room <= 0) {
 			return
@@ -51,8 +51,11 @@ export const makeRunTending = (
 				startRun(board, checkfu, session, person(session.owner, at)).pipe(
 					Effect.ensuring(Effect.sync(() => flying.delete(session.id))),
 					Effect.andThen(after),
+					// a start recorded is room for the next that waits: no other change is needed
+					Effect.andThen(Effect.suspend(() => tend)),
 				),
 			)
 		}
 	})
+	return tend
 }
