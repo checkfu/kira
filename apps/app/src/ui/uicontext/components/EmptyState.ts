@@ -21,6 +21,9 @@ const styles = stylex.create({
 		textAlign: "center",
 	},
 	// inside a table, a list or a panel: smaller type, and it fills the space it's given
+	// standing for a whole page: a little above the middle of the window, the same on every page.
+	// Its own height, not the parent's, so it does not depend on how the page lays out its column.
+	emptyPage: { minBlockSize: "64vh", paddingBlock: 0, paddingBlockEnd: "8vh", boxSizing: "border-box" },
 	emptyCompact: { flexGrow: 1, gap: space.xs, paddingInline: space.xxl },
 	emptyArt: { display: "grid", placeItems: "center", inlineSize: 120, marginBlockEnd: space.xs },
 	emptyArtCompact: { inlineSize: 84, marginBlockEnd: 0 },
@@ -56,6 +59,8 @@ export interface EmptyStateOptions<C, A = never> {
 	readonly headingLevel?: 2 | 3
 	/** `compact` inside a table, a list or a panel; `comfortable`, for a page or section, by default */
 	readonly density?: "comfortable" | "compact"
+	/** `page` when it stands for a whole page: it sits in the middle of the page, the same on every page */
+	readonly placement?: "page"
 	/** @deprecated Use `headingLevel`. */
 	readonly heading?: "h2" | "h3" | "p"
 	/** @deprecated Use `density`. */
@@ -76,7 +81,7 @@ export const EmptyState = <M, C extends View.Input<M, unknown> = never, A extend
 	const title = level === 2 ? h.h2 : level === 3 ? h.h3 : h.p
 	const compact = (options.density ?? (options.variant === "compact" ? "compact" : "comfortable")) === "compact"
 	return h.div
-		.attrs(sx(styles.empty, compact && styles.emptyCompact, options.style))
+		.attrs(sx(styles.empty, compact && styles.emptyCompact, options.placement === "page" && styles.emptyPage, options.style))
 		.children(
 			options.art !== undefined &&
 				h.div

@@ -41,6 +41,7 @@ export const NotLoaded = Html.component({
 			title: `Couldn't load ${h.props.what}`,
 			hint: NOT_LOADED,
 			density: h.props.page === true ? "comfortable" : "compact",
+			...(h.props.page === true ? { placement: "page" as const } : {}),
 			actions: Button(h, { size: "sm" })
 				.attrs({ "aria-disabled": model.retrying ? "true" : "false" })
 				.on("click", NotLoadedMessage.ClickedRetry())

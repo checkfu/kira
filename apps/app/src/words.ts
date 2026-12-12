@@ -2,6 +2,8 @@
 // not workspaces, and a session starts in a project until environments come.
 
 export const KIRA_WORDS = {
+	// the inbox's sidebar already has "All": its own switch is about read and unread
+	"inbox.all": "Everything",
 	"workspaceList.newWorkspace": "New session",
 	"workspaceList.noWorkspacesYet": "No sessions yet",
 	"workspaceList.all": "Sessions",
