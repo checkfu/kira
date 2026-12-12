@@ -53,6 +53,7 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
 		status: `${who}${via} changed its status`,
+		suggested: `${who}${via} suggested changes`,
 		unassigned:
 			notice.subjectType === "issue"
 				? `${who}${via} removed its assignee from the workspace`

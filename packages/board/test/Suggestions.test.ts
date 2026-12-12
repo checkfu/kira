@@ -52,10 +52,11 @@ const seeded = (seed: number) => {
 describe("suggestions", () => {
 	it("suggesting never changes the doc, and keeps what each block read then", () => {
 		const made = board()
-		const lines = made.activity("doc", "d").length
+		const lines = made.records.history("doc", "d").length
 		const suggestion = suggested(made)
 		assert.strictEqual(made.docs.get("d")?.text, TEXT)
-		assert.strictEqual(made.activity("doc", "d").length, lines)
+		// the doc itself has no new line of history
+		assert.strictEqual(made.records.history("doc", "d").length, lines)
 		assert.deepStrictEqual(
 			[suggestion.by, suggestion.author, suggestion.state, suggestion.summary],
 			["agent_claude", ADA, "open", "Reorder"],
@@ -203,24 +204,24 @@ describe("suggestions", () => {
 			tagOf(() => made.suggestions.accept("s2", 0, false, ada(4200), "b")),
 			"NotAllowedHere",
 		)
-		// what undoing a maker's session does: every open one of its is withdrawn, no other
-		made.suggestions.suggest(
-			{
-				id: "s4",
-				doc: "d",
-				summary: "Other",
-				edits: [{ _tag: "Insert", markdown: "x", after: null }],
-			},
-			bot("agent_other", 5000),
+		// a person takes one back for its maker; another bot may not
+		assert.strictEqual(
+			tagOf(() =>
+				made.undo(
+					made.records.history("suggestion", "s3")[0]?.seq ?? 0,
+					bot("agent_other", 5000),
+					"u0",
+				),
+			),
+			"NotYours",
 		)
-		assert.strictEqual(made.suggestions.withdrawAll("agent_claude"), 1)
+		made.undo(made.records.history("suggestion", "s3")[0]?.seq ?? 0, ben(5100), "u1")
 		assert.deepStrictEqual(
 			made.suggestions.forDoc("d").map((each) => [each.id, each.state]),
 			[
 				["s1", "settled"],
 				["s2", "withdrawn"],
 				["s3", "withdrawn"],
-				["s4", "open"],
 			],
 		)
 	})
@@ -293,5 +294,59 @@ describe("suggestions", () => {
 				assert.strictEqual(now?.state, decided.size === 3 ? "settled" : "open", `seed ${seed}`)
 			}
 		}
+	})
+
+	it("its making is a line of history: the doc's followers and the bot's own person hear of it", () => {
+		const made = board()
+		// both follow the doc; Ada's bot suggests
+		made.notices.follow("doc", "d", true, ben(1500))
+		made.notices.follow("doc", "d", true, ada(1500))
+		suggested(made)
+		const line = made.activity("doc", "d").at(-1)
+		assert.deepStrictEqual(
+			[line?.type, line?.record, line?.field, line?.by, line?.kind],
+			["suggestion", "s1", "created", "agent_claude", "agent"],
+		)
+		for (const reader of [ADA, BEN]) {
+			assert.deepStrictEqual(
+				made.notices
+					.inbox(reader)
+					.entries.map((entry) => [entry.subjectType, entry.subject, entry.reason, entry.excerpt]),
+				[["doc", "d", "suggested", "Reorder"]],
+				reader,
+			)
+		}
+		// undoing the line withdraws the suggestion, as a session's undo does for each
+		made.undo(line?.seq ?? 0, ada(5000), "u1")
+		assert.strictEqual(made.suggestions.get("s1")?.state, "withdrawn")
+		assert.strictEqual(
+			tagOf(() => made.suggestions.accept("s1", 0, false, ada(5100), "a")),
+			"NotAllowedHere",
+		)
+		// a person's own suggestion tells the followers, not the person
+		made.suggestions.suggest(
+			{
+				id: "s9",
+				doc: "d",
+				summary: "Mine",
+				edits: [{ _tag: "Insert", markdown: "x", after: null }],
+			},
+			ben(6000),
+		)
+		assert.strictEqual(made.notices.inbox(BEN).entries[0]?.excerpt, "Reorder")
+		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.excerpt, "Mine")
+		// a purged doc takes the lines with it
+		made.docs.edit("d", "archived", false, true, ada(7000), "ka")
+		made.docs.purge("d", ada(8000), "kp")
+		// the line stays, saying who suggested and when, with nothing of what; the rows are gone
+		assert.deepStrictEqual(
+			made.records.history("suggestion", "s1").map((each) => [each.field, each.now]),
+			[
+				["created", null],
+				["archived", null],
+			],
+		)
+		const tables = made.backup().tables
+		assert.deepStrictEqual([tables["suggestions"], tables["suggestion_hunks"]], [[], []])
 	})
 })
