@@ -3,7 +3,8 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { Router } from "effect/ui"
+import { assert, describe, it } from "vitest"
 import { CodeTerminalPage } from "../src/CodeTerminalPage.ts"
 import { channelHref } from "../src/routes.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -69,6 +70,27 @@ describe("A session's page", () => {
 				.expect(Locator.inside(discussed, HtmlLocator.role("link", { name: "# launch" })))
 				.toHaveAttribute("href", channelHref("c2"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shares the session in a channel: its address is said there, and the person is taken there", async () => {
+		const { board, layer } = seeded([])
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Share in chat" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "# launch" }))
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			board.messages.thread("channel", "c2").map((message) => [message.author, message.body]),
+			[[BEA, "Fix the login bug /code/code_one"]],
+		)
+		assert.strictEqual(at, channelHref("c2"))
+		// and so the session says it was talked about there
+		assert.deepStrictEqual(
+			board.messages.naming("code_one", 20).map((message) => message.home),
+			["c2"],
+		)
 	})
 
 	it("says nothing of it when no message names the session", async () => {
