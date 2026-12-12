@@ -33,6 +33,9 @@ export const sidebar = stylex.create({
 		fontWeight: 500,
 		color: color.fg,
 	},
+	/** the heading's words when actions share its line: the line keeps the heading's place and size */
+	headingWords: { margin: 0, fontSize: "inherit", fontWeight: "inherit", minWidth: 0 },
+	headingActions: { marginInlineStart: "auto", display: "flex", alignItems: "center", gap: 2 },
 	/** a row: a link, or a button that reads as one */
 	link: {
 		display: "flex",
@@ -68,9 +71,20 @@ export const sidebar = stylex.create({
 	},
 })
 
-/** A sidebar's heading. */
-export const sidebarHeading = <M>(h: Html.H<M>, words: string) =>
-	h.h2.attrs(sx(sidebar.heading)).children(words)
+/** A sidebar's heading; `actions`, such as a Display menu, sit at the end of its line. */
+export const sidebarHeading = <M, R = never>(
+	h: Html.H<M>,
+	words: string,
+	...actions: ReadonlyArray<View.Input<M, R>>
+) =>
+	actions.length === 0
+		? h.h2.attrs(sx(sidebar.heading)).children(words)
+		: h.div
+				.attrs(sx(sidebar.heading))
+				.children(
+					h.h2.attrs(sx(sidebar.headingWords)).children(words),
+					h.div.attrs(sx(sidebar.headingActions)).children(...actions),
+				)
 
 /** A row that goes to a page: its icon, its name, and anything shown after it, a count say. */
 export const sidebarLink = <M, R = never>(

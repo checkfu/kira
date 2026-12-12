@@ -103,4 +103,59 @@ describe("Code's sidebar", () => {
 			yield* page.expect(Locator.text("Over one")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
+
+	it("shows everyone's sessions, the team's ended ones under Ended, until the Display menu asks for yours", async () => {
+		const ADA = "ada@example.com"
+		const { layer } = world(
+			(board) => {
+				board.people.invite(ADA, person(BEA, 1))
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				for (const [id, title, who] of [
+					["h1", "My live one", BEA],
+					["h2", "My over one", BEA],
+					["h3", "Ada's live one", ADA],
+					["h4", "Ada's over one", ADA],
+				] as const) {
+					board.code.host(
+						{ id, title, project: null, prompt: title },
+						person(who, 2),
+						`k${id}`,
+						null,
+					)
+					board.code.attach(id, `run_${id}`, person(who, 2), `a${id}`)
+				}
+				board.code.stood("h1", "waiting", 3)
+				board.code.stood("h3", "working", 3)
+				board.code.finished("h2", 4)
+				board.code.finished("h4", 4)
+			},
+			[],
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			const team = HtmlLocator.role("list", { name: "Team" })
+			const ended = HtmlLocator.role("button", { name: /Ended/u })
+			// everyone's, to begin with: the team's live ones under Team, and the ended ones of all
+			yield* page.expect(Locator.text("My live one")).toExist()
+			yield* page.expect(Locator.inside(team, Locator.text("Ada's live one"))).toExist()
+			yield* page.click(ended)
+			yield* page.expect(Locator.text("My over one")).toExist()
+			yield* page.expect(Locator.text("Ada's over one")).toExist()
+			// the Display menu, at the end of the heading's line
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page
+				.expect(HtmlLocator.role("menuitemradio", { name: "Everyone’s" }))
+				.toHaveAttribute("aria-checked", "true")
+			// this list groups by project: the menu offers no grouping
+			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Repository" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Mine" }))
+			// yours only: no Team, and Ended keeps yours
+			yield* page.expect(team).toBeAbsent()
+			yield* page.expect(Locator.text("Ada's live one")).toBeAbsent()
+			yield* page.expect(Locator.text("Ada's over one")).toBeAbsent()
+			yield* page.expect(Locator.text("My over one")).toExist()
+			yield* page.expect(Locator.text("My live one")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
 })

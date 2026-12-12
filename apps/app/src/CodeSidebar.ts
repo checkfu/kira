@@ -3,6 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
 import { DISPLAY, isOver, rowOf } from "./CodeRows.ts"
 import {
@@ -27,7 +28,11 @@ import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
+import {
+	WorkspaceDisplay,
+	WorkspaceDisplayMenu,
+	WorkspaceList,
+} from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceGroup } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -55,6 +60,7 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	RequestedArchive: { id: Schema.String },
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	ChangedDisplay: { display: WorkspaceDisplay },
 })
 
 export const CodeSidebar = Html.component({
@@ -75,6 +81,8 @@ export const CodeSidebar = Html.component({
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),
 		error: Schema.NullOr(Schema.String),
+		/** whose sessions show, and whether working ones fold: the Display menu's */
+		display: WorkspaceDisplay,
 	}),
 	message: CodeSidebarMessage,
 	queries: {
@@ -84,7 +92,7 @@ export const CodeSidebar = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ collapsed: [], error: null }),
+	init: () => ({ collapsed: [], error: null, display: { ...DISPLAY, whose: "everyone" } }),
 	update: ($, message) => {
 		const go = (route: typeof AppRoute.Type) =>
 			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
@@ -120,18 +128,26 @@ export const CodeSidebar = Html.component({
 				),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
+			ChangedDisplay: ({ display }) => $.evolve({ display: () => display }),
 		})
 	},
 	view: (h, model) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const everyones = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
-		// yours that are live, by project; then everyone else's live ones, to watch; then yours that are over
-		const sessions = everyones.filter((s) => s.owner === me?.email && !isOver(s.life))
-		const over = everyones.filter((s) => s.owner === me?.email && isOver(s.life))
-		const others = everyones.filter(
-			(s) => me !== undefined && s.owner !== me.email && !isOver(s.life),
+		// yours that are live, by project; then everyone else's live ones, to watch; then those that are
+		// over: yours, or everyone's when the Display menu asks for everyone's
+		const everyone = model.display.whose !== "mine"
+		const mine = (s: CodeSessionListed) => s.owner === me?.email
+		const sessions = everyones.filter((s) => mine(s) && !isOver(s.life))
+		const over = everyones.filter(
+			(s) => isOver(s.life) && (mine(s) || (everyone && me !== undefined)),
 		)
+		const others = everyone
+			? everyones.filter((s) => me !== undefined && !mine(s) && !isOver(s.life))
+			: []
+		const whose = (s: CodeSessionListed) =>
+			mine(s) ? undefined : (people.find((each) => each.email === s.owner)?.name ?? s.owner)
 		const projects = liveProjectsOf(h.queries.projects)
 		const now = nowOf(h)
 		const groups: Array<WorkspaceGroup> = projects
@@ -160,10 +176,7 @@ export const CodeSidebar = Html.component({
 				id: TEAM,
 				name: "Team",
 				// whose it is, where a row of your own says what runs it
-				workspaces: others.map((s) => {
-					const whose = people.find((each) => each.email === s.owner)?.name ?? s.owner
-					return rowOf(s, now, whose)
-				}),
+				workspaces: others.map((s) => rowOf(s, now, whose(s))),
 				collapsed: model.collapsed.includes(TEAM),
 				readOnly: true,
 			})
@@ -172,14 +185,25 @@ export const CodeSidebar = Html.component({
 			groups.push({
 				id: ENDED,
 				name: "Ended",
-				workspaces: over.map((s) => rowOf(s, now)),
+				// someone else's says whose it is, as in Team
+				workspaces: over.map((s) => rowOf(s, now, whose(s))),
 				// closed until opened: what is over stays out of the way
 				collapsed: !model.collapsed.includes(ENDED),
 				readOnly: true,
 			})
 		}
 		return h.div.attrs(sx(styles.root)).children(
-			sidebarHeading(h, "Code"),
+			sidebarHeading(
+				h,
+				"Code",
+				WorkspaceDisplayMenu(h, {
+					key: "display",
+					display: model.display,
+					// what this list honors: grouping is by project here, and its rows have no change size or owner
+					sections: ["whose", "foldWorking"],
+					onChange: (display) => CodeSidebarMessage.ChangedDisplay({ display }),
+				}),
+			),
 			sidebarLink(h, {
 				href: codeHref(),
 				current: h.props.home,
@@ -220,7 +244,7 @@ export const CodeSidebar = Html.component({
 					label: "Sessions",
 					groups,
 					can: ["archive"],
-					display: DISPLAY,
+					display: model.display,
 					agentId: "code-sessions",
 					...(h.props.current === null ? {} : { current: h.props.current }),
 				},
