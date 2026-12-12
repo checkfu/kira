@@ -56,3 +56,49 @@ export const CodeFeedItem = Schema.Union([
 	Schema.TaggedStruct("Preview", { id: Schema.String, text: Schema.String }),
 ])
 export type CodeFeedItem = typeof CodeFeedItem.Type
+
+/**
+ * A path as the repository has it: the host clones it at its root (Projects'
+ * cloneRoot), and a path under there is shown from the repository's top. Any
+ * other is left whole.
+ */
+export const pathIn = (path: string, root: string | undefined): string =>
+	root !== undefined && path.startsWith(`${root}/`) && path.length > root.length + 1
+		? path.slice(root.length + 1)
+		: path
+
+/** The most files a summary of a session's changes names. */
+export const CHANGED_PATHS_MOST = 100
+
+/**
+ * The files a session's events changed, in the order first changed, each with
+ * how many edits or writes made it so. A call whose result was an error
+ * changed nothing, and is left out.
+ */
+export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) => {
+	const failed = new Set(
+		events
+			.filter((event) => event.type.endsWith("tool_result") && event.isError)
+			.flatMap((event) => (event.toolId === null ? [] : [event.toolId])),
+	)
+	const counts = new Map<string, number>()
+	let more = false
+	for (const event of events) {
+		const change = event.change
+		if (
+			change === undefined ||
+			change === null ||
+			(event.toolId !== null && failed.has(event.toolId)) ||
+			(event.id !== "" && failed.has(event.id))
+		) {
+			continue
+		}
+		const path = pathIn(change.path, root)
+		if (!counts.has(path) && counts.size >= CHANGED_PATHS_MOST) {
+			more = true
+			continue
+		}
+		counts.set(path, (counts.get(path) ?? 0) + 1)
+	}
+	return { files: [...counts].map(([path, edits]) => ({ path, edits })), more }
+}

@@ -186,4 +186,34 @@ describe("pull requests from the code host", () => {
 			[["GitHub", "in_progress"]],
 		)
 	})
+
+	it("shows a bot a session's issue and the pull requests from its branch, as from outside", () => {
+		const made = board()
+		made.bots.connect(CLAUDE, "Claude", person(ADA, 1))
+		const session = made.code.host(
+			{ id: "s1", title: "Fix", prompt: "Fix it", issue: "i1" },
+			ada(5),
+			"s1",
+		)
+		const call: DoorCall = {
+			actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_x`,
+		}
+		const { get } = makeDoor(made, false)
+		const before = get({ code: session.id }, call).code
+		assert.strictEqual(before?.issue, "KIR-1")
+		assert.isUndefined(before?.pullRequests)
+		made.pullRequests.seen(pull({ branch: `kira/${session.id}`, body: "" }), 100)
+		const after = get({ code: session.id }, call).code
+		assert.deepStrictEqual(after?.pullRequests, [
+			{
+				number: 7,
+				title: "Make login work",
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+			},
+		])
+		assert.isTrue(after?.outside)
+	})
 })

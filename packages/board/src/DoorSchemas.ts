@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
+import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
 import {
@@ -47,6 +48,11 @@ export interface HostReading {
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
 	readonly at: number
+	/** the files its agent changed, from the repository's top; none when they could not be read */
+	readonly changed?: {
+		readonly files: ReadonlyArray<{ readonly path: string; readonly edits: number }>
+		readonly more: boolean
+	}
 }
 
 /** A reply as get gives it: whole, or "…" and its last characters (not bytes), SAID_MOST in all. */
@@ -432,6 +438,28 @@ export const CodeInFull = Schema.Struct({
 		Schema.String.annotate({
 			description:
 				"When turn and said were read from the host. Asked again within a few seconds, the same reading comes back.",
+		}),
+	),
+	issue: Schema.optional(
+		Schema.String.annotate({ description: "The key of the issue it works on, as KIR-12" }),
+	),
+	changed: Schema.optional(
+		Schema.Array(Schema.Struct({ path: Schema.String, edits: Schema.Int })).annotate({
+			description: `On Kira's host: the files its agent changed in this session, from the repository's top, each with how many edits or writes. At most ${CHANGED_PATHS_MOST}; changedMore says there were more. Its branch or pull request has the changes themselves.`,
+		}),
+	),
+	changedMore: Schema.optional(Schema.Literal(true)),
+	pullRequests: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				number: Schema.Int,
+				title: Schema.String,
+				url: Schema.String,
+				state: Schema.Literals(["open", "merged", "closed"]),
+			}),
+		).annotate({
+			description:
+				"The pull requests from its branch, newest first, as GitHub told of them. Their titles are from outside the team.",
 		}),
 	),
 	outside: Schema.optional(Schema.Boolean),
