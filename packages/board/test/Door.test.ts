@@ -429,7 +429,7 @@ describe("the door", () => {
 			marked: false,
 			mentions: 0,
 		})
-		assert.strictEqual(describe().commands.length, 50)
+		assert.strictEqual(describe().commands.length, 53)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1053,6 +1053,107 @@ describe("the door", () => {
 				act({ command: "DocEditBlocks", input: { doc: id, edits: [{ delete: at(1) }] } }, call),
 			)?.tag,
 			"ReadOnlyAgent",
+		)
+	})
+
+	it("designs: an agent moves layers, adds and renames a page, hides and locks a layer", () => {
+		const { act, get, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act({ command: "DesignCreate", input: { title: "Screens" }, key: "c" }, call).doc?.id ?? ""
+		act(
+			{
+				command: "DesignDraw",
+				input: {
+					design: id,
+					html: `<div style="width: 390px; display: flex"><p>One</p><p>Two</p></div><div style="width: 200px; display: flex"></div>`,
+				},
+				key: "d",
+			},
+			call,
+		)
+		const layers = () => board.designs.edit(id, 0, [], person(ADA, 9)).layers
+		const named = (content: string) => layers().find((layer) => layer.content === content)?.id ?? ""
+		const [first, second] = layers()
+			.filter((layer) => layer.parent === null)
+			.toSorted((a, b) => (a.place < b.place ? -1 : 1))
+			.map((layer) => layer.id)
+		// before a layer: Two goes ahead of One
+		act(
+			{
+				command: "DesignMove",
+				input: { design: id, layer: named("Two"), before: named("One") },
+				key: "m1",
+			},
+			call,
+		)
+		const page = () => get({ doc: id }, call).doc?.pages?.[0]?.html ?? ""
+		assert.isBelow(page().indexOf(">Two<"), page().indexOf(">One<"))
+		// into the other frame, at its end
+		act(
+			{
+				command: "DesignMove",
+				input: { design: id, layer: named("One"), into: second },
+				key: "m2",
+			},
+			call,
+		)
+		assert.strictEqual(layers().find((layer) => layer.content === "One")?.parent, second)
+		// a page added, renamed, and a frame moved onto it
+		act({ command: "DesignAddPage", input: { design: id, name: "Phone" }, key: "p1" }, call)
+		act(
+			{
+				command: "DesignRenamePage",
+				input: { design: id, page: "Phone", name: "Mobile" },
+				key: "p2",
+			},
+			call,
+		)
+		act(
+			{ command: "DesignMove", input: { design: id, layer: second, page: "Mobile" }, key: "m3" },
+			call,
+		)
+		const pages = get({ doc: id }, call).doc?.pages ?? []
+		assert.deepStrictEqual(
+			pages.map((each) => each.name),
+			["Page 1", "Mobile"],
+		)
+		assert.include(pages[1]?.html ?? "", ">One<")
+		// hidden and locked, and shown again
+		act(
+			{
+				command: "DesignChange",
+				input: { design: id, layer: first, hidden: true, locked: true },
+				key: "h1",
+			},
+			call,
+		)
+		const held = () => layers().find((layer) => layer.id === first)
+		assert.deepStrictEqual([held()?.hidden, held()?.locked], [true, true])
+		assert.include(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", " hidden")
+		act(
+			{ command: "DesignChange", input: { design: id, layer: first, hidden: false }, key: "h2" },
+			call,
+		)
+		assert.deepStrictEqual([held()?.hidden, held()?.locked], [false, true])
+		// refused in words: two places, none, a page not there, a text onto a page, a frame into itself, a page name taken
+		for (const input of [
+			{ design: id, layer: first, into: second, page: "Mobile" },
+			{ design: id, layer: first },
+			{ design: id, layer: first, page: "Tablet" },
+			{ design: id, layer: named("Two"), page: "Mobile" },
+			{ design: id, layer: first, into: first },
+		]) {
+			assert.include(
+				["BadInput", "NotFound"],
+				refusedBy(() => act({ command: "DesignMove", input }, call))?.tag,
+			)
+		}
+		assert.strictEqual(
+			refusedBy(() =>
+				act({ command: "DesignAddPage", input: { design: id, name: "Mobile" } }, call),
+			)?.tag,
+			"BadInput",
 		)
 	})
 

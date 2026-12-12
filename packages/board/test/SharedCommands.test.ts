@@ -91,7 +91,16 @@ const REACH = {
 	},
 	DocCreate: { act: ["DocCreate", "DesignCreate"] },
 	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
-	DesignEdit: { act: ["DesignDraw", "DesignChange", "DesignRemove"] },
+	DesignEdit: {
+		act: [
+			"DesignDraw",
+			"DesignChange",
+			"DesignRemove",
+			"DesignMove",
+			"DesignAddPage",
+			"DesignRenamePage",
+		],
+	},
 	DesignPaste: { act: ["DesignDraw"] },
 	DesignVersions: "read",
 	DesignRestore: {
