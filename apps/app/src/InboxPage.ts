@@ -1,19 +1,19 @@
 import type { InboxNotice } from "@kira/board/Notices"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
 	actorsOf,
 	Agents,
-	failureText,
 	GetMe,
 	InboxOf,
 	MarkNotice,
 	People,
 	prefixShown,
 	nameOf,
+	settledAs,
 } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -114,10 +114,7 @@ export const InboxPage = Html.component({
 	update: ($, message) => {
 		const mark = (item: string, state: "read" | "unread" | "done") =>
 			MarkNotice.make({ id: Number(item), state }).pipe(
-				Command.match({
-					onSuccess: () => InboxPageMessage.Marked({ reason: null }),
-					onFailure: (failure) => InboxPageMessage.Marked({ reason: failureText(failure) }),
-				}),
+				settledAs((reason) => InboxPageMessage.Marked({ reason })),
 			)
 		return InboxPageMessage.match(message, {
 			// the row is a link: the page it names opens on its own

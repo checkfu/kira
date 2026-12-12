@@ -1,7 +1,7 @@
 import { fullDay } from "./Dates.ts"
 import { AgentId } from "@kira/board/Agents"
 import type { Agent } from "@kira/board/Agents"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -9,12 +9,12 @@ import { AsyncResult } from "effect/reactivity"
 import {
 	Agents,
 	DisconnectAgent,
-	failureText,
 	GetMe,
 	People,
 	peopleOf,
 	SetAgent,
 	nameOf,
+	settledAs,
 } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -95,11 +95,7 @@ export const ConnectedAgents = Html.component({
 }).make({
 	init: () => ({ disconnecting: null, error: null }),
 	update: ($, message) => {
-		const settled = Command.match({
-			onSuccess: () => ConnectedAgentsMessage.Settled({ reason: null }),
-			onFailure: (failure: Parameters<typeof failureText>[0]) =>
-				ConnectedAgentsMessage.Settled({ reason: failureText(failure) }),
-		})
+		const settled = settledAs((reason) => ConnectedAgentsMessage.Settled({ reason }))
 		return ConnectedAgentsMessage.match(message, {
 			ClickedDisconnect: ({ agentId }) => $.evolve({ disconnecting: agentId, error: null }),
 			CanceledDisconnect: () => $.evolve({ disconnecting: null }),
