@@ -9,7 +9,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import { record, recordButton, RecordLayout } from "./RecordPage.ts"
+import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, TASK_KEYS, taskFields } from "./fields.ts"
@@ -400,6 +400,9 @@ export const TaskPage = Html.component({
 				h,
 				{
 					contained: true,
+					...(Option.isSome(task)
+						? { actions: recordActions(h, "Task", taskActions(h, prefix, task.value)) }
+						: {}),
 					trail: [
 						{ label: "Tasks", href: AppRoute.print(AppRoute.Tasks()) },
 						{
@@ -475,6 +478,36 @@ const taskOf = (detail: Detail): Option.Option<DetailedTask> =>
 const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
+/** What the bar of a task's page offers: star, follow, copy its link or key, archive. */
+const taskActions = (h: Html.H<TaskPageMessage>, prefix: string, task: DetailedTask) => [
+	StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
+	FollowButton(h, { key: `follow:${task.id}`, props: { type: "task", id: task.id } }),
+	recordButton(
+		h,
+		"link",
+		"Copy task link",
+		TaskPageMessage.ClickedCopy({
+			text: `${location.origin}${taskHref(prefix, task)}`,
+			title: `Copied the link to ${taskKey(prefix, task)}`,
+		}),
+	),
+	recordButton(
+		h,
+		"copy",
+		"Copy task ID",
+		TaskPageMessage.ClickedCopy({
+			text: taskKey(prefix, task),
+			title: `Copied ${taskKey(prefix, task)}`,
+		}),
+	),
+	recordButton(
+		h,
+		"archive",
+		task.archived ? "Restore task" : "Archive task",
+		TaskPageMessage.ClickedArchive({ id: task.id, archived: task.archived }),
+	),
+]
+
 const taskView = (
 	h: Html.H<TaskPageMessage>,
 	prefix: string,
@@ -503,36 +536,7 @@ const taskView = (
 ) =>
 	RecordLayout(h, {
 		id: task.id,
-		what: "Task",
 		kind: "task",
-		actions: [
-			StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
-			FollowButton(h, { key: `follow:${task.id}`, props: { type: "task", id: task.id } }),
-			recordButton(
-				h,
-				"link",
-				"Copy task link",
-				TaskPageMessage.ClickedCopy({
-					text: `${location.origin}${taskHref(prefix, task)}`,
-					title: `Copied the link to ${taskKey(prefix, task)}`,
-				}),
-			),
-			recordButton(
-				h,
-				"copy",
-				"Copy task ID",
-				TaskPageMessage.ClickedCopy({
-					text: taskKey(prefix, task),
-					title: `Copied ${taskKey(prefix, task)}`,
-				}),
-			),
-			recordButton(
-				h,
-				"archive",
-				task.archived ? "Restore task" : "Archive task",
-				TaskPageMessage.ClickedArchive({ id: task.id, archived: task.archived }),
-			),
-		],
 		main: [
 			task.archived &&
 				h.p.attrs({ role: "status", ...sx(record.archived) }).children(
