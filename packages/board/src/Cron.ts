@@ -1,0 +1,168 @@
+// A schedule as a cron line in a time zone: minute, hour, day of the month, month and day of the
+// week, each `*`, a number, a range `a-b`, a list `a,b`, or any of them with a step `/n`. Days of
+// the week run 0 (Sunday) to 6; 7 is Sunday too. As cron has it, when both the day of the month and
+// the day of the week are given, a day that matches either one counts.
+
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+/** How far ahead a slot is looked for: a line that names no day in that long names none. */
+const LOOK_AHEAD_DAYS = 400
+
+interface Field {
+	readonly values: ReadonlySet<number>
+	/** given as `*`: no limit */
+	readonly any: boolean
+}
+
+export interface Cron {
+	readonly minutes: ReadonlyArray<number>
+	readonly hours: ReadonlyArray<number>
+	readonly days: Field
+	readonly months: ReadonlySet<number>
+	readonly weekdays: Field
+}
+
+const fieldOf = (text: string, low: number, high: number): Field | undefined => {
+	const values = new Set<number>()
+	for (const part of text.split(",")) {
+		const found = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/u.exec(part)
+		if (found === null) {
+			return undefined
+		}
+		const [, from = "", to, step] = found
+		const start = from === "*" ? low : Number(from)
+		const end =
+			from === "*" ? high : to === undefined ? (step === undefined ? start : high) : Number(to)
+		const by = step === undefined ? 1 : Number(step)
+		if (start < low || end > high || start > end || by < 1) {
+			return undefined
+		}
+		for (let value = start; value <= end; value += by) {
+			values.add(value)
+		}
+	}
+	return { values, any: text === "*" }
+}
+
+/** A cron line read, or undefined for one that isn't. */
+export const parseCron = (line: string): Cron | undefined => {
+	const parts = line.trim().split(/\s+/u)
+	if (parts.length !== 5) {
+		return undefined
+	}
+	const [minute = "", hour = "", day = "", month = "", weekday = ""] = parts
+	const minutes = fieldOf(minute, 0, 59)
+	const hours = fieldOf(hour, 0, 23)
+	const days = fieldOf(day, 1, 31)
+	const months = fieldOf(month, 1, 12)
+	const weekdays = fieldOf(weekday, 0, 7)
+	if (
+		minutes === undefined ||
+		hours === undefined ||
+		days === undefined ||
+		months === undefined ||
+		weekdays === undefined
+	) {
+		return undefined
+	}
+	const sunday = weekdays.values.has(7) ? new Set([...weekdays.values, 0]) : weekdays.values
+	return {
+		minutes: [...minutes.values].toSorted((a, b) => a - b),
+		hours: [...hours.values].toSorted((a, b) => a - b),
+		days,
+		months: months.values,
+		weekdays: { values: sunday, any: weekdays.any },
+	}
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>()
+/** A formatter for a zone, made once; undefined for a zone that isn't one. */
+const formatterOf = (zone: string): Intl.DateTimeFormat | undefined => {
+	const kept = formatters.get(zone)
+	if (kept !== undefined) {
+		return kept
+	}
+	try {
+		const made = new Intl.DateTimeFormat("en-US", {
+			timeZone: zone,
+			hourCycle: "h23",
+			year: "numeric",
+			month: "numeric",
+			day: "numeric",
+			hour: "numeric",
+			minute: "numeric",
+		})
+		formatters.set(zone, made)
+		return made
+	} catch {
+		return undefined
+	}
+}
+
+/** Whether a time zone is one this can read. */
+export const isZone = (zone: string): boolean => formatterOf(zone) !== undefined
+
+/** How far a zone is ahead of UTC at a moment, in milliseconds. */
+const offsetAt = (format: Intl.DateTimeFormat, at: number): number => {
+	const parts = Object.fromEntries(
+		format.formatToParts(new Date(at)).map((part) => [part.type, Number(part.value)] as const),
+	)
+	const local = Date.UTC(
+		parts["year"] ?? 1970,
+		(parts["month"] ?? 1) - 1,
+		parts["day"] ?? 1,
+		parts["hour"] ?? 0,
+		parts["minute"] ?? 0,
+	)
+	return local - Math.floor(at / MINUTE) * MINUTE
+}
+
+/** The moment a wall-clock time in a zone falls on. */
+const momentOf = (format: Intl.DateTimeFormat, wall: number): number => {
+	const first = wall - offsetAt(format, wall)
+	return wall - offsetAt(format, first)
+}
+
+/**
+ * The first slot of the line after `after`, as a moment, in the zone; undefined when it names none
+ * in the next year or so, or the zone isn't one.
+ */
+export const nextSlot = (cron: Cron, zone: string, after: number): number | undefined => {
+	const format = formatterOf(zone)
+	if (format === undefined) {
+		return undefined
+	}
+	// the wall-clock day `after` falls on, in the zone, as a UTC midnight to count days from
+	const wallNow = after + offsetAt(format, after)
+	const firstDay = Math.floor(wallNow / DAY) * DAY
+	for (let index = 0; index < LOOK_AHEAD_DAYS; index += 1) {
+		const day = new Date(firstDay + index * DAY)
+		const dayOfMonth = day.getUTCDate()
+		const weekday = day.getUTCDay()
+		if (!cron.months.has(day.getUTCMonth() + 1)) {
+			continue
+		}
+		const byDay = cron.days.values.has(dayOfMonth)
+		const byWeekday = cron.weekdays.values.has(weekday)
+		const fits =
+			cron.days.any && cron.weekdays.any
+				? true
+				: cron.days.any
+					? byWeekday
+					: cron.weekdays.any
+						? byDay
+						: byDay || byWeekday
+		if (!fits) {
+			continue
+		}
+		for (const hour of cron.hours) {
+			for (const minute of cron.minutes) {
+				const at = momentOf(format, day.getTime() + hour * 60 * MINUTE + minute * MINUTE)
+				if (at > after) {
+					return at
+				}
+			}
+		}
+	}
+	return undefined
+}

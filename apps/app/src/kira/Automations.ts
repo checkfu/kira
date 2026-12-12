@@ -1,5 +1,6 @@
 import { Api } from "@kira/board/Api"
 import {
+	Admitted,
 	Automation,
 	AutomationField,
 	Definition,
@@ -122,6 +123,22 @@ export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
 	)
 }
 
+/** Runs an automation now, by hand: what became of it, a run or why none. */
+export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/RunAutomationNow", {
+	args: { id: Id },
+	success: Admitted,
+	error: Failure,
+	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationRunNow({ id, key }))),
+		),
+	)
+}
+
 /** Everything automations need, read and changed. */
 export const AutomationsData = pipe(
 	refreshed(AutomationsOf),
@@ -131,4 +148,5 @@ export const AutomationsData = pipe(
 	and(held(SaveAutomationDraft)),
 	and(held(TurnOnAutomation)),
 	and(held(TurnOffAutomation)),
+	and(held(RunAutomationNow)),
 )

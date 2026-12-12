@@ -1058,6 +1058,20 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				const off = board.automations.turnOff(given.automation, call.actor, key)
 				return { done: `Turned off ${off.title}` }
 			}
+			case "AutomationRun": {
+				const given = decode(Acts.AutomationRun.input, input)
+				const ran = board.automations.runNow(given.automation, call.actor, key)
+				switch (ran.outcome) {
+					case "admitted":
+						return { done: `Queued the run ${ran.run}` }
+					case "dropped":
+						return { done: `No run started: ${ran.why}` }
+					case "off":
+						return { done: "No run started: it is off. Only a person turns it on." }
+					default:
+						return { done: "No run started: that key ran before." }
+				}
+			}
 			case "UndoSession": {
 				decode(Acts.UndoSession.input, input)
 				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)

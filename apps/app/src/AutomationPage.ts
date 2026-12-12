@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import type { AutomationVersion, Definition, Step, Trigger } from "@kira/board/Automations"
+import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
 import { Definition as DefinitionSchema } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -15,6 +15,7 @@ import {
 	failureText,
 	nameOf,
 	People,
+	RunAutomationNow,
 	SaveAutomationDraft,
 	TurnOffAutomation,
 	TurnOnAutomation,
@@ -100,6 +101,24 @@ const triggerWords = (trigger: Trigger): string => {
 	}
 }
 
+/** What started a run, in a few words. */
+const causeWords = (cause: Cause): string => {
+	switch (cause.kind) {
+		case "manual":
+			return "Run by hand"
+		case "schedule":
+			return "On schedule"
+		case "event":
+			return `A ${cause.type} changed`
+		case "webhook":
+			return "Its webhook"
+		case "email":
+			return "An email"
+		case "run":
+			return "Another run"
+	}
+}
+
 /** A step in a few words: what it does, as far as one line shows. */
 const stepWords = (step: Step): string => {
 	switch (step.kind) {
@@ -151,6 +170,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: {},
 	ClickedTurnOff: {},
+	ClickedRun: {},
+	Ran: { said: Schema.String },
 	OpenedEditor: { text: Schema.String },
 	TypedDefinition: { text: Schema.String },
 	ClickedSave: {},
@@ -169,6 +190,8 @@ export const AutomationPage = Html.component({
 		/** the definition being written, as text; null when not editing */
 		editing: Schema.NullOr(Schema.String),
 		busy: Schema.Boolean,
+		/** what the last Run now said */
+		ran: Schema.NullOr(Schema.String),
 	}),
 	message: AutomationPageMessage,
 	reads: { now: nowSource },
@@ -179,7 +202,7 @@ export const AutomationPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null, picked: {}, editing: null, busy: false }),
+	init: () => ({ error: null, picked: {}, editing: null, busy: false, ran: null }),
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 		const finished = (onDone: (error: string | null) => typeof AutomationPageMessage.Type) =>
@@ -212,6 +235,27 @@ export const AutomationPage = Html.component({
 								finished((error) => AutomationPageMessage.Done({ error })),
 							),
 						),
+			ClickedRun: () =>
+				detail === undefined
+					? $.model
+					: $.evolve({ error: null, ran: null, busy: true }).run(
+							RunAutomationNow.make({ id: detail.automation.id }).pipe(
+								Command.match({
+									onSuccess: (ran) =>
+										AutomationPageMessage.Ran({
+											said:
+												ran.outcome === "admitted"
+													? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
+													: ran.outcome === "dropped"
+														? `No run started: ${ran.why}`
+														: "No run started.",
+										}),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						),
+			Ran: ({ said }) => $.evolve({ ran: said, busy: false }),
 			OpenedEditor: ({ text }) => $.evolve({ editing: text, error: null }),
 			TypedDefinition: ({ text }) => $.evolve({ editing: text }),
 			ClosedEditor: () => $.evolve({ editing: null, error: null }),
@@ -268,7 +312,7 @@ export const AutomationPage = Html.component({
 				),
 			)
 		}
-		const { automation, versions, outward, policies } = detail
+		const { automation, versions, outward, policies, runs } = detail
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const latest: AutomationVersion | undefined = versions.find(
@@ -294,10 +338,16 @@ export const AutomationPage = Html.component({
 			{
 				trail: [{ label: "Automations", href: automationsHref() }, { label: automation.title }],
 				actions: automation.on
-					? Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ disabled: model.busy ? "" : undefined })
-							.on("click", AutomationPageMessage.ClickedTurnOff())
-							.children("Turn off")
+					? [
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ disabled: model.busy ? "" : undefined })
+								.on("click", AutomationPageMessage.ClickedRun())
+								.children("Run now"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ disabled: model.busy ? "" : undefined })
+								.on("click", AutomationPageMessage.ClickedTurnOff())
+								.children("Turn off"),
+						]
 					: null,
 			},
 			PageColumn(
@@ -307,6 +357,7 @@ export const AutomationPage = Html.component({
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				model.ran !== null && InlineNotice(h, { tone: "info", text: model.ran }),
 				model.editing !== null
 					? h.section.attrs(sx(styles.section)).children(
 							h.label
@@ -448,6 +499,26 @@ export const AutomationPage = Html.component({
 												.attrs({ disabled: model.busy ? "" : undefined })
 												.on("click", AutomationPageMessage.ClickedTurnOn())
 												.children(`Turn on version ${latest.number}`),
+										),
+									),
+								runs.length > 0 &&
+									h.section.attrs(sx(styles.section)).children(
+										h.h2.attrs(sx(styles.heading)).children("Runs"),
+										h.ol.attrs({ "aria-label": "Runs", ...sx(styles.list) }).children(
+											runs.map((run) =>
+												h.li
+													.key(run.id)
+													.attrs(sx(styles.item))
+													.children(
+														h.span.attrs(sx(styles.name)).children(`#${run.number}`),
+														h.span.attrs(sx(styles.kind)).children(run.endedHow ?? run.state),
+														h.span
+															.attrs(sx(styles.summary))
+															.children(
+																`${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.outside ? " · outside" : ""}`,
+															),
+													),
+											),
 										),
 									),
 								versions.length > 1 &&

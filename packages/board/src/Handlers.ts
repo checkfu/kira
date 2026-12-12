@@ -503,6 +503,8 @@ export const handlers = (
 					outward: latest === undefined ? [] : outwardOf(latest.definition),
 					policies: board.automations.policies(id),
 					history: board.history("automation", id),
+					runs: board.automations.runs(id, 20),
+					triggers: board.automations.triggers(id).slice(0, 20),
 				}
 			}),
 		AutomationCreate: ({ automation, key }, { headers }) =>
@@ -523,6 +525,8 @@ export const handlers = (
 			),
 		AutomationTurnOff: ({ id, key }, { headers }) =>
 			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
+		AutomationRunNow: ({ id, key }, { headers }) =>
+			change("AutomationRunNow", headers, (actor) => board.automations.runNow(id, actor, key)),
 		QuestionAsk: ({ question }, { headers }) =>
 			read("QuestionAsk", headers, (actor) => board.ask(question, actor.at)),
 		DeployList: ({ worker }, { headers }) =>

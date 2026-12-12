@@ -249,6 +249,7 @@ export {
 	SaveAutomationDraft,
 	TurnOnAutomation,
 	TurnOffAutomation,
+	RunAutomationNow,
 	AutomationsData,
 } from "./kira/Automations.ts"
 

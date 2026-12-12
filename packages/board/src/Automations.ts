@@ -1,6 +1,8 @@
 import { Schema } from "effect"
+import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { personOnly } from "./People.ts"
+import type { Line } from "./Notices.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -235,6 +237,14 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	if (definition.steps[definition.start] === undefined) {
 		problems.push({ step: null, why: `It starts at ${definition.start}, which isn't a step.` })
 	}
+	if (definition.trigger.kind === "schedule") {
+		if (parseCron(definition.trigger.cron) === undefined) {
+			problems.push({ step: null, why: "Its schedule isn't a cron line of five fields." })
+		}
+		if (!isZone(definition.trigger.timezone)) {
+			problems.push({ step: null, why: "Its schedule's time zone isn't one." })
+		}
+	}
 	if (!checking.botReady(definition.bot)) {
 		problems.push({ step: null, why: "Its bot isn't connected, or is paused or reads only." })
 	}
@@ -290,6 +300,132 @@ export const startingPolicies = (definition: Definition): Policies =>
 	Object.fromEntries(
 		outwardOf(definition).map((each) => [each.step, each.fixed ? "always" : "ask"] as const),
 	)
+
+/** How many triggers may wait for their run at once; more are dropped. */
+export const WAITING_MOST = 20
+/** How deep a chain goes: a run started by a run started by a run, and no further. */
+export const CHAIN_MOST = 3
+/** How long a trigger's key is kept, so a repeat delivery is dropped: thirty days. */
+export const TRIGGER_KEPT = 30 * 24 * 60 * 60 * 1000
+
+/** What started a run. */
+export const Cause = Schema.Union([
+	/** Run by hand by a person, or by a bot for its person. */
+	Schema.Struct({ kind: Schema.Literal("manual") }),
+	/** A schedule's slot, as a moment. */
+	Schema.Struct({ kind: Schema.Literal("schedule"), slot: Schema.Int }),
+	/** A change in Kira: which record, and which of its fields. */
+	Schema.Struct({
+		kind: Schema.Literal("event"),
+		type: Schema.String,
+		record: Schema.String,
+		field: Schema.String,
+	}),
+	/** A webhook delivery. */
+	Schema.Struct({ kind: Schema.Literal("webhook") }),
+	/** An email to its address. */
+	Schema.Struct({ kind: Schema.Literal("email") }),
+	/** Something an earlier run did. */
+	Schema.Struct({ kind: Schema.Literal("run"), run: Schema.String }),
+])
+export type Cause = typeof Cause.Type
+
+/** What became of a trigger: a run, dropped and why, skipped, a repeat, or nothing while off. */
+export const Admitted = Schema.Union([
+	Schema.Struct({ outcome: Schema.Literal("admitted"), run: Schema.String }),
+	Schema.Struct({ outcome: Schema.Literal("dropped"), why: Schema.String }),
+	Schema.Struct({ outcome: Schema.Literal("skipped") }),
+	Schema.Struct({ outcome: Schema.Literal("repeat") }),
+	Schema.Struct({ outcome: Schema.Literal("off") }),
+])
+export type Admitted = typeof Admitted.Type
+
+/** A trigger as kept: its key and what became of it. */
+export const TriggerKept = Schema.Struct({
+	key: Schema.String,
+	outcome: Schema.String,
+	why: Schema.NullOr(Schema.String),
+	run: Schema.NullOr(Schema.String),
+	at: Schema.Int,
+})
+export type TriggerKept = typeof TriggerKept.Type
+
+/** A trigger to admit: its key, its cause, and what came before it. */
+export interface Trigger_ {
+	readonly key: string
+	readonly cause: Cause
+	/** Its cause came from outside: a webhook, an email, an outside record, a marked run. */
+	readonly outside: boolean
+	/** For a run started by a run: the automations before it, nearest last. */
+	readonly before?: ReadonlyArray<string>
+	/** Run by hand: whom the run is for. Otherwise, whoever turned the live version on. */
+	readonly forPerson?: string
+	/** A smaller budget for this run; never more than the version's. */
+	readonly budget?: number
+}
+
+/** Whether a version reaches outside content on its own: a web request does. */
+const readsOutside = (definition: Definition): boolean =>
+	Object.values(definition.steps).some((step) => step.kind === "web")
+
+export const AutomationRun = Schema.Struct({
+	id: Schema.String,
+	automation: Id,
+	number: Schema.Int,
+	version: Schema.Int,
+	cause: Cause,
+	triggerKey: Schema.String,
+	forPerson: Schema.String,
+	outside: Schema.Boolean,
+	budget: Schema.Int,
+	spent: Schema.Int,
+	depth: Schema.Int,
+	state: Schema.Literals(["queued", "running", "waiting", "ended"]),
+	endedHow: Schema.NullOr(Schema.String),
+	createdAt: Schema.Int,
+	startedAt: Schema.NullOr(Schema.Int),
+	endedAt: Schema.NullOr(Schema.Int),
+})
+export type AutomationRun = typeof AutomationRun.Type
+
+/** A run as a record: nothing about it is edited, only facts the server learns. */
+export const automationRunType = (): RecordType => ({
+	name: "automation_run",
+	table: "automation_runs",
+	fields: {},
+	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on"],
+})
+
+const RunRow = Schema.Struct({
+	...AutomationRun.fields,
+	cause: Schema.fromJsonString(Cause),
+	outside: Flag,
+})
+const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
+	outside, budget, spent, depth, state, ended_how AS endedHow, created_at AS createdAt,
+	started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
+
+/** The records an event trigger listens to, by type, and the table each is kept in. */
+const EVENT_TABLES: ReadonlyMap<string, string> = new Map([
+	["issue", "issues"],
+	["project", "projects"],
+	["doc", "docs"],
+	["row", "data_rows"],
+	["message", "messages"],
+])
+
+/** How far back the latest missed slot is looked for first: two days, then from the last one taken. */
+const LATEST_FROM = 2 * 24 * 60 * 60 * 1000
+
+/** Who admits triggers and queues runs: Kira itself. */
+export const AUTOMATIONS = "automations"
+export const automationsActor = (at: number): Actor => ({
+	by: AUTOMATIONS,
+	kind: "system",
+	for: null,
+	door: "system",
+	at,
+})
 
 /** A definition as stored and digested: its fields in the schema's order. */
 const canonicalText = (definition: Definition): string =>
@@ -419,10 +555,177 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 		}
 		return found
 	}
+	/** The automations that are on with a schedule: each with its line read, and its last slot. */
+	const scheduled = () =>
+		rows(
+			sql,
+			Schema.Struct({
+				id: Schema.String,
+				definition: Schema.fromJsonString(Definition),
+				lastSlot: Schema.NullOr(Schema.Int),
+			}),
+			`SELECT automations.id, automation_versions.definition, automations.last_slot AS lastSlot
+			FROM automations
+			JOIN automation_versions ON automation_versions.automation = automations.id
+				AND automation_versions.number = automations.live
+			WHERE automations.turned_on = 1 AND automations.archived = 0`,
+		).flatMap(({ id, definition, lastSlot }) => {
+			if (definition.trigger.kind !== "schedule") {
+				return []
+			}
+			const cron = parseCron(definition.trigger.cron)
+			return cron === undefined
+				? []
+				: [{ id, cron, timezone: definition.trigger.timezone, lastSlot: lastSlot ?? 0 }]
+		})
+	/** The project a record is part of: its own, its home's for a message, itself for a project. */
+	const projectOf = (type: string, id: string, depth = 0): string | null => {
+		const one = (query: string) =>
+			rows(sql, Schema.Struct({ project: Schema.NullOr(Schema.String) }), query, id)[0]?.project ??
+			null
+		switch (type) {
+			case "project":
+				return id
+			case "issue":
+				return one("SELECT project FROM issues WHERE id = ?")
+			case "doc":
+				return one("SELECT project FROM docs WHERE id = ?")
+			case "message": {
+				const home = rows(
+					sql,
+					Schema.Struct({ type: Schema.String, home: Schema.String }),
+					"SELECT home_type AS type, home FROM messages WHERE id = ?",
+					id,
+				)[0]
+				return home === undefined || depth > 0 ? null : projectOf(home.type, home.home, depth + 1)
+			}
+			default:
+				return null
+		}
+	}
 	const version = (id: string, number: number): AutomationVersion | undefined =>
 		rows(sql, VersionRow, `${VERSION} WHERE automation = ? AND number = ?`, id, number).map(
 			(row) => ({ ...row, outside: row.outside === 1 }),
 		)[0]
+	/**
+	 * Decides whether a trigger starts a run. While the automation is off nothing is recorded,
+	 * so no one outside can fill its history. A key seen before is a repeat and starts nothing;
+	 * keys are kept thirty days, and older ones go each time one is admitted. A schedule slot
+	 * not later than the last one taken is dropped, and one that comes while a run is in flight
+	 * is skipped. A chain past three, or one with its own automation before it, is dropped; so
+	 * is a trigger when twenty wait. Otherwise a run is queued, for whoever turned the live
+	 * version on (or ran it by hand), marked outside if its cause is or its version reads
+	 * outside content.
+	 */
+	const admit = (id: string, trigger: Trigger_, at: number): Admitted =>
+		sql.atomically((): Admitted => {
+			const automation = existing(id)
+			const live = automation.live === null ? undefined : version(id, automation.live)
+			if (!automation.on || automation.archived || live === undefined) {
+				return { outcome: "off" }
+			}
+			sql.run(
+				"DELETE FROM automation_triggers WHERE automation = ? AND at < ?",
+				id,
+				at - TRIGGER_KEPT,
+			)
+			if (
+				any(
+					sql,
+					"SELECT 1 FROM automation_triggers WHERE automation = ? AND key = ?",
+					id,
+					trigger.key,
+				)
+			) {
+				return { outcome: "repeat" }
+			}
+			const noted = (outcome: "dropped" | "skipped", why: string | null) =>
+				sql.run(
+					"INSERT INTO automation_triggers (automation, key, outcome, why, at) VALUES (?, ?, ?, ?, ?)",
+					id,
+					trigger.key,
+					outcome,
+					why,
+					at,
+				)
+			const state = rows(
+				sql,
+				Schema.Struct({
+					lastSlot: Schema.NullOr(Schema.Int),
+					inFlight: Schema.NullOr(Schema.String),
+					waiting: Schema.Int,
+				}),
+				"SELECT last_slot AS lastSlot, run_in_flight AS inFlight, waiting FROM automations WHERE id = ?",
+				id,
+			)[0]
+			if (trigger.cause.kind === "schedule") {
+				const slot = trigger.cause.slot
+				if (state?.lastSlot !== null && state?.lastSlot !== undefined && slot <= state.lastSlot) {
+					const why = "A slot no later than the last one taken."
+					noted("dropped", why)
+					return { outcome: "dropped", why }
+				}
+				sql.run("UPDATE automations SET last_slot = ? WHERE id = ?", slot, id)
+				if (state?.inFlight !== null && state?.inFlight !== undefined) {
+					noted("skipped", null)
+					return { outcome: "skipped" }
+				}
+			}
+			const before = trigger.before ?? []
+			const drop = (why: string): Admitted => {
+				noted("dropped", why)
+				return { outcome: "dropped", why }
+			}
+			if (before.length >= CHAIN_MOST) {
+				return drop(`A chain of runs stops at ${CHAIN_MOST}.`)
+			}
+			if (before.includes(id)) {
+				return drop("Its own automation is among the runs before it.")
+			}
+			if ((state?.waiting ?? 0) >= WAITING_MOST) {
+				return drop(`${WAITING_MOST} triggers wait already.`)
+			}
+			const number = automation.runs + 1
+			const run = `${id}.${number}`
+			const budget = Math.min(trigger.budget ?? live.definition.budget, live.definition.budget)
+			const outside = trigger.outside || readsOutside(live.definition)
+			const forPerson = trigger.forPerson ?? automation.turnedOnBy ?? automation.createdBy
+			sql.run(
+				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
+					outside, budget, depth, before, state, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+				run,
+				id,
+				number,
+				live.number,
+				JSON.stringify(trigger.cause),
+				trigger.key,
+				forPerson,
+				outside ? 1 : 0,
+				budget,
+				before.length,
+				JSON.stringify(before),
+				at,
+				at,
+			)
+			sql.run("UPDATE automations SET runs = ?, waiting = waiting + 1 WHERE id = ?", number, id)
+			sql.run(
+				"INSERT INTO automation_triggers (automation, key, outcome, run, at) VALUES (?, ?, 'admitted', ?, ?)",
+				id,
+				trigger.key,
+				run,
+				at,
+			)
+			records.created(
+				"automation_run",
+				run,
+				{ automation: id, number, version: live.number, cause: trigger.cause, outside },
+				automationsActor(at),
+				`admit:${run}`,
+			)
+			return { outcome: "admitted", run }
+		})
+
 	return {
 		get: read,
 		version,
@@ -613,11 +916,13 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 					}
 					sql.run(
 						`UPDATE automations SET live_digest = ?, turned_on_by = ?, policies = ?, error_limit = ?,
-							errors_in_row = 0 WHERE id = ?`,
+							errors_in_row = 0, last_slot = MAX(COALESCE(last_slot, 0), ?) WHERE id = ?`,
 						shown.digest,
 						actor.by,
 						JSON.stringify(picked),
 						shown.definition.errorLimit ?? ERROR_LIMIT,
+						// a schedule starts from now: the slots before it was turned on never run
+						actor.at,
 						id,
 					)
 					records.set("automation", id, "live", shown.number, actor, key)
@@ -627,6 +932,148 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 					return id
 				}),
 			),
+
+		admit,
+
+		/**
+		 * A change in Kira, as its line in history: each automation that is on and listens for it
+		 * gets a trigger, keyed by the change, so a line told twice starts one run. A project is
+		 * matched against the record's project of record; field values against the record as it
+		 * now stands. Kira's own admitting is never a trigger.
+		 */
+		heard: (line: Line): ReadonlyArray<Admitted> => {
+			if (line.actor.by === AUTOMATIONS || !EVENT_TABLES.has(line.type)) {
+				return []
+			}
+			const listening = rows(
+				sql,
+				Schema.Struct({ id: Schema.String, definition: Schema.fromJsonString(Definition) }),
+				`SELECT automations.id, automation_versions.definition FROM automations
+				JOIN automation_versions ON automation_versions.automation = automations.id
+					AND automation_versions.number = automations.live
+				WHERE automations.turned_on = 1 AND automations.archived = 0`,
+			).flatMap(({ id, definition }) =>
+				definition.trigger.kind === "event" && definition.trigger.on === line.type
+					? [{ id, trigger: definition.trigger }]
+					: [],
+			)
+			if (listening.length === 0) {
+				return []
+			}
+			const table = EVENT_TABLES.get(line.type) ?? ""
+			const record = rows(
+				sql,
+				Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+				`SELECT * FROM ${table} WHERE id = ?`,
+				line.record,
+			)[0]
+			const project = projectOf(line.type, line.record)
+			return listening.flatMap(({ id, trigger }) => {
+				if (trigger.project !== undefined && trigger.project !== project) {
+					return []
+				}
+				const fits = Object.entries(trigger.fields ?? {}).every(([field, value]) => {
+					const now = record?.[field]
+					return typeof value === "boolean" ? now === (value ? 1 : 0) : now === value
+				})
+				if (!fits) {
+					return []
+				}
+				return [
+					admit(
+						id,
+						{
+							key: `event:${line.key}:${line.field}`,
+							cause: { kind: "event", type: line.type, record: line.record, field: line.field },
+							outside: line.actor.outside === true,
+						},
+						line.actor.at,
+					),
+				]
+			})
+		},
+
+		/** When the next schedule slot of any automation that is on falls; null with none. */
+		nextScheduled: (): number | null =>
+			scheduled().reduce<number | null>((soonest, each) => {
+				const due = nextSlot(each.cron, each.timezone, each.lastSlot)
+				return due === undefined ? soonest : soonest === null ? due : Math.min(soonest, due)
+			}, null),
+
+		/**
+		 * Each schedule whose slot has come gets a trigger for its latest slot by now: slots missed
+		 * while nothing was awake are never caught up.
+		 */
+		tendSchedules: (now: number): ReadonlyArray<Admitted> =>
+			scheduled().flatMap((each) => {
+				const first = nextSlot(each.cron, each.timezone, Math.max(each.lastSlot, now - LATEST_FROM))
+				const from =
+					first !== undefined && first <= now
+						? first
+						: nextSlot(each.cron, each.timezone, each.lastSlot)
+				if (from === undefined || from > now) {
+					return []
+				}
+				let slot = from
+				for (
+					let next = nextSlot(each.cron, each.timezone, slot);
+					next !== undefined && next <= now;
+				) {
+					slot = next
+					next = nextSlot(each.cron, each.timezone, slot)
+				}
+				return [
+					admit(
+						each.id,
+						{
+							key: `slot:${new Date(slot).toISOString()}`,
+							cause: { kind: "schedule", slot },
+							outside: false,
+						},
+						now,
+					),
+				]
+			}),
+
+		/** A run, by its id. */
+		run: (run: string): AutomationRun | undefined =>
+			rows(sql, RunRow, `${RUN} WHERE id = ?`, run).map((row) => ({
+				...row,
+				outside: row.outside === 1,
+			}))[0],
+
+		/** An automation's runs, the newest first. */
+		runs: (id: string, take = 50): ReadonlyArray<AutomationRun> =>
+			rows(sql, RunRow, `${RUN} WHERE automation = ? ORDER BY number DESC LIMIT ?`, id, take).map(
+				(row) => ({ ...row, outside: row.outside === 1 }),
+			),
+
+		/** What became of each trigger key still kept, the newest first. */
+		triggers: (id: string): ReadonlyArray<TriggerKept> =>
+			rows(
+				sql,
+				TriggerKept,
+				"SELECT key, outcome, why, run, at FROM automation_triggers WHERE automation = ? ORDER BY at DESC, key LIMIT 100",
+				id,
+			),
+
+		/**
+		 * Runs it now, by hand: a person, or a bot for its person. The key is the caller's, so a
+		 * retry starts one run. The run is for whoever asked.
+		 */
+		runNow: (id: string, actor: Actor, key: string): Admitted => {
+			const forPerson = actor.kind === "agent" ? (actor.for ?? actor.by) : actor.by
+			return admit(
+				id,
+				{
+					key: `manual:${key}`,
+					cause: { kind: "manual" },
+					outside: actor.outside === true,
+					forPerson,
+				},
+				actor.at,
+			)
+		},
 
 		/** The policies the live version was turned on with. */
 		policies: (id: string): Policies =>
