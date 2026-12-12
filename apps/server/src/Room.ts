@@ -122,6 +122,27 @@ export const makeRoom = (io: {
 		}
 	}
 	return {
+		/**
+		 * The board changed: anyone seated on a record they may no longer read (removed from the
+		 * workspace, or the record put away) loses the seat. Their own page is told nobody is
+		 * there, and those left are told who is.
+		 */
+		checked: (): void => {
+			for (const sitter of io.sitters()) {
+				const here = sitter.seat.here
+				if (here === null || io.mayRead(sitter.seat.person, here)) {
+					continue
+				}
+				sitter.sit({ ...sitter.seat, here: null })
+				try {
+					sitter.send(toldOf(here, []))
+				} catch {
+					// a page that has gone is told nothing
+				}
+				point(sitter, here, "null")
+				announce(here)
+			}
+		},
 		/** A page said something: where it is now, or nothing the room reads. */
 		said: (sitter: Sitter, data: string | ArrayBuffer): void => {
 			const said = saidOf(data)
