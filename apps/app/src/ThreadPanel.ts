@@ -48,7 +48,8 @@ import {
 } from "./Kira.ts"
 import type { Actor } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { codeFromMessageHref } from "./routes.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Reactions } from "./ui/uicontext/components/Reactions.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { FileList } from "./ui/uicontext/components/FileList.ts"
@@ -710,6 +711,10 @@ const messageView = (
 							Button(h, ghost)
 								.on("click", ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }))
 								.children(resolved ? "Reopen" : "Resolve"),
+						// a message's words as a Code session's first: it starts on the reader's own machine
+						!message.archived &&
+							message.body.trim() !== "" &&
+							ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),
 						mine &&
 							!message.archived &&
 							Button(h, ghost)
