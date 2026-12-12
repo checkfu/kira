@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { drawnLayers } from "../src/Instances.ts"
 import {
 	apply,
 	applyAll,
@@ -9,7 +10,7 @@ import {
 	pagesOf,
 	PROPERTIES,
 } from "../src/Canvas.ts"
-import type { Canvas, Home, Op } from "../src/Canvas.ts"
+import type { Canvas, Home, Layer, Op } from "../src/Canvas.ts"
 
 // The canvas engine's rules, on op sequences made from a seed: the same seed makes the same
 // sequence, so a failure names the seed that shows it.
@@ -63,7 +64,37 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 	const pick = <A>(from: readonly [A, ...Array<A>]): A =>
 		from[Math.floor(next() * from.length)] ?? from[0]
 	const home = (): Home => (next() < 0.4 ? { page: pick(PAGES) } : { parent: pick(LAYERS) })
-	const ops: Array<Op> = []
+	// half the sequences start from a page with frames on it, so later ops meet layers that are there
+	const ops: Array<Op> =
+		seed % 2 === 0
+			? [
+					{ id: `${seed}:p`, _tag: "AddPage", page: "p1", name: "Page", place: "5" },
+					{
+						id: `${seed}:a`,
+						_tag: "AddLayer",
+						layer: "a",
+						kind: "frame",
+						home: { page: "p1" },
+						place: "1",
+					},
+					{
+						id: `${seed}:b`,
+						_tag: "AddLayer",
+						layer: "b",
+						kind: "frame",
+						home: { page: "p1" },
+						place: "5",
+					},
+					{
+						id: `${seed}:c`,
+						_tag: "AddLayer",
+						layer: "c",
+						kind: "text",
+						home: { parent: "a" },
+						place: "5",
+					},
+				]
+			: []
 	for (let index = 0; index < length; index += 1) {
 		const id = `${seed}:${index}`
 		const roll = next()
@@ -93,13 +124,23 @@ const sequence = (seed: number, length = 60): ReadonlyArray<Op> => {
 			})
 		} else if (roll < 0.7) {
 			ops.push({ id, _tag: "MoveLayer", layer: pick(LAYERS), home: home(), place: pick(PLACES) })
-		} else if (roll < 0.8) {
+		} else if (roll < 0.72) {
 			ops.push({
 				id,
 				_tag: "SetLayer",
 				layer: pick(LAYERS),
 				slot: pick(["name", "content", "deleted"]),
 				value: pick(["", "1", "words"]),
+			})
+		} else if (roll < 0.82) {
+			// components, and instances of them: the layers name each other
+			const component = next() < 0.4
+			ops.push({
+				id,
+				_tag: "SetLayer",
+				layer: pick(LAYERS),
+				slot: component ? "component" : "master",
+				value: component ? pick(["", "1", "1"]) : pick(["", ...LAYERS]),
 			})
 		} else {
 			ops.push({
@@ -218,6 +259,36 @@ describe("the canvas engine's rules", () => {
 		}
 	})
 
+	it("NoInstanceDrawsItself: drawing every instance ends, each part drawn once", () => {
+		everyCanvas((canvas, seed) => {
+			const drawn = drawnLayers<ReadonlyMap<string, string>, Layer>(
+				[...canvas.layers.values()],
+				(component, own) => new Map([...component, ...own]),
+			)
+			assert.strictEqual(new Set(drawn.map((layer) => layer.id)).size, drawn.length, `seed ${seed}`)
+			for (const layer of drawn) {
+				// a part drawn inside an instance never stands for the instance it is in
+				const parts = layer.id.split("~")
+				assert.strictEqual(new Set(parts).size, parts.length, `seed ${seed}: ${layer.id}`)
+			}
+		})
+	})
+
+	it("InstanceHoldsNothing: an instance is a frame, with no layers of its own", () => {
+		everyCanvas((canvas, seed) => {
+			for (const layer of canvas.layers.values()) {
+				if (layer.master === null) {
+					continue
+				}
+				assert.strictEqual(layer.kind, "frame", `seed ${seed}`)
+				const own = [...canvas.layers.values()].filter(
+					(each) => each.parent === layer.id && !each.deleted,
+				)
+				assert.deepStrictEqual(own, [], `seed ${seed}: ${layer.id}`)
+			}
+		})
+	})
+
 	it("the generated sequences reach every outcome, so the rules above were really tried", () => {
 		const outcomes = new Set(SEEDS.flatMap((seed) => walk(seed).map((step) => step.outcome)))
 		for (const outcome of [
@@ -232,6 +303,8 @@ describe("the canvas engine's rules", () => {
 			"TopNotAFrame",
 			"BadStyle",
 			"BadValue",
+			"NotAComponent",
+			"InInstance",
 		]) {
 			assert.isTrue(outcomes.has(outcome), `no sequence was ever ${outcome}`)
 		}

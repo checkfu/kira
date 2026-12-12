@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import { apply, layersIn, pagesOf as pagesIn } from "./Canvas.ts"
 import type { Home, Op } from "./Canvas.ts"
@@ -73,7 +73,15 @@ const CHANGES = {
 	},
 	SetLayer: {
 		layer: Part,
-		slot: Schema.Literals(["name", "content", "deleted", "hidden", "locked"]),
+		slot: Schema.Literals([
+			"name",
+			"content",
+			"master",
+			"deleted",
+			"hidden",
+			"locked",
+			"component",
+		]),
 		value: Schema.String,
 		before: Schema.optional(Schema.String),
 		...strict,
@@ -128,6 +136,8 @@ export const CanvasOutcome = Schema.Literals([
 	"BadStyle",
 	"BadValue",
 	"BadImage",
+	"NotAComponent",
+	"InInstance",
 ])
 
 export const PageTold = Schema.Struct({
@@ -148,6 +158,9 @@ export const LayerTold = Schema.Struct({
 	deleted: Schema.Boolean,
 	hidden: Schema.Boolean,
 	locked: Schema.Boolean,
+	// a page newer than the server meets answers from before components (Api.ts)
+	component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	master: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	styles: Schema.Record(Schema.String, Schema.String),
 })
 
@@ -247,7 +260,12 @@ const WHY = new Map([
 	["BadStyle", "A style is not allowed there."],
 	["BadValue", "A name or a text is too long."],
 	["BadImage", "An image shows a file attached to this design: /api/files/ and the file's id."],
-	["InsideItself", "A layer cannot go inside itself."],
+	["InsideItself", "A layer cannot go inside itself, nor an instance draw itself."],
+	["NotAComponent", "An instance is of a component: a frame made one, that is still there."],
+	[
+		"InInstance",
+		"An instance holds no layers of its own: change its component, or the instance's own styles and words.",
+	],
 ])
 
 /** A short name for a key: the start of the ids of what one call adds. */
@@ -280,11 +298,12 @@ export const makeDesigns = (
 			.map(({ seq: _, deleted, ...page }) => ({ ...page, deleted: deleted === 1 })),
 		layers: layersOf(sql, file, since)
 			.filter((layer) => since > 0 || layer.deleted === 0)
-			.map(({ seq: _, deleted, hidden, locked, ...layer }) => ({
+			.map(({ seq: _, deleted, hidden, locked, component, ...layer }) => ({
 				...layer,
 				deleted: deleted === 1,
 				hidden: hidden === 1,
 				locked: locked === 1,
+				component: component === 1,
 			})),
 		tokens: tokensOf(sql, file, since)
 			.filter((token) => since > 0 || token.deleted === 0)

@@ -353,7 +353,7 @@ export const DocInFull = Schema.Struct({
 				name: Schema.String,
 				html: Schema.String.annotate({
 					description:
-						"The page's layers as HTML with inline styles. data-layer is a layer's id, as DesignDraw's into, DesignChange and DesignRemove take it",
+						"The page's layers as HTML with inline styles. data-layer is a layer's id, as DesignDraw's into, DesignChange and DesignRemove take it. A frame with data-component is a component; one with data-instance-of is an instance, drawn as that component: the layers inside it have ids with a ~ and are the component's, so change the component, or the instance's own styles",
 				}),
 			}),
 		).annotate({ description: "A design's pages, in order" }),
@@ -915,7 +915,7 @@ export const Acts = {
 		}),
 	},
 	DesignChange: {
-		does: "Change one layer of a design, named by its data-layer id: its styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, or its name. Everything given is changed together or nothing is.",
+		does: "Change one layer of a design, named by its data-layer id: its styles (a property set to null is taken off; shorthands such as padding are fine), a text's words, its name, or whether a frame is a component or an instance of one. Everything given is changed together or nothing is.",
 		input: Schema.Struct({
 			design: DocId,
 			layer: Schema.String,
@@ -931,6 +931,17 @@ export const Acts = {
 				Schema.Boolean.annotate({
 					description:
 						"Locked: people cannot pick or move it on the canvas, only from the list of layers",
+				}),
+			),
+			component: Schema.optional(
+				Schema.Boolean.annotate({
+					description: "A component: a frame made to be used again, as instances of it",
+				}),
+			),
+			instanceOf: Schema.optional(
+				Schema.NullOr(Schema.String).annotate({
+					description:
+						"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it a plain frame again",
 				}),
 			),
 		}),

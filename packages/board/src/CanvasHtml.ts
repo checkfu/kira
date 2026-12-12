@@ -7,6 +7,7 @@ import {
 	PROPERTIES,
 	tokensOf,
 } from "./Canvas.ts"
+import { drawnCanvas } from "./Instances.ts"
 import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
 
 /**
@@ -52,6 +53,9 @@ const write = (
 	const open =
 		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
+		// a component, and an instance with the component it is drawn as
+		(layer.component ? " data-component" : "") +
+		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
 		// a hidden layer is written, and a page drawing it does not show it
 		(layer.hidden ? " hidden" : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
@@ -94,17 +98,32 @@ export const layerHtml = (
 	canvas: Canvas,
 	layer: Layer,
 	options: { readonly tokens?: boolean } = {},
+): string => written(drawnCanvas(canvas), layer, options)
+
+/** One layer as HTML, from a canvas whose instances are drawn already. */
+const written = (
+	drawn: Canvas,
+	layer: Layer,
+	options: { readonly tokens?: boolean } = {},
 ): string => {
 	const lines: Array<string> = []
-	write(canvas, layer, 0, lines, options.tokens === true ? definitions(canvas) : undefined)
+	write(
+		drawn,
+		drawn.layers.get(layer.id) ?? layer,
+		0,
+		lines,
+		options.tokens === true ? definitions(drawn) : undefined,
+	)
 	return lines.join("\n")
 }
 
 /** A page's frames, one after the other, as HTML, each defining the file's tokens. */
-export const pageHtml = (canvas: Canvas, page: string): string =>
-	layersIn(canvas, { page })
-		.map((layer) => layerHtml(canvas, layer, { tokens: true }))
+export const pageHtml = (canvas: Canvas, page: string): string => {
+	const drawn = drawnCanvas(canvas)
+	return layersIn(drawn, { page })
+		.map((layer) => written(drawn, layer, { tokens: true }))
 		.join("\n")
+}
 
 // ---- In: reading the markup -----------------------------------------------------------------
 

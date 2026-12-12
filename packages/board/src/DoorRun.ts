@@ -687,7 +687,18 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 									value: given.name,
 								},
 							]),
-					...(["hidden", "locked"] as const).flatMap((slot) => {
+					...(given.instanceOf === undefined
+						? []
+						: [
+								{
+									_tag: "SetLayer" as const,
+									id: `${stemOf(key)}master`,
+									layer: given.layer,
+									slot: "master" as const,
+									value: given.instanceOf ?? "",
+								},
+							]),
+					...(["hidden", "locked", "component"] as const).flatMap((slot) => {
 						const value = given[slot]
 						return value === undefined
 							? []
@@ -703,7 +714,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					}),
 				]
 				if (ops.length === 0) {
-					throw refusal("BadInput", "Give styles, text, a name, hidden or locked to change.")
+					throw refusal(
+						"BadInput",
+						"Give styles, text, a name, hidden, locked, component or instanceOf to change.",
+					)
 				}
 				board.designs.change(design.id, ops, call.actor, key)
 				return { done: `Changed the layer ${given.layer} of ${design.title}`, doc: design.id }
