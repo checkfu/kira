@@ -14,19 +14,12 @@ import {
 	TeamCodeSessions,
 } from "./Kira.ts"
 import { AppRoute, codeHref, codeMachinesHref, codeSessionHref } from "./routes.ts"
-import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { defaultWorkspaceDisplay, WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
-import {
-	color,
-	corner,
-	density,
-	font,
-	space,
-	weight,
-} from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 // Code's sidebar: a New session link, then your sessions: the ones in no project first, then by project.
@@ -72,31 +65,6 @@ export const statusOf = (
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
-	heading: {
-		margin: 0,
-		display: "flex",
-		alignItems: "center",
-		minBlockSize: density.header,
-		paddingInline: space.sm,
-		fontSize: font.sm,
-		fontWeight: weight.semibold,
-		color: color.fg,
-	},
-	new: {
-		display: "flex",
-		alignItems: "center",
-		gap: space.sm,
-		minBlockSize: density.navRow,
-		paddingInline: space.sm,
-		borderRadius: corner.control,
-		color: color.muted,
-		fontSize: font.sm,
-		fontWeight: weight.medium,
-		textDecoration: "none",
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	current: { backgroundColor: color.hover, color: color.fg },
 	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
 })
 
@@ -227,21 +195,19 @@ export const CodeSidebar = Html.component({
 			})
 		}
 		return h.div.attrs(sx(styles.root)).children(
-			h.h2.attrs(sx(styles.heading)).children("Code"),
-			h.a
-				.attrs({
-					href: codeHref(),
-					"aria-current": h.props.home ? "page" : undefined,
-					...sx(styles.new, h.props.home && styles.current),
-				})
-				.children(FrameIcon(h, "pencil"), "New session"),
-			h.a
-				.attrs({
-					href: codeMachinesHref(),
-					"aria-current": h.props.machines ? "page" : undefined,
-					...sx(styles.new, h.props.machines && styles.current),
-				})
-				.children(FrameIcon(h, "terminal"), "Machines"),
+			sidebarHeading(h, "Code"),
+			sidebarLink(h, {
+				href: codeHref(),
+				current: h.props.home,
+				icon: "pencil",
+				label: "New session",
+			}),
+			sidebarLink(h, {
+				href: codeMachinesHref(),
+				current: h.props.machines,
+				icon: "terminal",
+				label: "Machines",
+			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			WorkspaceList(h, {
 				key: "sessions",
