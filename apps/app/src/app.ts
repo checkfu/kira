@@ -10,6 +10,7 @@ import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NowProvider } from "./Now.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
+import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -389,6 +390,10 @@ export const app = createApp({
 								route._tag === "ProjectUpdates",
 							icon: "target",
 							label: "Projects",
+						}),
+						SavedViewLinks(h, {
+							key: "saved-views",
+							props: { current: route._tag === "View" ? route.params.id : null },
 						}),
 						StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
 					]
