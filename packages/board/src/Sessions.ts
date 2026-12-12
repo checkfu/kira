@@ -30,7 +30,7 @@ const startOf = (day: string): number => {
  * an update's or a link's is the record it sits on. Null once it's erased.
  */
 export const Home = Schema.Struct({
-	type: Schema.Literals(["issue", "project", "channel", "doc"]),
+	type: Schema.Literals(["issue", "project", "channel", "doc", "row"]),
 	id: Schema.String,
 	/** the issue's number, as in KIR-12; null for a project or a channel */
 	number: Schema.NullOr(Schema.Int),
@@ -191,11 +191,15 @@ const linesWithHomes = (
 			`SELECT 'issue' AS type, id, number, title FROM issues WHERE id IN (SELECT value FROM json_each(?1))
 			UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))
 			UNION ALL SELECT 'channel', id, NULL, title FROM channels WHERE id IN (SELECT value FROM json_each(?3))
-			UNION ALL SELECT 'doc', id, NULL, title FROM docs WHERE id IN (SELECT value FROM json_each(?4))`,
+			UNION ALL SELECT 'doc', id, NULL, title FROM docs WHERE id IN (SELECT value FROM json_each(?4))
+			UNION ALL SELECT 'row', data_rows.id, NULL, data_tables.title FROM data_rows
+				JOIN data_tables ON data_tables.id = data_rows.table_id
+				WHERE data_rows.id IN (SELECT value FROM json_each(?5))`,
 			wanted("issue"),
 			wanted("project"),
 			wanted("channel"),
 			wanted("doc"),
+			wanted("row"),
 		).map((home) => [`${home.type}:${home.id}`, home] as const),
 	)
 	return lines.map((line) => {

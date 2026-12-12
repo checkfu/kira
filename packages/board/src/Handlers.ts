@@ -465,6 +465,15 @@ export const handlers = (
 					...(archived === undefined ? {} : { archived }),
 				}),
 			),
+		RowGet: ({ id }, { headers }) =>
+			read("RowGet", headers, () => {
+				const row = board.tables.row(id)
+				const table = row === undefined ? undefined : board.tables.get(row.table)
+				if (row === undefined || table === undefined) {
+					throw refusal("NotFound")
+				}
+				return { row, table, history: board.history("row", id) }
+			}),
 		RowAdd: ({ row, key }, { headers }) =>
 			change("RowAdd", headers, (actor) => board.tables.addRow(row, actor, key)),
 		RowCells: ({ id, was, now, key }, { headers }) =>

@@ -58,6 +58,8 @@ export const AppRoute = Route.union(
 		ProjectDocs: Route.make("/project/:id/docs", { params: { id: Schema.String } }),
 		Docs: Route.make("/docs"),
 		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
+		// a row of a table, with its thread and history
+		Row: Route.make("/row/:id", { params: { id: Schema.String } }),
 		// a table's page; `?layout=board` draws a table with a status field as a board
 		Table: Route.make("/table/:id", {
 			params: { id: Schema.String },
@@ -135,6 +137,7 @@ export const projectDocsHref = (id: string) =>
 export const docsHref = () => AppRoute.print(AppRoute.Docs())
 
 export const docHref = (id: string) => AppRoute.print(AppRoute.Doc({ params: { id } }))
+export const rowHref = (id: string) => AppRoute.print(AppRoute.Row({ params: { id } }))
 export const tableHref = (id: string) => AppRoute.print(AppRoute.Table({ params: { id } }))
 
 export const designsHref = () => AppRoute.print(AppRoute.Designs())

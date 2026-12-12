@@ -29,6 +29,7 @@ import {
 	docHref,
 	issueHref,
 	projectHref,
+	rowHref,
 } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -293,7 +294,9 @@ export const CodeTerminalPage = Html.component({
 							? { href: channelHref(message.home), words: `# ${message.homeTitle}` }
 							: message.homeType === "doc"
 								? { href: docHref(message.home), words: message.homeTitle }
-								: { href: projectHref(message.home), words: message.homeTitle },
+								: message.homeType === "row"
+									? { href: rowHref(message.home), words: `A row of ${message.homeTitle}` }
+									: { href: projectHref(message.home), words: message.homeTitle },
 				)
 			}
 		}

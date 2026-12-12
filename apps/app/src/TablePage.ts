@@ -20,7 +20,7 @@ import {
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record } from "./RecordPage.ts"
-import { AppRoute, docsHref } from "./routes.ts"
+import { AppRoute, docsHref, rowHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
@@ -82,7 +82,7 @@ const boardColumns = (
 		const name = typeof who === "string" ? names.get(who) : undefined
 		return {
 			id: row.id,
-			href: `#${row.id}`,
+			href: rowHref(row.id),
 			title:
 				title === undefined ? "Untitled" : String(shown(row.cells[title.id]) ?? "") || "Untitled",
 			...(typeof who === "string" && name !== undefined ? { person: { id: who, name } } : {}),
@@ -141,6 +141,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Restored: { field: Schema.String },
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
 	ChangedView: { view: View },
+	OpenedRow: { item: Schema.String },
 	ChoseLayout: { layout: Layout },
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
 	Went: {},
@@ -227,6 +228,7 @@ const itemOf = (
 	const links = fields.filter((field) => field.kind === "link")
 	return {
 		id: row.id,
+		href: rowHref(row.id),
 		title: title === undefined ? "" : String(shown(row.cells[title.id]) ?? ""),
 		values: Object.fromEntries(fields.map((field) => [field.id, shown(row.cells[field.id])])),
 		...(links.length === 0
@@ -418,6 +420,12 @@ export const TablePage = Html.component({
 						}),
 					).pipe(Command.as(TablePageMessage.Went())),
 				),
+			OpenedRow: ({ item }) =>
+				$.run(
+					Router.push(AppRoute, AppRoute.Row({ params: { id: item } })).pipe(
+						Command.as(TablePageMessage.Went()),
+					),
+				),
 			Went: () => $.model,
 			MovedCard: ({ item, field, to }) => {
 				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
@@ -523,6 +531,7 @@ export const TablePage = Html.component({
 									columnActions: COLUMN_ACTIONS,
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									peek: "sheet",
+									openable: true,
 									resizable: true,
 									loading: loaded === undefined && !readFailed(h.queries.rows),
 									empty: { title: "No rows yet", hint: "Add one with New row." },
@@ -537,6 +546,7 @@ export const TablePage = Html.component({
 									RequestedColumnAction: ({ key, action }) =>
 										TablePageMessage.ColumnAction({ key, action }),
 									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
+									RequestedOpen: ({ item }) => TablePageMessage.OpenedRow({ item }),
 								}),
 							}),
 						),

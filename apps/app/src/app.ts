@@ -9,6 +9,7 @@ import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { NowProvider } from "./Now.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
 import { TablePage } from "./TablePage.ts"
+import { RowPage } from "./RowPage.ts"
 import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -140,6 +141,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Docs: "docs",
 	Doc: "docs",
 	Table: "docs",
+	Row: "docs",
 	Designs: "designs",
 	Design: "designs",
 	Chat: "chat",
@@ -265,6 +267,8 @@ export const app = createApp({
 				return DocsPage(h, { key: "designs", props: { kind: "design" } })
 			case "Design":
 				return DesignPage(h, { key: `design:${route.params.id}`, props: { id: route.params.id } })
+			case "Row":
+				return RowPage(h, { key: `row:${route.params.id}`, props: { id: route.params.id } })
 			case "Table":
 				return TablePage(h, {
 					key: `table:${route.params.id}`,

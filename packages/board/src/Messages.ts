@@ -15,7 +15,7 @@ export const MessageBody = Schema.String.check(
 )
 
 /** What messages hang on: an issue's or a project's thread, a channel, or a doc (its comments). */
-export const HomeType = Schema.Literals(["issue", "project", "channel", "doc"])
+export const HomeType = Schema.Literals(["issue", "project", "channel", "doc", "row"])
 export type HomeType = typeof HomeType.Type
 
 /** What may change on a message, one field at a time. */
@@ -119,13 +119,16 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt, messages.spot_item AS spotItem,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
-					COALESCE(issues.title, projects.title, channels.title, docs.title) AS homeTitle, issues.number AS homeNumber
+					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS homeTitle, issues.number AS homeNumber
 				FROM messages
 				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
 				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
 				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
 				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
-				WHERE messages.archived = 0 AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0`
+				LEFT JOIN data_rows ON messages.home_type = 'row' AND data_rows.id = messages.home
+				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
+				WHERE messages.archived = 0
+					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived) = 0`
 
 /** A row as the message it is. */
 const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: R) => ({
@@ -137,7 +140,13 @@ const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: 
 			? null
 			: { quote: row.spot, at: spotAt ?? 0, ...(spotItem === null ? {} : { item: spotItem }) },
 })
-const TABLES = { issue: "issues", project: "projects", channel: "channels", doc: "docs" } as const
+const TABLES = {
+	issue: "issues",
+	project: "projects",
+	channel: "channels",
+	doc: "docs",
+	row: "data_rows",
+} as const
 const tableOf = (homeType: Value): string =>
 	homeType === "project"
 		? "projects"
@@ -145,7 +154,9 @@ const tableOf = (homeType: Value): string =>
 			? "channels"
 			: homeType === "doc"
 				? "docs"
-				: "issues"
+				: homeType === "row"
+					? "data_rows"
+					: "issues"
 
 /**
  * Who may take down something written for a person (retract a message,
@@ -195,7 +206,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		}
 	},
 	belongingTo: (typeName, id) =>
-		typeName === "issue" || typeName === "project" || typeName === "channel" || typeName === "doc"
+		Schema.is(HomeType)(typeName)
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
