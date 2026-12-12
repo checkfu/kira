@@ -7,13 +7,14 @@ import { MACHINE_HEADER } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const MINI = `machine_${"a".repeat(32)}`
+const OTHER = `machine_${"b".repeat(32)}`
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -105,19 +106,9 @@ describe("the gates in front of a machine", () => {
 					person(ADA, 5),
 					"k2",
 				)
-				/** A machine's GET, as the door passes it on: the JSON it is answered. */
+				const send = yield* sending(gate)
 				const asked = (path: string, as = ADA) =>
-					Option.getOrThrow(gate.route(path.split("?")[0] ?? path, "GET")).pipe(
-						Effect.provideService(
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request(`http://kira${path}`, {
-									headers: { [ACTOR_HEADER]: as, [MACHINE_HEADER]: MINI },
-								}),
-							),
-						),
-						Effect.flatMap((response) => Effect.promise(() => HttpServerResponseText(response))),
-					)
+					Effect.map(send("GET", path, undefined, as), ({ text }) => text)
 				const sessions = yield* asked("/machine/sessions")
 				assert.include(sessions, '"id":"m1"')
 				assert.include(sessions, '"project":{"id":"p1","title":"Billing"}')
@@ -138,6 +129,179 @@ describe("the gates in front of a machine", () => {
 	)
 })
 
-/** A response's body as text. */
-const HttpServerResponseText = (response: HttpServerResponse.HttpServerResponse) =>
-	HttpServerResponse.toWeb(response).text()
+/**
+ * A connector built before these calls were declared in one place sends
+ * exactly these requests and reads the answers with exactly these shapes.
+ * They are written out here, not taken from the declaration, so a change to
+ * the declaration that such a connector could not follow fails this.
+ */
+describe("a connector built before the calls were declared", () => {
+	const Sessions = Schema.Struct({
+		sessions: Schema.Array(
+			Schema.Struct({
+				id: Schema.String,
+				title: Schema.String,
+				harness: Schema.String,
+				terminal: Schema.NullOr(Schema.String),
+				state: Schema.optionalKey(Schema.NullOr(Schema.String)),
+				prompt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+				project: Schema.optionalKey(
+					Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
+				),
+			}),
+		),
+	})
+	const read = Schema.decodeSync(Schema.fromJsonString(Sessions))
+
+	it.effect("starts a session, says where it is and how it stands, and is answered as before", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			// its first call connects it
+			assert.deepStrictEqual(read((yield* send("GET", "/machine/sessions")).text), {
+				sessions: [],
+			})
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex", prompt: "Fix it" },
+				person(ADA, 6),
+				"k1",
+			)
+			assert.deepStrictEqual(read((yield* send("GET", "/machine/sessions")).text), {
+				sessions: [
+					{
+						id: "s1",
+						title: "Fix login",
+						harness: "codex",
+						terminal: null,
+						state: null,
+						prompt: "Fix it",
+						project: null,
+					},
+				],
+			})
+			assert.deepStrictEqual(
+				yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" }),
+				{ status: 200, text: '{"terminal":"t7"}' },
+			)
+			// with no `why`, as a connector older still sends it
+			assert.deepStrictEqual(
+				yield* send("POST", "/machine/told", { session: "s1", state: "working" }),
+				{ status: 200, text: '{"state":"working"}' },
+			)
+			assert.deepStrictEqual(read((yield* send("GET", "/machine/sessions")).text).sessions[0], {
+				id: "s1",
+				title: "Fix login",
+				harness: "codex",
+				terminal: "t7",
+				state: "working",
+				prompt: null,
+				project: null,
+			})
+			assert.deepStrictEqual(board.code.get("s1")?.life, {
+				_tag: "Running",
+				terminal: "t7",
+				standing: "working",
+			})
+		}),
+	)
+
+	it.effect("says why a session could not start", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			yield* send("GET", "/machine/sessions")
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				person(ADA, 6),
+				"k1",
+			)
+			assert.strictEqual(
+				(yield* send("POST", "/machine/told", {
+					session: "s1",
+					state: "ended",
+					why: "tool_missing",
+				})).status,
+				200,
+			)
+			assert.deepStrictEqual(board.code.get("s1")?.life, {
+				_tag: "NotStarted",
+				why: "tool_missing",
+			})
+		}),
+	)
+
+	it.effect("is refused with the statuses it reads", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			yield* send("GET", "/machine/sessions")
+			board.machines.connect({ id: OTHER, name: "Laptop" }, person(ADA, 3))
+			board.code.start(
+				{ id: "s2", title: "Elsewhere", machine: OTHER, harness: "codex" },
+				person(ADA, 6),
+				"k1",
+			)
+			const status = (method: "GET" | "POST", path: string, body?: unknown, as = ADA) =>
+				Effect.map(send(method, path, body, as), (answered) => answered.status)
+			// another machine's session is not this one's to speak of
+			assert.strictEqual(
+				yield* status("POST", "/machine/told", { session: "s2", state: "idle" }),
+				403,
+			)
+			assert.strictEqual(
+				yield* status("POST", "/machine/placed", { session: "s2", terminal: "t1" }),
+				403,
+			)
+			// nor is a session there is none of
+			assert.strictEqual(
+				yield* status("POST", "/machine/told", { session: "none", state: "idle" }),
+				403,
+			)
+			// what cannot be read is not taken
+			assert.strictEqual(yield* status("POST", "/machine/told", { session: "s2" }), 400)
+			assert.strictEqual(
+				yield* status("POST", "/machine/placed", { session: "s2", terminal: "No Such" }),
+				400,
+			)
+			// a sign-in made for one person is no machine of another's
+			assert.strictEqual(yield* status("GET", "/machine/sessions", undefined, BEN), 404)
+			// a call there is none of
+			assert.strictEqual(yield* status("GET", "/machine/nothing"), 404)
+			// and once its person disconnects it, there is no such machine any more
+			board.machines.revoke(MINI, person(ADA, 9))
+			assert.strictEqual(yield* status("GET", "/machine/sessions"), 404)
+			assert.strictEqual(
+				yield* status("POST", "/machine/told", { session: "s2", state: "idle" }),
+				404,
+			)
+		}),
+	)
+})
+
+/** Sends what the door passes on for a machine: the method, path and JSON body; answers the status and the body. */
+const sending = (gate: ReturnType<typeof makeMachineRoutes>) =>
+	Effect.map(
+		gate.calls,
+		(calls) =>
+			(method: "GET" | "POST", path: string, body?: unknown, as = ADA) =>
+				calls.pipe(
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}`, {
+								method,
+								headers: {
+									[ACTOR_HEADER]: as,
+									[MACHINE_HEADER]: MINI,
+									...(body === undefined ? {} : { "content-type": "application/json" }),
+								},
+								...(body === undefined ? {} : { body: JSON.stringify(body) }),
+							}),
+						),
+					),
+					Effect.flatMap((response) => {
+						const web = HttpServerResponse.toWeb(response)
+						return Effect.promise(async () => ({ status: web.status, text: await web.text() }))
+					}),
+				),
+	)

@@ -1,0 +1,164 @@
+import { assert, describe, it } from "@effect/vitest"
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { makeMachineRoutes } from "@kira/server/MachineRoutes"
+import { MACHINE_HEADER } from "@kira/wire/Machine"
+import * as Effect from "effect/Effect"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
+import { DatabaseSync } from "node:sqlite"
+import { kiraOf } from "../src/Line.ts"
+
+/**
+ * The machine's client for Kira against what really answers it: the
+ * server's handlers over a board in memory, with a stand-in for the door
+ * that checks the token and names the machine and its person.
+ */
+
+const ADA = "ada@example.com"
+const MINI = `machine_${"a".repeat(32)}`
+const TOKEN = "a-token-for-a-test"
+const KEPT = { door: "http://door.test", client: "c", access: TOKEN, refresh: null, expires: 0 }
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+const setUp = Effect.gen(function* () {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	const calls = yield* makeMachineRoutes(board).calls
+	const run = Effect.runPromiseWith(yield* Effect.context<never>())
+	/** Every request the client made, as the door saw it. */
+	const seen: Array<string> = []
+	const door: typeof globalThis.fetch = async (input, init) => {
+		const asked = new Request(input, init)
+		seen.push(`${asked.method} ${new URL(asked.url).pathname}${new URL(asked.url).search}`)
+		if (asked.headers.get("authorization") !== `Bearer ${TOKEN}`) {
+			// the door's own words for a sign-in that has ended: not the API's
+			return new Response("invalid_token", { status: 401 })
+		}
+		const passed = new Request(asked, {
+			headers: {
+				...Object.fromEntries(asked.headers),
+				[ACTOR_HEADER]: ADA,
+				[MACHINE_HEADER]: MINI,
+			},
+		})
+		return HttpServerResponse.toWeb(
+			await run(
+				Effect.scoped(
+					Effect.provideService(
+						calls,
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(passed),
+					),
+				),
+			),
+		)
+	}
+	const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, door))
+	return { board, seen, http }
+})
+
+describe("the machine's client for Kira", () => {
+	it.effect("reads its sessions, says where one started and how it stands", () =>
+		Effect.gen(function* () {
+			const { board, seen, http } = yield* setUp
+			const kira = kiraOf(KEPT, http)
+			assert.deepStrictEqual(yield* kira.sessions, [])
+			board.projects.create({ id: "p1", title: "Billing" }, person(ADA, 3), "p1")
+			board.code.start(
+				{
+					id: "s1",
+					title: "Fix login",
+					machine: MINI,
+					harness: "claude-code",
+					prompt: "Fix it",
+					project: "p1",
+				},
+				person(ADA, 4),
+				"k1",
+			)
+			assert.deepStrictEqual(yield* kira.sessions, [
+				{
+					id: "s1",
+					title: "Fix login",
+					harness: "claude-code",
+					terminal: null,
+					state: null,
+					prompt: "Fix it",
+					project: { id: "p1", title: "Billing" },
+				},
+			])
+			yield* kira.placed("s1", "t7")
+			yield* kira.told("s1", "waiting")
+			assert.deepStrictEqual(board.code.get("s1")?.life, {
+				_tag: "Running",
+				terminal: "t7",
+				standing: "waiting",
+			})
+			assert.deepStrictEqual(yield* kira.projects("billing"), [{ id: "p1", title: "Billing" }])
+			// the same paths, methods and query a machine has always used
+			assert.deepStrictEqual(seen, [
+				"GET /machine/sessions",
+				"GET /machine/sessions",
+				"POST /machine/placed",
+				"POST /machine/told",
+				"GET /machine/projects?name=billing",
+			])
+		}),
+	)
+
+	it.effect("says why a session could not start", () =>
+		Effect.gen(function* () {
+			const { board, http } = yield* setUp
+			const kira = kiraOf(KEPT, http)
+			yield* kira.sessions
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				person(ADA, 4),
+				"k1",
+			)
+			yield* kira.told("s1", "ended", "folder_missing")
+			assert.deepStrictEqual(board.code.get("s1")?.life, {
+				_tag: "NotStarted",
+				why: "folder_missing",
+			})
+		}),
+	)
+
+	it.effect("tells a refusal by its status and Kira's sentence", () =>
+		Effect.gen(function* () {
+			const { http } = yield* setUp
+			const kira = kiraOf(KEPT, http)
+			yield* kira.sessions
+			assert.deepStrictEqual(yield* Effect.flip(kira.told("none", "idle")), {
+				_tag: "KiraError",
+				message: "Kira answered 403: That session is not on this machine.",
+				status: 403,
+			})
+		}),
+	)
+
+	it.effect(
+		"knows a sign-in that has ended by the door's 401, whatever the door says with it",
+		() =>
+			Effect.gen(function* () {
+				const { http } = yield* setUp
+				const failed = yield* Effect.flip(kiraOf({ ...KEPT, access: "stale" }, http).sessions)
+				assert.strictEqual(failed.status, 401)
+			}),
+	)
+})

@@ -1,24 +1,32 @@
 import type { Board } from "@kira/board/Board"
-import {
-	CodeStartFailed,
-	CodeState,
-	stateIn,
-	TerminalAddress,
-	terminalIn,
-} from "@kira/board/CodeSessions"
+import { stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
+import {
+	Admitted,
+	CallingMachine,
+	MachineApi,
+	MachineBadInput,
+	MachineConflict,
+	MachineNotAllowed,
+	MachineNotFound,
+	MachineSignedOut,
+} from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
+import { HttpApiBuilder } from "effect/http-api"
 import * as Headers from "effect/http/Headers"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServer from "effect/http/HttpServer"
+import { causeResponse } from "effect/http/HttpServerError"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
-import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import { answerFor } from "./Answered.ts"
 import * as Schema from "effect/Schema"
+import { answerFor } from "./Answered.ts"
 
 /**
  * What a person's machine, and the gates in front of it, ask of the board.
@@ -29,8 +37,9 @@ import * as Schema from "effect/Schema"
  *   reach    may this person see this session's terminal, and may they type
  *   admit    is this still the machine its sign-in was for
  *
- * The machine's own calls, which the door forwards once it has checked the
- * machine's sign-in and named the machine and its owner in the headers:
+ * The machine's own calls, declared in the wire package's `MachineApi` and
+ * answered here. The door forwards them once it has checked the machine's
+ * sign-in and named the machine and its owner in the headers:
  *
  *   GET  /machine/sessions   the live sessions on this machine → { sessions }
  *   GET  /machine/projects?name=…  the live projects with that name → { projects: [{ id, title }] }
@@ -53,31 +62,14 @@ export type Gated<A> =
 	| ({ readonly ok: true } & A)
 	| { readonly ok: false; readonly status: number; readonly error: string }
 
-const refusedAs = (error: unknown) => {
-	const { status, message } = answerFor(error)
-	return { ok: false as const, status, error: message }
-}
-
 const gated = <A>(work: () => A): Gated<A> => {
 	try {
 		return { ok: true, ...work() }
 	} catch (error) {
-		return refusedAs(error)
+		const { status, message } = answerFor(error)
+		return { ok: false, status, error: message }
 	}
 }
-
-type Json =
-	| string
-	| number
-	| boolean
-	| null
-	| ReadonlyArray<Json>
-	| { readonly [key: string]: Json }
-
-const answer = <A>(result: Gated<A>, body: (value: A) => Json) =>
-	result.ok
-		? HttpServerResponse.jsonUnsafe(body(result))
-		: HttpServerResponse.jsonUnsafe({ error: result.error }, { status: result.status })
 
 /** What the machine called itself when it signed in, as the door passes it on. */
 export const nameIn = (headers: Headers.Headers) => {
@@ -89,13 +81,31 @@ export const nameIn = (headers: Headers.Headers) => {
 	}
 }
 
-const Placed = Schema.Struct({ session: Schema.String, terminal: TerminalAddress })
-const Told = Schema.Struct({
-	session: Schema.String,
-	state: CodeState,
-	/** why it could not start, with "ended" before a terminal; older connectors send none */
-	why: Schema.optional(CodeStartFailed),
-})
+/** The declared refusal for each status a refusal of the board's comes to. */
+const REFUSED = {
+	400: MachineBadInput,
+	401: MachineSignedOut,
+	403: MachineNotAllowed,
+	404: MachineNotFound,
+	409: MachineConflict,
+} as const
+const isDeclared = (status: number): status is keyof typeof REFUSED => status in REFUSED
+
+/**
+ * Asks the board for a machine: a refusal becomes the declared answer with
+ * the status it has always had, and a fault of ours stays a fault.
+ */
+const asked = <A>(work: () => A) =>
+	Effect.suspend(() => {
+		try {
+			return Effect.succeed(work())
+		} catch (error) {
+			const { status, message } = answerFor(error)
+			return isDeclared(status)
+				? Effect.fail(new REFUSED[status]({ error: message }))
+				: Effect.die(error)
+		}
+	})
 
 export const makeMachineRoutes = (board: Board) => {
 	/**
@@ -114,118 +124,85 @@ export const makeMachineRoutes = (board: Board) => {
 		}
 		return board.machines.admit(machine, owner)
 	}
-	/** The machine a request is from, and its owner: the door named both. */
-	const calling = Effect.gen(function* () {
-		const request = yield* HttpServerRequest
-		const owner = Headers.get(request.headers, ACTOR_HEADER)
-		const machine = Headers.get(request.headers, MACHINE_HEADER)
-		const at = yield* Clock.currentTimeMillis
-		if (Option.isNone(owner) || Option.isNone(machine)) {
-			return refusedAs(undefined)
-		}
-		return gated(() => ({
-			machine: admitted(machine.value, owner.value, nameIn(request.headers), at),
-			owner: person(owner.value, at),
-		}))
-	})
+
+	/** Every call is from a machine the door named, admitted before anything is answered. */
+	const admitting = Layer.succeed(Admitted, (answering) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const at = yield* Clock.currentTimeMillis
+			const owner = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+			const machine = Option.getOrUndefined(Headers.get(request.headers, MACHINE_HEADER))
+			if (owner === undefined || machine === undefined) {
+				// the door names both on every call it lets through: without them the fault is ours
+				return yield* Effect.die("A machine's call named no machine or no person")
+			}
+			const { id } = yield* asked(() => admitted(machine, owner, nameIn(request.headers), at))
+			return yield* Effect.provideService(answering, CallingMachine, { machine: id, owner, at })
+		}),
+	)
 
 	/** A project as a machine is told of it: its id and its name, nothing else. */
 	const projectOf = (id: string | null) => {
 		const project = id === null ? undefined : board.projects.get(id)
 		return project === undefined ? null : { id: project.id, title: project.title }
 	}
-	/** The live projects with this name, any case: for a machine to learn the id of one its person named. */
-	const projects = Effect.gen(function* () {
-		const caller = yield* calling
-		const request = yield* HttpServerRequest
-		const name = (new URL(request.url, "http://kira").searchParams.get("name") ?? "")
-			.trim()
-			.toLowerCase()
-		return answer(caller, () => ({
-			projects:
-				name === ""
-					? []
-					: board.projects
-							.list({ name }, { take: 50 })
-							.entries.filter((project) => project.title.trim().toLowerCase() === name)
-							.map((project) => ({ id: project.id, title: project.title })),
-		}))
-	})
+	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
+	const own = (session: string, machine: string) => {
+		if (board.code.get(session)?.machine !== machine) {
+			throw refusal("NotYours", "That session is not on this machine.")
+		}
+	}
 
-	const sessions = Effect.map(calling, (caller) =>
-		answer(caller, ({ machine }) => ({
-			sessions: board.code.onMachine(machine.id).map((session) => ({
-				id: session.id,
-				title: session.title,
-				harness: session.harness,
-				terminal: terminalIn(session.life),
-				state: stateIn(session.life),
-				// what to ask first, only until its terminal has started
-				prompt: terminalIn(session.life) === null ? session.prompt : null,
-				// the project it is filed under: the machine may keep a folder of its own for it
-				project: projectOf(session.project),
-			})),
-		})),
+	const answers = HttpApiBuilder.group(MachineApi, "machine", (handlers) =>
+		handlers.handleAll({
+			sessions: () =>
+				Effect.map(CallingMachine, ({ machine }) => ({
+					sessions: board.code.onMachine(machine).map((session) => ({
+						id: session.id,
+						title: session.title,
+						harness: session.harness,
+						terminal: terminalIn(session.life),
+						state: stateIn(session.life),
+						// what to ask first, only until its terminal has started
+						prompt: terminalIn(session.life) === null ? session.prompt : null,
+						project: projectOf(session.project),
+					})),
+				})),
+			projects: ({ query }) => {
+				const name = (query.name ?? "").trim().toLowerCase()
+				return Effect.succeed({
+					projects:
+						name === ""
+							? []
+							: board.projects
+									.list({ name }, { take: 50 })
+									.entries.filter((project) => project.title.trim().toLowerCase() === name)
+									.map((project) => ({ id: project.id, title: project.title })),
+				})
+			},
+			placed: ({ payload: { session, terminal } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						return {
+							terminal: terminalIn(
+								board.code.placed(session, terminal, person(owner, at), `placed:${session}`).life,
+							),
+						}
+					}),
+				),
+			told: ({ payload: { session, state, why } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						return {
+							state: stateIn(board.code.told(session, state, person(owner, at), at, why).life),
+						}
+					}),
+				),
+		}),
 	)
-	const placed = Effect.gen(function* () {
-		const caller = yield* calling
-		if (!caller.ok) {
-			return answer(caller, () => null)
-		}
-		const request = yield* HttpServerRequest
-		const body = yield* Effect.option(
-			Effect.flatMap(request.json, Schema.decodeUnknownEffect(Placed)),
-		)
-		if (Option.isNone(body)) {
-			return HttpServerResponse.jsonUnsafe(
-				{ error: "Name a session and its terminal" },
-				{ status: 400 },
-			)
-		}
-		const { session, terminal } = body.value
-		return answer(
-			gated(() => {
-				// its own machine's word only: a session on another machine is not this one's to place
-				if (board.code.get(session)?.machine !== caller.machine.id) {
-					throw refusal("NotYours", "That session is not on this machine.")
-				}
-				return {
-					terminal: terminalIn(
-						board.code.placed(session, terminal, caller.owner, `placed:${session}`).life,
-					),
-				}
-			}),
-			(done) => ({ terminal: done.terminal }),
-		)
-	})
-	const told = Effect.gen(function* () {
-		const caller = yield* calling
-		if (!caller.ok) {
-			return answer(caller, () => null)
-		}
-		const request = yield* HttpServerRequest
-		const at = yield* Clock.currentTimeMillis
-		const body = yield* Effect.option(
-			Effect.flatMap(request.json, Schema.decodeUnknownEffect(Told)),
-		)
-		if (Option.isNone(body)) {
-			return HttpServerResponse.jsonUnsafe(
-				{ error: "Name a session and how it stands" },
-				{ status: 400 },
-			)
-		}
-		const { session, state, why } = body.value
-		return answer(
-			gated(() => {
-				// its own machine's word only
-				if (board.code.get(session)?.machine !== caller.machine.id) {
-					throw refusal("NotYours", "That session is not on this machine.")
-				}
-				return { state: stateIn(board.code.told(session, state, caller.owner, at, why).life) }
-			}),
-			(done) => ({ state: done.state }),
-		)
-	})
+
 	return {
 		/** Where a session's terminal is, for a member, and whether they may type there. */
 		reach: (session: string, email: string, at: number) =>
@@ -240,22 +217,25 @@ export const makeMachineRoutes = (board: Board) => {
 				return false
 			}
 		},
-		/** The machines a member may ask after: every one that still stands. */
-		/** Answers a machine's or the door's call, or None when the path is not one. */
-		route: (path: string, method: string) => {
-			if (path === "/machine/sessions" && method === "GET") {
-				return Option.some(sessions)
-			}
-			if (path === "/machine/projects" && method === "GET") {
-				return Option.some(projects)
-			}
-			if (path === "/machine/placed" && method === "POST") {
-				return Option.some(placed)
-			}
-			if (path === "/machine/told" && method === "POST") {
-				return Option.some(told)
-			}
-			return Option.none()
-		},
+		/**
+		 * What answers a machine's calls: made once, then given each request
+		 * under /machine that reaches the workspace.
+		 */
+		calls: Effect.map(
+			HttpRouter.toHttpEffect(
+				HttpApiBuilder.layer(MachineApi).pipe(
+					Layer.provide(answers),
+					Layer.provide([admitting, HttpServer.layerServices]),
+				),
+			),
+			// every way a call fails is an answer: what could not be read 400, no such call 404, a fault of ours 500
+			Effect.catchCause((cause) =>
+				Effect.flatMap(causeResponse(cause), ([response]) =>
+					response.status < 500
+						? Effect.succeed(response)
+						: Effect.as(Effect.logError("A machine's call failed", cause), response),
+				),
+			),
+		),
 	}
 }

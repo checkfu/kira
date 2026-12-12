@@ -1,0 +1,126 @@
+import * as Context from "effect/Context"
+import * as Schema from "effect/Schema"
+import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
+import { MachineTool, SessionState, StartFailed, TerminalAddress } from "@kira/board/MachineWords"
+
+/**
+ * What a person's machine asks Kira, declared once: the server answers from
+ * this and the connector calls through it, so neither writes the other's
+ * shapes again.
+ *
+ * The paths, methods and bodies are the ones machines have always used: a
+ * connector built before this was declared keeps working.
+ */
+
+/** The board's words, for whoever speaks to Kira through this declaration. */
+export { MachineTool, SessionState, StartFailed, TerminalAddress }
+
+/** A project as a machine is told of it: its id and its name, nothing else. */
+export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
+export type MachineProject = typeof MachineProject.Type
+
+/** A session as its machine is told of it. */
+export const MachineSession = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	harness: MachineTool,
+	/** Its terminal on this machine; null while the machine is still to start it. */
+	terminal: Schema.NullOr(Schema.String),
+	/** How the machine last said it stands; null before it has said. */
+	state: Schema.NullOr(SessionState),
+	/** What to ask its coding agent first: only until its terminal has started, and null for a bare one. */
+	prompt: Schema.NullOr(Schema.String),
+	/** The project it is filed under: the machine may keep a folder of its own for it. */
+	project: Schema.NullOr(MachineProject),
+})
+export type MachineSession = typeof MachineSession.Type
+
+const said = { error: Schema.String }
+
+/** The machine's sign-in has ended, or the request named no machine. */
+export class MachineSignedOut extends Schema.TaggedError<
+	MachineSignedOut,
+	{ readonly brand: unique symbol }
+>()("MachineSignedOut", said, { httpApiStatus: 401 }) {}
+/** Not this machine's to ask or to say. */
+export class MachineNotAllowed extends Schema.TaggedError<
+	MachineNotAllowed,
+	{ readonly brand: unique symbol }
+>()("MachineNotAllowed", said, { httpApiStatus: 403 }) {}
+/** There is no such session, or no such machine any more. */
+export class MachineNotFound extends Schema.TaggedError<
+	MachineNotFound,
+	{ readonly brand: unique symbol }
+>()("MachineNotFound", said, { httpApiStatus: 404 }) {}
+/** What was sent could not be taken as it is. */
+export class MachineBadInput extends Schema.TaggedError<
+	MachineBadInput,
+	{ readonly brand: unique symbol }
+>()("MachineBadInput", said, { httpApiStatus: 400 }) {}
+/** It does not fit how things stand: the session already has another terminal, say. */
+export class MachineConflict extends Schema.TaggedError<
+	MachineConflict,
+	{ readonly brand: unique symbol }
+>()("MachineConflict", said, { httpApiStatus: 409 }) {}
+
+/** Every way Kira refuses a machine, each with the status it has always had. */
+export const MachineRefused = [
+	MachineSignedOut,
+	MachineNotAllowed,
+	MachineNotFound,
+	MachineBadInput,
+	MachineConflict,
+] as const
+export type MachineRefused = InstanceType<(typeof MachineRefused)[number]>
+
+/** The machine a call is from and the person it is for, once Kira has checked both, and when. */
+export class CallingMachine extends Context.Service<
+	CallingMachine,
+	{ readonly machine: string; readonly owner: string; readonly at: number }
+>()("kira/CallingMachine") {}
+
+/**
+ * Admits the calling machine: it is still the one its sign-in was for, and
+ * its person is still a member. Every call goes through it.
+ */
+export class Admitted extends HttpApiMiddleware.Service<
+	Admitted,
+	{ provides: CallingMachine; requires: never }
+>()("kira/MachineApi/Admitted", { error: MachineRefused }) {}
+
+export class MachineCalls extends HttpApiGroup.make("machine")
+	.add(
+		/** The live sessions on this machine: the terminals it is to start, and the ones it may show. */
+		HttpApiEndpoint.get("sessions", "/sessions", {
+			success: Schema.Struct({ sessions: Schema.Array(MachineSession) }),
+		}),
+		/** The live projects with this name, any case: how a machine learns the id of one its person named. */
+		HttpApiEndpoint.get("projects", "/projects", {
+			query: { name: Schema.optional(Schema.String) },
+			success: Schema.Struct({ projects: Schema.Array(MachineProject) }),
+		}),
+		/** The machine started a session's terminal: one terminal, never another. */
+		HttpApiEndpoint.post("placed", "/placed", {
+			payload: Schema.Struct({ session: Schema.String, terminal: TerminalAddress }),
+			success: Schema.Struct({ terminal: Schema.NullOr(Schema.String) }),
+			error: MachineRefused,
+		}),
+		/**
+		 * How a session's coding agent stands; with "ended" before there is a
+		 * terminal, why it could not start (a machine that says none means "other").
+		 */
+		HttpApiEndpoint.post("told", "/told", {
+			payload: Schema.Struct({
+				session: Schema.String,
+				state: SessionState,
+				why: Schema.optional(StartFailed),
+			}),
+			success: Schema.Struct({ state: Schema.NullOr(SessionState) }),
+			error: MachineRefused,
+		}),
+	)
+	.middleware(Admitted)
+	.prefix("/machine") {}
+
+/** Everything a machine asks Kira over HTTP. Its line is a WebSocket beside this (see Machine.ts). */
+export class MachineApi extends HttpApi.make("kira-machine").add(MachineCalls) {}
