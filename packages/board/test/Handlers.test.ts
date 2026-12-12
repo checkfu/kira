@@ -166,6 +166,26 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect("any member reads every connected agent's name, and nothing its person chose", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const BEN = { headers: { [ACTOR_HEADER]: "ben@example.com" } }
+			board.people.invite("ben@example.com", person("ada@example.com", 3))
+			// not a member yet: nothing
+			assert.strictEqual(yield* refusedTag(api.AgentNames(undefined, BEN)), "NotAMember")
+			yield* api.Join({ name: "Ben" }, BEN)
+			const gone = `agent_${"d".repeat(32)}`
+			board.agents.connect(gone, "Codex", person("ada@example.com", 4))
+			board.agents.disconnect(gone, person("ada@example.com", 5))
+			// Ben's own list holds none of Ada's; the names hold hers, by name and person only
+			assert.deepStrictEqual(yield* api.Agents(undefined, BEN), [])
+			assert.deepStrictEqual(yield* api.AgentNames(undefined, BEN), [
+				{ id: AGENT, client: "Claude", owner: "ada@example.com", connectedAt: 2 },
+			])
+		}),
+	)
+
 	it.effect("a person joins, files an issue, an agent edits it, and history says who", () =>
 		Effect.gen(function* () {
 			const api = yield* clientOf(joined())

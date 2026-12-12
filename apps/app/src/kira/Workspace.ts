@@ -145,6 +145,14 @@ export class Agents extends UiRpc.QueryService<Agents>()("kira/Agents", {
 	staleTime: "1 minute",
 }) {}
 
+/** Every connected agent in the workspace, by name: whom a message can name. */
+export class AgentNames extends UiRpc.QueryService<AgentNames>()("kira/AgentNames", {
+	group: Api,
+	client: KiraClient,
+	tag: "AgentNames",
+	staleTime: "1 minute",
+}) {}
+
 /** The newest refused commands: who sent each, which command and why. */
 export class RefusalsOf extends UiRpc.QueryService<RefusalsOf>()("kira/Refusals", {
 	group: Api,
@@ -159,7 +167,7 @@ export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
 		group: Api,
 		client: KiraClient,
 		tag: "AgentDisconnect",
-		invalidates: () => [Agents],
+		invalidates: () => [Agents, AgentNames],
 	},
 ) {}
 
@@ -184,7 +192,16 @@ export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePe
 	args: { email: Schema.String },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [People, Agents, Issues, IssueCounts, Projects, IssueGet, ProjectGet],
+	invalidates: () => [
+		People,
+		Agents,
+		AgentNames,
+		Issues,
+		IssueCounts,
+		Projects,
+		IssueGet,
+		ProjectGet,
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -200,7 +217,7 @@ export class SetAgent extends UiRpc.CommandService<SetAgent>()("kira/SetAgent", 
 	group: Api,
 	client: KiraClient,
 	tag: "AgentSet",
-	invalidates: () => [Agents],
+	invalidates: () => [Agents, AgentNames],
 }) {}
 
 /** This file's services, who is here: the person signed in, people, agents, backups. */
@@ -208,6 +225,7 @@ export const WorkspaceData = pipe(
 	// read again by a refresh
 	refreshed(People),
 	and(refreshed(Agents)),
+	and(refreshed(AgentNames)),
 	and(refreshed(RefusalsOf)),
 	// the rest: commands, and GetMe and Whoami, read once a page: who is signed in doesn't change with the board
 	and(held(GetMe)),

@@ -1,3 +1,4 @@
+import type { AgentName } from "@kira/board/Agents"
 import { nowOf, nowSource } from "./Now.ts"
 import { ago } from "./Dates.ts"
 import { OutsideMark } from "./Outside.ts"
@@ -31,6 +32,7 @@ import {
 import {
 	actorsOf,
 	Agents,
+	AgentNames,
 	EditMessage,
 	SetEmoji,
 	GetMe,
@@ -207,6 +209,8 @@ export const ThreadPanel = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// everyone's agents, by name: a message can name someone else's
+		named: { query: AgentNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -455,17 +459,17 @@ export const ThreadPanel = Html.component({
 	},
 })
 
-/** Who a message here can name: the members, then the connected agents. */
+/** Who a message here can name: the members, then every member's connected agents. */
 const namedIn = (queries: {
 	readonly people: Parameters<typeof peopleOf>[0]
-	readonly agents: Parameters<typeof actorsOf>[1]
+	readonly named: AsyncResult.AsyncResult<ReadonlyArray<AgentName>, unknown>
 }) => {
 	const people = peopleOf(queries.people)
 	return [
 		...people,
 		...mentionedAgentsOf(
 			people,
-			Option.getOrElse(AsyncResult.value(queries.agents), () => []),
+			Option.getOrElse(AsyncResult.value(queries.named), () => []),
 		),
 	]
 }
