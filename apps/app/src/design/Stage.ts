@@ -44,7 +44,12 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		zoom: Schema.Boolean,
 	},
-	PressedStageKey: { key: Schema.String },
+	PressedStageKey: {
+		key: Schema.String,
+		code: Schema.String,
+		mod: Schema.Boolean,
+		shift: Schema.Boolean,
+	},
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
 	/** how large the stage is, and where everything drawn on it is, in the stage's own pixels */
@@ -170,9 +175,17 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 		}
 		// the browser's own meaning of the key (a bookmark) is not wanted on the canvas
 		const onKey = (event: KeyboardEvent) => {
-			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
+			const mod = event.metaKey || event.ctrlKey
+			if (mod && event.key.toLowerCase() === "d") {
 				event.preventDefault()
 				offer(StageMessage.PressedDuplicate())
+			} else if (
+				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
+				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2"))
+			) {
+				// the browser's own zoom would scale the whole page, not the canvas: the key
+				// itself is said by the stage's keydown (PressedStageKey)
+				event.preventDefault()
 			}
 		}
 		return Effect.acquireRelease(
@@ -205,7 +218,28 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 						frame = requestAnimationFrame(flush)
 					}
 				}
+				// Held space, or the middle button, carries the view instead of a layer.
+				let spaced = false
+				let panning: { x: number; y: number } | null = null
+				const onSpace = (event: KeyboardEvent) => {
+					const target = event.target
+					if (
+						event.code !== "Space" ||
+						(isElement(target) && target.closest("[contenteditable]") !== null)
+					) {
+						return
+					}
+					event.preventDefault()
+					spaced = event.type === "keydown"
+					node.style.cursor = spaced ? "grab" : ""
+				}
 				const onDown = (event: PointerEvent) => {
+					if (event.button === 1 || (event.button === 0 && spaced)) {
+						event.preventDefault()
+						panning = { x: event.clientX, y: event.clientY }
+						node.style.cursor = "grabbing"
+						return
+					}
 					if (event.button !== 0) {
 						return
 					}
@@ -273,6 +307,17 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					return { over, where, mark }
 				}
 				const onDrag = (event: PointerEvent) => {
+					if (panning !== null) {
+						// carried as the wheel would scroll it, folded into one move a frame
+						wheel.zoom = false
+						wheel.dx -= event.clientX - panning.x
+						wheel.dy -= event.clientY - panning.y
+						panning = { x: event.clientX, y: event.clientY }
+						if (frame === 0) {
+							frame = requestAnimationFrame(flush)
+						}
+						return
+					}
 					if (press === null) {
 						return
 					}
@@ -292,6 +337,11 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					}
 				}
 				const onUp = (event: PointerEvent) => {
+					if (panning !== null) {
+						panning = null
+						node.style.cursor = spaced ? "grab" : ""
+						return
+					}
 					const was = press
 					press = null
 					if (was === null || !was.far) {
@@ -397,6 +447,8 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				node.addEventListener("copy", onCopy)
 				node.addEventListener("cut", onCopy)
 				node.addEventListener("keydown", onKey)
+				node.addEventListener("keydown", onSpace)
+				node.addEventListener("keyup", onSpace)
 				node.addEventListener("pointerdown", onDown)
 				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
@@ -417,6 +469,8 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					node.removeEventListener("copy", onCopy)
 					node.removeEventListener("cut", onCopy)
 					node.removeEventListener("keydown", onKey)
+					node.removeEventListener("keydown", onSpace)
+					node.removeEventListener("keyup", onSpace)
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)
@@ -724,7 +778,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			...sx(styles.stage),
 		})
 		.onMount(Track().pipe(Mount.map(options.to)))
-		.on("keydown", ({ key }) => options.to(StageMessage.PressedStageKey({ key })))
+		.on("keydown", ({ key, code, meta, ctrl, shift }) =>
+			options.to(StageMessage.PressedStageKey({ key, code, mod: meta || ctrl, shift })),
+		)
 		.children(
 			h.div
 				.attrs({ "data-plane": "", ...sx(styles.plane) })
