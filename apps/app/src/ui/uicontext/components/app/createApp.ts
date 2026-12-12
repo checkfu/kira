@@ -1,4 +1,5 @@
 import { Component, Head, Router, UiSchema, type View } from "effect/ui"
+import { hashTargets } from "./HashTarget.ts"
 import { BrowserHost, BrowserRouter, Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { type Duration, Effect, Layer, Redacted, Schema } from "effect"
@@ -219,6 +220,8 @@ export const createApp = <
 		subscriptions: ({ model }) => [
 			Router.subscription(routes, model.route, (route) => AppMessage.ChangedRoute({ route })),
 			connectionStatus((status) => AppMessage.ChangedConnection({ status })),
+			// a link to a #hash lands on its element once that renders, not only if it is there already
+			hashTargets(),
 		],
 		head: () => [Head.titleTemplate(options.title ?? ((title) => title)), HtmlHead.lang(options.lang ?? options.locale?.locale ?? "en")],
 		view: (h, model) => {
