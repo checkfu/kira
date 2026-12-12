@@ -96,6 +96,7 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
+	TypedRepo: { repo: Schema.String },
 	ChangedRepo: { repo: Schema.String },
 	ClickedCopy: {
 		text: Schema.String,
@@ -237,6 +238,7 @@ export const ProjectPage = Html.component({
 		picker: ProjectPickerState,
 		typing: Schema.Struct({
 			title: Schema.optional(Schema.String),
+			repo: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -301,15 +303,19 @@ export const ProjectPage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
 				},
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
+				// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
+				TypedRepo: ({ repo }) => $.evolve({ typing: (t) => ({ ...t, repo }) }),
 				ChangedRepo: ({ repo }) => {
+					const typed = { typing: ({ repo: _, ...t }: typeof $.model.typing) => t }
 					if (repo.trim() === "") {
-						return shown()?.repo === null ? $.model : save({ repo: null })
+						return shown()?.repo === null ? $.evolve(typed) : save({ repo: null }).evolve(typed)
 					}
 					const address = repoFrom(repo)
 					if (address === undefined) {
+						// kept as typed, to be put right
 						return $.evolve({ error: NOT_A_REPO })
 					}
-					return address === shown()?.repo ? $.model : save({ repo: address })
+					return address === shown()?.repo ? $.evolve(typed) : save({ repo: address }).evolve(typed)
 				},
 				ClickedCopy: ({ text, title, here }) =>
 					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
@@ -530,6 +536,7 @@ const projectView = (
 		readonly error: string | null
 		readonly typing: {
 			readonly title?: string | undefined
+			readonly repo?: string | undefined
 		}
 	},
 	people: ReadonlyArray<Person>,
@@ -653,7 +660,8 @@ const projectView = (
 						placeholder: "https://github.com/owner/name",
 						...(project.archived ? { disabled: "" } : {}),
 					})
-					.value(project.repo ?? "")
+					.value(model.typing.repo ?? project.repo ?? "")
+					.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
 					.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value })),
 			),
 		],

@@ -322,7 +322,14 @@ export const CodeSessionPage = Html.component({
 			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 			const person =
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
-			const state = working ? "working" : run === "failed" ? "didn't start" : "ready for you"
+			const ended = card?.life._tag === "Hosted" && card.life.ended
+			const state = ended
+				? "ended"
+				: working
+					? "working"
+					: run === "failed"
+						? "didn't start"
+						: "ready for you"
 			return h.div.attrs(sx(styles.session)).children(
 				h.header.attrs(sx(styles.header)).children(
 					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),

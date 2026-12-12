@@ -91,6 +91,10 @@ describe("a project's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(repo).toHaveValue("")
+			// what is being typed stays while the page is drawn again, as it is when anything changes
+			yield* page.type(repo, "https://github.com/acme/ap")
+			yield* page.click(HtmlLocator.role("button", { name: "Priority: Priority" }))
+			yield* page.expect(repo).toHaveValue("https://github.com/acme/ap")
 			yield* page.change(repo, "acme/api")
 			yield* page.expect(Locator.text(NOT_A_REPO)).toExist()
 			assert.strictEqual(board.projects.get("p1")?.repo, null)
