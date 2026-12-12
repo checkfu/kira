@@ -1110,4 +1110,9 @@ CREATE TABLE dashboards (
 );
 CREATE INDEX dashboards_listed ON dashboards (archived, created_at DESC, id);
 `,
+	`
+-- A bot's memory: the one doc that lives under a bot, made when it connects. It never moves.
+ALTER TABLE docs ADD COLUMN memory_of TEXT;
+CREATE UNIQUE INDEX docs_memory_of ON docs (memory_of) WHERE memory_of IS NOT NULL;
+`,
 ]

@@ -127,6 +127,15 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records, notices)
+	// every connected bot has its memory: one connected before memory docs were is given its now
+	for (const bot of rows(
+		sql,
+		Schema.Struct({ id: Schema.String, client: Schema.String, at: Schema.Int }),
+		`SELECT id, client, connected_at AS at FROM bots WHERE connected = 1
+			AND id NOT IN (SELECT memory_of FROM docs WHERE memory_of IS NOT NULL)`,
+	)) {
+		docs.remember(bot.id, bot.client, bot.at)
+	}
 	const files = makeFiles(sql, records)
 	// a design draws only the files attached to it
 	const designs = makeDesigns(sql, records, docs, (design, file) =>
@@ -363,7 +372,16 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		undoGroups,
 
 		people,
-		bots,
+		bots: {
+			...bots,
+			/** Connects a bot, and makes its memory doc with it. */
+			connect: (...args: Parameters<typeof bots.connect>) =>
+				sql.atomically(() => {
+					const bot = bots.connect(...args)
+					docs.remember(bot.id, bot.client, args[2].at)
+					return bot
+				}),
+		},
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one

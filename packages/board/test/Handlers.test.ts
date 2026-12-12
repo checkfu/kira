@@ -216,7 +216,8 @@ describe("the server's answers", () => {
 				page.entries.map((issue) => issue.id),
 				["a"],
 			)
-			assert.strictEqual(yield* api.Pulse(undefined, ADA), 2)
+			// the issue's two lines, and the bot's memory doc made as it connected
+			assert.strictEqual(yield* api.Pulse(undefined, ADA), 3)
 		}),
 	)
 

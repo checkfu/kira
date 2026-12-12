@@ -88,6 +88,11 @@ const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 ])
 
 /** `hosted`: whether this workspace has an agents' host for a session to run on. */
+/** A bot's memory as whoami gives it, or null before it has one. */
+const memoryLine = (
+	doc: { readonly id: string; readonly body: string; readonly text: string } | undefined,
+) => (doc === undefined ? null : { id: doc.id, base: doc.body, text: doc.text })
+
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
 	const {
@@ -529,6 +534,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 				marked: call.actor.outside === true,
 				// messages that name it and it has not read
 				mentions: mentionsOf(call),
+				// its own memory, whole: what it chose to keep from one session to the next
+				memory: memoryLine(board.docs.memory(call.actor.by)),
 			}
 		},
 
