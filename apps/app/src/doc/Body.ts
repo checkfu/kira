@@ -159,10 +159,6 @@ export const DocBody = Html.component({
 		archived: Schema.Boolean,
 		/** archived itself, not put away with a doc above it: it can be restored here */
 		restorable: Schema.Boolean,
-		/** the kept versions of its text, newest first */
-		versions: Schema.Array(
-			Schema.Struct({ digest: Schema.String, by: Schema.String, at: Schema.Int }),
-		),
 		/** who started it, by name */
 		by: Schema.String,
 		/** its project's name: its own at the top, its top's under a doc */
@@ -832,7 +828,6 @@ export const DocBody = Html.component({
 					body: props.body,
 					text: props.text,
 					archived: props.archived,
-					versions: props.versions,
 					project: props.project,
 					projectHref: props.projectHref,
 					projectId: props.projectId,

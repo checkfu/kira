@@ -380,3 +380,38 @@ describe("docs", () => {
 		assert.deepStrictEqual(b.docs.list({ mentions: 7 }), [])
 	})
 })
+
+describe("a doc's edits", () => {
+	it("say who changed the text, the blocks each added and removed, what undid it, and what was brought back", () => {
+		const made = board()
+		const { docs } = made
+		const start = docs.create({ id: "d", title: "Plan", text: "One.\n\nTwo.\n" }, ada(), key())
+		const second = docs.save(
+			"d",
+			start.body,
+			"One.\n\nTwo, more.\n\nThree.\n",
+			ada(20 * MINUTE),
+			key(),
+		)
+		docs.save("d", second.body, "One.\n", { ...ada(40 * MINUTE), by: "ben@example.com" }, key())
+		const [bens, adas] = docs.edits("d")
+		assert.deepStrictEqual(
+			[bens?.by, bens?.kind, bens?.added, bens?.removed, bens?.undone],
+			["ben@example.com", "person", 0, 2, false],
+		)
+		assert.deepStrictEqual([adas?.added, adas?.removed, adas?.restores], [2, 1, null])
+		// reverting Ben's edit is an undo of its line; the line says it was undone
+		made.undo(bens?.seq ?? 0, ada(50 * MINUTE), key())
+		const [revert, undoneBen] = docs.edits("d")
+		assert.strictEqual(revert?.undoes, bens?.seq)
+		assert.isTrue(undoneBen?.undone)
+		assert.strictEqual(docs.get("d")?.text, "One.\n\nTwo, more.\n\nThree.\n")
+		// reverting the revert is a redo: Ben's line stands again
+		made.undo(revert?.seq ?? 0, ada(60 * MINUTE), key())
+		assert.isFalse(docs.edits("d").find((each) => each.seq === bens?.seq)?.undone)
+		// the first text brought back says when it was first saved
+		const now = docs.get("d")?.body ?? ""
+		docs.save("d", now, "One.\n\nTwo.\n", ada(80 * MINUTE), key(), true)
+		assert.strictEqual(docs.edits("d")[0]?.restores, start.createdAt)
+	})
+})

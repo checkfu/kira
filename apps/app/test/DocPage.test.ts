@@ -78,7 +78,7 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
-	it("brings an earlier version back as a line of its own, and shows its words", async () => {
+	it("brings the text before an edit back as a line of its own, and compares an edit with now", async () => {
 		const { board, layer } = world((board) => {
 			board.docs.create(
 				{ id: "doc_a", title: "Plan", text: "First words.\n" },
@@ -92,14 +92,37 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("Second words.")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Bring back" }))
-			yield* page.expect(Locator.text("First words.")).toExist()
+			yield* page.expect(HtmlLocator.label("Edits")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /· Bea$/u }))
+			yield* page.expect(Locator.text("It added 1 and took out 1.")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Against now" }))
+			yield* page.expect(Locator.text("Its version is the same as the text now.")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "This edit" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Bring back the text before it" }))
 			yield* page.expect(Locator.text("Second words.")).toBeAbsent()
 			assert.strictEqual(board.docs.get("doc_a")?.text, "First words.\n")
-			// its own line: the words it replaced are still a kept version, to bring back in turn
+			// its own line: the words it replaced are still kept, to bring back in turn
 			const bodies = board.history("doc", "doc_a").filter((line) => line.field === "body")
 			assert.lengthOf(bodies, 2)
-			yield* page.expect(HtmlLocator.role("button", { name: "Bring back" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("reverts an edit from the doc's side", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "One.\n\nTwo.\n" },
+				person(BEA, 2),
+				"k1",
+			)
+			const made = board.docs.get("doc_a")
+			board.docs.save("doc_a", made?.body ?? "", "One.\n\nTwo, changed.\n", person(BEA, 3), "k2")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Revert the edit by Bea/u }))
+			yield* page.expect(Locator.text("Reverted an edit")).toExist()
+			assert.strictEqual(board.docs.get("doc_a")?.text, "One.\n\nTwo.\n")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 

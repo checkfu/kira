@@ -10,7 +10,8 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing, prefixHere } from "./Issues.ts"
-import { Id, Title } from "./Values.ts"
+import { Id, Kind, Title } from "./Values.ts"
+import { compared, countsOf } from "./VersionDiff.ts"
 import type { Actor } from "./Values.ts"
 
 /**
@@ -158,6 +159,40 @@ export const DocVersion = Schema.Struct({
 	by: Schema.String,
 	at: Schema.Int,
 })
+
+/** A digest as a history line holds it, in JSON: null for none. */
+const digestIn = (json: string | null): string | null => {
+	const read =
+		json === null ? null : Schema.decodeOption(Schema.fromJsonString(Schema.String))(json)
+	return read === null || read._tag === "None" ? null : read.value
+}
+
+/** The edits shown with a doc: its latest lines of text history. */
+export const EDITS_SHOWN = 50
+
+/**
+ * One line of a doc's text history, as its versions list shows it: who, when, the versions before
+ * and after (by digest; null where none is kept), how many blocks it added and removed, whether it
+ * is an undo or has been undone, and, for a version brought back, when that version was first saved.
+ */
+export const TextEdit = Schema.Struct({
+	seq: Schema.Int,
+	by: Schema.String,
+	kind: Kind,
+	at: Schema.Int,
+	was: Schema.NullOr(Schema.String),
+	now: Schema.NullOr(Schema.String),
+	/** blocks only the text after has, and only the text before had; null where a text isn't kept */
+	added: Schema.NullOr(Schema.Int),
+	removed: Schema.NullOr(Schema.Int),
+	/** the line it undid, for an undo (a revert, or a redo of one) */
+	undoes: Schema.NullOr(Schema.Int),
+	/** whether a later line undid it, and nothing has put that back */
+	undone: Schema.Boolean,
+	/** a version brought back: when that version was first saved */
+	restores: Schema.NullOr(Schema.Int),
+})
+export type TextEdit = typeof TextEdit.Type
 
 const hex = (part: number) => (part >>> 0).toString(16).padStart(8, "0")
 
@@ -763,6 +798,71 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				"SELECT digest, by, at FROM doc_versions WHERE doc = ? ORDER BY at DESC, digest",
 				id,
 			),
+
+		/** The latest edits of a doc's text, newest first: what its versions list shows. */
+		edits: (id: string): ReadonlyArray<TextEdit> => {
+			const lines = rows(
+				sql,
+				Schema.Struct({
+					seq: Schema.Int,
+					by: Schema.String,
+					kind: Kind,
+					at: Schema.Int,
+					was: Schema.NullOr(Schema.String),
+					now: Schema.NullOr(Schema.String),
+					undoes: Schema.NullOr(Schema.Int),
+				}),
+				`SELECT seq, by, kind, at, was, now, undoes FROM changes
+				WHERE type = 'doc' AND record = ? AND field = 'body' ORDER BY seq DESC LIMIT ?`,
+				id,
+				EDITS_SHOWN * 2,
+			).map((line) => ({ ...line, was: digestIn(line.was), now: digestIn(line.now) }))
+			// undone: a line an undo names, where that undo has not been undone in its turn
+			const undoneBy = new Map<number, number>()
+			for (const line of lines.toReversed()) {
+				if (line.undoes !== null) {
+					undoneBy.set(line.undoes, line.seq)
+				}
+			}
+			const undone = (seq: number): boolean => {
+				const by = undoneBy.get(seq)
+				return by !== undefined && !undone(by)
+			}
+			const shownLines = lines.slice(0, EDITS_SHOWN)
+			const digests = [
+				...new Set(
+					shownLines.flatMap((line) => [line.was, line.now]).filter((each) => each !== null),
+				),
+			]
+			const kept = new Map(
+				digests.length === 0
+					? []
+					: rows(
+							sql,
+							Schema.Struct({ digest: Schema.String, body: Schema.String, at: Schema.Int }),
+							`SELECT digest, body, at FROM doc_versions WHERE doc = ? AND digest IN (${digests.map(() => "?").join(", ")})`,
+							id,
+							...digests,
+						).map((version) => [version.digest, version]),
+			)
+			return shownLines.map((line) => {
+				const before = line.was === null ? undefined : kept.get(line.was)
+				const after = line.now === null ? undefined : kept.get(line.now)
+				const counts =
+					before === undefined || after === undefined
+						? null
+						: countsOf(compared(before.body, after.body))
+				return {
+					...line,
+					added: counts?.now ?? null,
+					removed: counts?.then ?? null,
+					undone: undone(line.seq),
+					// a text first saved before this line: brought back, not typed anew
+					restores:
+						line.undoes === null && after !== undefined && after.at < line.at ? after.at : null,
+				}
+			})
+		},
 
 		/** One kept version's text, with who saved it and when. */
 		version: (id: string, digest: string) =>

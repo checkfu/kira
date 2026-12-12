@@ -76,6 +76,7 @@ import {
 	DocListed,
 	DocVersion,
 	NewDoc,
+	TextEdit,
 } from "./Docs.ts"
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
 import { RefusalNoted } from "./Refusals.ts"
@@ -294,6 +295,13 @@ export class DocGet extends Rpc.make("DocGet", {
 export class DocVersionGet extends Rpc.make("DocVersionGet", {
 	payload: { id: Id, digest: BodyDigest },
 	success: Schema.Struct({ text: Schema.String, by: Schema.String, at: Schema.Int }),
+	error: Refused,
+}) {}
+
+/** The latest edits of a doc's text, newest first: who, what each added and removed, and what undid it. */
+export class DocEdits extends Rpc.make("DocEdits", {
+	payload: { id: Id },
+	success: Schema.Array(TextEdit),
 	error: Refused,
 }) {}
 
@@ -1223,6 +1231,7 @@ export const Api = RpcGroup.make(
 	DocList,
 	DocGet,
 	DocVersionGet,
+	DocEdits,
 	DocCreate,
 	DocEdit,
 	DocSave,

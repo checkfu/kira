@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { compared, countsOf } from "../src/doc/VersionDiff.ts"
+import { compared, countsOf } from "../src/VersionDiff.ts"
 
 // An earlier version of a doc against the text now, block by block.
 
