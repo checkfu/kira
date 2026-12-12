@@ -212,4 +212,32 @@ describe("a design file's page", () => {
 			"#ff8800",
 		)
 	})
+
+	it("gives a frame a border on every side and a shadow", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Shadow"), "0 8px 24px rgba(0, 0, 0, 0.2)")
+			yield* page.expect(HtmlLocator.label("Shadow")).toHaveValue("0 8px 24px rgba(0, 0, 0, 0.2)")
+			yield* page.change(
+				Locator.inside(HtmlLocator.role("region", { name: "Border" }), HtmlLocator.label("Width")),
+				"2px",
+			)
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Border" }),
+						HtmlLocator.label("Width"),
+					),
+				)
+				.toHaveValue("2px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")?.styles ?? {}
+		assert.strictEqual(card["box-shadow"], "0 8px 24px rgba(0, 0, 0, 0.2)")
+		assert.deepStrictEqual(
+			["top", "right", "bottom", "left"].map((side) => card[`border-${side}-width`]),
+			["2px", "2px", "2px", "2px"],
+		)
+	})
 })

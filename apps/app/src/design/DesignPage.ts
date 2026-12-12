@@ -20,7 +20,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { Inspector } from "./Inspector.ts"
+import { Inspector, shared } from "./Inspector.ts"
 import { arranged, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
 
@@ -129,7 +129,7 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	Wrote: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
-	Tinted: { prop: Schema.String, value: Schema.String, live: Schema.Boolean },
+	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
 })
 type Message = typeof DesignPageMessage.Type
@@ -244,7 +244,7 @@ export const DesignPage = Html.component({
 		tint: Schema.NullOr(
 			Schema.Struct({
 				layer: Schema.String,
-				prop: Schema.String,
+				props: Schema.Array(Schema.String),
 				value: Schema.String,
 				was: Schema.String,
 			}),
@@ -315,17 +315,22 @@ export const DesignPage = Html.component({
 			PickedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
 			PressedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
 			TogglePicker: ({ prop }) => $.evolve({ picking: prop, tint: null }),
-			Tinted: ({ prop, value, live }) => {
+			Tinted: ({ props, value, live }) => {
 				if (selected === undefined) {
 					return $.model
 				}
-				const was = selected.styles[prop] ?? ""
-				const shown = $.evolve({ tint: { layer: selected.id, prop, value, was } })
+				const was = shared(selected, props)
+				const tint = { layer: selected.id, props, value, was }
 				return live || value === was
-					? shown
-					: edit([{ _tag: "SetStyle", layer: selected.id, prop, value }]).evolve({
-							tint: { layer: selected.id, prop, value, was },
-						})
+					? $.evolve({ tint })
+					: edit(
+							props.map((prop) => ({
+								_tag: "SetStyle" as const,
+								layer: selected.id,
+								prop,
+								value,
+							})),
+						).evolve({ tint })
 			},
 			OpenedText: ({ layer }) =>
 				readFile($.queries)?.archived === true
@@ -476,8 +481,14 @@ export const DesignPage = Html.component({
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
 		const layers = (canvas?.layers ?? []).map((layer) =>
-			tint !== null && layer.id === tint.layer && (layer.styles[tint.prop] ?? "") === tint.was
-				? { ...layer, styles: { ...layer.styles, [tint.prop]: tint.value } }
+			tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
+				? {
+						...layer,
+						styles: {
+							...layer.styles,
+							...Object.fromEntries(tint.props.map((prop) => [prop, tint.value])),
+						},
+					}
 				: layer,
 		)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
@@ -640,7 +651,8 @@ export const DesignPage = Html.component({
 					picking: model.picking,
 					to: {
 						picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
-						tinted: (prop, value, live) => DesignPageMessage.Tinted({ prop, value, live }),
+						tinted: (props, value, live) =>
+							DesignPageMessage.Tinted({ props: [...props], value, live }),
 						named: (name) => DesignPageMessage.Named({ name }),
 						wrote: (content) => DesignPageMessage.Wrote({ content }),
 						styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
