@@ -1,7 +1,7 @@
 import { listToolbar } from "./ListToolbar.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
@@ -91,6 +91,7 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	PickedFilter: { value: Schema.String },
 	RemovedFilter: { field: FilterField },
 	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
+	Went: {},
 })
 
 /** How long a row the page just added stays tinted before it fades back. */
@@ -189,7 +190,12 @@ export const TasksPage = Html.component({
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
 	/** The project whose tasks to list, or null for every task. */
-	props: Schema.Struct({ project: Schema.NullOr(Schema.String), list: TaskList }),
+	props: Schema.Struct({
+		project: Schema.NullOr(Schema.String),
+		list: TaskList,
+		/** from the address (`?view=board`), so a link and a reload keep it */
+		layout: Schema.Literals(["list", "board"]),
+	}),
 	model: Schema.Struct({
 		tab: Schema.Literals(["all", "active", "backlog"]),
 		draft: DraftSchema,
@@ -198,7 +204,6 @@ export const TasksPage = Html.component({
 		palette: Schema.NullOr(PaletteState),
 		chosen: Chosen,
 		filterMenu: FilterMenu,
-		layout: Schema.Literals(["list", "board"]),
 	}),
 	message: TasksPageMessage,
 	queries: {
@@ -217,7 +222,7 @@ export const TasksPage = Html.component({
 							? tab
 							: tab.filter((status) => filter.statuses?.includes(status))
 				// the board reads its own columns
-				return filter === undefined || onBoard(props.list, model.layout)
+				return filter === undefined || onBoard(props.list, props.layout)
 					? undefined
 					: {
 							order: props.list === "triage" ? ("oldest" as const) : ("board" as const),
@@ -246,7 +251,6 @@ export const TasksPage = Html.component({
 		palette: null,
 		chosen: nothingChosen,
 		filterMenu: null,
-		layout: "list",
 	}),
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
@@ -261,7 +265,22 @@ export const TasksPage = Html.component({
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return TasksPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
-			ChoseLayout: ({ layout }) => $.evolve({ layout }),
+			// the layout lives in the address: choosing one replaces it, and the page follows
+			ChoseLayout: ({ layout }) => {
+				const search = layout === "board" ? { view: "board" as const } : {}
+				const { project, list } = $.props
+				return $.run(
+					Router.replace(
+						AppRoute,
+						project !== null
+							? AppRoute.ProjectTasks({ params: { id: project }, search })
+							: list === "mine"
+								? AppRoute.MyTasks({ search })
+								: AppRoute.Tasks({ search }),
+					).pipe(Command.as(TasksPageMessage.Went())),
+				)
+			},
+			Went: () => $.model,
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
 			TypedFilter: ({ query }) =>
@@ -489,7 +508,7 @@ export const TasksPage = Html.component({
 							key: "layout",
 							label: "Layout",
 							size: "sm",
-							value: model.layout,
+							value: h.props.layout,
 							options: [
 								{ value: "list", label: "List" },
 								{ value: "board", label: "Board" },
@@ -499,7 +518,7 @@ export const TasksPage = Html.component({
 						}),
 				),
 			),
-			onBoard(h.props.list, model.layout)
+			onBoard(h.props.list, h.props.layout)
 				? boardFilter === undefined
 					? null
 					: TaskBoard(h, {
