@@ -20,6 +20,8 @@ export interface Sitter {
 	/** Keeps the seat on the socket itself. */
 	readonly sit: (seat: Seat) => void
 	readonly send: (text: string) => void
+	/** Ends the socket: its page is no longer let in. */
+	readonly close: () => void
 }
 
 /** The longest message a page may send here; a longer one is dropped unread. */
@@ -88,6 +90,8 @@ export const toldOf = (here: string, people: ReadonlyArray<string>): string =>
 export const makeRoom = (io: {
 	readonly sitters: () => ReadonlyArray<Sitter>
 	readonly mayRead: (person: string, id: string) => boolean
+	/** Whether this person was removed from the workspace: their pages are let in no longer. */
+	readonly removed: (person: string) => boolean
 	/** The time now, in milliseconds: what a socket's points are counted against. */
 	readonly now: () => number
 }) => {
@@ -124,14 +128,33 @@ export const makeRoom = (io: {
 			}
 		}
 	}
+	/** A socket is going: the others on its record are told it is gone. */
+	const leave = (sitter: Sitter) => {
+		counts.delete(sitter.seat.tab)
+		if (sitter.seat.here !== null) {
+			point(sitter, sitter.seat.here, "null")
+			announce(sitter.seat.here, sitter)
+		}
+	}
 	return {
 		/**
-		 * The board changed: anyone seated on a record they may no longer read (removed from the
+		 * The board changed, or someone was let go: a removed person's pages are closed.
+		 * Otherwise: anyone seated on a record they may no longer read (removed from the
 		 * workspace, or the record put away) loses the seat. Their own page is told nobody is
 		 * there, and those left are told who is.
 		 */
 		checked: (): void => {
 			for (const sitter of io.sitters()) {
+				if (io.removed(sitter.seat.person)) {
+					// removed: every page of theirs goes, and those left on its record are told
+					leave(sitter)
+					try {
+						sitter.close()
+					} catch {
+						// already closed
+					}
+					continue
+				}
 				const here = sitter.seat.here
 				if (here === null || io.mayRead(sitter.seat.person, here)) {
 					continue
@@ -198,12 +221,6 @@ export const makeRoom = (io: {
 			}
 		},
 		/** A page's socket closed: the others on its record are told it is gone. */
-		left: (sitter: Sitter): void => {
-			counts.delete(sitter.seat.tab)
-			if (sitter.seat.here !== null) {
-				point(sitter, sitter.seat.here, "null")
-				announce(sitter.seat.here, sitter)
-			}
-		},
+		left: (sitter: Sitter): void => leave(sitter),
 	}
 }
