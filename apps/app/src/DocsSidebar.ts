@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CreateDoc, Docs, failureText } from "./Kira.ts"
+import { CreateDoc, Docs, failureText, liveProjectsOf, Projects } from "./Kira.ts"
 import { AppRoute, docHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -45,6 +45,20 @@ const styles = stylex.create({
 		cursor: "pointer",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	section: { display: "flex", flexDirection: "column", gap: 2, marginBlockStart: 12 },
+	project: {
+		margin: 0,
+		paddingInline: 8,
+		height: 24,
+		display: "flex",
+		alignItems: "center",
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
 	},
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	current: { backgroundColor: color.hover, color: color.fg },
@@ -87,7 +101,10 @@ export const DocsSidebar = Html.component({
 	props: Schema.Struct({ current: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DocsSidebarMessage,
-	queries: { docs: { query: Docs, args: () => ({ filter: {} }) } },
+	queries: {
+		docs: { query: Docs, args: () => ({ filter: {} }) },
+		projects: { query: Projects, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ error: null }),
 	update: ($, message) =>
@@ -134,7 +151,16 @@ export const DocsSidebar = Html.component({
 					),
 				})
 				.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title))
-		const top = rows(null, 0)
+		// docs with no project first, then each project's; a doc on a task shows on its task
+		const tops = under.get(null) ?? []
+		const tree = (doc: DocListed) => [row(doc, 0), ...rows(`doc:${doc.id}`, 1)]
+		const loose = tops.filter((doc) => doc.project === null).flatMap(tree)
+		const sections = liveProjectsOf(h.queries.projects)
+			.map((project) => ({
+				project,
+				docs: tops.filter((doc) => doc.project === project.id).flatMap(tree),
+			}))
+			.filter((section) => section.docs.length > 0)
 		return h.nav.attrs({ "aria-label": "Docs", ...sx(styles.root) }).children(
 			h.h2.attrs(sx(styles.heading)).children("Docs"),
 			h.button
@@ -143,9 +169,15 @@ export const DocsSidebar = Html.component({
 				.children(FrameIcon(h, "plus"), "New doc"),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-			top.length === 0 && AsyncResult.isSuccess(h.queries.docs)
+			tops.length === 0 && AsyncResult.isSuccess(h.queries.docs)
 				? h.p.attrs(sx(styles.empty)).children("No docs yet.")
-				: top,
+				: loose,
+			sections.map(({ project, docs: inside }) =>
+				h.section
+					.key(project.id)
+					.attrs({ "aria-label": project.title, ...sx(styles.section) })
+					.children(h.h3.attrs(sx(styles.project)).children(project.title), inside),
+			),
 		)
 	},
 })

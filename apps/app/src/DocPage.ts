@@ -9,6 +9,10 @@ import {
 	DocGet,
 	EditDoc,
 	failureText,
+	People,
+	peopleOf,
+	Projects,
+	projectsOf,
 	readFailed,
 	ReadDoc,
 	refusedAs,
@@ -46,6 +50,7 @@ const styles = stylex.create({
 	},
 	head: { display: "flex", alignItems: "flex-start", gap: 12 },
 	title: { flexGrow: 1 },
+	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 	welcome: {
 		margin: 0,
@@ -90,6 +95,10 @@ const DocBody = Html.component({
 		/** the digest of `text`, as the board has it */
 		body: Schema.String,
 		archived: Schema.Boolean,
+		/** who started it, by name */
+		by: Schema.String,
+		/** its project's name: its own at the top, its top's under a doc */
+		project: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({
 		blocks: Schema.Array(Block),
@@ -269,6 +278,9 @@ const DocBody = Html.component({
 				!props.archived &&
 					recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
 			),
+			h.p
+				.attrs(sx(styles.meta))
+				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
 			props.archived && h.p.attrs(sx(record.archived)).children("This doc is archived."),
 			model.theirs &&
 				InlineNotice(h, {
@@ -311,7 +323,11 @@ export const DocPage = Html.component({
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
-	queries: { detail: { query: DocGet, args: ({ props }) => ({ id: props.id }) } },
+	queries: {
+		detail: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
+		people: { query: People, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
+	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
@@ -346,6 +362,11 @@ export const DocPage = Html.component({
 								text: doc.text,
 								body: doc.body,
 								archived: doc.archived || doc.hidden,
+								by:
+									peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
+									doc.createdBy,
+								project:
+									projectsOf(h.queries.projects).find((p) => p.id === doc.project)?.title ?? null,
 							},
 						}),
 			),
