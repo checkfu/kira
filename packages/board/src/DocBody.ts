@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { apply, empty, fromMarkdown, toMarkdown } from "./Body.ts"
+import { apply, empty, fromMarkdown, settled, toMarkdown } from "./Body.ts"
 import type { Applied, Body, Item, Op, Outcome } from "./Body.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -28,6 +28,7 @@ const ItemRow = Schema.Struct({
 	place: Schema.String,
 	content: Schema.String,
 	deleted: Schema.String,
+	gap: Schema.String,
 	seq: Schema.Int,
 })
 /** An item as a screen is told it: with the seq of its last change. */
@@ -37,7 +38,7 @@ const OpRow = Schema.Struct({
 	id: Schema.String,
 	item: Schema.String,
 	action: Schema.Literals(["add", "set"]),
-	slot: Schema.Literals(["place", "content", "deleted"]),
+	slot: Schema.Literals(["place", "content", "deleted", "gap"]),
 	before: Schema.NullOr(Schema.String),
 	after: Schema.String,
 	kind: Schema.NullOr(Schema.String),
@@ -55,7 +56,7 @@ const itemsOf = (sql: Sql, doc: string): ReadonlyArray<ItemTold> =>
 	rows(
 		sql,
 		ItemRow,
-		"SELECT item AS id, kind, place, content, deleted, seq FROM doc_items WHERE doc = ?",
+		"SELECT item AS id, kind, place, content, deleted, gap, seq FROM doc_items WHERE doc = ?",
 		doc,
 	)
 
@@ -85,15 +86,16 @@ const write = (sql: Sql, doc: string, before: Body, after: Body, seq: number) =>
 	for (const item of after.items.values()) {
 		if (before.items.get(item.id) !== item) {
 			sql.run(
-				`INSERT INTO doc_items (doc, item, kind, place, content, deleted, seq) VALUES (?, ?, ?, ?, ?, ?, ?)
+				`INSERT INTO doc_items (doc, item, kind, place, content, deleted, gap, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (doc, item) DO UPDATE SET place = excluded.place, content = excluded.content,
-					deleted = excluded.deleted, seq = excluded.seq`,
+					deleted = excluded.deleted, gap = excluded.gap, seq = excluded.seq`,
 				doc,
 				item.id,
 				item.kind,
 				item.place,
 				item.content,
 				item.deleted,
+				item.gap,
 				seq,
 			)
 		}
@@ -220,7 +222,7 @@ export const makeDocBody = (sql: Sql) => ({
 			return
 		}
 		const before = bodyOf(sql, doc)
-		if (toMarkdown(before) === text) {
+		if (toMarkdown(before) === settled(text)) {
 			return
 		}
 		const seq = head.seq + 1

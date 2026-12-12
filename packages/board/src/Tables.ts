@@ -693,4 +693,8 @@ CREATE TABLE beats (
 );
 INSERT INTO beats (only, count) VALUES (1, 0);
 `,
+	`
+-- How many blank lines a doc's text has before a block: with it the items say the text exactly.
+ALTER TABLE doc_items ADD COLUMN gap TEXT NOT NULL DEFAULT '1';
+`,
 ]

@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { Schema } from "effect"
-import { toMarkdown } from "../src/Body.ts"
+import { settled, toMarkdown } from "../src/Body.ts"
 import type { Op } from "../src/Body.ts"
 import { makeBoard } from "../src/Board.ts"
 import { SITTING_OPS } from "../src/DocBody.ts"
@@ -275,8 +275,9 @@ const itemsText = (sql: Sql, id: string): string | null => {
 			place: Schema.String,
 			content: Schema.String,
 			deleted: Schema.String,
+			gap: Schema.String,
 		}),
-		"SELECT item AS id, kind, place, content, deleted FROM doc_items WHERE doc = ?",
+		"SELECT item AS id, kind, place, content, deleted, gap FROM doc_items WHERE doc = ?",
 		id,
 	)
 	return found.length === 0
@@ -291,7 +292,10 @@ describe("the items never go stale", () => {
 		const digest = () => made.docs.get("d")?.body ?? ""
 		const inStep = (after: string) => {
 			const made = itemsText(sql, "d")
-			assert.isTrue(made === null || made === text(), `${after}: items say ${JSON.stringify(made)}`)
+			assert.isTrue(
+				made === null || made === settled(text()),
+				`${after}: items say ${JSON.stringify(made)}, the text is ${JSON.stringify(text())}`,
+			)
 		}
 		const agent: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 20_000 }
 		inStep("created")
@@ -309,6 +313,13 @@ describe("the items never go stale", () => {
 		// the door's save
 		made.docs.save("d", digest(), "Rewritten by an agent.\n", agent, "s3")
 		inStep("saved through the door")
+		// text as an agent may space it: a loose list, extra blank lines, code against a
+		// paragraph, no newline at the end
+		const loose = "\n# Plan\n\n\n- a\n\n- b\ntext\n```\ncode\n```\nmore\n\n1. one\n2. two"
+		made.docs.save("d", digest(), loose, { ...agent, at: 21_000 }, "s3b")
+		assert.strictEqual(text(), loose)
+		assert.strictEqual(itemsText(sql, "d"), settled(loose))
+		inStep("saved through the door, spaced its own way")
 		// an undo of that save
 		const last = made.history("doc", "d").findLast((line) => line.field === "body")
 		made.undo(last?.seq ?? 0, ada(30_000), "u1")
