@@ -606,6 +606,45 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect("a session says where it was talked about: the messages that name it", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const ada = person("ada@example.com", 4)
+			const machine = `machine_${"d".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, ada)
+			board.channels.create({ id: "c1", title: "general" }, ada, "c1")
+			for (const id of ["code_one", "code_one_more"]) {
+				yield* api.CodeStart(
+					{ session: { id, title: id, machine, harness: "codex" }, key: `s:${id}` },
+					ADA,
+				)
+			}
+			const say = (id: string, body: string) =>
+				api.MessagePost({ message: { id, homeType: "channel", home: "c1", body }, key: id }, ADA)
+			yield* say("m1", "Look at /code/code_one before lunch")
+			yield* say("m2", "and https://kira.example/code/code_one too")
+			// another session's address that starts the same, a path that only ends the same, and no address
+			yield* say("m3", "not this: /code/code_one_more")
+			yield* say("m4", "nor this: /docs/code/code_one")
+			yield* say("m5", "code_one, by name alone")
+			yield* say("m6", "retracted: /code/code_one")
+			board.messages.edit("m6", "archived", false, true, ada, "r6")
+			const discussed = (yield* api.CodeGet({ id: "code_one" }, ADA)).discussed
+			assert.deepStrictEqual(
+				discussed.map((message) => [message.id, message.homeTitle]),
+				[
+					["m2", "general"],
+					["m1", "general"],
+				],
+			)
+			assert.deepStrictEqual(
+				(yield* api.CodeGet({ id: "code_one_more" }, ADA)).discussed.map((message) => message.id),
+				["m3"],
+			)
+		}),
+	)
+
 	it.effect("a thread says, under each message, the Code sessions asked for in it", () =>
 		Effect.gen(function* () {
 			const board = joined()

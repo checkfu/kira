@@ -14,9 +14,11 @@ import {
 	liveProjectsOf,
 	Machines,
 	People,
+	prefixShown,
 	Projects,
 } from "./Kira.ts"
-import { projectHref } from "./routes.ts"
+import { issueKey } from "./Issue.ts"
+import { channelHref, docHref, issueHref, projectHref } from "./routes.ts"
 import { LineState, TerminalView } from "./Terminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { terminal } from "./terminal.stylex.ts"
@@ -93,6 +95,21 @@ const styles = stylex.create({
 	},
 	person: { color: color.fg, fontWeight: 500 },
 	asked: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
+	// where it was talked about: one quiet line under the header, which scrolls sideways before it wraps
+	discussed: {
+		display: "flex",
+		alignItems: "center",
+		columnGap: space.md,
+		paddingBlock: space.xs,
+		paddingInline: space.xl,
+		overflowX: "auto",
+		whiteSpace: "nowrap",
+		fontSize: font.meta,
+		color: color.muted,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+	},
 	dot: {
 		inlineSize: 7,
 		blockSize: 7,
@@ -206,6 +223,27 @@ export const CodeTerminalPage = Html.component({
 					)?.client ??
 					"a bot")
 		const from = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.asked ?? null
+		// where it was talked about: each home once, the one it was named in latest first
+		const prefix = prefixShown(h.queries.me)
+		const homes = new Map<string, { readonly href: string; readonly words: string }>()
+		for (const message of Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.discussed ??
+			[]) {
+			if (!homes.has(message.home)) {
+				homes.set(
+					message.home,
+					message.homeNumber !== null
+						? {
+								href: issueHref(prefix, { number: message.homeNumber, title: message.homeTitle }),
+								words: `${issueKey(prefix, { number: message.homeNumber })} ${message.homeTitle}`,
+							}
+						: message.homeType === "channel"
+							? { href: channelHref(message.home), words: `# ${message.homeTitle}` }
+							: message.homeType === "doc"
+								? { href: docHref(message.home), words: message.homeTitle }
+								: { href: projectHref(message.home), words: message.homeTitle },
+				)
+			}
+		}
 		const machineName = machine?.name ?? "its machine"
 		const up = model.line?.online ?? machine?.online === true
 		const person =
@@ -237,6 +275,16 @@ export const CodeTerminalPage = Html.component({
 							harnessLabel(card.harness),
 						),
 			),
+			homes.size > 0 &&
+				h.nav.attrs({ "aria-label": "Discussed in", ...sx(styles.discussed) }).children(
+					h.span.children("Discussed in"),
+					[...homes].map(([home, { href, words }]) =>
+						h.a
+							.key(home)
+							.attrs({ href, ...sx(styles.asked) })
+							.children(words),
+					),
+				),
 			h.div.attrs(sx(styles.body)).children(
 				card !== undefined && life?._tag === "NotStarted"
 					? // its machine could not start it: there was never a terminal

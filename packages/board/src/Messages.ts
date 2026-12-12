@@ -113,6 +113,20 @@ const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED })
 const COLUMNS =
 	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, created_at AS createdAt, updated_at AS updatedAt, " +
 	"(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt"
+/** Messages that stand, each with its home's title: not retracted ones, nor ones whose home is archived. */
+const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
+					messages.author, messages.by, messages.body,
+					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt, messages.spot_item AS spotItem,
+					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
+					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
+					COALESCE(issues.title, projects.title, channels.title, docs.title) AS homeTitle, issues.number AS homeNumber
+				FROM messages
+				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
+				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
+				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
+				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
+				WHERE messages.archived = 0 AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0`
+
 /** A row as the message it is. */
 const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: R) => ({
 	...row,
@@ -382,23 +396,46 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			return rows(
 				sql,
 				FoundRow,
-				`SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
-					messages.author, messages.by, messages.body,
-					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt, messages.spot_item AS spotItem,
-					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
-					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
-					COALESCE(issues.title, projects.title, channels.title, docs.title) AS homeTitle, issues.number AS homeNumber
-				FROM messages
-				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
-				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
-				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
-				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
-				WHERE messages.archived = 0 AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived) = 0
+				`${FOUND}
 					AND ${found.where.join(" AND ")}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				...found.binds,
 				take,
 			).map(shaped)
+		},
+
+		/**
+		 * The messages that name a Code session by its address, newest first:
+		 * where it was talked about. Only ones that stand, in a home that stands.
+		 */
+		naming: (session: string, take: number): ReadonlyArray<MessageFound> => {
+			const address = `/code/${session}`
+			// the address whole: not the start of a longer one, nor the end of another path
+			const whole = (body: string) => {
+				for (let at = body.indexOf(address); at !== -1; at = body.indexOf(address, at + 1)) {
+					const before = body.slice(0, at)
+					const after = body.charAt(at + address.length)
+					if (
+						!/[\w-]/u.test(after) &&
+						(/(?:^|[^\w/#-])$/u.test(before) || /https?:\/\/[\w.:-]+$/u.test(before))
+					) {
+						return true
+					}
+				}
+				return false
+			}
+			return rows(
+				sql,
+				FoundRow,
+				`${FOUND}
+					AND instr(messages.body, ?) > 0
+				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
+				address,
+				take * 5,
+			)
+				.filter((row) => whole(row.body))
+				.slice(0, take)
+				.map(shaped)
 		},
 
 		/**
