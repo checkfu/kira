@@ -15,7 +15,7 @@ import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeHome } from "./CodeHomePage.ts"
-import { CodeSession } from "./CodeSessionPage.ts"
+import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
@@ -246,7 +246,10 @@ export const app = createApp({
 			case "CodeMachines":
 				return CodeMachinesPage(h, { key: "code-machines", props: {} })
 			case "CodeSession":
-				return CodeSession(h, { key: `code:${route.params.id}`, props: { id: route.params.id } })
+				return CodeTerminalPage(h, {
+					key: `code:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Agents":
 				return AgentsPage(h, { key: "agents", props: { shows: { _tag: "Sessions" } } })
 			case "AgentSession":
