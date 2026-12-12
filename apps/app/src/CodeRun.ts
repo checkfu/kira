@@ -145,12 +145,14 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 	invalidates: () => [CodeSessions, TeamCodeSessions],
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			KiraClient,
-			(client) =>
-				({ id }: { readonly id: string }) =>
-					UiRpc.wrap(Effect.asVoid(client.CodeRetry({ id }))),
-		),
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const random = yield* SecureRandom.SecureRandom
+			return ({ id }: { readonly id: string }) =>
+				Effect.flatMap(random.uuidV4(), (key) =>
+					UiRpc.wrap(Effect.asVoid(client.CodeRetry({ id, key }))),
+				)
+		}),
 	)
 }
 

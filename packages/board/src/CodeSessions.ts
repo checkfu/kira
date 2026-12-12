@@ -38,6 +38,9 @@ export const HOSTED_HARNESS = "pi"
 export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineHarness.literals])
 export type CodeHarness = typeof CodeHarness.Type
 
+/** What is said where a hosted session is asked for and this workspace has no host. */
+export const NO_HOST = "Coding sessions are not set up on this workspace."
+
 /** The model a hosted session runs on, as the host names it. */
 export const CodeModel = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
@@ -440,10 +443,25 @@ export const makeCodeSessions = (
 			learned(id, "failure", failure, actor, key),
 
 		/**
-		 * Whether its owner may start its run again: it is theirs, not archived,
-		 * and its last start failed. Answers the session for the server to start.
+		 * The hosted sessions that wait for a run: started, with no run and no
+		 * failed start, the oldest first. Whoever holds the board asks the host
+		 * for each one's run; one whose start failed waits for `retry` instead.
 		 */
-		retry: (id: string, actor: Actor): CodeSession => {
+		unstarted: (take: number): ReadonlyArray<CodeSession> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS}, prompt FROM code_sessions
+				WHERE machine IS NULL AND checkfu IS NULL AND failure IS NULL AND archived = 0 AND prompt IS NOT NULL
+				ORDER BY created_at, id LIMIT ?`,
+				take,
+			).flatMap(sessionOf),
+
+		/**
+		 * Its owner starts its run again after a failed start: the failure is
+		 * put away, so the session waits for a run as a new one does.
+		 */
+		retry: (id: string, actor: Actor, key: string): CodeSession => {
 			const session = existing(id)
 			ownedBy(session.owner, actor)
 			if (session.archived) {
@@ -458,7 +476,11 @@ export const makeCodeSessions = (
 			if (session.life._tag !== "NotStarted" || session.prompt === null) {
 				throw refusal("BadInput", "This session is still starting.")
 			}
-			return session
+			records.once(key, () => {
+				records.set("code_session", id, "failure", null, actor, key)
+				return id
+			})
+			return existing(id)
 		},
 
 		/** Its machine started its terminal: one terminal, never another. */
