@@ -1,0 +1,156 @@
+import type { EndedHow } from "@kira/board/Automations"
+import type { Board } from "@kira/board/Board"
+import * as Effect from "effect/Effect"
+import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
+
+/**
+ * Automations run on Checkfu. Each pass, in order: queued runs that will never start end; the live
+ * version of each that is on goes to Checkfu if it lacks it; each one's oldest queued run starts;
+ * and runs going are read and mirrored until they end. A run of one turned off is stopped, and so
+ * is one past its budget. A call that fails is tried again on the next pass; a run Checkfu refuses
+ * outright fails.
+ */
+
+/** How often a run that is going is read again. */
+export const FOLLOW_EVERY = 15_000
+
+/**
+ * What Kira counts a run as spending, in cents, until Checkfu reports cost: the input tokens of its
+ * model calls at three dollars a million, rounded up.
+ */
+export const CENTS_PER_MILLION_TOKENS = 300
+export const spentOf = (run: CheckfuRun): number => {
+	const tokens = run.steps.reduce(
+		(sum, step) => sum + (step.input_tokens ?? 0) + (step.guard?.input_tokens ?? 0),
+		0,
+	)
+	return Math.ceil((tokens * CENTS_PER_MILLION_TOKENS) / 1_000_000)
+}
+
+/** How a run Checkfu says is over ended; undefined while it goes. */
+export const endedHowOf = (status: string): EndedHow | undefined => {
+	switch (status) {
+		case "succeeded":
+			return "done"
+		case "failed":
+			return "failed"
+		case "cancelled":
+		case "skipped":
+			return "stopped"
+		default:
+			return undefined
+	}
+}
+
+/** Refused outright: asking again will not change the answer. */
+const refused = (error: CheckfuError) =>
+	error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
+
+type Calls = Pick<Checkfu, "twin" | "runAutomation" | "automationRun" | "cancelRun">
+
+export const makeAutomationRunner = (
+	board: Board,
+	checkfu: Calls | undefined,
+	now: () => number,
+) => {
+	/** When the next pass is due: now with anything to send or start, soon with runs going. */
+	const nextDue = (at: number): number | null => {
+		if (checkfu === undefined) {
+			return null
+		}
+		const work = board.automations.work()
+		if (work.send.length > 0 || work.start.length > 0) {
+			return at
+		}
+		return work.follow.length > 0 ? at + FOLLOW_EVERY : null
+	}
+
+	const pass: Effect.Effect<void> = Effect.gen(function* () {
+		if (checkfu === undefined) {
+			return
+		}
+		board.automations.tidy(now())
+		for (const each of board.automations.work().send) {
+			if ("problems" in each.translated) {
+				board.automations.unsendable(each.id, each.translated.problems, now())
+				continue
+			}
+			const sent = yield* Effect.result(
+				checkfu.twin({
+					kiraId: each.id,
+					title: each.title,
+					digest: each.digest,
+					checkfuId: each.checkfuId,
+					graph: each.translated.graph,
+				}),
+			)
+			if (sent._tag === "Success") {
+				board.automations.sent(each.id, sent.success, each.digest)
+			} else {
+				yield* Effect.logWarning(
+					`automations: ${each.id} could not be sent: ${sent.failure.message}`,
+				)
+				if (refused(sent.failure)) {
+					board.automations.unsendable(
+						each.id,
+						[{ step: "", why: `Checkfu refused it: ${sent.failure.message}` }],
+						now(),
+					)
+				}
+			}
+		}
+		for (const { run, checkfuId } of board.automations.work().start) {
+			const input = {
+				run: run.id,
+				automation: run.automation,
+				cause: run.cause,
+				for: run.forPerson,
+			}
+			const queued = yield* Effect.result(checkfu.runAutomation(checkfuId, run.id, input))
+			if (queued._tag === "Success") {
+				board.automations.started(run.id, queued.success, now())
+			} else if (refused(queued.failure)) {
+				// it never started: counted as a failure, so a run that can never start turns it off
+				board.automations.ended(run.id, "failed", 0, now())
+			} else {
+				yield* Effect.logWarning(
+					`automations: ${run.id} could not start: ${queued.failure.message}`,
+				)
+			}
+		}
+		for (const going of board.automations.work().follow) {
+			if (!going.on) {
+				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
+				if (stopped._tag === "Success") {
+					board.automations.ended(going.run, "stopped", 0, now())
+				}
+				continue
+			}
+			const read = yield* Effect.result(checkfu.automationRun(going.checkfuRun))
+			if (read._tag === "Failure") {
+				yield* Effect.logWarning(
+					`automations: ${going.run} could not be read: ${read.failure.message}`,
+				)
+				continue
+			}
+			const spent = spentOf(read.success)
+			const how = endedHowOf(read.success.status)
+			if (how !== undefined) {
+				board.automations.ended(going.run, how, spent, now())
+			} else if (spent > going.budget) {
+				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
+				if (stopped._tag === "Success") {
+					board.automations.ended(going.run, "over_budget", spent, now())
+				}
+			} else {
+				board.automations.mirrored(
+					going.run,
+					{ waitingOn: read.success.wait === undefined ? null : read.success.wait.node, spent },
+					now(),
+				)
+			}
+		}
+	})
+
+	return { nextDue, pass }
+}

@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { graphOf } from "./AutomationGraph.ts"
+import type { Translated } from "./AutomationGraph.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { personOnly } from "./People.ts"
@@ -405,6 +407,27 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
 	outside, budget, spent, depth, state, ended_how AS endedHow, created_at AS createdAt,
 	started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
 
+/** How a run ended. Over its budget counts as failed. */
+export type EndedHow = "done" | "failed" | "stopped" | "over_budget"
+
+/** What the runner has to do: see `work`. */
+export interface Work {
+	readonly send: ReadonlyArray<{
+		readonly id: string
+		readonly title: string
+		readonly digest: string
+		readonly checkfuId: string | null
+		readonly translated: Translated
+	}>
+	readonly start: ReadonlyArray<{ readonly run: AutomationRun; readonly checkfuId: string }>
+	readonly follow: ReadonlyArray<{
+		readonly run: string
+		readonly checkfuRun: string
+		readonly budget: number
+		readonly on: boolean
+	}>
+}
+
 /** The records an event trigger listens to, by type, and the table each is kept in. */
 const EVENT_TABLES: ReadonlyMap<string, string> = new Map([
 	["issue", "issues"],
@@ -725,6 +748,31 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 			)
 			return { outcome: "admitted", run }
 		})
+
+	const runOf = (run: string): AutomationRun | undefined => {
+		const row = rows(sql, RunRow, `${RUN} WHERE id = ?`, run)[0]
+		return row === undefined ? undefined : { ...row, outside: row.outside === 1 }
+	}
+	/** A queued run ends unstarted, saying why in the trigger kept. */
+	const stopRun = (id: string, run: string, why: string, at: number) => {
+		const actor = automationsActor(at)
+		sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", at, run)
+		records.set("automation_run", run, "ended_how", "stopped", actor, `stop:${run}:how`)
+		records.set("automation_run", run, "state", "ended", actor, `stop:${run}`)
+		sql.run("UPDATE automation_triggers SET why = ? WHERE automation = ? AND run = ?", why, id, run)
+	}
+	/** Its queued runs end unstarted. */
+	const stopQueued = (id: string, why: string, at: number) => {
+		for (const { run } of rows(
+			sql,
+			Schema.Struct({ run: Schema.String }),
+			"SELECT id AS run FROM automation_runs WHERE automation = ? AND state = 'queued' ORDER BY number",
+			id,
+		)) {
+			stopRun(id, run, why, at)
+		}
+		sql.run("UPDATE automations SET waiting = 0 WHERE id = ?", id)
+	}
 
 	return {
 		get: read,
@@ -1095,6 +1143,254 @@ export const makeAutomations = (sql: Sql, records: Records, botReady: (bot: stri
 					return id
 				}),
 			),
+
+		/**
+		 * What the runner does next. Automations that are on whose live version Checkfu lacks are
+		 * sent first; then each one's oldest queued run starts, one at a time per automation, once
+		 * Checkfu holds the version it is pinned to; runs started are followed until they end; and
+		 * runs of one turned off stop.
+		 */
+		work: (): Work => {
+			const twins = rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					title: Schema.String,
+					digest: Schema.String,
+					checkfuId: Schema.NullOr(Schema.String),
+					definition: Schema.fromJsonString(Definition),
+				}),
+				`SELECT automations.id, automations.title, automations.live_digest AS digest,
+					automations.checkfu_id AS checkfuId, automation_versions.definition
+				FROM automations
+				JOIN automation_versions ON automation_versions.automation = automations.id
+					AND automation_versions.number = automations.live
+				WHERE automations.turned_on = 1 AND automations.archived = 0
+					AND automations.live_digest IS NOT NULL
+					AND automations.checkfu_digest IS NOT automations.live_digest`,
+			)
+			const checkfuOf = (other: string) =>
+				rows(
+					sql,
+					Schema.Struct({ checkfuId: Schema.NullOr(Schema.String) }),
+					"SELECT checkfu_id AS checkfuId FROM automations WHERE id = ?",
+					other,
+				)[0]?.checkfuId ?? undefined
+			const send = twins.map(({ definition, ...twin }) => ({
+				...twin,
+				translated: graphOf(definition, checkfuOf),
+			}))
+			const start = rows(
+				sql,
+				Schema.Struct({ ...RunRow.fields, checkfuId: Schema.String }),
+				`SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
+					run.for_person AS forPerson, run.outside, run.budget, run.spent, run.depth, run.state,
+					run.ended_how AS endedHow, run.created_at AS createdAt, run.started_at AS startedAt,
+					run.ended_at AS endedAt, automations.checkfu_id AS checkfuId
+				FROM automation_runs AS run
+				JOIN automations ON automations.id = run.automation
+				WHERE run.state = 'queued' AND automations.turned_on = 1 AND automations.run_in_flight IS NULL
+					AND automations.checkfu_id IS NOT NULL AND automations.checkfu_digest = automations.live_digest
+					AND run.version = automations.live
+					AND run.number = (SELECT MIN(number) FROM automation_runs
+						WHERE automation = run.automation AND state = 'queued')
+				ORDER BY run.created_at, run.id`,
+			)
+			const follow = rows(
+				sql,
+				Schema.Struct({
+					run: Schema.String,
+					checkfuRun: Schema.String,
+					budget: Schema.Int,
+					on: Flag,
+				}),
+				`SELECT run.id AS run, run.checkfu_run AS checkfuRun, run.budget, automations.turned_on AS "on"
+				FROM automation_runs AS run
+				JOIN automations ON automations.id = run.automation
+				WHERE run.state IN ('running', 'waiting') AND run.checkfu_run IS NOT NULL
+				ORDER BY run.started_at, run.id`,
+			)
+			return {
+				send,
+				start: start.map(({ checkfuId, ...run }) => ({
+					run: { ...run, outside: run.outside === 1 },
+					checkfuId,
+				})),
+				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
+			}
+		},
+
+		/** Checkfu holds this digest of it now, under this id. */
+		sent: (id: string, checkfuId: string, digest: string) =>
+			sql.run(
+				"UPDATE automations SET checkfu_id = ?, checkfu_digest = ? WHERE id = ?",
+				checkfuId,
+				digest,
+				id,
+			),
+
+		/**
+		 * The live version cannot go to Checkfu: it is turned off, saying why in its history, and the
+		 * runs it queued end unstarted.
+		 */
+		unsendable: (id: string, problems: ReadonlyArray<Problem>, at: number) =>
+			sql.atomically(() => {
+				if (!existing(id).on) {
+					return
+				}
+				records.set(
+					"automation",
+					id,
+					"turned_on",
+					false,
+					automationsActor(at),
+					`unsendable:${id}:${at}`,
+				)
+				stopQueued(
+					id,
+					`Checkfu cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`,
+					at,
+				)
+			}),
+
+		/** Checkfu took the run: it is the one in flight now. */
+		started: (run: string, checkfuRun: string, at: number) =>
+			sql.atomically(() => {
+				const known = runOf(run)
+				if (known === undefined || known.state !== "queued") {
+					return
+				}
+				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
+				sql.run(
+					"UPDATE automations SET run_in_flight = ?, waiting = MAX(waiting - 1, 0) WHERE id = ?",
+					run,
+					known.automation,
+				)
+				const actor = automationsActor(at)
+				records.set("automation_run", run, "checkfu_run", checkfuRun, actor, `start:${run}:checkfu`)
+				records.set("automation_run", run, "state", "running", actor, `start:${run}`)
+			}),
+
+		/**
+		 * What Checkfu says of a run that is going: whether it waits, and on what, and what it has
+		 * spent. Only what changed is written.
+		 */
+		mirrored: (
+			run: string,
+			seen: { readonly waitingOn: string | null; readonly spent: number },
+			at: number,
+		) =>
+			sql.atomically(() => {
+				const known = runOf(run)
+				if (known === undefined || known.state === "ended" || known.state === "queued") {
+					return
+				}
+				const actor = automationsActor(at)
+				const state = seen.waitingOn === null ? "running" : "waiting"
+				if (known.state !== state) {
+					records.set("automation_run", run, "state", state, actor, `mirror:${run}:${state}:${at}`)
+				}
+				const waitingOn = rows(
+					sql,
+					Schema.Struct({ waitingOn: Schema.NullOr(Schema.String) }),
+					"SELECT waiting_on AS waitingOn FROM automation_runs WHERE id = ?",
+					run,
+				)[0]?.waitingOn
+				if ((waitingOn ?? null) !== seen.waitingOn) {
+					records.set(
+						"automation_run",
+						run,
+						"waiting_on",
+						seen.waitingOn,
+						actor,
+						`mirror:${run}:on:${at}`,
+					)
+				}
+				if (seen.spent > known.spent) {
+					records.set(
+						"automation_run",
+						run,
+						"spent",
+						seen.spent,
+						actor,
+						`mirror:${run}:spent:${at}`,
+					)
+				}
+			}),
+
+		/**
+		 * A run is over: done, failed, stopped, or over its budget. Failures in a row are counted, and
+		 * at its limit the automation turns itself off, saying so in its history; anything else starts
+		 * the count again. A queued run Checkfu refused ends here too. Told twice, it ends once.
+		 */
+		ended: (run: string, how: EndedHow, spent: number, at: number) =>
+			sql.atomically(() => {
+				const known = runOf(run)
+				if (known === undefined || known.state === "ended") {
+					return
+				}
+				const actor = automationsActor(at)
+				if (known.state === "queued") {
+					sql.run(
+						"UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?",
+						known.automation,
+					)
+				}
+				sql.run("UPDATE automation_runs SET ended_at = ?, counted = 1 WHERE id = ?", at, run)
+				if (spent > known.spent) {
+					records.set("automation_run", run, "spent", spent, actor, `end:${run}:spent`)
+				}
+				records.set("automation_run", run, "ended_how", how, actor, `end:${run}:how`)
+				records.set("automation_run", run, "state", "ended", actor, `end:${run}`)
+				sql.run(
+					"UPDATE automations SET run_in_flight = NULL WHERE id = ? AND run_in_flight = ?",
+					known.automation,
+					run,
+				)
+				if (how === "stopped") {
+					return
+				}
+				const failed = how === "failed" || how === "over_budget"
+				sql.run(
+					`UPDATE automations SET errors_in_row = ${failed ? "errors_in_row + 1" : "0"} WHERE id = ?`,
+					known.automation,
+				)
+				const count = rows(
+					sql,
+					Schema.Struct({ errors: Schema.Int, limit: Schema.Int, on: Flag }),
+					`SELECT errors_in_row AS errors, error_limit AS "limit", turned_on AS "on" FROM automations WHERE id = ?`,
+					known.automation,
+				)[0]
+				if (failed && count !== undefined && count.on === 1 && count.errors >= count.limit) {
+					records.set("automation", known.automation, "turned_on", false, actor, `end:${run}:off`)
+					stopQueued(known.automation, `${count.errors} runs in a row failed.`, at)
+				}
+			}),
+
+		/**
+		 * Queued runs that will never start end: those of one turned off, and those pinned to a
+		 * version that is no longer the live one.
+		 */
+		tidy: (at: number) =>
+			sql.atomically(() => {
+				for (const { id } of rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM automations WHERE turned_on = 0 AND waiting > 0",
+				)) {
+					stopQueued(id, "It was turned off.", at)
+				}
+				for (const { run, automation } of rows(
+					sql,
+					Schema.Struct({ run: Schema.String, automation: Schema.String }),
+					`SELECT run.id AS run, run.automation FROM automation_runs AS run
+					JOIN automations ON automations.id = run.automation
+					WHERE run.state = 'queued' AND automations.turned_on = 1 AND run.version IS NOT automations.live`,
+				)) {
+					stopRun(automation, run, "A newer version was turned on before it started.", at)
+					sql.run("UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?", automation)
+				}
+			}),
 	}
 }
 export type Automations = ReturnType<typeof makeAutomations>

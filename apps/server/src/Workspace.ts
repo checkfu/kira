@@ -39,6 +39,7 @@ import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
+import { makeAutomationRunner } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
@@ -251,6 +252,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							tell,
 						),
 				}
+				/** Automations' runs on Checkfu: sent, started and followed while any is going. */
+				const runner = makeAutomationRunner(board, checkfu, Date.now)
+				const runsClock: Timed = {
+					name: "automation runs",
+					nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
+					tend: () => Effect.andThen(runner.pass, tell),
+				}
 				// the one alarm: whichever clock is due first sets it
 				const scheduler = makeScheduler(
 					{
@@ -258,7 +266,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						set: (at) => Effect.promise(() => storage.setAlarm(at)),
 						clear: Effect.promise(() => storage.deleteAlarm()),
 					},
-					[errorsClock, schedulesClock],
+					[errorsClock, schedulesClock, runsClock],
 				)
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
