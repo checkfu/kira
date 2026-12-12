@@ -105,6 +105,9 @@ const seeded = (repo: string | null) =>
 		["sonnet"],
 	)
 
+/** A step of Code's first run, by its name and whether it is done. */
+const steps = (name: string) => HtmlLocator.role("listitem", { name })
+
 describe("Code's home", () => {
 	it("starts a session on the agents' host where there is one: no machine, the first model", async () => {
 		const { board, layer } = world(undefined, [], ["sonnet"])
@@ -219,5 +222,48 @@ describe("Code's home", () => {
 				.toExist()
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("before any session, says what it takes, each step ticking itself, then gives way", async () => {
+		// no host, no repository
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toExist()
+			yield* page.expect(steps("Connect the agents' host: to do")).toExist()
+			yield* page.expect(steps("Give a project its repository (optional): to do")).toExist()
+			yield* page.expect(steps("Start your first session: to do")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([world(undefined, [], []).layer, door]),
+			Effect.runPromise,
+		)
+		// a host, and a project with its repository: both ticked
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(steps("Connect the agents' host: done")).toExist()
+			yield* page.expect(steps("Give a project its repository: Launch has one: done")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
+			Effect.runPromise,
+		)
+		// once a session was started, it is gone
+		const started = world(
+			(board) => {
+				board.code.host(
+					{ id: "code_1", title: "Go", project: null, prompt: "Go" },
+					person(BEA, 2),
+					"h",
+					null,
+				)
+			},
+			[],
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
+			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([started.layer, door]), Effect.runPromise)
 	})
 })
