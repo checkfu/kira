@@ -46,6 +46,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Inspector, shared } from "./Inspector.ts"
+import { treeDrag } from "./LayerTree.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer, Where } from "./Stage.ts"
 
@@ -1001,6 +1002,8 @@ export const DesignPage = Html.component({
 					.attrs({
 						type: "button",
 						"aria-pressed": layer.id === model.selected ? "true" : "false",
+						"data-row": layer.id,
+						"data-kind": layer.kind,
 						...sx(
 							styles.row,
 							depth > 0 && styles.inner,
@@ -1143,16 +1146,15 @@ export const DesignPage = Html.component({
 							),
 						),
 					),
-					h.section
-						.attrs({ "aria-label": "Layers" })
-						.children(
-							h.h2.attrs(sx(styles.heading)).children("Layers"),
-							tops.length === 0
-								? h.p.attrs(sx(styles.none)).children("No layers on this page.")
-								: h.ul
-										.attrs(sx(styles.list))
-										.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
-						),
+					h.section.attrs({ "aria-label": "Layers" }).children(
+						h.h2.attrs(sx(styles.heading)).children("Layers"),
+						tops.length === 0
+							? h.p.attrs(sx(styles.none)).children("No layers on this page.")
+							: h.ul
+									.attrs(sx(styles.list))
+									.onMount(treeDrag((drop) => DesignPageMessage.DroppedLayer(drop)))
+									.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+					),
 					versions.length > 1 &&
 						h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
 							h.h2.attrs(sx(styles.heading)).children("Versions"),
