@@ -144,6 +144,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					]),
 				)
 				const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
+				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
 				const seed = makeSeedRoute(board, {
 					get: (key) => bucket.get(key),
@@ -199,9 +200,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === IMPORT_START_PATH && request.method === "POST") {
 							return yield* Effect.ensuring(imports, tell)
 						}
-						const machined = gate.route(path, request.method)
-						if (Option.isSome(machined)) {
-							return yield* Effect.ensuring(machined.value, settle)
+						if (path.startsWith("/machine/")) {
+							return yield* Effect.ensuring(machineCalls, settle)
 						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {

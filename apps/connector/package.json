@@ -16,6 +16,8 @@
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:",
+		"@kira/board": "workspace:*",
+		"@kira/server": "workspace:*",
 		"@types/node": "26.6.6",
 		"vitest": "catalog:"
 	}

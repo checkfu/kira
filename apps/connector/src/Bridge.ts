@@ -1,3 +1,4 @@
+import type { SessionState, StartFailed } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
@@ -62,11 +63,7 @@ export interface MachineProjects {
 	) => Effect.Effect<ReadonlyArray<{ readonly id: string; readonly title: string }>, KiraError>
 }
 
-/** How a session's coding agent stands in its terminal. */
-export type SessionState = "working" | "waiting" | "idle" | "ended"
-
-/** Why a session could not start here, in the one word Kira keeps of it. */
-export type StartFailed = "tool_missing" | "folder_missing" | "other"
+export type { SessionState, StartFailed }
 
 /**
  * A terminal's standing in the board's words. The program says of itself
