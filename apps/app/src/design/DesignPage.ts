@@ -573,6 +573,8 @@ export const DesignPage = Html.component({
 		commenting: Schema.Boolean,
 		/** the comment whose layer was last opened from the comments */
 		comment: Schema.NullOr(Schema.String),
+		/** a layer's styles, copied to be put on others */
+		copiedStyles: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
 		/** how large the stage is and where everything drawn is, as the stage measured it */
@@ -619,6 +621,7 @@ export const DesignPage = Html.component({
 		sizing: null,
 		here: [],
 		renaming: null,
+		copiedStyles: null,
 		commenting: false,
 		comment: null,
 		view: null,
@@ -995,7 +998,39 @@ export const DesignPage = Html.component({
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
-			PressedStageKey: ({ key, code, mod, shift }) => {
+			PressedStageKey: ({ key, code, mod, shift, alt }) => {
+				// a layer's look, copied and put on the layers picked: its styles, not its words
+				if (mod && alt && code === "KeyC" && selected !== undefined) {
+					return $.evolve({ copiedStyles: { ...selected.styles } })
+				}
+				if (
+					mod &&
+					alt &&
+					code === "KeyV" &&
+					selected !== undefined &&
+					$.model.copiedStyles !== null
+				) {
+					const copied = $.model.copiedStyles
+					const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
+						const layer = layers.find((each) => each.id === id)
+						return layer === undefined || layer.locked ? [] : [layer]
+					})
+					const ops = picked.flatMap((layer) => [
+						// what the copied layer did not have goes, so the look is the same
+						...Object.keys(layer.styles)
+							.filter((prop) => !(prop in copied))
+							.map((prop) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value: null })),
+						...Object.entries(copied)
+							.filter(([prop, value]) => layer.styles[prop] !== value)
+							.map(([prop, value]) => ({
+								_tag: "SetStyle" as const,
+								layer: layer.id,
+								prop,
+								value,
+							})),
+					])
+					return ops.length === 0 ? $.model : edit(ops)
+				}
 				if (mod && (key === "=" || key === "+" || key === "-" || key === "0")) {
 					return zoom(key === "0" ? 0 : key === "-" ? -1 : 1)
 				}
