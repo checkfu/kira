@@ -24,6 +24,8 @@ import { CodeReviewsPage } from "./CodeReviewsPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
 import { ErrorsPage } from "./ErrorsPage.ts"
 import { DeploysPage } from "./DeploysPage.ts"
+import { DashboardsPage } from "./DashboardsPage.ts"
+import { DashboardPage } from "./DashboardPage.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
@@ -160,6 +162,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeReviews: "code",
 	Errors: "code",
 	Deploys: "code",
+	Dashboards: "home",
+	Dashboard: "home",
 	Error: "code",
 	Bots: "bots",
 	BotSession: "bots",
@@ -310,6 +314,13 @@ export const app = createApp({
 				return ChatPage(h, { key: "chat", props: { id: null } })
 			case "Channel":
 				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
+			case "Dashboards":
+				return DashboardsPage(h, { key: "dashboards", props: {} })
+			case "Dashboard":
+				return DashboardPage(h, {
+					key: `dashboard:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Deploys":
 				return DeploysPage(h, { key: "deploys", props: {} })
 			case "Errors":
@@ -490,6 +501,12 @@ export const app = createApp({
 								route._tag === "ProjectUpdates",
 							icon: "target",
 							label: "Projects",
+						}),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.Dashboards()),
+							current: route._tag === "Dashboards" || route._tag === "Dashboard",
+							icon: "chart",
+							label: "Dashboards",
 						}),
 						SavedViewLinks(h, {
 							key: "saved-views",

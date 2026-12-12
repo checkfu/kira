@@ -14,6 +14,7 @@ import { ImportsData } from "./kira/Imports.ts"
 import { ViewsData } from "./kira/Views.ts"
 import { TablesData } from "./kira/Tables.ts"
 import { ErrorsData } from "./kira/Errors.ts"
+import { DashboardsData } from "./kira/Dashboards.ts"
 
 /**
  * The screens' data: every read and change goes to the workspace's board
@@ -229,6 +230,14 @@ export {
 	AssignError,
 	ErrorsData,
 } from "./kira/Errors.ts"
+export {
+	DashboardsOf,
+	DashboardOf,
+	CreateDashboard,
+	EditDashboard,
+	AskQuestion,
+	DashboardsData,
+} from "./kira/Dashboards.ts"
 
 const everything = pipe(
 	WorkspaceData,
@@ -243,6 +252,7 @@ const everything = pipe(
 	and(ViewsData),
 	and(TablesData),
 	and(ErrorsData),
+	and(DashboardsData),
 )
 
 /**

@@ -20,6 +20,9 @@ import { makeStars } from "./Stars.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
+import { dashboardType, makeDashboards } from "./Dashboards.ts"
+import { ask } from "./Questions.ts"
+import type { Question } from "./Questions.ts"
 import { makeViews, viewType } from "./Views.ts"
 import { channelType, makeChannels } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
@@ -105,6 +108,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			rowType(sql),
 			errorType(sql),
 			deployType(),
+			dashboardType(),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -139,6 +143,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const views = makeViews(sql, records)
 	const tables = makeDataTables(sql, records)
 	const deploys = makeDeploys(sql, records)
+	const dashboards = makeDashboards(sql, records)
 	const errors = makeErrors(
 		sql,
 		records,
@@ -340,6 +345,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		tables,
 		errors,
 		deploys,
+		dashboards,
+		/** Asks a question of the lake; see Questions.ts. */
+		ask: (question: Question, now: number) => ask(sql, question, now),
 		botMentions,
 		emoji,
 		machines,

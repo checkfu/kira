@@ -31,6 +31,8 @@ import {
 	ReleaseCount,
 } from "./Errors.ts"
 import { Deploy } from "./Deploys.ts"
+import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
+import { Answer, Question } from "./Questions.ts"
 import {
 	Cells,
 	DataRow,
@@ -900,6 +902,45 @@ export class ErrorEdit extends Rpc.make("ErrorEdit", {
 	error: Refused,
 }) {}
 
+/** The workspace's dashboards, newest first; archived ones when asked for. */
+export class DashboardList extends Rpc.make("DashboardList", {
+	payload: { archived: Schema.optional(Schema.Boolean) },
+	success: Schema.Array(Dashboard),
+	error: Refused,
+}) {}
+
+/** One dashboard, each chart with what its question answers now, and its history. */
+export class DashboardGet extends Rpc.make("DashboardGet", {
+	payload: { id: Id },
+	success: Schema.Struct({
+		dashboard: Dashboard,
+		charts: Schema.Array(ChartAnswered),
+		history: Schema.Array(Change),
+	}),
+	error: Refused,
+}) {}
+
+/** Makes a dashboard. People only. */
+export class DashboardCreate extends Rpc.make("DashboardCreate", {
+	payload: { dashboard: NewDashboard, key: Key },
+	success: Dashboard,
+	error: Refused,
+}) {}
+
+/** Renames a dashboard, changes its description or its charts (set whole), or archives it. People only. */
+export class DashboardEdit extends Rpc.make("DashboardEdit", {
+	payload: { id: Id, field: DashboardField, was: Value, to: Value, key: Key },
+	success: Dashboard,
+	error: Refused,
+}) {}
+
+/** What a question answers of the lake now: a chart's rows, before it is saved. */
+export class QuestionAsk extends Rpc.make("QuestionAsk", {
+	payload: { question: Question },
+	success: Schema.Array(Answer),
+	error: Refused,
+}) {}
+
 /** The deploys of the team's Workers, newest first: of one Worker, or of all. */
 export class DeployList extends Rpc.make("DeployList", {
 	payload: { worker: Schema.optional(Schema.String) },
@@ -1303,6 +1344,11 @@ export const Api = RpcGroup.make(
 	ErrorGet,
 	ErrorEdit,
 	DeployList,
+	DashboardList,
+	DashboardGet,
+	DashboardCreate,
+	DashboardEdit,
+	QuestionAsk,
 	TableList,
 	TableGet,
 	TableCreate,
