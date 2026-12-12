@@ -655,12 +655,97 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 									value: given.name,
 								},
 							]),
+					...(["hidden", "locked"] as const).flatMap((slot) => {
+						const value = given[slot]
+						return value === undefined
+							? []
+							: [
+									{
+										_tag: "SetLayer" as const,
+										id: `${stemOf(key)}${slot}`,
+										layer: given.layer,
+										slot,
+										value: value ? "1" : "",
+									},
+								]
+					}),
 				]
 				if (ops.length === 0) {
-					throw refusal("BadInput", "Give styles, text or a name to change.")
+					throw refusal("BadInput", "Give styles, text, a name, hidden or locked to change.")
 				}
 				board.designs.change(design.id, ops, call.actor, key)
 				return { done: `Changed the layer ${given.layer} of ${design.title}`, doc: design.id }
+			}
+			case "DesignMove": {
+				const given = decode(Acts.DesignMove.input, input)
+				const design = findDesign(given.design)
+				const named = [given.before, given.into, given.page].filter((each) => each !== undefined)
+				if (named.length !== 1) {
+					throw refusal(
+						"BadInput",
+						"Say where it goes: before a layer, into a frame, or onto a page; one of them.",
+					)
+				}
+				const pages = board.designs.html(design.id)
+				const page =
+					given.page === undefined ? undefined : pages.find((each) => each.name === given.page)
+				if (given.page !== undefined && page === undefined) {
+					throw refusal(
+						"NotFound",
+						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
+					)
+				}
+				board.designs.move(
+					design.id,
+					given.layer,
+					{
+						...(given.before === undefined ? {} : { before: given.before }),
+						...(given.into === undefined ? {} : { into: given.into }),
+						...(page === undefined ? {} : { page: page.id }),
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Moved the layer ${given.layer} of ${design.title}`, doc: design.id }
+			}
+			case "DesignAddPage": {
+				const given = decode(Acts.DesignAddPage.input, input)
+				const design = findDesign(given.design)
+				if (board.designs.html(design.id).some((each) => each.name === given.name)) {
+					throw refusal("BadInput", `${design.title} already has a page named ${given.name}.`)
+				}
+				board.designs.addPage(design.id, given.name, call.actor, key)
+				return { done: `Added the page ${given.name} to ${design.title}`, doc: design.id }
+			}
+			case "DesignRenamePage": {
+				const given = decode(Acts.DesignRenamePage.input, input)
+				const design = findDesign(given.design)
+				const pages = board.designs.html(design.id)
+				const page = pages.find((each) => each.name === given.page)
+				if (page === undefined) {
+					throw refusal(
+						"NotFound",
+						`This design has no page named so. Its pages: ${pages.map((each) => each.name).join(", ")}.`,
+					)
+				}
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetPage",
+							id: `${stemOf(key)}rename`,
+							page: page.id,
+							slot: "name",
+							value: given.name,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Renamed the page ${given.page} of ${design.title} to ${given.name}`,
+					doc: design.id,
+				}
 			}
 			case "DesignRemove": {
 				const given = decode(Acts.DesignRemove.input, input)

@@ -423,6 +423,59 @@ export const makeDesigns = (
 			return { layers: designs.draw(id, home, read.layers, actor, key), left: read.left }
 		},
 
+		/**
+		 * Moves a layer, as one edit: before a layer (beside it, in its home), or else at the
+		 * end of a frame, or else at the end of a page. Answers where it went.
+		 */
+		move: (
+			id: string,
+			layer: string,
+			to: { readonly before?: string; readonly into?: string; readonly page?: string },
+			actor: Actor,
+			key: string,
+		): Home =>
+			sql.atomically(() => {
+				opened(sql, id)
+				const canvas = canvasOf(sql, id)
+				const next = to.before === undefined ? undefined : canvas.layers.get(to.before)
+				if (to.before !== undefined && (next === undefined || next.deleted)) {
+					throw refusal("NotFound", "There is no layer like that to put it before.")
+				}
+				const home: Home =
+					next !== undefined
+						? next.parent === null
+							? { page: next.page ?? "" }
+							: { parent: next.parent }
+						: to.into !== undefined
+							? { parent: to.into }
+							: { page: to.page ?? "" }
+				const beside = layersIn(canvas, home).filter((each) => each.id !== layer)
+				const at = next === undefined ? beside.length : beside.indexOf(next)
+				const place = placeBetween(beside[at - 1]?.place ?? "", beside[at]?.place ?? null)
+				designs.change(
+					id,
+					[{ _tag: "MoveLayer", id: `${stemOf(key)}move`, layer, home, place }],
+					actor,
+					key,
+				)
+				return home
+			}),
+
+		/** Adds a page at the end, as one edit; the same key sent again adds nothing. Answers its id. */
+		addPage: (id: string, name: string, actor: Actor, key: string): string =>
+			sql.atomically(() => {
+				opened(sql, id)
+				const page = `${stemOf(key)}page`
+				const last = pagesIn(canvasOf(sql, id)).at(-1)?.place ?? ""
+				designs.change(
+					id,
+					[{ _tag: "AddPage", id: `add:${page}`, page, name, place: placeBetween(last, null) }],
+					actor,
+					key,
+				)
+				return page
+			}),
+
 		/** Changes a canvas by ops as one edit: all of them or none, refused in words when one is not taken. */
 		change: (id: string, ops: ReadonlyArray<Op>, actor: Actor, key: string): void =>
 			sql.atomically(() => {
