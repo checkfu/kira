@@ -456,6 +456,14 @@ export const CodeInFull = Schema.Struct({
 				title: Schema.String,
 				url: Schema.String,
 				state: Schema.Literals(["open", "merged", "closed"]),
+				checks: Schema.optional(
+					Schema.Struct({
+						state: Schema.Literals(["passing", "failing", "running"]),
+						failed: Schema.Array(Schema.String).annotate({
+							description: "The names of the checks that failed, as GitHub calls them",
+						}),
+					}),
+				),
 			}),
 		).annotate({
 			description:

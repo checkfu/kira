@@ -15,6 +15,7 @@ import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import type { Board } from "@kira/board/Board"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A hosted session's page on a real board in memory. The host is not here, so no feed
@@ -43,7 +44,13 @@ const Page = Html.component({
 		}),
 })
 
-const hosted = (owner: string, failed: boolean, run: "none" | "running" | "ended" = "none") =>
+const hosted = (
+	owner: string,
+	failed: boolean,
+	run: "none" | "running" | "ended" = "none",
+	/** more on the board before the page opens */
+	more: (board: Board) => void = () => undefined,
+) =>
 	world(
 		(board) => {
 			// started just now: a start long unanswered is offered another try instead
@@ -71,6 +78,7 @@ const hosted = (owner: string, failed: boolean, run: "none" | "running" | "ended
 			if (run === "ended") {
 				board.code.finished("code_one", Date.now())
 			}
+			more(board)
 		},
 		[],
 		["sonnet"],
@@ -224,7 +232,9 @@ describe("A hosted session's page", () => {
 		if (session === undefined) {
 			throw new Error("The session was not made.")
 		}
-		const chip = HtmlLocator.role("link", { name: "Pull request #7, open, on GitHub" })
+		const chip = HtmlLocator.role("link", {
+			name: "Pull request #7, open, checks failing, on GitHub",
+		})
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
@@ -244,6 +254,10 @@ describe("A hosted session's page", () => {
 									url: "https://github.com/acme/web/pull/7",
 									state: "open",
 									session: "code_one",
+									checks: {
+										state: "failing",
+										runs: [{ name: "lint", state: "failed", url: null }],
+									},
 									outside: true,
 								},
 							],
@@ -255,7 +269,7 @@ describe("A hosted session's page", () => {
 						.expect(chip)
 						.toHaveAttribute("href", "https://github.com/acme/web/pull/7")
 						.expect(chip)
-						.toHaveText("#7 open")
+						.toHaveText("#7 open, checks failing")
 				}),
 			),
 		)
@@ -372,6 +386,57 @@ describe("which turns a bot asked for", () => {
 			yield* page.expect(Locator.text("two")).toBeAbsent()
 			yield* page.click(button)
 			yield* page.expect(panel).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("lists its pull request's checks above its changes, each by GitHub's name for it", async () => {
+		const head = "d".repeat(40)
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 2), "p1r")
+			board.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "",
+					branch: "kira/code_one",
+					head,
+				},
+				3,
+			)
+			board.pullRequests.checked(
+				{
+					repo: "acme/web",
+					sha: head,
+					name: "lint",
+					status: "completed",
+					conclusion: "failure",
+					url: "https://github.com/acme/web/runs/1",
+				},
+				4,
+			)
+		})
+		const client = feeding([
+			{ path: "src/login.ts", edits: [{ before: "", after: "one\n" }], whole: true, cut: false },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					HtmlLocator.role("link", { name: "Pull request #7, open, checks failing, on GitHub" }),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /Changes, 1 file/u }))
+			const checks = HtmlLocator.role("region", { name: "Checks on #7" })
+			yield* page.expect(checks).toExist()
+			yield* page.expect(checks).toHaveText(/Checks on #7, failing.*lint.*failed/su)
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),

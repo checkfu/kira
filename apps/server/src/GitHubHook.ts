@@ -19,7 +19,7 @@ import * as Stream from "effect/Stream"
  * Nothing listens until whoever runs the workspace sets GITHUB_WEBHOOK_SECRET
  * and adds the webhook to the repository: until then it is not found. A
  * delivery is checked against its signature over its bytes as they came,
- * before anything in it is read; only pull_request events are read at all.
+ * before anything in it is read; only pull_request and check_run events are read at all.
  */
 export { GITHUB_HOOK_PATH }
 
@@ -44,11 +44,24 @@ const Delivery = Schema.Struct({
 		state: Schema.String,
 		merged: Schema.optional(Schema.NullOr(Schema.Boolean)),
 		body: Schema.optional(Schema.NullOr(Schema.String)),
-		head: Schema.Struct({ ref: Schema.String }),
+		head: Schema.Struct({ ref: Schema.String, sha: Schema.optional(Schema.String) }),
 	}),
 	repository: Schema.Struct({ full_name: Schema.String }),
 })
 const decodeDelivery = Schema.decodeUnknownOption(Schema.fromJsonString(Delivery))
+
+/** The parts of a check_run delivery Kira reads. */
+const CheckDelivery = Schema.Struct({
+	check_run: Schema.Struct({
+		name: Schema.String,
+		head_sha: Schema.String,
+		status: Schema.String,
+		conclusion: Schema.optional(Schema.NullOr(Schema.String)),
+		html_url: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
+	repository: Schema.Struct({ full_name: Schema.String }),
+})
+const decodeCheck = Schema.decodeUnknownOption(Schema.fromJsonString(CheckDelivery))
 
 const answer = (status: number, words: string) => HttpServerResponse.text(words, { status })
 
@@ -141,12 +154,35 @@ export const makeGitHubHook = (
 		if (event === "ping") {
 			return answer(200, "pong")
 		}
-		if (event !== "pull_request") {
+		if (event !== "pull_request" && event !== "check_run") {
 			return answer(202, "Not read")
 		}
 		const delivery = header("x-github-delivery")
 		if (delivery !== undefined && taken.has(delivery)) {
 			return answer(202, "Taken before")
+		}
+		if (event === "check_run") {
+			const check = decodeCheck(new TextDecoder().decode(body))
+			if (Option.isNone(check)) {
+				return answer(400, "Not a check run")
+			}
+			const run = check.value.check_run
+			const kept = board.pullRequests.checked(
+				{
+					repo: check.value.repository.full_name,
+					sha: run.head_sha,
+					name: run.name,
+					status: run.status,
+					conclusion: run.conclusion ?? null,
+					url: run.html_url ?? null,
+				},
+				yield* Clock.currentTimeMillis,
+			)
+			if (delivery !== undefined) {
+				remember(delivery)
+			}
+			yield* told
+			return HttpServerResponse.jsonUnsafe({ kept }, { status: 202 })
 		}
 		const parsed = decodeDelivery(new TextDecoder().decode(body))
 		if (Option.isNone(parsed)) {
@@ -163,6 +199,7 @@ export const makeGitHubHook = (
 				state: pull.merged === true ? "merged" : pull.state === "closed" ? "closed" : "open",
 				body: pull.body ?? "",
 				branch: pull.head.ref,
+				...(pull.head.sha === undefined ? {} : { head: pull.head.sha }),
 			},
 			at,
 		)
