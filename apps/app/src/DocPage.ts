@@ -19,6 +19,10 @@ import {
 	ReadDocVersion,
 	refusedAs,
 	SaveDoc,
+	GetMe,
+	loadedTasks,
+	prefixShown,
+	Tasks,
 	Thread,
 	settledAs,
 } from "./Kira.ts"
@@ -33,6 +37,8 @@ import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.
 import { Block, fromMarkdown, Range, toMarkdown } from "./ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
 import { placeOf, spotOf } from "./DocComments.ts"
+import { cardNumbers, withCards, withoutCards } from "./DocCards.ts"
+import { statusLabel, taskKey } from "./Task.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Editor } from "./ui/uicontext/components/Editor.ts"
@@ -178,6 +184,18 @@ const DocBody = Html.component({
 	queries: {
 		// the doc's comments (the panel under the text reads the same)
 		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		// the tasks the text names as cards, all in one read; none named, nothing read
+		cards: {
+			query: Tasks,
+			args: ({ model }) => {
+				const numbers = cardNumbers(model.blocks, location.origin).toSorted((a, b) => a - b)
+				return numbers.length === 0
+					? undefined
+					: { filter: { numbers: numbers.slice(0, 100), archived: true } }
+			},
+		},
 	},
 }).make({
 	init: ($) => ({
@@ -239,7 +257,9 @@ const DocBody = Html.component({
 						),
 					)
 		return DocBodyMessage.match(message, {
-			ChangedBlocks: ({ blocks }) => $.evolve({ blocks, dirty: true, tick: (tick) => tick + 1 }),
+			// a card is drawn, never kept: the model holds the line it was drawn from
+			ChangedBlocks: ({ blocks }) =>
+				$.evolve({ blocks: withoutCards(blocks), dirty: true, tick: (tick) => tick + 1 }),
 			SaveDue: () => save(),
 			LeftEditor: () => save(),
 			ChoseWords: ({ range }) => $.evolve({ spot: spotOf($.model.blocks, range) ?? null }),
@@ -386,6 +406,28 @@ const DocBody = Html.component({
 			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
 		])
+		const prefix = prefixShown(h.queries.me)
+		const people = peopleOf(h.queries.people)
+		// the named tasks as they are now; undefined until the read answers, and with no card to draw
+		const cards =
+			h.queries.cards._tag === "Success"
+				? new Map(
+						loadedTasks(h.queries.cards).map((task) => [
+							task.number,
+							{
+								number: task.number,
+								key: taskKey(prefix, task),
+								title: task.title,
+								detail: [
+									task.archived ? "Archived" : statusLabel[task.status],
+									people.find((person) => person.email === task.assignee)?.name,
+								]
+									.filter((part) => part !== undefined)
+									.join(" · "),
+							},
+						]),
+					)
+				: undefined
 		// each open comment that names words, with where those words are in the text now
 		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const places = thread.flatMap((message) =>
@@ -436,7 +478,12 @@ const DocBody = Html.component({
 				props: {
 					id: `doc-${props.id}`,
 					label: "Doc text",
-					blocks: model.blocks,
+					blocks: withCards(
+						model.blocks,
+						location.origin,
+						cards,
+						(number) => `${prefix}-${number}`,
+					),
 					readOnly: props.archived,
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
