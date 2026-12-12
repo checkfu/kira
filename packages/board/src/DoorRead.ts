@@ -7,6 +7,7 @@ import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
 import type {
+	DocBlock,
 	ActivityLine,
 	ChangeLine,
 	DocSummary,
@@ -275,6 +276,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		return projectSummaryOf(project, call)
 	}
 
+	/** A doc's blocks in order, each as the markdown it writes. */
+	const blocksOfDoc = (id: string): ReadonlyArray<DocBlock> =>
+		board.docs.blocks(id).map((item) => ({ id: item.id, markdown: item.content }))
+
 	const docSummaryOf = (doc: Doc, call: DoorCall): DocSummary => ({
 		id: doc.id,
 		title: doc.title,
@@ -396,6 +401,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				doc: {
 					...docSummaryOf(doc, call),
 					markdown: doc.text,
+					blocks: blocksOfDoc(doc.id),
 					...outsideOf("doc", doc.id),
 					...threadOf("doc", doc.id),
 				},
@@ -495,6 +501,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		activityOf,
 		projectById,
 		docSummaryOf,
+		blocksOfDoc,
 		askedOf,
 		read,
 	}

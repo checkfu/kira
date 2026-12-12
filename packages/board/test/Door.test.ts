@@ -424,7 +424,7 @@ describe("the door", () => {
 			marked: false,
 			mentions: 0,
 		})
-		assert.strictEqual(describe().commands.length, 42)
+		assert.strictEqual(describe().commands.length, 43)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -900,6 +900,154 @@ describe("the door", () => {
 		assert.strictEqual(
 			tagOf(() => act({ command: "IssueRename", input: { issue: "KIR-1", title: "Yes" } }, call)),
 			"answered",
+		)
+	})
+
+	it("docs: an agent edits a doc block by block, beside a person typing in another block", () => {
+		const { act, get, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act(
+				{
+					command: "DocCreate",
+					input: { title: "Plan", markdown: "# Plan\n\nShip on Friday.\n\n- one\n- two\n" },
+				},
+				call,
+			).doc?.id ?? ""
+		// get lists the text block by block: each block of a list its own
+		const read = get({ doc: id }, call).doc
+		const blocks = read?.blocks ?? []
+		assert.deepStrictEqual(
+			blocks.map((block) => block.markdown),
+			["# Plan", "Ship on Friday.", "- one", "- two"],
+		)
+		const at = (index: number) => blocks[index]?.id ?? ""
+		// meanwhile a person types in the heading, on a page that read the doc when the agent did
+		const seq = board.docs.editBody(id, 0, [], person(ADA, 3), "r").seq
+		board.docs.editBody(
+			id,
+			seq,
+			[
+				{
+					id: "typed",
+					item: at(0),
+					action: "set",
+					slot: "content",
+					before: "# Plan",
+					after: "# The plan",
+				},
+			],
+			person(ADA, 4),
+			"t",
+		)
+		// the whole text is refused now; the blocks the person did not touch are not
+		assert.strictEqual(
+			refusedBy(() =>
+				act({ command: "DocWrite", input: { doc: id, base: read?.base, markdown: "Mine." } }, call),
+			)?.tag,
+			"Changed",
+		)
+		const edited = act(
+			{
+				command: "DocEditBlocks",
+				input: {
+					doc: id,
+					edits: [
+						{ replace: at(1), markdown: "Ship on Monday.", was: "Ship on Friday." },
+						{ insert: "- three\n- four", after: at(3) },
+						{ delete: at(2) },
+						{ move: at(3), after: null },
+					],
+				},
+				key: "e1",
+			},
+			call,
+		)
+		assert.strictEqual(edited.done, "Edited 4 blocks of Plan")
+		assert.strictEqual(
+			board.docs.get(id)?.text,
+			"- two\n\n# The plan\n\nShip on Monday.\n\n- three\n- four\n",
+		)
+		// it answers with the blocks it made, which the next edit names
+		assert.deepStrictEqual(
+			edited.blocks?.map((block) => block.markdown),
+			["- three", "- four"],
+		)
+		act(
+			{
+				command: "DocEditBlocks",
+				input: { doc: id, edits: [{ replace: edited.blocks?.[0]?.id, markdown: "- 3" }] },
+			},
+			call,
+		)
+		assert.include(board.docs.get(id)?.text ?? "", "- 3\n- four")
+		// the same key again runs nothing
+		const text = board.docs.get(id)?.text
+		act(
+			{
+				command: "DocEditBlocks",
+				input: { doc: id, edits: [{ insert: "Again.", after: null }] },
+				key: "e1",
+			},
+			call,
+		)
+		assert.strictEqual(board.docs.get(id)?.text, text)
+		// all or nothing: one edit that cannot be made, and none is
+		const stale = refusedBy(() =>
+			act(
+				{
+					command: "DocEditBlocks",
+					input: {
+						doc: id,
+						edits: [
+							{ insert: "New.", after: null },
+							{ replace: at(0), markdown: "# Mine", was: "# Plan" },
+						],
+					},
+				},
+				call,
+			),
+		)
+		assert.strictEqual(stale?.tag, "Changed")
+		assert.include(stale?.message ?? "", "Edit 2 of 2")
+		assert.strictEqual(
+			refusedBy(() =>
+				act({ command: "DocEditBlocks", input: { doc: id, edits: [{ delete: "nope" }] } }, call),
+			)?.tag,
+			"NotFound",
+		)
+		assert.strictEqual(board.docs.get(id)?.text, text)
+		// the person's page reads what it lacks (the agent's blocks), and their next keystroke lands
+		const lacked = board.docs.editBody(id, seq, [], person(ADA, 8), "r2")
+		assert.include(
+			lacked.items.map((item) => item.content),
+			"Ship on Monday.",
+		)
+		const told = board.docs.editBody(
+			id,
+			lacked.seq,
+			[
+				{
+					id: "typed2",
+					item: at(0),
+					action: "set",
+					slot: "content",
+					before: "# The plan",
+					after: "# The plan!",
+				},
+			],
+			person(ADA, 9),
+			"t2",
+		)
+		assert.deepStrictEqual(told.outcomes, ["applied"])
+		assert.include(board.docs.get(id)?.text ?? "", "# The plan!\n\nShip on Monday.")
+		// an agent that only reads is refused, as for any change
+		board.bots.set(CLAUDE, "mayWrite", false, person(ADA, 10))
+		assert.strictEqual(
+			refusedBy(() =>
+				act({ command: "DocEditBlocks", input: { doc: id, edits: [{ delete: at(1) }] } }, call),
+			)?.tag,
+			"ReadOnlyAgent",
 		)
 	})
 

@@ -106,6 +106,7 @@ export const makeDoor = (board: Board) => {
 		activityOf,
 		projectById,
 		docSummaryOf,
+		blocksOfDoc,
 		askedOf,
 		read,
 	} = makeDoorRead(board, finders)
@@ -659,7 +660,14 @@ export const makeDoor = (board: Board) => {
 				return { done: result.done, project: projectById(result.project, call) }
 			}
 			if (result.doc !== undefined) {
-				return { done: result.done, doc: docSummaryOf(findDoc(result.doc), call) }
+				const made = new Set(result.made ?? [])
+				return {
+					done: result.done,
+					doc: docSummaryOf(findDoc(result.doc), call),
+					...(result.made === undefined
+						? {}
+						: { blocks: blocksOfDoc(result.doc).filter((block) => made.has(block.id)) }),
+				}
 			}
 			return {
 				done: result.done,
