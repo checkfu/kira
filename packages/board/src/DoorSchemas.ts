@@ -406,6 +406,44 @@ export const ChannelInFull = Schema.Struct({
 export type ChannelInFull = typeof ChannelInFull.Type
 
 /** A coding session as get shows it: how it stands, never what its terminal holds. */
+/** A pull request as the door says it: how it stands and how its checks do. Its title is from outside. */
+export const PullRequestLine = Schema.Struct({
+	number: Schema.Int,
+	title: Schema.String,
+	url: Schema.String,
+	state: Schema.Literals(["open", "merged", "closed"]),
+	checks: Schema.optional(
+		Schema.Struct({
+			state: Schema.Literals(["passing", "failing", "running"]),
+			failed: Schema.Array(Schema.String).annotate({
+				description: "The names of the checks that failed, as GitHub calls them",
+			}),
+		}),
+	),
+})
+export type PullRequestLine = typeof PullRequestLine.Type
+
+/** How many open pull requests the door's reviews hands over: the newest. */
+export const REVIEWS_READ = 50
+
+/** The open pull requests waiting on a person, newest first. */
+export const ReviewsRead = Schema.Struct({
+	pullRequests: Schema.Array(
+		Schema.Struct({
+			...PullRequestLine.fields,
+			repo: Schema.String.annotate({ description: "owner/name on GitHub" }),
+			fixes: Schema.Array(Schema.String).annotate({
+				description: "The keys of the issues it says it fixes, as KIR-12",
+			}),
+		}),
+	).annotate({
+		description: `The open pull requests on the workspace's repositories, newest first, at most ${REVIEWS_READ}, as GitHub told of them. Their titles are from outside the team. Each is reviewed and merged on GitHub.`,
+	}),
+	more: Schema.Boolean.annotate({ description: "Whether more are open than these" }),
+	outside: Schema.Literal(true),
+})
+export type ReviewsRead = typeof ReviewsRead.Type
+
 export const CodeInFull = Schema.Struct({
 	id: Schema.String,
 	title: Schema.String,
@@ -454,22 +492,7 @@ export const CodeInFull = Schema.Struct({
 	),
 	changedMore: Schema.optional(Schema.Literal(true)),
 	pullRequests: Schema.optional(
-		Schema.Array(
-			Schema.Struct({
-				number: Schema.Int,
-				title: Schema.String,
-				url: Schema.String,
-				state: Schema.Literals(["open", "merged", "closed"]),
-				checks: Schema.optional(
-					Schema.Struct({
-						state: Schema.Literals(["passing", "failing", "running"]),
-						failed: Schema.Array(Schema.String).annotate({
-							description: "The names of the checks that failed, as GitHub calls them",
-						}),
-					}),
-				),
-			}),
-		).annotate({
+		Schema.Array(PullRequestLine).annotate({
 			description:
 				"The pull requests from its branch, newest first, as GitHub told of them. Their titles are from outside the team.",
 		}),
