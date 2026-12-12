@@ -1,0 +1,279 @@
+import type { BotName } from "@kira/board/Bots"
+import type { File as StoredFile } from "@kira/board/Files"
+import * as stylex from "@stylexjs/stylex"
+import { Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import type { Html } from "effect/ui/html"
+import { CodeChip, withCodeChips } from "../CodeChips.ts"
+import { ago } from "../Dates.ts"
+import type { Actor } from "../Issue.ts"
+import { withKeyLinks } from "../KeyLinks.ts"
+import { nameOf, peopleOf } from "../Kira.ts"
+import { mentionedBotsOf, mentionRuns, typedMentions } from "../Mentions.ts"
+import { OutsideMark } from "../Outside.ts"
+import { codeFromMessageHref } from "../routes.ts"
+import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { FileList } from "../ui/uicontext/components/FileList.ts"
+import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { Reactions } from "../ui/uicontext/components/Reactions.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ThreadMessage } from "./Messages.ts"
+import type { Message } from "./Messages.ts"
+
+// One message of a thread as it is drawn: who said it and when, its words with mentions, keys
+// and code as links, its files, its emoji, and what its reader may do with it.
+
+const styles = stylex.create({
+	message: { display: "flex", gap: 8, alignItems: "flex-start" },
+	reply: { marginInlineStart: 24 },
+	content: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
+	meta: { display: "flex", gap: 8, alignItems: "baseline" },
+	author: { fontWeight: 500 },
+	muted: { color: color.muted },
+	body: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	mention: {
+		paddingInline: 3,
+		borderRadius: 4,
+		color: color.accent,
+		backgroundColor: `color-mix(in srgb, ${color.accent} 12%, transparent)`,
+		fontWeight: 500,
+	},
+	actions: { display: "flex", gap: 4 },
+	edit: {
+		font: "inherit",
+		color: "inherit",
+		backgroundColor: "transparent",
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 6,
+		padding: 6,
+		resize: "vertical",
+		minHeight: 60,
+	},
+	files: { display: "flex", flexDirection: "column", gap: 6, marginBlockStart: 4 },
+	sessions: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: 4 },
+	pictures: { display: "flex", flexWrap: "wrap", gap: 6 },
+	picture: {
+		display: "block",
+		maxWidth: 240,
+		maxHeight: 160,
+		borderRadius: 6,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		objectFit: "cover",
+	},
+})
+
+export const namedIn = (queries: {
+	readonly people: Parameters<typeof peopleOf>[0]
+	readonly named: AsyncResult.AsyncResult<ReadonlyArray<BotName>, unknown>
+}) => {
+	const people = peopleOf(queries.people)
+	return [
+		...people,
+		...mentionedBotsOf(
+			people,
+			Option.getOrElse(AsyncResult.value(queries.named), () => []),
+		),
+	]
+}
+
+/** What every message in a thread is shown with. */
+export interface Shown {
+	readonly actors: ReadonlyArray<Actor>
+	/** the members and connected bots, for showing a mention by name */
+	readonly people: ReturnType<typeof namedIn>
+	readonly me: string | undefined
+	readonly editing: { readonly id: string; readonly body: string } | null
+	/** the workspace's key prefix, for links to issues named in a message */
+	readonly prefix: string
+	/** the message whose emoji picker is open */
+	readonly picking: string | null
+	/** the shell's shared time, for "5m ago" */
+	readonly now: number | null
+}
+
+const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
+
+/** A message's files: pictures as thumbnails that open them, anything else as a row that does. */
+const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) => {
+	const shown = files.filter((file) => !file.archived)
+	const pictures = shown.filter((file) => PICTURES.has(file.kind))
+	const others = shown.filter((file) => !PICTURES.has(file.kind))
+	return (
+		shown.length > 0 &&
+		h.div.attrs(sx(styles.files)).children(
+			pictures.length > 0 &&
+				h.div.attrs(sx(styles.pictures)).children(
+					pictures.map((file) =>
+						h.a
+							.key(file.id)
+							.attrs({
+								href: `/api/files/${file.id}`,
+								target: "_blank",
+								rel: "noopener",
+								title: file.name,
+							})
+							.children(
+								h.img.attrs({
+									src: `/api/files/${file.id}`,
+									alt: file.name,
+									loading: "lazy",
+									...sx(styles.picture),
+								}),
+							),
+					),
+				),
+			others.length > 0 &&
+				FileList(h, {
+					label: "Files",
+					files: others.map((file) => ({
+						id: file.id,
+						name: file.name,
+						size: file.size,
+						href: `/api/files/${file.id}`,
+					})),
+				}),
+		)
+	)
+}
+
+export const messageView = (
+	h: Html.H<ThreadMessage>,
+	message: Message,
+	{ actors, people, me, editing, prefix, picking, now }: Shown,
+	isReply: boolean,
+	canReply: boolean,
+	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
+	resolved?: boolean,
+) => {
+	const mine = me !== undefined && message.by === me
+	const author = nameOf(actors, message.author)
+	// a bot is named by its app ("Ada via Claude"); one that isn't yours, as "a bot"
+	const via =
+		message.by === message.author
+			? null
+			: (actors.find((actor) => actor.email === message.by)?.via ?? "a bot")
+	const ghost = { size: "sm", emphasis: "ghost" } as const
+	return h.article
+		.attrs({ "aria-label": `${author}'s message`, ...sx(styles.message, isReply && styles.reply) })
+		.children(
+			Avatar(h, { id: message.author, name: author }, 20),
+			h.div.attrs(sx(styles.content)).children(
+				h.div
+					.attrs(sx(styles.meta))
+					.children(
+						h.span
+							.attrs(sx(styles.author))
+							.children(via === null ? author : `${author} via ${via}`),
+						h.span
+							.attrs(sx(styles.muted))
+							.children(
+								`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
+							),
+						message.outside === true && OutsideMark(h),
+					),
+				message.archived
+					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was retracted.")
+					: editing?.id === message.id
+						? h.form
+								.attrs(sx(styles.content))
+								.on(
+									"submit",
+									() => ThreadMessage.SavedEdit({ id: message.id, was: message.body }),
+									{
+										preventDefault: true,
+									},
+								)
+								.children(
+									h.textarea
+										.attrs({ "aria-label": "Message", ...sx(styles.edit) })
+										.value(editing.body)
+										.on("input", ({ value }) => ThreadMessage.TypedEdit({ body: value })),
+									h.div
+										.attrs(sx(styles.actions))
+										.children(
+											Button(h, { size: "sm", tone: "accent", type: "submit" }).children("Save"),
+											Button(h, ghost).on("click", ThreadMessage.CanceledEdit()).children("Cancel"),
+										),
+								)
+						: h.p.attrs(sx(styles.body)).children(
+								...mentionRuns(message.body, people).map((run, at) =>
+									run._tag === "Mention"
+										? h.span
+												.attrs({ title: run.email, ...sx(styles.mention) })
+												.children(`@${run.name}`)
+										: h.span.children(
+												// a Code session's or machine's address draws as a chip with its state
+												...withCodeChips(h, run.text, `${message.id}:${at}`, (words) =>
+													withKeyLinks(h, words, prefix),
+												),
+											),
+								),
+							),
+				!message.archived && filesView(h, message.files ?? []),
+				// what came of asking here: the Code sessions started from this message, as they stand now
+				!message.archived &&
+					(message.sessions ?? []).length > 0 &&
+					h.div
+						.attrs({ role: "group", "aria-label": "Sessions started here", ...sx(styles.sessions) })
+						.children(
+							...(message.sessions ?? []).map((id) =>
+								CodeChip(h, { key: `asked:${message.id}:${id}`, props: { kind: "Session", id } }),
+							),
+						),
+				!message.archived &&
+					Reactions(h, {
+						reactions: (message.emoji ?? []).map(({ emoji, members }) => ({
+							emoji,
+							count: members.length,
+							mine: me !== undefined && members.includes(me),
+							names: members.map((member) => nameOf(actors, member)),
+						})),
+						onToggle: (emoji, on) => ThreadMessage.PickedEmoji({ id: message.id, emoji, on }),
+						picker: {
+							id: `emoji-${message.id}`,
+							open: picking === message.id,
+							onToggle: (open) => ThreadMessage.ToggledPicker({ id: message.id, open }),
+						},
+					}),
+				editing?.id !== message.id &&
+					h.div.attrs(sx(styles.actions)).children(
+						canReply &&
+							!message.archived &&
+							Button(h, ghost)
+								.on("click", ThreadMessage.ClickedReply({ id: message.id }))
+								.children("Reply"),
+						resolved !== undefined &&
+							Button(h, ghost)
+								.on("click", ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }))
+								.children(resolved ? "Reopen" : "Resolve"),
+						// a message's words as a Code session's first: it starts on the reader's own machine
+						!message.archived &&
+							message.body.trim() !== "" &&
+							ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),
+						mine &&
+							!message.archived &&
+							Button(h, ghost)
+								.on(
+									"click",
+									ThreadMessage.ClickedEdit({
+										id: message.id,
+										body: typedMentions(message.body, people),
+									}),
+								)
+								.children("Edit"),
+						mine &&
+							Button(h, ghost)
+								.on(
+									"click",
+									ThreadMessage.ClickedRetract({ id: message.id, archived: message.archived }),
+								)
+								.children(message.archived ? "Restore" : "Retract"),
+					),
+			),
+		)
+}
