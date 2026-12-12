@@ -828,8 +828,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 
 		get: (id: string) => read(id),
 		/**
-		 * Makes a bot's memory doc, once: an empty doc of its own, under the bot. A bot that has
-		 * one already is left as it is.
+		 * A bot's memory doc, made the first time the bot asks for it (whoami): an empty doc of its
+		 * own, under the bot. One that has it already is answered it as it is.
 		 */
 		remember: (bot: string, client: string, at: number): Doc => {
 			const id = memoryId(bot)
@@ -980,8 +980,10 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			}
 			where.push("docs.kind = ?")
 			binds.push(filter.kind ?? "doc")
-			// a bot's memory lives under its bot, not in the tree
-			where.push("docs.memory_of IS NULL")
+			// a bot's memory lives under its bot, not in the tree or a list; a search still finds it
+			if ((filter.text ?? "").trim() === "") {
+				where.push("docs.memory_of IS NULL")
+			}
 			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
 			where.push(...found.where)
 			binds.push(...found.binds)

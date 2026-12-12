@@ -8,7 +8,7 @@ import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// Each bot has one memory doc, made as it connects and living under it: it writes it directly
+// Each bot has one memory doc, made the first time it asks (whoami) and living under it: it writes it directly
 // while its session is unmarked, and suggests once it is marked. It holds 12,000 characters at
 // most, never moves, and whoami gives it whole.
 
@@ -48,28 +48,38 @@ const setUp = () => {
 		link: (path) => `https://app.example${path}`,
 		newId: (type) => `${type}_1`,
 	})
-	return { sql, board, call, ...makeDoor(board) }
+	const door = makeDoor(board)
+	return { sql, board, call, ...door, remembered: () => door.whoami(call()) }
 }
 
 describe("a bot's memory", () => {
-	it("is made once as the bot connects, empty, under no project and in no list", () => {
-		const { board } = setUp()
+	it("is made at the bot's first whoami, once, empty, under no project and in no list or tree", () => {
+		const { board, remembered } = setUp()
+		// connecting makes none, and neither does opening the workspace again
+		assert.isUndefined(board.docs.memory(CLAUDE))
+		assert.deepStrictEqual(board.docs.list({}), [])
+		remembered()
 		const doc = board.docs.memory(CLAUDE)
 		assert.strictEqual(doc?.id, memoryId(CLAUDE))
 		assert.strictEqual(doc?.title, "Claude memory")
 		assert.strictEqual(doc?.text, "")
 		assert.deepStrictEqual([doc?.home, doc?.project], [null, null])
-		// connecting again makes none
-		board.bots.connect(CLAUDE, "Claude", person(ADA, 3))
+		remembered()
 		assert.deepStrictEqual(
 			board.history("doc", memoryId(CLAUDE)).map((line) => line.field),
 			["created"],
 		)
-		assert.isFalse(board.docs.list({}).some((each) => each.id === memoryId(CLAUDE)))
+		// the Docs tree and lists leave it out; a search finds it
+		assert.deepStrictEqual(board.docs.list({}), [])
+		assert.deepStrictEqual(
+			board.docs.found("Claude memory").map((each) => each.id),
+			[memoryId(CLAUDE)],
+		)
 	})
 
 	it("is written directly by its bot, and suggested to once its session is marked (story 15)", () => {
-		const { board, act, call } = setUp()
+		const { board, act, call, remembered } = setUp()
+		remembered()
 		const base = board.docs.memory(CLAUDE)?.body ?? ""
 		assert.strictEqual(
 			doorTag(() =>
@@ -129,7 +139,8 @@ describe("a bot's memory", () => {
 	})
 
 	it("holds 12,000 characters at most, and never moves or is put away", () => {
-		const { board } = setUp()
+		const { board, remembered } = setUp()
+		remembered()
 		const id = memoryId(CLAUDE)
 		const base = board.docs.memory(CLAUDE)?.body ?? ""
 		assert.strictEqual(
@@ -152,7 +163,8 @@ describe("a bot's memory", () => {
 	})
 
 	it("reads as its bot's own words, from outside, to anyone else", () => {
-		const { board, act, get, call } = setUp()
+		const { board, act, get, call, remembered } = setUp()
+		remembered()
 		const id = memoryId(CLAUDE)
 		const base = board.docs.memory(CLAUDE)?.body ?? ""
 		act(
@@ -179,25 +191,22 @@ describe("a bot's memory", () => {
 
 	it("is given whole by whoami", () => {
 		const { board, whoami, call } = setUp()
+		const answered = whoami(call()).memory
 		const doc = board.docs.memory(CLAUDE)
-		assert.deepStrictEqual(whoami(call()).memory, {
+		assert.deepStrictEqual(answered, {
 			id: memoryId(CLAUDE),
 			base: doc?.body ?? "",
 			text: "",
 		})
 	})
 
-	it("is made for a bot connected before memory docs were, when the board next opens", () => {
+	it("is never made by opening the workspace, for a bot that never asks", () => {
 		const sql = memory()
 		const first = makeBoard(sql)
 		first.people.join(ADA, "Ada", person(ADA, 1))
-		// as an older build left it: a connected bot, and no memory doc
-		sql.run(
-			"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, 'Claude', ?, 1, 2, 1, 0)",
-			CLAUDE,
-			ADA,
-		)
-		assert.isUndefined(first.docs.memory(CLAUDE))
-		assert.strictEqual(makeBoard(sql).docs.memory(CLAUDE)?.title, "Claude memory")
+		first.bots.connect(CLAUDE, "Claude", person(ADA, 2))
+		const again = makeBoard(sql)
+		assert.isUndefined(again.docs.memory(CLAUDE))
+		assert.isFalse(sql.all("SELECT id FROM docs").length > 0)
 	})
 })

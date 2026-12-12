@@ -1,7 +1,6 @@
 import { fullDay } from "./Dates.ts"
 import { BotId } from "@kira/board/Bots"
-import type { Bot } from "@kira/board/Bots"
-import { memoryId } from "@kira/board/Docs"
+import type { BotListed as Bot } from "@kira/board/Api"
 import { docHref } from "./routes.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -152,9 +151,10 @@ export const ConnectedBots = Html.component({
 													),
 											),
 										// what it keeps from one session to the next: its own doc, under it
-										ButtonLink(h, docHref(memoryId(bot.id)), { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `${bot.client}'s memory` })
-											.children("Memory"),
+										bot.memory !== null &&
+											ButtonLink(h, docHref(bot.memory), { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `${bot.client}'s memory` })
+												.children("Memory"),
 										Button(h, { size: "sm", emphasis: "outline" })
 											.on("click", ConnectedBotsMessage.ClickedDisconnect({ agentId: bot.id }))
 											.children("Disconnect"),

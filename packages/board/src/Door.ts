@@ -535,7 +535,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 				// messages that name it and it has not read
 				mentions: mentionsOf(call),
 				// its own memory, whole: what it chose to keep from one session to the next
-				memory: memoryLine(board.docs.memory(call.actor.by)),
+				memory: memoryLine(
+					board.docs.remember(
+						call.actor.by,
+						board.bots.get(call.actor.by)?.client ?? "Bot",
+						call.actor.at,
+					),
+				),
 			}
 		},
 

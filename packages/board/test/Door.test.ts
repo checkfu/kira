@@ -2120,8 +2120,6 @@ describe("the door", () => {
 		assert.deepStrictEqual(
 			first.lines.map((line) => [line.on, line.did]),
 			[
-				// the bot's memory doc, made as it connected
-				["doc", "added a doc"],
 				["KIR-1", "filed the issue"],
 				["KIR-2", "filed the issue"],
 			],

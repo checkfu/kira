@@ -10,9 +10,10 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// Connected bots on a real board in memory: each bot links to its own memory doc.
+// Connected bots on a real board in memory: a bot links to its own memory doc once it has one.
 
 const CLAUDE = `agent_${"c".repeat(32)}`
+const CODEX = `agent_${"d".repeat(32)}`
 
 const TheBots = Html.component({
 	name: "TheBots",
@@ -37,15 +38,19 @@ const TheBots = Html.component({
 })
 
 describe("connected bots", () => {
-	it("each links to its memory, the doc it keeps from one session to the next", async () => {
+	it("links to a bot's memory once it has one: the doc it keeps from one session to the next", async () => {
 		const { layer } = world((board) => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))
+			board.bots.connect(CODEX, "Codex", person(BEA, 3))
+			// Claude has asked for its memory; Codex never has
+			board.docs.remember(CLAUDE, "Claude", 4)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBots, {})
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Claude's memory" }))
 				.toHaveAttribute("href", `/doc/memory_${"c".repeat(32)}`)
+			yield* page.expect(HtmlLocator.role("link", { name: "Codex's memory" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

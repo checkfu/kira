@@ -186,7 +186,11 @@ export const handlers = (
 		PersonRemove: ({ email, key }, { headers }) =>
 			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
 		Bots: (_, { headers }) =>
-			read("Bots", headers, (actor) => board.bots.of(actor.for ?? actor.by)),
+			read("Bots", headers, (actor) =>
+				board.bots
+					.of(actor.for ?? actor.by)
+					.map((bot) => ({ ...bot, memory: board.docs.memory(bot.id)?.id ?? null })),
+			),
 		BotNames: (_, { headers }) => read("BotNames", headers, () => board.bots.names()),
 		BotDisconnect: ({ id }, { headers }) =>
 			change("BotDisconnect", headers, (actor) => board.disconnectBot(id, actor)),
