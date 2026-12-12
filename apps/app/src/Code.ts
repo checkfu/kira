@@ -2,6 +2,7 @@ import { Command, UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness } from "@kira/board/CodeSessions"
+import type { CodeHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
@@ -12,7 +13,8 @@ import { Failure } from "./kira/Client.ts"
 // the sessions on machines stand. Kira starts nothing itself and holds none of a tool's sign-ins.
 
 /** The coding tools a person runs on their own machine, on their own sign-in there. */
-const HARNESS_LABELS: Record<MachineHarness, string> = {
+const HARNESS_LABELS: Record<CodeHarness, string> = {
+	pi: "Pi",
 	"claude-code": "Claude Code",
 	codex: "Codex",
 }
@@ -21,7 +23,7 @@ const HARNESS_LABELS: Record<MachineHarness, string> = {
 export const HARNESSES = MachineHarness.literals.map((id) => ({ id, label: HARNESS_LABELS[id] }))
 
 /** A coding tool's name as people know it. */
-export const harnessLabel = (harness: MachineHarness) => HARNESS_LABELS[harness]
+export const harnessLabel = (harness: CodeHarness) => HARNESS_LABELS[harness]
 
 /** A session that was started: where to go to see it. */
 export const CodeStarted = Schema.Struct({ id: Schema.String })

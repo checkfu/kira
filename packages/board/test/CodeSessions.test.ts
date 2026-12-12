@@ -150,7 +150,9 @@ describe("code sessions", () => {
 		const before = sql.all("SELECT * FROM code_sessions")
 		migrate(sql, MIGRATIONS)
 		const after = sql.all("SELECT * FROM code_sessions")
-		assert.deepStrictEqual(after, [{ ...before[0], model: null, checkfu: null, failure: null }])
+		assert.deepStrictEqual(after, [
+			{ ...(before[0] as object), model: null, checkfu: null, failure: null },
+		])
 		// a terminal is still one session's alone
 		assert.throws(() =>
 			sql.run(
@@ -159,6 +161,27 @@ describe("code sessions", () => {
 				MINI.id,
 			),
 		)
+	})
+
+	it("a backup taken before hosted sessions restores, its machine session as it was", () => {
+		const made = board()
+		made.code.start(NEW, claude, "k1")
+		made.code.placed(NEW.id, "t7", ada(11), "k2")
+		const taken = made.backup()
+		// as an older Kira wrote it: the session's rows without the three later columns
+		const older = {
+			...taken,
+			tables: {
+				...taken.tables,
+				code_sessions: (taken.tables["code_sessions"] ?? []).map(
+					({ model: _m, checkfu: _c, failure: _f, ...row }) => row,
+				),
+			},
+		}
+		const copy = makeBoard(memory())
+		copy.restore(older)
+		assert.deepStrictEqual(copy.code.get(NEW.id), made.code.get(NEW.id))
+		assert.deepStrictEqual(copy.code.get(NEW.id)?.life._tag, "Running")
 	})
 
 	describe("on the host", () => {
