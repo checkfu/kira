@@ -90,6 +90,8 @@ const REACH = {
 	DocCreate: { act: ["DocCreate"] },
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },
+	// an agent writes the text whole; the board turns it into the same ops on the same items
+	DocBodyEdit: { act: ["DocWrite"] },
 	LinkSet: { act: ["IssueLink"] },
 	Unlink: { act: ["IssueUnlink"] },
 	MessagePost: { act: ["MessagePost"] },
