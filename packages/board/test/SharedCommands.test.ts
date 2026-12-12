@@ -125,6 +125,7 @@ const REACH = {
 	ChannelCreate: { person: "Channel" },
 	ChannelEdit: { person: "Channel" },
 	ChannelPurge: { person: "Channel" },
+	ThreadSeen: { person: "Follow" },
 	StarSet: { person: "Star" },
 	EmojiSet: { person: "Emoji" },
 	NotificationsSet: { person: "Notifications" },

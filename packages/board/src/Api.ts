@@ -564,6 +564,16 @@ export class Following extends Rpc.make("Following", {
 	error: Refused,
 }) {}
 
+/**
+ * The caller has seen a thread or a channel up to now: what is there is no
+ * longer new to them. Personal state: no history, and it never moves back.
+ */
+export class ThreadSeen extends Rpc.make("ThreadSeen", {
+	payload: { type: SubjectType, id: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Follows a thread for the caller, or stops. Personal state: no history. */
 export class FollowSet extends Rpc.make("FollowSet", {
 	payload: { type: SubjectType, id: Id, on: Schema.Boolean },
@@ -791,6 +801,7 @@ export const Api = RpcGroup.make(
 	NoticeMark,
 	Following,
 	FollowSet,
+	ThreadSeen,
 	Attachments,
 	AttachmentAttach,
 	AttachmentEdit,

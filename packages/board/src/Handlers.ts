@@ -321,6 +321,8 @@ export const handlers = (
 			read("Following", headers, (actor) =>
 				board.notices.following(actor.for ?? actor.by, type, id),
 			),
+		ThreadSeen: ({ type, id }, { headers }) =>
+			change("ThreadSeen", headers, (actor) => board.notices.seen(type, id, actor)),
 		FollowSet: ({ type, id, on }, { headers }) =>
 			change("FollowSet", headers, (actor) => board.notices.follow(type, id, on, actor)),
 		LinkSet: ({ link, key }, { headers }) =>
