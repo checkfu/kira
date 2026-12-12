@@ -249,7 +249,7 @@ export const listFields = (
 		key: "subtasks",
 		label: "Subtasks done",
 		kind: "number",
-		format: { style: "percent" },
+		format: { style: "percent", decimals: 0 },
 		empty: "",
 		readOnly: "Worked out from its subtasks",
 	},
