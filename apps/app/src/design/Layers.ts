@@ -308,3 +308,16 @@ export const ungrouped = (
 		{ _tag: "SetLayer" as const, layer: layer.id, slot: "deleted" as const, value: "1" },
 	]
 }
+
+/** The top frame a layer is in: itself when it stands on a page. */
+export const topOf = (layers: ReadonlyArray<Layer>, layer: Layer): Layer | undefined => {
+	let at: Layer | undefined = layer
+	for (let step = 0; at !== undefined && step < layers.length; step++) {
+		if (at.parent === null) {
+			return at
+		}
+		const parent: string = at.parent
+		at = layers.find((each) => each.id === parent)
+	}
+	return undefined
+}
