@@ -18,10 +18,12 @@ const at = (here: string | null) => JSON.stringify({ here })
 const workspace = () => {
 	const sitters: Array<Sitter> = []
 	const clock = { at: 0 }
+	/** people who may read nothing any more */
+	const barred = new Set<string>()
 	const room = makeRoom({
 		sitters: () => sitters,
 		// Cy cannot read the secret doc; everyone reads the rest
-		mayRead: (person, id) => !(person === CY && id === SECRET),
+		mayRead: (person, id) => !(person === CY && id === SECRET) && !barred.has(person),
 		now: () => clock.at,
 	})
 	const join = (person: string) => {
@@ -50,7 +52,7 @@ const workspace = () => {
 		room.left(sitter)
 		sitters.splice(sitters.indexOf(sitter), 1)
 	}
-	return { room, join, close, sitters, clock }
+	return { room, join, close, sitters, clock, barred }
 }
 
 describe("who is here", () => {
@@ -223,5 +225,32 @@ describe("who is here", () => {
 		const mine = ada.heard.length
 		room.said(ben, JSON.stringify({ at: 1 }))
 		assert.strictEqual(ada.heard.length - mine, 1)
+	})
+
+	it("unseats someone who may no longer read the record when the board changes, and tells both sides", () => {
+		const { room, join, barred } = workspace()
+		const ada = join(ADA)
+		const ben = join(BEN)
+		room.said(ada, at(DOC))
+		room.said(ben, at(DOC))
+		room.said(ben, JSON.stringify({ at: 1 }))
+		// nothing changed for anyone: nobody is told again
+		const before = [ada.heard.length, ben.heard.length]
+		room.checked()
+		assert.deepStrictEqual([ada.heard.length, ben.heard.length], before)
+		barred.add(BEN)
+		room.checked()
+		assert.strictEqual(ben.seat.here, null)
+		assert.strictEqual(ben.heard.at(-1), toldOf(DOC, []))
+		// those left lose his caret and hear who is there now
+		assert.deepStrictEqual(ada.heard.slice(-2), [
+			`{"here":"${DOC}","from":"${BEN}","tab":${ben.seat.tab},"at":null}`,
+			toldOf(DOC, [ADA]),
+		])
+		// and he hears nothing more of the record
+		const heard = ben.heard.length
+		room.said(ada, JSON.stringify({ at: 2 }))
+		room.said(ben, at(DOC))
+		assert.strictEqual(ben.heard.length, heard)
 	})
 })

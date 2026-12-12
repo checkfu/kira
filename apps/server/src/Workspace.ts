@@ -145,6 +145,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						return
 					}
 					sent = pulse
+					// what changed may be who may read what: a seat on a record is held only while it may be
+					room.checked()
 					for (const socket of state.raw.getWebSockets()) {
 						try {
 							socket.send(String(pulse))
