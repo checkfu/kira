@@ -1290,8 +1290,15 @@ describe("backup", () => {
 		made.issues.file({ id: "a", title: "Fix the login page", project: "p1" }, ada(), "k2")
 		made.issues.edit("a", "status", "backlog", "todo", claude, "k3")
 		made.agents.connect(CLAUDE_ID, "Claude", ada())
+		made.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, ada())
 		made.code.start(
-			{ id: "s1", title: "Fix it", prompt: "Fix the login page", harness: "pi", model: "m" },
+			{
+				id: "s1",
+				title: "Fix it",
+				prompt: "Fix the login page",
+				machine: `machine_${"a".repeat(32)}`,
+				harness: "claude-code",
+			},
 			ada(),
 			"k5",
 		)

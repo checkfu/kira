@@ -4,7 +4,14 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { ageOf, codeSessionsOf, harnessLabel, HARNESSES, MachinesOnline, OpenCode } from "./Code.ts"
+import {
+	ageOf,
+	codeSessionsOf,
+	harnessLabel,
+	HARNESSES,
+	MachinesOnline,
+	StartCode,
+} from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeSessions, failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
@@ -217,7 +224,7 @@ export const CodeHome = Html.component({
 						})
 					}
 					return $.evolve({ outcome: pending(request) }).run(
-						OpenCode.make({
+						StartCode.make({
 							prompt: text,
 							project: $.model.project,
 							machine: machine.id,
@@ -357,4 +364,4 @@ export const CodeHome = Html.component({
 		},
 	})
 	// its ids come from the browser's crypto, which the app's own layer keeps to itself
-	.pipe(Component.provide(OpenCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))
+	.pipe(Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))

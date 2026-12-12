@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Command, Router } from "effect/ui"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
-import { OpenCode } from "../src/Code.ts"
+import { StartCode } from "../src/Code.ts"
 import { CodeHome } from "../src/CodeHomePage.ts"
 import { AppRoute } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
@@ -47,14 +47,14 @@ describe("Code's home", () => {
 					queued: false,
 				})
 				.expectExact(
-					OpenCode.make({
+					StartCode.make({
 						prompt: "Fix the login bug",
 						project: null,
 						machine: STUDIO,
 						harness: "claude-code",
 					}).pipe(answered),
 				)
-				.resolve(OpenCode, { id: "code_1" })
+				.resolve(StartCode, { id: "code_1" })
 				// and the person is taken to the new session's terminal
 				.expectExact(
 					Router.push(AppRoute, AppRoute.CodeSession({ params: { id: "code_1" } })).pipe(

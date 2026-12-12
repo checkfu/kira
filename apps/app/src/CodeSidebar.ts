@@ -140,9 +140,7 @@ export const CodeSidebar = Html.component({
 			Navigated: () => $.model,
 			// only while a session on a machine may still move
 			Watched: () =>
-				codeSessionsOf($.queries.sessions).some(
-					(s) => s.machine !== null && !s.archived && s.state !== "ended",
-				)
+				codeSessionsOf($.queries.sessions).some((s) => !s.archived && s.state !== "ended")
 					? $.set($.model).run(
 							RefreshCode.make({}).pipe(Command.as(CodeSidebarMessage.Navigated())),
 						)

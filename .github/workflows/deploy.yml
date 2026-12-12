@@ -12,7 +12,7 @@ name: deploy
 #
 # Off until the repository has the variable KIRA_STAGE (the stage to deploy,
 # such as live_andrewlee) and the secrets CLOUDFLARE_API_TOKEN,
-# CLOUDFLARE_ACCOUNT_ID, KIRA_OWNER_EMAIL, CHECKFU_URL and CHECKFU_API_KEY:
+# CLOUDFLARE_ACCOUNT_ID and KIRA_OWNER_EMAIL:
 # everything the server reads when it starts. One missing fails the deploy.
 
 on:
@@ -83,8 +83,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}
-          CHECKFU_URL: ${{ secrets.CHECKFU_URL }}
-          CHECKFU_API_KEY: ${{ secrets.CHECKFU_API_KEY }}
           KIRA_LOCATION_HINT: ${{ vars.KIRA_LOCATION_HINT }}
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
           KIRA_ALLOW: ${{ vars.KIRA_ALLOW }}

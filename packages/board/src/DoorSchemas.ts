@@ -325,7 +325,7 @@ export const CodeInFull = Schema.Struct({
 			"How its machine last said it stands: working, waiting (on its person), idle or ended; null before its terminal started",
 	}),
 	machine: Schema.NullOr(Schema.String).annotate({
-		description: "The machine's name; null in the cloud",
+		description: "The name of the machine it runs on, one of its person's own",
 	}),
 	tool: Schema.String,
 	startedBy: Schema.String.annotate({

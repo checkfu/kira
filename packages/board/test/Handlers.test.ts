@@ -352,9 +352,10 @@ describe("the server's answers", () => {
 				id: "s1",
 				title: "Fix login",
 				prompt: "Fix it",
-				harness: "pi",
-				model: "m",
+				machine: `machine_${"a".repeat(32)}`,
+				harness: "claude-code",
 			} as const
+			board.machines.connect({ id: session.machine, name: "Studio" }, person("ada@example.com", 4))
 			const started = yield* api.CodeStart({ session, key: "k1" }, CLAUDE)
 			assert.strictEqual(started.owner, "ada@example.com")
 			yield* api.CodeEdit(

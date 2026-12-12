@@ -60,7 +60,7 @@ describe("the gates in front of a machine", () => {
 	it("answers where a session's terminal is: its owner steers, another member watches", () => {
 		const { board, gate } = setUp()
 		gate.admit(MINI, ADA, "Studio Mac mini", 5)
-		board.code.open(
+		board.code.start(
 			{ id: "s1", title: "Fix login", machine: MINI, harness: "claude-code" },
 			person(ADA, 6),
 			"k1",
@@ -95,12 +95,12 @@ describe("the gates in front of a machine", () => {
 				board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
 				board.projects.create({ id: "p1", title: "Billing" }, person(ADA, 3), "p1")
 				board.projects.create({ id: "p2", title: "Billing v2" }, person(ADA, 3), "p2")
-				board.code.open(
+				board.code.start(
 					{ id: "m1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
 					person(ADA, 4),
 					"k1",
 				)
-				board.code.open(
+				board.code.start(
 					{ id: "m2", title: "No project", machine: MINI, harness: "claude-code" },
 					person(ADA, 5),
 					"k2",

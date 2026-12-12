@@ -3,7 +3,6 @@ import { Headers } from "effect/http"
 import { actorOf } from "./Agents.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
-import type { CodeSession } from "./CodeSessions.ts"
 import { makeDoor } from "./Door.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -82,8 +81,6 @@ const found = <A>(record: A | undefined): A => {
 export const handlers = (
 	board: Board,
 	names: CallerHeaders,
-	/** Starts a code session's run, after the command that asked for it has answered. */
-	startRun: (session: CodeSession, actor: Actor) => Effect.Effect<void> = () => Effect.void,
 	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
 	importMoved: (id: string) => Effect.Effect<void> = () => Effect.void,
 ) => {
@@ -282,24 +279,10 @@ export const handlers = (
 					asked: door.asked(session.askedIn),
 				}
 			}),
-		CodeOpen: ({ session, key }, { headers }) =>
-			change("CodeOpen", headers, (actor) => board.code.open(session, actor, key)),
+		CodeStart: ({ session, key }, { headers }) =>
+			change("CodeStart", headers, (actor) => board.code.start(session, actor, key)),
 		CodeTerminal: ({ id }, { headers }) =>
 			read("CodeTerminal", headers, (actor) => board.code.terminalOf(id, actor)),
-		CodeStart: ({ session, key }, { headers }) =>
-			Effect.flatMap(member(headers), (actor) =>
-				Effect.tap(
-					run(() => board.code.start(session, actor, key)),
-					(started) => startRun(started, actor),
-				),
-			),
-		CodeRetry: ({ id }, { headers }) =>
-			Effect.flatMap(member(headers), (actor) =>
-				Effect.tap(
-					run(() => board.code.retry(id, actor)),
-					(session) => startRun(session, actor),
-				),
-			),
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("CodeEdit", headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 

@@ -289,7 +289,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				const given = decode(Acts.CodeStart.input, input)
 				const machine = machineFor(call.actor.for ?? call.actor.by, given.machine)
 				const project = given.project === undefined ? null : findProject(given.project).id
-				const session = board.code.open(
+				const session = board.code.start(
 					{
 						id: call.newId("code"),
 						title: given.title ?? titleOfPrompt(given.prompt),

@@ -600,4 +600,41 @@ CREATE TRIGGER messages_removed_asked_in AFTER DELETE ON messages BEGIN
 	UPDATE approvals SET asked_in = NULL WHERE asked_in = old.id;
 END;
 `,
+	`
+-- A coding session runs in a terminal on its owner's machine, and nowhere else. The hosted
+-- runner's columns go (model, checkfu, failure), and with them the sessions that had no machine.
+-- A UNIQUE column cannot be dropped in place, so the table is made again and the rows moved.
+-- The trigger that names this table is dropped first and put back after: a rename reads every trigger.
+DROP TRIGGER messages_removed_asked_in;
+CREATE TABLE code_sessions_kept (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	title TEXT NOT NULL,
+	prompt TEXT,
+	project TEXT,
+	harness TEXT NOT NULL,
+	-- which of its owner's machines, and its terminal there once the machine has started it
+	machine TEXT NOT NULL REFERENCES machines (id),
+	terminal TEXT,
+	state TEXT,
+	start_failed TEXT,
+	asked_in TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+INSERT INTO code_sessions_kept
+	(id, owner, title, prompt, project, harness, machine, terminal, state, start_failed, asked_in, archived, created_at, updated_at)
+	SELECT id, owner, title, prompt, project, harness, machine, terminal, state, start_failed, asked_in, archived, created_at, updated_at
+	FROM code_sessions WHERE machine IS NOT NULL;
+DROP TABLE code_sessions;
+ALTER TABLE code_sessions_kept RENAME TO code_sessions;
+CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at DESC, id);
+CREATE INDEX code_sessions_project ON code_sessions (project);
+CREATE UNIQUE INDEX code_sessions_terminal ON code_sessions (machine, terminal) WHERE terminal IS NOT NULL;
+CREATE TRIGGER messages_removed_asked_in AFTER DELETE ON messages BEGIN
+	UPDATE code_sessions SET asked_in = NULL WHERE asked_in = old.id;
+	UPDATE approvals SET asked_in = NULL WHERE asked_in = old.id;
+END;
+`,
 ]

@@ -6,11 +6,11 @@ An open source issue tracker, with agents, that runs in your Cloudflare account.
 
 - A Cloudflare account with Zero Trust turned on (the free plan is enough). Kira's sign-in is a Cloudflare Access application, which the deploy creates.
 - [Bun](https://bun.sh).
-- For Code only: a Checkfu account and model keys. The rest of Kira runs without them.
+- For Code only: a coding tool you are already signed in to (Claude Code or Codex) on a computer of your own. Kira holds no keys for it. The rest of Kira runs without one.
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 agents. Model calls, when you use Code or agents, are most of the cost and are billed by whoever provides the model.
 
-Who can read what: nothing in a workspace is private between its members, people or agents. Whoever holds the Cloudflare account (or the Checkfu account, for Code) can read everything in it.
+Who can read what: nothing in a workspace is private between its members, people or agents. Whoever holds the Cloudflare account can read everything in it.
 
 ## Run it
 
@@ -41,7 +41,7 @@ gh workflow run deploy -f ref=<branch> -f rehearsal=try1 # a separate stage, reh
 
 A rehearsal is a second, empty board with its own workers, database and bucket: for trying a build, or a restore, without touching the board people use. Remove it with `bun run destroy --stage rehearsal_try1` when done.
 
-It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `KIRA_OWNER_EMAIL`, `CHECKFU_URL` and `CHECKFU_API_KEY`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
+It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `KIRA_OWNER_EMAIL`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
 
 The `CLOUDFLARE_API_TOKEN` needs to edit everything the deploy makes: Workers Scripts, Workers KV Storage, D1, Workers R2 Storage, and Access: Apps and Policies; and to read Access: Organizations. A token short of one fails the deploy at that resource.
 

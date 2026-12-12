@@ -51,7 +51,7 @@ export const titleOf = (prompt: string) => {
 }
 
 /** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
-export class OpenCode extends Command.Service<OpenCode>()("kira/OpenCode", {
+export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 	args: {
 		prompt: Schema.String,
 		project: Schema.NullOr(Schema.String),
@@ -71,7 +71,7 @@ export class OpenCode extends Command.Service<OpenCode>()("kira/OpenCode", {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
-					yield* client.CodeOpen({
+					yield* client.CodeStart({
 						session: {
 							id,
 							title: titleOf(asked),
