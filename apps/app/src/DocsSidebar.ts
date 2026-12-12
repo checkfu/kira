@@ -1,3 +1,4 @@
+import { DocKind } from "@kira/board/Docs"
 import type { DocListed } from "@kira/board/Docs"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -5,7 +6,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText, liveProjectsOf, Projects } from "./Kira.ts"
-import { AppRoute, docHref } from "./routes.ts"
+import { AppRoute, designHref, docHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -15,6 +16,29 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
 // start one. Docs on an issue are listed on their issue.
+//
+// Design files are docs of another kind and have the same sidebar: listed flat under their
+// project, since nothing sits inside one.
+
+/** What differs between the two kinds: the words, the icon, and where a row leads. */
+const KINDS = {
+	doc: {
+		heading: "Docs",
+		create: "New doc",
+		none: "No docs yet.",
+		icon: "doc",
+		href: docHref,
+		route: (id: string) => AppRoute.Doc({ params: { id } }),
+	},
+	design: {
+		heading: "Designs",
+		create: "New design",
+		none: "No designs yet.",
+		icon: "pencil",
+		href: designHref,
+		route: (id: string) => AppRoute.Design({ params: { id } }),
+	},
+} as const
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
@@ -53,11 +77,11 @@ export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
 export const DocsSidebar = Html.component({
 	name: "DocsSidebar",
 	reads: { locale: localeSource },
-	props: Schema.Struct({ current: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({ kind: DocKind, current: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DocsSidebarMessage,
 	queries: {
-		docs: { query: Docs, args: () => ({ filter: {} }) },
+		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
 		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
@@ -66,7 +90,7 @@ export const DocsSidebar = Html.component({
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { title: "Untitled" } }).pipe(
+					CreateDoc.make({ doc: { kind: $.props.kind, title: "Untitled" } }).pipe(
 						Command.match({
 							onSuccess: (doc) => DocsSidebarMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>
@@ -78,7 +102,7 @@ export const DocsSidebar = Html.component({
 				id === null
 					? $.evolve({ error: reason })
 					: $.run(
-							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
+							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
 								Command.as(DocsSidebarMessage.Navigated()),
 							),
 						),
@@ -86,7 +110,10 @@ export const DocsSidebar = Html.component({
 		}),
 	view: (h, model) => {
 		const props = h.props
-		const docs = Option.getOrElse(AsyncResult.value(h.queries.docs), () => [])
+		const kind = KINDS[props.kind]
+		const listed = Option.getOrElse(AsyncResult.value(h.queries.docs), () => [])
+		// a design file is listed flat, wherever it sits
+		const docs = props.kind === "design" ? listed.map((doc) => ({ ...doc, home: null })) : listed
 		const under = docsUnder(docs)
 		const rows = (home: string | null, level: number): ReadonlyArray<ReturnType<typeof row>> =>
 			(under.get(home) ?? []).flatMap((doc) => [
@@ -97,7 +124,7 @@ export const DocsSidebar = Html.component({
 			h.a
 				.key(doc.id)
 				.attrs({
-					href: docHref(doc.id),
+					href: kind.href(doc.id),
 					"aria-current": props.current === doc.id ? "page" : undefined,
 					...sx(
 						sidebar.link,
@@ -105,7 +132,7 @@ export const DocsSidebar = Html.component({
 						props.current === doc.id && sidebar.current,
 					),
 				})
-				.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title))
+				.children(FrameIcon(h, kind.icon), h.span.attrs(sx(styles.title)).children(doc.title))
 		// docs with no project first, then each project's; a doc on an issue shows on its issue
 		const tops = under.get(null) ?? []
 		const tree = (doc: DocListed) => [row(doc, 0), ...rows(`doc:${doc.id}`, 1)]
@@ -116,16 +143,16 @@ export const DocsSidebar = Html.component({
 				docs: tops.filter((doc) => doc.project === project.id).flatMap(tree),
 			}))
 			.filter((section) => section.docs.length > 0)
-		return h.nav.attrs({ "aria-label": "Docs", ...sx(styles.root) }).children(
-			sidebarHeading(h, "Docs"),
+		return h.nav.attrs({ "aria-label": kind.heading, ...sx(styles.root) }).children(
+			sidebarHeading(h, kind.heading),
 			h.button
 				.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 				.on("click", DocsSidebarMessage.ClickedNew())
-				.children(FrameIcon(h, "plus"), "New doc"),
+				.children(FrameIcon(h, "plus"), kind.create),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 			tops.length === 0 && AsyncResult.isSuccess(h.queries.docs)
-				? h.p.attrs(sx(styles.empty)).children("No docs yet.")
+				? h.p.attrs(sx(styles.empty)).children(kind.none)
 				: loose,
 			sections.map(({ project, docs: inside }) =>
 				h.section

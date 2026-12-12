@@ -24,6 +24,7 @@ import { IssuesPage } from "./IssuesPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { DocPage } from "./DocPage.ts"
+import { DesignPage } from "./design/DesignPage.ts"
 import { DocsPage } from "./DocsPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
@@ -38,7 +39,15 @@ import { InboxPage } from "./InboxPage.ts"
 import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
-import { AppRoute, chatHref, codeHref, docsHref, inboxHref, numberOfKey } from "./routes.ts"
+import {
+	AppRoute,
+	chatHref,
+	codeHref,
+	designsHref,
+	docsHref,
+	inboxHref,
+	numberOfKey,
+} from "./routes.ts"
 import type { InboxList } from "./routes.ts"
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
@@ -102,7 +111,7 @@ const homeIcon = <M>(h: Html.H<M>) =>
 		)
 
 /** The app's sections: each has a button in the rail and its own sidebar. */
-type Section = "home" | "inbox" | "docs" | "chat" | "code" | "agents"
+type Section = "home" | "inbox" | "docs" | "designs" | "chat" | "code" | "agents"
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
@@ -126,6 +135,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	InboxNotice: "inbox",
 	Docs: "docs",
 	Doc: "docs",
+	Designs: "designs",
+	Design: "designs",
 	Chat: "chat",
 	Channel: "chat",
 	Code: "code",
@@ -151,6 +162,7 @@ const SECTIONS: ReadonlyArray<{
 	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Issues()), icon: "home" },
 	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
+	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
 	{ id: "agents", label: "Agents", href: AppRoute.print(AppRoute.Agents()), icon: "bot" },
@@ -225,7 +237,11 @@ export const app = createApp({
 			case "OldIssueByKey":
 				return issuePage(h, route.params.key)
 			case "Docs":
-				return DocsPage(h, { key: "docs" })
+				return DocsPage(h, { key: "docs", props: { kind: "doc" } })
+			case "Designs":
+				return DocsPage(h, { key: "designs", props: { kind: "design" } })
+			case "Design":
+				return DesignPage(h, { key: `design:${route.params.id}`, props: { id: route.params.id } })
 			case "Doc":
 				return DocPage(h, {
 					key: `doc:${route.params.id}`,
@@ -321,7 +337,17 @@ export const app = createApp({
 					return [
 						DocsSidebar(h, {
 							key: "docs-sidebar",
-							props: { current: route._tag === "Doc" ? route.params.id : null },
+							props: { kind: "doc", current: route._tag === "Doc" ? route.params.id : null },
+						}),
+					]
+				case "designs":
+					return [
+						DocsSidebar(h, {
+							key: "designs-sidebar",
+							props: {
+								kind: "design",
+								current: route._tag === "Design" ? route.params.id : null,
+							},
 						}),
 					]
 				case "chat":
