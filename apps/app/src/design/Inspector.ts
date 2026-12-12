@@ -6,10 +6,11 @@ import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
-import { tokenIn } from "./Layers.ts"
+import { sizedAs, sizingOf, tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import type { Layer } from "./Stage.ts"
 
@@ -32,6 +33,9 @@ export const FONTS = [
 	'"Times New Roman", serif',
 	'"Courier New", monospace',
 ] as const
+
+/** The ways a layer may be sized along an axis, as the segments offer them. */
+const SIZINGS = ["fixed", "hug", "fill"] as const
 
 const styles = stylex.create({
 	root: {
@@ -100,6 +104,8 @@ export interface InspectorTo<M> {
 	readonly wrote: (content: string) => M
 	/** the properties take the value; "" clears them */
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
+	/** the selected layer takes each property's value, in one edit; "" clears one */
+	readonly restyled: (styles: ReadonlyArray<readonly [string, string]>) => M
 	/** a color's swatch was pressed: its picker opens, or closes when it was open */
 	readonly picking: (prop: string | null) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
@@ -148,6 +154,10 @@ export const Inspector = <M>(
 		readonly colors: ReadonlyArray<string>
 		/** the file's tokens, by name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		/** the frame the selected layer is in, which decides what filling means */
+		readonly parent: Layer | undefined
+		/** the size the selected layer is drawn at now, in its own pixels; null before it is measured */
+		readonly drawn: { readonly width: number; readonly height: number } | null
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -369,6 +379,34 @@ export const Inspector = <M>(
 					.children("Remove gradient"),
 		)
 	}
+	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
+	const sizing = (axis: "width" | "height") =>
+		h.div.attrs(sx(styles.field)).children(
+			h.span.children(axis === "width" ? "Width sizing" : "Height sizing"),
+			SegmentedControl(h, {
+				key: `${layer.id}:sizing:${axis}`,
+				label: axis === "width" ? "Width sizing" : "Height sizing",
+				size: "sm",
+				fullWidth: true,
+				disabled: locked,
+				value: sizingOf(layer, options.parent, axis),
+				options: [
+					{ value: "fixed", label: "Fixed" },
+					{ value: "hug", label: "Hug" },
+					{ value: "fill", label: "Fill" },
+				],
+				onChange: (value) =>
+					to.restyled(
+						sizedAs(
+							layer,
+							options.parent,
+							axis,
+							SIZINGS.find((each) => each === value) ?? "fixed",
+							options.drawn === null ? null : options.drawn[axis],
+						),
+					),
+			}),
+		)
 	const choice = (
 		label: string,
 		over: string | ReadonlyArray<string>,
@@ -482,6 +520,8 @@ export const Inspector = <M>(
 							),
 						),
 				),
+			sizing("width"),
+			sizing("height"),
 			field("Width", ["width"]),
 			field("Height", ["height"]),
 			field("Min height", ["min-height"]),

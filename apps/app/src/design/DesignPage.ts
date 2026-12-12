@@ -300,6 +300,7 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	Named: { name: Schema.String },
 	Wrote: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
+	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
@@ -1246,6 +1247,17 @@ export const DesignPage = Html.component({
 								})),
 							),
 						),
+			Restyled: ({ styles }) =>
+				selected === undefined || styles.length === 0
+					? $.model
+					: edit(
+							styles.map(([prop, value]) => ({
+								_tag: "SetStyle" as const,
+								layer: selected.id,
+								prop,
+								value: value === "" ? null : value,
+							})),
+						),
 			// a refused color is no longer shown
 			Edited: ({ reason }) =>
 				$.evolve(reason === null ? { error: null } : { error: reason, tint: null, sizing: null }),
@@ -1708,6 +1720,17 @@ export const DesignPage = Html.component({
 							frames: selected === undefined ? [] : framesFor(selected, layers),
 							colors: colorsIn(layers),
 							tokens: tokensOf(canvas),
+							parent:
+								selected?.parent === null || selected === undefined
+									? undefined
+									: layers.find((each) => each.id === selected.parent),
+							drawn:
+								model.box === null
+									? null
+									: {
+											width: model.box.width / model.camera.zoom,
+											height: model.box.height / model.camera.zoom,
+										},
 							to: {
 								tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
 								tokenAdded: () => DesignPageMessage.AddedToken(),
@@ -1721,6 +1744,7 @@ export const DesignPage = Html.component({
 								named: (name) => DesignPageMessage.Named({ name }),
 								wrote: (content) => DesignPageMessage.Wrote({ content }),
 								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
+								restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 							},
 						}),
 			),
