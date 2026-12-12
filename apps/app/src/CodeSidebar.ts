@@ -16,6 +16,7 @@ import {
 import { AppRoute, codeHref, codeMachinesHref, codeSessionHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
+import { text } from "./text.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { defaultWorkspaceDisplay, WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -66,6 +67,8 @@ export const statusOf = (
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
 	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
+	// the same quiet line every sidebar says when it has nothing to list
+	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
 const CodeSidebarMessage = UiSchema.TaggedEnum({
@@ -173,14 +176,19 @@ export const CodeSidebar = Html.component({
 				collapsed: model.collapsed.includes(project.id),
 			}))
 			.filter((group) => group.workspaces.length > 0)
-		groups.unshift({
-			id: OTHERS,
-			name: "No project",
-			workspaces: sessions
-				.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
-				.map(rowOf),
-			collapsed: model.collapsed.includes(OTHERS),
-		})
+		const loose = sessions
+			.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
+			.map(rowOf)
+		if (loose.length > 0) {
+			groups.unshift({
+				id: OTHERS,
+				name: "No project",
+				workspaces: loose,
+				collapsed: model.collapsed.includes(OTHERS),
+				// the link above starts one in no project: a second row here would say it twice
+				readOnly: true,
+			})
+		}
 		if (others.length > 0) {
 			groups.push({
 				id: TEAM,
@@ -209,6 +217,9 @@ export const CodeSidebar = Html.component({
 				label: "Machines",
 			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+			groups.length === 0 &&
+				AsyncResult.isSuccess(h.queries.sessions) &&
+				h.p.attrs(sx(styles.empty)).children("No sessions yet."),
 			WorkspaceList(h, {
 				key: "sessions",
 				props: {
