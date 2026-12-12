@@ -1,5 +1,7 @@
 import type { Board } from "./Board.ts"
 import type { Edit } from "./Body.ts"
+import { digestOf } from "./Docs.ts"
+import type { Proposed } from "./Suggestions.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
 import { fromHtml, readStyles } from "./CanvasHtml.ts"
 import { stemOf } from "./Designs.ts"
@@ -711,6 +713,41 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					made: edited.made,
 				}
 			}
+			case "DocSuggest": {
+				const given = decode(Acts.DocSuggest.input, input)
+				const doc = findDoc(given.doc)
+				// its id follows the key, so the same key again answers the suggestion there is
+				const suggestion = board.suggestions.suggest(
+					{
+						id: `suggestion_${digestOf(key)}`,
+						doc: doc.id,
+						summary: given.summary,
+						edits: given.edits.map((edit): Proposed =>
+							"replace" in edit
+								? { _tag: "Replace", block: edit.replace, markdown: edit.markdown, was: edit.was }
+								: "insert" in edit
+									? { _tag: "Insert", markdown: edit.insert, after: edit.after }
+									: { _tag: "Delete", block: edit.delete, was: edit.was },
+						),
+					},
+					call.actor,
+				)
+				const count = suggestion.hunks.length
+				return {
+					done: `Suggested ${count} ${count === 1 ? "change" : "changes"} to ${doc.title} as ${suggestion.id}. Nothing in the doc changed: a person takes or leaves each one.`,
+					doc: doc.id,
+				}
+			}
+			case "SuggestionReject": {
+				const given = decode(Acts.SuggestionReject.input, input)
+				const suggestion = board.suggestions.reject(given.suggestion, given.hunk - 1, call.actor)
+				return { done: `Took back change ${given.hunk} of ${suggestion.id}`, doc: suggestion.doc }
+			}
+			case "SuggestionWithdraw": {
+				const given = decode(Acts.SuggestionWithdraw.input, input)
+				const suggestion = board.suggestions.withdraw(given.suggestion, call.actor)
+				return { done: `Withdrew ${suggestion.id}`, doc: suggestion.doc }
+			}
 			case "DocRename": {
 				const given = decode(Acts.DocRename.input, input)
 				const doc = findDoc(given.doc)
@@ -808,8 +845,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					call.actor,
 					key,
 				)
+				const withdrawn = board.suggestions.withdrawAll(call.actor.by)
 				return {
-					done: `Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be, because they have changed since`}`,
+					done: `${withdrawn === 0 ? "" : `Withdrew ${withdrawn} open ${withdrawn === 1 ? "suggestion" : "suggestions"}. `}Put back ${ran.undone} of this agent's changes today${ran.left === 0 ? "" : `; ${ran.left} couldn't be, because they have changed since`}`,
 				}
 			}
 			case "Undo": {

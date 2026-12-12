@@ -424,7 +424,7 @@ describe("the door", () => {
 			marked: false,
 			mentions: 0,
 		})
-		assert.strictEqual(describe().commands.length, 47)
+		assert.strictEqual(describe().commands.length, 50)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1164,6 +1164,95 @@ describe("the door", () => {
 			other,
 		)
 		assert.include(get({ doc: id }, call).doc?.outside ?? [], "canvas")
+	})
+
+	it("docs: an agent suggests changes, a person decides each, and the agent takes its own back", () => {
+		const { act, get, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act(
+				{ command: "DocCreate", input: { title: "Plan", markdown: "# Plan\n\nShip on Friday.\n" } },
+				call,
+			).doc?.id ?? ""
+		const blocks = get({ doc: id }, call).doc?.blocks ?? []
+		assert.isUndefined(get({ doc: id }, call).doc?.suggestions)
+		const suggest = (key: string) =>
+			act(
+				{
+					command: "DocSuggest",
+					input: {
+						doc: id,
+						summary: "Move the date",
+						edits: [
+							{ replace: blocks[1]?.id, markdown: "Ship on Monday.", was: "Ship on Friday." },
+							{ insert: "Tell the team.", after: blocks[1]?.id },
+						],
+					},
+					key,
+				},
+				call,
+			)
+		const made = suggest("s1")
+		assert.include(made.done, "Suggested 2 changes to Plan")
+		// nothing in the doc changed, and get shows what is waiting
+		assert.strictEqual(board.docs.get(id)?.text, "# Plan\n\nShip on Friday.\n")
+		const waiting = get({ doc: id }, call).doc?.suggestions ?? []
+		assert.deepStrictEqual(
+			waiting.map((each) => [
+				each.summary,
+				each.hunks.map((hunk) => [hunk.hunk, hunk.action, hunk.state]),
+			]),
+			[
+				[
+					"Move the date",
+					[
+						[1, "replace", "open"],
+						[2, "insert", "open"],
+					],
+				],
+			],
+		)
+		assert.deepStrictEqual(waiting[0]?.hunks[0]?.was, blocks[1]?.markdown)
+		const suggestion = waiting[0]?.id ?? ""
+		assert.include(made.done, suggestion)
+		// the same key again makes no second one
+		suggest("s1")
+		assert.strictEqual(board.suggestions.forDoc(id).length, 1)
+		// a person takes the first; the agent takes back the second, and it is settled: gone from get
+		board.suggestions.accept(suggestion, 0, false, person(ADA, 5), "a1")
+		assert.include(board.docs.get(id)?.text ?? "", "Ship on Monday.")
+		act({ command: "SuggestionReject", input: { suggestion, hunk: 2 } }, call)
+		assert.strictEqual(board.suggestions.get(suggestion)?.state, "settled")
+		assert.isUndefined(get({ doc: id }, call).doc?.suggestions)
+		assert.strictEqual(
+			refusedBy(() => act({ command: "SuggestionWithdraw", input: { suggestion } }, call))?.tag,
+			"NotAllowedHere",
+		)
+		// another one is withdrawn whole, and one more by undoing the agent's day
+		const now = get({ doc: id }, call).doc?.blocks ?? []
+		const again = (key: string) =>
+			act(
+				{
+					command: "DocSuggest",
+					input: { doc: id, summary: "More", edits: [{ delete: now[0]?.id }] },
+					key,
+				},
+				call,
+			)
+		again("s2")
+		const second = board.suggestions.forDoc(id).find((each) => each.state === "open")?.id ?? ""
+		act({ command: "SuggestionWithdraw", input: { suggestion: second } }, call)
+		assert.strictEqual(board.suggestions.get(second)?.state, "withdrawn")
+		again("s3")
+		const undone = act({ command: "UndoSession", input: {} }, call)
+		assert.include(undone.done, "Withdrew 1 open suggestion.")
+		assert.deepStrictEqual(
+			board.suggestions
+				.forDoc(id)
+				.map((each) => each.state)
+				.toSorted(),
+			["settled", "withdrawn", "withdrawn"],
+		)
 	})
 
 	it("docs: an agent starts one, reads it, writes it whole against its base, and finds it by its words", () => {

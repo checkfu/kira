@@ -280,6 +280,28 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	const blocksOfDoc = (id: string): ReadonlyArray<DocBlock> =>
 		board.docs.blocks(id).map((item) => ({ id: item.id, markdown: item.content }))
 
+	/** A doc's suggestions with a change still open, for the answer of get; nothing when none. */
+	const suggestionsOf = (id: string) => {
+		const open = board.suggestions.forDoc(id).filter((each) => each.state === "open")
+		return open.length === 0
+			? {}
+			: {
+					suggestions: open.map((each) => ({
+						id: each.id,
+						summary: each.summary,
+						by: board.botName(each.by) ?? each.by,
+						hunks: each.hunks.map(({ i, action, block, was, markdown, state }) => ({
+							hunk: i + 1,
+							action,
+							block,
+							was,
+							markdown,
+							state,
+						})),
+					})),
+				}
+	}
+
 	const docSummaryOf = (doc: Doc, call: DoorCall): DocSummary => ({
 		id: doc.id,
 		kind: doc.kind,
@@ -407,6 +429,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 						? { pages: board.designs.html(doc.id).map(({ name, html }) => ({ name, html })) }
 						: {}),
 					...outsideOf("doc", doc.id),
+					...suggestionsOf(doc.id),
 					...threadOf("doc", doc.id),
 				},
 			}

@@ -47,6 +47,7 @@ import {
 	DocVersion,
 	NewDoc,
 } from "./Docs.ts"
+import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
@@ -299,6 +300,57 @@ export class DocBodyEdit extends Rpc.make("DocBodyEdit", {
 		key: Key,
 	},
 	success: BodyEdited,
+	error: Refused,
+}) {}
+
+/** What was suggested for a doc, the oldest first, with each hunk and how it was decided. */
+export class DocSuggestions extends Rpc.make("DocSuggestions", {
+	payload: { doc: Id },
+	success: Schema.Array(Suggestion),
+	error: Refused,
+}) {}
+
+/**
+ * Holds changes to a doc's blocks for a person to take or leave, without making them: 1 to 60,
+ * each of which must change something. Sent again with the same id, it answers the one there is.
+ */
+export class DocSuggest extends Rpc.make("DocSuggest", {
+	payload: {
+		id: Id,
+		doc: Id,
+		summary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300)),
+		edits: Schema.Array(ProposedEdit).check(Schema.isMinLength(1), Schema.isMaxLength(HUNKS_LIMIT)),
+	},
+	success: Suggestion,
+	error: Refused,
+}) {}
+
+/** Whoever made a suggestion takes back what is still open of it. */
+export class SuggestionWithdraw extends Rpc.make("SuggestionWithdraw", {
+	payload: { suggestion: Schema.String },
+	success: Suggestion,
+	error: Refused,
+}) {}
+
+/**
+ * Takes one hunk of a suggestion into the doc, as the person's own edit. `force` applies it
+ * over a block that no longer reads as it did when suggested. Only a person may.
+ */
+export class HunkAccept extends Rpc.make("HunkAccept", {
+	payload: {
+		suggestion: Schema.String,
+		i: Schema.Int,
+		force: Schema.optional(Schema.Boolean),
+		key: Key,
+	},
+	success: Suggestion,
+	error: Refused,
+}) {}
+
+/** Turns one hunk of a suggestion down. The doc is not changed. */
+export class HunkReject extends Rpc.make("HunkReject", {
+	payload: { suggestion: Schema.String, i: Schema.Int },
+	success: Suggestion,
 	error: Refused,
 }) {}
 
@@ -934,6 +986,11 @@ export const Api = RpcGroup.make(
 	DocEdit,
 	DocSave,
 	DocBodyEdit,
+	DocSuggestions,
+	DocSuggest,
+	SuggestionWithdraw,
+	HunkAccept,
+	HunkReject,
 	DesignEdit,
 	DocPurge,
 	IssuePurge,

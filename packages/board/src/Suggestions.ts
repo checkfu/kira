@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import type { Edit, Edits } from "./Body.ts"
 import type { Docs } from "./Docs.ts"
+import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -52,6 +53,18 @@ export type Suggestion = typeof Suggestion.Type
 
 /** A change to suggest: an edit by block, without a move. */
 export type Proposed = Exclude<Edit, { readonly _tag: "Move" }>
+
+const Markdown = Schema.String.check(Schema.isMaxLength(100_000))
+/** A change to suggest, as a caller sends it. */
+export const ProposedEdit = Schema.Union([
+	Schema.TaggedStruct("Replace", {
+		block: Schema.String,
+		markdown: Markdown,
+		was: Schema.optional(Markdown),
+	}),
+	Schema.TaggedStruct("Insert", { markdown: Markdown, after: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Delete", { block: Schema.String, was: Schema.optional(Markdown) }),
+])
 
 export interface NewSuggestion {
 	readonly id: string
@@ -252,9 +265,7 @@ export const makeSuggestions = (sql: Sql, docs: Docs) => {
 		 */
 		accept: (id: string, i: number, force: boolean, actor: Actor, key: string): Suggestion =>
 			sql.atomically(() => {
-				if (actor.kind !== "person") {
-					throw refusal("PeopleOnly", "Only a person accepts a suggested change.")
-				}
+				personOnly("AcceptHunk", actor)
 				const suggestion = existing(id)
 				const decided = suggestion.hunks[i]
 				if (decided?.state === "accepted" && decided.decidedBy === actor.by) {
