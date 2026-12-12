@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { cardNumbers, taskNumberOf, withCards, withoutCards } from "../src/DocCards.ts"
+import { cardNumbers, docIdOf, taskNumberOf, withCards, withoutCards } from "../src/DocCards.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 
 const ORIGIN = "https://kira.example"
@@ -45,7 +45,7 @@ describe("a task's card in a doc", () => {
 	it("draws a line that is only a task's link as its card, with the task as it is now", () => {
 		const blocks = fromMarkdown(TEXT)
 		assert.deepStrictEqual(cardNumbers(blocks, ORIGIN), [12, 7, 99])
-		const drawn = withCards(blocks, ORIGIN, TASKS, keyOf)
+		const drawn = withCards(blocks, ORIGIN, { tasks: TASKS, docs: undefined }, keyOf)
 		assert.deepStrictEqual(
 			drawn.map((block) => block.type),
 			["paragraph", "embed", "paragraph", "embed", "paragraph", "embed"],
@@ -66,16 +66,59 @@ describe("a task's card in a doc", () => {
 			["KIR-99", "This task was purged", undefined],
 		)
 		// until the read answers, the lines stay links
-		assert.strictEqual(withCards(blocks, ORIGIN, undefined, keyOf), blocks)
+		assert.deepStrictEqual(
+			withCards(blocks, ORIGIN, { tasks: undefined, docs: undefined }, keyOf),
+			blocks,
+		)
 	})
 
 	it("keeps the doc's text word for word: cards are drawn, never stored", () => {
 		const blocks = fromMarkdown(TEXT)
-		const kept = withoutCards(withCards(blocks, ORIGIN, TASKS, keyOf))
+		const kept = withoutCards(withCards(blocks, ORIGIN, { tasks: TASKS, docs: undefined }, keyOf))
 		assert.deepStrictEqual(kept, blocks)
 		assert.strictEqual(toMarkdown(kept), TEXT)
 		// a renamed task changes what is drawn and nothing that is kept
 		const renamed = new Map([[12, { number: 12, key: "KIR-12", title: "Renamed", detail: "Done" }]])
-		assert.strictEqual(toMarkdown(withoutCards(withCards(blocks, ORIGIN, renamed, keyOf))), TEXT)
+		assert.strictEqual(
+			toMarkdown(
+				withoutCards(withCards(blocks, ORIGIN, { tasks: renamed, docs: undefined }, keyOf)),
+			),
+			TEXT,
+		)
+	})
+
+	it("draws a line that is only another doc's link as that doc's card", () => {
+		const id = `doc_${"a".repeat(32)}`
+		const other = `doc_${"b".repeat(32)}`
+		assert.strictEqual(docIdOf(`/doc/${id}`, ORIGIN), id)
+		assert.strictEqual(docIdOf(`${ORIGIN}/doc/${id}`, ORIGIN), id)
+		for (const href of [
+			`https://other.example/doc/${id}`,
+			`/doc/${id}/x`,
+			"/doc/short",
+			`/docs/${id}`,
+		]) {
+			assert.isUndefined(docIdOf(href, ORIGIN), href)
+		}
+		const text = `[the plan](/doc/${id})\n\n[an old plan](/doc/${other})\n\nSee [the plan](/doc/${id}).`
+		const blocks = fromMarkdown(text)
+		// no task is named: nothing to read for tasks
+		assert.deepStrictEqual(cardNumbers(blocks, ORIGIN), [])
+		const docs = new Map([[id, { title: "Launch plan", detail: "Launch" }]])
+		const drawn = withCards(blocks, ORIGIN, { tasks: undefined, docs }, keyOf)
+		assert.deepStrictEqual(
+			drawn.map((block) => [
+				block.type,
+				block.embed?.kind,
+				block.embed?.title,
+				block.embed?.detail,
+			]),
+			[
+				["embed", "Doc", "Launch plan", "Launch"],
+				["embed", "Doc", "This doc is archived or gone", undefined],
+				["paragraph", undefined, undefined, undefined],
+			],
+		)
+		assert.strictEqual(toMarkdown(withoutCards(drawn)), text)
 	})
 })
