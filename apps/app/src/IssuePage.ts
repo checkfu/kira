@@ -130,14 +130,8 @@ const styles = stylex.create({
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
 	subIssues: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
-	subIssuesHead: {
-		display: "flex",
-		gap: 8,
-		alignItems: "baseline",
-		margin: 0,
-		fontSize: text.base,
-		fontWeight: 500,
-	},
+	subIssuesHead: { display: "flex", gap: 8, alignItems: "center", fontSize: text.base },
+	subIssuesName: { margin: 0, fontSize: text.base, fontWeight: 500 },
 	progress: { color: color.muted, fontWeight: 400 },
 	subIssue: { display: "flex", alignItems: "center", gap: 8 },
 	grow: { flexGrow: 1 },
@@ -176,10 +170,11 @@ const SubIssues = (
 	return h.section
 		.attrs({ "aria-label": "Sub-issues", ...sx(styles.subIssues, quiet.full) })
 		.children(
-			h.h2
+			// the heading names the part alone: the count and the control sit beside it
+			h.div
 				.attrs(sx(styles.subIssuesHead))
 				.children(
-					"Sub-issues",
+					h.h2.attrs(sx(styles.subIssuesName)).children("Sub-issues"),
 					subIssues.length > 0 &&
 						h.span.attrs(sx(styles.progress)).children(`${done} of ${subIssues.length} done`),
 					!issue.archived &&
