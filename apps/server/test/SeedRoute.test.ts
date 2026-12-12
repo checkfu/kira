@@ -1,0 +1,82 @@
+import { makeBoard } from "@kira/board/Board"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import { DatabaseSync } from "node:sqlite"
+import { SEED_KEY, makeSeedRoute } from "../src/SeedRoute.ts"
+
+const ADA = "ada@example.com"
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+/** A bucket holding what it is given, by key. */
+const bucketOf = (held: Map<string, string>) => ({
+	get: (key: string) =>
+		Effect.sync(() => {
+			const text = held.get(key)
+			return text === undefined ? null : { text: () => Effect.succeed(text) }
+		}),
+	delete: (keys: Array<string>) =>
+		Effect.sync(() => {
+			for (const key of keys) {
+				held.delete(key)
+			}
+		}),
+})
+
+/** A backup of a board with one member and one task. */
+const backupText = () => {
+	const from = makeBoard(memory())
+	from.people.join(ADA, "Ada", person(ADA, 1))
+	from.tasks.file({ id: "task_1", title: "Carried over" }, person(ADA, 2), "k1")
+	return JSON.stringify(from.backup())
+}
+
+describe("seeding an empty workspace from its bucket", () => {
+	it.effect("takes the backup left there, once, and deletes it", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const held = new Map([[SEED_KEY, backupText()]])
+			const seed = makeSeedRoute(board, bucketOf(held))
+
+			assert.strictEqual((yield* seed).status, 200)
+			assert.strictEqual(board.tasks.list({}, { take: 10 }).entries[0]?.title, "Carried over")
+			assert.isFalse(held.has(SEED_KEY))
+			// nothing is left to take
+			assert.strictEqual((yield* seed).status, 404)
+		}),
+	)
+
+	it.effect("does nothing to a workspace that holds something, and keeps what it holds", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.tasks.file({ id: "task_9", title: "Already here" }, person(ADA, 2), "k9")
+			const held = new Map([[SEED_KEY, backupText()]])
+
+			assert.strictEqual((yield* makeSeedRoute(board, bucketOf(held))).status, 409)
+			const titles = board.tasks.list({}, { take: 10 }).entries.map((task) => task.title)
+			assert.deepStrictEqual(titles, ["Already here"])
+		}),
+	)
+
+	it.effect("refuses what is not a backup, and answers when nothing was left", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const junk = makeSeedRoute(board, bucketOf(new Map([[SEED_KEY, "{not a backup"]])))
+			assert.strictEqual((yield* junk).status, 400)
+			assert.strictEqual((yield* makeSeedRoute(board, bucketOf(new Map()))).status, 404)
+			assert.deepStrictEqual(board.people.list(), [])
+		}),
+	)
+})
