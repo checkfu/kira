@@ -18,6 +18,7 @@ import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { ago, nameOf } from "./ActivityFeed.ts"
+import { withCodeChips } from "./CodeChips.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
 import { mentionablesOf, mentionRuns, storedMentions, typedMentions } from "./Mentions.ts"
 import {
@@ -447,17 +448,20 @@ const messageView = (
 											Button(h, ghost).on("click", ThreadMessage.CanceledEdit()).children("Cancel"),
 										),
 								)
-						: h.p
-								.attrs(sx(styles.body))
-								.children(
-									...mentionRuns(message.body, people).map((run) =>
-										run._tag === "Mention"
-											? h.span
-													.attrs({ title: run.email, ...sx(styles.mention) })
-													.children(`@${run.name}`)
-											: h.span.children(...withKeyLinks(h, run.text, prefix)),
-									),
+						: h.p.attrs(sx(styles.body)).children(
+								...mentionRuns(message.body, people).map((run, at) =>
+									run._tag === "Mention"
+										? h.span
+												.attrs({ title: run.email, ...sx(styles.mention) })
+												.children(`@${run.name}`)
+										: h.span.children(
+												// a Code session's or machine's address draws as a chip with its state
+												...withCodeChips(h, run.text, `${message.id}:${at}`, (words) =>
+													withKeyLinks(h, words, prefix),
+												),
+											),
 								),
+							),
 				!message.archived && filesView(h, message.files ?? []),
 				!message.archived &&
 					Reactions(h, {
