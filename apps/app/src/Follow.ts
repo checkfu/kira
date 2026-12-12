@@ -1,33 +1,11 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { SubjectType } from "@kira/board/Notices"
-import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { recordToggle } from "./RecordPage.ts"
 import { FollowingOf, SetFollow, settledAs } from "./Kira.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-
-const styles = stylex.create({
-	button: {
-		display: "grid",
-		placeItems: "center",
-		width: 28,
-		height: 28,
-		padding: 0,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	on: { color: color.accent },
-})
 
 const FollowButtonMessage = UiSchema.TaggedEnum({
 	Clicked: { on: Schema.Boolean },
@@ -66,17 +44,18 @@ export const FollowButton = Html.component({
 		}),
 	view: (h) => {
 		const on = Option.getOrElse(AsyncResult.value(h.queries.following), () => false)
-		return h.button
-			.attrs({
-				type: "button",
-				"aria-label": on ? "Unfollow" : "Follow",
-				"aria-pressed": on ? "true" : "false",
+		return recordToggle(
+			h,
+			{
+				icon: "bell",
+				on,
+				label: on ? "Unfollow" : "Follow",
 				title: on
 					? "Following: its thread reaches your inbox"
 					: "Follow: hear of its thread in your inbox",
-				...sx(styles.button, on && styles.on),
-			})
-			.on("click", FollowButtonMessage.Clicked({ on: !on }))
-			.children(FrameIcon(h, "bell", 15))
+				tone: "accent",
+			},
+			FollowButtonMessage.Clicked({ on: !on }),
+		)
 	},
 })

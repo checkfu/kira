@@ -12,7 +12,7 @@ import {
 	statusLabel,
 } from "./Task.ts"
 import { Schema } from "effect"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { taskHref } from "./routes.ts"
 import type { AgentChoice } from "./Kira.ts"
 import type { Project } from "./Project.ts"
@@ -24,19 +24,19 @@ const ring = (status: Status) => {
 		case "triage":
 			return {
 				_tag: "Ring" as const,
-				color: "#f97316",
+				color: statusColor.triage,
 				progress: 1,
 				mark: "swap" as const,
 				label,
 			}
 		case "backlog":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0, dashed: true, label }
+			return { _tag: "Ring" as const, color: statusColor.backlog, progress: 0, dashed: true, label }
 		case "todo":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0, label }
+			return { _tag: "Ring" as const, color: statusColor.todo, progress: 0, label }
 		case "in_progress":
-			return { _tag: "Ring" as const, color: "#eab308", progress: 0.5, label }
+			return { _tag: "Ring" as const, color: statusColor.progress, progress: 0.5, label }
 		case "in_review":
-			return { _tag: "Ring" as const, color: "#22c55e", progress: 0.75, label }
+			return { _tag: "Ring" as const, color: signal.success, progress: 0.75, label }
 		case "done":
 			return {
 				_tag: "Ring" as const,
@@ -46,9 +46,21 @@ const ring = (status: Status) => {
 				label,
 			}
 		case "duplicate":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 1, mark: "slash" as const, label }
+			return {
+				_tag: "Ring" as const,
+				color: statusColor.canceled,
+				progress: 1,
+				mark: "slash" as const,
+				label,
+			}
 		case "canceled":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 1, mark: "cross" as const, label }
+			return {
+				_tag: "Ring" as const,
+				color: statusColor.canceled,
+				progress: 1,
+				mark: "cross" as const,
+				label,
+			}
 	}
 }
 

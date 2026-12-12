@@ -2,7 +2,7 @@ import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 import { ProjectStatus } from "@kira/board/Projects"
 import type { Project as BoardProject, ProjectListed } from "@kira/board/Projects"
 import type { Day, Priority } from "@kira/board/Values"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 
 export { ProjectStatus } from "@kira/board/Projects"
 
@@ -37,13 +37,13 @@ export const projectRing = (status: ProjectStatus) => {
 	const label = projectStatusLabel[status]
 	switch (status) {
 		case "backlog":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0, dashed: true, label }
+			return { _tag: "Ring" as const, color: statusColor.backlog, progress: 0, dashed: true, label }
 		case "planned":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0, label }
+			return { _tag: "Ring" as const, color: statusColor.todo, progress: 0, label }
 		case "started":
-			return { _tag: "Ring" as const, color: "#eab308", progress: 0.5, label }
+			return { _tag: "Ring" as const, color: statusColor.progress, progress: 0.5, label }
 		case "paused":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 0.5, label }
+			return { _tag: "Ring" as const, color: statusColor.backlog, progress: 0.5, label }
 		case "completed":
 			return {
 				_tag: "Ring" as const,
@@ -53,7 +53,13 @@ export const projectRing = (status: ProjectStatus) => {
 				label,
 			}
 		case "canceled":
-			return { _tag: "Ring" as const, color: "#a1a1aa", progress: 1, mark: "cross" as const, label }
+			return {
+				_tag: "Ring" as const,
+				color: statusColor.canceled,
+				progress: 1,
+				mark: "cross" as const,
+				label,
+			}
 	}
 }
 
