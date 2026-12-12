@@ -1,3 +1,4 @@
+import { MachineTool, SessionState, StartFailed, TerminalAddress } from "@kira/wire/MachineWords"
 import { Schema } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
@@ -19,12 +20,16 @@ export const CodeTitle = Schema.String.check(
 /** What its coding agent is asked first, when the person wrote it in Kira. */
 export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100_000))
 
+/**
+ * The words a machine and Kira say to each other are the wire's: the board
+ * keeps them under its own names, and cannot drift from what a machine sends.
+ */
+
 /** The coding agents a person runs on their own machine, with their own login. */
-export const MachineHarness = Schema.Literals(["claude-code", "codex"])
+export const MachineHarness = MachineTool
 export type MachineHarness = typeof MachineHarness.Type
 
-/** The terminal a session runs in, as its machine names it: "t7". */
-export const TerminalAddress = Schema.String.check(Schema.isPattern(/^[a-z0-9._-]{1,64}$/u))
+export { TerminalAddress }
 
 /** What the owner may change, one field at a time. */
 export const CodeSessionFields = {
@@ -39,7 +44,7 @@ export type CodeSessionField = typeof CodeSessionField.Type
  * said: at work, waiting on its person (a question, a permission), idle at
  * its prompt, or ended with its terminal.
  */
-export const CodeState = Schema.Literals(["working", "waiting", "idle", "ended"])
+export const CodeState = SessionState
 export type CodeState = typeof CodeState.Type
 
 /**
@@ -47,7 +52,7 @@ export type CodeState = typeof CodeState.Type
  * folder it was to start in is not there, or something else. One word the
  * machine picks; nothing it printed is kept.
  */
-export const CodeStartFailed = Schema.Literals(["tool_missing", "folder_missing", "other"])
+export const CodeStartFailed = StartFailed
 export type CodeStartFailed = typeof CodeStartFailed.Type
 
 /** How a running session's coding agent stands: every word of `CodeState` but the last. */

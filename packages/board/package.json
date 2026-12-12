@@ -10,6 +10,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@kira/wire": "workspace:*",
 		"effect": "catalog:"
 	},
 	"devDependencies": {

@@ -1,13 +1,17 @@
 import { MACHINE_PROTOCOL, tokenProtocol } from "@kira/wire/Machine"
+import { MachineApi, MachineRefused } from "@kira/wire/MachineApi"
 import type * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
+import { HttpApiClient } from "effect/http-api"
 import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import type * as Layer from "effect/Layer"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import type { Kira, KiraError, Line, MachineProjects, MachineSession } from "./Bridge.ts"
+import type { Kira, KiraError, Line, MachineProjects } from "./Bridge.ts"
 import type { Kept } from "./SignIn.ts"
 
 /**
@@ -20,81 +24,78 @@ const isBuffer = Schema.is(Schema.instanceOf(ArrayBuffer))
 
 const kiraError = (message: string): KiraError => ({ _tag: "KiraError", message })
 
-const Sessions = Schema.Struct({
-	sessions: Schema.Array(
-		Schema.Struct({
-			id: Schema.String,
-			title: Schema.String,
-			harness: Schema.String,
-			terminal: Schema.NullOr(Schema.String),
-			state: Schema.optionalKey(Schema.NullOr(Schema.String)),
-			prompt: Schema.optionalKey(Schema.NullOr(Schema.String)),
-			project: Schema.optionalKey(
-				Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
-			),
-		}),
-	),
-})
+/** What a failed call comes to here: a sentence, and the status when Kira answered. */
+const failed = (error: unknown): KiraError => {
+	if (isRefused(error)) {
+		const status = statusOf(error)
+		return { ...kiraError(`Kira answered ${status}: ${error.error.slice(0, 200)}`), status }
+	}
+	if (HttpClientError.isHttpClientError(error)) {
+		const status = error.response?.status
+		return status === undefined
+			? kiraError("Kira could not be reached")
+			: { ...kiraError(`Kira answered ${status}`), status }
+	}
+	return kiraError("Kira's answer was not understood")
+}
 
-const Projects = Schema.Struct({
-	projects: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
-})
+const isRefused = Schema.is(Schema.Union(MachineRefused))
+const statusOf = (refused: MachineRefused): number => {
+	switch (refused._tag) {
+		case "MachineBadInput": {
+			return 400
+		}
+		case "MachineSignedOut": {
+			return 401
+		}
+		case "MachineNotAllowed": {
+			return 403
+		}
+		case "MachineNotFound": {
+			return 404
+		}
+		case "MachineConflict": {
+			return 409
+		}
+	}
+}
 
-/** The board, asked as this machine. */
-export const kiraOf = (kept: Kept): Kira & MachineProjects => {
-	const call = (request: HttpClientRequest.HttpClientRequest) =>
-		Effect.gen(function* () {
-			const http = yield* HttpClient.HttpClient
-			const response = yield* Effect.mapError(
-				http.execute(request.pipe(HttpClientRequest.bearerToken(kept.access))),
-				() => kiraError("Kira could not be reached"),
-			)
-			const body = yield* Effect.mapError(response.text, () =>
-				kiraError("Kira's answer could not be read"),
-			)
-			return response.status < 300
-				? body
-				: yield* Effect.fail({
-						...kiraError(`Kira answered ${response.status}: ${body.slice(0, 200)}`),
-						status: response.status,
-					})
-		}).pipe(Effect.provide(FetchHttpClient.layer))
+/**
+ * The board, asked as this machine: the client the wire's `MachineApi`
+ * gives, with this machine's token on every call. `http` is how it reaches
+ * Kira; a test gives its own.
+ */
+export const kiraOf = (
+	kept: Kept,
+	http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+): Kira & MachineProjects => {
+	const asking = <A, E>(
+		ask: (calls: HttpApiClient.ForApi<typeof MachineApi>["machine"]) => Effect.Effect<A, E>,
+	) =>
+		HttpApiClient.make(MachineApi, {
+			baseUrl: kept.door,
+			transformClient: HttpClient.mapRequest(HttpClientRequest.bearerToken(kept.access)),
+		}).pipe(
+			Effect.flatMap((client) => ask(client.machine)),
+			Effect.mapError(failed),
+			Effect.provide(http),
+		)
 	return {
-		sessions: Effect.flatMap(call(HttpClientRequest.get(`${kept.door}/machine/sessions`)), (body) =>
-			Effect.mapError(Schema.decodeEffect(Schema.fromJsonString(Sessions))(body), () =>
-				kiraError("Kira's sessions were not understood"),
-			),
-		).pipe(Effect.map(({ sessions }): ReadonlyArray<MachineSession> => sessions)),
+		sessions: asking((calls) => calls.sessions()).pipe(Effect.map(({ sessions }) => sessions)),
 		projects: (name) =>
-			Effect.flatMap(
-				call(
-					HttpClientRequest.get(`${kept.door}/machine/projects`).pipe(
-						HttpClientRequest.setUrlParam("name", name),
-					),
-				),
-				(body) =>
-					Effect.mapError(Schema.decodeEffect(Schema.fromJsonString(Projects))(body), () =>
-						kiraError("Kira's projects were not understood"),
-					),
-			).pipe(Effect.map(({ projects }) => projects)),
+			asking((calls) => calls.projects({ query: { name } })).pipe(
+				Effect.map(({ projects }) => projects),
+			),
 		told: (session, state, why) =>
 			Effect.asVoid(
-				call(
-					HttpClientRequest.post(`${kept.door}/machine/told`).pipe(
-						HttpClientRequest.bodyJsonUnsafe(
-							why === undefined ? { session, state } : { session, state, why },
-						),
-					),
+				asking((calls) =>
+					calls.told({
+						payload: why === undefined ? { session, state } : { session, state, why },
+					}),
 				),
 			),
 		placed: (session, terminal) =>
-			Effect.asVoid(
-				call(
-					HttpClientRequest.post(`${kept.door}/machine/placed`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({ session, terminal }),
-					),
-				),
-			),
+			Effect.asVoid(asking((calls) => calls.placed({ payload: { session, terminal } }))),
 	}
 }
 
