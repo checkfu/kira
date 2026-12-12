@@ -3,7 +3,7 @@ import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -50,7 +50,6 @@ import {
 	prefixShown,
 	refusedAs,
 	Thread,
-	PurgeIssue,
 	SetLink,
 	agentsOf,
 	settledAs,
@@ -59,7 +58,6 @@ import {
 import type { AgentChoice } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
-import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
@@ -69,6 +67,7 @@ import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FollowButton } from "./Follow.ts"
+import { IssueRemoval } from "./issue/Removal.ts"
 import { SubIssues } from "./issue/SubIssues.ts"
 
 export const IssuePageMessage = UiSchema.TaggedEnum({
@@ -87,11 +86,6 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 		here: Schema.optional(Schema.Boolean),
 	},
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
-	ClickedPurge: {},
-	CanceledPurge: {},
-	ConfirmedPurge: {},
-	Purged: { reason: Schema.NullOr(Schema.String) },
-	Left: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUnlink: { id: Schema.String },
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
@@ -102,15 +96,7 @@ type IssuePageMessage = typeof IssuePageMessage.Type
 
 const styles = stylex.create({
 	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
-	purge: {
-		padding: 0,
-		borderWidth: 0,
-		backgroundColor: "transparent",
-		color: color.danger,
-		font: "inherit",
-		textDecoration: { default: "none", ":hover": "underline" },
-		cursor: "pointer",
-	},
+
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
 	related: {
@@ -154,8 +140,6 @@ export const IssuePage = Html.component({
 			}),
 		),
 		error: Schema.NullOr(Schema.String),
-		/** asking whether to erase the archived issue for good */
-		purging: Schema.Boolean,
 	}),
 	message: IssuePageMessage,
 	queries: {
@@ -193,7 +177,6 @@ export const IssuePage = Html.component({
 			picker: closedPicker,
 			typing: {},
 			error: null,
-			purging: false,
 		}),
 		// the issue's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
@@ -268,29 +251,6 @@ export const IssuePage = Html.component({
 								archived ? restoreIssue(ON_ITS_PAGE, shown) : archiveIssue(ON_ITS_PAGE, shown),
 							)
 				},
-				ClickedPurge: () => $.evolve({ purging: true, error: null }),
-				CanceledPurge: () => $.evolve({ purging: false }),
-				ConfirmedPurge: () => {
-					const shown = Option.getOrUndefined(issueOf($.queries.detail))
-					return shown === undefined
-						? $.evolve({ purging: false, error: REFUSALS.NotFound })
-						: $.evolve({ purging: false }).run(
-								PurgeIssue.make({ id: shown.id, number: shown.number }).pipe(
-									settledAs((reason) => IssuePageMessage.Purged({ reason })),
-								),
-							)
-				},
-				// the issue is gone: say so, and go back to the list
-				Purged: ({ reason }) =>
-					reason === null
-						? $.send(
-								ToastProvider,
-								showToast({ id: "purged", title: "Deleted for good", variant: "success" }),
-							).run(
-								Router.push(AppRoute, AppRoute.Issues()).pipe(Command.as(IssuePageMessage.Left())),
-							)
-						: $.evolve({ error: reason }),
-				Left: () => $.model,
 				CopySettled: ({ title, copied }) =>
 					$.send(
 						ToastProvider,
@@ -439,7 +399,6 @@ const issueView = (
 	model: {
 		readonly picker: PickerState
 		readonly error: string | null
-		readonly purging: boolean
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -462,24 +421,14 @@ const issueView = (
 		id: issue.id,
 		kind: "issue",
 		main: [
-			issue.archived &&
-				h.p.attrs({ role: "status", ...sx(record.archived) }).children(
-					"This issue is archived. Restore it to change it, or ",
-					h.button
-						.attrs({ type: "button", ...sx(styles.purge) })
-						.on("click", IssuePageMessage.ClickedPurge())
-						.children("delete it for good"),
-					".",
-				),
-			ConfirmDialog(h, {
-				key: "purge",
-				open: model.purging,
-				title: `Delete ${issueKey(prefix, issue)} for good?`,
-				description:
-					"Its title, description and thread are erased, and its history keeps only who changed what and when. This can't be undone.",
-				confirmLabel: "Delete for good",
-				onCancel: IssuePageMessage.CanceledPurge(),
-				onConfirm: IssuePageMessage.ConfirmedPurge(),
+			IssueRemoval(h, {
+				key: `removal:${issue.id}`,
+				props: {
+					id: issue.id,
+					number: issue.number,
+					name: issueKey(prefix, issue),
+					archived: issue.archived,
+				},
 			}),
 			links.parent !== null &&
 				h.p.attrs(sx(record.archived)).children("Sub-issue of ", refLink(h, prefix, links.parent)),
