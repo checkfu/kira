@@ -134,6 +134,16 @@ export const ApprovalCards = Html.component({
 								id: approval.id,
 								title: approval.why,
 								fields: [
+									// who asked the agent for it, read from their message as this card is read
+									...(approval.asked === undefined
+										? []
+										: [
+												{
+													label: "Asked by",
+													value: approval.asked.words,
+													...(approval.asked.path === null ? {} : { href: approval.asked.path }),
+												},
+											]),
 									{
 										label: theirsAlone(approval) ? "Starts" : "Command",
 										value: approval.shown,

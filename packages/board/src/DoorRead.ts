@@ -331,7 +331,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		return {
 			by,
 			place,
-			line: `Asked by: ${by}${place === undefined ? "" : ` in ${place.in}`}${
+			// what follows "Asked by": a retraction since is said, so a yes is given knowing it
+			words: `${by}${place === undefined ? "" : ` in ${place.in}`}${
 				outside ? " (from outside)" : ""
 			}${message.archived ? " (since retracted)" : ""}`,
 		}

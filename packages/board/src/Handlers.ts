@@ -273,10 +273,14 @@ export const handlers = (
 				}),
 			),
 		CodeGet: ({ id }, { headers }) =>
-			read("CodeGet", headers, () => ({
-				session: found(board.code.get(id)),
-				history: board.history("code_session", id),
-			})),
+			read("CodeGet", headers, () => {
+				const session = found(board.code.get(id))
+				return {
+					session,
+					history: board.history("code_session", id),
+					asked: door.asked(session.askedIn),
+				}
+			}),
 		CodeOpen: ({ session, key }, { headers }) =>
 			change("CodeOpen", headers, (actor) => board.code.open(session, actor, key)),
 		CodeTerminal: ({ id }, { headers }) =>

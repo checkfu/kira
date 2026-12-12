@@ -1596,7 +1596,7 @@ describe("the door: messages that name an agent", () => {
 			say("m1", `@${CLAUDE} fix the login bug`)
 			const id = approvalIn(() => act(asking("m1"), call))
 			// built from the message's row: who wrote it and where, not anything the agent said
-			assert.deepStrictEqual(line(id), { line: "Asked by: Bea in # general", path: "/chat/c1" })
+			assert.deepStrictEqual(line(id), { words: "Bea in # general", path: "/chat/c1" })
 			assert.notInclude(board.approvals.get(id)?.shown ?? "", "Asked by")
 			// still only the agent's own person answers
 			assert.strictEqual(
@@ -1632,7 +1632,7 @@ describe("the door: messages that name an agent", () => {
 			say("m1", `@${CLAUDE} fix the login bug`)
 			const id = approvalIn(() => act(asking("m1"), call))
 			board.messages.edit("m1", "archived", false, true, person(BEA, AT + 1), "r1")
-			assert.strictEqual(line(id)?.line, "Asked by: Bea in # general (since retracted)")
+			assert.strictEqual(line(id)?.words, "Bea in # general (since retracted)")
 			answer(id, true, person(ADA, AT + 2))
 			assert.strictEqual(board.approvals.get(id)?.state, "used")
 			assert.strictEqual(sessions()[0]?.askedIn, "m1")
@@ -1642,7 +1642,7 @@ describe("the door: messages that name an agent", () => {
 			const { board, call, act, say, line } = ready()
 			say("m1", `@${CLAUDE} run this for me`, board.agents.admit(BEA, OTHER, "mcp", AT - 10))
 			const id = approvalIn(() => act(asking("m1"), call))
-			assert.strictEqual(line(id)?.line, "Asked by: Bea via Codex in # general (from outside)")
+			assert.strictEqual(line(id)?.words, "Bea via Codex in # general (from outside)")
 		})
 
 		it("a trusted agent that need not ask starts at once, and the session still says who asked", () => {

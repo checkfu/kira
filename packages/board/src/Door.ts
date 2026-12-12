@@ -1,7 +1,7 @@
 import { Result, Schema } from "effect"
 import { agentsIn } from "./AgentMentions.ts"
 import { shownOf } from "./Approvals.ts"
-import type { Approval } from "./Approvals.ts"
+import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -335,6 +335,11 @@ export const makeDoor = (board: Board) => {
 	/** How many messages name the agent calling and wait for it. A person has an inbox, not these. */
 	const mentionsOf = (call: DoorCall): number =>
 		call.actor.kind === "agent" ? board.agentMentions.count(call.actor) : 0
+	/** Who asked in a message, for a screen: the app's own paths. Null with no message, or once it is purged. */
+	const askedIn = (message: string | null): Asked | null => {
+		const asked = message === null ? undefined : askedOf(message, { link: (path) => path })
+		return asked === undefined ? null : { words: asked.words, path: asked.place?.url ?? null }
+	}
 	const door = {
 		/**
 		 * Approvals as a person's cards: one an agent asked for because a
@@ -343,14 +348,12 @@ export const makeDoor = (board: Board) => {
 		 */
 		cards: (approvals: ReadonlyArray<Approval>): ReadonlyArray<Approval> =>
 			approvals.map((approval) => {
-				const asked =
-					approval.askedIn === null
-						? undefined
-						: askedOf(approval.askedIn, { link: (path) => path })
-				return asked === undefined
-					? approval
-					: { ...approval, asked: { line: asked.line, path: asked.place?.url ?? null } }
+				const asked = askedIn(approval.askedIn)
+				return asked === null ? approval : { ...approval, asked }
 			}),
+
+		/** Who asked for a coding session in a message, as its page says it; null if nobody did. */
+		asked: askedIn,
 
 		/** What waits for a yes in the caller's day session, and the answers given. */
 		approvals: (call: DoorCall) =>

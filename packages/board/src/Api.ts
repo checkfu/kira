@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Agent, AgentChoice, AgentId } from "./Agents.ts"
-import { Approval } from "./Approvals.ts"
+import { Approval, Asked } from "./Approvals.ts"
 import {
 	CodeSession,
 	CodeSessionField,
@@ -275,7 +275,12 @@ export class CodeList extends Rpc.make("CodeList", {
 /** A session, with its history. Everyone in the workspace may read one; only its owner changes it. */
 export class CodeGet extends Rpc.make("CodeGet", {
 	payload: { id: Id },
-	success: Schema.Struct({ session: CodeSession, history: Schema.Array(Change) }),
+	success: Schema.Struct({
+		session: CodeSession,
+		history: Schema.Array(Change),
+		/** Who asked its agent for it in a message, and where; null if nobody did. */
+		asked: Schema.NullOr(Asked),
+	}),
 	error: Refused,
 }) {}
 
