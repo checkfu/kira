@@ -19,6 +19,7 @@ import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
+import { deployType, makeDeploys } from "./Deploys.ts"
 import { makeViews, viewType } from "./Views.ts"
 import { channelType, makeChannels } from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
@@ -103,6 +104,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			tableType(sql),
 			rowType(sql),
 			errorType(sql),
+			deployType(),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
@@ -136,20 +138,29 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const stars = makeStars(sql)
 	const views = makeViews(sql, records)
 	const tables = makeDataTables(sql, records)
-	const errors = makeErrors(sql, records, {
-		file: issues.file,
-		post: messages.post,
-		isOpen: (id) => {
-			const issue = issues.get(id)
-			return (
-				issue !== undefined &&
-				!issue.archived &&
-				issue.status !== "done" &&
-				issue.status !== "canceled" &&
-				issue.status !== "duplicate"
-			)
+	const deploys = makeDeploys(sql, records)
+	const errors = makeErrors(
+		sql,
+		records,
+		{
+			file: issues.file,
+			post: messages.post,
+			isOpen: (id) => {
+				const issue = issues.get(id)
+				return (
+					issue !== undefined &&
+					!issue.archived &&
+					issue.status !== "done" &&
+					issue.status !== "canceled" &&
+					issue.status !== "duplicate"
+				)
+			},
 		},
-	})
+		{
+			numberOf: (worker, version) => deploys.ofVersion(worker, version)?.number,
+			firstAfter: (worker, at) => deploys.firstAfter(worker, at),
+		},
+	)
 	const emoji = makeEmoji(sql)
 	const refusals = makeRefusals(sql)
 	const contacts = makeContacts(sql, records)
@@ -328,6 +339,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		views,
 		tables,
 		errors,
+		deploys,
 		botMentions,
 		emoji,
 		machines,

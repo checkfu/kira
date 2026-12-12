@@ -78,6 +78,7 @@ export const AppRoute = Route.union(
 		CodeMachines: Route.make("/code/machines"),
 		// errors from the team's own Workers, and one kind of them
 		Errors: Route.make("/errors"),
+		Deploys: Route.make("/deploys"),
 		Error: Route.make("/error/:id", { params: { id: Schema.String } }),
 		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
 		Bots: Route.make("/bots"),
@@ -155,6 +156,7 @@ export const channelHref = (id: string) => AppRoute.print(AppRoute.Channel({ par
 
 export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
 export const errorsHref = () => AppRoute.print(AppRoute.Errors())
+export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
 
 /** A machine on the machines page: an address to link and to talk about. */

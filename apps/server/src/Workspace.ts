@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { WINDOW } from "@kira/board/Errors"
+import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
 import {
 	ACTOR_HEADER,
@@ -355,6 +356,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							try: () => board.errors.seen(batch),
 							catch: (cause) => new ErrorsRefused({ cause }),
 						}).pipe(Effect.andThen(tell), Effect.andThen(wakeForErrors)),
+					/** Worker versions the collector saw serve calls: each a deploy the first time. */
+					deploysSeen: (batch: ReadonlyArray<VersionSeen>) =>
+						Effect.try({
+							try: () => board.deploys.seen(batch),
+							catch: (cause) => new ErrorsRefused({ cause }),
+						}).pipe(Effect.andThen((moved) => (moved > 0 ? tell : Effect.void))),
 					/**
 					 * The clock, every ten minutes while any error group stands: spikes are marked
 					 * and filed, and old counts and samples go. Nothing wakes it while none does.

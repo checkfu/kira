@@ -47,6 +47,7 @@ const TABLES = [
 	"error_groups",
 	"error_counts",
 	"error_samples",
+	"deploys",
 	"imports",
 	"read_marks",
 	"notices",

@@ -1,6 +1,6 @@
 import { SEEN_AT_ONCE } from "@kira/board/Errors"
 import { assert, describe, it } from "vitest"
-import { seenOf } from "../src/Collected.ts"
+import { makeVersionSieve, seenOf, versionsOf } from "../src/Collected.ts"
 
 // What the collector keeps of a Worker's traces: the calls that threw or ended badly, each as an
 // error for the board to group.
@@ -20,6 +20,7 @@ interface TraceChange {
 		readonly level: string
 		readonly message: ReadonlyArray<unknown>
 	}>
+	readonly scriptVersion?: { readonly id: string; readonly tag: string; readonly message: string }
 }
 
 const trace = (more: TraceChange = {}) => ({
@@ -81,5 +82,32 @@ describe("the collector", () => {
 			trace({ outcome: "exceededMemory" }),
 		)
 		assert.strictEqual(seenOf(many, NOW).length, SEEN_AT_ONCE)
+	})
+
+	it("reads each Worker's version once from a batch, with what its deploy said kept short", () => {
+		const versions = versionsOf(
+			[
+				trace(),
+				trace(),
+				trace({ scriptVersion: { id: "ver-2", tag: "t".repeat(400), message: "deploy 3f9a2c1d" } }),
+				{ outcome: "ok" },
+			],
+			NOW,
+		)
+		assert.deepStrictEqual(
+			versions.map((each) => [each.worker, each.version, each.tag.length, each.message]),
+			[
+				["api", "ver-1", 0, ""],
+				["api", "ver-2", 300, "deploy 3f9a2c1d"],
+			],
+		)
+	})
+
+	it("hands a version over once in ten minutes per isolate, so a call is not a write", () => {
+		const sieve = makeVersionSieve()
+		const versions = versionsOf([trace()], NOW)
+		assert.strictEqual(sieve(versions, NOW).length, 1)
+		assert.strictEqual(sieve(versions, NOW + 60_000).length, 0)
+		assert.strictEqual(sieve(versions, NOW + 10 * 60_000).length, 1)
 	})
 })
