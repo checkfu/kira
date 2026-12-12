@@ -9,7 +9,7 @@ import { pipe, Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { KiraClient, withClient, Failure, and, held, problemOf, refreshed } from "./Client.ts"
 
 /** The channels, by name, each with how much is new to the reader. */
 export class Channels extends UiRpc.QueryService<Channels>()("kira/Channels", {
@@ -154,17 +154,7 @@ export const makeUpload = Effect.gen(function* () {
 					),
 				)
 			if (answer.status >= 400) {
-				const said = yield* answer.json.pipe(
-					Effect.map((body) =>
-						typeof body === "object" &&
-						body !== null &&
-						"error" in body &&
-						typeof body.error === "string"
-							? body.error
-							: null,
-					),
-					Effect.orElseSucceed(() => null),
-				)
+				const said = yield* problemOf(answer)
 				return yield* uploadRefused(`${name}: ${said ?? "it couldn't be uploaded."}`)
 			}
 			return id
