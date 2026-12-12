@@ -25,7 +25,8 @@ import { LiveIssues } from "./LiveIssues.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
-import { DocPage, DocsPage } from "./DocPage.ts"
+import { DocPage } from "./DocPage.ts"
+import { DocsPage } from "./DocsPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
@@ -231,7 +232,11 @@ export const app = createApp({
 			case "Docs":
 				return DocsPage(h, { key: "docs" })
 			case "Doc":
-				return DocPage(h, { key: `doc:${route.params.id}`, props: { id: route.params.id } })
+				return DocPage(h, {
+					key: `doc:${route.params.id}`,
+					// the shell is the one place that knows the browser's address
+					props: { id: route.params.id, site: location.origin },
+				})
 			case "Code":
 				return CodeHome(h, { key: "code", props: { project: null } })
 			case "CodeInProject":

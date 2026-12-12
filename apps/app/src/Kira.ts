@@ -70,7 +70,7 @@ export {
 	EditDoc,
 	SaveDoc,
 	ReadDoc,
-	ReadDocs,
+	DownloadDoc,
 	ReadDocVersion,
 	DocsData,
 } from "./kira/Docs.ts"
