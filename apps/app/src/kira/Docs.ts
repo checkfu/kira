@@ -85,6 +85,25 @@ export class ReadDoc extends Command.Service<ReadDoc>()("kira/ReadDoc", {
 	)
 }
 
+/** Several docs with their text, in the order asked for: what a download of a doc and the docs inside it reads. */
+export class ReadDocs extends Command.Service<ReadDocs>()("kira/ReadDocs", {
+	args: { ids: Schema.Array(Id) },
+	success: Schema.Array(Doc),
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ ids }) =>
+					UiRpc.wrap(
+						Effect.forEach(ids, (id) => Effect.map(client.DocGet({ id }), (got) => got.doc), {
+							concurrency: 4,
+						}),
+					),
+		),
+	)
+}
+
 /** The text of one kept version of a doc. */
 export class ReadDocVersion extends Command.Service<ReadDocVersion>()("kira/ReadDocVersion", {
 	args: { id: Id, digest: BodyDigest },
@@ -110,5 +129,6 @@ export const DocsData = pipe(
 	and(held(EditDoc)),
 	and(held(SaveDoc)),
 	and(held(ReadDoc)),
+	and(held(ReadDocs)),
 	and(held(ReadDocVersion)),
 )
