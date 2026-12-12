@@ -2,9 +2,10 @@ import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
+import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
-import type { Core, CoreError } from "./Core.ts"
+import type { Core, CoreError, Terminal } from "./Core.ts"
 
 /**
  * The bridge: what the connector does between Kira and herdr-core.
@@ -31,6 +32,8 @@ export interface MachineSession {
 	readonly title: string
 	readonly harness: string
 	readonly terminal: string | null
+	/** How the board last heard it stands. */
+	readonly state?: string | null
 	/** What to ask its coding agent first, if the person wrote it in Kira. */
 	readonly prompt?: string | null
 }
@@ -39,7 +42,39 @@ export interface MachineSession {
 export interface Kira {
 	readonly sessions: Effect.Effect<ReadonlyArray<MachineSession>, KiraError>
 	readonly placed: (session: string, terminal: string) => Effect.Effect<void, KiraError>
+	/** How a session's coding agent stands now. */
+	readonly told: (session: string, state: SessionState) => Effect.Effect<void, KiraError>
 }
+
+/** How a session's coding agent stands in its terminal. */
+export type SessionState = "working" | "waiting" | "idle" | "ended"
+
+/**
+ * A terminal's standing in the board's words. The program says of itself
+ * whether it works or is blocked on its person; a terminal that finished,
+ * or is gone, has ended; anything else sits at its prompt.
+ */
+export const stateOf = (terminal: Terminal | undefined): SessionState => {
+	if (terminal === undefined || (terminal.state !== undefined && terminal.state !== "live")) {
+		return "ended"
+	}
+	switch (terminal.status?.state) {
+		case "working": {
+			return "working"
+		}
+		case "blocked": {
+			return "waiting"
+		}
+		default: {
+			return "idle"
+		}
+	}
+}
+
+/** How often the standing of the sessions is read when nothing prompts it. */
+const READ_EVERY = "20 seconds"
+/** How long changes are let settle before the standing is read. */
+const SETTLE = "1 second"
 
 export interface KiraError {
 	readonly _tag: "KiraError"
@@ -103,11 +138,27 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						yield* log(`Started ${session.harness} for "${session.title}" in ${terminal.address}`)
 					}
 					// and the ones that started without the board hearing where
-					for (const terminal of yield* core.list) {
+					const terminals = yield* core.list
+					for (const terminal of terminals) {
 						const id = terminal.labels?.[SESSION_LABEL]
 						const session = sessions.find((each) => each.id === id)
 						if (session !== undefined && session.terminal === null) {
 							yield* kira.placed(session.id, terminal.address)
+						}
+					}
+					// how each stands, where the board has not heard it
+					for (const session of sessions) {
+						const terminal = terminals.find((each) => each.labels?.[SESSION_LABEL] === session.id)
+						// one that waits for its terminal has no standing yet
+						if (
+							(session.terminal === null && terminal === undefined) ||
+							session.state === "ended"
+						) {
+							continue
+						}
+						const state = stateOf(terminal)
+						if (state !== session.state) {
+							yield* kira.told(session.id, state)
 						}
 					}
 				}),
@@ -157,7 +208,16 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						Effect.scoped,
 					)
 
-				yield* Effect.forkScoped(reconcile)
+				// the sessions' standing is read again when a terminal changes, and now and then
+				yield* Effect.forkScoped(
+					Effect.gen(function* () {
+						const { changes } = yield* core.watch
+						yield* Stream.runForEach(Stream.debounce(changes, SETTLE), () => reconcile)
+					}).pipe(
+						Effect.catch((error: CoreError) => log(`Could not watch terminals: ${error.message}`)),
+					),
+				)
+				yield* Effect.forkScoped(Effect.repeat(reconcile, Schedule.spaced(READ_EVERY)))
 				yield* Stream.runForEach(line.incoming, (message) => {
 					if (typeof message !== "string") {
 						const unpacked = unpackView(message)

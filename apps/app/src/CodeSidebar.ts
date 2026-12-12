@@ -1,9 +1,9 @@
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ageOf, codeSessionsOf, runnerLabel, runStateOf } from "./Code.ts"
+import { ageOf, CODE_WATCH, codeSessionsOf, RefreshCode, runnerLabel, runStateOf } from "./Code.ts"
 import {
 	EditCode,
 	failureText,
@@ -40,8 +40,23 @@ const TEAM = ":team"
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
 export const statusOf = (
-	card: Parameters<typeof runStateOf>[0],
+	card: Parameters<typeof runStateOf>[0] & { readonly state?: string | null },
 ): Pick<WorkspaceRow, "status" | "activity"> => {
+	// on a machine, the machine says how its coding agent stands
+	switch (card.state) {
+		case "working": {
+			return { status: "running" }
+		}
+		case "waiting": {
+			return { status: "waiting" }
+		}
+		case "ended": {
+			return { status: "stopped", activity: "Ended" }
+		}
+		default: {
+			break
+		}
+	}
 	switch (runStateOf(card)) {
 		case "starting": {
 			return { status: "setup", activity: "Starting the agent" }
@@ -92,6 +107,7 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	RequestedArchive: { id: Schema.String },
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	Watched: {},
 })
 
 export const CodeSidebar = Html.component({
@@ -116,6 +132,11 @@ export const CodeSidebar = Html.component({
 	},
 }).make({
 	init: () => ({ collapsed: [], error: null }),
+	subscriptions: () => [
+		Subscription.make("watch", "code", () =>
+			Stream.tick(CODE_WATCH).pipe(Stream.map(() => CodeSidebarMessage.Watched())),
+		),
+	],
 	update: ($, message) => {
 		const go = (route: typeof AppRoute.Type) =>
 			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
@@ -148,6 +169,15 @@ export const CodeSidebar = Html.component({
 				),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
+			// only while a session on a machine may still move
+			Watched: () =>
+				codeSessionsOf($.queries.sessions).some(
+					(s) => s.machine !== null && !s.archived && s.state !== "ended",
+				)
+					? $.set($.model).run(
+							RefreshCode.make({}).pipe(Command.as(CodeSidebarMessage.Navigated())),
+						)
+					: $.model,
 		})
 	},
 	view: (h, model) => {

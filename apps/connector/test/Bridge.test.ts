@@ -41,6 +41,14 @@ const setUp = (waiting: ReadonlyArray<string>) =>
 			core,
 			{
 				sessions: Effect.sync(() => [...sessions]),
+				told: (id, state) =>
+					Effect.sync(() => {
+						const at = sessions.findIndex((each) => each.id === id)
+						const session = sessions[at]
+						if (session !== undefined) {
+							sessions[at] = { ...session, state }
+						}
+					}),
 				placed: (id, terminal) =>
 					Effect.sync(() => {
 						const at = sessions.findIndex((each) => each.id === id)
@@ -125,6 +133,25 @@ describe.skipIf(!installed)("the bridge", () => {
 			const mine = (yield* core.list).filter((each) => each.labels?.[SESSION_LABEL] === id)
 			expect(mine.length).toBe(1)
 			expect(sessions[0]?.terminal).toBe(mine[0]?.address)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("tells the board how a session stands, and that it ended with its terminal", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { core, bridge, sessions } = yield* setUp([id])
+			yield* bridge.reconcile
+			// a shell reports nothing of itself: it sits at its prompt
+			expect(sessions[0]?.state).toBe("idle")
+			yield* core.kill(sessions[0]?.terminal ?? "")
+			yield* bridge.reconcile.pipe(
+				Effect.repeat({
+					until: () => sessions[0]?.state === "ended",
+					schedule: Schedule.spaced("100 millis"),
+				}),
+				Effect.timeout("10 seconds"),
+			)
+			expect(sessions[0]?.state).toBe("ended")
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
