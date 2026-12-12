@@ -6,7 +6,15 @@ import { StarType } from "@kira/board/Stars"
 import { SubjectType } from "@kira/board/Notices"
 import { NewUpdate, Update } from "@kira/board/Updates"
 import { Value } from "@kira/board/Sql"
-import { NewIssue, Issue, IssueField, IssueFilter, IssueListed } from "@kira/board/Issues"
+import {
+	NewIssue,
+	Issue,
+	IssueField,
+	IssueFilter,
+	IssueGroup,
+	IssueListed,
+	IssueOrder,
+} from "@kira/board/Issues"
 import { Id } from "@kira/board/Values"
 import { Effect, pipe, Option, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
@@ -53,7 +61,8 @@ export const IssuePage = Schema.Struct({
 export class Issues extends Query.InfiniteService<Issues>()("kira/Issues", {
 	args: {
 		filter: IssueFilter,
-		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
+		order: Schema.optional(IssueOrder),
+		group: Schema.optional(IssueGroup),
 	},
 	page: IssuePage,
 	items: (page) => page.entries,
@@ -66,12 +75,13 @@ export class Issues extends Query.InfiniteService<Issues>()("kira/Issues", {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ filter, order }, cursor) =>
+				({ filter, order, group }, cursor) =>
 					UiRpc.wrap(
 						client.IssueList({
 							filter,
 							take: ISSUES_A_PAGE,
 							...(order === undefined ? {} : { order }),
+							...(group === undefined ? {} : { group }),
 							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
 						}),
 					),

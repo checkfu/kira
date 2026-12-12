@@ -117,4 +117,37 @@ describe("a saved view's page", () => {
 			assert.deepStrictEqual(board.views.of(BEA)[0]?.chosen.status, [])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("shows the list grouped and ordered as chosen, and saves both into the view", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "pk1")
+			board.issues.file(
+				{ id: "issue_a", title: "In the launch", status: "todo", project: "p1" },
+				person(BEA, 4),
+				"k1",
+			)
+			board.issues.file(
+				{ id: "issue_b", title: "On its own", status: "todo" },
+				person(BEA, 5),
+				"k2",
+			)
+			board.views.save({ ...TODO, grouping: "project", ordering: "newest" }, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("In the launch")).toExist()
+			// grouped by project, as saved: the project's name heads its group
+			yield* page.expect(HtmlLocator.role("button", { name: "New issue in Launch" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "No grouping" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Oldest" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "New issue in Launch" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+			yield* TestHost.settle
+			const [saved] = board.views.of(BEA)
+			assert.deepStrictEqual([saved?.grouping, saved?.ordering], ["none", "oldest"])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

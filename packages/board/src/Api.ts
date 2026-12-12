@@ -69,6 +69,8 @@ import {
 	SubIssue,
 	IssueListed,
 	IssueRef,
+	IssueOrder,
+	IssueGroup,
 } from "./Issues.ts"
 import { Change, Id, Title } from "./Values.ts"
 import { Backup } from "./Backup.ts"
@@ -143,7 +145,8 @@ export class Pulse extends Rpc.make("Pulse", { success: Schema.Int, error: Refus
 export class IssueList extends Rpc.make("IssueList", {
 	payload: {
 		filter: IssueFilter,
-		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
+		order: Schema.optional(IssueOrder),
+		group: Schema.optional(IssueGroup),
 		after: Schema.optional(Schema.String),
 		take: Take,
 	},

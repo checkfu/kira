@@ -36,6 +36,8 @@ import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
 import { searchOf } from "./ListAddress.ts"
+import { DisplayMenu, groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
+import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import { AppRoute, projectHref } from "./routes.ts"
 import type { ListSearch } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
@@ -94,6 +96,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	PickedFilter: { value: Schema.String },
 	RemovedFilter: { field: FilterField },
 	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
+	ChoseGrouping: { value: Schema.String },
+	ChoseOrdering: { value: Schema.String },
 	Went: {},
 })
 
@@ -206,6 +210,8 @@ export const IssuesPage = Html.component({
 				id: Schema.String,
 				tab: Schema.Literals(["all", "active", "backlog"]),
 				chosen: Chosen,
+				grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
+				ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
 			}),
 		),
 	}),
@@ -217,6 +223,9 @@ export const IssuesPage = Html.component({
 		palette: Schema.NullOr(PaletteState),
 		chosen: Chosen,
 		filterMenu: FilterMenu,
+		/** how the rows show: null is the list's own (by status; by priority, then number) */
+		grouping: Schema.NullOr(ViewGrouping),
+		ordering: Schema.NullOr(ViewOrdering),
 	}),
 	message: IssuesPageMessage,
 	queries: {
@@ -238,7 +247,9 @@ export const IssuesPage = Html.component({
 				return filter === undefined || onBoard(props.list, props.layout)
 					? undefined
 					: {
-							order: props.list === "triage" ? ("oldest" as const) : ("board" as const),
+							...(props.list === "triage"
+								? { order: "oldest" as const }
+								: readOf(model.grouping, model.ordering)),
 							filter: { ...filter, ...(statuses === undefined ? {} : { statuses }) },
 						}
 			},
@@ -264,6 +275,8 @@ export const IssuesPage = Html.component({
 		palette: null,
 		chosen: $.props.view?.chosen ?? $.props.chosen ?? nothingChosen,
 		filterMenu: null,
+		grouping: $.props.view?.grouping ?? null,
+		ordering: $.props.view?.ordering ?? null,
 	}),
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
@@ -305,6 +318,8 @@ export const IssuesPage = Html.component({
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
 			// the layout lives in the address: choosing one replaces it, and the page follows
 			ChoseLayout: ({ layout }) => readdress(layout, $.model.chosen),
+			ChoseGrouping: ({ value }) => $.evolve({ grouping: groupingOf(value) ?? null }),
+			ChoseOrdering: ({ value }) => $.evolve({ ordering: orderingOf(value) ?? null }),
 			Went: () => $.model,
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
@@ -516,6 +531,8 @@ export const IssuesPage = Html.component({
 								tab: model.tab,
 								chosen: model.chosen,
 								layout: h.props.layout,
+								grouping: model.grouping,
+								ordering: model.ordering,
 							},
 						}),
 					),
@@ -545,6 +562,16 @@ export const IssuesPage = Html.component({
 							removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 						},
 					}),
+					h.props.list !== "triage" &&
+						!onBoard(h.props.list, h.props.layout) &&
+						DisplayMenu(
+							h,
+							{ grouping: model.grouping, ordering: model.ordering },
+							{
+								grouping: (value) => IssuesPageMessage.ChoseGrouping({ value }),
+								ordering: (value) => IssuesPageMessage.ChoseOrdering({ value }),
+							},
+						),
 					h.props.list !== "triage" &&
 						SegmentedControl(h, {
 							key: "layout",
@@ -581,7 +608,10 @@ export const IssuesPage = Html.component({
 								label: "Issues",
 								records: issues.map(toItem(prefixShown(h.queries.me))),
 								more: hasMoreIssues(h.queries.issues),
-								...(countsOf(h.queries.counts) === undefined
+								// the counts are by status: they head a group only when the groups are statuses
+								...(countsOf(h.queries.counts) === undefined ||
+								shownOf(model.grouping, model.ordering).groupBy !== "status" ||
+								h.props.list === "triage"
 									? {}
 									: { totals: countsOf(h.queries.counts) }),
 								loading: AsyncResult.isInitial(h.queries.issues),
@@ -590,7 +620,10 @@ export const IssuesPage = Html.component({
 									projectsOf(h.queries.projects),
 									botsOf(h.queries.bots),
 								),
-								view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
+								view:
+									h.props.list === "triage"
+										? { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] }
+										: shownOf(model.grouping, model.ordering),
 								columns: [
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },

@@ -50,7 +50,13 @@ export const SavedViewPage = Html.component({
 				project,
 				list: view.home === "mine" ? "mine" : "all",
 				layout: h.props.layout ?? view.layout,
-				view: { id: view.id, tab: view.tab, chosen: view.chosen },
+				view: {
+					id: view.id,
+					tab: view.tab,
+					chosen: view.chosen,
+					grouping: view.grouping ?? null,
+					ordering: view.ordering ?? null,
+				},
 			},
 		})
 	},

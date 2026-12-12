@@ -192,11 +192,12 @@ export const handlers = (
 			change("BotDisconnect", headers, (actor) => board.disconnectBot(id, actor)),
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
 
-		IssueList: ({ filter, order, after, take }, { headers }) =>
+		IssueList: ({ filter, order, group, after, take }, { headers }) =>
 			read("IssueList", headers, () =>
 				board.issues.list(filter, {
 					take,
 					...(order === undefined ? {} : { order }),
+					...(group === undefined ? {} : { group }),
 					...(after === undefined ? {} : { after }),
 				}),
 			),
