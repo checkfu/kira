@@ -91,6 +91,10 @@ const topFrames = (board: ReturnType<typeof world>["board"]) =>
 const frameNamed = (board: ReturnType<typeof world>["board"], name: string) =>
 	read(board).find((each) => each.name === name)?.id ?? ""
 
+/** Words drawn on the canvas. */
+const canvasText = (words: string) =>
+	Locator.inside(HtmlLocator.role("application", { name: "Canvas" }), Locator.text(words))
+
 /** A layer with nothing but where it is. */
 const plain = (id: string, kind: "frame" | "text", parent: string | null, place: string) => ({
 	id,
@@ -240,6 +244,42 @@ describe("a design file's page", () => {
 			card()?.styles["background-image"],
 			"linear-gradient(90deg, #ffffff 0%, #22aa55 100%)",
 		)
+	})
+
+	it("makes a frame a component, puts an instance beside it with its own words, and detaches it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Create instance" }))
+			yield* page.expect(Locator.text("Instance of Card")).toExist()
+			// the instance is drawn as the card: its words twice on the canvas
+			yield* page.expect(canvasText("Hello there")).toHaveCount(2)
+			// its own words for the card's text, the card's own left as they are
+			yield* page.change(HtmlLocator.label("Text"), "Hi again")
+			yield* page.expect(canvasText("Hi again")).toExist()
+			yield* page.expect(canvasText("Hello there")).toHaveCount(1)
+			// duplicated, it is another instance with the same words
+			yield* page.click(HtmlLocator.role("button", { name: "Duplicate" }))
+			yield* page.expect(canvasText("Hi again")).toHaveCount(2)
+			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
+			yield* page.expect(Locator.text("Make component")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const layers = read(board)
+		assert.isTrue(layers.find((each) => each.id === "card")?.component)
+		// the duplicate stays an instance; the first, detached, is a plain frame
+		assert.strictEqual(layers.filter((each) => each.master === "card").length, 1)
+		const instance = layers.find(
+			(each) => each.name === "Card" && each.id !== "card" && each.master === null,
+		)
+		// detached: a plain frame with the card's look, holding a copy of the text with its words
+		assert.strictEqual(instance?.master, null)
+		assert.strictEqual(instance?.content, "")
+		assert.deepStrictEqual(instance?.styles, { display: "flex", "background-color": "#ffffff" })
+		const copy = layers.find((each) => each.parent === instance?.id && !each.deleted)
+		assert.strictEqual(copy?.content, "Hi again")
+		assert.deepStrictEqual(copy?.styles, { color: "red", "font-size": "20px" })
 	})
 
 	it("makes a layer fill its frame, then hug its words", async () => {
@@ -521,6 +561,41 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 			yield* page.expect(pointer).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("draws a layer as someone else drags it, and as it is once they let go", async () => {
+		const { board, layer, here, points } = seeded()
+		const width = Locator.inside(
+			HtmlLocator.role("region", { name: "Size" }),
+			HtmlLocator.label("Width"),
+		)
+		const at = (gesture: unknown) =>
+			points("f", {
+				from: "ada@example.com",
+				tab: 1,
+				at: { page: FIRST_PAGE, x: null, y: null, layer: "card", gesture },
+			})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* here("f", ["ada@example.com", BEA])
+			yield* at({ layer: "card", styles: { width: "321px" } })
+			yield* TestHost.settle
+			yield* page.expect(width).toHaveValue("321px")
+			// let go without keeping it: the card is as it was
+			yield* at(null)
+			yield* TestHost.settle
+			yield* page.expect(width).toHaveValue("")
+			// a page that leaves mid-drag leaves nothing drawn behind
+			yield* at({ layer: "card", styles: { width: "400px" } })
+			yield* TestHost.settle
+			yield* page.expect(width).toHaveValue("400px")
+			yield* here("f", [BEA])
+			yield* TestHost.settle
+			yield* page.expect(width).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// nothing of it is kept
+		assert.strictEqual(read(board).find((each) => each.id === "card")?.styles["width"], undefined)
 	})
 
 	it("deletes the page shown when it is not the only one, and shows the one before it", async () => {
