@@ -72,4 +72,45 @@ describe("the door's tools", () => {
 				assert.isTrue(JSON.stringify(logged).includes("search could not be read"))
 			}),
 	)
+
+	it.effect(
+		"an answer says when messages name the agent, until it has read them; whoami counts them",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.agents.connect(AGENT, "Claude", person(ADA, 2))
+				board.channels.create({ id: "c1", title: "general" }, person(ADA, 3), "c1")
+				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
+				const request = HttpServerRequest.fromWeb(
+					new Request("http://kira/mcp", {
+						headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.agent]: AGENT },
+					}),
+				)
+				/** A tool's last answer, as the JSON an agent is sent. */
+				const said = <E, R>(
+					handled: Effect.Effect<Stream.Stream<{ readonly result: unknown }, E>, E, R>,
+				) =>
+					handled.pipe(
+						Effect.flatMap(Stream.runCollect),
+						Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+						Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+					)
+				const sentence = '"waiting":"1 message names you and is unread: get with mentions: true."'
+				assert.notInclude(yield* said(tools.handle("approvals", {})), '"waiting"')
+				board.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: `@${AGENT} hello` },
+					person(ADA, 4),
+					"k1",
+				)
+				assert.include(yield* said(tools.handle("approvals", {})), sentence)
+				assert.include(yield* said(tools.handle("search", {})), sentence)
+				assert.include(yield* said(tools.handle("whoami", {})), '"mentions":1')
+				// reading them is the answer that no longer says so
+				const read = yield* said(tools.handle("get", { mentions: true }))
+				assert.include(read, '"id":"m1"')
+				assert.notInclude(read, '"waiting"')
+				assert.include(yield* said(tools.handle("whoami", {})), '"mentions":0')
+			}),
+	)
 })

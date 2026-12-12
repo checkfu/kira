@@ -10,6 +10,7 @@ import type {
 	ChangeLine,
 	DocSummary,
 	LinkLine,
+	MentionLine,
 	MessageHit,
 	ProjectSummary,
 	TaskSummary,
@@ -279,9 +280,67 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		url: call.link(`/doc/${doc.id}`),
 	})
 
+	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
+	const placeOf = (
+		message: { readonly homeType: "task" | "project" | "channel"; readonly home: string },
+		call: DoorCall,
+	): { readonly in: string; readonly url: string } | undefined => {
+		if (message.homeType === "channel") {
+			const channel = board.channels.get(message.home)
+			return channel === undefined
+				? undefined
+				: { in: `# ${channel.title}`, url: call.link(`/chat/${channel.id}`) }
+		}
+		if (message.homeType === "task") {
+			const key = keyOfTask(message.home)
+			return key === null ? undefined : { in: key, url: call.link(`/task/${key}`) }
+		}
+		const project = board.projects.get(message.home)
+		return project === undefined
+			? undefined
+			: { in: project.title, url: call.link(`/project/${project.id}`) }
+	}
+	/**
+	 * The messages that name the agent calling, oldest first, marked read as
+	 * they are handed over. One whose message or place is gone by now is
+	 * skipped, and stays read: it never holds back the ones behind it.
+	 */
+	const mentionsOf = (call: DoorCall) => {
+		const { mentions, more } = board.agentMentions.read(call.actor)
+		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
+		return {
+			messages: mentions.flatMap((mention): ReadonlyArray<MentionLine> => {
+				const message = board.messages.get(mention.message)
+				const place = message === undefined ? undefined : placeOf(message, call)
+				if (message === undefined || message.archived || place === undefined) {
+					return []
+				}
+				const person = names.get(message.author) ?? message.author
+				const via = message.by === message.author ? undefined : board.agentName(message.by)
+				return [
+					{
+						id: message.id,
+						in: place.in,
+						replyTo: message.parent,
+						by: via === undefined ? person : `${person} via ${via}`,
+						said: message.body,
+						at: new Date(message.createdAt).toISOString(),
+						url: place.url,
+						// the message's own mark: from outside, or written by an agent its person doesn't trust
+						...(board.outside("message", message.id).some((field) => field !== "archived")
+							? { outside: true }
+							: {}),
+					},
+				]
+			}),
+			more,
+		}
+	}
+
 	/** A task or a project in full: what `get` answers with. */
 	const read = (
 		given: {
+			readonly mentions?: boolean | undefined
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
@@ -290,6 +349,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		},
 		call: DoorCall,
 	) => {
+		if (given.mentions === true) {
+			return { mentions: mentionsOf(call) }
+		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)
 			return {
@@ -374,7 +436,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		throw refusal(
 			"BadInput",
-			"Give a task's key, a project's name, a channel's name, a doc's id, or a coding session's id.",
+			"Give a task's key, a project's name, a channel's name, a doc's id, or a coding session's id, or ask for your mentions.",
 		)
 	}
 	return {

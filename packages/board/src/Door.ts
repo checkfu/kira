@@ -18,7 +18,16 @@ import type {
 	Done,
 	WhereItIs,
 } from "./DoorSchemas.ts"
-import { Acts, CODE_STARTS, COMMANDS, MANY, NEXT_STEP, decode } from "./DoorSchemas.ts"
+import {
+	ABOUT_MENTIONS,
+	Acts,
+	CODE_STARTS,
+	COMMANDS,
+	MANY,
+	NEXT_STEP,
+	decode,
+	mentionsWaiting,
+} from "./DoorSchemas.ts"
 
 import { makeDoorFinders } from "./DoorFinders.ts"
 import { makeDoorRun } from "./DoorRun.ts"
@@ -309,6 +318,9 @@ export const makeDoor = (board: Board) => {
 			throw error
 		}
 	}
+	/** How many messages name the agent calling and wait for it. A person has an inbox, not these. */
+	const mentionsOf = (call: DoorCall): number =>
+		call.actor.kind === "agent" ? board.agentMentions.count(call.actor) : 0
 	const door = {
 		/** What waits for a yes in the caller's day session, and the answers given. */
 		approvals: (call: DoorCall) =>
@@ -389,8 +401,16 @@ export const makeDoor = (board: Board) => {
 				door: "mcp",
 				// its writes are stamped outside: its person doesn't trust it, or it read outside text today
 				marked: call.actor.outside === true,
+				// messages that name it and it has not read
+				mentions: mentionsOf(call),
 			}
 		},
+
+		/**
+		 * The sentence that tells an agent messages name it, or nothing. The one
+		 * place that says it: the tools add it to the answers that have room.
+		 */
+		waiting: (call: DoorCall): string | undefined => mentionsWaiting(mentionsOf(call)),
 
 		search: (
 			given: {
@@ -480,6 +500,7 @@ export const makeDoor = (board: Board) => {
 
 		get: (
 			given: {
+				readonly mentions?: boolean | undefined
 				readonly key?: string | undefined
 				readonly project?: string | undefined
 				readonly channel?: string | undefined
@@ -490,7 +511,8 @@ export const makeDoor = (board: Board) => {
 		) =>
 			handing(
 				call,
-				given.key?.toUpperCase() ??
+				(given.mentions === true ? "messages that name it" : undefined) ??
+					given.key?.toUpperCase() ??
 					given.project ??
 					given.doc ??
 					(given.channel === undefined ? "a record" : `# ${given.channel.replace(/^#\s*/u, "")}`),
@@ -498,6 +520,7 @@ export const makeDoor = (board: Board) => {
 			),
 
 		describe: () => ({
+			mentions: ABOUT_MENTIONS,
 			commands: COMMANDS.map((name) => ({
 				name,
 				does: Acts[name].does,
