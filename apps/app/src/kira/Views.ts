@@ -1,6 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { Id, Title } from "@kira/board/Values"
-import { NewView } from "@kira/board/Views"
+import { NewView, ViewField } from "@kira/board/Views"
+import { Value } from "@kira/board/Sql"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
@@ -30,9 +31,52 @@ export class SaveView extends Command.Service<SaveView>()("kira/SaveView", {
 	)
 }
 
-/** Renames one of the signed-in person's views. */
+/** One change to a view: a field, from what it was to what it is to be. */
+const ViewChange = Schema.Struct({ field: ViewField, was: Value, now: Value })
+
+/**
+ * Changes what a view shows, one field after another: the signed-in person's own, or a shared
+ * one, where each change is a line of history.
+ */
+export class EditView extends Command.Service<EditView>()("kira/EditView", {
+	args: { id: Id, changes: Schema.Array(ViewChange) },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [ViewsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, changes }) =>
+					Effect.forEach(
+						changes,
+						({ field, was, now }) =>
+							keyed((key) => UiRpc.wrap(client.ViewEdit({ id, field, was, now, key }))),
+						{ discard: true },
+					),
+		),
+	)
+}
+
+/** Renames a view: the signed-in person's own, or a shared one. */
 export class RenameView extends Command.Service<RenameView>()("kira/RenameView", {
-	args: { id: Id, name: Title },
+	args: { id: Id, was: Schema.String, name: Title },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [ViewsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, name }) =>
+					keyed((key) => UiRpc.wrap(client.ViewEdit({ id, field: "name", was, now: name, key }))),
+		),
+	)
+}
+
+/** Shares one of the signed-in person's views with the workspace, or takes it back. */
+export class ShareView extends Command.Service<ShareView>()("kira/ShareView", {
+	args: { id: Id, shared: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
 	invalidates: () => [ViewsOf],
@@ -40,8 +84,8 @@ export class RenameView extends Command.Service<RenameView>()("kira/RenameView",
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ id, name }) =>
-					UiRpc.wrap(client.ViewRename({ id, name })),
+				({ id, shared }) =>
+					UiRpc.wrap(client.ViewShare({ id, shared })),
 		),
 	)
 }
@@ -69,5 +113,7 @@ export const ViewsData = pipe(
 	// the rest: commands
 	and(held(SaveView)),
 	and(held(RenameView)),
+	and(held(EditView)),
+	and(held(ShareView)),
 	and(held(DeleteView)),
 )
