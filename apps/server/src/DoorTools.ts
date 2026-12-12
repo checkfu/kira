@@ -10,6 +10,7 @@ import {
 	DocInFull,
 	DocSummary,
 	CodeInFull,
+	MentionsRead,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -33,6 +34,11 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
+/** Said on an answer when messages name the agent and it has not read them. */
+const Waiting = Schema.optional(
+	Schema.String.annotate({ description: "Set when messages name you and you have not read them" }),
+)
+
 /**
  * The MCP tools that carry the door's answers (see @kira/board/Door): a
  * fixed eight, so the list an agent sees stays the same as commands are added.
@@ -48,6 +54,10 @@ const Whoami = Tool.make("whoami", {
 		marked: Schema.Boolean.annotate({
 			description:
 				"Whether what this agent writes is stamped as from outside: its person doesn't trust it, or its session today has read something from outside the team.",
+		}),
+		mentions: Schema.Int.annotate({
+			description:
+				"How many messages name this agent and it has not read: get with mentions: true reads them",
 		}),
 	}),
 	failure: DoorRefused,
@@ -102,6 +112,7 @@ const Search = Tool.make("search", {
 			description:
 				"Docs with the words in their title or text, 20 at most, on a first page that asks only for words",
 		}),
+		waiting: Waiting,
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -112,8 +123,14 @@ const Search = Tool.make("search", {
 
 const Get = Tool.make("get", {
 	description:
-		"Read one task in full by its key, one project by its name, one channel by its name, or one doc by its id. A doc (by its id): its text as markdown, and the base DocWrite takes. A channel: its topic and what was said in it. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
+		"Read one task in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you. A doc (by its id): its text as markdown, and the base DocWrite takes. A channel: its topic and what was said in it. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
+		mentions: Schema.optional(
+			Schema.Boolean.annotate({
+				description:
+					"true reads the messages that name you and you have not read, oldest first, 20 at most, and marks them read",
+			}),
+		),
 		key: Schema.optional(
 			Schema.String.annotate({
 				description: "A task's key: the workspace's prefix and the task's number, such as KIR-12",
@@ -138,6 +155,8 @@ const Get = Tool.make("get", {
 		channel: Schema.optional(ChannelInFull),
 		doc: Schema.optional(DocInFull),
 		code: Schema.optional(CodeInFull),
+		mentions: Schema.optional(MentionsRead),
+		waiting: Waiting,
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -154,6 +173,7 @@ const Describe = Tool.make("describe", {
 			Schema.Struct({ name: Schema.String, does: Schema.String, input: Schema.Unknown }),
 		),
 		refusals: Schema.Array(Schema.Struct({ refused: Schema.String, reason: Schema.String })),
+		mentions: Schema.String.annotate({ description: "What it means when a message names you" }),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -177,6 +197,7 @@ const Act = Tool.make("act", {
 		task: Schema.optional(TaskSummary),
 		project: Schema.optional(ProjectSummary),
 		doc: Schema.optional(DocSummary),
+		waiting: Waiting,
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
@@ -207,7 +228,7 @@ const ActMany = Tool.make("act_many", {
 const Approvals = Tool.make("approvals", {
 	description:
 		"What waits for a person's yes in this session (commands held as NeedsApproval), and what became of each: asked, approved and run, denied, expired or withdrawn. Only a person answers them, in Kira.",
-	success: Schema.Struct({ approvals: Schema.Array(SessionApproval) }),
+	success: Schema.Struct({ approvals: Schema.Array(SessionApproval), waiting: Waiting }),
 	failure: DoorRefused,
 	failureMode: "return",
 })
@@ -231,7 +252,7 @@ const Activity = Tool.make("activity", {
 			Schema.Int.annotate({ description: "How many lines, 1 to 100; 50 by default" }),
 		),
 	}),
-	success: ActivityAnswer,
+	success: Schema.Struct({ ...ActivityAnswer.fields, waiting: Waiting }),
 	failure: DoorRefused,
 	failureMode: "return",
 })
@@ -302,15 +323,26 @@ export const doorHandlers = (board: Board, names: CallerHeaders) => {
 			),
 		)
 
+	/** An answer with the sentence that messages name the agent, when some do: said after the work, so a read of them counts. */
+	const told = <A extends object>(
+		caller: DoorCall,
+		answer: A,
+	): A & { readonly waiting?: string } => {
+		const waiting = door.waiting(caller)
+		return waiting === undefined ? answer : { ...answer, waiting }
+	}
+
 	const handlers = DoorTools.toLayer({
 		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),
-		search: (given) => answerRead("search", (caller) => door.search(given, caller)),
-		get: (given) => answerRead("get", (caller) => door.get(given, caller)),
+		search: (given) => answerRead("search", (caller) => told(caller, door.search(given, caller))),
+		get: (given) => answerRead("get", (caller) => told(caller, door.get(given, caller))),
 		describe: () => Effect.succeed(door.describe()),
-		act: (given) => answer((caller) => door.act(given, caller)),
+		act: (given) => answer((caller) => told(caller, door.act(given, caller))),
 		act_many: (given) => answer((caller) => door.actMany(given, caller)),
-		approvals: () => answerRead("approvals", (caller) => ({ approvals: door.approvals(caller) })),
-		activity: (given) => answerRead("activity", (caller) => door.activity(given, caller)),
+		approvals: () =>
+			answerRead("approvals", (caller) => told(caller, { approvals: door.approvals(caller) })),
+		activity: (given) =>
+			answerRead("activity", (caller) => told(caller, door.activity(given, caller))),
 	})
 	return handlers
 }

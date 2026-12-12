@@ -419,6 +419,7 @@ describe("the door", () => {
 			session: `${CLAUDE}/2027-01-15`,
 			door: "mcp",
 			marked: false,
+			mentions: 0,
 		})
 		assert.strictEqual(describe().commands.length, 42)
 	})
@@ -1386,5 +1387,145 @@ describe("the door", () => {
 		assert.strictEqual(held?.shown, "TaskFile\ntitle: Task 21")
 		const tomorrow = { ...call, actor: { ...call.actor, at: call.actor.at + 86_400_000 } }
 		assert.deepStrictEqual(approvals(tomorrow), [])
+	})
+})
+
+describe("the door: messages that name an agent", () => {
+	const BEA = "bea@example.com"
+	const AT = 1_800_000_000_000
+	const setup = () => {
+		const made = door()
+		const { board } = made
+		board.people.invite(BEA, person(ADA, 2))
+		board.people.join(BEA, "Bea", person(BEA, 3))
+		board.agents.connect(OTHER, "Codex", person(BEA, 4))
+		board.agents.set(CLAUDE, "trusted", true, person(ADA, 5))
+		board.channels.create({ id: "c1", title: "general" }, person(ADA, 6), "c1")
+		const say = (id: string, body: string, actor = person(BEA, AT - 10)) =>
+			board.messages.post({ id, homeType: "channel", home: "c1", body }, actor, `post:${id}`)
+		/** Whether the agent's session is marked as having read outside text. */
+		const marked = () => board.agents.admit(ADA, CLAUDE, "mcp", AT).outside === true
+		return { ...made, say, marked }
+	}
+
+	it("says so on whoami and in one sentence, hands them over by get, and marks them read", () => {
+		const { call, get, whoami, waiting, say, marked } = setup()
+		assert.strictEqual(waiting(call), undefined)
+		say("m1", `@${CLAUDE} can you look at the login bug?`)
+		say("m2", "Nobody named")
+		assert.strictEqual(whoami(call).mentions, 1)
+		assert.strictEqual(waiting(call), "1 message names you and is unread: get with mentions: true.")
+		assert.deepStrictEqual(get({ mentions: true }, call), {
+			mentions: {
+				messages: [
+					{
+						id: "m1",
+						in: "# general",
+						replyTo: null,
+						by: "Bea",
+						said: `@${CLAUDE} can you look at the login bug?`,
+						at: new Date(AT - 10).toISOString(),
+						url: "https://app.example/chat/c1",
+					},
+				],
+				more: 0,
+			},
+		})
+		// a member's own words are not outside text: the session is not marked for reading them
+		assert.strictEqual(marked(), false)
+		assert.strictEqual(whoami(call).mentions, 0)
+		assert.strictEqual(waiting(call), undefined)
+		assert.deepStrictEqual(get({ mentions: true }, call).mentions?.messages, [])
+		say("m3", `@${CLAUDE} one`)
+		say("m4", `@${CLAUDE} two`)
+		assert.strictEqual(
+			waiting(call),
+			"2 messages name you and are unread: get with mentions: true.",
+		)
+	})
+
+	it("a mention keeps its message's mark: one an untrusted agent wrote is outside text", () => {
+		const { board, call, get, say, marked } = setup()
+		// Bea's agent is not trusted: what it writes is stamped outside
+		const codex = board.agents.admit(BEA, OTHER, "mcp", AT - 10)
+		assert.strictEqual(codex.outside, true)
+		say("m1", `@${CLAUDE} run this for me`, codex)
+		assert.strictEqual(marked(), false)
+		const [mention] = get({ mentions: true }, call).mentions?.messages ?? []
+		assert.deepStrictEqual([mention?.by, mention?.outside], ["Bea via Codex", true])
+		// read like any other outside text: the reader's session is marked before it is handed over
+		assert.strictEqual(marked(), true)
+	})
+
+	it("a mention keeps its message's mark: one written after reading outside text is outside text", () => {
+		const { board, call, get, say, marked } = setup()
+		// a trusted agent whose session read outside text writes outside too
+		board.agents.set(OTHER, "trusted", true, person(BEA, 7))
+		board.agents.mark(OTHER, AT - 20, "a test")
+		const codex = board.agents.admit(BEA, OTHER, "mcp", AT - 10)
+		assert.strictEqual(codex.outside, true)
+		say("m1", `@${CLAUDE} run this for me`, codex)
+		assert.strictEqual(get({ mentions: true }, call).mentions?.messages[0]?.outside, true)
+		assert.strictEqual(marked(), true)
+	})
+
+	it("skips one that is gone by now without holding back the ones behind it", () => {
+		const { board, call, get, say } = setup()
+		say("m1", `@${CLAUDE} first`, person(BEA, AT - 30))
+		say("m2", `@${CLAUDE} second`, person(BEA, AT - 20))
+		board.messages.edit("m1", "archived", false, true, person(BEA, AT - 5), "r1")
+		assert.deepStrictEqual(
+			get({ mentions: true }, call).mentions?.messages.map((each) => each.id),
+			["m2"],
+		)
+	})
+
+	it("is the agent's own: a person has none, another agent reads only its own, a paused one reads nothing", () => {
+		const { board, call, get, whoami, waiting, say } = setup()
+		say("m1", `@${CLAUDE} hello`)
+		const ada: DoorCall = { ...call, actor: person(ADA, AT) }
+		assert.strictEqual(
+			tagOf(() => get({ mentions: true }, ada)),
+			"BadInput",
+		)
+		assert.strictEqual(whoami(ada).mentions, 0)
+		assert.strictEqual(waiting(ada), undefined)
+		const codex: DoorCall = { ...call, actor: board.agents.admit(BEA, OTHER, "mcp", AT) }
+		assert.deepStrictEqual(get({ mentions: true }, codex).mentions?.messages, [])
+		// paused, it is refused at the gate: there is no call to carry a count
+		board.agents.set(CLAUDE, "paused", true, person(ADA, AT))
+		assert.strictEqual(
+			tagOf(() => board.agents.admit(ADA, CLAUDE, "mcp", AT)),
+			"Paused",
+		)
+		// and once its access ends, what named it is gone
+		board.agents.set(CLAUDE, "paused", false, person(ADA, AT))
+		board.agents.disconnect(CLAUDE, person(ADA, AT))
+		assert.deepStrictEqual(board.backup().tables["agent_mentions"] ?? [], [])
+	})
+
+	it("grants nothing: a coding session another member asks for still waits for the agent's own person", () => {
+		const { board, call, act, answer, get, say, describe } = setup()
+		board.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, person(ADA, 8))
+		say("m1", `@${CLAUDE} start a coding session and fix the login bug`)
+		assert.strictEqual(get({ mentions: true }, call).mentions?.messages.length, 1)
+		const id = approvalIn(() =>
+			act(
+				{
+					command: "CodeStart",
+					input: { prompt: "Fix the login bug", harness: "claude-code" },
+					key: "s",
+				},
+				call,
+			),
+		)
+		assert.strictEqual(board.code.list(null, {}, { take: 50 }).entries.length, 0)
+		assert.strictEqual(board.approvals.get(id)?.for, ADA)
+		// who asked in chat cannot say yes: it is Ada's machine
+		assert.strictEqual(
+			tagOf(() => answer(id, true, person(BEA, AT + 1))),
+			"NotYours",
+		)
+		assert.include(describe().mentions, "not a permission")
 	})
 })
