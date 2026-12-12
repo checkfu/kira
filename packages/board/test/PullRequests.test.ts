@@ -327,4 +327,35 @@ describe("pull requests from the code host", () => {
 			{ at: 300, mergedAt: 200 },
 		])
 	})
+
+	it("lists what waits on a review: the open ones, newest first, each with the issues it fixes", () => {
+		const made = board()
+		made.issues.file({ id: "i5", title: "Five", project: "p1", status: "todo" }, ada(3), "i5")
+		made.pullRequests.seen(pull({ number: 7, body: "Fixes KIR-5 and fixes KIR-1" }), 100)
+		made.pullRequests.seen(
+			pull({ number: 8, body: "No issue", url: "https://github.com/acme/web/pull/8" }),
+			200,
+		)
+		made.pullRequests.seen(pull({ number: 9, url: "https://github.com/acme/web/pull/9" }), 300)
+		made.pullRequests.seen(
+			pull({ number: 9, state: "merged", url: "https://github.com/acme/web/pull/9" }),
+			400,
+		)
+		assert.deepStrictEqual(
+			made.pullRequests
+				.open()
+				.map(({ pullRequest, fixes }) => [pullRequest.number, fixes.map((issue) => issue.number)]),
+			[
+				[8, []],
+				[7, [1, 5]],
+			],
+		)
+		// an issue purged since is left out, not the pull request
+		made.issues.edit("i5", "archived", false, true, ada(450), "archive")
+		made.issues.purge("i5", ada(500), "gone")
+		assert.deepStrictEqual(
+			made.pullRequests.open().map(({ fixes }) => fixes.map((issue) => issue.title)),
+			[[], ["One"]],
+		)
+	})
 })

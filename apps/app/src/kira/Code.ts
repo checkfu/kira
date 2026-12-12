@@ -31,6 +31,14 @@ export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListe
 	staleTime: "1 minute",
 }) {}
 
+/** The open pull requests waiting on a person, newest first. */
+export class CodeReviews extends UiRpc.QueryService<CodeReviews>()("kira/CodeReviews", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodeReviews",
+	staleTime: "1 minute",
+}) {}
+
 /** Every machine people connected to run Code sessions on: everyone sees them all. */
 export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	group: Api,
@@ -108,6 +116,7 @@ export const CodeData = pipe(
 	and(refreshed(CodeSessions)),
 	and(refreshed(TeamCodeSessions)),
 	and(refreshed(CodeListed)),
+	and(refreshed(CodeReviews)),
 	// the rest: commands
 	and(held(EditCode)),
 )
