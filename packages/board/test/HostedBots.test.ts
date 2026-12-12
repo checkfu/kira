@@ -66,7 +66,10 @@ describe("bots that live in Kira", () => {
 	it("is ready once the host made it, and its key opens the door as it, for its person", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		const before = b.pulse()
 		madeOnHost(b)
+		// open pages hear the host's answer: no person changed anything, but the bot is ready
+		assert.isAbove(b.pulse(), before)
 		assert.strictEqual(b.hosted.get(MAX)?.state, "ready")
 		assert.deepStrictEqual(b.hosted.work(), [])
 		assert.deepStrictEqual(b.hosted.byKey("digest-1"), { bot: MAX, person: ADA })

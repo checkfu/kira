@@ -184,6 +184,8 @@ export const makeHostedBots = (
 	sql: Sql,
 	people: People,
 	bots: { readonly get: (id: string) => Bot | undefined },
+	/** Moves the pulse, so open pages read again what the host answered: no change of a person's. */
+	beat: () => void = () => undefined,
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
@@ -343,10 +345,12 @@ export const makeHostedBots = (
 				at,
 				id,
 			)
+			beat()
 		},
 		/** The host heard what changed, as it stood when `asOf` began. */
 		heard: (id: string, asOf: number) => {
 			sql.run("UPDATE hosted_bots SET behind = 0 WHERE bot = ? AND updated_at <= ?", id, asOf)
+			beat()
 		},
 		/** The host refused the bot, or couldn't be reached to make it. Its person can try again. */
 		failed: (id: string, why: string, at: number) => {
@@ -356,6 +360,7 @@ export const makeHostedBots = (
 				at,
 				id,
 			)
+			beat()
 		},
 		/** Its person asks for it to be made again, after a failure. */
 		retry: (id: string, actor: Actor) => {
@@ -474,6 +479,7 @@ export const makeHostedBots = (
 				at,
 				id,
 			)
+			beat()
 		},
 		/** The host wouldn't start its run. Its person can try again. */
 		failChat: (id: string, why: string, at: number) => {
@@ -483,6 +489,7 @@ export const makeHostedBots = (
 				at,
 				id,
 			)
+			beat()
 		},
 		retryChat: (id: string, actor: Actor) => {
 			personOnly("ChatWithBot", actor)
@@ -501,6 +508,7 @@ export const makeHostedBots = (
 				id,
 				standing,
 			)
+			beat()
 		},
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {

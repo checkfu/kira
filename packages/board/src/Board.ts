@@ -98,7 +98,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	const bots = makeBots(sql, people)
-	const hosted = makeHostedBots(sql, people, bots)
+	const hosted = makeHostedBots(sql, people, bots, () => records.beat())
 	const notices = makeNotices(sql)
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
