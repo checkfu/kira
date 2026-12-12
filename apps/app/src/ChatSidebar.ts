@@ -20,7 +20,7 @@ import {
 import { NotLoaded } from "./NotLoaded.ts"
 import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
-import { AppRoute, channelHref, projectHref, threadsHref } from "./routes.ts"
+import { AppRoute, channelHref, messageAnchor, projectHref, threadsHref } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -95,12 +95,18 @@ const FIND_FROM = 2
 /** How many messages a search shows. */
 const FOUND = 20
 
-/** Where a message found was said, if it is chat: a channel or a project's thread. */
+/** Where a message found was said, if it is chat: a channel or a project's thread, opened at the message. */
 const chatPlace = (message: MessageFound) =>
 	message.homeType === "channel"
-		? { href: channelHref(message.home), where: `# ${message.homeTitle}` }
+		? {
+				href: `${channelHref(message.home)}#${messageAnchor(message.id)}`,
+				where: `# ${message.homeTitle}`,
+			}
 		: message.homeType === "project"
-			? { href: `${projectHref(message.home)}#thread`, where: message.homeTitle }
+			? {
+					href: `${projectHref(message.home)}#${messageAnchor(message.id)}`,
+					where: message.homeTitle,
+				}
 			: undefined
 
 /** The messages found in chat, each a link to where it was said; or why there are none. */

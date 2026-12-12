@@ -79,10 +79,10 @@ describe("Chat's sidebar", () => {
 			yield* page.expect(found).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /deploy key rotates.*# general/u }))
-				.toHaveAttribute("href", "/chat/c1")
+				.toHaveAttribute("href", "/chat/c1#message-m1")
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Rotates weekly.*Launch/u }))
-				.toHaveAttribute("href", "/project/p1#thread")
+				.toHaveAttribute("href", "/project/p1#message-m2")
 			yield* page.expect(Locator.inside(found, HtmlLocator.role("link"))).toHaveCount(2)
 			// the channels give way while there are words, and come back without them
 			yield* page.expect(HtmlLocator.role("navigation", { name: "Channels" })).toBeAbsent()
