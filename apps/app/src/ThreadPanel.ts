@@ -42,7 +42,15 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 // its writer can bring it back.
 
 const styles = stylex.create({
-	thread: { display: "flex", flexDirection: "column", gap: 12, fontSize: text.base },
+	// a container its messages measure: their actions float only where the thread has the room
+	thread: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		fontSize: text.base,
+		containerType: "inline-size",
+		containerName: "thread",
+	},
 	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
 	headRow: { display: "flex", alignItems: "baseline" },
 	/** a record's whole stream, set apart from what is above it */

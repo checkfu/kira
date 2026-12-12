@@ -24,6 +24,11 @@ import type { Message } from "./Messages.ts"
 // One message of a thread as it is drawn: who said it and when, its words with mentions, keys
 // and code as links, its files, its emoji, and what its reader may do with it.
 
+/** A pointer that can hover: a message's actions may wait to be wanted. */
+const HOVERS = "@media (hover: hover) and (pointer: fine)"
+/** A thread with room for a toolbar over a message's top end; narrower, it stays a row. */
+const FLOAT = "@container thread (min-width: 360px)"
+
 const styles = stylex.create({
 	// the toolbar floats over its top edge where a pointer can hover
 	message: { position: "relative", display: "flex", gap: 8, alignItems: "flex-start" },
@@ -42,42 +47,38 @@ const styles = stylex.create({
 	},
 	actions: { display: "flex", gap: 4 },
 	/**
-	 * What its reader may do with a message. With a pointer that hovers it floats at the message's
-	 * top end, shown while the message is hovered or holds the focus, so a thread reads as words;
-	 * on a touch screen it is a row under the message, always there.
+	 * What its reader may do with a message: a row under it. `floating` lifts it, with a pointer that
+	 * hovers and a thread wide enough, to the message's top end, shown while the message is hovered
+	 * or holds the focus, so a thread reads as words; on a touch screen or in a narrow thread (a side
+	 * panel, a drawer) it stays a row, always there.
 	 */
-	toolbar: {
-		display: "flex",
-		flexWrap: "wrap",
-		alignItems: "center",
-		gap: space.xxs,
-		position: { default: "static", "@media (hover: hover) and (pointer: fine)": "absolute" },
+	toolbar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xxs },
+	floating: {
+		position: { default: "static", [FLOAT]: { default: "static", [HOVERS]: "absolute" } },
 		insetBlockStart: -14,
 		insetInlineEnd: 0,
 		zIndex: 1,
-		padding: { default: 0, "@media (hover: hover) and (pointer: fine)": space.xxs },
-		borderWidth: { default: 0, "@media (hover: hover) and (pointer: fine)": 1 },
+		padding: { default: 0, [FLOAT]: { default: 0, [HOVERS]: space.xxs } },
+		borderWidth: { default: 0, [FLOAT]: { default: 0, [HOVERS]: 1 } },
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: corner.control,
 		backgroundColor: {
 			default: "transparent",
-			"@media (hover: hover) and (pointer: fine)": color.panel,
+			[FLOAT]: { default: "transparent", [HOVERS]: color.panel },
 		},
-		boxShadow: { default: "none", "@media (hover: hover) and (pointer: fine)": elevation.raised },
+		boxShadow: { default: "none", [FLOAT]: { default: "none", [HOVERS]: elevation.raised } },
 		opacity: {
 			default: 1,
-			"@media (hover: hover) and (pointer: fine)": 0,
-			[stylex.when.ancestor(":hover")]: {
-				default: null,
-				"@media (hover: hover) and (pointer: fine)": 1,
-			},
+			[FLOAT]: { default: 1, [HOVERS]: 0 },
+			[stylex.when.ancestor(":hover")]: { default: null, [FLOAT]: { default: null, [HOVERS]: 1 } },
 			[stylex.when.ancestor(":focus-within")]: {
 				default: null,
-				"@media (hover: hover) and (pointer: fine)": 1,
+				[FLOAT]: { default: null, [HOVERS]: 1 },
 			},
 		},
 	},
+
 	edit: {
 		font: "inherit",
 		color: "inherit",
@@ -289,7 +290,11 @@ export const messageView = (
 					}),
 				editing?.id !== message.id &&
 					h.div
-						.attrs({ role: "toolbar", "aria-label": "Message actions", ...sx(styles.toolbar) })
+						.attrs({
+							role: "toolbar",
+							"aria-label": "Message actions",
+							...sx(styles.toolbar, styles.floating),
+						})
 						.children(
 							!message.archived &&
 								(message.emoji ?? []).length === 0 &&
