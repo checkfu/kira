@@ -298,7 +298,8 @@ const spoken = (row: WorkspaceRow) => [
 	row.activity ?? null,
 	row.unread === true ? "unread" : null,
 	row.additions !== undefined || row.deletions !== undefined ? diffStatText(row.additions ?? 0, row.deletions ?? 0) : null,
-	row.age === undefined ? null : `${row.age} ago`,
+	// "now" stands by itself: it is not an age that is "ago"
+	row.age === undefined || row.age === "" ? null : row.age === "now" ? "now" : `${row.age} ago`,
 ].filter((p) => p !== null).join(", ")
 
 export const WorkspaceList = /* @__PURE__ */ Html.component({
