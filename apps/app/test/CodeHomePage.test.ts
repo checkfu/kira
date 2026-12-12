@@ -274,6 +274,9 @@ describe("Code's home", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toExist()
 			yield* page.expect(steps("Connect the agents' host: to do")).toExist()
 			yield* page.expect(steps("Give a project its repository (optional): to do")).toExist()
+			yield* page
+				.expect(steps("Let GitHub tell Kira about pull requests (optional): to do"))
+				.toHaveText(/says "Fixes KIR-12"/u)
 			yield* page.expect(steps("Start your first session: to do")).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -290,6 +293,33 @@ describe("Code's home", () => {
 			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
 			Effect.runPromise,
 		)
+		// GitHub told of a pull request on it: its hook is set up
+		const told = world(
+			(board) => {
+				board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+				board.projects.edit("p1", "repo", null, "https://github.com/acme/api", person(BEA, 3), "k2")
+				board.pullRequests.seen(
+					{
+						repo: "acme/api",
+						number: 1,
+						title: "First",
+						url: "https://github.com/acme/api/pull/1",
+						state: "merged",
+						body: "",
+						branch: "first",
+					},
+					4,
+				)
+			},
+			[],
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page
+				.expect(steps("Let GitHub tell Kira about pull requests (optional): done"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide([told.layer, door]), Effect.runPromise)
 		// once a session was started, it is gone
 		const started = world(
 			(board) => {
