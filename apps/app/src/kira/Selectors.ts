@@ -5,6 +5,7 @@ import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Actor, Person } from "../Issue.ts"
 import type { Project as ShownProject } from "../Project.ts"
+import { SYSTEM_NAMES } from "@kira/board/Values"
 import type { Failure } from "./Client.ts"
 
 /* What the screens read off their queries. */
@@ -131,6 +132,8 @@ export const actorsOf = (
 			name: nameOf(bot.owner),
 			via: bot.client,
 		})),
+		// what the board itself, or the code host, did: named, never a person
+		...Object.entries(SYSTEM_NAMES).map(([id, name]) => ({ email: id, name })),
 	]
 }
 

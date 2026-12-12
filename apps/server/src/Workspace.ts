@@ -38,6 +38,7 @@ import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
+import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeRunTending } from "./RunTending.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
@@ -78,8 +79,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Machine,
 			// the agents' host and its key; unset, hosted coding sessions are refused in words
 			Effect.orDie(hostSettings),
+			// the code host's webhook secret; unset, nothing listens for pull requests
+			Effect.orDie(hookSecret),
 		]),
-		([state, bucket, trackerUrl, machines, host]) =>
+		([state, bucket, trackerUrl, machines, host, secret]) =>
 			Effect.gen(function* () {
 				const checkfu = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -101,6 +104,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								checkfu,
 								Effect.suspend(() => tell),
 							)
+				// what the code host says of pull requests: signed, or nothing is read
+				const hook = makeGitHubHook(board, secret)
 				const context = yield* Effect.context<never>()
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
@@ -307,6 +312,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path.startsWith("/machine/")) {
 							return yield* Effect.ensuring(machineCalls, settle)
+						}
+						if (path === GITHUB_HOOK_PATH) {
+							return yield* Effect.ensuring(hook, tell)
 						}
 						const coded = code?.(path, request.method)
 						if (coded !== undefined && Option.isSome(coded)) {

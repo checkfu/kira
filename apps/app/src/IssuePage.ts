@@ -3,6 +3,8 @@ import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
+import { IssuePullRequests } from "./IssuePullRequests.ts"
+import type { PullRequest } from "@kira/board/PullRequests"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Component, Head, UiSchema } from "effect/ui"
@@ -341,6 +343,7 @@ type Detail = AsyncResult.AsyncResult<
 		readonly parent: IssueRef | null
 		readonly subIssues: ReadonlyArray<SubIssue>
 		readonly links: ReadonlyArray<LinkShown>
+		readonly pullRequests: ReadonlyArray<PullRequest>
 	},
 	{ readonly _tag: string }
 >
@@ -352,8 +355,17 @@ interface Links {
 	readonly subIssues: ReadonlyArray<SubIssue>
 	/** what it blocks, is blocked by, and relates to, on and off */
 	readonly links: ReadonlyArray<LinkShown>
+	/** the pull requests that say they fix it */
+	readonly pullRequests: ReadonlyArray<PullRequest>
 }
-const NO_LINKS: Links = { original: null, duplicates: [], parent: null, subIssues: [], links: [] }
+const NO_LINKS: Links = {
+	original: null,
+	duplicates: [],
+	parent: null,
+	subIssues: [],
+	links: [],
+	pullRequests: [],
+}
 const linksOf = (detail: Detail) =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
@@ -465,6 +477,7 @@ const issueView = (
 					key: `code:${issue.id}`,
 					props: { issue: issue.id, issueKey: issueKey(prefix, issue), archived: issue.archived },
 				}),
+				IssuePullRequests(h, links.pullRequests),
 				LinksPanel(h, {
 					quiet: true,
 					prefix,

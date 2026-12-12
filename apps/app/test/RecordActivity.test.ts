@@ -70,6 +70,38 @@ describe("a record's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("names GitHub for what a pull request moved, lists the pull request, and undoes the move", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(BEA, 2), "p1r")
+			board.issues.file(
+				{ id: "issue_a", title: "Ship it", project: "p1", status: "todo" },
+				person(BEA, 3),
+				"k1",
+			)
+			board.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "Fixes KIR-1",
+					branch: "feature",
+				},
+				4,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Pull requests" })).toExist()
+			yield* page.expect(Locator.text("Make login work")).toExist()
+			yield* page.expect(Locator.text("GitHub")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /^Undo: .*In Progress/ }))
+			assert.strictEqual(board.issues.get("issue_a")?.status, "todo")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("undoes a line of a project's history the same way", async () => {
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
