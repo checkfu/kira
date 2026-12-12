@@ -24,6 +24,32 @@ export const unknownCall = (exit: RpcMessage.ExitEncoded<unknown, unknown>): boo
 			).includes(UNKNOWN_CALL),
 	)
 
+/** What a page is told when the server failed a call for a reason of its own. */
+export const SERVER_FAILED =
+	"Something went wrong on the server. Try again in a moment, or reload the page if it keeps happening."
+
+/**
+ * An answer in which the server died, as the refusal every call is ready for; any other answer
+ * as it is. Every call of the Api fails only with Refused, so a screen shows these words in
+ * its place instead of a defect taking the whole page down.
+ */
+export const refusedInstead = (
+	exit: RpcMessage.ExitEncoded<unknown, unknown>,
+): RpcMessage.ExitEncoded<unknown, unknown> =>
+	exit._tag === "Failure" && exit.cause.some((reason) => reason._tag === "Die")
+		? {
+				_tag: "Failure",
+				cause: [
+					{
+						_tag: "Fail",
+						error: Schema.encodeSync(Refused)(
+							new Refused({ tag: "Unavailable", message: SERVER_FAILED }),
+						),
+					},
+				],
+			}
+		: exit
+
 /** How long to wait before asking again, the nth time: growing, over about twenty seconds in all. */
 export const waitBefore = (tries: number) => Duration.millis(Math.min(4000, 250 * 1.6 ** tries))
 
@@ -37,6 +63,9 @@ const TRIES = 10
  * replaced, the call is answered. Each call is sent again as it was, under its key, so a
  * command still runs at most once. A field an answer gained reads as its default instead
  * (see the Api group), so only this needs waiting out.
+ *
+ * An answer in which the server died is taken as a refusal (`refusedInstead`) and logged:
+ * the call fails where a screen is ready for it, and the page stays.
  */
 export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 	Layer.effect(
@@ -74,7 +103,12 @@ export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
 							)
 						}
 						sent.delete(message.requestId)
-						return take(message)
+						const exit = refusedInstead(message.exit)
+						return exit === message.exit
+							? take(message)
+							: Effect.logError("The server failed a call", message.exit).pipe(
+									Effect.andThen(take({ ...message, exit })),
+								)
 					}),
 			})
 		}),
