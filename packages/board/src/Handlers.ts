@@ -265,6 +265,22 @@ export const handlers = (
 			),
 		DocBodyEdit: ({ id, since, ops, key }, { headers }) =>
 			change("DocBodyEdit", headers, (actor) => board.docs.editBody(id, since, ops, actor, key)),
+		DocSuggestions: ({ doc }, { headers }) =>
+			read("DocSuggestions", headers, () => board.suggestions.forDoc(doc)),
+		DocSuggest: ({ id, doc, summary, edits }, { headers }) =>
+			change("DocSuggest", headers, (actor) =>
+				board.suggestions.suggest({ id, doc, summary, edits }, actor),
+			),
+		SuggestionWithdraw: ({ suggestion }, { headers }) =>
+			change("SuggestionWithdraw", headers, (actor) =>
+				board.suggestions.withdraw(suggestion, actor),
+			),
+		HunkAccept: ({ suggestion, i, force, key }, { headers }) =>
+			change("HunkAccept", headers, (actor) =>
+				board.suggestions.accept(suggestion, i, force === true, actor, key),
+			),
+		HunkReject: ({ suggestion, i }, { headers }) =>
+			change("HunkReject", headers, (actor) => board.suggestions.reject(suggestion, i, actor)),
 		DesignEdit: ({ id, since, ops }, { headers }) =>
 			ops.length === 0
 				? read("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor))

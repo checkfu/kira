@@ -33,6 +33,7 @@ const REACH = {
 	DocList: "read",
 	DocGet: "read",
 	DocVersionGet: "read",
+	DocSuggestions: "read",
 	CodeList: "read",
 	CodeGet: "read",
 	Search: "read",
@@ -95,6 +96,11 @@ const REACH = {
 	DocSave: { act: ["DocWrite"] },
 	// a bot writes the text whole or block by block; the board turns either into ops on the same items
 	DocBodyEdit: { act: ["DocWrite", "DocEditBlocks"] },
+	// a bot suggests and a person accepts: taking a hunk is never a bot's
+	HunkAccept: { person: "AcceptHunk" },
+	HunkReject: { act: ["SuggestionReject"] },
+	DocSuggest: { act: ["DocSuggest"] },
+	SuggestionWithdraw: { act: ["SuggestionWithdraw"] },
 	LinkSet: { act: ["IssueLink"] },
 	Unlink: { act: ["IssueUnlink"] },
 	MessagePost: { act: ["MessagePost"] },
