@@ -70,18 +70,32 @@ const roles = new Map<
 const forbidden = () => new Response("Forbidden", { status: 403 })
 
 /**
- * Kira said this app's sign-in has ended: it was disconnected, or its person
- * was removed. Its grant is ended here, so its next refresh fails with
+ * Kira said this sign-in has ended: an app was disconnected, a machine was
+ * revoked, or their person was removed. Its grant is ended here, so its next refresh fails with
  * invalid_grant, and it is answered 401 with where to sign in again. A grant
  * can look alive in the store for a while; Kira's own read is what decided.
  */
+/** Whether a grant's note says it was made for this agent or this machine. */
+const madeFor = (
+	note: unknown,
+	made: { readonly agent: string } | { readonly machine: string },
+) => {
+	if (typeof note !== "object" || note === null) {
+		return false
+	}
+	return "agent" in made
+		? "agent" in note && note.agent === made.agent
+		: "machine" in note && note.machine === made.machine
+}
+
 const signedOutEnds = async (
 	response: Response,
 	env: Env,
 	auth: OAuthAuthorizationServer<Env>,
 	origin: string,
 	person: string,
-	agent: string,
+	/** which grant: the one made for this agent, or for this machine */
+	made: { readonly agent: string } | { readonly machine: string },
 ) => {
 	if (response.status !== 401 || !response.headers.has(SIGNED_OUT_HEADER)) {
 		return response
@@ -90,18 +104,18 @@ const signedOutEnds = async (
 	try {
 		const grants = await oauth.listUserGrants(person, { limit: 1000 })
 		for (const grant of grants.items) {
-			const made: unknown = grant.metadata
-			if (typeof made === "object" && made !== null && "agent" in made && made.agent === agent) {
+			if (madeFor(grant.metadata, made)) {
 				await oauth.revokeGrant(grant.id, person)
 			}
 		}
 	} catch {
 		// the answer below stands either way: the call is refused whether or not the store answered
 	}
-	return new Response("This app's sign-in has ended. Connect it again.", {
+	const resource = "agent" in made ? "mcp" : "machine"
+	return new Response("This sign-in has ended. Connect again.", {
 		status: 401,
 		headers: {
-			"WWW-Authenticate": `Bearer error="invalid_token", error_description="This app's sign-in has ended", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
+			"WWW-Authenticate": `Bearer error="invalid_token", error_description="This sign-in has ended", resource_metadata="${origin}/.well-known/oauth-protected-resource/${resource}"`,
 		},
 	})
 }
@@ -139,14 +153,9 @@ const rolesFor = (origin: string) => {
 				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
 				forwarded.headers.set(AGENT_HEADER, ctx.props.agent)
 				forwarded.headers.set(APP_URL_HEADER, env.APP_URL)
-				return signedOutEnds(
-					await env.KIRA.fetch(forwarded),
-					env,
-					auth,
-					origin,
-					ctx.props.person,
-					ctx.props.agent,
-				)
+				return signedOutEnds(await env.KIRA.fetch(forwarded), env, auth, origin, ctx.props.person, {
+					agent: ctx.props.agent,
+				})
 			},
 		},
 	})
@@ -159,7 +168,7 @@ const rolesFor = (origin: string) => {
 		requiredScopes: [MACHINE_SCOPE],
 		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
 		handler: {
-			fetch: (request, env, ctx) => {
+			fetch: async (request, env, ctx) => {
 				if (ctx.props.machine === undefined) {
 					return forbidden()
 				}
@@ -174,7 +183,9 @@ const rolesFor = (origin: string) => {
 				if (forwarded.headers.has("sec-websocket-protocol")) {
 					forwarded.headers.set("sec-websocket-protocol", MACHINE_PROTOCOL)
 				}
-				return env.KIRA.fetch(forwarded)
+				return signedOutEnds(await env.KIRA.fetch(forwarded), env, auth, origin, ctx.props.person, {
+					machine: ctx.props.machine,
+				})
 			},
 		},
 	})
