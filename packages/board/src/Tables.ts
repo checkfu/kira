@@ -1290,4 +1290,27 @@ CREATE TRIGGER automation_notices_purged AFTER DELETE ON automations BEGIN
 	DELETE FROM automation_notices WHERE automation = old.id;
 END;
 `,
+	// A design file's fonts (Canvas.ts): family names its layers use, each drawn from a font file
+	// attached to the design. Kept as rows like its tokens, each with the edit count it last
+	// changed at.
+	`
+CREATE TABLE design_fonts (
+	file TEXT NOT NULL,
+	family TEXT NOT NULL,
+	address TEXT NOT NULL,
+	deleted INTEGER NOT NULL DEFAULT 0,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, family)
+) WITHOUT ROWID;
+DROP TRIGGER docs_removed_canvas;
+CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
+	DELETE FROM design_pages WHERE file = old.id;
+	DELETE FROM design_layers WHERE file = old.id;
+	DELETE FROM design_tokens WHERE file = old.id;
+	DELETE FROM design_fonts WHERE file = old.id;
+	DELETE FROM design_ops WHERE file = old.id;
+	DELETE FROM design_heads WHERE file = old.id;
+	DELETE FROM design_versions WHERE file = old.id;
+END;
+`,
 ]

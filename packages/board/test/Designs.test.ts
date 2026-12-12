@@ -57,6 +57,19 @@ const png = (id: string) => ({
 	size: 100,
 	digest: "a".repeat(64),
 })
+const setFont = (id: string, family: string, file: string | null): Op => ({
+	id,
+	_tag: "SetFont",
+	family,
+	file,
+})
+const font = (id: string) => ({
+	id,
+	name: `${id}.woff2`,
+	kind: "font/woff2",
+	size: 100,
+	digest: "b".repeat(64),
+})
 const image = (id: string, content: string) => ({
 	id: `add-${id}`,
 	_tag: "AddLayer" as const,
@@ -475,6 +488,48 @@ describe("a design file", () => {
 		assert.deepStrictEqual(shown(), ["card", "title"])
 		// a version that was never kept is not one to go back to
 		assert.throws(() => made.designs.restore("f", 9999, ada(32), "nowhere"))
+	})
+
+	it("carries fonts drawn from its own files, written ahead of a page and kept in its versions", () => {
+		const made = board()
+		made.files.begin(font("display"), "blob-display", ada(20))
+		made.files.attach("display", "doc", "f", ada(21), "a1")
+		made.files.begin(font("loose"), "blob-loose", ada(22))
+		assert.deepStrictEqual(
+			made.designs.edit(
+				"f",
+				0,
+				[
+					setFont("s1", "Brand Display", "/api/files/display"),
+					// a file not attached here, an address outside, a generic family, a bad name
+					setFont("s2", "Other", "/api/files/loose"),
+					setFont("s3", "Far", "https://example.com/a.woff2"),
+					setFont("s4", "serif", "/api/files/display"),
+					setFont("s5", 'Bad"Name', "/api/files/display"),
+				],
+				ada(23),
+			).outcomes,
+			["applied", "BadImage", "BadImage", "BadValue", "BadValue"],
+		)
+		const told = made.designs.edit("f", 0, [], ada(24))
+		assert.deepStrictEqual(told.fonts, [
+			{ family: "Brand Display", file: "/api/files/display", deleted: false },
+		])
+		assert.include(
+			made.designs.html("f")[0]?.html ?? "",
+			'@font-face { font-family: "Brand Display"; src: url("/api/files/display"); }',
+		)
+		const [withFont] = made.designs.history("f")
+		const gone = made.designs.edit("f", told.seq, [setFont("s6", "Brand Display", null)], ada(30))
+		assert.deepStrictEqual(gone.outcomes, ["applied"])
+		assert.deepStrictEqual(
+			gone.fonts.map((each) => [each.family, each.deleted]),
+			[["Brand Display", true]],
+		)
+		assert.notInclude(made.designs.html("f")[0]?.html ?? "", "@font-face")
+		// going back to the version that had it brings it back
+		made.designs.restore("f", withFont?.mark ?? 0, ada(31), "back")
+		assert.strictEqual(made.designs.edit("f", 0, [], ada(32)).fonts.length, 1)
 	})
 
 	it("pastes HTML into a frame as one edit, and says what it cannot read", () => {

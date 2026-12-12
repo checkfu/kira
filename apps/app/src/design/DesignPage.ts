@@ -300,6 +300,15 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	WentToComponent: {},
 	Detached: {},
 	Worded: { text: Schema.String, words: Schema.String },
+	/** a font file was picked, to be stored and carried */
+	PickedFont: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	/** the font file was stored, or why not */
+	StoredFont: {
+		family: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
+	RemovedFont: { family: Schema.String },
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
@@ -394,8 +403,40 @@ const tokensOf = (canvas: CanvasEdited | undefined) =>
 		.filter((token) => !token.deleted)
 		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
 
+/** The fonts the file carries, by family, without the deleted. */
+const fontsOf = (canvas: CanvasEdited | undefined) =>
+	(canvas?.fonts ?? [])
+		.filter((font) => !font.deleted)
+		.toSorted((one, other) => (one.family < other.family ? -1 : 1))
+
+/** The kinds Files takes a font as, by the file's ending, for a browser that names none. */
+const FONT_KINDS = new Map([
+	["woff2", "font/woff2"],
+	["woff", "font/woff"],
+	["ttf", "font/ttf"],
+	["otf", "font/otf"],
+])
+const endingOf = (name: string) => name.split(".").at(-1)?.toLowerCase() ?? ""
+
+/**
+ * A font's family from its file's name: "Brand_Display-Bold.woff2" goes by "Brand Display Bold".
+ * Only what a family may hold is kept (Canvas.ts checkFamily); a name left with nothing is "Font".
+ */
+export const familyOf = (name: string): string => {
+	const words = name
+		.replace(/\.[^.]*$/u, "")
+		.replaceAll(/[_.-]+/gu, " ")
+		.replaceAll(/[^A-Za-z0-9 ]/gu, "")
+		.replaceAll(/\s+/gu, " ")
+		.trim()
+		.slice(0, 40)
+		.trim()
+	return words === "" || !/^[A-Za-z0-9]/u.test(words) ? "Font" : words
+}
+
 /** What a refused change says. */
 const REFUSED = new Map([
+	["BadImage", "That file isn't attached to this design."],
 	["BadStyle", "That value can't be used there."],
 	["BadValue", "That value can't be used there."],
 	["NotThere", "That layer is gone."],
@@ -1333,6 +1374,38 @@ export const DesignPage = Html.component({
 				selected === undefined || selected.master === null
 					? $.model
 					: edit(detached(layers, selected, `${selected.id}-d${canvas?.seq ?? 0}-`)),
+			PickedFont: ({ name, type, uri }) => {
+				const kind = type.startsWith("font/") ? type : FONT_KINDS.get(endingOf(name))
+				return kind === undefined
+					? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
+					: $.evolve({ error: null }).run(
+							AttachFiles.make({
+								homeType: "doc",
+								home: $.props.id,
+								files: [{ name, type: kind, uri }],
+							}).pipe(
+								Command.match({
+									onSuccess: (stored) =>
+										DesignPageMessage.StoredFont({
+											family: familyOf(name),
+											file: stored[0]?.id ?? null,
+											reason: null,
+										}),
+									onFailure: (failure) =>
+										DesignPageMessage.StoredFont({
+											family: familyOf(name),
+											file: null,
+											reason: failureText(failure),
+										}),
+								}),
+							),
+						)
+			},
+			StoredFont: ({ family, file, reason }) =>
+				file === null
+					? $.evolve({ error: reason ?? "That font could not be stored." })
+					: edit([{ _tag: "SetFont", family, file: `/api/files/${file}` }]),
+			RemovedFont: ({ family }) => edit([{ _tag: "SetFont", family, file: null }]),
 			Worded: ({ text, words }) => {
 				const layer = layers.find((each) => each.id === text)
 				return selected === undefined || layer === undefined
@@ -1720,6 +1793,7 @@ export const DesignPage = Html.component({
 						talked,
 						pins: model.pins,
 						tokens: tokensOf(canvas),
+						fonts: fontsOf(canvas),
 						to: (message) => message,
 					},
 					model.error !== null &&
@@ -1802,6 +1876,7 @@ export const DesignPage = Html.component({
 							frames: selected === undefined ? [] : framesFor(selected, layers),
 							colors: colorsIn(layers),
 							tokens: tokensOf(canvas),
+							fonts: fontsOf(canvas),
 							parent:
 								selected?.parent === null || selected === undefined
 									? undefined
@@ -1823,6 +1898,8 @@ export const DesignPage = Html.component({
 								wentToComponent: () => DesignPageMessage.WentToComponent(),
 								detached: () => DesignPageMessage.Detached(),
 								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
+								fontPicked: (picked) => DesignPageMessage.PickedFont(picked),
+								fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),

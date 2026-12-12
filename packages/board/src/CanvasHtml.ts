@@ -5,6 +5,7 @@ import {
 	loadsNothing,
 	NAME_LIMIT,
 	PROPERTIES,
+	fontsOf,
 	tokensOf,
 } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
@@ -117,12 +118,27 @@ const written = (
 	return lines.join("\n")
 }
 
-/** A page's frames, one after the other, as HTML, each defining the file's tokens. */
+/**
+ * The file's fonts as the rules that load them, for a page written whole: a family is a
+ * plain name (checkFamily) and an address a file's (/api/files/ and its id), so neither
+ * needs escaping beyond what was checked.
+ */
+export const fontFaces = (canvas: Canvas): string =>
+	fontsOf(canvas)
+		.map((font) => `@font-face { font-family: "${font.family}"; src: url("${font.file}"); }`)
+		.join("\n")
+
+/**
+ * A page's frames, one after the other, as HTML, each defining the file's tokens; first the
+ * rules that load the file's fonts, when it carries any.
+ */
 export const pageHtml = (canvas: Canvas, page: string): string => {
 	const drawn = drawnCanvas(canvas)
-	return layersIn(drawn, { page })
-		.map((layer) => written(drawn, layer, { tokens: true }))
-		.join("\n")
+	const faces = fontFaces(canvas)
+	return [
+		...(faces === "" ? [] : [`<style>\n${faces}\n</style>`]),
+		...layersIn(drawn, { page }).map((layer) => written(drawn, layer, { tokens: true })),
+	].join("\n")
 }
 
 // ---- In: reading the markup -----------------------------------------------------------------

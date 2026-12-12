@@ -4,11 +4,11 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
-import { sx } from "../ui/uicontext/components/Sx.ts"
+import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { sizedAs, sizingOf, tokenIn } from "./Layers.ts"
@@ -86,6 +86,10 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	shade: (backgroundColor: string) => ({ backgroundColor }),
+	fontRow: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	// a carried font's name, written in that font
+	inFont: (fontFamily: string) => ({ fontFamily }),
+	picker: { cursor: "pointer" },
 })
 
 const SIDES = ["top", "right", "bottom", "left"] as const
@@ -134,7 +138,21 @@ export interface InspectorTo<M> {
 	readonly detached: () => M
 	/** the instance's own words for one of its component's texts; "" gives back the component's */
 	readonly worded: (text: string, words: string) => M
+	/** a font file was picked to carry in the design */
+	readonly fontPicked: (file: {
+		readonly name: string
+		readonly type: string
+		readonly uri: string
+	}) => M
+	/** the design stops carrying a font */
+	readonly fontRemoved: (family: string) => M
 }
+
+/** How a layer names a font the design carries: first, with a stack every browser draws after it. */
+export const fontStack = (family: string) => `"${family}", system-ui, sans-serif`
+
+/** The font files a design may carry, by their ending, as Files takes them. */
+export const FONT_FILES = ".woff2,.woff,.ttf,.otf"
 
 /** The screens a frame on the page is commonly sized as. */
 export const SCREENS = [
@@ -166,6 +184,8 @@ export const Inspector = <M>(
 		readonly colors: ReadonlyArray<string>
 		/** the file's tokens, by name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		/** the fonts the file carries, by family */
+		readonly fonts: ReadonlyArray<{ readonly family: string }>
 		/** the frame the selected layer is in, which decides what filling means */
 		readonly parent: Layer | undefined
 		/** the size the selected layer is drawn at now, in its own pixels; null before it is measured */
@@ -231,6 +251,47 @@ export const Inspector = <M>(
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", to.tokenAdded())
 						.children("New color token"),
+			),
+			h.section.attrs({ "aria-label": "Fonts", ...sx(styles.group) }).children(
+				h.h3.attrs(sx(styles.heading)).children("Fonts"),
+				options.fonts.map((font) =>
+					h.div
+						.key(font.family)
+						.attrs(sx(styles.field, styles.wide, styles.fontRow))
+						.children(
+							h.span.attrs(sx(styles.inFont(fontStack(font.family)))).children(font.family),
+							!locked &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-label": `Stop carrying ${font.family}` })
+									.on("click", to.fontRemoved(font.family))
+									.children("×"),
+						),
+				),
+				!locked &&
+					h.label
+						.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker))
+						.children(
+							h.input
+								.key("font")
+								.attrs({
+									type: "file",
+									accept: FONT_FILES,
+									"aria-label": "Add a font",
+									...sx(visuallyHidden),
+								})
+								.value("")
+								.on("change", ({ files }) => {
+									const [file] = files
+									return file === undefined
+										? undefined
+										: to.fontPicked({
+												name: file.name,
+												type: file.type,
+												uri: URL.createObjectURL(file),
+											})
+								}),
+							"Add a font",
+						),
 			),
 			h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
 		)
@@ -673,7 +734,12 @@ export const Inspector = <M>(
 		layer.kind === "text" &&
 			group(
 				"Type",
-				choice("Font", "font-family", FONTS, true),
+				choice(
+					"Font",
+					"font-family",
+					[...options.fonts.map((font) => fontStack(font.family)), ...FONTS],
+					true,
+				),
 				field("Font size", ["font-size"]),
 				choice("Weight", "font-weight", ["300", "400", "500", "600", "700", "800"]),
 				field("Line height", ["line-height"]),

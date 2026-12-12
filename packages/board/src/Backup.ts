@@ -42,6 +42,7 @@ const TABLES = [
 	"design_pages",
 	"design_layers",
 	"design_tokens",
+	"design_fonts",
 	"design_heads",
 	"data_tables",
 	"data_rows",

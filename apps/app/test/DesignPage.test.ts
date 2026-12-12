@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DesignPage } from "../src/design/DesignPage.ts"
+import { DesignPage, familyOf } from "../src/design/DesignPage.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
@@ -619,6 +619,50 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// nothing of it is kept
 		assert.strictEqual(read(board).find((each) => each.id === "card")?.styles["width"], undefined)
+	})
+
+	it("names a font from its file, keeping only what a family may hold", () => {
+		assert.strictEqual(familyOf("Brand_Display-Bold.woff2"), "Brand Display Bold")
+		assert.strictEqual(familyOf("  Inter (v4).ttf"), "Inter v4")
+		assert.strictEqual(familyOf("___.otf"), "Font")
+		assert.strictEqual(familyOf(`${"a".repeat(60)}.woff`).length, 40)
+	})
+
+	it("carries a font: listed, offered for a text, loaded, and let go", async () => {
+		const { board, layer } = seeded()
+		board.files.begin(
+			{ id: "fnt", name: "Brand.woff2", kind: "font/woff2", size: 100, digest: "b".repeat(64) },
+			"blob-fnt",
+			person(BEA, 30),
+		)
+		board.files.attach("fnt", "doc", "f", person(BEA, 31), "a-fnt")
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "sf", _tag: "SetFont", family: "Brand", file: "/api/files/fnt" }],
+			person(BEA, 32),
+		)
+		const fonts = HtmlLocator.role("region", { name: "Fonts" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Font"), '"Brand", system-ui, sans-serif')
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.content === "Hello there")?.styles["font-family"],
+			'"Brand", system-ui, sans-serif',
+		)
+		assert.include(
+			board.designs.html("f")[0]?.html ?? "",
+			'@font-face { font-family: "Brand"; src: url("/api/files/fnt"); }',
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Stop carrying Brand" }))
+			yield* page.expect(Locator.inside(fonts, Locator.text("Brand"))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notInclude(board.designs.html("f")[0]?.html ?? "", "@font-face")
 	})
 
 	it("deletes the page shown when it is not the only one, and shows the one before it", async () => {
