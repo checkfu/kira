@@ -2,6 +2,7 @@ import { blocksOf, placeBetween } from "@kira/board/Body"
 import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
 import { fromMarkdown, toMarkdown } from "../ui/uicontext/components/Blocks.ts"
+import { readMentions, writtenMentions } from "./Mentions.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 
 // A doc's text is kept as items on the board (one block each, changed one part at a time)
@@ -51,10 +52,12 @@ export const merged = (
 /** The blocks one item draws as. The first carries the item's id; an item that reads as more than one block numbers the rest. */
 export const blocksOfItem = (item: Told): ReadonlyArray<Block> => {
 	let made = 0
-	const blocks = fromMarkdown(item.content, () => {
-		made += 1
-		return made === 1 ? item.id : `${item.id}#${made}`
-	})
+	const blocks = readMentions(
+		fromMarkdown(item.content, () => {
+			made += 1
+			return made === 1 ? item.id : `${item.id}#${made}`
+		}),
+	)
 	// an item with no words still has a line to type on
 	return blocks.length === 0 ? [{ id: item.id, type: "paragraph", content: [] }] : blocks
 }
@@ -87,14 +90,14 @@ export interface Wanted {
 }
 
 /** The markdown of a run of blocks that are one item, with nothing after its last line. */
-const contentOf = (blocks: ReadonlyArray<Block>) => toMarkdown(blocks).trimEnd()
+const contentOf = (blocks: ReadonlyArray<Block>) => toMarkdown(writtenMentions(blocks)).trimEnd()
 
 /**
  * An item's words as the editor would write them. The board keeps an item as it was written
  * (a bot's "*  a" stays so); the editor writes its own way ("- a"). Words are compared in
  * the editor's way, so reading an item and writing it back is not a change.
  */
-export const asEdited = (content: string) => contentOf(fromMarkdown(content))
+export const asEdited = (content: string) => contentOf(readMentions(fromMarkdown(content)))
 
 /**
  * The items the editor's blocks say: a run of blocks with one owner is that item, and a block

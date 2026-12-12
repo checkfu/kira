@@ -325,6 +325,66 @@ describe("notices", () => {
 		assert.isFalse(made.notices.following(ADA, "issue", "i"))
 	})
 
+	it("naming a person in a doc's text tells them once for a sitting, and never the writer", () => {
+		const made = board()
+		const inbox = (who: string) =>
+			made.notices.inbox(who).entries.map((entry) => [entry.subject, entry.reason, entry.count])
+		// made with a name in it: Ben hears; Ada, who wrote it, does not, though she is named
+		made.docs.create(
+			{ id: "d", title: "Plan", text: "Ask @ben@example.com and @ada@example.com.\n" },
+			ada(1000),
+			key(),
+		)
+		assert.deepStrictEqual(inbox(BEN), [["d", "mention", 1]])
+		assert.deepStrictEqual(inbox(ADA), [])
+		// saved again in the same sitting with the name still there, and with Cy added by name
+		const save = (text: string, actor: Actor) =>
+			made.docs.save("d", made.docs.get("d")?.body ?? "", text, actor, key())
+		save("Ask @ben@example.com and @ada@example.com, soon.\n", ada(2000))
+		assert.deepStrictEqual(inbox(BEN), [["d", "mention", 1]])
+		save("Ask @ben@example.com, @ada@example.com and @Cy, soon.\n", ada(3000))
+		assert.deepStrictEqual(inbox(CY), [["d", "mention", 1]])
+		assert.deepStrictEqual(inbox(BEN), [["d", "mention", 1]])
+		// the sitting goes on without a new name: Cy's notice is still there
+		save("Ask @ben@example.com, @ada@example.com and @Cy, soon. More.\n", ada(3500))
+		assert.deepStrictEqual(inbox(CY), [["d", "mention", 1]])
+		// taken out and put back within the sitting: still told once for that line
+		save("Ask @ben@example.com and @ada@example.com, soon.\n", ada(4000))
+		save("Ask @ben@example.com, @ada@example.com and @Cy, soon.\n", ada(5000))
+		assert.deepStrictEqual(inbox(CY), [["d", "mention", 1]])
+		// Ada's bot adds a block that names Ada and Cy in another doc: her own bot does not tell
+		// her; Cy hears of that doc too
+		made.docs.create({ id: "f", title: "Notes", text: "First.\n" }, ada(6000), key())
+		const read = made.docs.editBody("f", 0, [], adasClaude, key())
+		made.docs.editBlocks(
+			"f",
+			[
+				{
+					_tag: "Insert",
+					markdown: "Thanks @ada@example.com and @cy@example.com.",
+					after: read.items.at(-1)?.id ?? null,
+				},
+			],
+			adasClaude,
+			key(),
+		)
+		assert.deepStrictEqual(inbox(ADA), [])
+		assert.deepStrictEqual(inbox(CY), [
+			["f", "mention", 1],
+			["d", "mention", 1],
+		])
+		// Ben names Ada himself: now she hears
+		made.docs.create({ id: "g", title: "Ben's", text: "@Ada, see this.\n" }, ben(7000), key())
+		assert.deepStrictEqual(inbox(ADA), [["g", "mention", 1]])
+		// brought in from elsewhere, a doc tells nobody
+		made.docs.create(
+			{ id: "e", title: "Old", text: "By @cy@example.com.\n" },
+			{ ...ada(9_100_000), door: "import" },
+			key(),
+		)
+		assert.strictEqual(inbox(CY).length, 2)
+	})
+
 	it("a backup carries notices, follows and read marks", () => {
 		const from = memory()
 		const made = board(from)

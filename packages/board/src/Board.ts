@@ -110,7 +110,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
-	const docs = makeDocs(sql, records)
+	const docs = makeDocs(sql, records, notices)
 	const files = makeFiles(sql, records)
 	// a design draws only the files attached to it
 	const designs = makeDesigns(sql, records, docs, (design, file) =>

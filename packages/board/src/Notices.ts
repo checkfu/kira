@@ -487,8 +487,25 @@ export const makeNotices = (sql: Sql) => {
 		if (strongest.size === 0) {
 			return
 		}
-		const hear = JSON.stringify([...strongest].map(([person, reason]) => ({ person, reason })))
-		const [subjectType, subject] = told.subject
+		const [seq] = rows(
+			sql,
+			Schema.Struct({ seq: Schema.Int }),
+			"SELECT seq FROM changes WHERE key = ?",
+			line.key,
+		)
+		if (seq !== undefined) {
+			cause(told.subject, told.source, strongest, seq.seq)
+		}
+	}
+
+	/** Writes each person's notice on a subject, and its cause: the line of history at `seq`. */
+	const cause = (
+		[subjectType, subject]: readonly [SubjectType, string],
+		source: readonly [string, string],
+		heard: ReadonlyMap<string, NoticeReason>,
+		seq: number,
+	) => {
+		const hear = JSON.stringify([...heard].map(([person, reason]) => ({ person, reason })))
 		// only members hear: bots and strangers are not in people
 		sql.run(
 			`INSERT INTO notices (person, subject_type, subject, state)
@@ -501,12 +518,12 @@ export const makeNotices = (sql: Sql) => {
 		)
 		sql.run(
 			`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live)
-			SELECT notices.id, (SELECT seq FROM changes WHERE key = ?), j.value ->> 'reason', ?, ?, 1
+			SELECT notices.id, ?, j.value ->> 'reason', ?, ?, 1
 			FROM json_each(?) AS j
 			JOIN notices ON notices.person = j.value ->> 'person' AND notices.subject_type = ? AND notices.subject = ?`,
-			line.key,
-			told.source[0],
-			told.source[1],
+			seq,
+			source[0],
+			source[1],
 			hear,
 			subjectType,
 			subject,
@@ -522,6 +539,62 @@ export const makeNotices = (sql: Sql) => {
 
 	return {
 		tell,
+
+		/** The members a text names, each once, in the order written. */
+		named: (text: string): ReadonlyArray<string> =>
+			text.includes("@") ? mentionsIn(text, members()) : [],
+
+		/**
+		 * Tells people they were named in a record's own text (a doc's), which is no message and
+		 * may change many times within one line of history. Called after every change to that text,
+		 * with whoever it newly names (often nobody). Each hears once for that line, however
+		 * often the text is saved with their name in it; whoever wrote it is not told, and
+		 * history brought in or written by Kira itself tells nobody.
+		 */
+		mentionedIn: (
+			type: SubjectType,
+			id: string,
+			people: ReadonlyArray<string>,
+			actor: Actor,
+		): void => {
+			const [last] = rows(
+				sql,
+				Schema.Struct({ seq: Schema.Int }),
+				"SELECT seq FROM changes WHERE type = ? AND record = ? ORDER BY seq DESC LIMIT 1",
+				type,
+				id,
+			)
+			if (last === undefined) {
+				return
+			}
+			// a sitting is one line, written again at each save: what was told for the line it
+			// replaced is told for this one, so it stays in the inbox and is not told twice
+			const gone = "source_type = ? AND source = ? AND seq NOT IN (SELECT seq FROM changes)"
+			sql.run(`UPDATE OR IGNORE notice_causes SET seq = ? WHERE ${gone}`, last.seq, type, id)
+			sql.run(`DELETE FROM notice_causes WHERE ${gone}`, type, id)
+			if (people.length === 0 || actor.door === "import" || actor.door === "system") {
+				return
+			}
+			const self = personOf(actor)
+			const heard = new Map<string, NoticeReason>()
+			for (const person of people) {
+				const told = any(
+					sql,
+					`SELECT 1 FROM notice_causes AS c JOIN notices AS n ON n.id = c.notice
+					WHERE n.person = ? AND n.subject_type = ? AND n.subject = ? AND c.seq = ?`,
+					person,
+					type,
+					id,
+					last.seq,
+				)
+				if (person !== self && !told) {
+					heard.set(person, "mention")
+				}
+			}
+			if (heard.size > 0) {
+				cause([type, id], [type, id], heard, last.seq)
+			}
+		},
 
 		/**
 		 * One person's inbox: their notices that still have a cause standing,
