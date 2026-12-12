@@ -531,3 +531,210 @@ export const fromMarkdown = (body: Body, text: string, makeId: () => string): Re
 	})
 	return ops
 }
+
+// ---- Undoing one line of history, block by block ------------------------------------------------
+// A line of a doc's history went from one text to another. Undoing it whole needs the doc to
+// be as the line left it; once anyone has changed another block, that is no longer so. This
+// undoes what the line did where it still stands and leaves alone what has changed since.
+
+/** Two blocks that say the same: the same words, of the same kind. */
+const alike = (a: Block | undefined, b: Block | undefined) =>
+	a !== undefined && b !== undefined && a.content === b.content && a.kind === b.kind
+
+/** Past this many pairs to compare, a changed stretch is not aligned: its blocks pair by position. */
+const ALIGN_UP_TO = 250_000
+
+/**
+ * The blocks both lists have, in order: the longest run of pairs that are alike, as their
+ * positions in each. What lies between two pairs is what changed.
+ */
+const keptIn = (
+	old: ReadonlyArray<Block>,
+	next: ReadonlyArray<Block>,
+): ReadonlyArray<readonly [number, number]> => {
+	if (old.length * next.length === 0 || old.length * next.length > ALIGN_UP_TO) {
+		return []
+	}
+	const width = next.length + 1
+	// longest[i * width + j]: how many pairs old from i and next from j have
+	const longest = new Uint32Array((old.length + 1) * width)
+	for (let i = old.length - 1; i >= 0; i -= 1) {
+		for (let j = next.length - 1; j >= 0; j -= 1) {
+			longest[i * width + j] = alike(old[i], next[j])
+				? (longest[(i + 1) * width + j + 1] ?? 0) + 1
+				: Math.max(longest[(i + 1) * width + j] ?? 0, longest[i * width + j + 1] ?? 0)
+		}
+	}
+	const pairs: Array<readonly [number, number]> = []
+	let i = 0
+	let j = 0
+	while (i < old.length && j < next.length) {
+		if (alike(old[i], next[j])) {
+			pairs.push([i, j])
+			i += 1
+			j += 1
+		} else if ((longest[(i + 1) * width + j] ?? 0) >= (longest[i * width + j + 1] ?? 0)) {
+			i += 1
+		} else {
+			j += 1
+		}
+	}
+	return pairs
+}
+
+/** An undo of one line: the ops that put back what still stands, and how many blocks were left. */
+export interface Reverted {
+	readonly ops: ReadonlyArray<Op>
+	readonly left: number
+}
+
+/**
+ * The ops that undo a line of history that took the text from `was` to `now`, on a body that
+ * may have moved on since. Each block the line changed is put back if its item still says
+ * what the line left: changed words are restored, a block it added is deleted, and a block it
+ * deleted comes back where it was. A block someone changed since is left alone and counted in
+ * `left`. The ops are strict, so one whose block moves on before it lands is refused, not
+ * written over. Undoing the line this makes (from `now` to `was`) is redo.
+ */
+export const revertOps = (body: Body, was: string, now: string, makeId: () => string): Reverted => {
+	const before = blocksOf(was)
+	const after = blocksOf(now)
+	let head = 0
+	while (head < before.length && head < after.length && alike(before[head], after[head])) {
+		head += 1
+	}
+	let tail = 0
+	while (
+		tail < before.length - head &&
+		tail < after.length - head &&
+		alike(before[before.length - 1 - tail], after[after.length - 1 - tail])
+	) {
+		tail += 1
+	}
+	// where each block of the line's result is in the body now: the first item after the one
+	// before it that still says it
+	const items = shown(body)
+	const found: Array<{ readonly item: Item; readonly index: number } | undefined> = []
+	let from = 0
+	for (const block of after) {
+		const index = items.findIndex((item, at) => at >= from && item.content === block.content)
+		const item = items[index]
+		if (item === undefined) {
+			found.push(undefined)
+		} else {
+			found.push({ item, index })
+			from = index + 1
+		}
+	}
+	const ops: Array<Op> = []
+	let left = 0
+	const set = (item: Item, slot: Slot, held: string, to: string) => {
+		if (held !== to) {
+			ops.push({
+				id: makeId(),
+				item: item.id,
+				action: "set",
+				slot,
+				before: held,
+				after: to,
+				strict: true,
+			})
+		}
+	}
+	// a block the line kept may have had the blank lines before it changed by it
+	const regap = (wasAt: number, nowAt: number) => {
+		const item = found[nowAt]?.item
+		const then = before[wasAt]
+		const since = after[nowAt]
+		if (item !== undefined && then !== undefined && since !== undefined && item.gap === since.gap) {
+			set(item, "gap", item.gap, then.gap)
+		}
+	}
+	for (let index = 0; index < head; index += 1) {
+		regap(index, index)
+	}
+	for (let back = 1; back <= tail; back += 1) {
+		regap(before.length - back, after.length - back)
+	}
+	const old = before.slice(head, before.length - tail)
+	const next = after.slice(head, after.length - tail)
+	// the item a block that comes back goes after: the nearest block before it that is still here
+	let anchor = found.slice(0, head).findLast((each) => each !== undefined)
+	let place = anchor?.item.place ?? ""
+	const comeBack = (block: Block) => {
+		const ahead = items[(anchor?.index ?? -1) + 1]
+		place = placeBetween(place, ahead !== undefined && ahead.place > place ? ahead.place : null)
+		const id = makeId()
+		ops.push(
+			{
+				id: makeId(),
+				item: id,
+				action: "add",
+				slot: "place",
+				before: null,
+				after: place,
+				kind: block.kind,
+			},
+			{ id: makeId(), item: id, action: "set", slot: "content", before: "", after: block.content },
+		)
+		if (block.gap !== "1") {
+			ops.push({
+				id: makeId(),
+				item: id,
+				action: "set",
+				slot: "gap",
+				before: "1",
+				after: block.gap,
+			})
+		}
+	}
+	// a stretch the line changed, between two blocks it kept: blocks in the same position of the
+	// same kind were reworded, the rest were added or deleted
+	const stretch = (fromOld: number, toOld: number, fromNext: number, toNext: number) => {
+		const length = Math.max(toOld - fromOld, toNext - fromNext)
+		for (let index = 0; index < length; index += 1) {
+			const then = fromOld + index < toOld ? old[fromOld + index] : undefined
+			const since = fromNext + index < toNext ? next[fromNext + index] : undefined
+			const here = found[head + fromNext + index]
+			if (then !== undefined && since !== undefined && then.kind === since.kind) {
+				if (here === undefined) {
+					left += 1
+				} else {
+					set(here.item, "content", here.item.content, then.content)
+					if (here.item.gap === since.gap) {
+						set(here.item, "gap", here.item.gap, then.gap)
+					}
+					anchor = here
+					place = here.item.place
+				}
+				continue
+			}
+			if (since !== undefined) {
+				if (here === undefined) {
+					left += 1
+				} else {
+					set(here.item, "deleted", "", "1")
+				}
+			}
+			if (then !== undefined) {
+				comeBack(then)
+			}
+		}
+	}
+	let atOld = 0
+	let atNext = 0
+	for (const [keptOld, keptNext] of [...keptIn(old, next), [old.length, next.length] as const]) {
+		stretch(atOld, keptOld, atNext, keptNext)
+		if (keptOld < old.length) {
+			regap(head + keptOld, head + keptNext)
+			const here = found[head + keptNext]
+			if (here !== undefined) {
+				anchor = here
+				place = here.item.place
+			}
+		}
+		atOld = keptOld + 1
+		atNext = keptNext + 1
+	}
+	return { ops, left }
+}

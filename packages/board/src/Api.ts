@@ -414,9 +414,16 @@ export class GoBackPlan extends Rpc.make("GoBackPlan", {
 	error: Refused,
 }) {}
 
+/** What an undo touched. `left`: the blocks of a doc it left as they are, changed by someone since. */
+export const Undone = Schema.Struct({
+	type: Schema.String,
+	record: Schema.String,
+	left: Schema.optional(Schema.Int),
+})
+
 export class Undo extends Rpc.make("Undo", {
 	payload: { seq: Schema.Int, key: Key },
-	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	success: Undone,
 	error: Refused,
 }) {}
 
@@ -426,7 +433,7 @@ export class Undo extends Rpc.make("Undo", {
  */
 export class UndoLast extends Rpc.make("UndoLast", {
 	payload: { since: Schema.Int, key: Key },
-	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	success: Undone,
 	error: Refused,
 }) {}
 

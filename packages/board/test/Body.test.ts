@@ -8,6 +8,7 @@ import {
 	restore,
 	settled,
 	revert,
+	revertOps,
 	shown,
 	snapshot,
 	toMarkdown,
@@ -471,5 +472,138 @@ describe("the body as markdown", () => {
 			{ kind: "later-kind", content: "{{later-kind 42}}", deleted: "" },
 		)
 		assert.strictEqual(edited.items.get("p")?.content, "Words, changed.")
+	})
+})
+
+// ---- Undoing one line of history, block by block ------------------------------------------------
+
+const WORDS = [
+	"Alpha.",
+	"Beta.",
+	"# Title",
+	"## Part",
+	"- one",
+	"- two",
+	"1. first",
+	"> said",
+	"Gamma, at length.",
+	"Alpha.",
+] as const
+
+/** A text of a few blocks, some of them alike. */
+const someText = (next: () => number) => {
+	const count = 1 + Math.floor(next() * 6)
+	const blocks = Array.from(
+		{ length: count },
+		() => WORDS[Math.floor(next() * WORDS.length)] ?? "x",
+	)
+	return settled(`${blocks.join("\n\n")}\n`)
+}
+
+/** The text with one thing done to it: a block reworded, added or taken out. */
+const changedText = (text: string, next: () => number, mark: string) => {
+	const blocks = text.trimEnd().split("\n\n")
+	const at = Math.floor(next() * blocks.length)
+	const what = next()
+	if (what < 0.4) {
+		blocks[at] = `${blocks[at] ?? ""} ${mark}`
+	} else if (what < 0.7) {
+		blocks.splice(at, 0, `New ${mark}.`)
+	} else if (blocks.length > 1) {
+		blocks.splice(at, 1)
+	} else {
+		blocks.push(`New ${mark}.`)
+	}
+	return settled(`${blocks.join("\n\n")}\n`)
+}
+
+const bodyOf = (text: string, prefix: string): Body => {
+	const makeId = ids(prefix)
+	return applyAll(empty, fromMarkdown(empty, text, makeId)).body
+}
+
+const saved = (body: Body, text: string, prefix: string): Body =>
+	applyAll(body, fromMarkdown(body, text, ids(prefix))).body
+
+describe("undoing one line of history, block by block", () => {
+	it("RevertRestoresExactly: with nothing changed since, the text is what it was", () => {
+		for (const seed of SEEDS) {
+			const next = seeded(seed)
+			const was = someText(next)
+			const now = changedText(changedText(was, next, "x"), next, "y")
+			const body = saved(bodyOf(was, "a"), now, "b")
+			const undo = revertOps(body, was, now, ids("u"))
+			const after = applyAll(body, undo.ops)
+			assert.strictEqual(undo.left, 0, `seed ${seed}`)
+			assert.isTrue(
+				after.outcomes.every((outcome) => outcome === "applied"),
+				`seed ${seed}: ${after.outcomes.join(",")}`,
+			)
+			assert.strictEqual(toMarkdown(after.body), was, `seed ${seed}`)
+		}
+	})
+
+	it("a line that changed nothing undoes to nothing", () => {
+		const body = bodyOf("One.\n\nTwo.\n", "a")
+		assert.deepStrictEqual(revertOps(body, "One.\n\nTwo.\n", "One.\n\nTwo.\n", ids("u")), {
+			ops: [],
+			left: 0,
+		})
+	})
+
+	it("undoing the undo is redo", () => {
+		for (const seed of SEEDS) {
+			const next = seeded(seed)
+			const was = someText(next)
+			const now = changedText(was, next, "x")
+			const body = saved(bodyOf(was, "a"), now, "b")
+			const undone = applyAll(body, revertOps(body, was, now, ids("u")).ops).body
+			const redone = applyAll(undone, revertOps(undone, now, was, ids("r")).ops).body
+			assert.strictEqual(toMarkdown(redone), now, `seed ${seed}`)
+		}
+	})
+
+	it("leaves alone a block someone changed since, and puts back the rest", () => {
+		const was = "One.\n\nTwo.\n\nThree.\n"
+		const now = "One, by an agent.\n\nTwo.\n\nThree, by an agent.\n"
+		const since = "One, by an agent.\n\nTwo.\n\nThree, by an agent and then me.\n"
+		const body = saved(saved(bodyOf(was, "a"), now, "b"), since, "c")
+		const undo = revertOps(body, was, now, ids("u"))
+		assert.strictEqual(undo.left, 1)
+		assert.strictEqual(
+			toMarkdown(applyAll(body, undo.ops).body),
+			"One.\n\nTwo.\n\nThree, by an agent and then me.\n",
+		)
+	})
+
+	it("keeps what others changed in other blocks since", () => {
+		for (const seed of SEEDS) {
+			const next = seeded(seed)
+			// the line rewords the first block; someone then rewords the last, far from it
+			const base = `Start.\n\n${someText(next)}\nEnd.\n`
+			const now = base.replace("Start.", "Start, by an agent.")
+			const since = now.replace("End.", "End, by me.")
+			const body = saved(saved(bodyOf(base, "a"), now, "b"), since, "c")
+			const undo = revertOps(body, base, now, ids("u"))
+			assert.strictEqual(undo.left, 0, `seed ${seed}`)
+			assert.strictEqual(
+				toMarkdown(applyAll(body, undo.ops).body),
+				base.replace("End.", "End, by me."),
+				`seed ${seed}`,
+			)
+		}
+	})
+
+	it("a block the line added is left if someone has reworded it, and one it deleted comes back", () => {
+		const was = "One.\n\nGone.\n\nThree.\n"
+		const now = "One.\n\nThree.\n\nAdded.\n"
+		const since = "One.\n\nThree.\n\nAdded, and reworded.\n"
+		const body = saved(saved(bodyOf(was, "a"), now, "b"), since, "c")
+		const undo = revertOps(body, was, now, ids("u"))
+		assert.strictEqual(undo.left, 1)
+		assert.strictEqual(
+			toMarkdown(applyAll(body, undo.ops).body),
+			"One.\n\nGone.\n\nThree.\n\nAdded, and reworded.\n",
+		)
 	})
 })

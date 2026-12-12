@@ -125,6 +125,31 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
 	const undoGroups = makeUndoGroups(sql, records)
+	/**
+	 * Puts back one change; see `Records.undo`. A doc's body that has moved on since the line
+	 * is undone block by block (`Docs.revert`): what the line did is put back where it still
+	 * stands, and `left` counts the blocks someone has changed since, left as they are.
+	 */
+	const undo = (
+		seq: number,
+		actor: Actor,
+		key: string,
+	): { readonly type: string; readonly record: string; readonly left?: number } =>
+		sql.atomically(() => {
+			const before = records.ran(key)
+			if (before !== undefined) {
+				return before
+			}
+			const line = records.line(seq)
+			if (
+				line?.type === "doc" &&
+				line.field === "body" &&
+				docs.get(line.record)?.body !== line.now
+			) {
+				return { type: "doc", record: line.record, left: docs.revert(seq, actor, key) }
+			}
+			return records.undo(seq, actor, key)
+		})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 	const setPrefix = (to: string) => {
@@ -340,8 +365,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		outside: records.outside,
 		/** Which of these records hold words from outside; see `Records.outsideAmong`. */
 		outsideAmong: records.outsideAmong,
-		/** Puts back one change; see `Records.undo`. */
-		undo: records.undo,
+		/** Puts back one change; see `undo` above. */
+		undo,
 		/**
 		 * Ctrl+Z: puts back the person's own latest change made on a screen
 		 * since `since` (when their page opened) that nothing has put back.
@@ -360,7 +385,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					throw refusal("NotFound", "Nothing of yours to undo here.")
 				}
 				try {
-					return records.undo(line.seq, actor, key)
+					return undo(line.seq, actor, key)
 				} catch (error) {
 					if (isRefused(error)) {
 						throw refusal(

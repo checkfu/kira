@@ -1,4 +1,4 @@
-import { Api } from "@kira/board/Api"
+import { Api, Undone } from "@kira/board/Api"
 import { AgentId } from "@kira/board/Agents"
 import { GoBackLine } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
@@ -8,6 +8,7 @@ import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
+import { DocGet } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
 
 /** What going back to just after one of a record's changes would set, field by field. */
@@ -36,7 +37,7 @@ export class GoBackTo extends Command.Service<GoBackTo>()("kira/GoBackTo", {
 
 export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange", {
 	args: { seq: Schema.Int },
-	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	success: Undone,
 	error: Failure,
 	invalidates: () => [
 		Issues,
@@ -48,6 +49,7 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 		CodeGet,
 		SessionsOf,
 		SessionChangesOf,
+		DocGet,
 	],
 }) {
 	static readonly layer = this.toLayer(
@@ -184,9 +186,18 @@ export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGrou
 
 export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/UndoLastChange", {
 	args: {},
-	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
+	success: Undone,
 	error: Failure,
-	invalidates: () => [Issues, IssueCounts, Projects, IssueGet, ProjectGet, CodeSessions, CodeGet],
+	invalidates: () => [
+		Issues,
+		IssueCounts,
+		Projects,
+		IssueGet,
+		ProjectGet,
+		CodeSessions,
+		CodeGet,
+		DocGet,
+	],
 }) {
 	// Ctrl+Z reaches back no further than when this page opened: the clock is read once, as the
 	// layer is built, which is as the app starts.

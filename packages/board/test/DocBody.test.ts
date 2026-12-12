@@ -399,3 +399,84 @@ describe("a version brought back", () => {
 		assert.strictEqual(made.docs.get("d")?.text, "First.\n\nMore, and more.\n")
 	})
 })
+
+describe("undoing a line of a doc that has moved on", () => {
+	const three = "One.\n\nTwo.\n\nThree.\n"
+
+	it("puts back the blocks nobody changed since and leaves the rest, as a line that names the first", () => {
+		const { made } = board(three)
+		const body = () => made.docs.get("d")?.body ?? ""
+		// an agent's line rewords the first and the last block
+		made.docs.save(
+			"d",
+			body(),
+			"One, reworded.\n\nTwo.\n\nThree, reworded.\n",
+			ada(20 * 60_000),
+			"s1",
+		)
+		const agents = lines(made).at(-1)?.seq ?? 0
+		// much later, someone rewords the last block again and adds one
+		made.docs.save(
+			"d",
+			body(),
+			"One, reworded.\n\nTwo.\n\nThree, reworded twice.\n\nFour.\n",
+			ada(60 * 60_000),
+			"s2",
+		)
+		const undone = made.undo(agents, ada(90 * 60_000), "undo")
+		assert.deepStrictEqual(undone, { type: "doc", record: "d", left: 1 })
+		assert.strictEqual(
+			made.docs.get("d")?.text,
+			"One.\n\nTwo.\n\nThree, reworded twice.\n\nFour.\n",
+		)
+		assert.strictEqual(lines(made).at(-1)?.undoes, agents)
+		// sent again, it is the same undo, not a second one
+		made.undo(agents, ada(91 * 60_000), "undo")
+		assert.lengthOf(lines(made), 3)
+	})
+
+	it("is exact, with nothing left, when the doc has not moved on", () => {
+		const { made } = board(three)
+		made.docs.save(
+			"d",
+			made.docs.get("d")?.body ?? "",
+			"One.\n\nTwo, reworded.\n\nThree.\n",
+			ada(1000),
+			"s1",
+		)
+		const undone = made.undo(lines(made).at(-1)?.seq ?? 0, ada(2000), "undo")
+		assert.deepStrictEqual(undone, { type: "doc", record: "d" })
+		assert.strictEqual(made.docs.get("d")?.text, three)
+	})
+
+	it("is refused as changed when nothing the line did still stands", () => {
+		const { made } = board(three)
+		const body = () => made.docs.get("d")?.body ?? ""
+		made.docs.save("d", body(), "One, reworded.\n\nTwo.\n\nThree.\n", ada(20 * 60_000), "s1")
+		const first = lines(made).at(-1)?.seq ?? 0
+		made.docs.save("d", body(), "One, reworded twice.\n\nTwo.\n\nThree.\n", ada(60 * 60_000), "s2")
+		let tag = "none"
+		try {
+			made.undo(first, ada(90 * 60_000), "undo")
+		} catch (error) {
+			tag = isRefused(error) ? error.tag : String(error)
+		}
+		assert.strictEqual(tag, "Changed")
+		assert.strictEqual(made.docs.get("d")?.text, "One, reworded twice.\n\nTwo.\n\nThree.\n")
+	})
+
+	it("keeps the items of the blocks it did not touch", () => {
+		const { made } = board(three)
+		const body = () => made.docs.get("d")?.body ?? ""
+		const itemsNow = () => made.docs.editBody("d", 0, [], ada(1), `r${Math.random()}`).items
+		made.docs.save("d", body(), "One, reworded.\n\nTwo.\n\nThree.\n", ada(20 * 60_000), "s1")
+		const first = lines(made).at(-1)?.seq ?? 0
+		made.docs.save("d", body(), "One, reworded.\n\nTwo.\n\nThree, later.\n", ada(60 * 60_000), "s2")
+		const before = itemsNow().map((item) => item.id)
+		made.undo(first, ada(90 * 60_000), "undo")
+		assert.deepStrictEqual(
+			itemsNow().map((item) => item.id),
+			before,
+		)
+	})
+})
