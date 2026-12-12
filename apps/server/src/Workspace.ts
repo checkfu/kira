@@ -29,6 +29,7 @@ import { makeMachineTending } from "./MachineTending.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, makeDumpRoute } from "./DumpRoute.ts"
 import { doorMcp } from "./DoorTools.ts"
+import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
@@ -309,7 +310,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 									headers: { [SIGNED_OUT_HEADER]: "agent" },
 								})
 							}
-							return yield* Effect.ensuring(Effect.scoped(door), settle).pipe(
+							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settle).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),
