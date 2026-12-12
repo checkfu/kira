@@ -23,6 +23,7 @@ import { makeCheckfu } from "./Checkfu.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
+import { DUMP_PATH, makeDumpRoute } from "./DumpRoute.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
@@ -148,10 +149,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					get: (key) => bucket.get(key),
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
+				const dump = makeDumpRoute(board, {
+					put: (key, text) => Effect.asVoid(bucket.put(key, text)),
+				})
 				return {
 					fetch: Effect.gen(function* () {
 						const request = yield* HttpServerRequest
 						const path = pathOf(request.url)
+						if (path === DUMP_PATH && request.method === "POST") {
+							return yield* dump
+						}
 						if (path === SEED_PATH && request.method === "POST") {
 							return yield* Effect.ensuring(seed, tell)
 						}

@@ -347,6 +347,13 @@ export default {
 					new Request("https://kira.internal/api/seed", { method: "POST" }),
 				)
 			}
+			// The workspace leaves a backup of itself in its own bucket, which only its deployer
+			// reads. The call carries nothing and is told nothing but that it was kept.
+			if (url.pathname === "/dump" && request.method === "POST") {
+				return await env.KIRA.fetch(
+					new Request("https://kira.internal/api/dump", { method: "POST" }),
+				)
+			}
 			if (url.pathname === RETURN_PATH && request.method === "GET") {
 				return await answered(clean, env, auth)
 			}
