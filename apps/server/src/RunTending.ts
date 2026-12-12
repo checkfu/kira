@@ -1,9 +1,14 @@
 import type { Board } from "@kira/board/Board"
+import { SAY_WAITS } from "@kira/board/CodeSessions"
+import type { Unsaid } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
 import { startRun } from "./CodeRuns.ts"
+
+/** What the host answers for a session that cannot hear anything more. */
+const GONE = new Set([404, 409, 410])
 
 /** How many runs one look at the board may ask the host for. */
 export const STARTS_A_TEND = 5
@@ -25,7 +30,7 @@ export const STARTS_A_TEND = 5
 export const makeRunTending = (
 	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
-	checkfu: Pick<Checkfu, "start" | "models" | "environments" | "vaults"> | undefined,
+	checkfu: Pick<Checkfu, "start" | "models" | "environments" | "vaults" | "message"> | undefined,
 	later: (start: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,
 ) => {
@@ -34,7 +39,46 @@ export const makeRunTending = (
 	}
 	/** The sessions whose run is being asked for now. */
 	const flying = new Set<string>()
+	/** What is being sent to the host now. */
+	const saying = new Set<string>()
+	/**
+	 * What a bot said to a session, sent to its run. Gone from the board as
+	 * the host takes it; dropped, with a line saying so, once it is stale or
+	 * its session cannot hear it. A host that cannot be reached leaves it to
+	 * the next change: sent twice is better than lost.
+	 */
+	const send = (say: Unsaid, at: number): Effect.Effect<void> => {
+		const session = board.code.get(say.session)
+		const owner = person(session?.owner ?? "", at)
+		if (
+			at - say.at > SAY_WAITS ||
+			session === undefined ||
+			session.archived ||
+			session.life._tag !== "Hosted" ||
+			session.life.ended
+		) {
+			return Effect.sync(() => board.code.dropped(say.id, owner))
+		}
+		return checkfu.message(session.life.run, say.text).pipe(
+			Effect.andThen(Effect.sync(() => board.code.sent(say.id))),
+			Effect.catch((error) =>
+				error._tag === "CheckfuError" && GONE.has(error.status)
+					? Effect.sync(() => board.code.dropped(say.id, owner))
+					: Effect.void,
+			),
+		)
+	}
 	const tend: Effect.Effect<void> = Effect.gen(function* () {
+		const now = yield* Clock.currentTimeMillis
+		for (const say of board.code.unsaid(STARTS_A_TEND).filter((each) => !saying.has(each.id))) {
+			saying.add(say.id)
+			later(
+				send(say, now).pipe(
+					Effect.ensuring(Effect.sync(() => saying.delete(say.id))),
+					Effect.andThen(after),
+				),
+			)
+		}
 		const room = STARTS_A_TEND - flying.size
 		if (room <= 0) {
 			return

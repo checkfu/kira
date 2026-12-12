@@ -1,4 +1,9 @@
 import { makeBoard } from "@kira/board/Board"
+import { SAY_WAITS } from "@kira/board/CodeSessions"
+import { answering, makeDoor } from "@kira/board/Door"
+import type { DoorCall } from "@kira/board/Door"
+import { Result } from "effect"
+import { TestClock } from "effect/testing"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -13,6 +18,8 @@ const ada = person(ADA, 1)
 const setUp = (
 	count: number,
 	answer: (attempt: string) => string | number = (attempt) => `run_${attempt}`,
+	/** How the host answers what is said to a run: taken, or refused with this status. */
+	hears: (run: string, text: string) => number | undefined = () => undefined,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", ada)
@@ -24,11 +31,20 @@ const setUp = (
 		)
 	}
 	const asked: Array<string> = []
+	const heard: Array<[string, string]> = []
 	const held: Array<Effect.Effect<void>> = []
 	const checkfu = {
 		models: () => Effect.succeed(["first"]),
 		environments: () => Effect.succeed([]),
 		vaults: () => Effect.succeed([]),
+		message: (run: string, text: string) => {
+			const status = hears(run, text)
+			if (status !== undefined) {
+				return Effect.fail(new CheckfuError({ status, message: "no" }))
+			}
+			heard.push([run, text])
+			return Effect.void
+		},
 		start: (options: { readonly attempt: string }) => {
 			asked.push(options.attempt)
 			const said = answer(options.attempt)
@@ -48,7 +64,7 @@ const setUp = (
 	const land = Effect.suspend(() =>
 		Effect.forEach(held.splice(0), (start) => start, { discard: true }),
 	)
-	return { board, asked, held, tend, land, told: () => told }
+	return { board, asked, heard, held, tend, land, told: () => told }
 }
 
 describe("tending runs", () => {
@@ -142,4 +158,77 @@ describe("tending runs", () => {
 			assert.strictEqual(asked.length, 2)
 		}),
 	)
+
+	describe("what a bot says to a session", () => {
+		const CLAUDE = `agent_${"c".repeat(32)}`
+		/** Ada's session s0 with its run, and a bot of hers at a door on this hosted workspace. */
+		const started = (hears?: (run: string, text: string) => number | undefined) => {
+			const made = setUp(1, undefined, hears)
+			made.board.bots.connect(CLAUDE, "Claude", ada)
+			made.board.code.attach("s0", "run_s0", person(ADA, 3), "a")
+			const door = makeDoor(made.board, true)
+			const call: DoorCall = {
+				actor: made.board.bots.admit(ADA, CLAUDE, "mcp", 1_800_000_000_000),
+				link: (path) => path,
+				newId: (type) => `${type}_1`,
+			}
+			return { ...made, door, call }
+		}
+
+		it.effect(
+			"reaches the host only after its person's yes, and is gone from the board once taken",
+			() =>
+				Effect.gen(function* () {
+					const { board, door, call, heard, tend, land } = started()
+					const asked = answering(() =>
+						door.act(
+							{ command: "CodeSay", input: { code: "s0", text: "Now the docs" }, key: "k" },
+							call,
+						),
+					)
+					assert.isTrue(Result.isFailure(asked))
+					yield* tend
+					yield* land
+					assert.deepStrictEqual(heard, [])
+					const [approval] = board.approvals.open(call.actor.at)
+					door.answer(approval?.id ?? "", true, person(ADA, call.actor.at + 1))
+					yield* tend
+					yield* land
+					assert.deepStrictEqual(heard, [["run_s0", "Now the docs"]])
+					assert.deepStrictEqual(board.code.unsaid(10), [])
+				}),
+		)
+
+		it.effect(
+			"stays while the host is down, and is dropped unsent once its session cannot hear it",
+			() =>
+				Effect.gen(function* () {
+					let status: number | undefined = 503
+					const { board, heard, tend, land } = started(() => status)
+					board.code.say("s0", { id: "say_1", text: "Go on" }, person(ADA, 5), "k")
+					yield* tend
+					yield* land
+					assert.strictEqual(board.code.unsaid(10).length, 1)
+					// the host says the session is gone: dropped, with a line saying so
+					status = 404
+					yield* tend
+					yield* land
+					assert.deepStrictEqual(heard, [])
+					assert.deepStrictEqual(board.code.unsaid(10), [])
+					assert.isTrue(board.history("code_session", "s0").some((line) => line.field === "unsent"))
+				}),
+		)
+
+		it.effect("is dropped unsent after waiting an hour: steering goes stale", () =>
+			Effect.gen(function* () {
+				const { board, heard, tend, land } = started()
+				board.code.say("s0", { id: "say_1", text: "Go on" }, person(ADA, 5), "k")
+				yield* TestClock.adjust(SAY_WAITS + 10)
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(heard, [])
+				assert.deepStrictEqual(board.code.unsaid(10), [])
+			}),
+		)
+	})
 })

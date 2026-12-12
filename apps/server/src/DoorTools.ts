@@ -20,6 +20,8 @@ import {
 	IssueSummary,
 } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
+import type { HostReading } from "@kira/board/DoorSchemas"
+import type { Checkfu } from "./Checkfu.ts"
 import { refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
@@ -147,7 +149,8 @@ const Get = Tool.make("get", {
 		doc: Schema.optional(Schema.String.annotate({ description: "A doc's id, as search shows it" })),
 		code: Schema.optional(
 			Schema.String.annotate({
-				description: "A coding session's id, from its address: how it stands, not its terminal",
+				description:
+					"A coding session's id, from its address: how it stands, not its terminal. On Kira's host also its turn and its agent's latest reply, which are outside words",
 			}),
 		),
 	}),
@@ -281,9 +284,47 @@ export const DoorTools = Toolkit.make(
 )
 
 /** The door's MCP endpoint over a board: request-scoped, so nothing outlives a request. */
-/** The door's tools, answered from one board: what the MCP server serves. */
-export const doorHandlers = (board: Board, names: CallerHeaders, hosted = false) => {
+/** How long one reading of a hosted session's turn is answered again, rather than asking the host. */
+export const READ_AGAIN_AFTER = 10_000
+
+/**
+ * The door's tools, answered from one board: what the MCP server serves.
+ * `hosted`: whether this workspace has an agents' host; `host`, the host
+ * itself, read for a hosted session's turn when a bot asks with get.
+ */
+export const doorHandlers = (
+	board: Board,
+	names: CallerHeaders,
+	hosted = false,
+	host?: Pick<Checkfu, "latest">,
+) => {
 	const door = makeDoor(board, hosted)
+	/** The last reading of each session's turn: one ask of the host per session every few seconds. */
+	const readings = new Map<string, HostReading>()
+	/**
+	 * How a hosted session's turn stands, for get: read from the host, or the
+	 * reading of the last few seconds. None for a session not on the host, one
+	 * with no run, or when the host cannot be read; get answers without it.
+	 */
+	const readingOf = (code: string | undefined): Effect.Effect<HostReading | undefined> =>
+		Effect.gen(function* () {
+			const session = code === undefined ? undefined : board.code.get(code)
+			if (host === undefined || session === undefined || session.life._tag !== "Hosted") {
+				return undefined
+			}
+			const now = yield* Clock.currentTimeMillis
+			const last = readings.get(session.id)
+			if (last !== undefined && now - last.at < READ_AGAIN_AFTER) {
+				return last
+			}
+			const read = yield* Effect.option(host.latest(session.life.run))
+			if (Option.isNone(read)) {
+				return undefined
+			}
+			const reading = { ...read.value, at: now }
+			readings.set(session.id, reading)
+			return reading
+		})
 	/** The agent calling, admitted by the board on every call, with how its links and ids are made. */
 	const call = Effect.gen(function* () {
 		const request = yield* Effect.serviceOption(HttpServerRequest)
@@ -344,7 +385,10 @@ export const doorHandlers = (board: Board, names: CallerHeaders, hosted = false)
 	const handlers = DoorTools.toLayer({
 		whoami: () => answerRead("whoami", (caller) => door.whoami(caller)),
 		search: (given) => answerRead("search", (caller) => told(caller, door.search(given, caller))),
-		get: (given) => answerRead("get", (caller) => told(caller, door.get(given, caller))),
+		get: (given) =>
+			Effect.flatMap(readingOf(given.code), (reading) =>
+				answerRead("get", (caller) => told(caller, door.get(given, caller, reading))),
+			),
 		describe: () => Effect.succeed(door.describe()),
 		act: (given) => answer((caller) => told(caller, door.act(given, caller))),
 		act_many: (given) => answer((caller) => door.actMany(given, caller)),
@@ -356,9 +400,14 @@ export const doorHandlers = (board: Board, names: CallerHeaders, hosted = false)
 	return handlers
 }
 
-/** `hosted`: whether this workspace has an agents' host. */
-export const doorMcp = (board: Board, names: CallerHeaders, hosted = false) => {
-	const handlers = doorHandlers(board, names, hosted)
+/** `hosted`: whether this workspace has an agents' host; `host`, the host, when there is one. */
+export const doorMcp = (
+	board: Board,
+	names: CallerHeaders,
+	hosted = false,
+	host?: Pick<Checkfu, "latest">,
+) => {
+	const handlers = doorHandlers(board, names, hosted, host)
 	return McpServer.toolkit(DoorTools).pipe(
 		Layer.provide(handlers),
 		Layer.provideMerge(
