@@ -22,12 +22,12 @@ export const ApprovalState = Schema.Literals([
 export type ApprovalState = typeof ApprovalState.Type
 
 /**
- * A person's yes or no to one exact command an agent sent, which the board
+ * A person's yes or no to one exact command a bot sent, which the board
  * held instead of running. The command waits here, word for word, and is
  * erased once the approval is settled.
  */
 /**
- * Who asked an agent for something in a message: the words after "Asked
+ * Who asked a bot for something in a message: the words after "Asked
  * by" ("Bea in # general (since retracted)"), and the place's path in the app.
  */
 export const Asked = Schema.Struct({ words: Schema.String, path: Schema.NullOr(Schema.String) })
@@ -35,12 +35,12 @@ export type Asked = typeof Asked.Type
 
 export const Approval = Schema.Struct({
 	id: Schema.String,
-	agent: Schema.String,
-	/** What the agent's app is called ("Claude"), whoever connected it. */
+	bot: Schema.String,
+	/** What the bot's app is called ("Claude"), whoever connected it. */
 	client: Schema.NullOr(Schema.String),
-	/** The person the agent acts for. */
+	/** The person the bot acts for. */
 	for: Schema.String,
-	/** The agent's day (UTC) the command was sent in. */
+	/** The bot's day (UTC) the command was sent in. */
 	day: Schema.String,
 	command: Schema.String,
 	/** Why it was held, in a sentence. */
@@ -50,10 +50,10 @@ export const Approval = Schema.Struct({
 	 * seen are written out. Once settled, only the command's name is left.
 	 */
 	shown: Schema.String,
-	/** The message that asked the agent for this, while the question is open and that message stands. */
+	/** The message that asked the bot for this, while the question is open and that message stands. */
 	askedIn: Schema.NullOr(Schema.String),
 	/**
-	 * Who asked the agent for this and where, read from that message as the
+	 * Who asked the bot for this and where, read from that message as the
 	 * card is read (so it says if the message was since retracted), with the
 	 * place's path in the app. The door's to fill (Door.ts `cards`).
 	 */
@@ -74,7 +74,7 @@ export interface Held {
 	readonly key: string
 }
 
-const COLUMNS = `id, agent, (SELECT client FROM agents WHERE agents.id = approvals.agent) AS client, "for", day, command, why, shown, asked_in AS askedIn, state, asked_at AS askedAt,
+const COLUMNS = `id, bot, (SELECT client FROM bots WHERE bots.id = approvals.bot) AS client, "for", day, command, why, shown, asked_in AS askedIn, state, asked_at AS askedAt,
 	answered_by AS answeredBy, answered_at AS answeredAt, result`
 
 /** Characters a reader can't see: written out, so the card shows exactly what will run. */
@@ -119,13 +119,13 @@ export const makeApprovals = (sql: Sql) => {
 		ask: (
 			asked: {
 				readonly id: string
-				readonly agent: string
+				readonly bot: string
 				readonly for: string
 				readonly day: string
 				readonly why: string
 				readonly held: Held
 				readonly shown: string
-				/** The message that asked the agent for it, if one did. */
+				/** The message that asked the bot for it, if one did. */
 				readonly askedIn?: string
 			},
 			at: number,
@@ -135,8 +135,8 @@ export const makeApprovals = (sql: Sql) => {
 				sql,
 				Approval,
 				`SELECT ${COLUMNS} FROM approvals
-				WHERE agent = ? AND day = ? AND command = ? AND input = ? AND state = 'asked'`,
-				asked.agent,
+				WHERE bot = ? AND day = ? AND command = ? AND input = ? AND state = 'asked'`,
+				asked.bot,
 				asked.day,
 				asked.held.command,
 				asked.held.input,
@@ -145,10 +145,10 @@ export const makeApprovals = (sql: Sql) => {
 				return open
 			}
 			sql.run(
-				`INSERT INTO approvals (id, agent, "for", day, command, input, key, why, shown, asked_in, state, asked_at)
+				`INSERT INTO approvals (id, bot, "for", day, command, input, key, why, shown, asked_in, state, asked_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
 				asked.id,
-				asked.agent,
+				asked.bot,
 				asked.for,
 				asked.day,
 				asked.held.command,
@@ -176,14 +176,14 @@ export const makeApprovals = (sql: Sql) => {
 			)
 		},
 
-		/** One agent's approvals in one day session, oldest first, whatever became of them. */
-		ofSession: (agent: string, day: string, at: number): ReadonlyArray<Approval> => {
+		/** One bot's approvals in one day session, oldest first, whatever became of them. */
+		ofSession: (bot: string, day: string, at: number): ReadonlyArray<Approval> => {
 			expire(at)
 			return rows(
 				sql,
 				Approval,
-				`SELECT ${COLUMNS} FROM approvals WHERE agent = ? AND day = ? ORDER BY asked_at, id`,
-				agent,
+				`SELECT ${COLUMNS} FROM approvals WHERE bot = ? AND day = ? ORDER BY asked_at, id`,
+				bot,
 				day,
 			)
 		},
@@ -244,13 +244,13 @@ export const makeApprovals = (sql: Sql) => {
 			)
 		},
 
-		/** How many held commands of this agent's day a person approved and that ran. */
-		used: (agent: string, day: string): number =>
+		/** How many held commands of this bot's day a person approved and that ran. */
+		used: (bot: string, day: string): number =>
 			rows(
 				sql,
 				Schema.Struct({ used: Schema.Int }),
-				"SELECT COUNT(*) AS used FROM approvals WHERE agent = ? AND day = ? AND state = 'used'",
-				agent,
+				"SELECT COUNT(*) AS used FROM approvals WHERE bot = ? AND day = ? AND state = 'used'",
+				bot,
 				day,
 			)[0]?.used ?? 0,
 	}

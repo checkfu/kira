@@ -283,10 +283,10 @@ describe("projects", () => {
 })
 
 describe("triage", () => {
-	it("an issue filed from outside starts in triage whatever it asked for; a trusted agent's doesn't", () => {
+	it("an issue filed from outside starts in triage whatever it asked for; a trusted bot's doesn't", () => {
 		const { issues } = board()
 		const untrusted: Actor = { ...claude, outside: true, untrusted: true }
-		// a trusted agent that read outside text writes outside, and files as usual
+		// a trusted bot that read outside text writes outside, and files as usual
 		assert.strictEqual(
 			issues.file({ id: "e", title: "Marked" }, { ...claude, outside: true }, "k0").status,
 			"backlog",
@@ -348,16 +348,16 @@ describe("history and undo", () => {
 })
 
 /** A board with Claude connected for Ada, and one issue. */
-const withAgent = () => {
+const withBot = () => {
 	const made = board()
-	made.agents.connect(CLAUDE_ID, "Claude", ada())
+	made.bots.connect(CLAUDE_ID, "Claude", ada())
 	made.issues.file({ id: "t", title: "Write the docs" }, ada(), "k0")
 	return made
 }
 
 describe("delegating", () => {
 	it("an unassigned issue delegated is assigned to who delegated, and undo leaves them on it", () => {
-		const { issues, history, undo } = withAgent()
+		const { issues, history, undo } = withBot()
 		issues.edit("t", "delegate", null, CLAUDE_ID, ada(), "d1")
 		assert.include(issues.get("t"), { assignee: ADA, delegate: CLAUDE_ID })
 		// a retry with the same key writes nothing more
@@ -371,23 +371,23 @@ describe("delegating", () => {
 		assert.include(issues.get("t"), { assignee: ADA, delegate: null })
 	})
 
-	it("an agent can't be assigned, and only a connected agent can be named", () => {
-		const { issues, agents } = withAgent()
-		// an agent's id isn't an email: the assignee is always a person
+	it("a bot can't be assigned, and only a connected bot can be named", () => {
+		const { issues, bots } = withBot()
+		// a bot's id isn't an email: the assignee is always a person
 		refused("BadInput", () => issues.edit("t", "assignee", null, CLAUDE_ID, ada(), "a1"))
 		refused("NotFound", () =>
 			issues.edit("t", "delegate", null, `agent_${"e".repeat(32)}`, ada(), "a2"),
 		)
 		issues.edit("t", "delegate", null, CLAUDE_ID, ada(), "a3")
-		agents.disconnect(CLAUDE_ID, ada())
+		bots.disconnect(CLAUDE_ID, ada())
 		// the delegation stays, and can still be cleared, though not set again
 		assert.strictEqual(issues.get("t")?.delegate, CLAUDE_ID)
 		issues.edit("t", "delegate", CLAUDE_ID, null, ada(), "a4")
 		refused("NotFound", () => issues.edit("t", "delegate", null, CLAUDE_ID, ada(), "a5"))
 	})
 
-	it("lists what an agent is doing, and what no agent is", () => {
-		const { issues } = withAgent()
+	it("lists what a bot is doing, and what no bot is", () => {
+		const { issues } = withBot()
 		issues.file({ id: "u", title: "Other" }, ada(), "k1")
 		issues.edit("t", "delegate", null, CLAUDE_ID, ada(), "d1")
 		const ids = (delegate: string | null) =>
@@ -820,12 +820,12 @@ describe("messages", () => {
 		)
 	})
 
-	it("only who wrote a message edits or retracts it, and an agent only its own", () => {
+	it("only who wrote a message edits or retracts it, and a bot only its own", () => {
 		const { messages, history, undo } = withIssue()
 		messages.post({ id: "m1", homeType: "issue", home: "t", body: "First" }, ada(), "k1")
 		messages.post({ id: "m2", homeType: "issue", home: "t", body: "From Claude" }, claude, "k2")
 		refused("NotYours", () => messages.edit("m1", "body", "First", "Mine now", bob(), "k3"))
-		refused("NotYours", () => messages.edit("m1", "body", "First", "Agent's", claude, "k4"))
+		refused("NotYours", () => messages.edit("m1", "body", "First", "Bot's", claude, "k4"))
 		assert.strictEqual(messages.get("m2")?.author, ADA)
 		messages.edit("m2", "body", "From Claude", "Edited by Claude", claude, "k5")
 		messages.edit("m1", "body", "First", "First, edited", ada(), "k6")
@@ -838,7 +838,7 @@ describe("messages", () => {
 		)
 	})
 
-	it("a person retracts what their agent wrote for them, but its words stay the agent's", () => {
+	it("a person retracts what their bot wrote for them, but its words stay the bot's", () => {
 		const { messages } = withIssue()
 		messages.post({ id: "m1", homeType: "issue", home: "t", body: "From Claude" }, claude, "k1")
 		refused("NotYours", () => messages.edit("m1", "body", "From Claude", "Ada's", ada(), "k2"))
@@ -969,7 +969,7 @@ describe("updates", () => {
 		)
 	})
 
-	it("its writer or the person it was for archives it; no other person or agent", () => {
+	it("its writer or the person it was for archives it; no other person or bot", () => {
 		const made = withProject()
 		const other: Actor = { ...claude, by: "agent_other" }
 		made.updates.post(
@@ -983,12 +983,12 @@ describe("updates", () => {
 			"k2",
 		)
 		made.updates.post({ id: "u3", project: "p", health: "on_track", description: "C" }, ada(), "k3")
-		// the agent its own; Ada her agent's
+		// the bot its own; Ada her bot's
 		made.updates.edit("u1", "archived", false, true, claude, "k4")
 		made.updates.edit("u2", "archived", false, true, ada(), "k5")
 		refused("NotYours", () => made.updates.edit("u2", "archived", true, false, bob(), "k6"))
 		refused("NotYours", () => made.updates.edit("u2", "archived", true, false, other, "k7"))
-		// an agent never touches its person's own
+		// a bot never touches its person's own
 		refused("NotYours", () => made.updates.edit("u3", "archived", false, true, claude, "k8"))
 	})
 
@@ -1235,7 +1235,7 @@ describe("undo your last change", () => {
 		// the same key again runs once
 		undoLast(ada(51), opened, "u1")
 		assert.strictEqual(issues.get("a")?.status, "todo")
-		// the agent's change is not the person's own
+		// the bot's change is not the person's own
 		undoLast(ada(60), opened, "u2")
 		assert.deepStrictEqual(
 			[issues.get("a")?.status, issues.get("a")?.priority],
@@ -1289,7 +1289,7 @@ describe("backup", () => {
 		made.projects.create({ id: "p1", title: "Launch" }, ada(), "k1")
 		made.issues.file({ id: "a", title: "Fix the login page", project: "p1" }, ada(), "k2")
 		made.issues.edit("a", "status", "backlog", "todo", claude, "k3")
-		made.agents.connect(CLAUDE_ID, "Claude", ada())
+		made.bots.connect(CLAUDE_ID, "Claude", ada())
 		made.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, ada())
 		made.code.start(
 			{
@@ -1310,7 +1310,7 @@ describe("backup", () => {
 		assert.deepStrictEqual(backup(second), taken)
 		assert.deepStrictEqual(copy.issues.get("a"), made.issues.get("a"))
 		assert.deepStrictEqual(copy.history("issue", "a"), made.history("issue", "a"))
-		assert.deepStrictEqual(copy.agents.get(CLAUDE_ID), made.agents.get(CLAUDE_ID))
+		assert.deepStrictEqual(copy.bots.get(CLAUDE_ID), made.bots.get(CLAUDE_ID))
 		assert.deepStrictEqual(copy.code.get("s1"), made.code.get("s1"))
 		assert.deepStrictEqual(
 			copy.issues.list({ text: "login" }, { take: 5 }).entries.map((issue) => issue.id),
@@ -1355,8 +1355,8 @@ describe("backup", () => {
 })
 
 /** Claude, acting for Ada at a moment. */
-const agent = (at: number): Actor => ({ by: CLAUDE_ID, kind: "agent", for: ADA, door: "mcp", at })
-describe("an agent's session", () => {
+const bot = (at: number): Actor => ({ by: CLAUDE_ID, kind: "agent", for: ADA, door: "mcp", at })
+describe("a bot's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
@@ -1375,7 +1375,7 @@ describe("an agent's session", () => {
 		made.people.join(BEN, "Ben", person(BEN, 102))
 		issues.edit("c", "title", "Morning c", "Ben's c", person(BEN, 150), "bc")
 		const morning = { by: ADA, from: 50, until: 200 }
-		refused("PeopleOnly", () => undoGroups.plan(morning, agent(300)))
+		refused("PeopleOnly", () => undoGroups.plan(morning, bot(300)))
 		const plan = undoGroups.plan(morning, ada(300))
 		assert.deepStrictEqual([plan.undone, plan.left], [4, 1])
 		assert.strictEqual(
@@ -1384,7 +1384,7 @@ describe("an agent's session", () => {
 		)
 		assert.strictEqual(issues.get("a")?.title, "Morning a")
 		// the list the preview shows: the plan's lines, oldest first, each on its issue
-		refused("PeopleOnly", () => undoGroups.changes(morning, agent(300)))
+		refused("PeopleOnly", () => undoGroups.changes(morning, bot(300)))
 		const listed = undoGroups.changes(morning, ada(300))
 		assert.deepStrictEqual(
 			listed.map((line) => line.seq),
@@ -1421,7 +1421,7 @@ describe("an agent's session", () => {
 		issues.edit("a", "priority", "low", "high", ada(4), "k4")
 		issues.edit("a", "status", "backlog", "todo", ada(5), "k5")
 		issues.edit("a", "status", "todo", "backlog", ada(6), "k6")
-		refused("PeopleOnly", () => goBack.plan("issue", "a", version, agent(7)))
+		refused("PeopleOnly", () => goBack.plan("issue", "a", version, bot(7)))
 		refused("NotFound", () => goBack.plan("issue", "a", 999_999, ada(7)))
 		const pulse = made.pulse()
 		const plan = goBack.plan("issue", "a", version, ada(7))
@@ -1452,7 +1452,7 @@ describe("an agent's session", () => {
 				.toSorted()
 		issues.file({ id: "top", title: "Top" }, ada(1), "k1")
 		issues.file({ id: "sub", title: "Sub", parent: "top" }, ada(2), "k2")
-		issues.file({ id: "out", title: "From outside" }, { ...agent(3), outside: true }, "k3")
+		issues.file({ id: "out", title: "From outside" }, { ...bot(3), outside: true }, "k3")
 		assert.deepStrictEqual(ids({ parent: "top" }), ["sub"])
 		assert.deepStrictEqual(ids({ parent: null }), ["out", "top"])
 		assert.deepStrictEqual(ids({ outside: true }), ["out"])
@@ -1466,13 +1466,13 @@ describe("an agent's session", () => {
 		const made = board()
 		const { issues, sessions } = made
 		const day = "2026-12-10"
-		issues.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
-		issues.edit("a", "title", "First", "Second", agent(D1 + 20), "k2")
-		issues.file({ id: "b", title: "Other" }, agent(D1 + 30), "k3")
-		// a person changes the title after the agent did: that line can't go back cleanly
+		issues.file({ id: "a", title: "First" }, bot(D1 + 10), "k1")
+		issues.edit("a", "title", "First", "Second", bot(D1 + 20), "k2")
+		issues.file({ id: "b", title: "Other" }, bot(D1 + 30), "k3")
+		// a person changes the title after the bot did: that line can't go back cleanly
 		issues.edit("a", "title", "Second", "Third", person(ADA, D1 + 40), "k4")
 		const pulse = made.pulse()
-		assert.throws(() => sessions.plan(CLAUDE_ID, day, agent(D1 + 50)), /person|people/iu)
+		assert.throws(() => sessions.plan(CLAUDE_ID, day, bot(D1 + 50)), /person|people/iu)
 		const plan = sessions.plan(CLAUDE_ID, day, person(ADA, D1 + 50))
 		assert.deepStrictEqual(
 			plan.lines.map((line) => line.outcome),
@@ -1488,32 +1488,32 @@ describe("an agent's session", () => {
 		assert.deepStrictEqual([issues.get("a")?.archived, issues.get("b")?.archived], [true, true])
 	})
 
-	it("is marked reviewed by a person, until the agent changes something more that day", () => {
+	it("is marked reviewed by a person, until the bot changes something more that day", () => {
 		const { issues, sessions } = board()
 		const day = "2026-12-10"
 		const reviewed = () => sessions.list(10).map((session) => session.reviewed)
 		assert.throws(() => sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 1)), /isn.t here/iu)
-		issues.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
+		issues.file({ id: "a", title: "First" }, bot(D1 + 10), "k1")
 		assert.deepStrictEqual(reviewed(), [false])
-		assert.throws(() => sessions.review(CLAUDE_ID, day, true, agent(D1 + 11)), /person|people/iu)
+		assert.throws(() => sessions.review(CLAUDE_ID, day, true, bot(D1 + 11)), /person|people/iu)
 		sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 12))
 		assert.deepStrictEqual(reviewed(), [true])
-		issues.edit("a", "title", "First", "First!", agent(D1 + 20), "k2")
+		issues.edit("a", "title", "First", "First!", bot(D1 + 20), "k2")
 		assert.deepStrictEqual(reviewed(), [false])
 		sessions.review(CLAUDE_ID, day, true, person(ADA, D1 + 30))
 		sessions.review(CLAUDE_ID, day, false, person(ADA, D1 + 31))
 		assert.deepStrictEqual(reviewed(), [false])
 	})
 
-	it("is what one agent changed in one day: a call after midnight is in the next", () => {
+	it("is what one bot changed in one day: a call after midnight is in the next", () => {
 		const made = board()
 		const { issues, sessions } = made
-		issues.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
-		issues.edit("a", "title", "First", "First!", agent(D1 + DAY - 1), "k2")
-		issues.file({ id: "b", title: "Second" }, agent(D1 + DAY), "k3")
+		issues.file({ id: "a", title: "First" }, bot(D1 + 10), "k1")
+		issues.edit("a", "title", "First", "First!", bot(D1 + DAY - 1), "k2")
+		issues.file({ id: "b", title: "Second" }, bot(D1 + DAY), "k3")
 		issues.file({ id: "c", title: "Ada's own" }, ada(D1 + 20), "k4")
 		assert.deepStrictEqual(
-			sessions.list(10).map((s) => [s.agent, s.day, s.for, s.changes, s.standing]),
+			sessions.list(10).map((s) => [s.bot, s.day, s.for, s.changes, s.standing]),
 			[
 				[CLAUDE_ID, "2026-12-11", ADA, 1, 1],
 				[CLAUDE_ID, "2026-12-10", ADA, 2, 2],
@@ -1532,7 +1532,7 @@ describe("an agent's session", () => {
 			sessions.list(10).map((s) => s.readOutside),
 			[null, null],
 		)
-		made.agents.mark(CLAUDE_ID, D1 + 30, "KIR-3")
+		made.bots.mark(CLAUDE_ID, D1 + 30, "KIR-3")
 		assert.deepStrictEqual(
 			sessions.list(10).map((s) => s.readOutside),
 			[null, "KIR-3"],
@@ -1541,11 +1541,11 @@ describe("an agent's session", () => {
 
 	it("says what issue or project each line is on: a message's is the issue it sits on", () => {
 		const made = board()
-		made.projects.create({ id: "p", title: "Launch" }, agent(D1 + 1), "p1")
-		made.issues.file({ id: "a", title: "First" }, agent(D1 + 2), "t1")
+		made.projects.create({ id: "p", title: "Launch" }, bot(D1 + 1), "p1")
+		made.issues.file({ id: "a", title: "First" }, bot(D1 + 2), "t1")
 		made.messages.post(
 			{ id: "m", homeType: "issue", home: "a", body: "Done soon" },
-			agent(D1 + 3),
+			bot(D1 + 3),
 			"m1",
 		)
 		assert.deepStrictEqual(
@@ -1567,12 +1567,12 @@ describe("an agent's session", () => {
 	it("is undone as a group by a person: what moved on since is left, and a retry undoes nothing twice", () => {
 		const { issues, sessions } = board()
 		issues.file({ id: "a", title: "Old" }, ada(D1 - 5), "k0")
-		issues.edit("a", "title", "Old", "Agent's", agent(D1 + 1), "k1")
-		issues.edit("a", "priority", "none", "high", agent(D1 + 2), "k2")
-		issues.file({ id: "b", title: "Made by the agent" }, agent(D1 + 3), "k3")
+		issues.edit("a", "title", "Old", "Bot's", bot(D1 + 1), "k1")
+		issues.edit("a", "priority", "none", "high", bot(D1 + 2), "k2")
+		issues.file({ id: "b", title: "Made by the bot" }, bot(D1 + 3), "k3")
 		// Ada has since changed the priority herself: that one can't be put back
 		issues.edit("a", "priority", "high", "low", ada(D1 + 4), "k4")
-		refused("PeopleOnly", () => sessions.undo(CLAUDE_ID, "2026-12-10", agent(D1 + 5), "u0"))
+		refused("PeopleOnly", () => sessions.undo(CLAUDE_ID, "2026-12-10", bot(D1 + 5), "u0"))
 		const first = sessions.undo(CLAUDE_ID, "2026-12-10", ada(D1 + 6), "u1")
 		assert.deepStrictEqual([first.undone, first.left], [2, 1])
 		assert.strictEqual(issues.get("a")?.title, "Old")

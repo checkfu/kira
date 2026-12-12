@@ -209,7 +209,7 @@ const setUp = () => {
 const BODY = JSON.stringify({ id: "i1", source: "tracker", key: KEY })
 
 describe("an import's start", () => {
-	it.effect("is a member's, never an agent's, and holds the key apart from every table", () =>
+	it.effect("is a member's, never a bot's, and holds the key apart from every table", () =>
 		Effect.gen(function* () {
 			const { sql, board, kept, start, nudged } = setUp()
 			assert.deepStrictEqual(

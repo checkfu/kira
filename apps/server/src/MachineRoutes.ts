@@ -113,7 +113,7 @@ export const makeMachineRoutes = (board: Board) => {
 	 * the first time: only for a member, and never again once revoked.
 	 */
 	const admitted = (machine: string, owner: string, name: string, at: number) => {
-		const actor = board.agents.admit(owner, null, "screen", at)
+		const actor = board.bots.admit(owner, null, "screen", at)
 		try {
 			board.machines.get(machine, actor)
 		} catch (error) {
@@ -206,7 +206,7 @@ export const makeMachineRoutes = (board: Board) => {
 	return {
 		/** Where a session's terminal is, for a member, and whether they may type there. */
 		reach: (session: string, email: string, at: number) =>
-			gated(() => board.code.terminalOf(session, board.agents.admit(email, null, "screen", at))),
+			gated(() => board.code.terminalOf(session, board.bots.admit(email, null, "screen", at))),
 		/** Whether this is still the machine its sign-in was for. Marks it seen. */
 		admit: (machine: string, owner: string, name: string, at: number): boolean => {
 			try {

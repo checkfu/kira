@@ -11,7 +11,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { assigneeField, delegateField, projectField, issueFields } from "./fields.ts"
-import type { AgentChoice } from "./Kira.ts"
+import type { BotChoice } from "./Kira.ts"
 import { Status } from "@kira/board/Issues"
 import type { Person, Priority } from "./Issue.ts"
 import type { Project } from "./Project.ts"
@@ -203,7 +203,7 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	outside: "From outside",
 }
 
-/** Words from an agent its person doesn't trust: any of them, or none. */
+/** Words from a bot its person doesn't trust: any of them, or none. */
 const outsideField: Property = {
 	key: "outside",
 	label: "From outside",
@@ -230,7 +230,7 @@ export const FilterBar = <M>(
 		readonly chosen: Chosen
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
-		readonly agents: ReadonlyArray<AgentChoice>
+		readonly bots: ReadonlyArray<BotChoice>
 		/** issues with sub-issues, for the parent filter: "KIR-3 Draft the notes" */
 		readonly parents: ReadonlyArray<{ readonly value: string; readonly label: string }>
 		readonly menu: FilterMenu
@@ -244,7 +244,7 @@ export const FilterBar = <M>(
 	const fields: ReadonlyArray<Property> = [
 		...issueFields,
 		assigneeField(options.people),
-		delegateField(options.agents, "all"),
+		delegateField(options.bots, "all"),
 		projectField(options.projects),
 		archivedField,
 		outsideField,

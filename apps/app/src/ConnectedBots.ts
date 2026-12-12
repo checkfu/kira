@@ -1,21 +1,12 @@
 import { fullDay } from "./Dates.ts"
-import { AgentId } from "@kira/board/Agents"
-import type { Agent } from "@kira/board/Agents"
+import { BotId } from "@kira/board/Bots"
+import type { Bot } from "@kira/board/Bots"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import {
-	Agents,
-	DisconnectAgent,
-	GetMe,
-	People,
-	peopleOf,
-	SetAgent,
-	nameOf,
-	settledAs,
-} from "./Kira.ts"
+import { Bots, DisconnectBot, GetMe, People, peopleOf, SetBot, nameOf, settledAs } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
@@ -26,11 +17,11 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The apps a person has connected as agents: each with who it acts for and when it was
+// The apps a person has connected as bots: each with who it acts for and when it was
 // connected, and its person's choices about it. Pause refuses its calls and keeps its
-// sign-in; disconnect ends it. Only its person changes any of them, and never an agent.
+// sign-in; disconnect ends it. Only its person changes any of them, and never a bot.
 
-const ConnectedAgentsMessage = UiSchema.TaggedEnum({
+const ConnectedBotsMessage = UiSchema.TaggedEnum({
 	ClickedDisconnect: { agentId: Schema.String },
 	CanceledDisconnect: {},
 	ConfirmedDisconnect: {},
@@ -51,7 +42,7 @@ const styles = stylex.create({
 		borderRadius: 8,
 		backgroundColor: color.panel,
 	},
-	agent: {
+	bot: {
 		display: "flex",
 		flexDirection: "column",
 		gap: 10,
@@ -77,120 +68,120 @@ const styles = stylex.create({
 	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
-/** A person's connected agents, with pause, write, trust and disconnect for each. */
-export const ConnectedAgents = Html.component({
-	name: "ConnectedAgents",
+/** A person's connected bots, with pause, write, trust and disconnect for each. */
+export const ConnectedBots = Html.component({
+	name: "ConnectedBots",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
-		/** the agent Disconnect was pressed for, until it is confirmed */
+		/** the bot Disconnect was pressed for, until it is confirmed */
 		disconnecting: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
-	message: ConnectedAgentsMessage,
+	message: ConnectedBotsMessage,
 	queries: {
-		agents: { query: Agents, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ disconnecting: null, error: null }),
 	update: ($, message) => {
-		const settled = settledAs((reason) => ConnectedAgentsMessage.Settled({ reason }))
-		return ConnectedAgentsMessage.match(message, {
+		const settled = settledAs((reason) => ConnectedBotsMessage.Settled({ reason }))
+		return ConnectedBotsMessage.match(message, {
 			ClickedDisconnect: ({ agentId }) => $.evolve({ disconnecting: agentId, error: null }),
 			CanceledDisconnect: () => $.evolve({ disconnecting: null }),
 			ConfirmedDisconnect: () =>
 				$.model.disconnecting === null
 					? $.model
 					: $.evolve({ disconnecting: null }).run(
-							DisconnectAgent.make({ id: $.model.disconnecting }).pipe(settled),
+							DisconnectBot.make({ id: $.model.disconnecting }).pipe(settled),
 						),
 			ClickedChoice: ({ agentId, choice, to }) =>
 				$.evolve({ error: null }).run(
-					SetAgent.make({ id: AgentId.make(agentId), choice, to }).pipe(settled),
+					SetBot.make({ id: BotId.make(agentId), choice, to }).pipe(settled),
 				),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
 	view: (h, model) => {
 		const people = peopleOf(h.queries.people)
-		const agents: ReadonlyArray<Agent> = Option.getOrElse(
-			AsyncResult.value(h.queries.agents),
+		const bots: ReadonlyArray<Bot> = Option.getOrElse(
+			AsyncResult.value(h.queries.bots),
 			() => [],
-		).filter((agent) => agent.connected)
+		).filter((bot) => bot.connected)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const choice = (
-			agent: Agent,
+			bot: Bot,
 			which: "paused" | "mayWrite" | "trusted" | "mayStartCode",
 			label: string,
 		) =>
 			Switch(h, {
-				key: `${agent.id}:${which}`,
+				key: `${bot.id}:${which}`,
 				size: "sm",
-				checked: agent[which],
+				checked: bot[which],
 				label,
 				onToggle: (to) =>
-					ConnectedAgentsMessage.ClickedChoice({ agentId: agent.id, choice: which, to }),
+					ConnectedBotsMessage.ClickedChoice({ agentId: bot.id, choice: which, to }),
 			})
 		return h.div.attrs(sx(styles.root)).children(
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			h.div.attrs(sx(styles.card)).children(
-				agents.length === 0
+				bots.length === 0
 					? h.p
 							.attrs(sx(styles.empty))
 							.children(
-								"No agents yet. Add Kira's MCP server to your agent (Settings has its address); its first call opens a page to sign in and allow it.",
+								"No bots yet. Add Kira's MCP server to your bot (Settings has its address); its first call opens a page to sign in and allow it.",
 							)
-					: agents.map((agent) =>
+					: bots.map((bot) =>
 							h.div
-								.key(agent.id)
-								.attrs({ role: "group", "aria-label": agent.client, ...sx(styles.agent) })
+								.key(bot.id)
+								.attrs({ role: "group", "aria-label": bot.client, ...sx(styles.bot) })
 								.children(
 									h.div.attrs(sx(styles.head)).children(
-										Avatar(h, { id: agent.id, name: agent.client, agent: true }, 24),
+										Avatar(h, { id: bot.id, name: bot.client, agent: true }, 24),
 										h.div
 											.attrs(sx(styles.words))
 											.children(
-												h.span.attrs(sx(styles.label)).children(agent.client),
+												h.span.attrs(sx(styles.label)).children(bot.client),
 												h.span
 													.attrs(sx(styles.hint))
 													.children(
-														`Acts for ${nameOf(people, agent.owner)} · connected ${fullDay(agent.connectedAt)}${agent.paused ? " · paused: its calls are refused" : ""}`,
+														`Acts for ${nameOf(people, bot.owner)} · connected ${fullDay(bot.connectedAt)}${bot.paused ? " · paused: its calls are refused" : ""}`,
 													),
 											),
 										Button(h, { size: "sm", emphasis: "outline" })
-											.on("click", ConnectedAgentsMessage.ClickedDisconnect({ agentId: agent.id }))
+											.on("click", ConnectedBotsMessage.ClickedDisconnect({ agentId: bot.id }))
 											.children("Disconnect"),
 									),
 									h.div.attrs(sx(styles.switches)).children(
-										choice(agent, "paused", "Pause"),
-										choice(agent, "mayWrite", "Let it change things"),
-										choice(agent, "trusted", "Trust"),
+										choice(bot, "paused", "Pause"),
+										choice(bot, "mayWrite", "Let it change things"),
+										choice(bot, "trusted", "Trust"),
 										// it starts your own coding tool on your machine: yours alone to allow
-										agent.owner === me &&
-											choice(agent, "mayStartCode", "Start coding sessions without asking"),
+										bot.owner === me &&
+											choice(bot, "mayStartCode", "Start coding sessions without asking"),
 									),
-									// a start still waits while the agent is untrusted: say so, or the switch looks broken
-									agent.owner === me &&
-										agent.mayStartCode &&
-										!agent.trusted &&
+									// a start still waits while the bot is untrusted: say so, or the switch looks broken
+									bot.owner === me &&
+										bot.mayStartCode &&
+										!bot.trusted &&
 										h.p
 											.attrs(sx(styles.note))
 											.children(
-												"A start still waits for your yes while this agent isn't trusted, and past ten starts in a day.",
+												"A start still waits for your yes while this bot isn't trusted, and past ten starts in a day.",
 											),
 								),
 						),
 			),
 			ConfirmDialog(h, {
-				key: "disconnect-agent",
+				key: "disconnect-bot",
 				open: model.disconnecting !== null,
-				title: `Disconnect ${agents.find((agent) => agent.id === model.disconnecting)?.client ?? "this agent"}?`,
+				title: `Disconnect ${bots.find((bot) => bot.id === model.disconnecting)?.client ?? "this bot"}?`,
 				description:
 					"It can't call Kira again until it is connected anew, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
 				confirmLabel: "Disconnect",
-				onCancel: ConnectedAgentsMessage.CanceledDisconnect(),
-				onConfirm: ConnectedAgentsMessage.ConfirmedDisconnect(),
+				onCancel: ConnectedBotsMessage.CanceledDisconnect(),
+				onConfirm: ConnectedBotsMessage.ConfirmedDisconnect(),
 			}),
 		)
 	},

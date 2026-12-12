@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { MENTION_KEPT_MS, MENTIONS_A_READ } from "../src/AgentMentions.ts"
-import { actorOf } from "../src/Agents.ts"
+import { MENTION_KEPT_MS, MENTIONS_A_READ } from "../src/BotMentions.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -30,55 +30,55 @@ const board = () => {
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.people.invite(BOB, person(ADA, 1))
 	made.people.join(BOB, "Bob", person(BOB, 1))
-	made.agents.connect(CLAUDE, "Claude", ada(2))
-	made.agents.connect(CODEX, "Codex", bob(2))
+	made.bots.connect(CLAUDE, "Claude", ada(2))
+	made.bots.connect(CODEX, "Codex", bob(2))
 	made.channels.create({ id: "c1", title: "general" }, ada(3), "c1")
 	return made
 }
 const say = (made: ReturnType<typeof board>, id: string, body: string, actor = bob()) =>
 	made.messages.post({ id, homeType: "channel", home: "c1", body }, actor, `post:${id}`)
 const read = (made: ReturnType<typeof board>, actor = claude()) =>
-	made.agentMentions.read(actor).mentions.map((mention) => mention.message)
+	made.botMentions.read(actor).mentions.map((mention) => mention.message)
 
-describe("agent mentions", () => {
-	it("a message that names an agent waits for it, once, and reading marks it seen", () => {
+describe("bot mentions", () => {
+	it("a message that names a bot waits for it, once, and reading marks it seen", () => {
 		const made = board()
 		say(made, "m1", `@${CLAUDE} can you look at this? @${CLAUDE}`, bob(11))
 		say(made, "m2", "Nobody named here", bob(12))
-		// a name that only starts like an agent's is not one
-		say(made, "m3", `@${CLAUDE}0 is not an agent`, bob(13))
-		assert.strictEqual(made.agentMentions.count(claude()), 1)
-		assert.deepStrictEqual(made.agentMentions.read(claude()), {
+		// a name that only starts like a bot's is not one
+		say(made, "m3", `@${CLAUDE}0 is not a bot`, bob(13))
+		assert.strictEqual(made.botMentions.count(claude()), 1)
+		assert.deepStrictEqual(made.botMentions.read(claude()), {
 			mentions: [{ message: "m1", at: 11 }],
 			more: 0,
 		})
-		assert.strictEqual(made.agentMentions.count(claude()), 0)
+		assert.strictEqual(made.botMentions.count(claude()), 0)
 		assert.deepStrictEqual(read(made), [])
-		// a person's inbox hears nothing of it: an agent is not a person
+		// a person's inbox hears nothing of it: a bot is not a person
 		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
 	})
 
-	it("only the agent named reads its own, and a person has none", () => {
+	it("only the bot named reads its own, and a person has none", () => {
 		const made = board()
 		say(made, "m1", `@${CLAUDE} hello`, bob(11))
 		assert.deepStrictEqual(read(made, codex()), [])
-		assert.strictEqual(made.agentMentions.count(codex()), 0)
-		refused("BadInput", () => made.agentMentions.read(ada()))
-		refused("BadInput", () => made.agentMentions.count(ada()))
+		assert.strictEqual(made.botMentions.count(codex()), 0)
+		refused("BadInput", () => made.botMentions.read(ada()))
+		refused("BadInput", () => made.botMentions.count(ada()))
 		assert.deepStrictEqual(read(made), ["m1"])
 	})
 
-	it("an agent may name an agent, never itself; an edit tells only whom it newly names", () => {
+	it("a bot may name a bot, never itself; an edit tells only whom it newly names", () => {
 		const made = board()
 		say(made, "m1", `@${CLAUDE} and @${CODEX}: sync up`, claude(11))
-		assert.strictEqual(made.agentMentions.count(claude()), 0)
+		assert.strictEqual(made.botMentions.count(claude()), 0)
 		assert.deepStrictEqual(read(made, codex()), ["m1"])
 		say(made, "m2", "Draft", bob(12))
 		made.messages.edit("m2", "body", "Draft", `Draft for @${CLAUDE}`, bob(13), "e1")
 		made.messages.edit("m2", "body", `Draft for @${CLAUDE}`, `Final for @${CLAUDE}`, bob(14), "e2")
-		assert.deepStrictEqual(made.agentMentions.read(claude()).mentions, [{ message: "m2", at: 13 }])
+		assert.deepStrictEqual(made.botMentions.read(claude()).mentions, [{ message: "m2", at: 13 }])
 		// seen stays seen: the later edit named nobody new
-		assert.strictEqual(made.agentMentions.count(claude()), 0)
+		assert.strictEqual(made.botMentions.count(claude()), 0)
 	})
 
 	it("hands the oldest twenty and says how many more; marks only what it handed", () => {
@@ -86,11 +86,11 @@ describe("agent mentions", () => {
 		for (let n = 0; n < MENTIONS_A_READ + 3; n++) {
 			say(made, `m${String(n).padStart(2, "0")}`, `@${CLAUDE} ${n}`, bob(100 + n))
 		}
-		const first = made.agentMentions.read(claude(200))
+		const first = made.botMentions.read(claude(200))
 		assert.strictEqual(first.mentions.length, MENTIONS_A_READ)
 		assert.strictEqual(first.mentions[0]?.message, "m00")
 		assert.strictEqual(first.more, 3)
-		assert.strictEqual(made.agentMentions.count(claude(200)), 3)
+		assert.strictEqual(made.botMentions.count(claude(200)), 3)
 		assert.deepStrictEqual(read(made, claude(201)), ["m20", "m21", "m22"])
 	})
 
@@ -101,21 +101,21 @@ describe("agent mentions", () => {
 		say(made, "m3", `@${CLAUDE} fresh`, bob(MENTION_KEPT_MS))
 		made.messages.edit("m2", "archived", false, true, bob(13), "r1")
 		const late = claude(MENTION_KEPT_MS + 11)
-		assert.strictEqual(made.agentMentions.count(late), 1)
+		assert.strictEqual(made.botMentions.count(late), 1)
 		assert.deepStrictEqual(read(made, late), ["m3"])
 		assert.deepStrictEqual(
-			(made.backup().tables["agent_mentions"] ?? []).map((row) => row["message"]),
+			(made.backup().tables["bot_mentions"] ?? []).map((row) => row["message"]),
 			["m2", "m3"],
 		)
 	})
 
-	it("names no agent that is not connected, and drops what named one whose access ends", () => {
+	it("names no bot that is not connected, and drops what named one whose access ends", () => {
 		const made = board()
 		say(made, "m1", `@${CLAUDE} one`, bob(11))
-		made.agents.disconnect(CLAUDE, ada(12))
-		assert.deepStrictEqual(made.backup().tables["agent_mentions"] ?? [], [])
+		made.bots.disconnect(CLAUDE, ada(12))
+		assert.deepStrictEqual(made.backup().tables["bot_mentions"] ?? [], [])
 		say(made, "m2", `@${CLAUDE} two, and @agent_${"e".repeat(32)} who never was`, bob(13))
-		assert.deepStrictEqual(made.backup().tables["agent_mentions"] ?? [], [])
+		assert.deepStrictEqual(made.backup().tables["bot_mentions"] ?? [], [])
 	})
 
 	it("writes no history and goes with a backup; a backup from before it still restores", () => {
@@ -127,12 +127,12 @@ describe("agent mentions", () => {
 		const taken = made.backup()
 		const copy = makeBoard(memory())
 		copy.restore(taken)
-		assert.strictEqual(copy.agentMentions.count(claude()), 0)
-		assert.deepStrictEqual(copy.backup().tables["agent_mentions"], taken.tables["agent_mentions"])
-		const { agent_mentions: _, ...before } = taken.tables
+		assert.strictEqual(copy.botMentions.count(claude()), 0)
+		assert.deepStrictEqual(copy.backup().tables["bot_mentions"], taken.tables["bot_mentions"])
+		const { bot_mentions: _, ...before } = taken.tables
 		const older = makeBoard(memory())
 		older.restore({ ...taken, tables: before })
-		assert.strictEqual(older.agentMentions.count(claude()), 0)
+		assert.strictEqual(older.botMentions.count(claude()), 0)
 		assert.strictEqual(older.messages.get("m1")?.body, `@${CLAUDE} one`)
 	})
 })

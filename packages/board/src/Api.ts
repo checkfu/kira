@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { Agent, AgentChoice, AgentId, AgentName } from "./Agents.ts"
+import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Approval, Asked } from "./Approvals.ts"
 import {
 	CodeSession,
@@ -107,23 +107,23 @@ export class People extends Rpc.make("People", {
 
 /** The apps the caller connected, newest first. */
 /**
- * Every connected agent in the workspace, by its app's name and its person: what a
- * member needs to name someone else's agent in a message. `Agents` is the caller's own, in full.
+ * Every connected bot in the workspace, by its app's name and its person: what a
+ * member needs to name someone else's bot in a message. `Bots` is the caller's own, in full.
  */
-export class AgentNames extends Rpc.make("AgentNames", {
-	success: Schema.Array(AgentName),
+export class BotNames extends Rpc.make("BotNames", {
+	success: Schema.Array(BotName),
 	error: Refused,
 }) {}
 
-export class Agents extends Rpc.make("Agents", {
-	success: Schema.Array(Agent),
+export class Bots extends Rpc.make("Bots", {
+	success: Schema.Array(Bot),
 	error: Refused,
 }) {}
 
 /** Ends an app's access. Only its person, on a screen. */
-export class AgentDisconnect extends Rpc.make("AgentDisconnect", {
-	payload: { id: AgentId },
-	success: Agent,
+export class BotDisconnect extends Rpc.make("BotDisconnect", {
+	payload: { id: BotId },
+	success: Bot,
 	error: Refused,
 }) {}
 
@@ -152,7 +152,7 @@ export class IssueGet extends Rpc.make("IssueGet", {
 	success: Schema.Struct({
 		issue: Issue,
 		history: Schema.Array(Change),
-		/** The fields whose current words an untrusted agent wrote; "created" is what it was filed with. */
+		/** The fields whose current words an untrusted bot wrote; "created" is what it was filed with. */
 		outside: Schema.Array(Schema.String),
 		/** what this issue duplicates, and what duplicates it */
 		original: Schema.NullOr(IssueRef),
@@ -196,7 +196,7 @@ export class ProjectGet extends Rpc.make("ProjectGet", {
 	success: Schema.Struct({
 		project: Project,
 		history: Schema.Array(Change),
-		/** The fields whose current words an untrusted agent wrote. */
+		/** The fields whose current words an untrusted bot wrote. */
 		outside: Schema.Array(Schema.String),
 		links: Schema.Array(LinkShown),
 	}),
@@ -244,7 +244,7 @@ export class DocGet extends Rpc.make("DocGet", {
 	success: Schema.Struct({
 		doc: Doc,
 		history: Schema.Array(Change),
-		/** The fields whose current words an untrusted agent wrote: "body" for the text. */
+		/** The fields whose current words an untrusted bot wrote: "body" for the text. */
 		outside: Schema.Array(Schema.String),
 		versions: Schema.Array(DocVersion),
 		/** What it sits under, named so a page can link to it: null at the top, or when that is gone. */
@@ -334,7 +334,7 @@ export class CodeGet extends Rpc.make("CodeGet", {
 	success: Schema.Struct({
 		session: CodeSession,
 		history: Schema.Array(Change),
-		/** Who asked its agent for it in a message, and where; null if nobody did. */
+		/** Who asked its bot for it in a message, and where; null if nobody did. */
 		asked: Schema.NullOr(Asked),
 	}),
 	error: Refused,
@@ -342,7 +342,7 @@ export class CodeGet extends Rpc.make("CodeGet", {
 
 /**
  * Starts a session in a terminal on one of the caller's own machines. A
- * person's to do, never an agent's. The machine then starts its terminal.
+ * person's to do, never a bot's. The machine then starts its terminal.
  */
 export class CodeStart extends Rpc.make("CodeStart", {
 	payload: {
@@ -498,7 +498,7 @@ export class Refusals extends Rpc.make("Refusals", {
 	error: Refused,
 }) {}
 
-/** Agents' sessions, the latest first: what each connected agent changed in one day. */
+/** Bots' sessions, the latest first: what each connected bot changed in one day. */
 export class Sessions extends Rpc.make("Sessions", {
 	payload: { take: Take },
 	success: Schema.Array(Session),
@@ -507,28 +507,28 @@ export class Sessions extends Rpc.make("Sessions", {
 
 /** What one session changed, in the order it did. */
 export class SessionChanges extends Rpc.make("SessionChanges", {
-	payload: { agent: AgentId, day: Day },
+	payload: { bot: BotId, day: Day },
 	success: Schema.Array(SessionLine),
 	error: Refused,
 }) {}
 
 /** Puts back everything a session changed that still stands. People only. */
 export class SessionUndo extends Rpc.make("SessionUndo", {
-	payload: { agent: AgentId, day: Day, key: Key },
+	payload: { bot: BotId, day: Day, key: Key },
 	success: UndoRun,
 	error: Refused,
 }) {}
 
 /** What undoing a session would do, line by line, without doing it. People only. */
 export class SessionUndoPlan extends Rpc.make("SessionUndoPlan", {
-	payload: { agent: AgentId, day: Day },
+	payload: { bot: BotId, day: Day },
 	success: UndoRun,
 	error: Refused,
 }) {}
 
-/** Marks an agent's session looked over, or takes the mark off. People only. */
+/** Marks a bot's session looked over, or takes the mark off. People only. */
 export class SessionReview extends Rpc.make("SessionReview", {
-	payload: { agent: AgentId, day: Day, on: Schema.Boolean },
+	payload: { bot: BotId, day: Day, on: Schema.Boolean },
 	error: Refused,
 }) {}
 
@@ -546,17 +546,17 @@ export class PersonWithdraw extends Rpc.make("PersonWithdraw", {
 	error: Refused,
 }) {}
 
-/** Removes a member: their agents are disconnected and their work is unassigned. Not the last member. */
+/** Removes a member: their bots are disconnected and their work is unassigned. Not the last member. */
 export class PersonRemove extends Rpc.make("PersonRemove", {
 	payload: { email: Schema.String, key: Key },
 	success: Schema.Void,
 	error: Refused,
 }) {}
 
-/** Changes one of the choices a person has about their own agent: paused, may write, trusted. */
-export class AgentSet extends Rpc.make("AgentSet", {
-	payload: { id: AgentId, choice: AgentChoice, to: Schema.Boolean },
-	success: Agent,
+/** Changes one of the choices a person has about their own bot: paused, may write, trusted. */
+export class BotSet extends Rpc.make("BotSet", {
+	payload: { id: BotId, choice: BotChoice, to: Schema.Boolean },
+	success: Bot,
 	error: Refused,
 }) {}
 
@@ -573,7 +573,7 @@ export class ApprovalsPast extends Rpc.make("ApprovalsPast", {
 	error: Refused,
 }) {}
 
-/** A person's yes or no to a held command. On a yes it runs once, as the agent that sent it. */
+/** A person's yes or no to a held command. On a yes it runs once, as the bot that sent it. */
 export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
 	payload: { id: Id, yes: Schema.Boolean },
 	success: Approval,
@@ -582,7 +582,7 @@ export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
 
 /**
  * Every machine in the workspace, the newest first, each with whether its line is up.
- * A person's to read, never an agent's.
+ * A person's to read, never a bot's.
  */
 export class Machines extends Rpc.make("Machines", {
 	success: Schema.Array(MachineListed),
@@ -753,7 +753,7 @@ export class Thread extends Rpc.make("Thread", {
 	success: Schema.Array(
 		Schema.Struct({
 			...Message.fields,
-			/** Its words were written by an agent its person doesn't trust. */
+			/** Its words were written by a bot its person doesn't trust. */
 			outside: Schema.Boolean,
 			/** The files it carries; their bytes are at /api/files/:id. */
 			files: Schema.Array(File),
@@ -912,9 +912,9 @@ export const Api = RpcGroup.make(
 	Me,
 	Join,
 	People,
-	Agents,
-	AgentNames,
-	AgentDisconnect,
+	Bots,
+	BotNames,
+	BotDisconnect,
 	Pulse,
 	IssueList,
 	IssueCounts,
@@ -954,7 +954,7 @@ export const Api = RpcGroup.make(
 	PersonInvite,
 	PersonWithdraw,
 	PersonRemove,
-	AgentSet,
+	BotSet,
 	Approvals,
 	ApprovalsPast,
 	ApprovalAnswer,

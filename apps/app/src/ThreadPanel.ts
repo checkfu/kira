@@ -1,4 +1,4 @@
-import type { AgentName } from "@kira/board/Agents"
+import type { BotName } from "@kira/board/Bots"
 import { nowOf, nowSource } from "./Now.ts"
 import { ago } from "./Dates.ts"
 import { OutsideMark } from "./Outside.ts"
@@ -33,8 +33,8 @@ import {
 } from "./Mentions.ts"
 import {
 	actorsOf,
-	Agents,
-	AgentNames,
+	Bots,
+	BotNames,
 	EditMessage,
 	SetEmoji,
 	GetMe,
@@ -59,7 +59,7 @@ import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// An issue's or project's thread: what people and agents said about it. Replies go one level deep.
+// An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
 // its writer can bring it back.
 
@@ -243,9 +243,9 @@ export const ThreadPanel = Html.component({
 		},
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
-		// everyone's agents, by name: a message can name someone else's
-		named: { query: AgentNames, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		// everyone's bots, by name: a message can name someone else's
+		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -364,7 +364,7 @@ export const ThreadPanel = Html.component({
 	view: (h, model) => {
 		const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const inDoc = h.props.homeType === "doc"
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length
@@ -526,10 +526,10 @@ export const ThreadPanel = Html.component({
 	},
 })
 
-/** Who a message here can name: the members, then every member's connected agents. */
+/** Who a message here can name: the members, then every member's connected bots. */
 const namedIn = (queries: {
 	readonly people: Parameters<typeof peopleOf>[0]
-	readonly named: AsyncResult.AsyncResult<ReadonlyArray<AgentName>, unknown>
+	readonly named: AsyncResult.AsyncResult<ReadonlyArray<BotName>, unknown>
 }) => {
 	const people = peopleOf(queries.people)
 	return [
@@ -544,7 +544,7 @@ const namedIn = (queries: {
 /** What every message in a thread is shown with. */
 interface Shown {
 	readonly actors: ReadonlyArray<Actor>
-	/** the members and connected agents, for showing a mention by name */
+	/** the members and connected bots, for showing a mention by name */
 	readonly people: ReturnType<typeof namedIn>
 	readonly me: string | undefined
 	readonly editing: { readonly id: string; readonly body: string } | null
@@ -612,11 +612,11 @@ const messageView = (
 ) => {
 	const mine = me !== undefined && message.by === me
 	const author = nameOf(actors, message.author)
-	// an agent is named by its app ("Ada via Claude"); one that isn't yours, as "an agent"
+	// a bot is named by its app ("Ada via Claude"); one that isn't yours, as "a bot"
 	const via =
 		message.by === message.author
 			? null
-			: (actors.find((actor) => actor.email === message.by)?.via ?? "an agent")
+			: (actors.find((actor) => actor.email === message.by)?.via ?? "a bot")
 	const ghost = { size: "sm", emphasis: "ghost" } as const
 	return h.article
 		.attrs({ "aria-label": `${author}'s message`, ...sx(styles.message, isReply && styles.reply) })

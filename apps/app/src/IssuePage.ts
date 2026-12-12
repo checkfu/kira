@@ -33,8 +33,8 @@ import {
 import {
 	editIssue,
 	actorsOf,
-	Agents,
-	AgentNames,
+	Bots,
+	BotNames,
 	peopleOf,
 	People,
 	archiveIssue,
@@ -51,11 +51,11 @@ import {
 	refusedAs,
 	Thread,
 	SetLink,
-	agentsOf,
+	botsOf,
 	settledAs,
 	ON_ITS_PAGE,
 } from "./Kira.ts"
-import type { AgentChoice } from "./Kira.ts"
+import type { BotChoice } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Message } from "@kira/board/Messages"
@@ -151,9 +151,9 @@ export const IssuePage = Html.component({
 		},
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
-		// every member's agents, by name: someone else's agent is named like your own
-		named: { query: AgentNames, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		// every member's bots, by name: someone else's bot is named like your own
+		named: { query: BotNames, args: () => ({}) },
 		// the thread's count, in the side panel (the thread itself reads the same)
 		thread: {
 			query: Thread,
@@ -315,13 +315,13 @@ export const IssuePage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.people),
-							actorsOf(h.queries.people, h.queries.agents, h.queries.named),
+							actorsOf(h.queries.people, h.queries.bots, h.queries.named),
 							activityOf(h.queries.detail),
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
 							liveMessages(h.queries.thread),
-							agentsOf(h.queries.agents),
+							botsOf(h.queries.bots),
 							nowOf(h),
 						),
 				}),
@@ -413,7 +413,7 @@ const issueView = (
 	links: Links,
 	candidates: ReadonlyArray<IssueRef>,
 	messages: number,
-	agents: ReadonlyArray<AgentChoice>,
+	bots: ReadonlyArray<BotChoice>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>
@@ -499,7 +499,7 @@ const issueView = (
 						record: {
 							what: "issue",
 							fields: [
-								...listFields(people, projects, agents),
+								...listFields(people, projects, bots),
 								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
 								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
 							],
@@ -518,7 +518,7 @@ const issueView = (
 				priority: issue.priority,
 				assignee: issue.assignee,
 				project: issue.project,
-				delegation: { delegate: issue.delegate, agents },
+				delegation: { delegate: issue.delegate, bots },
 				related: {
 					parent: links.parent === null ? null : choiceOf(prefix, links.parent),
 					original: links.original === null ? null : choiceOf(prefix, links.original),

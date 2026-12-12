@@ -96,7 +96,7 @@ describe("notices", () => {
 		)
 	})
 
-	it("an agent's @Name mentions the one member with that name; an edit tells only who it adds", () => {
+	it("a bot's @Name mentions the one member with that name; an edit tells only who it adds", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.messages.post(
@@ -127,7 +127,7 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.reason, "mention")
 	})
 
-	it("nobody hears of their own action, nor of their agent's; agents and strangers hear nothing", () => {
+	it("nobody hears of their own action, nor of their bot's; bots and strangers hear nothing", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m", "t", "note to @ada@example.com and @nobody@example.com", ada())
@@ -136,7 +136,7 @@ describe("notices", () => {
 		assert.deepStrictEqual(inboxOf(made, "nobody@example.com").entries, [])
 	})
 
-	it("an assignment by someone else, or by their agent, tells the new assignee", () => {
+	it("an assignment by someone else, or by their bot, tells the new assignee", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		made.issues.edit("t", "assignee", null, BEN, adasClaude, key())
@@ -192,7 +192,7 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.id, id)
 	})
 
-	it("a notice is its person's: someone else's is not found, and an agent may not mark one", () => {
+	it("a notice is its person's: someone else's is not found, and a bot may not mark one", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
 		say(made, "m1", "t", "@ben@example.com one", ada())

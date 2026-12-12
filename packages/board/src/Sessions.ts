@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AgentId } from "./Agents.ts"
+import { BotId } from "./Bots.ts"
 import { personOnly } from "./People.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -55,16 +55,16 @@ const Placed = Schema.Struct({
 })
 
 /**
- * An agent's session: everything one connected agent changed in one day
+ * A bot's session: everything one connected bot changed in one day
  * (UTC). Nothing is stored for it. A session is its lines of history, so a
  * call after midnight is in a new one and an ended one can take nothing more.
  */
 export const Session = Schema.Struct({
-	agent: AgentId,
-	/** What the agent's app is called ("Claude"), whoever connected it. */
+	bot: BotId,
+	/** What the bot's app is called ("Claude"), whoever connected it. */
 	client: Schema.NullOr(Schema.String),
 	day: Day,
-	/** The person the agent acted for. */
+	/** The person the bot acted for. */
 	for: Schema.NullOr(Schema.String),
 	/** How many changes it made, its own undos among them. */
 	changes: Schema.Int,
@@ -129,7 +129,7 @@ export const undoLines = (
 }
 
 /**
- * A set of changes undone together: what one caller (a member, an agent)
+ * A set of changes undone together: what one caller (a member, a bot)
  * made in a window, through one door if given (an import's), or what an
  * earlier group undo put back, named by that undo's key.
  */
@@ -239,23 +239,23 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 
 export const makeSessions = (sql: Sql, records: Records) => {
 	/** Puts back each standing line, the newest first, and says how each ended. */
-	const run = (agent: string, day: string, actor: Actor, key: string): UndoRun => {
+	const run = (bot: string, day: string, actor: Actor, key: string): UndoRun => {
 		const start = startOf(day)
-		return undoLines(records, records.standingBy(agent, start, start + DAY), actor, key)
+		return undoLines(records, records.standingBy(bot, start, start + DAY), actor, key)
 	}
 	return {
-		/** Agents' sessions, the latest first. */
+		/** Bots' sessions, the latest first. */
 		list: (take: number): ReadonlyArray<Session> =>
 			rows(
 				sql,
 				SessionRow,
-				`SELECT c.by AS agent, (SELECT client FROM agents WHERE agents.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
+				`SELECT c.by AS bot, (SELECT client FROM bots WHERE bots.id = c.by) AS client, c.at / ${DAY} AS day, MAX(c.on_behalf) AS "for", COUNT(*) AS changes,
 				SUM(c.undoes IS NULL AND c.field != 'purged'
 					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
 				MIN(c.at) AS first, MAX(c.at) AS last,
 				COALESCE((SELECT r.through FROM session_reviews AS r
-					WHERE r.agent = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed,
-				(SELECT m.why FROM session_marks AS m WHERE m.agent = c.by
+					WHERE r.bot = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed,
+				(SELECT m.why FROM session_marks AS m WHERE m.bot = c.by
 					AND m.day = strftime('%Y-%m-%d', (c.at / ${DAY}) * 86400, 'unixepoch')) AS readOutside
 			FROM changes AS c WHERE c.kind = 'agent'
 			GROUP BY c.by, c.at / ${DAY} ORDER BY day DESC, last DESC LIMIT ?`,
@@ -263,11 +263,11 @@ export const makeSessions = (sql: Sql, records: Records) => {
 			).map((row) => ({ ...row, day: dayOf(row.day * DAY), reviewed: row.reviewed === 1 })),
 
 		/**
-		 * How many issues and projects an agent made or archived in a day: what
+		 * How many issues and projects a bot made or archived in a day: what
 		 * the board counts before it holds the next one for a person's yes.
 		 */
-		/** How many coding sessions this agent started that day. */
-		codeStarted: (agent: string, day: string): number => {
+		/** How many coding sessions this bot started that day. */
+		codeStarted: (bot: string, day: string): number => {
 			const start = startOf(day)
 			return (
 				rows(
@@ -275,14 +275,14 @@ export const makeSessions = (sql: Sql, records: Records) => {
 					Schema.Struct({ count: Schema.Int }),
 					`SELECT COUNT(*) AS count FROM changes
 				WHERE by = ? AND at >= ? AND at < ? AND type = 'code_session' AND field = 'created'`,
-					agent,
+					bot,
 					start,
 					start + DAY,
 				)[0]?.count ?? 0
 			)
 		},
 
-		madeOrArchived: (agent: string, day: string): number => {
+		madeOrArchived: (bot: string, day: string): number => {
 			const start = startOf(day)
 			return (
 				rows(
@@ -291,7 +291,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 					`SELECT COUNT(*) AS count FROM changes
 				WHERE by = ? AND at >= ? AND at < ? AND type IN ('issue', 'project')
 					AND (field = 'created' OR (field = 'archived' AND now = 'true'))`,
-					agent,
+					bot,
 					start,
 					start + DAY,
 				)[0]?.count ?? 0
@@ -302,12 +302,10 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 * What a session changed, in the order it did, each line with the issue or
 		 * project it is on, and whether it still stands.
 		 */
-		changes: (agent: string, day: string): ReadonlyArray<SessionLine> => {
+		changes: (bot: string, day: string): ReadonlyArray<SessionLine> => {
 			const start = startOf(day)
-			const lines = records.madeBy(agent, start, start + DAY)
-			const standing = new Set(
-				records.standingBy(agent, start, start + DAY).map((line) => line.seq),
-			)
+			const lines = records.madeBy(bot, start, start + DAY)
+			const standing = new Set(records.standingBy(bot, start, start + DAY).map((line) => line.seq))
 			return linesWithHomes(sql, lines, (seq) => standing.has(seq))
 		},
 
@@ -315,14 +313,14 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 * Marks a session looked over, as far as its last change now, or takes
 		 * the mark off. Only a person may; it is a note, not history.
 		 */
-		review: (agent: string, day: string, on: boolean, actor: Actor): void => {
+		review: (bot: string, day: string, on: boolean, actor: Actor): void => {
 			personOnly("ReviewSession", actor)
 			const start = startOf(day)
 			const [last] = rows(
 				sql,
 				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
 				"SELECT MAX(at) AS at FROM changes WHERE kind = 'agent' AND by = ? AND at >= ? AND at < ?",
-				agent,
+				bot,
 				start,
 				start + DAY,
 			)
@@ -330,13 +328,13 @@ export const makeSessions = (sql: Sql, records: Records) => {
 				throw refusal("NotFound")
 			}
 			if (!on) {
-				sql.run("DELETE FROM session_reviews WHERE agent = ? AND day = ?", agent, start / DAY)
+				sql.run("DELETE FROM session_reviews WHERE bot = ? AND day = ?", bot, start / DAY)
 				return
 			}
 			sql.run(
-				`INSERT INTO session_reviews (agent, day, through, by, at) VALUES (?, ?, ?, ?, ?)
+				`INSERT INTO session_reviews (bot, day, through, by, at) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT DO UPDATE SET through = excluded.through, by = excluded.by, at = excluded.at`,
-				agent,
+				bot,
 				start / DAY,
 				last.at,
 				actor.for ?? actor.by,
@@ -349,9 +347,9 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 * first. Each change is put back on its own: one that can't be (the field
 		 * has moved on since) is left, and its line says why. Only a person may.
 		 */
-		undo: (agent: string, day: string, actor: Actor, key: string): UndoRun => {
+		undo: (bot: string, day: string, actor: Actor, key: string): UndoRun => {
 			personOnly("UndoSession", actor)
-			return run(agent, day, actor, key)
+			return run(bot, day, actor, key)
 		},
 
 		/**
@@ -359,9 +357,9 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 * undo itself is run and then taken back whole, so the plan is what the
 		 * run would be if nothing changes in between. Only a person may.
 		 */
-		plan: (agent: string, day: string, actor: Actor): UndoRun => {
+		plan: (bot: string, day: string, actor: Actor): UndoRun => {
 			personOnly("UndoSession", actor)
-			return tryOut(sql, () => run(agent, day, actor, `plan:${agent}:${day}:${actor.at}`))
+			return tryOut(sql, () => run(bot, day, actor, `plan:${bot}:${day}:${actor.at}`))
 		},
 	}
 }

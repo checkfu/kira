@@ -91,7 +91,7 @@ const contentOf = (blocks: ReadonlyArray<Block>) => toMarkdown(blocks).trimEnd()
 
 /**
  * An item's words as the editor would write them. The board keeps an item as it was written
- * (an agent's "*  a" stays so); the editor writes its own way ("- a"). Words are compared in
+ * (a bot's "*  a" stays so); the editor writes its own way ("- a"). Words are compared in
  * the editor's way, so reading an item and writing it back is not a change.
  */
 export const asEdited = (content: string) => contentOf(fromMarkdown(content))

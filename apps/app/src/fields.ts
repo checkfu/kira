@@ -14,7 +14,7 @@ import {
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
-import type { AgentChoice } from "./Kira.ts"
+import type { BotChoice } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 
@@ -220,26 +220,26 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 })
 
 /**
- * The delegate field. A picker offers the agents that can be given work, and
+ * The delegate field. A picker offers the bots that can be given work, and
  * keeps the one named now (`current`) even if it was disconnected, so its name
- * still shows; a list shows every agent ever named (`current: "all"`).
+ * still shows; a list shows every bot ever named (`current: "all"`).
  */
 export const delegateField = (
-	agents: ReadonlyArray<AgentChoice>,
+	bots: ReadonlyArray<BotChoice>,
 	current: string | null | "all" = null,
 ): Property => ({
 	key: "delegate",
 	label: "Delegate",
 	kind: "person",
-	empty: "No agent",
+	empty: "No bot",
 	emptyAs: "dash",
-	options: agents.flatMap((agent) =>
-		current === "all" || agent.connected || agent.id === current
+	options: bots.flatMap((bot) =>
+		current === "all" || bot.connected || bot.id === current
 			? [
 					{
-						value: agent.id,
-						label: agent.client,
-						glyph: { _tag: "Person" as const, id: agent.id, name: agent.client, agent: true },
+						value: bot.id,
+						label: bot.client,
+						glyph: { _tag: "Person" as const, id: bot.id, name: bot.client, agent: true },
 					},
 				]
 			: [],
@@ -249,12 +249,12 @@ export const delegateField = (
 export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
-	agents: ReadonlyArray<AgentChoice> = [],
+	bots: ReadonlyArray<BotChoice> = [],
 ): ReadonlyArray<Property> => [
 	...issueFields,
 	assigneeField(people),
-	// in a list an issue with no agent shows nothing there, not a dash
-	{ ...delegateField(agents, "all"), emptyAs: "blank" },
+	// in a list an issue with no bot shows nothing there, not a dash
+	{ ...delegateField(bots, "all"), emptyAs: "blank" },
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 	{

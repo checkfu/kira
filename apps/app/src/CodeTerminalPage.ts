@@ -7,8 +7,8 @@ import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { mayMove } from "./CodeRows.ts"
 import {
-	AgentNames,
-	Agents,
+	BotNames,
+	Bots,
 	CodeGet,
 	GetMe,
 	liveProjectsOf,
@@ -159,9 +159,9 @@ export const CodeTerminalPage = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
+		agents: { query: Bots, args: () => ({}) },
 		// every member's agents, by name: a watcher reads which agent asked too
-		named: { query: AgentNames, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ line: null, live: false }),

@@ -54,7 +54,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 			() => new Answered({ status: 401, message: "Signed out" }),
 		)
 		const at = yield* Clock.currentTimeMillis
-		return yield* askBoard(() => board.agents.admit(email, null, "screen", at))
+		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
 	})
 
 	/** Deletes the bytes nothing points at any more. Runs behind an upload and after a purge. */

@@ -44,7 +44,7 @@ export const Message = Schema.Struct({
 	parent: Schema.NullOr(Id),
 	/** Who it is from: a member's address, or the id of a contact an import brought in. */
 	author: Schema.String,
-	/** Who wrote it: the author, or the agent acting for them. */
+	/** Who wrote it: the author, or the bot acting for them. */
 	by: Schema.String,
 	body: MessageWords,
 	/** Retracted: the thread keeps its place, and restoring it brings it back. */
@@ -130,8 +130,8 @@ const tableOf = (homeType: Value): string =>
 /**
  * Who may take down something written for a person (retract a message,
  * archive an update): its writer, or the person it was written for, who
- * answers for what their agents write. An agent never touches a person's
- * own, nor another agent's.
+ * answers for what their bots write. A bot never touches a person's
+ * own, nor another bot's.
  */
 export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => {
 	const writer = record["by"] === actor.by

@@ -56,7 +56,7 @@ export const File = Schema.Struct({
 	kind: Kind,
 	size: Schema.Int,
 	digest: Digest,
-	/** Who uploaded it: a person, or the agent acting for them. */
+	/** Who uploaded it: a person, or the bot acting for them. */
 	uploader: Schema.String,
 	uploadedAt: Schema.Int,
 	homeType: Schema.NullOr(FileHome),

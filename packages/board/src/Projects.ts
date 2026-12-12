@@ -115,7 +115,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
 	}
 	/**
-	 * Agents name projects, so no two live projects share a name: a second
+	 * Bots name projects, so no two live projects share a name: a second
 	 * one would make every command that names it a question.
 	 */
 	const nameIsFree = (title: string, except: string) => {
