@@ -446,7 +446,7 @@ export class CodeHost extends Rpc.make("CodeHost", {
 
 /** Starts a hosted session's run again after the host did not start it. Only its owner. */
 export class CodeRetry extends Rpc.make("CodeRetry", {
-	payload: { id: Id },
+	payload: { id: Id, key: Key },
 	success: CodeSession,
 	error: Refused,
 }) {}
