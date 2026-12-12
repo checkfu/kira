@@ -20,7 +20,8 @@ import { makeStars } from "./Stars.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
-import { automationType, makeAutomations } from "./Automations.ts"
+import { automationRunType, automationType, makeAutomations } from "./Automations.ts"
+import type { Automations } from "./Automations.ts"
 import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
@@ -83,11 +84,18 @@ const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArr
  * `said` hears what the board has no one to refuse to: a stored row it had to
  * leave out of an answer. Whoever holds the board says where that goes.
  */
+/** Who hears each line of history besides people and bots: automations, once they are made. */
+interface Hearing {
+	automations?: Automations
+}
+
 export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	const bots = makeBots(sql, people)
 	const notices = makeNotices(sql)
+	// automations hear each line once they are made: none listens while the board is put together
+	const hearing: Hearing = {}
 	const botMentions = makeBotMentions(sql)
 	const records = makeRecords(
 		sql,
@@ -111,11 +119,18 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			deployType(),
 			dashboardType(),
 			automationType(sql),
+			automationRunType(),
 		],
 		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
 			notices.tell(line)
 			botMentions.tell(line)
+			// what an automation makes of a change never stops the change itself
+			try {
+				hearing.automations?.heard(line)
+			} catch (error) {
+				said(`automations: a change could not be heard: ${String(error)}`)
+			}
 		},
 	)
 	const setting = (name: string): string | undefined =>
@@ -151,6 +166,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		const bot = bots.get(id)
 		return bot !== undefined && bot.connected && !bot.paused && bot.mayWrite
 	})
+	hearing.automations = automations
 	const errors = makeErrors(
 		sql,
 		records,

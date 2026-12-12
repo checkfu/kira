@@ -32,8 +32,11 @@ import {
 } from "./Errors.ts"
 import { Deploy } from "./Deploys.ts"
 import {
+	Admitted,
 	Automation,
 	AutomationField,
+	AutomationRun,
+	TriggerKept,
 	AutomationVersion,
 	Definition,
 	DraftSaved,
@@ -1001,7 +1004,18 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		outward: Schema.Array(OutwardStep),
 		policies: Policies,
 		history: Schema.Array(Change),
+		/** its newest runs */
+		runs: Schema.Array(AutomationRun).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** what became of its newest triggers, kept thirty days */
+		triggers: Schema.Array(TriggerKept).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
+	error: Refused,
+}) {}
+
+/** Runs an automation that is on, now, by hand; the run is for the caller. The key makes a retry one run. */
+export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
+	payload: { id: Id, key: Key },
+	success: Admitted,
 	error: Refused,
 }) {}
 
@@ -1465,6 +1479,7 @@ export const Api = RpcGroup.make(
 	AutomationSaveDraft,
 	AutomationTurnOn,
 	AutomationTurnOff,
+	AutomationRunNow,
 	QuestionAsk,
 	TableList,
 	TableGet,

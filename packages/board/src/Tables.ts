@@ -1236,4 +1236,8 @@ CREATE TRIGGER automations_purged AFTER DELETE ON automations BEGIN
 	DELETE FROM automation_runs WHERE automation = old.id;
 END;
 `,
+	`
+-- A run is a record whose facts the server writes: it needs the time of the last one.
+ALTER TABLE automation_runs ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+`,
 ]
