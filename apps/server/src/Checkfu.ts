@@ -8,6 +8,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import type * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
@@ -48,6 +49,32 @@ const Credential = Schema.Struct({
 	provider: Schema.String,
 	revoked_at: Schema.optional(Schema.NullOr(Schema.String)),
 })
+
+const Vault = Schema.Struct({
+	id: Schema.String,
+	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
+/** A credential kept on the host, as it lists one: where it applies, never its secret. */
+const VaultCredential = Schema.Struct({
+	id: Schema.String,
+	auth: Schema.Struct({
+		type: Schema.String,
+		scope: Schema.optional(
+			Schema.Struct({ match: Schema.String, targets: Schema.Array(Schema.String) }),
+		),
+	}),
+	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
+/**
+ * Whether a credential scoped to these addresses is for a repository: one of
+ * them is the repository's whole address, as the host's guide says to write
+ * it. Not one for its owner or for the site, which was saved for something
+ * wider than this. The host matches by case, so this does too.
+ */
+export const covers = (targets: ReadonlyArray<string>, repo: string): boolean =>
+	targets.includes(repo)
 
 const Created = Schema.Struct({ id: Schema.String })
 
@@ -211,7 +238,11 @@ export const hostSettings = Effect.gen(function* () {
 })
 export type HostSettings = { readonly url: string; readonly key: Redacted.Redacted }
 
-export const makeCheckfu = (settings: HostSettings) =>
+/** `client`: how the host is reached; the network's, unless a test stands in for the host. */
+export const makeCheckfu = (
+	settings: HostSettings,
+	client: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+) =>
 	Effect.gen(function* () {
 		const base = settings.url.trim().replace(/\/+$/u, "")
 		const key = settings.key
@@ -337,6 +368,34 @@ export const makeCheckfu = (settings: HostSettings) =>
 		})
 
 		/**
+		 * The credential the host keeps for a repository, with its vault: the
+		 * first that is scoped to the repository's address. None for a public
+		 * repository, or one nobody saved a credential for. Read at each start,
+		 * so one saved or replaced since is the one used; nothing of it is kept here.
+		 */
+		const accessTo = (repo: string) =>
+			Effect.gen(function* () {
+				for (const vault of yield* all("/v1/vaults", Vault)) {
+					if (vault.archived_at) {
+						continue
+					}
+					const credential = (yield* all(
+						`/v1/vaults/${vault.id}/credentials`,
+						VaultCredential,
+					)).find(
+						(each) =>
+							!each.archived_at &&
+							each.auth.scope?.match === "prefix" &&
+							covers(each.auth.scope.targets, repo),
+					)
+					if (credential !== undefined) {
+						return { vault: vault.id, credential: credential.id }
+					}
+				}
+				return undefined
+			})
+
+		/**
 		 * Starts a session with its first message. `attempt` is the idempotency key: the same attempt sent
 		 * again returns the same session, and a new attempt starts afresh after a failed one.
 		 */
@@ -346,10 +405,13 @@ export const makeCheckfu = (settings: HostSettings) =>
 			readonly model: string
 			readonly title: string
 			readonly text: string
+			/** The repository it works on, cloned into its workspace; none for an empty one. */
+			readonly repo?: string | undefined
 		}) =>
 			Effect.gen(function* () {
 				const agent = yield* agentFor(options.model)
 				const environment_id = yield* environmentId
+				const access = options.repo === undefined ? undefined : yield* accessTo(options.repo)
 				const session = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/sessions").pipe(
@@ -359,6 +421,15 @@ export const makeCheckfu = (settings: HostSettings) =>
 							environment_id,
 							title: options.title,
 							metadata: { kira_session: options.kiraId },
+							...(options.repo === undefined
+								? {}
+								: { resources: [{ type: "github_repository", url: options.repo }] }),
+							...(access === undefined
+								? {}
+								: {
+										vault_ids: [access.vault],
+										machine_credentials: [{ credential_id: access.credential }],
+									}),
 							initial_events: [userMessage(options.text)],
 						}),
 					),
@@ -431,7 +502,7 @@ export const makeCheckfu = (settings: HostSettings) =>
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			follow,
 		}
-	}).pipe(Effect.provide(FetchHttpClient.layer))
+	}).pipe(Effect.provide(client))
 export type Checkfu = Effect.Success<ReturnType<typeof makeCheckfu>>
 
 /** One feed item as a server-sent event. */

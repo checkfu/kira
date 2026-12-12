@@ -19,6 +19,33 @@ export const ProjectStatus = Schema.Literals([
 ])
 export type ProjectStatus = typeof ProjectStatus.Type
 
+/**
+ * Where a project's code is kept: a repository's address, whole, and nothing
+ * else. Coding sessions of the project work on it.
+ */
+export const Repo = Schema.String.check(
+	Schema.isPattern(
+		/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/u,
+	),
+	Schema.makeFilter((repo: string) => !repo.endsWith(".git") && !/\/\.{1,2}$/u.test(repo)),
+)
+export type Repo = typeof Repo.Type
+
+/** A repository as people say it: its owner and its name. */
+export const repoName = (repo: string): string => repo.slice("https://github.com/".length)
+
+/**
+ * A repository's address from what a person typed or pasted: spaces, a last
+ * slash and a ".git" are theirs to leave in. Undefined when it is not one.
+ */
+export const repoFrom = (typed: string): Repo | undefined => {
+	const address = typed
+		.trim()
+		.replace(/\/+$/u, "")
+		.replace(/\.git$/u, "")
+	return Schema.is(Repo)(address) ? address : undefined
+}
+
 export const ProjectFields = {
 	title: Title,
 	description: Description,
@@ -27,6 +54,7 @@ export const ProjectFields = {
 	lead: Schema.NullOr(Email),
 	start: Schema.NullOr(Day),
 	target: Schema.NullOr(Day),
+	repo: Schema.NullOr(Repo),
 }
 
 export const ProjectField = Schema.Literals([
@@ -37,6 +65,7 @@ export const ProjectField = Schema.Literals([
 	"lead",
 	"start",
 	"target",
+	"repo",
 	"archived",
 ])
 
@@ -109,7 +138,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -255,7 +284,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done,

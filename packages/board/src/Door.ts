@@ -4,7 +4,7 @@ import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { personOnly } from "./People.ts"
-import { SENT_TO_HOST } from "./CodeSessions.ts"
+import { pushesTo, SENT_TO_HOST } from "./CodeSessions.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { dayOf as utcDayOf } from "./Sessions.ts"
 import { OPEN } from "./Issues.ts"
@@ -234,6 +234,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 									`Model: ${given.model ?? "the host's first"}`,
 									// what a yes sends out of Kira, said where the yes is given
 									SENT_TO_HOST,
+									// a project with a repository: a yes lets the session push a branch there
+									...(project === undefined || project.repo === null
+										? []
+										: [pushesTo(project.repo)]),
 								]
 							: [
 									`Machine: ${machine.name}`,
