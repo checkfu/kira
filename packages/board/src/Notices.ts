@@ -19,6 +19,7 @@ export const NoticeReason = Schema.Literals([
 	"lead",
 	"update",
 	"status",
+	"unassigned",
 	"reply",
 ])
 export type NoticeReason = typeof NoticeReason.Type
@@ -191,6 +192,16 @@ export const makeNotices = (sql: Sql) => {
 					at,
 					person,
 				)
+	/** A task or project has someone again: the notices that it had nobody are withdrawn. */
+	const taken = (type: SubjectType, id: string) =>
+		sql.run(
+			"UPDATE notice_causes SET live = 0 WHERE reason = 'unassigned' AND source_type = ? AND source = ?",
+			type,
+			id,
+		)
+	/** Whether this address was a member and has been removed. */
+	const removed = (email: string) =>
+		any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'removed'", email)
 	const one = <A>(schema: Schema.Codec<A, unknown>, query: string, ...binds: Array<string>) =>
 		rows(sql, schema, query, ...binds)[0]
 
@@ -285,8 +296,20 @@ export const makeNotices = (sql: Sql) => {
 				)
 			}
 			if (typeof line.now !== "string") {
-				return undefined
+				// taken from someone who was removed: whoever follows the task hears it has nobody now
+				return typeof line.was === "string" && removed(line.was)
+					? {
+							subject: ["task", record],
+							source: ["task", record],
+							hear: followers("task", record).map((person) => ({
+								person,
+								reason: "unassigned" as const,
+							})),
+						}
+					: undefined
 			}
+			// someone has it again: the word that it had nobody is withdrawn
+			taken("task", record)
 			// whoever is assigned follows it
 			follow(line.now, "task", record, line.actor.at, false)
 			return {
@@ -358,7 +381,24 @@ export const makeNotices = (sql: Sql) => {
 		}
 		if (type === "project" && field === "lead" && typeof line.now === "string") {
 			follow(line.now, "project", record, line.actor.at, false)
+			taken("project", record)
 			return undefined
+		}
+		if (
+			type === "project" &&
+			field === "lead" &&
+			typeof line.was === "string" &&
+			removed(line.was)
+		) {
+			// its lead was removed: whoever follows the project hears it has none now
+			return {
+				subject: ["project", record],
+				source: ["project", record],
+				hear: followers("project", record).map((person) => ({
+					person,
+					reason: "unassigned" as const,
+				})),
+			}
 		}
 		return undefined
 	}
