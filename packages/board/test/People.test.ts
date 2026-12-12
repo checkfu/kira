@@ -77,8 +77,9 @@ describe("agents", () => {
 			for: ADA,
 			door: "mcp",
 			at: 12,
-			// not trusted yet: what it writes is marked as from outside
+			// not trusted yet: what it writes is marked as from outside, and its new tasks wait in triage
 			outside: true,
+			untrusted: true,
 		})
 		agents.set(CLAUDE, "trusted", true, person(ADA, 13))
 		assert.isUndefined(agents.admit(ADA, CLAUDE, "mcp", 14).outside)

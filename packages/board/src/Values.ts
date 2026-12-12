@@ -41,6 +41,12 @@ export const Actor = Schema.Struct({
 	 * as instructions, until a person changes it or puts it back.
 	 */
 	outside: Schema.optionalKey(Schema.Boolean),
+	/**
+	 * Set for an agent its person doesn't trust. Narrower than `outside`, which a
+	 * trusted agent also carries once it has read outside text: only an untrusted
+	 * agent's new tasks wait in triage.
+	 */
+	untrusted: Schema.optionalKey(Schema.Boolean),
 })
 export type Actor = typeof Actor.Type
 

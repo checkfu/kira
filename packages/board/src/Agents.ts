@@ -74,11 +74,22 @@ export const actorOf = (
 		? { by: emailOf(member), kind: "person", for: emailOf(member), door, at }
 		: { by: agent, kind: "agent", for: emailOf(member), door, at }
 
+/** The UTC day a moment falls on: an agent's session is one such day. */
+const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
+
 export const makeAgents = (sql: Sql, people: People) => {
 	const get = (id: string): Agent | undefined => {
 		const [row] = rows(sql, Row, `${SELECT} WHERE id = ?`, id)
 		return row === undefined ? undefined : shown(row)
 	}
+	const marked = (agent: string, at: number): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ why: Schema.String }),
+			"SELECT why FROM session_marks WHERE agent = ? AND day = ?",
+			agent,
+			dayOf(at),
+		)[0]?.why
 	/** An agent its person may change: theirs, and only by them, on a screen. */
 	const own = (id: string, actor: Actor): Agent => {
 		const agent = get(id)
@@ -167,6 +178,23 @@ export const makeAgents = (sql: Sql, people: People) => {
 		},
 
 		get,
+
+		/**
+		 * Marks an agent's session of that day as having been handed something
+		 * from outside the team: once, with the first thing that did it. The
+		 * door calls it before it answers with such a thing.
+		 */
+		mark: (agent: string, at: number, why: string): void => {
+			sql.run(
+				"INSERT OR IGNORE INTO session_marks (agent, day, at, why) VALUES (?, ?, ?, ?)",
+				agent,
+				dayOf(at),
+				at,
+				why,
+			)
+		},
+		/** What marked an agent's session of that day, if anything has. */
+		marked,
 		/** The connected agents an app calls by this name ("Claude"), whatever the case. */
 		connectedNamed: (client: string): ReadonlyArray<Agent> =>
 			rows(
@@ -221,8 +249,15 @@ export const makeAgents = (sql: Sql, people: People) => {
 				}
 			}
 			const actor = actorOf(member, agent, door, at)
-			// what an agent its person doesn't trust writes is marked as from outside
-			return agent !== null && get(agent)?.trusted !== true ? { ...actor, outside: true } : actor
+			// what an agent its person doesn't trust writes is marked as from outside, and so is
+			// what a trusted one writes once its session today was handed something from outside
+			if (agent === null) {
+				return actor
+			}
+			if (get(agent)?.trusted !== true) {
+				return { ...actor, outside: true, untrusted: true }
+			}
+			return marked(agent, at) === undefined ? actor : { ...actor, outside: true }
 		},
 	}
 }

@@ -289,7 +289,12 @@ describe("projects", () => {
 describe("triage", () => {
 	it("a task filed from outside starts in triage whatever it asked for; a trusted agent's doesn't", () => {
 		const { tasks } = board()
-		const untrusted: Actor = { ...claude, outside: true }
+		const untrusted: Actor = { ...claude, outside: true, untrusted: true }
+		// a trusted agent that read outside text writes outside, and files as usual
+		assert.strictEqual(
+			tasks.file({ id: "e", title: "Marked" }, { ...claude, outside: true }, "k0").status,
+			"backlog",
+		)
 		assert.strictEqual(
 			tasks.file({ id: "a", title: "From outside", status: "todo" }, untrusted, "k1").status,
 			"triage",

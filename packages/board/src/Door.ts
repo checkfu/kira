@@ -642,6 +642,21 @@ const HeldOne = Schema.Struct({
 })
 
 /** How many tasks and projects an agent makes or archives in a day before the next waits for a yes. */
+/** Whether an answer carries anything flagged as from outside: `outside: true`, or the fields that are. */
+const carriesOutside = (value: unknown): boolean => {
+	if (Array.isArray(value)) {
+		return value.some(carriesOutside)
+	}
+	if (typeof value !== "object" || value === null) {
+		return false
+	}
+	return Object.entries(value).some(([name, inner]) =>
+		name === "outside"
+			? inner === true || (Array.isArray(inner) && inner.length > 0)
+			: carriesOutside(inner),
+	)
+}
+
 const ALLOWANCE = 20
 /** The commands that make or archive a task or a project: the ones that can be held. */
 const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
@@ -806,6 +821,24 @@ export const makeDoor = (board: Board) => {
 				}
 			})
 	}
+	/**
+	 * Outside before handover: an answer that carries anything from outside the
+	 * team marks the agent's session before it is given, so what the agent writes
+	 * after reading it is stamped outside too. An untrusted agent is outside already.
+	 */
+	const handing = <A>(call: DoorCall, why: string, answer: A, carries?: () => boolean): A => {
+		if (
+			call.actor.kind === "agent" &&
+			call.actor.outside !== true &&
+			(carries === undefined ? carriesOutside(answer) : carries())
+		) {
+			board.agents.mark(call.actor.by, call.actor.at, why)
+		}
+		return answer
+	}
+	/** Whether a text field a list shows of a record was written from outside. */
+	const shownOutside = (type: "task" | "project" | "message", id: string, field: string) =>
+		board.outside(type, id).some((each) => each === field || each === "created")
 	const outsideOf = (type: "task" | "project", id: string) => {
 		const fields = board.outside(type, id).filter((field) => field !== "archived")
 		return fields.length === 0 ? {} : { outside: fields }
@@ -1583,6 +1616,47 @@ export const makeDoor = (board: Board) => {
 		return projectSummaryOf(project, call)
 	}
 
+	/** A task or a project in full: what `get` answers with. */
+	const read = (
+		given: { readonly key?: string | undefined; readonly project?: string | undefined },
+		call: DoorCall,
+	) => {
+		if (given.key !== undefined) {
+			const listed = findTask(given.key)
+			const task = board.tasks.get(listed.id)
+			return {
+				task: {
+					...summaryOf(listed, call),
+					description: task?.description ?? "",
+					filedAt: new Date(listed.createdAt).toISOString(),
+					activity: activityOf("task", listed.id),
+					...outsideOf("task", listed.id),
+					links: linksOf("task", listed.id),
+					...onIt("task", listed.id),
+					...threadOf("task", listed.id),
+				},
+			}
+		}
+		if (given.project !== undefined) {
+			const listed = findProject(given.project)
+			const page = board.tasks.list({ project: listed.id }, { take: TASKS_IN_A_PROJECT })
+			return {
+				project: {
+					...projectSummaryOf(listed, call),
+					description: board.projects.get(listed.id)?.description ?? "",
+					tasks: page.entries.map((task) => summaryOf(task, call)),
+					moreTasks: page.cursor !== null,
+					activity: activityOf("project", listed.id),
+					...outsideOf("project", listed.id),
+					links: linksOf("project", listed.id),
+					...onIt("project", listed.id),
+					updates: updatesOf(listed.id),
+					...threadOf("project", listed.id),
+				},
+			}
+		}
+		throw refusal("BadInput", "Give a task's key, or a project's name.")
+	}
 	const door = {
 		/** What waits for a yes in the caller's day session, and the answers given. */
 		approvals: (call: DoorCall) =>
@@ -1626,7 +1700,11 @@ export const makeDoor = (board: Board) => {
 				const lines = (given.after === undefined ? all.slice(-take) : all.slice(0, take)).map(
 					(line): ChangeLine => ({ ...line, on, outside: outside.get(line.change) ?? false }),
 				)
-				return answerOf(lines, all.length > lines.length && given.after !== undefined, given.after)
+				return handing(
+					call,
+					on,
+					answerOf(lines, all.length > lines.length && given.after !== undefined, given.after),
+				)
 			}
 			const day = utcDayOf(call.actor.at)
 			const from = Date.parse(`${day}T00:00:00Z`)
@@ -1636,10 +1714,14 @@ export const makeDoor = (board: Board) => {
 				given.mine === true ? { by: call.actor.by, from, until: from + 86_400_000 } : undefined,
 			)
 			const shownLines = given.after === undefined ? found.slice(-take) : found.slice(0, take)
-			return answerOf(
-				shownLines.map(changeLine),
-				given.after !== undefined && found.length > take,
-				given.after,
+			return handing(
+				call,
+				"the workspace's activity",
+				answerOf(
+					shownLines.map(changeLine),
+					given.after !== undefined && found.length > take,
+					given.after,
+				),
 			)
 		},
 
@@ -1653,6 +1735,8 @@ export const makeDoor = (board: Board) => {
 				},
 				session: `${call.actor.by}/${new Date(call.actor.at).toISOString().slice(0, 10)}`,
 				door: "mcp",
+				// its writes are stamped outside: its person doesn't trust it, or it read outside text today
+				marked: call.actor.outside === true,
 			}
 		},
 
@@ -1698,7 +1782,8 @@ export const makeDoor = (board: Board) => {
 				given.assignee === undefined &&
 				given.delegate === undefined &&
 				!/^(?:[A-Za-z]+-)?\d+$/u.test(words)
-			return {
+			const messages = onlyWords ? messagesWith(words) : []
+			const answer = {
 				tasks: page.entries.map((task) => summaryOf(task, call)),
 				more: page.cursor !== null,
 				cursor: page.cursor,
@@ -1713,50 +1798,23 @@ export const makeDoor = (board: Board) => {
 							)
 							.entries.map((project) => projectSummaryOf(project, call))
 					: [],
-				messages: onlyWords ? messagesWith(words) : [],
+				messages,
 			}
+			// a list shows titles and the found messages' words: only those can hand over outside text
+			const outsideTask = page.entries.find((task) => shownOutside("task", task.id, "title"))
+			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
+			return handing(
+				call,
+				outsideTask === undefined ? (outsideMessage?.in ?? "a search") : keyOf(outsideTask.number),
+				answer,
+				() => outsideTask !== undefined || outsideMessage !== undefined,
+			)
 		},
 
 		get: (
 			given: { readonly key?: string | undefined; readonly project?: string | undefined },
 			call: DoorCall,
-		) => {
-			if (given.key !== undefined) {
-				const listed = findTask(given.key)
-				const task = board.tasks.get(listed.id)
-				return {
-					task: {
-						...summaryOf(listed, call),
-						description: task?.description ?? "",
-						filedAt: new Date(listed.createdAt).toISOString(),
-						activity: activityOf("task", listed.id),
-						...outsideOf("task", listed.id),
-						links: linksOf("task", listed.id),
-						...onIt("task", listed.id),
-						...threadOf("task", listed.id),
-					},
-				}
-			}
-			if (given.project !== undefined) {
-				const listed = findProject(given.project)
-				const page = board.tasks.list({ project: listed.id }, { take: TASKS_IN_A_PROJECT })
-				return {
-					project: {
-						...projectSummaryOf(listed, call),
-						description: board.projects.get(listed.id)?.description ?? "",
-						tasks: page.entries.map((task) => summaryOf(task, call)),
-						moreTasks: page.cursor !== null,
-						activity: activityOf("project", listed.id),
-						...outsideOf("project", listed.id),
-						links: linksOf("project", listed.id),
-						...onIt("project", listed.id),
-						updates: updatesOf(listed.id),
-						...threadOf("project", listed.id),
-					},
-				}
-			}
-			throw refusal("BadInput", "Give a task's key, or a project's name.")
-		},
+		) => handing(call, given.key?.toUpperCase() ?? given.project ?? "a record", read(given, call)),
 
 		describe: () => ({
 			commands: COMMANDS.map((name) => ({
