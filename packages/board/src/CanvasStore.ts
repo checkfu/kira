@@ -262,3 +262,12 @@ export const dropUnnamed = (sql: Sql, file: string, shown: number): void =>
 		file,
 		file,
 	)
+
+/** Keeps only the newest `keep` versions of a file. */
+export const dropOld = (sql: Sql, file: string, keep: number): void =>
+	sql.run(
+		`DELETE FROM design_versions WHERE file = ?1 AND mark NOT IN (
+			SELECT mark FROM design_versions WHERE file = ?1 ORDER BY mark DESC LIMIT ?2)`,
+		file,
+		keep,
+	)

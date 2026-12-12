@@ -4,7 +4,15 @@ import { apply, layersIn, pagesOf as pagesIn } from "./Canvas.ts"
 import type { Home, Op } from "./Canvas.ts"
 import { pageHtml } from "./CanvasHtml.ts"
 import type { Drawn } from "./CanvasHtml.ts"
-import { canvasOf, dropUnnamed, keepVersion, layersOf, opened, pagesOf } from "./CanvasStore.ts"
+import {
+	canvasOf,
+	dropOld,
+	dropUnnamed,
+	keepVersion,
+	layersOf,
+	opened,
+	pagesOf,
+} from "./CanvasStore.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import type { Records } from "./Records.ts"
@@ -145,6 +153,9 @@ export type CanvasEdited = typeof CanvasEdited.Type
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
 export const CANVAS_OPS = 500
 
+/** How many versions of a canvas are kept: an older line of its history can no longer be undone. */
+export const VERSIONS = 200
+
 /** How many edits back an op's id is still known; an older one sent again is answered Changed. */
 const KEPT = 1000
 
@@ -248,9 +259,12 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 					mark,
 					actor,
 					key ?? `canvas:${id}:${first}`,
-					SITTING,
+					// a person's edit is a line of its own, so the undo key puts back one step; an
+					// agent's many small calls in one sitting are one line
+					key === undefined ? 0 : SITTING,
 				)
 				dropUnnamed(sql, id, mark)
+				dropOld(sql, id, VERSIONS)
 				const seq = opened(sql, id).seq
 				for (const op of done) {
 					sql.run("INSERT INTO design_ops (file, id, seq) VALUES (?, ?, ?)", id, op, seq)

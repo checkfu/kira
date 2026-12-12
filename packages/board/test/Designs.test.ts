@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import type { Op } from "../src/Canvas.ts"
 import { makeBoard } from "../src/Board.ts"
-import { FIRST_PAGE } from "../src/Designs.ts"
+import { FIRST_PAGE, VERSIONS } from "../src/Designs.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -209,7 +209,7 @@ describe("a design file", () => {
 		)
 	})
 
-	it("keeps an edit as a line of its history: a sitting's edits are one line, undone and redone whole", () => {
+	it("keeps each edit as a line of its history, undone and redone a step at a time", () => {
 		const made = board()
 		const lines = () => made.history("doc", "f").filter((line) => line.field === "canvas")
 		const shown = () =>
@@ -221,21 +221,20 @@ describe("a design file", () => {
 		made.designs.edit("f", 0, [title], ada(21))
 		assert.deepStrictEqual(
 			lines().map((line) => line.by),
-			[ADA],
+			[ADA, ADA],
 		)
-		const [line] = lines()
 		const before = made.designs.edit("f", 0, [], ada(22)).seq
-		made.undo(line?.seq ?? 0, ada(30), "undo")
-		assert.deepStrictEqual(shown(), [])
-		// a screen that held the layers is told they are gone
+		// the undo key takes the latest: the text goes, the frame stays
+		made.undo(lines().at(-1)?.seq ?? 0, ada(30), "undo")
+		assert.deepStrictEqual(shown(), ["card"])
+		// a screen that held the text is told it is gone
 		assert.deepStrictEqual(
 			made.designs
 				.edit("f", before, [], ada(31))
 				.layers.map((layer) => `${layer.id}: ${layer.deleted}`),
-			["card: true", "title: true"],
+			["title: true"],
 		)
 		const undone = lines().at(-1)
-		assert.strictEqual(undone?.undoes, line?.seq)
 		made.undo(undone?.seq ?? 0, ada(32), "redo")
 		assert.deepStrictEqual(shown(), ["card", "title"])
 	})
@@ -255,9 +254,9 @@ describe("a design file", () => {
 		assert.strictEqual(made.designs.edit("f", 0, [], ada(31)).layers.length, 2)
 	})
 
-	it("keeps only the versions its history names", () => {
+	it("keeps the newest versions only: an old line can then no longer be undone", () => {
 		const made = board()
-		for (let step = 0; step < 6; step += 1) {
+		for (let step = 0; step < VERSIONS + 5; step += 1) {
 			made.designs.edit(
 				"f",
 				0,
@@ -273,8 +272,7 @@ describe("a design file", () => {
 				ada(20 + step),
 			)
 		}
-		// one sitting: one line, so the version before it and the one shown
-		assert.strictEqual(made.designs.versions("f"), 2)
+		assert.strictEqual(made.designs.versions("f"), VERSIONS)
 	})
 
 	it("is only a design file's: a doc has no canvas", () => {

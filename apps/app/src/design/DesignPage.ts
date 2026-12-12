@@ -1,5 +1,8 @@
 import { placeBetween } from "@kira/board/Body"
+import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
+import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
+import type { Doc } from "@kira/board/Docs"
 import { Command, Head, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -11,6 +14,7 @@ import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { Camera, stepZoom, zoomAt, zoomLabel } from "../ui/uicontext/components/canvas/Camera.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -164,7 +168,7 @@ const STARTS = {
 		kind: "text",
 		name: "",
 		content: "Text",
-		styles: { "font-size": "16px", "line-height": "1.4" },
+		styles: { "font-size": "16px", "line-height": "1.4", "white-space": "pre-wrap" },
 	},
 	box: {
 		kind: "frame",
@@ -182,6 +186,23 @@ const STARTS = {
 
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
 
+/** The canvas as the engine holds it, to write a layer out as HTML. */
+const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => ({
+	pages: new Map((canvas?.pages ?? []).map((page) => [page.id, page])),
+	layers: new Map(
+		(canvas?.layers ?? []).map((layer) => [
+			layer.id,
+			{ ...layer, styles: new Map(Object.entries(layer.styles)) },
+		]),
+	),
+	seen: new Set(),
+})
+
+const layerHtml = (canvas: EngineCanvas, id: string): string => {
+	const layer = canvas.layers.get(id)
+	return layer === undefined ? "" : writeLayer(canvas, layer)
+}
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadStyle", "That value can't be used there."],
@@ -189,6 +210,10 @@ const REFUSED = new Map([
 	["NotThere", "That layer is gone."],
 	["Changed", "Someone changed that first. Try again."],
 ])
+
+const readFile = (queries: {
+	readonly file: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>
+}) => Option.getOrUndefined(AsyncResult.value(queries.file))?.doc
 
 const readCanvas = (queries: { readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown> }) =>
 	Option.getOrUndefined(AsyncResult.value(queries.canvas))
@@ -201,6 +226,8 @@ export const DesignPage = Html.component({
 		/** the page shown; null until one is picked: the first */
 		page: Schema.NullOr(Schema.String),
 		selected: Schema.NullOr(Schema.String),
+		/** the text whose words are being typed on the canvas */
+		typing: Schema.NullOr(Schema.String),
 		camera: Camera,
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -210,7 +237,7 @@ export const DesignPage = Html.component({
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id, since: 0, ops: [] }) },
 	},
 }).make({
-	init: () => ({ page: null, selected: null, camera: FIRST_VIEW, error: null }),
+	init: () => ({ page: null, selected: null, typing: null, camera: FIRST_VIEW, error: null }),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
 		const layers = canvas?.layers ?? []
@@ -238,6 +265,18 @@ export const DesignPage = Html.component({
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer }) => $.evolve({ selected: layer }),
 			PressedLayer: ({ layer }) => $.evolve({ selected: layer }),
+			OpenedText: ({ layer }) =>
+				readFile($.queries)?.archived === true
+					? $.evolve({ selected: layer })
+					: $.evolve({ selected: layer, typing: layer }),
+			ClosedText: ({ layer, content }) => {
+				const text = layers.find((each) => each.id === layer)
+				return content === null || text === undefined || content === text.content
+					? $.evolve({ typing: null })
+					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
+							typing: null,
+						})
+			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			ClickedZoom: ({ direction }) =>
 				$.evolve({
@@ -338,7 +377,7 @@ export const DesignPage = Html.component({
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.file))?.doc.title ?? "Design"),
 	],
 	view: (h, model) => {
-		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
+		const file = readFile(h.queries)
 		const canvas = readCanvas(h.queries)
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const layers = canvas?.layers ?? []
@@ -396,6 +435,11 @@ export const DesignPage = Html.component({
 					page !== undefined && !locked && add("frame", "Frame"),
 					selected !== undefined && !locked && add("text", "Text"),
 					selected !== undefined && !locked && add("box", "Rectangle"),
+					selected !== undefined &&
+						CopyButton(h, {
+							key: `copy:${selected.id}`,
+							props: { value: layerHtml(engineCanvas(canvas), selected.id), label: "Copy HTML" },
+						}),
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(
@@ -435,6 +479,7 @@ export const DesignPage = Html.component({
 						tops,
 						inside,
 						selected: model.selected,
+						typing: model.typing,
 						to: (message) => message,
 					},
 					model.error !== null &&
