@@ -74,6 +74,8 @@ export const PERSON_ONLY = [
 	"PauseAutomations",
 	"RetryRun",
 	"RunDry",
+	"MakeBot",
+	"ChatWithBot",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

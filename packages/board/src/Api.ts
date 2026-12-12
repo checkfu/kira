@@ -3,6 +3,14 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Approval, Asked } from "./Approvals.ts"
 import {
+	BotChat,
+	ChatId,
+	HostedBot,
+	HostedBotChanges,
+	NewBotChat,
+	NewHostedBot,
+} from "./HostedBots.ts"
+import {
 	CodeSession,
 	CodeSessionField,
 	CodeSessionFilter,
@@ -180,6 +188,66 @@ export class Bots extends Rpc.make("Bots", {
 export class BotDisconnect extends Rpc.make("BotDisconnect", {
 	payload: { id: BotId },
 	success: Bot,
+	error: Refused,
+}) {}
+
+/** The caller's own bots that live in Kira, newest first. */
+export class HostedBots extends Rpc.make("HostedBots", {
+	success: Schema.Array(HostedBot),
+	error: Refused,
+}) {}
+
+/** Makes a bot that lives in Kira. Only a member, on a screen, where this workspace has a host. */
+export class HostedBotMake extends Rpc.make("HostedBotMake", {
+	payload: { bot: NewHostedBot },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** Changes a bot's name, look, instructions or model. Only its person. */
+export class HostedBotEdit extends Rpc.make("HostedBotEdit", {
+	payload: { id: BotId, edit: HostedBotChanges },
+	success: HostedBot,
+	error: Refused,
+}) {}
+
+/** Removes a bot that lives in Kira: it is disconnected, as any bot is. Only its person. */
+export class HostedBotRemove extends Rpc.make("HostedBotRemove", {
+	payload: { id: BotId },
+	success: Bot,
+	error: Refused,
+}) {}
+
+/** Asks the host to make a bot again, after it refused or couldn't be reached. */
+export class HostedBotRetry extends Rpc.make("HostedBotRetry", {
+	payload: { id: BotId },
+	error: Refused,
+}) {}
+
+/** The caller's chats with one of their bots, newest first. */
+export class BotChats extends Rpc.make("BotChats", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotChat),
+	error: Refused,
+}) {}
+
+/** One of the caller's chats. */
+export class BotChatGet extends Rpc.make("BotChatGet", {
+	payload: { id: ChatId },
+	success: BotChat,
+	error: Refused,
+}) {}
+
+/** Starts a chat with one of the caller's bots, with its first message. */
+export class BotChatStart extends Rpc.make("BotChatStart", {
+	payload: { chat: NewBotChat },
+	success: BotChat,
+	error: Refused,
+}) {}
+
+/** Asks for a chat's run again, after the host wouldn't start it. */
+export class BotChatRetry extends Rpc.make("BotChatRetry", {
+	payload: { id: ChatId },
 	error: Refused,
 }) {}
 
@@ -1453,6 +1521,15 @@ export const Api = RpcGroup.make(
 	Bots,
 	BotNames,
 	BotDisconnect,
+	HostedBots,
+	HostedBotMake,
+	HostedBotEdit,
+	HostedBotRemove,
+	HostedBotRetry,
+	BotChats,
+	BotChatGet,
+	BotChatStart,
+	BotChatRetry,
 	Pulse,
 	IssueList,
 	IssueCounts,

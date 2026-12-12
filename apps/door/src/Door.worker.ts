@@ -4,7 +4,13 @@ import {
 	OAuthAuthorizationServer,
 	OAuthResourceServer,
 } from "@cloudflare/workers-oauth-provider"
-import { ACTOR_HEADER, AGENT_HEADER, APP_URL_HEADER, SIGNED_OUT_HEADER } from "@kira/board/Handlers"
+import {
+	ACTOR_HEADER,
+	AGENT_HEADER,
+	APP_URL_HEADER,
+	BOT_KEY_HEADER,
+	SIGNED_OUT_HEADER,
+} from "@kira/board/Handlers"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
 	MACHINE_HEADER,
@@ -329,6 +335,32 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	return new Response(null, { status: 302, headers: approved.headers })
 }
 
+/** Where a bot that lives in Kira calls the door. */
+const BOT_MCP_PATH = "/bot/mcp"
+/** A bot's key: "kbt_" and 64 hex characters, as the server makes them. */
+const BOT_KEY = /^Bearer (kbt_[0-9a-f]{64})$/u
+
+/**
+ * A call from a bot that lives in Kira: its key, passed on for the server to check, and the
+ * workspace's MCP door answering as that bot. Anything else is refused here.
+ */
+const botCall = async (request: Request, env: Env) => {
+	const key = BOT_KEY.exec(request.headers.get("authorization") ?? "")?.[1]
+	if (key === undefined) {
+		return new Response("A bot's key is needed here.", {
+			status: 401,
+			headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
+		})
+	}
+	const forwarded = new Request(new URL("/mcp", "https://kira.internal"), request)
+	forwarded.headers.delete("authorization")
+	forwarded.headers.delete(ACTOR_HEADER)
+	forwarded.headers.delete(AGENT_HEADER)
+	forwarded.headers.set(BOT_KEY_HEADER, key)
+	forwarded.headers.set(APP_URL_HEADER, env.APP_URL)
+	return env.KIRA.fetch(forwarded)
+}
+
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
@@ -362,6 +394,11 @@ export default {
 			}
 			if (url.pathname.startsWith(`${MACHINE_PATH}/`)) {
 				return asLine(await machine.fetch(withLineToken(clean), env, ctx))
+			}
+			// A bot that lives in Kira calls with its key, not a sign-in: the key goes to the server
+			// unread, and the server says which bot it opens the door for, if any.
+			if (url.pathname === BOT_MCP_PATH) {
+				return await botCall(clean, env)
 			}
 			if (
 				url.pathname === "/mcp" ||

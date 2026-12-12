@@ -113,3 +113,43 @@ describe("the agent door, to someone who has not signed in", () => {
 		assert.strictEqual(sent.length, 1)
 	})
 })
+
+describe("the door, to a bot that lives in Kira", () => {
+	const KEY = `kbt_${"0a".repeat(32)}`
+	it("passes its key on unread for the server to check, with nothing else that names anyone", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/bot/mcp", {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${KEY}`,
+				[ACTOR_HEADER]: "mallory@example.com",
+				[AGENT_HEADER]: `agent_${"f".repeat(32)}`,
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+		})
+		assert.strictEqual(await answer.text(), "the server answered")
+		const [forwarded] = sent
+		assert.strictEqual(new URL(forwarded?.url ?? "").pathname, "/mcp")
+		assert.strictEqual(forwarded?.headers.get("x-kira-bot-key"), KEY)
+		assert.isNull(forwarded?.headers.get("authorization") ?? null)
+		assert.isNull(forwarded?.headers.get(ACTOR_HEADER) ?? null)
+		assert.isNull(forwarded?.headers.get(AGENT_HEADER) ?? null)
+		assert.strictEqual(await forwarded?.text(), '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+	})
+
+	it("refuses a call with no key, or something else in its place, and the server hears nothing", async () => {
+		const { sent, ask } = setUp()
+		for (const authorization of [undefined, "Bearer nope", `Bearer ${KEY}x`]) {
+			const answer = await ask("/bot/mcp", {
+				method: "POST",
+				headers: authorization === undefined ? {} : { authorization },
+			})
+			assert.strictEqual(answer.status, 401)
+		}
+		// a key claimed in a header of the door's own is dropped like any other claim
+		const claimed = await ask("/bot/mcp", { method: "POST", headers: { "x-kira-bot-key": KEY } })
+		assert.strictEqual(claimed.status, 401)
+		assert.deepStrictEqual(sent, [])
+	})
+})

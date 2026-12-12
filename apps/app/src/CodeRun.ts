@@ -248,40 +248,47 @@ export class CodeFeed extends Context.Service<
 >()("kira/CodeFeed") {
 	static readonly layer = Layer.effect(
 		CodeFeed,
-		Effect.map(Effect.service(HttpClient.HttpClient), (client) => {
-			const http = client.pipe(HttpClient.filterStatusOk)
-			const once = (id: string, after: Ref.Ref<number>) =>
-				Stream.unwrap(
-					Effect.gen(function* () {
-						const from = yield* Ref.get(after)
-						const response = yield* http.get(`/api/code/sessions/${id}/feed`, {
-							urlParams: { after: String(from) },
-						})
-						return response.stream.pipe(
-							Stream.decodeText,
-							Stream.pipeThroughChannel(Sse.decodeDataSchema(CodeFeedItem)),
-							Stream.map(({ data }) => data),
-							Stream.tap((item) =>
-								item._tag === "Event"
-									? Ref.update(after, (seen) => Math.max(seen, item.event.seq))
-									: Effect.void,
-							),
-						)
-					}),
-				)
-			return {
-				follow: (id: string) =>
-					Stream.unwrap(
-						Effect.map(Ref.make(0), (after) =>
-							once(id, after).pipe(
-								Stream.repeat(Schedule.spaced("1 second")),
-								Stream.retry(Schedule.max([Schedule.exponential("1 second"), Schedule.recurs(5)])),
-							),
-						),
-					).pipe(Stream.catchCause(() => Stream.succeed<CodeFeedNews>({ _tag: "Lost" }))),
-			}
-		}),
+		Effect.map(Effect.service(HttpClient.HttpClient), (client) => ({
+			follow: (id: string) => feedAt(client, `/api/code/sessions/${id}/feed`),
+		})),
 	)
+}
+
+/**
+ * Follows a feed the server keeps of a run on the agents' host, at its path: stored events first,
+ * then live ones, reconnecting from the last event seen. A coding session's and a chat with a bot's
+ * are the same shape.
+ */
+export const feedAt = (
+	client: HttpClient.HttpClient,
+	path: string,
+): Stream.Stream<CodeFeedNews> => {
+	const http = client.pipe(HttpClient.filterStatusOk)
+	const once = (after: Ref.Ref<number>) =>
+		Stream.unwrap(
+			Effect.gen(function* () {
+				const from = yield* Ref.get(after)
+				const response = yield* http.get(path, { urlParams: { after: String(from) } })
+				return response.stream.pipe(
+					Stream.decodeText,
+					Stream.pipeThroughChannel(Sse.decodeDataSchema(CodeFeedItem)),
+					Stream.map(({ data }) => data),
+					Stream.tap((item) =>
+						item._tag === "Event"
+							? Ref.update(after, (seen) => Math.max(seen, item.event.seq))
+							: Effect.void,
+					),
+				)
+			}),
+		)
+	return Stream.unwrap(
+		Effect.map(Ref.make(0), (after) =>
+			once(after).pipe(
+				Stream.repeat(Schedule.spaced("1 second")),
+				Stream.retry(Schedule.max([Schedule.exponential("1 second"), Schedule.recurs(5)])),
+			),
+		),
+	).pipe(Stream.catchCause(() => Stream.succeed<CodeFeedNews>({ _tag: "Lost" })))
 }
 
 /** What the agent did with one message: its replies and its tool calls, in order. */

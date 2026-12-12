@@ -1,0 +1,511 @@
+import { Schema } from "effect"
+import { BotId, ClientName } from "./Bots.ts"
+import type { Bot } from "./Bots.ts"
+import { emailOf, personOnly } from "./People.ts"
+import type { People } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { Flag, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Email } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+/**
+ * Bots that live in Kira. A member makes one with a name and instructions; its brain runs on the
+ * agents' host, and it reaches the board through the door like any connected bot: as itself,
+ * acting for the member who made it, with that member's choices about what it may do. Its row in
+ * `bots` is its identity. Its row here is what it is, and what the host made for it.
+ *
+ * A chat is one conversation between the member and their bot: one session on the host.
+ */
+
+export const BOT_INSTRUCTIONS_MOST = 8000
+export const BOT_MESSAGE_MOST = 16_000
+
+const Instructions = Schema.String.check(Schema.isMaxLength(BOT_INSTRUCTIONS_MOST))
+/** One emoji, or a short mark: what the bot looks like in a list. */
+const Mark = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16))
+/** A model id, as the host lists them. */
+const Model = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+/** What a member says when they make a bot. */
+export const NewHostedBot = Schema.Struct({
+	id: BotId,
+	name: ClientName,
+	emoji: Mark,
+	instructions: Instructions,
+	/** None: the first model the host lists. */
+	model: Schema.optional(Schema.NullOr(Model)),
+})
+export type NewHostedBot = typeof NewHostedBot.Type
+
+/** What a member may change about their bot. Each field left out stays as it is. */
+export const HostedBotChanges = Schema.Struct({
+	name: Schema.optional(ClientName),
+	emoji: Schema.optional(Mark),
+	instructions: Schema.optional(Instructions),
+	model: Schema.optional(Schema.NullOr(Model)),
+})
+export type HostedBotChanges = typeof HostedBotChanges.Type
+
+/**
+ * How a bot stands on the host: waiting to be made there, ready, or refused (with why). A bot
+ * whose instructions changed since the host last heard them is ready and `behind` until it hears.
+ */
+export const HostedState = Schema.Literals(["making", "ready", "failed"])
+export type HostedState = typeof HostedState.Type
+
+export const HostedBot = Schema.Struct({
+	id: BotId,
+	name: ClientName,
+	emoji: Mark,
+	instructions: Instructions,
+	model: Schema.NullOr(Model),
+	owner: Email,
+	state: HostedState,
+	failure: Schema.NullOr(Schema.String),
+	behind: Schema.Boolean,
+	createdAt: Schema.Int,
+	/** Whether it may change things, as its person chose: the door's rule, as for any bot. */
+	mayWrite: Schema.Boolean,
+	paused: Schema.Boolean,
+})
+export type HostedBot = typeof HostedBot.Type
+
+/** What the server needs to make a bot on the host, or tell the host what changed. */
+export interface HostedBotWork {
+	readonly bot: HostedBot
+	/** Where the door is, as the screens knew when it was made; null where they couldn't tell. */
+	readonly door: string | null
+	/** The host's agent and vault, once made. */
+	readonly agent: string | null
+	readonly vault: string | null
+	/** When it last changed: what the host hears is as of then. */
+	readonly asOf: number
+}
+
+export const ChatId = Schema.String.check(Schema.isPattern(/^chat_[0-9a-z]{8,64}$/u))
+
+/** What a member says to start a chat with their bot. */
+export const NewBotChat = Schema.Struct({
+	id: ChatId,
+	bot: BotId,
+	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST)),
+})
+export type NewBotChat = typeof NewBotChat.Type
+
+/** How a chat's bot stands, as last seen: working on a turn, waiting for its person, or done. */
+export const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
+export type ChatStanding = typeof ChatStanding.Type
+
+export const BotChat = Schema.Struct({
+	id: ChatId,
+	bot: BotId,
+	person: Email,
+	title: Schema.String,
+	/** The host's session, once its run started. */
+	run: Schema.NullOr(Schema.String),
+	failure: Schema.NullOr(Schema.String),
+	standing: Schema.NullOr(ChatStanding),
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+export type BotChat = typeof BotChat.Type
+
+/** A chat waiting for its run, with what starting one needs. */
+export interface UnstartedChat {
+	readonly chat: BotChat
+	readonly first: string
+	readonly agent: string
+	readonly vault: string
+	readonly model: string | null
+}
+
+const TITLE_MOST = 80
+
+/** A chat's title: its first line, cut at a word. */
+export const titleOf = (text: string): string => {
+	const line = text.trim().split("\n")[0]?.trim() ?? ""
+	if (line.length <= TITLE_MOST) {
+		return line
+	}
+	const cut = line.slice(0, TITLE_MOST)
+	const space = cut.lastIndexOf(" ")
+	return `${space > TITLE_MOST / 2 ? cut.slice(0, space) : cut}…`
+}
+
+const BotRow = Schema.Struct({
+	id: BotId,
+	name: ClientName,
+	emoji: Mark,
+	instructions: Instructions,
+	model: Schema.NullOr(Model),
+	owner: Email,
+	agent: Schema.NullOr(Schema.String),
+	vault: Schema.NullOr(Schema.String),
+	door: Schema.NullOr(Schema.String),
+	failure: Schema.NullOr(Schema.String),
+	behind: Flag,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+	mayWrite: Flag,
+	paused: Flag,
+})
+const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused
+	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
+
+const shownBot = (row: typeof BotRow.Type): HostedBot => ({
+	id: row.id,
+	name: row.name,
+	emoji: row.emoji,
+	instructions: row.instructions,
+	model: row.model,
+	owner: row.owner,
+	state: row.failure !== null ? "failed" : row.agent === null ? "making" : "ready",
+	failure: row.failure,
+	behind: row.behind === 1,
+	createdAt: row.createdAt,
+	mayWrite: row.mayWrite === 1,
+	paused: row.paused === 1,
+})
+
+const ChatRow = Schema.Struct({
+	...BotChat.fields,
+	standing: Schema.NullOr(Schema.String),
+})
+const CHAT_SELECT = `SELECT id, bot, person, title, run, failure, standing, created_at AS createdAt,
+	updated_at AS updatedAt FROM bot_chats`
+const shownChat = (row: typeof ChatRow.Type): BotChat => ({
+	...row,
+	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
+})
+
+export const makeHostedBots = (
+	sql: Sql,
+	people: People,
+	bots: { readonly get: (id: string) => Bot | undefined },
+) => {
+	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
+	const live = (id: string) => {
+		const found = row(id)
+		const bot = bots.get(id)
+		return found === undefined || bot === undefined || !bot.connected ? undefined : found
+	}
+	const get = (id: string): HostedBot | undefined => {
+		const found = live(id)
+		return found === undefined ? undefined : shownBot(found)
+	}
+	/** A bot only its person may change or talk to. */
+	const own = (id: string, actor: Actor) => {
+		const found = live(id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		if (found.owner !== emailOf(actor.by)) {
+			throw refusal("NotYours")
+		}
+		return found
+	}
+	const chat = (id: string): BotChat | undefined => {
+		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ?`, id)
+		return found === undefined ? undefined : shownChat(found)
+	}
+
+	return {
+		get,
+
+		/**
+		 * Makes a bot for the member who asks, on a screen. Made again with the same id it answers
+		 * with the bot; someone else's id is refused. It may change things and is trusted, as a bot
+		 * its person wrote the instructions for: its person can change either, like any bot's.
+		 */
+		make: (input: NewHostedBot, actor: Actor, door: string | null): HostedBot =>
+			sql.atomically(() => {
+				personOnly("MakeBot", actor)
+				if (!Schema.is(NewHostedBot)(input)) {
+					throw refusal("BadInput")
+				}
+				const before = row(input.id)
+				if (before !== undefined) {
+					if (before.owner !== emailOf(actor.by)) {
+						throw refusal("NotYours")
+					}
+					return shownBot(before)
+				}
+				if (bots.get(input.id) !== undefined) {
+					throw refusal("IdTaken")
+				}
+				if (!people.has(actor.by)) {
+					throw refusal("NotAMember")
+				}
+				sql.run(
+					"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, 1, 1)",
+					input.id,
+					input.name,
+					emailOf(actor.by),
+					actor.at,
+				)
+				sql.run(
+					`INSERT INTO hosted_bots (bot, name, emoji, instructions, model, door, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					input.id,
+					input.name,
+					input.emoji,
+					input.instructions,
+					input.model ?? null,
+					door,
+					actor.at,
+					actor.at,
+				)
+				const made = get(input.id)
+				if (made === undefined) {
+					throw refusal("NotFound")
+				}
+				return made
+			}),
+
+		/**
+		 * Changes what a bot is: its name, look, instructions or model. Only its person. The host
+		 * hears of it before the bot's next chat starts; chats already going keep what they had.
+		 */
+		edit: (id: string, edit: HostedBotChanges, actor: Actor): HostedBot =>
+			sql.atomically(() => {
+				personOnly("ChangeBot", actor)
+				if (!Schema.is(HostedBotChanges)(edit)) {
+					throw refusal("BadInput")
+				}
+				const before = own(id, actor)
+				const next = {
+					name: edit.name ?? before.name,
+					emoji: edit.emoji ?? before.emoji,
+					instructions: edit.instructions ?? before.instructions,
+					model: edit.model === undefined ? before.model : edit.model,
+				}
+				const told =
+					next.instructions !== before.instructions ||
+					next.model !== before.model ||
+					next.name !== before.name
+				sql.run(
+					`UPDATE hosted_bots SET name = ?, emoji = ?, instructions = ?, model = ?, behind = ?, updated_at = ?
+					WHERE bot = ?`,
+					next.name,
+					next.emoji,
+					next.instructions,
+					next.model,
+					told || before.behind === 1 ? 1 : 0,
+					actor.at,
+					id,
+				)
+				sql.run("UPDATE bots SET client = ? WHERE id = ?", next.name, id)
+				return get(id) ?? shownBot(before)
+			}),
+
+		/** Refuses unless the bot is here and the caller's own: asked before it is removed. */
+		own: (id: string, actor: Actor): void => {
+			own(id, actor)
+		},
+
+		/** A person's own bots, newest first. */
+		of: (person: string): ReadonlyArray<HostedBot> =>
+			rows(
+				sql,
+				BotRow,
+				`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
+				emailOf(person),
+			).map(shownBot),
+
+		/** Bots the host has yet to make, or to hear about since they changed: the server's work. */
+		work: (): ReadonlyArray<HostedBotWork> =>
+			rows(
+				sql,
+				BotRow,
+				`${BOT_SELECT} WHERE b.connected = 1 AND h.failure IS NULL AND (h.agent IS NULL OR h.behind = 1)
+				ORDER BY h.created_at, h.bot LIMIT 10`,
+			).map((found) => ({
+				bot: shownBot(found),
+				door: found.door,
+				agent: found.agent,
+				vault: found.vault,
+				asOf: found.updatedAt,
+			})),
+
+		/**
+		 * The host made the bot: its agent, the vault its door key is kept in, and the key's digest,
+		 * which the door checks. Made once; a bot already made keeps what it has.
+		 */
+		made: (id: string, host: { agent: string; vault: string; keyDigest: string }, at: number) => {
+			sql.run(
+				`UPDATE hosted_bots SET agent = ?, vault = ?, key_digest = ?, behind = 0, updated_at = ?
+				WHERE bot = ? AND agent IS NULL`,
+				host.agent,
+				host.vault,
+				host.keyDigest,
+				at,
+				id,
+			)
+		},
+		/** The host heard what changed, as it stood when `asOf` began. */
+		heard: (id: string, asOf: number) => {
+			sql.run("UPDATE hosted_bots SET behind = 0 WHERE bot = ? AND updated_at <= ?", id, asOf)
+		},
+		/** The host refused the bot, or couldn't be reached to make it. Its person can try again. */
+		failed: (id: string, why: string, at: number) => {
+			sql.run(
+				"UPDATE hosted_bots SET failure = ?, updated_at = ? WHERE bot = ?",
+				why.slice(0, 500),
+				at,
+				id,
+			)
+		},
+		/** Its person asks for it to be made again, after a failure. */
+		retry: (id: string, actor: Actor) => {
+			personOnly("ChangeBot", actor)
+			own(id, actor)
+			sql.run("UPDATE hosted_bots SET failure = NULL, updated_at = ? WHERE bot = ?", actor.at, id)
+		},
+
+		/**
+		 * The bot a door key belongs to, by the key's digest: a bot still connected, made on the
+		 * host. The door's way in for a bot that lives here; its person is whoever made it.
+		 */
+		byKey: (keyDigest: string): { readonly bot: string; readonly person: string } | undefined => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({ bot: BotId, person: Email }),
+				`SELECT h.bot, b.owner AS person FROM hosted_bots h JOIN bots b ON b.id = h.bot
+				WHERE h.key_digest = ? AND b.connected = 1`,
+				keyDigest,
+			)
+			return found
+		},
+
+		chat,
+
+		/**
+		 * Starts a chat with a bot, with its first message. Only the bot's person, on a screen.
+		 * Started again with the same id it answers with the chat. The server then starts its run.
+		 */
+		startChat: (input: NewBotChat, actor: Actor): BotChat =>
+			sql.atomically(() => {
+				personOnly("ChatWithBot", actor)
+				if (!Schema.is(NewBotChat)(input)) {
+					throw refusal("BadInput")
+				}
+				const before = chat(input.id)
+				if (before !== undefined) {
+					if (before.person !== emailOf(actor.by)) {
+						throw refusal("NotYours")
+					}
+					return before
+				}
+				own(input.bot, actor)
+				sql.run(
+					`INSERT INTO bot_chats (id, bot, person, title, first, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?)`,
+					input.id,
+					input.bot,
+					emailOf(actor.by),
+					titleOf(input.text),
+					input.text,
+					actor.at,
+					actor.at,
+				)
+				const started = chat(input.id)
+				if (started === undefined) {
+					throw refusal("NotFound")
+				}
+				return started
+			}),
+
+		/** A person's chats with one of their bots, newest first. */
+		chats: (bot: string, person: string): ReadonlyArray<BotChat> =>
+			rows(
+				sql,
+				ChatRow,
+				`${CHAT_SELECT} WHERE bot = ? AND person = ? ORDER BY updated_at DESC, id LIMIT 200`,
+				bot,
+				emailOf(person),
+			).map(shownChat),
+
+		/** A chat its person may talk in: theirs, with a bot still here. */
+		ownChat: (id: string, actor: Actor): BotChat => {
+			const found = chat(id)
+			if (
+				found === undefined ||
+				found.person !== emailOf(actor.by) ||
+				live(found.bot) === undefined
+			) {
+				throw refusal("NotFound")
+			}
+			return found
+		},
+
+		/** Chats whose run hasn't started, with a bot the host has made: the server starts them. */
+		unstarted: (take: number): ReadonlyArray<UnstartedChat> =>
+			rows(
+				sql,
+				Schema.Struct({
+					...ChatRow.fields,
+					first: Schema.String,
+					agent: Schema.String,
+					vault: Schema.String,
+					model: Schema.NullOr(Schema.String),
+				}),
+				`SELECT c.id, c.bot, c.person, c.title, c.run, c.failure, c.standing, c.created_at AS createdAt,
+					c.updated_at AS updatedAt, c.first, h.agent, h.vault, h.model
+				FROM bot_chats c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
+				WHERE c.run IS NULL AND c.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL
+					AND h.behind = 0 AND b.connected = 1 AND b.paused = 0
+				ORDER BY c.created_at, c.id LIMIT ?`,
+				take,
+			).map(({ first, agent, vault, model, ...found }) => ({
+				chat: shownChat(found),
+				first,
+				agent,
+				vault,
+				model,
+			})),
+
+		/** Its run started on the host: one run, never another. */
+		attach: (id: string, run: string, at: number) => {
+			sql.run(
+				"UPDATE bot_chats SET run = ?, standing = 'working', updated_at = ? WHERE id = ? AND run IS NULL",
+				run,
+				at,
+				id,
+			)
+		},
+		/** The host wouldn't start its run. Its person can try again. */
+		failChat: (id: string, why: string, at: number) => {
+			sql.run(
+				"UPDATE bot_chats SET failure = ?, updated_at = ? WHERE id = ? AND run IS NULL",
+				why.slice(0, 500),
+				at,
+				id,
+			)
+		},
+		retryChat: (id: string, actor: Actor) => {
+			personOnly("ChatWithBot", actor)
+			const found = chat(id)
+			if (found === undefined || found.person !== emailOf(actor.by)) {
+				throw refusal("NotFound")
+			}
+			sql.run("UPDATE bot_chats SET failure = NULL, updated_at = ? WHERE id = ?", actor.at, id)
+		},
+		/** How its bot stands, as the feed last said: rows show it without opening the chat. */
+		stood: (id: string, standing: ChatStanding, at: number) => {
+			sql.run(
+				"UPDATE bot_chats SET standing = ?, updated_at = ? WHERE id = ? AND standing IS NOT ?",
+				standing,
+				at,
+				id,
+				standing,
+			)
+		},
+		/** Its person said something more: the chat moves to the top. */
+		touched: (id: string, at: number) => {
+			sql.run("UPDATE bot_chats SET updated_at = ? WHERE id = ?", at, id)
+		},
+	}
+}
+export type HostedBots = ReturnType<typeof makeHostedBots>

@@ -4,9 +4,11 @@ import { makeBoard } from "@kira/board/Board"
 import { WINDOW } from "@kira/board/Errors"
 import type { VersionSeen } from "@kira/board/Deploys"
 import type { Seen } from "@kira/board/Errors"
+import { digestOf } from "@kira/board/HookSecret"
 import {
 	ACTOR_HEADER,
 	AGENT_HEADER,
+	BOT_KEY_HEADER,
 	SIGNED_OUT_HEADER,
 	callerHeaders,
 	handlers,
@@ -42,6 +44,8 @@ import type { Seat, Sitter } from "./Room.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationRunner } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
+import { makeBotRoutes } from "./BotRoutes.ts"
+import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeRunTending } from "./RunTending.ts"
@@ -113,6 +117,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					checkfu === undefined
 						? undefined
 						: makeCodeRoutes(
+								board,
+								checkfu,
+								Effect.suspend(() => tell),
+							)
+				// chats with bots that live in Kira: their runs are on the same host
+				const botChats =
+					checkfu === undefined
+						? undefined
+						: makeBotRoutes(
 								board,
 								checkfu,
 								Effect.suspend(() => tell),
@@ -234,7 +247,19 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					},
 					tell,
 				)
-				const settle = Effect.andThen(tell, Effect.andThen(tendMachines, tendRuns))
+				// bots that live in Kira are made on the host, and their chats' runs started, the same way
+				const tendBots = makeBotTending(
+					board,
+					checkfu,
+					(work) => {
+						state.raw.waitUntil(Effect.runPromiseWith(context)(work))
+					},
+					tell,
+				)
+				const settle = Effect.andThen(
+					tell,
+					Effect.andThen(tendMachines, Effect.andThen(tendRuns, tendBots)),
+				)
 				const storage = state.raw.storage
 				const errorsDue = Effect.promise(() => storage.get<number>(ERRORS_DUE))
 				/**
@@ -376,8 +401,23 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							// The bot is read again on every call, never the token alone. One whose
 							// sign-in has ended is answered 401, not a tool error, so its app signs in
 							// again or stops; the door's worker ends its grant. Paused is not that.
-							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
-							const bot = Option.getOrUndefined(Headers.get(request.headers, AGENT_HEADER))
+							// A bot that lives in Kira comes with its key, which the door passed on unread: its
+							// digest names the bot and the person it acts for. A key that names none is refused
+							// plainly; there is no grant for the door to end.
+							const key = Option.getOrUndefined(Headers.get(request.headers, BOT_KEY_HEADER))
+							const keyed = key === undefined ? undefined : board.hosted.byKey(yield* digestOf(key))
+							if (key !== undefined && keyed === undefined) {
+								return HttpServerResponse.text("That key opens nothing here.", { status: 401 })
+							}
+							const headers =
+								keyed === undefined
+									? request.headers
+									: Headers.setAll(Headers.remove(request.headers, BOT_KEY_HEADER), {
+											[ACTOR_HEADER]: keyed.person,
+											[AGENT_HEADER]: keyed.bot,
+										})
+							const person = Option.getOrUndefined(Headers.get(headers, ACTOR_HEADER))
+							const bot = Option.getOrUndefined(Headers.get(headers, AGENT_HEADER))
 							if (person === undefined || bot === undefined || !board.bots.signedIn(person, bot)) {
 								return HttpServerResponse.text("This app's sign-in has ended.", {
 									status: 401,
@@ -387,7 +427,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* Effect.ensuring(withOlderRevisions(Effect.scoped(door)), settled).pipe(
 								Effect.provideService(
 									HttpServerRequest,
-									request.modify({ headers: trusted(request.headers) }),
+									request.modify({ headers: trusted(headers) }),
 								),
 							)
 						}
@@ -405,6 +445,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
+						}
+						const chatted = botChats?.(path, request.method)
+						if (chatted !== undefined && Option.isSome(chatted)) {
+							return yield* chatted.value
 						}
 						const coded = code?.(path, request.method)
 						if (coded !== undefined && Option.isSome(coded)) {

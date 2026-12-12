@@ -29,6 +29,16 @@ export interface CallerHeaders {
 /** The header the door's worker names the app's origin in, so a bot's links open in the app. */
 export const APP_URL_HEADER = "x-kira-app-url"
 /**
+ * Where the door is, as the screens' worker knows it from its own address: set by that worker
+ * only (every x-kira- header a caller sends is dropped first). A bot made in Kira is given it.
+ */
+export const DOOR_URL_HEADER = "x-kira-door-url"
+/**
+ * The key a bot that lives in Kira opens the door with, passed on by the door's worker for the
+ * server to check. Never a caller's word: the door drops every x-kira- header it is sent.
+ */
+export const BOT_KEY_HEADER = "x-kira-bot-key"
+/**
  * On a 401 from the workspace to the door's worker: the app's sign-in has
  * ended (disconnected, or its person removed), so the worker ends its grant.
  */
@@ -197,6 +207,44 @@ export const handlers = (
 		BotDisconnect: ({ id }, { headers }) =>
 			change("BotDisconnect", headers, (actor) => board.disconnectBot(id, actor)),
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
+		HostedBots: (_, { headers }) =>
+			read("HostedBots", headers, (actor) => board.hosted.of(actor.for ?? actor.by)),
+		// a bot is refused as a bot first; a person, where there is no host to make it on
+		HostedBotMake: ({ bot }, { headers }) =>
+			change("HostedBotMake", headers, (actor) => {
+				personOnly("MakeBot", actor)
+				if (!hosted) {
+					throw refusal("Unavailable", NO_HOST)
+				}
+				return board.hosted.make(
+					bot,
+					actor,
+					Option.getOrNull(Headers.get(headers, DOOR_URL_HEADER)),
+				)
+			}),
+		HostedBotEdit: ({ id, edit }, { headers }) =>
+			change("HostedBotEdit", headers, (actor) => board.hosted.edit(id, edit, actor)),
+		HostedBotRemove: ({ id }, { headers }) =>
+			change("HostedBotRemove", headers, (actor) => {
+				board.hosted.own(id, actor)
+				return board.disconnectBot(id, actor)
+			}),
+		HostedBotRetry: ({ id }, { headers }) =>
+			change("HostedBotRetry", headers, (actor) => board.hosted.retry(id, actor)),
+		BotChats: ({ bot }, { headers }) =>
+			read("BotChats", headers, (actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
+		BotChatGet: ({ id }, { headers }) =>
+			read("BotChatGet", headers, (actor) => board.hosted.ownChat(id, actor)),
+		BotChatStart: ({ chat }, { headers }) =>
+			change("BotChatStart", headers, (actor) => {
+				personOnly("ChatWithBot", actor)
+				if (!hosted) {
+					throw refusal("Unavailable", NO_HOST)
+				}
+				return board.hosted.startChat(chat, actor)
+			}),
+		BotChatRetry: ({ id }, { headers }) =>
+			change("BotChatRetry", headers, (actor) => board.hosted.retryChat(id, actor)),
 
 		IssueList: ({ filter, order, group, after, take }, { headers }) =>
 			read("IssueList", headers, () =>
