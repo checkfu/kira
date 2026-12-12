@@ -19,6 +19,7 @@ import {
 	EditIssue,
 	SaveDoc,
 	GetMe,
+	meOf,
 	loadedIssues,
 	prefixShown,
 	Issues,
@@ -26,6 +27,8 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
+import { Presence } from "../PulseLine.ts"
+import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
@@ -77,6 +80,8 @@ const styles = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
+	// who else is here: their avatars, before the page's actions
+	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 })
 
@@ -116,6 +121,8 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 		type: Schema.String,
 		preview: Schema.String,
 	},
+	/** who has this doc open now, this person among them */
+	Here: { people: Schema.Array(Schema.String) },
 	/** one of an issue card's actions was pressed; `issue` is the issue as the card had it */
 	PressedCard: {
 		block: Schema.String,
@@ -194,6 +201,8 @@ export const DocBody = Html.component({
 		stored: Schema.Array(Schema.String),
 		/** the issue card whose statuses are offered: its block */
 		card: Schema.NullOr(Schema.String),
+		/** who has this doc open now, as the workspace last said */
+		here: Schema.Array(Schema.String),
 	}),
 	message: DocBodyMessage,
 	queries: {
@@ -236,6 +245,7 @@ export const DocBody = Html.component({
 		commenting: false,
 		stored: [],
 		card: null,
+		here: [],
 	}),
 	subscriptions: ($) => {
 		const unsent = $.model.dirty
@@ -243,6 +253,13 @@ export const DocBody = Html.component({
 		// page has not had: someone else edited it
 		const unread = $.model.held === null || !$.model.known.includes($.props.body)
 		return [
+			// this page is on the doc for as long as it shows it, and hears who else is
+			!$.props.archived &&
+				Subscription.make("here", $.props.id, () =>
+					Stream.unwrap(
+						Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
+					).pipe(Stream.map((people) => DocBodyMessage.Here({ people }))),
+				),
 			unread &&
 				!$.model.saving &&
 				!$.model.reading &&
@@ -316,6 +333,7 @@ export const DocBody = Html.component({
 					dirty: true,
 					tick: (tick) => tick + 1,
 				}),
+			Here: ({ people }) => $.evolve({ here: people }),
 			PressedCard: ({ block, action, issue }) => {
 				const asked = cardActionOf(action)
 				if (asked === "offer") {
@@ -546,7 +564,24 @@ export const DocBody = Html.component({
 	view: (h, model) => {
 		const props = h.props
 		// its actions sit at the end of the page's bar, as an issue's and a project's do
+		// the others who have this doc open, by name; this person's own tabs are not others
+		const mine = meOf(h.queries.me)?.email
+		const others = model.here
+			.filter((email) => email !== mine)
+			.map((email) => ({
+				id: email,
+				name: peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email,
+			}))
 		const actions = recordActions(h, "Doc", [
+			others.length > 0 &&
+				h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
+					others.map((who) =>
+						h.span
+							.key(who.id)
+							.attrs({ title: who.name })
+							.children(Avatar(h, who, 20)),
+					),
+				),
 			!props.archived &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", DocBodyMessage.ClickedNewInside())

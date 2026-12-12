@@ -1,7 +1,7 @@
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { KiraLayer } from "./Kira.ts"
-import { Pulses } from "./PulseLine.ts"
+import { Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
 import { filePickerLayer } from "./ui/uicontext/components/FilePicker.core.ts"
 
@@ -17,4 +17,6 @@ export const Services = Layer.mergeAll(
 	filePickerLayer({}),
 	// the pulse comes over the browser's socket, asked of the board while the socket is down
 	Pulses.layer.pipe(Layer.provide(KiraLayer)),
+	// who else has a record open, on the same socket
+	Presence.layer,
 ).pipe(Layer.provideMerge(FetchHttpClient.layer))

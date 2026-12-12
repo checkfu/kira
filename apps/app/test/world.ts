@@ -12,7 +12,7 @@ import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
-import { Pulses } from "../src/PulseLine.ts"
+import { Presence, Pulses } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
 /** The person every test world starts with: joined, and the one signed in. */
@@ -49,6 +49,19 @@ export const world = (
 		),
 	)
 	const pulse = Effect.suspend(() => PubSub.publish(moved, board.pulse()))
+	// who is here has no socket in a test: the test says who the workspace would say is on a record
+	const told = Effect.runSync(
+		PubSub.unbounded<{ readonly here: string; readonly people: ReadonlyArray<string> }>(),
+	)
+	const presence = Layer.succeed(Presence, {
+		on: (id: string) =>
+			Stream.fromPubSub(told).pipe(
+				Stream.filter((each) => each.here === id),
+				Stream.map((each) => each.people),
+			),
+	})
+	const here = (id: string, people: ReadonlyArray<string>) =>
+		PubSub.publish(told, { here: id, people })
 	const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
 			Api.toLayer(
@@ -63,6 +76,7 @@ export const world = (
 	const layer = KiraData.pipe(
 		Layer.provideMerge(client),
 		Layer.provideMerge(pulses),
+		Layer.provideMerge(presence),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line) has no server here: it fails if asked
 		Layer.provide(FetchHttpClient.layer),
@@ -72,7 +86,7 @@ export const world = (
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 		),
 	)
-	return { board, layer, pulse }
+	return { board, layer, pulse, here }
 }
 
 /**

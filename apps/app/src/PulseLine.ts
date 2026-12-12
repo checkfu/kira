@@ -1,5 +1,5 @@
 import type { Cause } from "effect"
-import { Context, Effect, Layer, Queue, Ref, Stream } from "effect"
+import { Context, Effect, Layer, PubSub, Queue, Ref, Schema, Stream } from "effect"
 import { KiraClient } from "./Kira.ts"
 
 /** Where open pages hold their WebSocket: it sends the last change's number as text when it moves. */
@@ -17,26 +17,67 @@ const pulseIn = (data: unknown): number | undefined => {
 	return Number.isSafeInteger(pulse) ? pulse : undefined
 }
 
+/** Who is on a record, as the workspace tells the pages that have it open. */
+const Told = Schema.Struct({ here: Schema.String, people: Schema.Array(Schema.String) })
+type Told = typeof Told.Type
+const toldIn = (data: unknown): Told | undefined =>
+	typeof data === "string" && data.startsWith("{")
+		? Schema.decodeOption(Schema.fromJsonString(Told))(data).pipe((found) =>
+				found._tag === "Some" ? found.value : undefined,
+			)
+		: undefined
+
+/**
+ * What the page's one socket carries besides the pulse: where this page is, said to the
+ * workspace, and who the workspace says is there. Held here because the socket comes and goes:
+ * where the page is is said again each time one opens.
+ */
+interface Line {
+	socket: WebSocket | null
+	here: string | null
+	readonly told: PubSub.PubSub<Told>
+}
+
+const sayHere = (line: Line) => {
+	try {
+		line.socket?.send(JSON.stringify({ here: line.here }))
+	} catch {
+		// a socket on its way down: the next one says it
+	}
+}
+
 const offerTo = (queue: Queue.Queue<number, Cause.Done>) => (pulse: number) =>
 	Effect.sync(() => Queue.offerUnsafe(queue, pulse))
 
 /** One connection's pulses, ending when the socket closes. */
-const connection = (url: string, opened: Effect.Effect<void>) =>
+const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 	Stream.callback<number>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const socket = new WebSocket(url)
 				socket.addEventListener("open", () => {
+					line.socket = socket
+					if (line.here !== null) {
+						sayHere(line)
+					}
 					Effect.runFork(opened)
 				})
 				socket.addEventListener("message", (event) => {
 					const pulse = pulseIn(event.data)
 					if (pulse !== undefined) {
 						Queue.offerUnsafe(queue, pulse)
+						return
+					}
+					const told = toldIn(event.data)
+					if (told !== undefined) {
+						Effect.runFork(PubSub.publish(line.told, told))
 					}
 				})
 				// An error is followed by a close: either way the socket is down.
 				socket.addEventListener("close", () => {
+					if (line.socket === socket) {
+						line.socket = null
+					}
 					Queue.endUnsafe(queue)
 				})
 				return socket
@@ -51,41 +92,89 @@ const connection = (url: string, opened: Effect.Effect<void>) =>
  * call to /api; while the socket is down the page asks for it now and then,
  * so a list is never stale for long. A number may come more than once.
  */
-const pulses = Effect.gen(function* () {
-	const client = yield* KiraClient
-	const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${LIVE_PATH}`
-	return Stream.callback<number>((queue) =>
-		Effect.gen(function* () {
-			const offer = offerTo(queue)
-			const open = yield* Ref.make(false)
-			const downs = yield* Ref.make(0)
-			const opened = Effect.andThen(Ref.set(open, true), Ref.set(downs, 0))
-			const socket = connection(url, opened).pipe(
-				Stream.runForEach(offer),
-				Effect.ignoreCause,
-				Effect.ensuring(Ref.set(open, false)),
-				Effect.andThen(Ref.getAndUpdate(downs, (count) => count + 1)),
-				Effect.flatMap((count) =>
-					Effect.sleep(Math.min(FIRST_RECONNECT * 2 ** count, LONGEST_RECONNECT)),
-				),
-				Effect.forever,
-			)
-			const poll = Effect.gen(function* () {
-				yield* Effect.sleep(document.visibilityState === "hidden" ? POLL_GAP_HIDDEN : POLL_GAP)
-				if (!(yield* Ref.get(open))) {
-					yield* client.Pulse().pipe(Effect.flatMap(offer), Effect.ignoreCause)
-				}
-			}).pipe(Effect.forever)
-			yield* Effect.forkScoped(socket)
-			yield* Effect.forkScoped(poll)
-		}),
-	).pipe(Stream.changes)
-})
+const pulses = (line: Line) =>
+	Effect.gen(function* () {
+		const client = yield* KiraClient
+		const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${LIVE_PATH}`
+		return Stream.callback<number>((queue) =>
+			Effect.gen(function* () {
+				const offer = offerTo(queue)
+				const open = yield* Ref.make(false)
+				const downs = yield* Ref.make(0)
+				const opened = Effect.andThen(Ref.set(open, true), Ref.set(downs, 0))
+				const socket = connection(url, opened, line).pipe(
+					Stream.runForEach(offer),
+					Effect.ignoreCause,
+					Effect.ensuring(Ref.set(open, false)),
+					Effect.andThen(Ref.getAndUpdate(downs, (count) => count + 1)),
+					Effect.flatMap((count) =>
+						Effect.sleep(Math.min(FIRST_RECONNECT * 2 ** count, LONGEST_RECONNECT)),
+					),
+					Effect.forever,
+				)
+				const poll = Effect.gen(function* () {
+					yield* Effect.sleep(document.visibilityState === "hidden" ? POLL_GAP_HIDDEN : POLL_GAP)
+					if (!(yield* Ref.get(open))) {
+						yield* client.Pulse().pipe(Effect.flatMap(offer), Effect.ignoreCause)
+					}
+				}).pipe(Effect.forever)
+				yield* Effect.forkScoped(socket)
+				yield* Effect.forkScoped(poll)
+			}),
+		).pipe(Stream.changes)
+	})
+
+/** The page's one line to the workspace, shared by the pulse and by who is here. */
+class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
+	static readonly layer = Layer.effect(
+		LiveLine,
+		Effect.map(PubSub.unbounded<Told>(), (told): Line => ({ socket: null, here: null, told })),
+	)
+}
 
 /**
  * The workspace's pulse, as the screens ask for it. A service so that what carries it can
  * differ: the browser's socket here, and in a test whatever the test's world sends.
  */
 export class Pulses extends Context.Service<Pulses, Stream.Stream<number>>()("kira/Pulses") {
-	static readonly layer = Layer.effect(Pulses, pulses)
+	static readonly layer = Layer.effect(Pulses, Effect.flatMap(LiveLine, pulses)).pipe(
+		Layer.provide(LiveLine.layer),
+	)
+}
+
+/**
+ * Who else has a record open. `on(id)` says this page is on the record for as long as the
+ * stream runs, and gives the people there (this person among them) each time that changes. It
+ * knows nothing of what the id names: a doc's page and a design file's canvas ask alike. It
+ * rides the socket the pulse comes over, so it is as live as that is, and nothing of it is kept.
+ */
+export class Presence extends Context.Service<
+	Presence,
+	{ readonly on: (id: string) => Stream.Stream<ReadonlyArray<string>> }
+>()("kira/Presence") {
+	static readonly layer = Layer.effect(
+		Presence,
+		Effect.map(LiveLine, (line) => ({
+			on: (id: string) =>
+				Stream.fromPubSub(line.told).pipe(
+					Stream.filter((told) => told.here === id),
+					Stream.map((told) => told.people),
+					Stream.onStart(
+						Effect.sync(() => {
+							line.here = id
+							sayHere(line)
+						}),
+					),
+					// leaving says so, unless the page is already on another record
+					Stream.ensuring(
+						Effect.sync(() => {
+							if (line.here === id) {
+								line.here = null
+								sayHere(line)
+							}
+						}),
+					),
+				),
+		})),
+	).pipe(Layer.provide(LiveLine.layer))
 }

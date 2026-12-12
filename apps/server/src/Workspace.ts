@@ -30,6 +30,8 @@ import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
+import { makeRoom } from "./Room.ts"
+import type { Seat, Sitter } from "./Room.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -93,6 +95,37 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							}),
 						headers,
 					)
+				// Who is here: each open page's seat is on its own socket, and nowhere else.
+				type Socket = ReturnType<typeof state.raw.getWebSockets>[number]
+				const seatOf = (socket: Socket): Seat | undefined => {
+					const kept: unknown = socket.deserializeAttachment()
+					return typeof kept === "object" &&
+						kept !== null &&
+						"person" in kept &&
+						typeof kept.person === "string" &&
+						"here" in kept &&
+						(kept.here === null || typeof kept.here === "string")
+						? { person: kept.person, here: kept.here }
+						: undefined
+				}
+				const sitterOf = (socket: Socket): Sitter | undefined => {
+					const seat = seatOf(socket)
+					return seat === undefined
+						? undefined
+						: {
+								seat,
+								sit: (next) => socket.serializeAttachment(next),
+								send: (text) => socket.send(text),
+							}
+				}
+				const room = makeRoom({
+					sitters: () => state.raw.getWebSockets().flatMap((socket) => sitterOf(socket) ?? []),
+					// a member may open any doc that is there and not put away: a page or a design file
+					mayRead: (person, id) => {
+						const doc = board.docs.get(id)
+						return board.people.member(person) && doc !== undefined && !doc.archived && !doc.hidden
+					},
+				})
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
@@ -168,6 +201,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								return HttpServerResponse.text("Expected a WebSocket", { status: 426 })
 							}
 							const [response, socket] = yield* Cloudflare.upgrade()
+							// who the gate said this is, kept on the socket: a page is never asked who it is
+							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+							if (person !== undefined) {
+								socket.ws.serializeAttachment({ person, here: null } satisfies Seat)
+							}
 							yield* socket.send(String(board.pulse()))
 							return response
 						}
@@ -221,10 +259,27 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
 					/** A machine's line came up: a reading, so a beat, and open pages are told. */
 					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
-					// Pages send nothing; a stray message is dropped.
-					webSocketMessage: () => Effect.void,
+					// A page says only where it is; anything else is dropped unread.
+					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
+						Effect.sync(() => {
+							const sitter = sitterOf(socket.ws)
+							if (sitter !== undefined) {
+								room.said(sitter, message)
+							}
+						}),
 					webSocketClose: (socket: Cloudflare.WebSocket, code: number, reason: string) =>
-						Effect.try({ try: () => socket.ws.close(code, reason), catch: () => undefined }).pipe(
+						Effect.sync(() => {
+							const sitter = sitterOf(socket.ws)
+							if (sitter !== undefined) {
+								room.left(sitter)
+							}
+						}).pipe(
+							Effect.andThen(
+								Effect.try({
+									try: () => socket.ws.close(code, reason),
+									catch: () => undefined,
+								}),
+							),
 							Effect.ignore,
 						),
 				}
