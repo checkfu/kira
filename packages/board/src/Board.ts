@@ -22,6 +22,7 @@ import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType } from "./Projects.ts"
+import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
@@ -81,6 +82,7 @@ export const makeBoard = (sql: Sql) => {
 			contactType,
 			attachmentType(sql),
 			channelType,
+			docType(sql),
 		],
 		notices.tell,
 	)
@@ -94,6 +96,7 @@ export const makeBoard = (sql: Sql) => {
 
 	const tasks = makeTasks(sql, records)
 	const projects = makeProjects(sql, records)
+	const docs = makeDocs(sql, records)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines)
 	const messages = makeMessages(sql, records)
@@ -152,6 +155,7 @@ export const makeBoard = (sql: Sql) => {
 	return {
 		tasks,
 		projects,
+		docs,
 		code,
 		messages,
 		channels,
@@ -229,11 +233,13 @@ export const makeBoard = (sql: Sql) => {
 		 * What a task or project shows as its activity: its own lines, and those
 		 * of the links it is an end of, in the order they were made.
 		 */
-		activity: (type: "task" | "project", id: string) =>
+		activity: (type: "task" | "project" | "doc", id: string) =>
 			collapseImports(
-				[...records.history(type, id), ...links.historyOf(type, id)].toSorted(
-					(a, b) => a.seq - b.seq,
-				),
+				[
+					...records.history(type, id),
+					// links join tasks and projects; a doc has none
+					...(type === "doc" ? [] : links.historyOf(type, id)),
+				].toSorted((a, b) => a.seq - b.seq),
 			),
 		/** Posts a message and attaches the files it names, or does neither. */
 		postMessage: (message: NewMessage, actor: Actor, key: string): Message =>
