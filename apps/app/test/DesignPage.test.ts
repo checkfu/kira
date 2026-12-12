@@ -91,10 +91,6 @@ const topFrames = (board: ReturnType<typeof world>["board"]) =>
 const frameNamed = (board: ReturnType<typeof world>["board"], name: string) =>
 	read(board).find((each) => each.name === name)?.id ?? ""
 
-/** Words drawn on the canvas. */
-const canvasText = (words: string) =>
-	Locator.inside(HtmlLocator.role("application", { name: "Canvas" }), Locator.text(words))
-
 /** A layer with nothing but where it is. */
 const plain = (id: string, kind: "frame" | "text", parent: string | null, place: string) => ({
 	id,
@@ -244,42 +240,6 @@ describe("a design file's page", () => {
 			card()?.styles["background-image"],
 			"linear-gradient(90deg, #ffffff 0%, #22aa55 100%)",
 		)
-	})
-
-	it("makes a frame a component, puts an instance beside it with its own words, and detaches it", async () => {
-		const { board, layer } = seeded()
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(File, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Make component" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Create instance" }))
-			yield* page.expect(Locator.text("Instance of Card")).toExist()
-			// the instance is drawn as the card: its words twice on the canvas
-			yield* page.expect(canvasText("Hello there")).toHaveCount(2)
-			// its own words for the card's text, the card's own left as they are
-			yield* page.change(HtmlLocator.label("Text"), "Hi again")
-			yield* page.expect(canvasText("Hi again")).toExist()
-			yield* page.expect(canvasText("Hello there")).toHaveCount(1)
-			// duplicated, it is another instance with the same words
-			yield* page.click(HtmlLocator.role("button", { name: "Duplicate" }))
-			yield* page.expect(canvasText("Hi again")).toHaveCount(2)
-			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
-			yield* page.expect(Locator.text("Make component")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const layers = read(board)
-		assert.isTrue(layers.find((each) => each.id === "card")?.component)
-		// the duplicate stays an instance; the first, detached, is a plain frame
-		assert.strictEqual(layers.filter((each) => each.master === "card").length, 1)
-		const instance = layers.find(
-			(each) => each.name === "Card" && each.id !== "card" && each.master === null,
-		)
-		// detached: a plain frame with the card's look, holding a copy of the text with its words
-		assert.strictEqual(instance?.master, null)
-		assert.strictEqual(instance?.content, "")
-		assert.deepStrictEqual(instance?.styles, { display: "flex", "background-color": "#ffffff" })
-		const copy = layers.find((each) => each.parent === instance?.id && !each.deleted)
-		assert.strictEqual(copy?.content, "Hi again")
-		assert.deepStrictEqual(copy?.styles, { color: "red", "font-size": "20px" })
 	})
 
 	it("makes a layer fill its frame, then hug its words", async () => {

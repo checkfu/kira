@@ -101,6 +101,9 @@ const triggerWords = (trigger: Trigger): string => {
 	}
 }
 
+/** Cents as dollars, as a run shows what it spent. */
+const money = (cents: number): string => `$${(cents / 100).toFixed(2)}`
+
 /** What started a run, in a few words. */
 const causeWords = (cause: Cause): string => {
 	switch (cause.kind) {
@@ -515,7 +518,7 @@ export const AutomationPage = Html.component({
 														h.span
 															.attrs(sx(styles.summary))
 															.children(
-																`${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.outside ? " · outside" : ""}`,
+																`${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 															),
 													),
 											),

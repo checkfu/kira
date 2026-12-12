@@ -1,6 +1,4 @@
 import { placeBetween } from "@kira/board/Body"
-import { ownerOf } from "@kira/board/Instances"
-import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { actionOf } from "./Keys.ts"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
@@ -283,11 +281,6 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	Wrote: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
 	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
-	ToggledComponent: {},
-	AddedInstance: {},
-	WentToComponent: {},
-	Detached: {},
-	Worded: { text: Schema.String, words: Schema.String },
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
@@ -641,11 +634,6 @@ export const DesignPage = Html.component({
 				return $.model
 			}
 			const picked = new Set([selected.id, ...alsoOf($.model)])
-			// an instance duplicated is another instance, with its own look and words
-			if (picked.size === 1 && selected.master !== null) {
-				const fresh = `${selected.id}-i${canvas?.seq ?? 0}`
-				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh })
-			}
 			const engine = engineCanvas(canvas)
 			const beside = layers
 				.filter(
@@ -697,14 +685,7 @@ export const DesignPage = Html.component({
 						),
 					)
 		}
-		// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
-		const typable = (id: string) => {
-			const instance = layers.find((each) => each.id === ownerOf(id))
-			return (
-				id === ownerOf(id) ||
-				textsOf(layers, instance?.master ?? "").some((text) => text.id === keptPart(id))
-			)
-		}
+		// a comment opened: its layer selected and its page shown; opened again, it is let go
 		// the copied look on every layer picked, as one edit: what it did not have goes
 		const pasteStyles = () => {
 			const copied = $.model.copiedStyles
@@ -744,7 +725,6 @@ export const DesignPage = Html.component({
 						})),
 					).evolve({ selected: null })
 		}
-		// a comment opened: its layer selected and its page shown; opened again, it is let go
 		const opened = (id: string) => {
 			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 			const item = thread.find((message) => message.id === id)?.spot?.item
@@ -820,9 +800,8 @@ export const DesignPage = Html.component({
 					: edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
 			},
 			DraggedOver: ({ mark }) => $.evolve({ drop: mark }),
-			DroppedLayer: (drop) => {
-				const layer = ownerOf(drop.layer)
-				const move = dropped(layers, layer, ownerOf(drop.over), drop.where)
+			DroppedLayer: ({ layer, over, where }) => {
+				const move = dropped(layers, layer, over, where)
 				// a locked layer stays where it is
 				return move === undefined ||
 					layers.find((each) => each.id === layer)?.locked === true ||
@@ -894,8 +873,7 @@ export const DesignPage = Html.component({
 			},
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer, shift }) => pick(layer, shift),
-			// a press on a part drawn inside an instance picks the instance
-			PressedLayer: ({ layer, shift }) => pick(layer === null ? null : ownerOf(layer), shift),
+			PressedLayer: ({ layer, shift }) => pick(layer, shift),
 			Measured: ({ box }) => $.evolve({ box }),
 			// someone who left takes their pointers with them
 			Here: ({ people }) =>
@@ -987,19 +965,11 @@ export const DesignPage = Html.component({
 							})),
 						).evolve({ tint })
 			},
-			// a text drawn straight in an instance's component is typed as the instance's own words
 			OpenedText: ({ layer }) =>
-				readFile($.queries)?.archived === true || !typable(layer)
-					? $.evolve({ selected: ownerOf(layer) })
-					: $.evolve({ selected: ownerOf(layer), typing: layer }),
+				readFile($.queries)?.archived === true
+					? $.evolve({ selected: layer })
+					: $.evolve({ selected: layer, typing: layer }),
 			ClosedText: ({ layer, content }) => {
-				if (layer !== ownerOf(layer)) {
-					const instance = layers.find((each) => each.id === ownerOf(layer))
-					const text = layers.find((each) => each.id === keptPart(layer))
-					return content === null || instance === undefined || text === undefined
-						? $.evolve({ typing: null })
-						: edit(worded(instance, text, content)).evolve({ typing: null })
-				}
 				const text = layers.find((each) => each.id === layer)
 				return content === null || text === undefined || content === text.content
 					? $.evolve({ typing: null })
@@ -1225,43 +1195,6 @@ export const DesignPage = Html.component({
 								})),
 							),
 						),
-			ToggledComponent: () =>
-				selected === undefined || selected.kind !== "frame"
-					? $.model
-					: edit([
-							{
-								_tag: "SetLayer",
-								layer: selected.id,
-								slot: "component",
-								value: selected.component ? "" : "1",
-							},
-						]),
-			AddedInstance: () => {
-				if (selected === undefined || (!selected.component && selected.master === null)) {
-					return $.model
-				}
-				const fresh = `${selected.id}-i${canvas?.seq ?? 0}`
-				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh })
-			},
-			WentToComponent: () => {
-				const component = layers.find((each) => each.id === selected?.master && !each.deleted)
-				return component === undefined
-					? $.model
-					: $.evolve({
-							selected: component.id,
-							page: pageOf(layers, component) ?? $.model.page,
-						})
-			},
-			Detached: () =>
-				selected === undefined || selected.master === null
-					? $.model
-					: edit(detached(layers, selected, `${selected.id}-d${canvas?.seq ?? 0}-`)),
-			Worded: ({ text, words }) => {
-				const layer = layers.find((each) => each.id === text)
-				return selected === undefined || layer === undefined
-					? $.model
-					: edit(worded(selected, layer, words))
-			},
 			Restyled: ({ styles }) =>
 				selected === undefined || styles.length === 0
 					? $.model
@@ -1301,9 +1234,6 @@ export const DesignPage = Html.component({
 		)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops, inside } = arranged(layers, page?.id)
-		// what the canvas draws: each instance filled with its component's layers
-		const drawnAll = drawn(layers)
-		const stage = arranged(drawnAll, page?.id)
 		const presentingFrame = model.presenting === null ? undefined : tops[model.presenting]
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
@@ -1597,8 +1527,8 @@ export const DesignPage = Html.component({
 					h,
 					{
 						camera: model.camera,
-						tops: stage.tops,
-						inside: stage.inside,
+						tops,
+						inside,
 						selected: model.selected,
 						typing: model.typing,
 						drop: model.drop,
@@ -1702,8 +1632,7 @@ export const DesignPage = Html.component({
 							}),
 						)
 					: Inspector(h, {
-							// an instance shows the styles it is drawn with: its component's under its own
-							layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
+							layer: selected,
 							locked,
 							picking: model.picking,
 							page,
@@ -1715,8 +1644,6 @@ export const DesignPage = Html.component({
 								selected?.parent === null || selected === undefined
 									? undefined
 									: layers.find((each) => each.id === selected.parent),
-							component: layers.find((each) => each.id === selected?.master && !each.deleted),
-							texts: textsOf(layers, selected?.master ?? ""),
 							drawn:
 								model.box === null
 									? null
@@ -1727,11 +1654,6 @@ export const DesignPage = Html.component({
 							to: {
 								tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
 								tokenAdded: () => DesignPageMessage.AddedToken(),
-								componentToggled: () => DesignPageMessage.ToggledComponent(),
-								instanceAdded: () => DesignPageMessage.AddedInstance(),
-								wentToComponent: () => DesignPageMessage.WentToComponent(),
-								detached: () => DesignPageMessage.Detached(),
-								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),
