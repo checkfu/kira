@@ -2,9 +2,8 @@ import { nowOf, nowSource } from "./Now.ts"
 import { dayLabel } from "./Dates.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
-import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, UiSchema } from "effect/ui"
+import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -35,7 +34,6 @@ import {
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
-import { only } from "./ui/uicontext/components/Emit.ts"
 import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
@@ -59,8 +57,6 @@ import type { Update } from "@kira/board/Updates"
 import {
 	actorsOf,
 	archiveProject,
-	undoChange,
-	undoToast,
 	countsOf,
 	totalOf,
 	describeProject,
@@ -82,7 +78,7 @@ import {
 	prefixShown,
 	ON_ITS_PAGE,
 } from "./Kira.ts"
-import { ThreadPanel } from "./ThreadPanel.ts"
+import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FollowButton } from "./Follow.ts"
@@ -105,10 +101,6 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	ClickedArchive: { archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
-	ClickedUndo: { seq: Schema.Int },
-	ClickedGoBack: { seq: Schema.Int },
-	ClosedGoBack: {},
-	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
 
@@ -236,8 +228,6 @@ export const ProjectPage = Html.component({
 			title: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
-		/** the change GoBack is being asked about, while its dialog is open */
-		goingBack: Schema.NullOr(Schema.Int),
 	}),
 	message: ProjectPageMessage,
 	queries: {
@@ -261,7 +251,7 @@ export const ProjectPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ picker: closedProjectPicker, typing: {}, error: null, goingBack: null }),
+		init: () => ({ picker: closedProjectPicker, typing: {}, error: null }),
 		update: ($, message) => {
 			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 			const save = (change: ProjectChange) => {
@@ -311,15 +301,6 @@ export const ProjectPage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
-				ClickedGoBack: ({ seq }) => $.evolve({ goingBack: seq }),
-				ClosedGoBack: () => $.evolve({ goingBack: null }),
-				ClickedUndo: ({ seq }) =>
-					$.evolve({ error: null }).run(
-						undoChange(seq).pipe(
-							Command.map(({ reason }) => ProjectPageMessage.UndoSettled({ reason })),
-						),
-					),
-				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 			})
 		},
 		head: ({ queries }) => [
@@ -520,7 +501,6 @@ const projectView = (
 	model: {
 		readonly picker: ProjectPickerState
 		readonly error: string | null
-		readonly goingBack: number | null
 		readonly typing: {
 			readonly title?: string | undefined
 		}
@@ -583,13 +563,12 @@ const projectView = (
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
 			// one stream: what changed and what was said, in the order it happened, then the composer
-			ThreadPanel(h, {
-				key: `thread:${project.id}`,
+			RecordActivity(h, {
+				key: `activity:${project.id}`,
 				props: {
-					homeType: "project",
-					home: project.id,
+					type: "project",
+					id: project.id,
 					archived: project.archived,
-					heading: "Activity",
 					lines: activityLines({
 						activity,
 						actors,
@@ -600,19 +579,7 @@ const projectView = (
 						goBack: true,
 					}),
 				},
-				onEmit: only({
-					PressedLine: ({ line, action }) =>
-						action === "undo"
-							? ProjectPageMessage.ClickedUndo({ seq: Number(line) })
-							: ProjectPageMessage.ClickedGoBack({ seq: Number(line) }),
-				}),
 			}),
-			model.goingBack !== null &&
-				GoBackDialog(h, {
-					key: `go-back:${project.id}:${model.goingBack}`,
-					props: { type: "project", id: project.id, seq: model.goingBack },
-					onEmit: () => ProjectPageMessage.ClosedGoBack(),
-				}),
 		],
 		side: [
 			ProjectPickers(h, {
