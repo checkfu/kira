@@ -40,6 +40,7 @@ const TABLES = [
 	"read_marks",
 	"notices",
 	"notice_causes",
+	"agent_mentions",
 	"changes",
 ] as const
 

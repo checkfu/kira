@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { makeAgentMentions } from "./AgentMentions.ts"
 import { makeAgents } from "./Agents.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
@@ -70,6 +71,7 @@ export const makeBoard = (sql: Sql) => {
 	const people = makePeople(sql)
 	const agents = makeAgents(sql, people)
 	const notices = makeNotices(sql)
+	const agentMentions = makeAgentMentions(sql)
 	const records = makeRecords(
 		sql,
 		[
@@ -85,7 +87,11 @@ export const makeBoard = (sql: Sql) => {
 			channelType,
 			docType(sql),
 		],
-		notices.tell,
+		// whoever a line concerns hears of it in the same transaction: people, then agents it names
+		(line) => {
+			notices.tell(line)
+			agentMentions.tell(line)
+		},
 	)
 	const setting = (name: string): string | undefined =>
 		rows(
@@ -165,6 +171,7 @@ export const makeBoard = (sql: Sql) => {
 		links,
 		stars,
 		views,
+		agentMentions,
 		emoji,
 		machines,
 		refusals,
