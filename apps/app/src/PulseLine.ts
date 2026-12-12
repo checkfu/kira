@@ -20,6 +20,26 @@ const pulseIn = (data: unknown): number | undefined => {
 /** Who is on a record, as the workspace tells the pages that have it open. */
 const Told = Schema.Struct({ here: Schema.String, people: Schema.Array(Schema.String) })
 type Told = typeof Told.Type
+/** Where someone else on a record points, as the workspace passes it on; null when they stop. */
+const Point = Schema.Struct({
+	here: Schema.String,
+	from: Schema.String,
+	tab: Schema.Number,
+	at: Schema.Unknown,
+})
+/** One other page's point on a record: whose it is, which of their tabs, and the value they sent. */
+export interface Pointed {
+	readonly from: string
+	readonly tab: number
+	/** what that page sent, its own shape; null when it points nowhere now */
+	readonly at: unknown
+}
+const pointIn = (data: unknown): typeof Point.Type | undefined =>
+	typeof data === "string" && data.startsWith("{") && data.includes('"from"')
+		? Schema.decodeOption(Schema.fromJsonString(Point))(data).pipe((found) =>
+				found._tag === "Some" ? found.value : undefined,
+			)
+		: undefined
 const toldIn = (data: unknown): Told | undefined =>
 	typeof data === "string" && data.startsWith("{")
 		? Schema.decodeOption(Schema.fromJsonString(Told))(data).pipe((found) =>
@@ -36,6 +56,7 @@ interface Line {
 	socket: WebSocket | null
 	here: string | null
 	readonly told: PubSub.PubSub<Told>
+	readonly points: PubSub.PubSub<typeof Point.Type>
 }
 
 const sayHere = (line: Line) => {
@@ -66,6 +87,11 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 					const pulse = pulseIn(event.data)
 					if (pulse !== undefined) {
 						Queue.offerUnsafe(queue, pulse)
+						return
+					}
+					const point = pointIn(event.data)
+					if (point !== undefined) {
+						Effect.runFork(PubSub.publish(line.points, point))
 						return
 					}
 					const told = toldIn(event.data)
@@ -128,7 +154,10 @@ const pulses = (line: Line) =>
 class LiveLine extends Context.Service<LiveLine, Line>()("kira/LiveLine") {
 	static readonly layer = Layer.effect(
 		LiveLine,
-		Effect.map(PubSub.unbounded<Told>(), (told): Line => ({ socket: null, here: null, told })),
+		Effect.map(
+			Effect.all([PubSub.unbounded<Told>(), PubSub.sliding<typeof Point.Type>(256)]),
+			([told, points]): Line => ({ socket: null, here: null, told, points }),
+		),
 	)
 }
 
@@ -150,11 +179,37 @@ export class Pulses extends Context.Service<Pulses, Stream.Stream<number>>()("ki
  */
 export class Presence extends Context.Service<
 	Presence,
-	{ readonly on: (id: string) => Stream.Stream<ReadonlyArray<string>> }
+	{
+		readonly on: (id: string) => Stream.Stream<ReadonlyArray<string>>
+		/**
+		 * Says where this page points on the record it is on: any small JSON value, the page's own
+		 * shape (a doc's caret, a canvas's pointer), or null for nowhere. Said only while `on(id)`
+		 * runs; the workspace passes it to the others there and keeps nothing.
+		 */
+		readonly point: (id: string, at: unknown) => Effect.Effect<void>
+		/** Where the others on the record point, each time one of them moves. */
+		readonly points: (id: string) => Stream.Stream<Pointed>
+	}
 >()("kira/Presence") {
 	static readonly layer = Layer.effect(
 		Presence,
 		Effect.map(LiveLine, (line) => ({
+			point: (id: string, at: unknown) =>
+				Effect.sync(() => {
+					if (line.here !== id) {
+						return
+					}
+					try {
+						line.socket?.send(JSON.stringify({ at: at ?? null }))
+					} catch {
+						// a socket on its way down: the next move says it
+					}
+				}),
+			points: (id: string) =>
+				Stream.fromPubSub(line.points).pipe(
+					Stream.filter((point) => point.here === id),
+					Stream.map(({ from, tab, at }): Pointed => ({ from, tab, at })),
+				),
 			on: (id: string) =>
 				Stream.fromPubSub(line.told).pipe(
 					Stream.filter((told) => told.here === id),
