@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import type { Op } from "./Body.ts"
+import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -88,6 +90,39 @@ export const NewDoc = Schema.Struct({
 	project: Schema.optional(Schema.NullOr(Id)),
 })
 export type NewDoc = typeof NewDoc.Type
+
+/** One change to one part of one item of a doc's body; see Body.ts. */
+export const BodyOp = Schema.Struct({
+	id: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+	item: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+	action: Schema.Literals(["add", "set"]),
+	slot: Schema.Literals(["place", "content", "deleted"]),
+	before: Schema.NullOr(Schema.String),
+	after: Schema.String,
+	kind: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40))),
+	strict: Schema.optional(Schema.Boolean),
+})
+
+/** What an edit of the body answers: the doc, each op's outcome, and what the caller lacks. */
+export const BodyEdited = Schema.Struct({
+	doc: Doc,
+	outcomes: Schema.Array(Schema.Literals(["applied", "nothing", "Changed", "Refused"])),
+	/** the doc's edit count now: what the caller holds from here */
+	seq: Schema.Int,
+	/** the caller's sitting has ended: `items` is every item shown, not a difference */
+	whole: Schema.Boolean,
+	items: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			kind: Schema.String,
+			place: Schema.String,
+			content: Schema.String,
+			deleted: Schema.String,
+			seq: Schema.Int,
+		}),
+	),
+})
+export type BodyEdited = typeof BodyEdited.Type
 
 /** A version of a doc's text, as its history names it. */
 export const DocVersion = Schema.Struct({
@@ -213,14 +248,28 @@ export const docType = (sql: Sql): RecordType => ({
 			)
 		}
 	},
-	// the text follows the digest: a save, and the undo of one
+	// the text follows the digest: a save, and the undo of one. Its items follow the text when
+	// it was set whole, and putting a doc away or bringing it back ends its sitting.
 	follow: (record, field, to) => {
+		const id = String(record["id"])
 		if (field === "body") {
 			sql.run(
 				"UPDATE docs SET text = (SELECT body FROM doc_versions WHERE doc = ?1 AND digest = ?2) WHERE id = ?1",
-				String(record["id"]),
+				id,
 				String(to),
 			)
+			const [now] = rows(
+				sql,
+				Schema.Struct({ text: Schema.String }),
+				"SELECT text FROM docs WHERE id = ?",
+				id,
+			)
+			if (now !== undefined) {
+				makeDocBody(sql).retext(id, now.text)
+			}
+		}
+		if (field === "archived") {
+			makeDocBody(sql).close(id)
 		}
 	},
 	// an issue's docs, and the docs under them, go when the issue is erased
@@ -256,6 +305,7 @@ const TREE = `WITH RECURSIVE
 	)`
 
 export const makeDocs = (sql: Sql, records: Records) => {
+	const body = makeDocBody(sql)
 	const read = (id: string): Doc | undefined => {
 		const [row] = rows(
 			sql,
@@ -407,6 +457,49 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/**
+		 * Changes the body by ops, from a caller that held it at `since`, and answers what that
+		 * caller lacks. The text is rewritten with them, and a person's edits within a sitting are
+		 * one line of history, as a save's are. Each op has its own outcome: one sent again does
+		 * nothing, and one from a sitting that has ended is Changed, for the caller to read again.
+		 * With no ops it only reads.
+		 */
+		editBody: (
+			id: string,
+			since: number,
+			ops: ReadonlyArray<Op>,
+			actor: Actor,
+			key: string,
+		): BodyEdited =>
+			sql.atomically(() => {
+				const doc = existing(id)
+				if (ops.length > 0) {
+					if (doc.archived) {
+						throw refusal("Archived")
+					}
+					docType(sql).mayChange?.({ id }, actor, "body")
+				}
+				const edited = body.apply(id, doc.text, since, ops)
+				const digest = edited.applied === 0 ? doc.body : keep(id, edited.text, actor)
+				if (digest !== doc.body) {
+					// a sitting that was ended, or is full, is not folded into: this edit begins a line
+					const fresh = edited.head.closed === 1 || edited.head.ops > SITTING_OPS
+					const replaced = fresh
+						? null
+						: records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING)
+					if (fresh) {
+						records.edit("doc", id, "body", doc.body, digest, actor, key)
+					}
+					if (replaced === null) {
+						body.began(id, edited.head.seq)
+					} else if (!named(id, doc.body)) {
+						sql.run("DELETE FROM doc_versions WHERE doc = ? AND digest = ?", id, doc.body)
+					}
+				}
+				const now = existing(id)
+				return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
+			}),
 
 		/** Erases an archived doc with nothing under it: its text, its versions, its words in history. Only a person may. */
 		purge: (id: string, actor: Actor, key: string): void => {

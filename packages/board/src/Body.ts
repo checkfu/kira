@@ -54,8 +54,8 @@ export interface Op {
 	readonly before: string | null
 	readonly after: string
 	/** the item's kind: on `add` only */
-	readonly kind?: string
-	readonly strict?: boolean
+	readonly kind?: string | undefined
+	readonly strict?: boolean | undefined
 }
 
 /** An op as it was applied: with the value the part really held before it. */

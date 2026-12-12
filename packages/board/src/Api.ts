@@ -35,7 +35,17 @@ import {
 } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
-import { BodyDigest, Doc, DocField, DocFilter, DocListed, DocVersion, NewDoc } from "./Docs.ts"
+import {
+	BodyDigest,
+	BodyEdited,
+	BodyOp,
+	Doc,
+	DocField,
+	DocFilter,
+	DocListed,
+	DocVersion,
+	NewDoc,
+} from "./Docs.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
@@ -266,6 +276,21 @@ export class DocEdit extends Rpc.make("DocEdit", {
 export class DocSave extends Rpc.make("DocSave", {
 	payload: { id: Id, was: BodyDigest, text: Schema.String, key: Key },
 	success: Doc,
+	error: Refused,
+}) {}
+
+/**
+ * Changes a doc's body by ops, from a caller that held it at `since`, and answers what that
+ * caller lacks; with no ops it only reads. At most 200 ops a call.
+ */
+export class DocBodyEdit extends Rpc.make("DocBodyEdit", {
+	payload: {
+		id: Id,
+		since: Schema.Int,
+		ops: Schema.Array(BodyOp).check(Schema.isMaxLength(200)),
+		key: Key,
+	},
+	success: BodyEdited,
 	error: Refused,
 }) {}
 
@@ -858,6 +883,7 @@ export const Api = RpcGroup.make(
 	DocCreate,
 	DocEdit,
 	DocSave,
+	DocBodyEdit,
 	DocPurge,
 	IssuePurge,
 	Channels,

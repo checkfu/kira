@@ -637,4 +637,50 @@ CREATE TRIGGER messages_removed_asked_in AFTER DELETE ON messages BEGIN
 	UPDATE approvals SET asked_in = NULL WHERE asked_in = old.id;
 END;
 `,
+	`
+-- A doc's Body: its text as items, changed one part at a time (Body.ts, DocBody.ts). All three
+-- tables are derived from docs.text, which every edit rewrites: a doc with no rows here gets
+-- them from its text when it is first edited, and backups leave them out.
+-- An item is one block; \`seq\` is the doc's edit count at the item's last change.
+CREATE TABLE doc_items (
+	doc TEXT NOT NULL,
+	item TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	place TEXT NOT NULL,
+	content TEXT NOT NULL DEFAULT '',
+	deleted TEXT NOT NULL DEFAULT '',
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (doc, item)
+);
+-- The ops of a doc's open sitting, in the order applied: what a retry is recognised by and what
+-- an undo within the sitting reads. They go when the next sitting begins.
+CREATE TABLE doc_ops (
+	doc TEXT NOT NULL,
+	id TEXT NOT NULL,
+	item TEXT NOT NULL,
+	action TEXT NOT NULL,
+	slot TEXT NOT NULL,
+	before TEXT,
+	after TEXT NOT NULL,
+	kind TEXT,
+	strict INTEGER NOT NULL DEFAULT 0,
+	was TEXT,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (doc, id)
+);
+-- A doc's counters: its edit count, the count its open sitting began after, how many ops the
+-- sitting holds, and whether the next edit must begin a new line of history.
+CREATE TABLE doc_heads (
+	doc TEXT PRIMARY KEY,
+	seq INTEGER NOT NULL,
+	began INTEGER NOT NULL,
+	ops INTEGER NOT NULL DEFAULT 0,
+	closed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER docs_removed_body AFTER DELETE ON docs BEGIN
+	DELETE FROM doc_items WHERE doc = old.id;
+	DELETE FROM doc_ops WHERE doc = old.id;
+	DELETE FROM doc_heads WHERE doc = old.id;
+END;
+`,
 ]
