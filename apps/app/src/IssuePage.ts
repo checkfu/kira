@@ -2,7 +2,6 @@ import { nowOf, nowSource } from "./Now.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
-import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -39,8 +38,6 @@ import {
 	peopleOf,
 	People,
 	archiveIssue,
-	undoChange,
-	undoToast,
 	restoreIssue,
 	describeIssue,
 	GetMe,
@@ -67,9 +64,8 @@ import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { activityLines } from "./ActivityFeed.ts"
-import { only } from "./ui/uicontext/components/Emit.ts"
 import { AppRoute, issueHref } from "./routes.ts"
-import { ThreadPanel } from "./ThreadPanel.ts"
+import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FollowButton } from "./Follow.ts"
@@ -97,10 +93,6 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	Purged: { reason: Schema.NullOr(Schema.String) },
 	Left: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
-	ClickedUndo: { seq: Schema.Int },
-	ClickedGoBack: { seq: Schema.Int },
-	ClosedGoBack: {},
-	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 	ClickedUnlink: { id: Schema.String },
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -164,8 +156,6 @@ export const IssuePage = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** asking whether to erase the archived issue for good */
 		purging: Schema.Boolean,
-		/** the change GoBack is being asked about, while its dialog is open */
-		goingBack: Schema.NullOr(Schema.Int),
 	}),
 	message: IssuePageMessage,
 	queries: {
@@ -204,7 +194,6 @@ export const IssuePage = Html.component({
 			typing: {},
 			error: null,
 			purging: false,
-			goingBack: null,
 		}),
 		// the issue's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
@@ -308,15 +297,6 @@ export const IssuePage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
-				ClickedGoBack: ({ seq }) => $.evolve({ goingBack: seq }),
-				ClosedGoBack: () => $.evolve({ goingBack: null }),
-				ClickedUndo: ({ seq }) =>
-					$.evolve({ error: null }).run(
-						undoChange(seq).pipe(
-							Command.map(({ reason }) => IssuePageMessage.UndoSettled({ reason })),
-						),
-					),
-				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 				ClickedUnlink: ({ id }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					const link = linksOf($.queries.detail).links.find((each) => each.id === id)
@@ -460,7 +440,6 @@ const issueView = (
 		readonly picker: PickerState
 		readonly error: string | null
 		readonly purging: boolean
-		readonly goingBack: number | null
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -559,13 +538,12 @@ const issueView = (
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
 			// one stream: what changed and what was said, in the order it happened, then the composer
-			ThreadPanel(h, {
-				key: `thread:${issue.id}`,
+			RecordActivity(h, {
+				key: `activity:${issue.id}`,
 				props: {
-					homeType: "issue",
-					home: issue.id,
+					type: "issue",
+					id: issue.id,
 					archived: issue.archived,
-					heading: "Activity",
 					lines: activityLines({
 						activity,
 						actors,
@@ -583,19 +561,7 @@ const issueView = (
 						goBack: true,
 					}),
 				},
-				onEmit: only({
-					PressedLine: ({ line, action }) =>
-						action === "undo"
-							? IssuePageMessage.ClickedUndo({ seq: Number(line) })
-							: IssuePageMessage.ClickedGoBack({ seq: Number(line) }),
-				}),
 			}),
-			model.goingBack !== null &&
-				GoBackDialog(h, {
-					key: `go-back:${issue.id}:${model.goingBack}`,
-					props: { type: "issue", id: issue.id, seq: model.goingBack },
-					onEmit: () => IssuePageMessage.ClosedGoBack(),
-				}),
 		],
 		side: [
 			IssuePickers(h, {
