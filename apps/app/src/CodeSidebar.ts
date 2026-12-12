@@ -14,7 +14,7 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeMachinesHref } from "./routes.ts"
+import { AppRoute, codeHref, codeMachinesHref, errorsHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
@@ -58,6 +58,8 @@ export const CodeSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
 		machines: Schema.Boolean,
+		/** on the errors, or one of them */
+		errors: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		collapsed: Schema.Array(Schema.String),
@@ -178,6 +180,12 @@ export const CodeSidebar = Html.component({
 				current: h.props.machines,
 				icon: "terminal",
 				label: "Machines",
+			}),
+			sidebarLink(h, {
+				href: errorsHref(),
+				current: h.props.errors === true,
+				icon: "alert",
+				label: "Errors",
 			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			groups.length === 0 &&

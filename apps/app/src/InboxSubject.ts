@@ -6,10 +6,12 @@ import { AsyncResult } from "effect/reactivity"
 import { GetMe, InboxOf, prefixShown } from "./Kira.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
+import { ErrorPage } from "./ErrorPage.ts"
 import {
 	AppRoute,
 	channelHref,
 	docHref,
+	errorHref,
 	inboxHref,
 	projectHref,
 	issueHref,
@@ -110,7 +112,9 @@ export const InboxSubject = Html.component({
 							? channelHref(notice.subject)
 							: notice.subjectType === "row"
 								? rowHref(notice.subject)
-								: projectHref(notice.subject)
+								: notice.subjectType === "error"
+									? errorHref(notice.subject)
+									: projectHref(notice.subject)
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
 				h.span
@@ -150,28 +154,33 @@ export const InboxSubject = Html.component({
 								key: `inbox-issue:${notice.subject}`,
 								props: { number: notice.number },
 							})
-						: notice.subjectType === "doc"
-							? DocPage(h, {
-									key: `inbox-doc:${notice.subject}`,
-									props: { id: notice.subject, site: h.props.site },
+						: notice.subjectType === "error"
+							? ErrorPage(h, {
+									key: `inbox-error:${notice.subject}`,
+									props: { id: notice.subject },
 								})
-							: notice.subjectType === "channel" || notice.subjectType === "row"
-								? // a channel or a row is a place of its own: it opens there, not beside the inbox
-									h.p.attrs(sx(styles.gone)).children(
-										h.a
-											.attrs({
-												href:
-													notice.subjectType === "row"
-														? rowHref(notice.subject)
-														: channelHref(notice.subject),
-												...sx(styles.link),
-											})
-											.children(`Open ${notice.title}`),
-									)
-								: ProjectPage(h, {
-										key: `inbox-project:${notice.subject}`,
-										props: { id: notice.subject },
-									}),
+							: notice.subjectType === "doc"
+								? DocPage(h, {
+										key: `inbox-doc:${notice.subject}`,
+										props: { id: notice.subject, site: h.props.site },
+									})
+								: notice.subjectType === "channel" || notice.subjectType === "row"
+									? // a channel or a row is a place of its own: it opens there, not beside the inbox
+										h.p.attrs(sx(styles.gone)).children(
+											h.a
+												.attrs({
+													href:
+														notice.subjectType === "row"
+															? rowHref(notice.subject)
+															: channelHref(notice.subject),
+													...sx(styles.link),
+												})
+												.children(`Open ${notice.title}`),
+										)
+									: ProjectPage(h, {
+											key: `inbox-project:${notice.subject}`,
+											props: { id: notice.subject },
+										}),
 			),
 		)
 	},

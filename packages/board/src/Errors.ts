@@ -94,6 +94,10 @@ export const ErrorGroup = Schema.Struct({
 })
 export type ErrorGroup = typeof ErrorGroup.Type
 
+/** A group as the list shows it: with how many times it was seen in the last day. */
+export const ErrorListed = Schema.Struct({ ...ErrorGroup.fields, lastDay: Schema.Int })
+export type ErrorListed = typeof ErrorListed.Type
+
 /** A sample: outside text, scrubbed before it was kept. */
 export const ErrorSample = Schema.Struct({
 	release: Schema.String,
@@ -376,14 +380,18 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing) => {
 		get: read,
 
 		/** The groups, the most lately seen first: open ones unless a state is asked for. */
-		list: (state: ErrorState = "open"): ReadonlyArray<ErrorGroup> =>
+		list: (state: ErrorState = "open", now = 0): ReadonlyArray<ErrorListed> =>
 			rows(
 				sql,
-				GroupRow,
-				`SELECT ${COLUMNS} FROM error_groups WHERE state = ? AND archived = 0
+				Schema.Struct({ ...GroupRow.fields, lastDay: Schema.Int }),
+				`SELECT ${COLUMNS},
+					(SELECT COALESCE(SUM(count), 0) FROM error_counts
+						WHERE group_id = error_groups.id AND slot >= ?) AS lastDay
+				FROM error_groups WHERE state = ? AND archived = 0
 				ORDER BY last_seen DESC, id LIMIT 500`,
+				now - DAY,
 				state,
-			).map(shown),
+			).map((row) => ({ ...shown(row), lastDay: row.lastDay })),
 
 		/** A group's samples, newest first. */
 		samples: (id: string): ReadonlyArray<ErrorSample> =>
