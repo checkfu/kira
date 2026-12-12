@@ -129,24 +129,28 @@ export const recordToggle = <M>(
 		)
 
 /** A record's actions, for the end of its page's bar: star, follow, copy its link, archive. */
-export const recordActions = <M>(
+export const recordActions = <M, const A extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	/** what the record is, named for the toolbar: "Issue" */
 	what: string,
-	actions: ReadonlyArray<View.Input<M, unknown>>,
+	actions: A,
 ) =>
 	h.div.attrs({ role: "toolbar", "aria-label": what, ...sx(styles.toolbar) }).children(...actions)
 
 /** A record's page under its bar: its content in a reading column, and its properties beside it. */
-export const RecordLayout = <M>(
+export const RecordLayout = <
+	M,
+	const Main extends ReadonlyArray<View.Input<M, unknown>>,
+	const Side extends ReadonlyArray<View.Input<M, unknown>>,
+>(
 	h: Html.H<M>,
 	options: {
 		/** the record's id: another record's page is another element */
 		readonly id: string
 		readonly kind: "issue" | "project" | "doc"
-		readonly main: ReadonlyArray<View.Input<M, unknown>>
+		readonly main: Main
 		/** under the side's heading: "Properties", or "Details" on a doc */
-		readonly side: ReadonlyArray<View.Input<M, unknown>>
+		readonly side: Side
 	},
 ) =>
 	h.div

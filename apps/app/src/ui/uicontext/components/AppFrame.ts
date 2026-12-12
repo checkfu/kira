@@ -428,20 +428,20 @@ const page = stylex.create({
  * @example
  *   Page(h, { trail: [{ label: "Inbox" }] }, PageColumn(h, {}, rows))
  */
-export const Page = <M, const A extends View.Input<M, unknown> = never>(
+export const Page = <M, const C extends ReadonlyArray<View.Input<M, unknown>>, const A extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
 	bar: PageBarOptions<A> & {
 		/** the page is a container named "page", for a layout that answers to the page's own width */
 		readonly contained?: boolean | undefined
 	},
-	...main: ReadonlyArray<View.Input<M, unknown>>
+	...main: C
 ) => h.div.attrs(sx(page.root, bar.contained === true && page.contained)).children(PageBar(h, bar), ...main)
 
 /**
  * A page's main pane as one centred column: reading width (820) or narrow (720). It scrolls
  * on its own, or with `fills` it is a column whose parts share the height and scroll themselves.
  */
-export const PageColumn = <M>(
+export const PageColumn = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	options: {
 		readonly width?: "reading" | "narrow" | undefined
@@ -449,7 +449,7 @@ export const PageColumn = <M>(
 		/** the page's own padding and gaps */
 		readonly style?: stylex.StyleXStyles | undefined
 	},
-	...children: ReadonlyArray<View.Input<M, unknown>>
+	...children: C
 ) =>
 	h.div
 		.attrs(sx(page.column, options.width === "narrow" ? page.narrow : page.reading, options.fills === true ? page.fills : page.scrolls, options.style))
