@@ -83,7 +83,8 @@ const styles = stylex.create({
 		borderRadius: 8,
 		backgroundColor: { default: color.app, ":is([data-drag-over])": color.hover },
 	},
-	head: { display: "flex", alignItems: "center", gap: 8, margin: 0, paddingInline: 6, height: 28, fontSize: "inherit", fontWeight: 500 },
+	// the head keeps its height when the cards overflow: only the cards give way
+	head: { display: "flex", alignItems: "center", gap: 8, margin: 0, paddingInline: 6, height: 28, flexShrink: 0, fontSize: "inherit", fontWeight: 500 },
 	count: { color: color.muted, fontWeight: 400 },
 	cards: { display: "flex", flexDirection: "column", gap: 6, overflowY: "auto", minHeight: 40 },
 	card: {
@@ -109,6 +110,7 @@ const styles = stylex.create({
 	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 },
 	more: {
 		height: 28,
+		flexShrink: 0,
 		borderWidth: 0,
 		borderRadius: 6,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
