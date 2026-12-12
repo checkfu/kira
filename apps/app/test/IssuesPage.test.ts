@@ -62,4 +62,29 @@ describe("the issue list", () => {
 			["Already here", "Ship it"],
 		)
 	})
+
+	it("files into a status from the plus on that status's header", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Being done", status: "in_progress" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Being done")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "New issue in In Progress" }))
+			yield* page.type(HtmlLocator.label("Issue title"), "Beside it")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* page.expect(Locator.text("Beside it")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			board.issues
+				.list({}, { take: 10 })
+				.entries.map((issue) => `${issue.title}: ${issue.status}`)
+				.sort(),
+			["Being done: in_progress", "Beside it: in_progress"],
+		)
+	})
 })
