@@ -24,7 +24,7 @@ type Told = typeof Told.Type
 const Point = Schema.Struct({
 	here: Schema.String,
 	from: Schema.String,
-	tab: Schema.Number,
+	tab: Schema.Finite,
 	at: Schema.Unknown,
 })
 /** One other page's point on a record: whose it is, which of their tabs, and the value they sent. */
