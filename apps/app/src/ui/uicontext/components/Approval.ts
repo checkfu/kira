@@ -89,6 +89,8 @@ const styles = stylex.create({
 	title: { margin: 0, fontSize: font.base, lineHeight: leading.label, fontWeight: weight.semibold, color: color.fg, letterSpacing: tracking.title },
 	asker: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, rowGap: space.xxs, minWidth: 0, fontSize: font.sm, color: color.muted },
 	tool: { fontFamily: family.mono, fontVariantLigatures: "none", fontSize: font.xs, color: color.faint, overflowWrap: "anywhere" },
+	// a value that names a place: the text's own colour, underlined so it reads as a link
+	link: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 	// the arguments: labels and values side by side, no well around them
 	fields: {
 		display: "grid",
@@ -281,7 +283,9 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 								.children(
 									f.kind === "code"
 										? h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(f.value)
-										: h.span.attrs(sx(f.kind === "long" && styles.long)).children(f.value),
+										: f.href !== undefined
+											? h.a.attrs({ href: f.href, ...sx(styles.link) }).children(f.value)
+											: h.span.attrs(sx(f.kind === "long" && styles.long)).children(f.value),
 								),
 						]),
 					),

@@ -26,6 +26,13 @@ export type ApprovalState = typeof ApprovalState.Type
  * held instead of running. The command waits here, word for word, and is
  * erased once the approval is settled.
  */
+/**
+ * Who asked an agent for something in a message: the words after "Asked
+ * by" ("Bea in # general (since retracted)"), and the place's path in the app.
+ */
+export const Asked = Schema.Struct({ words: Schema.String, path: Schema.NullOr(Schema.String) })
+export type Asked = typeof Asked.Type
+
 export const Approval = Schema.Struct({
 	id: Schema.String,
 	agent: Schema.String,
@@ -50,9 +57,7 @@ export const Approval = Schema.Struct({
 	 * card is read (so it says if the message was since retracted), with the
 	 * place's path in the app. The door's to fill (Door.ts `cards`).
 	 */
-	asked: Schema.optional(
-		Schema.Struct({ line: Schema.String, path: Schema.NullOr(Schema.String) }),
-	),
+	asked: Schema.optional(Asked),
 	state: ApprovalState,
 	askedAt: Schema.Int,
 	answeredBy: Schema.NullOr(Schema.String),

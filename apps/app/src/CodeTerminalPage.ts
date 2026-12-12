@@ -52,6 +52,9 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		minWidth: 0,
+		// the title keeps its width, up to half the line; the byline beside it is what shortens
+		flexShrink: { default: 0, [NARROW]: 1 },
+		maxInlineSize: { default: "50%", [NARROW]: "none" },
 		flexBasis: { default: "auto", [NARROW]: "100%" },
 	},
 	chip: {
@@ -69,7 +72,8 @@ const styles = stylex.create({
 	},
 	grow: { flexGrow: 1, display: { default: "block", [NARROW]: "none" } },
 	byline: {
-		flexShrink: { default: 0, [NARROW]: 1 },
+		// the byline gives way before the title does: it can be a long line once someone asked for the session
+		flexShrink: 1,
 		minWidth: 0,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
@@ -78,6 +82,7 @@ const styles = stylex.create({
 		whiteSpace: "nowrap",
 	},
 	person: { color: color.fg, fontWeight: 500 },
+	asked: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 	dot: {
 		inlineSize: 7,
 		blockSize: 7,
@@ -188,35 +193,38 @@ export const CodeTerminalPage = Html.component({
 				: (Option.getOrElse(AsyncResult.value(h.queries.agents), () => []).find(
 						(agent) => agent.id === first.by,
 					)?.client ?? "an agent")
+		const from = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.asked ?? null
 		const machineName = machine?.name ?? "its machine"
 		const up = model.line?.online ?? (machine !== undefined && online.includes(machine.id))
 		const person =
 			card === undefined ? "" : mine ? (me?.name ?? "You") : (owner?.name ?? card.owner)
 		return h.div.attrs(sx(styles.page)).children(
-			h.header
-				.attrs(sx(styles.header))
-				.children(
-					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-					project !== undefined &&
-						h.a
-							.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
-							.children(FrameIcon(h, "target", 12), project.title),
-					h.span.attrs(sx(styles.grow)),
-					card !== undefined &&
-						h.span
-							.attrs(sx(styles.byline))
-							.children(
-								h.span.attrs(sx(styles.person)).children(person),
-								`${asked === undefined ? "" : `, asked by ${asked},`} on ${machineName}, ${card.state === "ended" ? "ended" : lineWords(model.line, mine, machineName)}`,
-							),
-					card !== undefined &&
-						h.span
-							.attrs(sx(styles.chip))
-							.children(
-								h.span.attrs(sx(styles.dot, up && styles.dotLive)),
-								harnessLabel(card.harness),
-							),
-				),
+			h.header.attrs(sx(styles.header)).children(
+				h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+				project !== undefined &&
+					h.a
+						.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
+						.children(FrameIcon(h, "target", 12), project.title),
+				h.span.attrs(sx(styles.grow)),
+				card !== undefined &&
+					h.span.attrs(sx(styles.byline)).children(
+						h.span.attrs(sx(styles.person)).children(person),
+						// "Ada, asked by Bea in # general through Claude, on Studio": the member who asked the agent, when one did
+						from !== null && ", asked by ",
+						from !== null &&
+							(from.path === null
+								? from.words
+								: h.a.attrs({ href: from.path, ...sx(styles.asked) }).children(from.words)),
+						`${asked === undefined ? "" : from === null ? `, asked by ${asked},` : ` through ${asked},`} on ${machineName}, ${card.state === "ended" ? "ended" : lineWords(model.line, mine, machineName)}`,
+					),
+				card !== undefined &&
+					h.span
+						.attrs(sx(styles.chip))
+						.children(
+							h.span.attrs(sx(styles.dot, up && styles.dotLive)),
+							harnessLabel(card.harness),
+						),
+			),
 			h.div.attrs(sx(styles.body)).children(
 				card !== undefined && card.terminal === null && card.state === "ended"
 					? // its machine could not start it: there was never a terminal

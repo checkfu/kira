@@ -9,6 +9,8 @@ export const ApprovalField = /* @__PURE__ */ Schema.Struct({
 	value: Schema.String,
 	/** "code" for payloads and commands, "long" for message bodies */
 	kind: Schema.optional(Schema.Literals(["text", "code", "long"])),
+	/** where the value leads, when it names a place: drawn as a link (not for "code") */
+	href: Schema.optional(Schema.String),
 })
 
 export const ApprovalChoice = /* @__PURE__ */ Schema.Struct({
