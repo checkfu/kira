@@ -379,6 +379,7 @@ type ComposerProps = {
 	readonly channels?: ReadonlyArray<ComposerChannel> | undefined
 	readonly emoji?: boolean | undefined
 	readonly broadcast?: string | undefined
+	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 }
 
 const ComposerModel = Schema.Struct({
@@ -466,6 +467,10 @@ const ReleasePreview = Mount.makeStream("Composer.ReleasePreview", { args: { url
 )
 
 const initializeSubmission = () => ({ nonce: makeRequestNonce(), sequence: 0, request: null, refusal: null, accepted: null })
+/** The mode in force: the one picked, while it is still offered; else the first offered. Modes may come after the composer does. */
+const modeOf = (model: ComposerModel, props: ComposerProps): string | null =>
+	props.modes?.some((m) => m.id === model.mode) === true ? model.mode : (props.modes?.[0]?.id ?? null)
+
 const isSending = (model: ComposerModel) => model.submission?.request != null
 /** Something to send: words, or files on their own. */
 const hasContent = (model: ComposerModel) => model.draft.trim() !== "" || model.files.length > 0
@@ -804,7 +809,8 @@ export const Composer = Html.component({
 		ClickedStop: ($) => $.props.running === true ? $.emit(ComposerEvents.RequestedStop()) : $.model,
 		SubmittedDraft: ($) => {
 			if (!canSubmit($.model, $.props)) return $.model
-			const { draft, mode, submission, files } = $.model
+			const { draft, submission, files } = $.model
+			const mode = modeOf($.model, $.props)
 			const text = draft.trim()
 			const mentions = $.props.mentionables === undefined ? undefined : [...mentionsIn(text, $.props.mentionables)]
 			const command = commandIn(text, $.props.commands ?? [])
@@ -998,7 +1004,7 @@ export const Composer = Html.component({
 						h.select
 							.attrs({ "aria-label": "Mode", ...sx(styles.select) })
 							.disabled(sending)
-							.value(model.mode ?? "")
+							.value(modeOf(model, h.props) ?? "")
 							.on("change", ({ value }) => ComposerMessage.ChangedMode({ mode: value }))
 							.children(...(h.props.modes ?? []).map((m) => h.option.attrs({ value: m.id }).children(m.label))),
 					h.props.attachments === true &&
