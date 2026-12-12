@@ -1,0 +1,78 @@
+import type { Board } from "@kira/board/Board"
+import * as Alchemy from "alchemy"
+import type { RuntimeContext } from "alchemy/RuntimeContext"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
+import type { JobStore, SourceFor } from "./ImportJob.ts"
+import { makeImportRoutes } from "./ImportRoutes.ts"
+import { trackerApi } from "./TrackerApi.ts"
+
+/** The import step's callback, once it is made: the callback schedules its own next step. */
+interface StepHolder {
+	step?: Alchemy.Callback<{ id: string }>
+}
+
+/**
+ * How an import runs behind its start: one step per wake, each wake scheduled
+ * by the step before it, and an end a day later for one nobody confirmed.
+ * `tell` runs after each step so open pages see it move.
+ */
+export const makeImportScheduling = (
+	board: Board,
+	store: JobStore,
+	trackerUrl: Option.Option<string>,
+	tell: Effect.Effect<void>,
+) =>
+	Effect.gen(function* () {
+		// where imports from the tracker read; with no address, this workspace imports none
+		const tracker = Option.flatMap(trackerUrl, (url) =>
+			URL.canParse(url) ? Option.some(trackerApi(new URL(url))) : Option.none(),
+		)
+		const sourceFor: SourceFor = (source, key) =>
+			source === "tracker"
+				? Option.flatMap(tracker, (api) => Option.fromNullishOr(api(key)))
+				: Option.none()
+		const job = makeImportJob(board, store, sourceFor)
+		const made: StepHolder = {}
+		const again = (id: string, after: number, at: number) =>
+			made.step === undefined
+				? Effect.void
+				: made.step
+						.schedule(id, { after: `${after} millis`, payload: { id }, progress: at })
+						.pipe(Effect.ignore)
+		// One step of an import per delivery, at least once; each step is idempotent.
+		made.step = yield* Alchemy.makeCallback("import-step", (payload: { id: string }) =>
+			Effect.gen(function* () {
+				const at = yield* Clock.currentTimeMillis
+				const next = yield* job.step(payload.id, at)
+				yield* tell
+				if (next._tag !== "Idle") {
+					yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at)
+				}
+			}),
+		)
+		// A day after a start, an import nobody confirmed ends and lets its key go.
+		const expiry = yield* Alchemy.makeCallback("import-expire", (payload: { id: string }) =>
+			Effect.flatMap(Clock.currentTimeMillis, (at) => job.expire(payload.id, at)).pipe(
+				Effect.andThen(tell),
+			),
+		)
+		const runtime = yield* Effect.context<RuntimeContext>()
+		/** Something an import's job waits on happened: its next step, now. */
+		const nudge = (id: string) =>
+			Effect.flatMap(Clock.currentTimeMillis, (at) =>
+				again(id, 0, at).pipe(Effect.provideContext(runtime)),
+			)
+		/** The start of an import: its first step now, and its end a day on if nobody confirms. */
+		const imports = makeImportRoutes(board, job, sourceFor, (id) =>
+			Effect.andThen(
+				nudge(id),
+				expiry
+					.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
+					.pipe(Effect.ignore, Effect.provideContext(runtime)),
+			),
+		)
+		return { imports, nudge }
+	})
