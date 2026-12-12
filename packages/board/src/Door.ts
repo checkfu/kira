@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect"
-import { agentsIn } from "./AgentMentions.ts"
+import { botsIn } from "./BotMentions.ts"
 import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
@@ -93,7 +93,7 @@ export const makeDoor = (board: Board) => {
 
 		machineFor,
 		personNamed,
-		agentNamed,
+		botNamed,
 
 		findDoc,
 	} = finders
@@ -120,7 +120,7 @@ export const makeDoor = (board: Board) => {
 			call.actor.outside !== true &&
 			(carries === undefined ? carriesOutside(answer) : carries())
 		) {
-			board.agents.mark(call.actor.by, call.actor.at, why)
+			board.bots.mark(call.actor.by, call.actor.at, why)
 		}
 		return answer
 	}
@@ -145,7 +145,7 @@ export const makeDoor = (board: Board) => {
 		if (
 			actor.kind === "agent" &&
 			command !== "MessagePost" &&
-			board.agents.get(actor.by)?.mayWrite === false
+			board.bots.get(actor.by)?.mayWrite === false
 		) {
 			throw refusal("ReadOnlyAgent")
 		}
@@ -163,10 +163,10 @@ export const makeDoor = (board: Board) => {
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
-					agent: actor.by,
+					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${board.agentName(actor.by) ?? "This agent"} asks to undo ${standing} of its changes today. More than ${ALLOWANCE} at once waits for a person's yes.`,
+					why: `${board.botName(actor.by) ?? "This agent"} asks to undo ${standing} of its changes today. More than ${ALLOWANCE} at once waits for a person's yes.`,
 					held: { command, input: JSON.stringify(input), key },
 					shown: `Undo ${standing} changes it made today`,
 				},
@@ -187,7 +187,7 @@ export const makeDoor = (board: Board) => {
 			if (given.askedIn !== undefined) {
 				// the board's own check, not the agent's word: a standing message that names this agent
 				const asking = board.messages.get(given.askedIn)
-				if (asking === undefined || asking.archived || !agentsIn(asking.body).includes(actor.by)) {
+				if (asking === undefined || asking.archived || !botsIn(asking.body).includes(actor.by)) {
 					throw refusal(
 						"BadInput",
 						"askedIn must be a message that stands and names you. get with mentions: true gives their ids; leave it out otherwise.",
@@ -196,23 +196,23 @@ export const makeDoor = (board: Board) => {
 			}
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
-				board.agents.get(actor.by)?.mayStartCode === true &&
+				board.bots.get(actor.by)?.mayStartCode === true &&
 				// asked of the agent's own row too: this guard does not lean on how it was admitted
-				board.agents.get(actor.by)?.trusted === true &&
+				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
 				started < CODE_STARTS
 			) {
 				return
 			}
-			const name = board.agentName(actor.by) ?? "This agent"
+			const name = board.botName(actor.by) ?? "This agent"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
 			// what is held is what runs: the machine by its id, the prompt whole
 			const held = { ...given, machine: machine.id }
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
-					agent: actor.by,
+					bot: actor.by,
 					for: actor.for,
 					day,
 					why: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
@@ -247,10 +247,10 @@ export const makeDoor = (board: Board) => {
 		const approval = board.approvals.ask(
 			{
 				id: call.newId("approval"),
-				agent: actor.by,
+				bot: actor.by,
 				for: actor.for,
 				day,
-				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${allowed} issues and projects today. More than that waits for a yes.`,
+				why: `${board.botName(actor.by) ?? "This agent"} has made or archived ${allowed} issues and projects today. More than that waits for a yes.`,
 				held: { command, input: JSON.stringify(input), key },
 				shown: shownOf(command, input),
 			},
@@ -285,10 +285,10 @@ export const makeDoor = (board: Board) => {
 		const approval = board.approvals.ask(
 			{
 				id: call.newId("approval"),
-				agent: actor.by,
+				bot: actor.by,
 				for: actor.for,
 				day,
-				why: `${board.agentName(actor.by) ?? "This agent"} has made or archived ${made} issues and projects today, and this would make or archive ${more} more. More than ${allowed} in a day waits for a yes.`,
+				why: `${board.botName(actor.by) ?? "This agent"} has made or archived ${made} issues and projects today, and this would make or archive ${more} more. More than ${allowed} in a day waits for a yes.`,
 				held: { command: MANY_HELD, input: JSON.stringify(commands), key: "" },
 				shown: commands.map((one) => shownOf(one.command, one.input)).join("\n\n"),
 			},
@@ -334,7 +334,7 @@ export const makeDoor = (board: Board) => {
 	}
 	/** How many messages name the agent calling and wait for it. A person has an inbox, not these. */
 	const mentionsOf = (call: DoorCall): number =>
-		call.actor.kind === "agent" ? board.agentMentions.count(call.actor) : 0
+		call.actor.kind === "agent" ? board.botMentions.count(call.actor) : 0
 	/** Who asked in a message, for a screen: the app's own paths. Null with no message, or once it is purged. */
 	const askedIn = (message: string | null): Asked | null => {
 		const asked = message === null ? undefined : askedOf(message, { link: (path) => path })
@@ -472,7 +472,7 @@ export const makeDoor = (board: Board) => {
 						: { assignee: given.assignee === "none" ? null : personNamed(given.assignee, call) }),
 					...(given.delegate === undefined
 						? {}
-						: { delegate: given.delegate === "none" ? null : agentNamed(given.delegate, call) }),
+						: { delegate: given.delegate === "none" ? null : botNamed(given.delegate, call) }),
 					...(given.archived === true ? { archived: true } : {}),
 					...(words === "" ? {} : { text: words }),
 				},
@@ -591,7 +591,7 @@ export const makeDoor = (board: Board) => {
 			}
 			if (!yes) {
 				board.approvals.settle(id, "denied", actor.by, actor.at, null)
-			} else if (board.agents.get(approval.agent)?.connected !== true) {
+			} else if (board.bots.get(approval.bot)?.connected !== true) {
 				board.approvals.settle(
 					id,
 					"withdrawn",
@@ -602,12 +602,12 @@ export const makeDoor = (board: Board) => {
 			} else {
 				const call: DoorCall = {
 					actor: {
-						by: approval.agent,
+						by: approval.bot,
 						kind: "agent",
 						for: approval.for,
 						door: "mcp",
 						at: actor.at,
-						...(board.agents.get(approval.agent)?.trusted === true ? {} : { outside: true }),
+						...(board.bots.get(approval.bot)?.trusted === true ? {} : { outside: true }),
 					},
 					link: (path) => path,
 					newId: (type) => `${type}_for_${id}`,

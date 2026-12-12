@@ -45,7 +45,7 @@ describe("the door's tools", () => {
 				const sql = memory()
 				const board = makeBoard(sql)
 				board.people.join(ADA, "Ada", person(ADA, 1))
-				board.agents.connect(AGENT, "Claude", person(ADA, 2))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
 				sql.run("DROP TABLE issue_words")
 				const logged: Array<unknown> = []
 				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
@@ -55,7 +55,7 @@ describe("the door's tools", () => {
 						HttpServerRequest.HttpServerRequest,
 						HttpServerRequest.fromWeb(
 							new Request("http://kira/mcp", {
-								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.agent]: AGENT },
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
 							}),
 						),
 					),
@@ -79,12 +79,12 @@ describe("the door's tools", () => {
 			Effect.gen(function* () {
 				const board = makeBoard(memory())
 				board.people.join(ADA, "Ada", person(ADA, 1))
-				board.agents.connect(AGENT, "Claude", person(ADA, 2))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
 				board.channels.create({ id: "c1", title: "general" }, person(ADA, 3), "c1")
 				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
 				const request = HttpServerRequest.fromWeb(
 					new Request("http://kira/mcp", {
-						headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.agent]: AGENT },
+						headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
 					}),
 				)
 				/** A tool's last answer, as the JSON an agent is sent. */

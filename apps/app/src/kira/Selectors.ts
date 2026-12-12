@@ -84,8 +84,8 @@ export type PeopleResult = Loaded<ReadonlyArray<Person>>
 export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
 	valueOr(people, [], (all) => all.toSorted((a, b) => a.name.localeCompare(b.name)))
 
-/** An agent as screens offer it: its app's name, and whether it can still be given work. */
-export interface AgentChoice {
+/** A bot as screens offer it: its app's name, and whether it can still be given work. */
+export interface BotChoice {
 	readonly id: string
 	readonly client: string
 	readonly owner: string
@@ -93,45 +93,43 @@ export interface AgentChoice {
 	readonly connectedAt: number
 }
 
-export type AgentsResult = Loaded<ReadonlyArray<AgentChoice>>
+export type BotsResult = Loaded<ReadonlyArray<BotChoice>>
 
-/** The signed-in person's agents, connected ones first. */
-export const agentsOf = (agents: AgentsResult): ReadonlyArray<AgentChoice> =>
-	valueOr(agents, [], (all) => all.toSorted((a, b) => Number(b.connected) - Number(a.connected)))
+/** The signed-in person's bots, connected ones first. */
+export const botsOf = (bots: BotsResult): ReadonlyArray<BotChoice> =>
+	valueOr(bots, [], (all) => all.toSorted((a, b) => Number(b.connected) - Number(a.connected)))
 
-/** An agent as a page names it: whose it is and what its app is called. */
-interface NamedAgent {
+/** A bot as a page names it: whose it is and what its app is called. */
+interface NamedBot {
 	readonly id: string
 	readonly client: string
 	readonly owner: string
 }
 
 /**
- * Everyone who can appear in a record's history: people, and agents, each as
- * its person via the agent ("Ada via Claude"). `agents` is the reader's own,
- * disconnected ones too; `named` is every member's connected agents, so
- * someone else's agent reads the same for everyone.
+ * Everyone who can appear in a record's history: people, and bots, each as
+ * its person via the bot ("Ada via Claude"). `bots` is the reader's own,
+ * disconnected ones too; `named` is every member's connected bots, so
+ * someone else's bot reads the same for everyone.
  */
 export const actorsOf = (
 	people: PeopleResult,
-	agents: Loaded<ReadonlyArray<NamedAgent>>,
-	named?: Loaded<ReadonlyArray<NamedAgent>>,
+	bots: Loaded<ReadonlyArray<NamedBot>>,
+	named?: Loaded<ReadonlyArray<NamedBot>>,
 ): ReadonlyArray<Actor> => {
 	const everyone = peopleOf(people)
 	const nameOf = (email: string) => everyone.find((p) => p.email === email)?.name ?? email
-	const own = valueOr(agents, [], (all) => all)
+	const own = valueOr(bots, [], (all) => all)
 	const others =
 		named === undefined
 			? []
-			: valueOr(named, [], (all) =>
-					all.filter((agent) => !own.some((mine) => mine.id === agent.id)),
-				)
+			: valueOr(named, [], (all) => all.filter((bot) => !own.some((mine) => mine.id === bot.id)))
 	return [
 		...everyone,
-		...[...own, ...others].map((agent) => ({
-			email: agent.id,
-			name: nameOf(agent.owner),
-			via: agent.client,
+		...[...own, ...others].map((bot) => ({
+			email: bot.id,
+			name: nameOf(bot.owner),
+			via: bot.client,
 		})),
 	]
 }
@@ -144,8 +142,8 @@ export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 
 /**
  * Who did a thing, as every screen says it: "Ada", or "Ada via Claude" when
- * one of the reader's own agents did it for her, or "Ada via an agent" for
- * an agent the page doesn't know.
+ * one of the reader's own bots did it for her, or "Ada via a bot" for
+ * a bot the page doesn't know.
  */
 export const actorName = (
 	actors: ReadonlyArray<Actor>,
@@ -156,7 +154,7 @@ export const actorName = (
 		return known.via === undefined ? known.name : `${known.name} via ${known.via}`
 	}
 	const person = nameOf(actors, line.for ?? line.by)
-	return line.kind === "agent" ? `${person} via an agent` : person
+	return line.kind === "agent" ? `${person} via a bot` : person
 }
 
 /** What a screen says in place of what it could not read. */
@@ -178,7 +176,7 @@ export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag
 		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
 	})
 
-/** Why a change failed, in the same words the door gives an agent for the same refusal. */
+/** Why a change failed, in the same words the door gives a bot for the same refusal. */
 export const failureText = (failure: typeof Failure.Type) =>
 	failure._tag === "Refused"
 		? failure.message

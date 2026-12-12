@@ -367,7 +367,7 @@ export const makeRecords = (
 		/**
 		 * The person's own latest change made on a screen since `since` that
 		 * nothing has put back, and that is not itself an undo: what Ctrl+Z
-		 * puts back. Imported and restored changes, and agents', are never it.
+		 * puts back. Imported and restored changes, and bots', are never it.
 		 */
 		lastOwn: (by: string, since: number): Change | undefined =>
 			rows(
@@ -384,7 +384,7 @@ export const makeRecords = (
 
 		/**
 		 * The fields of a record whose words are from outside: the latest
-		 * change to each was written by an agent its person doesn't trust.
+		 * change to each was written by a bot its person doesn't trust.
 		 * "created" stands for what the record was made with. A person's later
 		 * change to the field, or their undo, takes it over.
 		 */
@@ -402,7 +402,7 @@ export const makeRecords = (
 
 		/**
 		 * Which of these records hold words from outside: one of their fields'
-		 * latest change was written by an untrusted agent. One read for a
+		 * latest change was written by an untrusted bot. One read for a
 		 * whole thread.
 		 */
 		outsideAmong: (typeName: string, ids: ReadonlyArray<string>): ReadonlySet<string> =>

@@ -1,4 +1,4 @@
-import { AgentId } from "@kira/board/Agents"
+import { BotId } from "@kira/board/Bots"
 import { UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
 import { Option, Schema } from "effect"
@@ -11,8 +11,8 @@ import { ago, DAY, HOUR } from "../Dates.ts"
 import { listFields } from "../fields.ts"
 import {
 	actorsOf,
-	Agents,
-	agentsOf,
+	Bots,
+	botsOf,
 	failureText,
 	GetMe,
 	GroupChangesOf,
@@ -42,15 +42,15 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { changes, countsOf, loading, part, sessionName, sinceText } from "./parts.ts"
 
-// A list of changes that can be put back: one agent's session on a day, everything one person
-// or agent changed since a moment, or everything an import brought in. Every change is under
+// A list of changes that can be put back: one bot's session on a day, everything one person
+// or bot changed since a moment, or everything an import brought in. Every change is under
 // the issue or project it is on, with Undo for one and Undo all for what still stands.
 
 export const SessionShown = Schema.TaggedStruct("Session", {
-	agent: Schema.String,
+	bot: Schema.String,
 	day: Schema.String,
 })
-/** everything one person or agent changed since a moment that still stands */
+/** everything one person or bot changed since a moment that still stands */
 export const ChangesShown = Schema.TaggedStruct("Changes", {
 	by: Schema.String,
 	from: Schema.Finite,
@@ -118,7 +118,7 @@ const groupsOf = (lines: ReadonlyArray<SessionLine>) => {
 }
 
 /**
- * The Agents app: what connected agents did, a day at a time, and what was
+ * The Bots app: what connected bots did, a day at a time, and what was
  * refused. A session opens to every change it made, under the issue or project
  * each is on, with Undo for one and Undo all for what still stands.
  */
@@ -166,7 +166,7 @@ const planSentence = (plan: UndoRun) => {
 }
 
 export const Changes = Html.component({
-	name: "AgentChanges",
+	name: "BotChanges",
 	// the shell's clock: this screen says how long ago things were
 	reads: { now: nowSource },
 	props: Schema.Struct({ shows: ChangesShows }),
@@ -183,15 +183,13 @@ export const Changes = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		sessions: { query: SessionsOf, args: () => ({ take: 100 }) },
 		changes: {
 			query: SessionChangesOf,
 			args: ({ props }) =>
-				props.shows._tag === "Session"
-					? { agent: props.shows.agent, day: props.shows.day }
-					: undefined,
+				props.shows._tag === "Session" ? { bot: props.shows.bot, day: props.shows.day } : undefined,
 		},
 		group: {
 			query: GroupChangesOf,
@@ -209,7 +207,7 @@ export const Changes = Html.component({
 			return [Head.title("What an import brought in")]
 		}
 		const session = Option.getOrUndefined(AsyncResult.value(queries.sessions))?.find(
-			(each) => each.agent === shows.agent && each.day === shows.day,
+			(each) => each.bot === shows.bot && each.day === shows.day,
 		)
 		return [Head.title(`${session?.client ?? "Session"} · ${shows.day}`)]
 	},
@@ -239,7 +237,7 @@ export const Changes = Html.component({
 				})
 				const opening = $.evolve({ confirming: true, plan: null, ran: null, undid: null })
 				return shows._tag === "Session"
-					? opening.run(PlanSessionUndo.make({ agent: shows.agent, day: shows.day }).pipe(planned))
+					? opening.run(PlanSessionUndo.make({ bot: shows.bot, day: shows.day }).pipe(planned))
 					: isGroup(shows)
 						? opening.run(PlanGroupUndo.make({ group: groupOf(shows) }).pipe(planned))
 						: $.model
@@ -250,7 +248,7 @@ export const Changes = Html.component({
 				$.evolve({ ran: run }).send(
 					ToastProvider,
 					showToast({
-						id: `agents:ran:${run.undone}:${run.left}`,
+						id: `bots:ran:${run.undone}:${run.left}`,
 						title:
 							run.left === 0
 								? `Put back ${run.undone} ${run.undone === 1 ? "change" : "changes"}.`
@@ -262,7 +260,7 @@ export const Changes = Html.component({
 				$.evolve({ ran: run, undid: run.undone > 0 ? key : null }).send(
 					ToastProvider,
 					showToast({
-						id: `agents:group:${key}`,
+						id: `bots:group:${key}`,
 						title:
 							run.left === 0
 								? `Put back ${changes(run.undone)}.`
@@ -291,7 +289,7 @@ export const Changes = Html.component({
 				return shows._tag !== "Session"
 					? $.model
 					: $.run(
-							ReviewSession.make({ agent: AgentId.make(shows.agent), day: shows.day, on }).pipe(
+							ReviewSession.make({ bot: BotId.make(shows.bot), day: shows.day, on }).pipe(
 								Command.match({
 									onSuccess: () =>
 										ChangesMessage.Settled({
@@ -309,7 +307,7 @@ export const Changes = Html.component({
 				const shows = $.props.shows
 				const closing = $.evolve({ confirming: false, plan: null })
 				return shows._tag === "Session"
-					? closing.run(UndoSession.make({ agent: shows.agent, day: shows.day }).pipe(settled))
+					? closing.run(UndoSession.make({ bot: shows.bot, day: shows.day }).pipe(settled))
 					: isGroup(shows)
 						? closing.run(
 								UndoGroupRun.make({ group: groupOf(shows) }).pipe(
@@ -325,7 +323,7 @@ export const Changes = Html.component({
 			Settled: ({ title, failed }) =>
 				$.send(
 					ToastProvider,
-					showToast({ id: `agents:${title}`, title, variant: failed ? "danger" : "success" }),
+					showToast({ id: `bots:${title}`, title, variant: failed ? "danger" : "success" }),
 				),
 		})
 	},
@@ -333,12 +331,12 @@ export const Changes = Html.component({
 		const shows = h.props.shows
 		const now = nowOf(h)
 		const people = peopleOf(h.queries.people)
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
-		const sessionsHref = AppRoute.print(AppRoute.Agents())
+		const sessionsHref = AppRoute.print(AppRoute.Bots())
 		const session =
 			shows._tag === "Session"
-				? sessions?.find((each) => each.agent === shows.agent && each.day === shows.day)
+				? sessions?.find((each) => each.bot === shows.bot && each.day === shows.day)
 				: undefined
 		const who = shows._tag === "Changes" ? nameOf(actors, shows.by) : ""
 		const title =
@@ -354,7 +352,7 @@ export const Changes = Html.component({
 		const prefix = prefixShown(h.queries.me)
 		const issueRecord: Described = {
 			what: "issue",
-			fields: listFields(people, projectsOf(h.queries.projects), agentsOf(h.queries.agents)),
+			fields: listFields(people, projectsOf(h.queries.projects), botsOf(h.queries.bots)),
 		}
 		const projectRecord: Described = { what: "project", fields: projectFields(people) }
 		const lineView = (line: SessionLine) => {
@@ -429,7 +427,7 @@ export const Changes = Html.component({
 							.attrs(sx(part.lede, part.lineText))
 							.children(
 								session === undefined
-									? "Everything this agent changed that day."
+									? "Everything this bot changed that day."
 									: `${countsOf(session)}. Undo all puts back what still stands; a change someone has made since is left as it is.`,
 							),
 						session !== undefined &&

@@ -7,8 +7,8 @@ import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { mayMove } from "./CodeRows.ts"
 import {
-	AgentNames,
-	Agents,
+	BotNames,
+	Bots,
 	CodeGet,
 	GetMe,
 	liveProjectsOf,
@@ -159,9 +159,9 @@ export const CodeTerminalPage = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
-		// every member's agents, by name: a watcher reads which agent asked too
-		named: { query: AgentNames, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		// every member's bots, by name: a watcher reads which bot asked too
+		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ line: null, live: false }),
@@ -191,7 +191,7 @@ export const CodeTerminalPage = Html.component({
 				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 		const mine = card !== undefined && card.owner === me?.email
 		const life = card?.life
-		// the agent that asked for it, when one did: the first line of its history is by that agent
+		// the bot that asked for it, when one did: the first line of its history is by that bot
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.history.find(
 			(line) => line.field === "created",
 		)
@@ -199,12 +199,12 @@ export const CodeTerminalPage = Html.component({
 			first === undefined || first.kind !== "agent"
 				? undefined
 				: (Option.getOrElse(AsyncResult.value(h.queries.named), () => []).find(
-						(agent) => agent.id === first.by,
+						(bot) => bot.id === first.by,
 					)?.client ??
-					Option.getOrElse(AsyncResult.value(h.queries.agents), () => []).find(
-						(agent) => agent.id === first.by,
+					Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
+						(bot) => bot.id === first.by,
 					)?.client ??
-					"an agent")
+					"a bot")
 		const from = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.asked ?? null
 		const machineName = machine?.name ?? "its machine"
 		const up = model.line?.online ?? machine?.online === true
@@ -221,7 +221,7 @@ export const CodeTerminalPage = Html.component({
 				card !== undefined &&
 					h.span.attrs(sx(styles.byline)).children(
 						h.span.attrs(sx(styles.person)).children(person),
-						// "Ada, asked by Bea in # general through Claude, on Studio": the member who asked the agent, when one did
+						// "Ada, asked by Bea in # general through Claude, on Studio": the member who asked the bot, when one did
 						from !== null && ", asked by ",
 						from !== null &&
 							(from.path === null

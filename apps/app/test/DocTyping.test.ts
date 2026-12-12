@@ -174,12 +174,12 @@ describe("a doc open while someone else edits it", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("Two.")).toExist()
-			// an agent saves the whole text through the door, behind the page
+			// a bot saves the whole text through the door, behind the page
 			const doc = board.docs.get("d")
 			board.docs.save(
 				"d",
 				doc?.body ?? "",
-				"One.\n\nTwo, by an agent.\n\nThree.\n",
+				"One.\n\nTwo, by a bot.\n\nThree.\n",
 				person(BEA, 50),
 				"door",
 			)
@@ -187,7 +187,7 @@ describe("a doc open while someone else edits it", () => {
 			yield* TestHost.settle
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Two, by an agent.")).toExist()
+			yield* page.expect(Locator.text("Two, by a bot.")).toExist()
 			yield* page.expect(Locator.text("Three.")).toExist()
 			yield* page.expect(Locator.text("This doc changed elsewhere")).toBeAbsent()
 		}).pipe(

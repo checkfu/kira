@@ -9,7 +9,7 @@ import { text } from "../text.stylex.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
-// What the Agents app's screens share: their look, and how they name a session.
+// What the Bots app's screens share: their look, and how they name a session.
 
 export const part = stylex.create({
 	body: { paddingBlock: 16, paddingInline: 16 },
@@ -73,18 +73,18 @@ export const part = stylex.create({
 /** A read that has not answered yet, or could not. */
 export const loading = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown, unknown>) =>
 	AsyncResult.isFailure(result)
-		? NotLoaded(h, { key: "agents-failed", props: { what: "this", page: true } })
+		? NotLoaded(h, { key: "bots-failed", props: { what: "this", page: true } })
 		: h.p.attrs(sx(part.empty)).children("Loading…")
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 export const sinceText = (at: number) =>
 	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
-/** "Claude for Ada": the agent's app, and the person it acted for. */
+/** "Claude for Ada": the bot's app, and the person it acted for. */
 export const sessionName = (
 	session: Pick<Session, "client" | "for">,
 	actors: ReadonlyArray<Actor>,
-) => `${session.client ?? "An agent"} for ${nameOf(actors, session.for)}`
+) => `${session.client ?? "A bot"} for ${nameOf(actors, session.for)}`
 
 /** How many changes, said: "12 changes, 10 still standing". */
 export const countsOf = (session: Session) =>

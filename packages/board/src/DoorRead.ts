@@ -57,7 +57,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		duplicateOf: keyOfIssue(issue.original),
 		parent: keyOfIssue(issue.parent),
 		// a disconnected agent's name, as it was
-		delegate: issue.delegate === null ? null : (board.agents.get(issue.delegate)?.client ?? null),
+		delegate: issue.delegate === null ? null : (board.bots.get(issue.delegate)?.client ?? null),
 		archived: issue.archived,
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),
@@ -67,7 +67,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return (line: Change) => {
 			const person = names.get(line.for ?? line.by) ?? line.for ?? line.by
-			const via = line.kind === "agent" ? board.agentName(line.by) : undefined
+			const via = line.kind === "agent" ? board.botName(line.by) : undefined
 			return via === undefined ? person : `${person} via ${via}`
 		}
 	}
@@ -76,7 +76,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return board.messages.find(words, 50).map((message) => {
 			const person = names.get(message.author) ?? message.author
-			const via = message.by === message.author ? undefined : board.agentName(message.by)
+			const via = message.by === message.author ? undefined : board.botName(message.by)
 			return {
 				in:
 					message.homeType === "channel"
@@ -100,7 +100,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			.slice(0, UPDATES_SHOWN)
 			.map((update) => {
 				const person = names.get(update.author) ?? update.author
-				const via = update.by === update.author ? undefined : board.agentName(update.by)
+				const via = update.by === update.author ? undefined : board.botName(update.by)
 				return {
 					id: update.id,
 					health: update.health,
@@ -125,7 +125,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		return {
 			thread: all.slice(-THREAD_SHOWN).map((message) => {
 				const person = names.get(message.author) ?? message.author
-				const via = message.by === message.author ? undefined : board.agentName(message.by)
+				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return {
 					id: message.id,
 					replyTo: message.parent,
@@ -324,7 +324,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		const person =
 			board.people.everyone(0).find((each) => each.email === message.author)?.name || message.author
-		const via = message.by === message.author ? undefined : board.agentName(message.by)
+		const via = message.by === message.author ? undefined : board.botName(message.by)
 		const place = placeOf(message, call)
 		const by = via === undefined ? person : `${person} via ${via}`
 		// the message's own mark: from outside, or written by an agent its person doesn't trust
@@ -344,7 +344,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	 * skipped, and stays read: it never holds back the ones behind it.
 	 */
 	const mentionsOf = (call: DoorCall) => {
-		const { mentions, more } = board.agentMentions.read(call.actor)
+		const { mentions, more } = board.botMentions.read(call.actor)
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return {
 			messages: mentions.flatMap((mention): ReadonlyArray<MentionLine> => {
@@ -354,7 +354,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					return []
 				}
 				const person = names.get(message.author) ?? message.author
-				const via = message.by === message.author ? undefined : board.agentName(message.by)
+				const via = message.by === message.author ? undefined : board.botName(message.by)
 				return [
 					{
 						id: message.id,
@@ -455,7 +455,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				.history("code_session", session.id)
 				.find((line) => line.field === "created")
 			const via =
-				first === undefined || first.by === session.owner ? undefined : board.agentName(first.by)
+				first === undefined || first.by === session.owner ? undefined : board.botName(first.by)
 			const person = names.get(session.owner) ?? session.owner
 			const askedInOf = (id: string | null, at: Pick<DoorCall, "link">) => {
 				const asked = id === null ? undefined : askedOf(id, at)

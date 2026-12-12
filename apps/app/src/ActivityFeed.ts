@@ -123,8 +123,8 @@ const glyphOf = (line: ActivityLine, record: Described) =>
 		?.options?.find((option) => option.value === line.now)?.glyph
 
 /**
- * Who a line names: the person, or the agent when the page knows it (it
- * reads as the person via the agent). Someone else's agent shows as its person.
+ * Who a line names: the person, or the bot when the page knows it (it
+ * reads as the person via the bot). Someone else's bot shows as its person.
  */
 const byOf = (event: ActivityLine, people: ReadonlyArray<Actor>) =>
 	people.some((p) => p.email === event.by) ? event.by : (event.for ?? event.by)

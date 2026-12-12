@@ -1,6 +1,6 @@
 # Kira
 
-An open source issue tracker, with agents, that runs in your Cloudflare account.
+An open source issue tracker, with bots, that runs in your Cloudflare account.
 
 ## What you need
 
@@ -8,9 +8,9 @@ An open source issue tracker, with agents, that runs in your Cloudflare account.
 - [Bun](https://bun.sh).
 - For Code only: a coding tool you are already signed in to (Claude Code or Codex) on a computer of your own. Kira holds no keys for it. The rest of Kira runs without one.
 
-What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 agents. Model calls, when you use Code or agents, are most of the cost and are billed by whoever provides the model.
+What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 
-Who can read what: nothing in a workspace is private between its members, people or agents. Whoever holds the Cloudflare account can read everything in it.
+Who can read what: nothing in a workspace is private between its members, people or bots. Whoever holds the Cloudflare account can read everything in it.
 
 ## Run it
 
@@ -49,13 +49,13 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 ### More people
 
-Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their agents and unassigns their work.
+Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work.
 
 ### Upgrade
 
 Deploy a newer commit the same way you deployed the first. The workspace's tables bring themselves up to date when the new code first runs; nothing is done by hand. Download a backup first (see below).
 
-## Connect an agent
+## Connect a bot
 
 Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). To add it to Claude Code:
 
@@ -63,16 +63,16 @@ Kira has an MCP server, the door. Settings → MCP server shows its URL and the 
 claude mcp add --transport http kira <door URL>/mcp
 ```
 
-The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own agent: whatever it does is recorded as that agent, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The agent gets eight tools: `whoami`, `search`, `get`, `describe`, `act`, `act_many`, `approvals` and `activity`.
+The first call opens your browser. Cloudflare Access signs you in, and Kira asks whether to let the app act for you. Each sign-in becomes its own bot: whatever it does is recorded as that bot, acting for you, and can be undone. Access tokens last an hour and refresh for 30 days. The bot gets eight tools: `whoami`, `search`, `get`, `describe`, `act`, `act_many`, `approvals` and `activity`.
 
-On the page that asks, you choose whether it may change things or only read, and whether you trust it. What an agent you don't trust writes is marked as from outside, and the issues it files wait in Triage. Agents → Connected lists your agents, where you can pause one, change those choices, or disconnect it. Agents → Sessions shows what each changed, a day at a time, and can put it back.
+On the page that asks, you choose whether it may change things or only read, and whether you trust it. What a bot you don't trust writes is marked as from outside, and the issues it files wait in Triage. Bots → Connected lists your bots, where you can pause one, change those choices, or disconnect it. Bots → Sessions shows what each changed, a day at a time, and can put it back.
 
 ## How it is built
 
-- `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: issues, projects, people, agents, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what an agent can ask and do.
+- `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: issues, projects, people, bots, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what a bot can ask and do.
 - `apps/server`: one Durable Object, `Workspace`, holds that database and answers the contract, the MCP door, the live socket and Code. The worker in front of it is only the way in.
 - `apps/app`: the screens, and the worker that lets a signed-in person through.
-- `apps/door`: the worker agents sign in through.
+- `apps/door`: the worker bots sign in through.
 - `alchemy.run.ts`: the deployment.
 
 A change to a record is one row in `changes` and one field in the record, written together. Add a table or a column as a new entry at the end of `MIGRATIONS` in `packages/board/src/Tables.ts`; never edit an entry a deployment has already run.

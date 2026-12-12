@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actorOf } from "../src/Agents.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"

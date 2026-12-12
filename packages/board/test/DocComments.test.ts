@@ -70,7 +70,7 @@ describe("comments on a doc", () => {
 				.spot,
 			null,
 		)
-		// an agent comments as it posts anywhere
+		// a bot comments as it posts anywhere
 		assert.strictEqual(
 			made.messages.post(
 				{ id: "m4", homeType: "doc", home: "d", body: "Noted.", spot: SPOT },
@@ -148,7 +148,7 @@ describe("comments on a doc", () => {
 			key(),
 		)
 		assert.strictEqual(made.messages.get("m1")?.resolved, true)
-		// reopened by an agent
+		// reopened by a bot
 		assert.strictEqual(
 			made.messages.edit("m1", "resolved", true, false, claude(3200), key()).resolved,
 			false,

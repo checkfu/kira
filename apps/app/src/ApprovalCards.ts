@@ -7,8 +7,8 @@ import { AsyncResult } from "effect/reactivity"
 import {
 	nameOf,
 	actorsOf,
-	Agents,
-	AgentNames,
+	Bots,
+	BotNames,
 	AnswerApproval,
 	ApprovalsOf,
 	failureText,
@@ -41,9 +41,9 @@ const CHOICES = [
 	{ id: "no", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
 
-/** Who asks: "Ada via Claude", or "Ada via an agent" when the app gave no name. */
+/** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
 const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
-	`${nameOf(actors, approval.for)} via ${approval.client ?? "an agent"}`
+	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
 /** What a settled approval tells the person who answered. */
 const settledText = (approval: HeldCommand) =>
@@ -52,7 +52,7 @@ const settledText = (approval: HeldCommand) =>
 		: approval.state === "failed"
 			? `It didn't run: ${approval.result ?? "the board refused it."}`
 			: approval.state === "withdrawn"
-				? "Withdrawn: the agent was disconnected."
+				? "Withdrawn: the bot was disconnected."
 				: approval.state === "expired"
 					? "It expired before anyone answered: nothing ran."
 					: "Denied: nothing ran."
@@ -64,7 +64,7 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 })
 
 /**
- * Commands an agent sent that wait for a person's yes, oldest first, at the
+ * Commands a bot sent that wait for a person's yes, oldest first, at the
  * top of the inbox. The card shows why it was held and the command word for
  * word, as it will run; any member may approve or deny it.
  */
@@ -80,9 +80,9 @@ export const ApprovalCards = Html.component({
 	queries: {
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
-		// every member's agents, by name: someone else's agent is named like your own
-		named: { query: AgentNames, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		// every member's bots, by name: someone else's bot is named like your own
+		named: { query: BotNames, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
@@ -123,7 +123,7 @@ export const ApprovalCards = Html.component({
 			AsyncResult.value(h.queries.approvals),
 			(): ReadonlyArray<HeldCommand> => [],
 		).filter((approval) => approval.state === "asked")
-		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		return open.length === 0
 			? h.props.whenNone === null
@@ -137,7 +137,7 @@ export const ApprovalCards = Html.component({
 								id: approval.id,
 								title: approval.why,
 								fields: [
-									// who asked the agent for it, read from their message as this card is read
+									// who asked the bot for it, read from their message as this card is read
 									...(approval.asked === undefined
 										? []
 										: [
@@ -154,7 +154,7 @@ export const ApprovalCards = Html.component({
 									},
 								],
 								digest: approval.id,
-								actor: { id: approval.agent, name: askerOf(approval, actors), kind: "agent" },
+								actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
 								tool: approval.command,
 								choices: CHOICES,
 								can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],

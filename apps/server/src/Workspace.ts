@@ -84,7 +84,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const trusted = (headers: Headers.Headers) =>
 					[
 						[ACTOR_HEADER, names.actor],
-						[AGENT_HEADER, names.agent],
+						[AGENT_HEADER, names.bot],
 					].reduce(
 						(kept, [from, to]) =>
 							Option.match(Headers.get(headers, from ?? ""), {
@@ -172,16 +172,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return response
 						}
 						if (path === MCP_PATH) {
-							// The agent is read again on every call, never the token alone. One whose
+							// The bot is read again on every call, never the token alone. One whose
 							// sign-in has ended is answered 401, not a tool error, so its app signs in
 							// again or stops; the door's worker ends its grant. Paused is not that.
 							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
-							const agent = Option.getOrUndefined(Headers.get(request.headers, AGENT_HEADER))
-							if (
-								person === undefined ||
-								agent === undefined ||
-								!board.agents.signedIn(person, agent)
-							) {
+							const bot = Option.getOrUndefined(Headers.get(request.headers, AGENT_HEADER))
+							if (person === undefined || bot === undefined || !board.bots.signedIn(person, bot)) {
 								return HttpServerResponse.text("This app's sign-in has ended.", {
 									status: 401,
 									headers: { [SIGNED_OUT_HEADER]: "agent" },

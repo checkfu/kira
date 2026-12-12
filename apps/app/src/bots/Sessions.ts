@@ -2,21 +2,21 @@ import { Option, Schema } from "effect"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { actorsOf, Agents, People, SessionsOf } from "../Kira.ts"
-import { agentSessionHref } from "../routes.ts"
+import { actorsOf, Bots, People, SessionsOf } from "../Kira.ts"
+import { botSessionHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { countsOf, loading, part, sessionName } from "./parts.ts"
 
-/** What each connected agent changed, a day at a time: each opens to its changes. */
+/** What each connected bot changed, a day at a time: each opens to its changes. */
 export const Sessions = Html.component({
-	name: "AgentSessions",
+	name: "BotSessions",
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
 		sessions: { query: SessionsOf, args: () => ({ take: 100 }) },
 	},
 }).make({
@@ -24,7 +24,7 @@ export const Sessions = Html.component({
 	head: () => [Head.title("Sessions")],
 	update: ($) => $.model,
 	view: (h) => {
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
 		return Page(
 			h,
@@ -35,26 +35,26 @@ export const Sessions = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"What each connected agent changed, a day at a time. Open one to see every change and put back any of them.",
+						"What each connected bot changed, a day at a time. Open one to see every change and put back any of them.",
 					),
 				sessions === undefined
 					? loading(h, h.queries.sessions)
 					: sessions.length === 0
-						? h.p.attrs(sx(part.empty)).children("No agent has changed anything yet.")
+						? h.p.attrs(sx(part.empty)).children("No bot has changed anything yet.")
 						: h.ul.attrs(sx(part.list)).children(
 								sessions.map((session) =>
-									h.li.key(`${session.agent}:${session.day}`).children(
+									h.li.key(`${session.bot}:${session.day}`).children(
 										h.a
 											.attrs({
-												href: agentSessionHref(session.agent, session.day),
+												href: botSessionHref(session.bot, session.day),
 												...sx(part.row),
 											})
 											.children(
 												Avatar(
 													h,
 													{
-														id: session.agent,
-														name: session.client ?? "Agent",
+														id: session.bot,
+														name: session.client ?? "Bot",
 														agent: true,
 													},
 													24,

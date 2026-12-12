@@ -37,13 +37,13 @@ export type Person = typeof Person.Type
 export const emailOf = (email: string): string => email.trim().toLowerCase()
 
 /**
- * What only a person may do, never an agent, whoever it acts for: the one
+ * What only a person may do, never a bot, whoever it acts for: the one
  * list of the board's person-only operations. Each grows with its part.
  */
 export const PERSON_ONLY = [
 	"Join",
-	"ConnectAgent",
-	"DisconnectAgent",
+	"ConnectBot",
+	"DisconnectBot",
 	"UndoLast",
 	"ImportIssue",
 	"Import",
@@ -62,7 +62,7 @@ export const PERSON_ONLY = [
 	"GoBack",
 	"ReviewSession",
 	"AnswerApproval",
-	"ChangeAgent",
+	"ChangeBot",
 	"ManagePeople",
 	"Notifications",
 	"Machine",
@@ -70,7 +70,7 @@ export const PERSON_ONLY = [
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 
-/** Refuses an agent the operation: it is on the person-only list, by its name. */
+/** Refuses a bot the operation: it is on the person-only list, by its name. */
 export const personOnly = (operation: PersonOnly, actor: Actor): void => {
 	if (PERSON_ONLY.includes(operation) && actor.kind !== "person") {
 		throw refusal("PeopleOnly")
@@ -212,7 +212,7 @@ export const makePeople = (sql: Sql) => {
 		/**
 		 * Marks a member removed: they can no longer sign in to this workspace.
 		 * Refused for the last member. What follows from it (their work, their
-		 * agents) is the board's `removePerson`.
+		 * bots) is the board's `removePerson`.
 		 */
 		remove: (email: string, actor: Actor): void => {
 			personOnly("ManagePeople", actor)

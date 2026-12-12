@@ -32,14 +32,14 @@ export {
 	RestoreBackup,
 	DownloadBackup,
 	People,
-	Agents,
-	AgentNames,
+	Bots,
+	BotNames,
 	RefusalsOf,
-	DisconnectAgent,
+	DisconnectBot,
 	InvitePerson,
 	WithdrawInvite,
 	RemovePerson,
-	SetAgent,
+	SetBot,
 	WorkspaceData,
 } from "./kira/Workspace.ts"
 export {
@@ -148,7 +148,7 @@ export {
 	prefixShown,
 	meOf,
 	peopleOf,
-	agentsOf,
+	botsOf,
 	actorsOf,
 	actorName,
 	nameOf,
@@ -157,7 +157,7 @@ export {
 	refusedAs,
 	failureText,
 } from "./kira/Selectors.ts"
-export type { AgentChoice } from "./kira/Selectors.ts"
+export type { BotChoice } from "./kira/Selectors.ts"
 export {
 	settledAs,
 	ON_ITS_PAGE,

@@ -6,7 +6,7 @@ import { Pulses } from "./PulseLine.ts"
 
 const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
 
-/** How long a burst (an import, an agent filing a batch) gets to finish before the lists read. */
+/** How long a burst (an import, a bot filing a batch) gets to finish before the lists read. */
 const SETTLE = 400
 /** The shortest and longest wait between two reads while changes keep coming. */
 const FIRST_GAP = 1000

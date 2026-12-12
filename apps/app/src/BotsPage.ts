@@ -1,39 +1,39 @@
 import { Schema } from "effect"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Changes, ChangesShown, ImportShown, SessionShown } from "./agents/Changes.ts"
-import { part } from "./agents/parts.ts"
-import { Refused } from "./agents/Refused.ts"
-import { Sessions } from "./agents/Sessions.ts"
-import { ConnectedAgents } from "./ConnectedAgents.ts"
+import { Changes, ChangesShown, ImportShown, SessionShown } from "./bots/Changes.ts"
+import { part } from "./bots/parts.ts"
+import { Refused } from "./bots/Refused.ts"
+import { Sessions } from "./bots/Sessions.ts"
+import { ConnectedBots } from "./ConnectedBots.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
-// The Agents app: what connected agents did, a day at a time, what was refused, and the apps
-// connected as agents. Each screen is its own file under agents/, with its own reads and state;
+// The Bots app: what connected bots did, a day at a time, what was refused, and the apps
+// connected as bots. Each screen is its own file under bots/, with its own reads and state;
 // this file is which one the address asks for.
 
-/** What the Agents app shows: the sessions, one session, or what was refused. */
-export const AgentsShows = Schema.Union([
+/** What the Bots app shows: the sessions, one session, or what was refused. */
+export const BotsShows = Schema.Union([
 	Schema.TaggedStruct("Sessions", {}),
 	SessionShown,
 	Schema.TaggedStruct("Refused", {}),
-	/** the apps connected as agents, and their people's choices about each */
+	/** the apps connected as bots, and their people's choices about each */
 	Schema.TaggedStruct("Connected", {}),
 	ChangesShown,
 	ImportShown,
 ])
-export type AgentsShows = typeof AgentsShows.Type
+export type BotsShows = typeof BotsShows.Type
 
-export const AgentsPage = Html.component({
-	name: "AgentsPage",
-	props: Schema.Struct({ shows: AgentsShows }),
+export const BotsPage = Html.component({
+	name: "BotsPage",
+	props: Schema.Struct({ shows: BotsShows }),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 }).make({
 	init: () => ({}),
 	// a screen with reads of its own names itself
-	head: ({ props }) => (props.shows._tag === "Connected" ? [Head.title("Connected agents")] : []),
+	head: ({ props }) => (props.shows._tag === "Connected" ? [Head.title("Connected bots")] : []),
 	update: ($) => $.model,
 	view: (h) => {
 		const shows = h.props.shows
@@ -52,9 +52,9 @@ export const AgentsPage = Html.component({
 						h.p
 							.attrs(sx(part.lede))
 							.children(
-								"The apps you've connected as agents. Pause one and its calls are refused while it stays signed in; disconnect ends its access. What an agent you don't trust writes is marked as from outside.",
+								"The apps you've connected as bots. Pause one and its calls are refused while it stays signed in; disconnect ends its access. What a bot you don't trust writes is marked as from outside.",
 							),
-						ConnectedAgents(h, { key: "connected" }),
+						ConnectedBots(h, { key: "connected" }),
 					),
 				)
 			default:

@@ -36,7 +36,7 @@ export interface Person {
 	readonly invitedAt?: number | null
 }
 
-/** Whoever appears in history: a person (by email), or an agent (by id) as its person via it. */
+/** Whoever appears in history: a person (by email), or a bot (by id) as its person via it. */
 export interface Actor {
 	readonly email: string
 	readonly name: string
@@ -88,6 +88,6 @@ export interface IssueChange {
 	readonly original?: string | null
 	/** the issue this one is a sub-issue of; null makes it a top issue */
 	readonly parent?: string | null
-	/** the agent doing the issue for its assignee; null takes the agent off */
+	/** the bot doing the issue for its assignee; null takes the bot off */
 	readonly delegate?: string | null
 }

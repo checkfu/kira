@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import { makeAgentMentions } from "./AgentMentions.ts"
-import { makeAgents } from "./Agents.ts"
+import { makeBotMentions } from "./BotMentions.ts"
+import { makeBots } from "./Bots.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
@@ -74,9 +74,9 @@ const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArr
 export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
-	const agents = makeAgents(sql, people)
+	const bots = makeBots(sql, people)
 	const notices = makeNotices(sql)
-	const agentMentions = makeAgentMentions(sql)
+	const botMentions = makeBotMentions(sql)
 	const records = makeRecords(
 		sql,
 		[
@@ -92,10 +92,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			channelType,
 			docType(sql),
 		],
-		// whoever a line concerns hears of it in the same transaction: people, then agents it names
+		// whoever a line concerns hears of it in the same transaction: people, then bots it names
 		(line) => {
 			notices.tell(line)
-			agentMentions.tell(line)
+			botMentions.tell(line)
 		},
 	)
 	const setting = (name: string): string | undefined =>
@@ -203,7 +203,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		links,
 		stars,
 		views,
-		agentMentions,
+		botMentions,
 		emoji,
 		machines,
 		refusals,
@@ -218,7 +218,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		undoGroups,
 
 		people,
-		agents,
+		bots,
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one
@@ -262,8 +262,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 
 		/** The record a command with this key touched, if one ran. */
 		ran: records.ran,
-		/** An agent's own name for itself ("Claude"), for "Ada via Claude". */
-		agentName: (id: string): string | undefined => agents.get(id)?.client,
+		/** A bot's own name for itself ("Claude"), for "Ada via Claude". */
+		botName: (id: string): string | undefined => bots.get(id)?.client,
 
 		/** A record's history, oldest first. */
 		history: records.history,
@@ -297,12 +297,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			}),
 
 		/**
-		 * Ends an agent's access, and leaves it no work: the open issues it was
+		 * Ends a bot's access, and leaves it no work: the open issues it was
 		 * delegated lose it, each a change in history by its person.
 		 */
-		disconnectAgent: (id: string, actor: Actor) =>
+		disconnectBot: (id: string, actor: Actor) =>
 			sql.atomically(() => {
-				const agent = agents.disconnect(id, actor)
+				const bot = bots.disconnect(id, actor)
 				for (const row of rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -311,14 +311,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				)) {
 					records.edit("issue", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
 				}
-				return agent
+				return bot
 			}),
 
 		/**
-		 * Removes a member, and what follows from it, together: their agents
+		 * Removes a member, and what follows from it, together: their bots
 		 * are disconnected (and the questions those left open withdrawn), their
 		 * machines are revoked, the
-		 * issues assigned to them are unassigned and lose those agents as
+		 * issues assigned to them are unassigned and lose those bots as
 		 * delegates, and the projects they lead have no lead. Each is a change
 		 * in history by whoever removed them, so each can be put back.
 		 */
@@ -326,9 +326,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			sql.atomically(() => {
 				people.remove(email, actor)
 				const gone = emailOf(email)
-				const theirs = agents.of(gone)
+				const theirs = bots.of(gone)
 				sql.run(
-					"UPDATE agents SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",
+					"UPDATE bots SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",
 					actor.at,
 					gone,
 				)
@@ -349,12 +349,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				)
 				const ids = (query: string, ...binds: Array<string>) =>
 					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
-				for (const agent of theirs) {
+				for (const bot of theirs) {
 					for (const id of ids(
 						"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
-						agent.id,
+						bot.id,
 					)) {
-						records.edit("issue", id, "delegate", agent.id, null, actor, `${key}:delegate:${id}`)
+						records.edit("issue", id, "delegate", bot.id, null, actor, `${key}:delegate:${id}`)
 					}
 				}
 				for (const id of ids("SELECT id FROM issues WHERE assignee = ? AND archived = 0", gone)) {
@@ -364,7 +364,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)
 				}
 			}),
-		/** The fields of a record whose current words an untrusted agent wrote; see `Records.outside`. */
+		/** The fields of a record whose current words an untrusted bot wrote; see `Records.outside`. */
 		outside: records.outside,
 		/** Which of these records hold words from outside; see `Records.outsideAmong`. */
 		outsideAmong: records.outsideAmong,

@@ -747,4 +747,32 @@ CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
 	DELETE FROM design_heads WHERE file = old.id;
 END;
 `,
+	`
+-- Bots: what was called an agent in these tables is a bot. The connected apps are bots, and
+-- so will be the ones Kira runs. Names only: no row changes. (An actor's kind stays 'agent',
+-- and a bot's id keeps its agent_ prefix: both are held in history and in tokens.)
+DROP TRIGGER agent_mentions_message_removed;
+DROP TRIGGER agent_mentions_agent_disconnected;
+DROP TRIGGER agent_mentions_agent_removed;
+DROP INDEX agent_mentions_waiting;
+DROP INDEX agents_owner;
+ALTER TABLE agents RENAME TO bots;
+CREATE INDEX bots_owner ON bots (owner, connected_at DESC);
+ALTER TABLE agent_mentions RENAME TO bot_mentions;
+ALTER TABLE bot_mentions RENAME COLUMN agent TO bot;
+CREATE INDEX bot_mentions_waiting ON bot_mentions (bot, seen_at, at);
+CREATE TRIGGER bot_mentions_message_removed AFTER DELETE ON messages BEGIN
+	DELETE FROM bot_mentions WHERE message = old.id;
+END;
+CREATE TRIGGER bot_mentions_bot_disconnected AFTER UPDATE OF connected ON bots
+WHEN new.connected = 0 BEGIN
+	DELETE FROM bot_mentions WHERE bot = old.id;
+END;
+CREATE TRIGGER bot_mentions_bot_removed AFTER DELETE ON bots BEGIN
+	DELETE FROM bot_mentions WHERE bot = old.id;
+END;
+ALTER TABLE approvals RENAME COLUMN agent TO bot;
+ALTER TABLE session_reviews RENAME COLUMN agent TO bot;
+ALTER TABLE session_marks RENAME COLUMN agent TO bot;
+`,
 ]

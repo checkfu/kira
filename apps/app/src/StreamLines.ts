@@ -21,7 +21,7 @@ export const StreamLine = Schema.Struct({
 	by: Schema.String,
 	said: Schema.String,
 	glyph: Schema.optional(Glyph),
-	/** an agent that isn't trusted wrote it */
+	/** a bot that isn't trusted wrote it */
 	outside: Schema.optional(Schema.Boolean),
 	actions: Schema.Array(
 		Schema.Struct({
@@ -35,7 +35,7 @@ export const StreamLine = Schema.Struct({
 })
 export type StreamLine = typeof StreamLine.Type
 
-/** The agent someone did a thing through, if they used one, once both names are open. */
+/** The bot someone did a thing through, if they used one, once both names are open. */
 const viaOf = (people: ReadonlyArray<Actor>, email: string) => {
 	const actor = people.find((p) => p.email === email)
 	return actor?.via === undefined || actor.via === "" || actor.name === "" ? undefined : actor.via

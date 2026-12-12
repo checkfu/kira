@@ -297,7 +297,7 @@ describe("the items never go stale", () => {
 				`${after}: items say ${JSON.stringify(made)}, the text is ${JSON.stringify(text())}`,
 			)
 		}
-		const agent: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 20_000 }
+		const bot: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 20_000 }
 		inStep("created")
 		// a screen's save of the whole text, before the doc has items
 		made.docs.save("d", digest(), "One.\n\nTwo, saved.\n", ada(1000), "s1")
@@ -311,12 +311,12 @@ describe("the items never go stale", () => {
 		made.docs.save("d", digest(), "One, by op.\n\n# A heading\n\nTwo, saved.\n", ben(5000), "s2")
 		inStep("saved by a screen")
 		// the door's save
-		made.docs.save("d", digest(), "Rewritten by an agent.\n", agent, "s3")
+		made.docs.save("d", digest(), "Rewritten by a bot.\n", bot, "s3")
 		inStep("saved through the door")
-		// text as an agent may space it: a loose list, extra blank lines, code against a
+		// text as a bot may space it: a loose list, extra blank lines, code against a
 		// paragraph, no newline at the end
 		const loose = "\n# Plan\n\n\n- a\n\n- b\ntext\n```\ncode\n```\nmore\n\n1. one\n2. two"
-		made.docs.save("d", digest(), loose, { ...agent, at: 21_000 }, "s3b")
+		made.docs.save("d", digest(), loose, { ...bot, at: 21_000 }, "s3b")
 		assert.strictEqual(text(), loose)
 		assert.strictEqual(itemsText(sql, "d"), settled(loose))
 		inStep("saved through the door, spaced its own way")
@@ -406,7 +406,7 @@ describe("undoing a line of a doc that has moved on", () => {
 	it("puts back the blocks nobody changed since and leaves the rest, as a line that names the first", () => {
 		const { made } = board(three)
 		const body = () => made.docs.get("d")?.body ?? ""
-		// an agent's line rewords the first and the last block
+		// a bot's line rewords the first and the last block
 		made.docs.save(
 			"d",
 			body(),
@@ -414,7 +414,7 @@ describe("undoing a line of a doc that has moved on", () => {
 			ada(20 * 60_000),
 			"s1",
 		)
-		const agents = lines(made).at(-1)?.seq ?? 0
+		const bots = lines(made).at(-1)?.seq ?? 0
 		// much later, someone rewords the last block again and adds one
 		made.docs.save(
 			"d",
@@ -423,15 +423,15 @@ describe("undoing a line of a doc that has moved on", () => {
 			ada(60 * 60_000),
 			"s2",
 		)
-		const undone = made.undo(agents, ada(90 * 60_000), "undo")
+		const undone = made.undo(bots, ada(90 * 60_000), "undo")
 		assert.deepStrictEqual(undone, { type: "doc", record: "d", left: 1 })
 		assert.strictEqual(
 			made.docs.get("d")?.text,
 			"One.\n\nTwo.\n\nThree, reworded twice.\n\nFour.\n",
 		)
-		assert.strictEqual(lines(made).at(-1)?.undoes, agents)
+		assert.strictEqual(lines(made).at(-1)?.undoes, bots)
 		// sent again, it is the same undo, not a second one
-		made.undo(agents, ada(91 * 60_000), "undo")
+		made.undo(bots, ada(91 * 60_000), "undo")
 		assert.lengthOf(lines(made), 3)
 	})
 

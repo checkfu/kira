@@ -10,8 +10,8 @@ import { AsyncResult } from "effect/reactivity"
 import { healthField, healthOption } from "./fields.ts"
 import {
 	actorsOf,
-	Agents,
-	AgentNames,
+	Bots,
+	BotNames,
 	ArchiveUpdate,
 	GetMe,
 	People,
@@ -94,7 +94,7 @@ export const updateLine = <M>(
 				.children(`· ${byOf(update, actors)} · ${ago(update.createdAt, now)}`),
 		)
 
-/** Who an update is from: "Ada", or "Ada via Claude" when an agent wrote it for them. */
+/** Who an update is from: "Ada", or "Ada via Claude" when a bot wrote it for them. */
 const byOf = (update: Update, actors: ReadonlyArray<Actor>) =>
 	actorName(actors, {
 		by: update.by,
@@ -127,9 +127,9 @@ export const ProjectUpdates = Html.component({
 		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
-		agents: { query: Agents, args: () => ({}) },
-		// every member's agents, by name: someone else's agent is named like your own
-		named: { query: AgentNames, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		// every member's bots, by name: someone else's bot is named like your own
+		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ health: "on_track" as const, outcome: null, error: null }),
@@ -172,7 +172,7 @@ export const ProjectUpdates = Html.component({
 			AsyncResult.value(h.queries.updates),
 			(): ReadonlyArray<Update> => [],
 		)
-		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const archived = detail?.project.archived ?? false
 		// who may take one down: its writer, or the person it was written for

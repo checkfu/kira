@@ -8,14 +8,14 @@ import { Description, Email, Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /**
- * A channel: a place at the top of the workspace where people and agents
+ * A channel: a place at the top of the workspace where people and bots
  * talk. It is a name and a topic; what is said in it are messages whose
  * home it is, so replies, emoji, files, mentions and unread counts are the
  * same parts an issue's thread uses.
  *
  * Every member reads and posts in every channel: there are no private ones.
  * A channel has no owner. Any person may rename, describe, archive or
- * restore one, and history says who; an agent posts but never makes,
+ * restore one, and history says who; a bot posts but never makes,
  * renames or archives a channel. A project's talk is its own thread, not a
  * channel.
  */
@@ -67,7 +67,7 @@ export const channelType: RecordType = {
 	name: "channel",
 	table: "channels",
 	fields: ChannelFields,
-	// a person's to change, and to erase: never an agent's
+	// a person's to change, and to erase: never a bot's
 	mayChange: (_, actor) => personOnly("Channel", actor),
 }
 
@@ -84,7 +84,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		return channel
 	}
 	/**
-	 * People and agents name a channel by its words, so no two live channels
+	 * People and bots name a channel by its words, so no two live channels
 	 * share a name, whatever its case.
 	 */
 	const nameIsFree = (title: string, except: string) => {

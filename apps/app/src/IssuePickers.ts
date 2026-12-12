@@ -5,7 +5,7 @@ import type { PickerMessages as Messages, PickerRow } from "./PropertyPickers.ts
 import { Status } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
 import type { IssueChange, Person } from "./Issue.ts"
-import type { AgentChoice } from "./Kira.ts"
+import type { BotChoice } from "./Kira.ts"
 import {
 	assigneeField,
 	delegateField,
@@ -92,12 +92,12 @@ export const IssuePickers = <M>(
 		readonly assignee: string | null
 		readonly project: string | null
 		/**
-		 * Where the page offers an agent to do the issue: the agents that can
+		 * Where the page offers a bot to do the issue: the bots that can
 		 * be given work, and the one doing it now.
 		 */
 		readonly delegation?: {
 			readonly delegate: string | null
-			readonly agents: ReadonlyArray<AgentChoice>
+			readonly bots: ReadonlyArray<BotChoice>
 		}
 		/**
 		 * Where the page offers "Parent" and "Duplicate of": the issues named
@@ -149,14 +149,14 @@ export const IssuePickers = <M>(
 			empty: "Assign",
 			unset: { _tag: "Person" },
 		},
-		// where the page offers them, an agent, a parent and an original wait behind "Add" until set
+		// where the page offers them, a bot, a parent and an original wait behind "Add" until set
 		options.delegation && {
 			key: "delegate",
-			field: delegateField(options.delegation.agents, options.delegation.delegate),
+			field: delegateField(options.delegation.bots, options.delegation.delegate),
 			value: options.delegation.delegate ?? "",
-			empty: "Delegate to an agent",
+			empty: "Delegate to a bot",
 			unset: { _tag: "Icon", name: "bot" },
-			addLabel: "Delegate to an agent",
+			addLabel: "Delegate to a bot",
 		},
 		{
 			key: "project",

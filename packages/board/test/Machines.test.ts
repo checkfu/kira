@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actorOf } from "../src/Agents.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -78,13 +78,13 @@ describe("machines", () => {
 		refused("NotFound", () => machines.open(MINI.id, ada()))
 	})
 
-	it("is a person's to connect, look at, rename and revoke, never an agent's", () => {
+	it("is a person's to connect, look at, rename and revoke, never a bot's", () => {
 		const { machines } = board()
 		machines.connect(MINI, ada())
 		refused("PeopleOnly", () => machines.connect(LAPTOP, claude))
 		refused("PeopleOnly", () => machines.get(MINI.id, claude))
 		refused("PeopleOnly", () => machines.all(claude))
-		refused("PeopleOnly", () => machines.rename(MINI.id, "Agent's", claude))
+		refused("PeopleOnly", () => machines.rename(MINI.id, "Bot's", claude))
 		refused("PeopleOnly", () => machines.revoke(MINI.id, claude))
 		assert.strictEqual(machines.rename(MINI.id, "Mini", ada()).name, "Mini")
 		refused("BadInput", () => machines.rename(MINI.id, "", ada()))

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actorOf } from "../src/Agents.ts"
+import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -42,7 +42,7 @@ const heard = (made: ReturnType<typeof board>, who: string) =>
 		.entries.map((entry) => `${entry.subjectType}:${entry.title}:${entry.reason}`)
 
 describe("channels", () => {
-	it("a person makes one; an agent does not, and no two live ones share a name", () => {
+	it("a person makes one; a bot does not, and no two live ones share a name", () => {
 		const { channels, history } = board()
 		assert.deepStrictEqual(channels.get("c1"), {
 			id: "c1",
@@ -83,7 +83,7 @@ describe("channels", () => {
 		)
 	})
 
-	it("people and agents post and reply in it, and nothing is posted once it is archived", () => {
+	it("people and bots post and reply in it, and nothing is posted once it is archived", () => {
 		const made = board()
 		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Hello" }, ada(), "k1")
 		made.messages.post(

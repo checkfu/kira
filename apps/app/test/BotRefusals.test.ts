@@ -2,16 +2,16 @@ import { HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
-import { Refused } from "../src/agents/Refused.ts"
+import { Refused } from "../src/bots/Refused.ts"
 
-// The Refused screen of the Agents app: what it says for what the board answers.
+// The Refused screen of the Bots app: what it says for what the board answers.
 
 const start = () =>
-	Effect.map(HtmlScene.make(Refused, {}), (s) => s.loaded("people", []).loaded("agents", []))
+	Effect.map(HtmlScene.make(Refused, {}), (s) => s.loaded("people", []).loaded("bots", []))
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 
-describe("agents: refused", () => {
+describe("bots: refused", () => {
 	it("says so when nothing was refused", () => {
 		scene((s) => {
 			s.loaded("refusals", []).expect(Locator.text("Nothing has been refused.")).toExist()

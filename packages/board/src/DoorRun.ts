@@ -22,7 +22,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		findChannel,
 		machineFor,
 
-		agentOrNone,
+		botOrNone,
 		personOrNone,
 		projectOrNone,
 		findDoc,
@@ -194,9 +194,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "IssueDelegate": {
 				const given = decode(Acts.IssueDelegate.input, input)
-				const was = given.was === undefined ? undefined : agentOrNone(given.was, call)
+				const was = given.was === undefined ? undefined : botOrNone(given.was, call)
 				return issue(
-					editIssue(given.issue, "delegate", agentOrNone(given.agent, call), was, call, key),
+					editIssue(given.issue, "delegate", botOrNone(given.agent, call), was, call, key),
 					given.agent === null ? "Took the agent off" : "Delegated",
 				)
 			}

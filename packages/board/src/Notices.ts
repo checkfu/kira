@@ -43,7 +43,7 @@ export const InboxNotice = Schema.Struct({
 	reason: NoticeReason,
 	/** How many changes caused it and still stand. */
 	count: Schema.Int,
-	/** Who made the latest of them: the person, and the agent if one acted for them. */
+	/** Who made the latest of them: the person, and the bot if one acted for them. */
 	by: Schema.String,
 	via: Schema.NullOr(Schema.String),
 	at: Schema.Int,
@@ -97,7 +97,7 @@ const InboxRow = Schema.Struct({
 	reason: Schema.Int,
 })
 
-/** The person an actor is: an agent counts as the person it acts for. */
+/** The person an actor is: a bot counts as the person it acts for. */
 const personOf = (actor: Actor) => actor.for ?? actor.by
 
 /** A member as a mention can name them. */
@@ -110,7 +110,7 @@ const NAME_CHAR = /[\p{L}\p{N}_]/u
 
 /**
  * Who a message mentions, each once, in the order written. The editor writes
- * a mention as the member's email ("@ada@example.com"); an agent may write a
+ * a mention as the member's email ("@ada@example.com"); a bot may write a
  * name ("@Ada"), which counts only when exactly one member has it.
  */
 export const mentionsIn = (body: string, members: ReadonlyArray<Member>): ReadonlyArray<string> => {
@@ -463,7 +463,7 @@ export const makeNotices = (sql: Sql) => {
 		}
 		const hear = JSON.stringify([...strongest].map(([person, reason]) => ({ person, reason })))
 		const [subjectType, subject] = told.subject
-		// only members hear: agents and strangers are not in people
+		// only members hear: bots and strangers are not in people
 		sql.run(
 			`INSERT INTO notices (person, subject_type, subject, state)
 			SELECT people.email, ?, ?, 'unread' FROM json_each(?) AS j JOIN people ON people.email = j.value ->> 'person' AND people.state = 'active'

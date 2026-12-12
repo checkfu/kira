@@ -57,7 +57,7 @@ describe("the screens door", () => {
 	it("no header a caller sends can say who is calling: every claim is dropped, whatever its case", () => {
 		const headers = new Headers({
 			"X-Kira-Actor": "ada@example.com",
-			"x-kira-agent": "agent_x",
+			"x-kira-bot": "agent_x",
 			"x-kira-something-new": "1",
 			accept: "text/html",
 			"x-kiran": "kept",

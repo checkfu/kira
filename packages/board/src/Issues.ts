@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AgentId } from "./Agents.ts"
+import { BotId } from "./Bots.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -43,8 +43,8 @@ export const IssueFields = {
 	original: Schema.NullOr(Id),
 	/** The issue this one is a sub-issue of, or null. A sub-issue shows its top issue's project. */
 	parent: Schema.NullOr(Id),
-	/** The agent doing the work for the assignee, or null. Only a connected agent can be named. */
-	delegate: Schema.NullOr(AgentId),
+	/** The bot doing the work for the assignee, or null. Only a connected bot can be named. */
+	delegate: Schema.NullOr(BotId),
 }
 
 export const IssueField = Schema.Literals([
@@ -94,11 +94,11 @@ export const IssueFilter = Schema.Struct({
 	/** A project's id, or null for issues in no project. */
 	project: Schema.optional(Schema.NullOr(Id)),
 	assignee: Schema.optional(Schema.NullOr(Email)),
-	/** An agent's id, or null for issues no agent is doing. */
-	delegate: Schema.optional(Schema.NullOr(AgentId)),
+	/** A bot's id, or null for issues no bot is doing. */
+	delegate: Schema.optional(Schema.NullOr(BotId)),
 	/** The sub-issues of this issue, or null for issues that are nobody's sub-issue. */
 	parent: Schema.optional(Schema.NullOr(Id)),
-	/** Only issues holding words an untrusted agent wrote (true), or only those holding none (false). */
+	/** Only issues holding words an untrusted bot wrote (true), or only those holding none (false). */
 	outside: Schema.optional(Schema.Boolean),
 	/** Archived issues too. */
 	archived: Schema.optional(Schema.Boolean),
@@ -343,12 +343,12 @@ export const issueType = (sql: Sql): RecordType => ({
 		) {
 			throw refusal("NotFound", "Nobody here has that email.")
 		}
-		// clearing a delegate always works; naming one needs an agent that is connected now
+		// clearing a delegate always works; naming one needs a bot that is connected now
 		if (
 			field === "delegate" &&
-			!any(sql, "SELECT 1 FROM agents WHERE id = ? AND connected = 1", value)
+			!any(sql, "SELECT 1 FROM bots WHERE id = ? AND connected = 1", value)
 		) {
-			throw refusal("NotFound", "No connected agent by that name.")
+			throw refusal("NotFound", "No connected bot by that name.")
 		}
 	},
 	checkChange: (issue, field, to) => {
@@ -533,9 +533,9 @@ export const makeIssues = (sql: Sql, records: Records) => {
 
 	return {
 		/**
-		 * Files an issue with the next number. One filed by an agent its person
+		 * Files an issue with the next number. One filed by a bot its person
 		 * doesn't trust starts in triage whatever status it asked for, so a person
-		 * sorts it before it counts as work. A trusted agent that has read outside
+		 * sorts it before it counts as work. A trusted bot that has read outside
 		 * text writes outside but files as usual. Imports don't file.
 		 */
 		file: (issue: NewIssue, actor: Actor, key: string): Issue =>

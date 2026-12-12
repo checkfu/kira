@@ -111,7 +111,7 @@ export class ApprovalsOf extends UiRpc.QueryService<ApprovalsOf>()("kira/Approva
 	staleTime: "15 seconds",
 }) {}
 
-/** Answers a held command: on a yes it runs as the agent, and the settled approval says what became of it. */
+/** Answers a held command: on a yes it runs as the bot, and the settled approval says what became of it. */
 export class AnswerApproval extends Command.Service<AnswerApproval>()("kira/AnswerApproval", {
 	args: { id: Schema.String, yes: Schema.Boolean },
 	success: Approval,

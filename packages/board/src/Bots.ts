@@ -7,8 +7,8 @@ import type { Sql } from "./Sql.ts"
 import { Email } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
-/** An external agent's id, made when its person allows it on the consent page. */
-export const AgentId = Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u))
+/** An external bot's id, made when its person allows it on the consent page. */
+export const BotId = Schema.String.check(Schema.isPattern(/^agent_[0-9a-f]{32}$/u))
 
 /** The app's own name for itself ("Claude"), shown as "Ada via Claude". */
 export const ClientName = Schema.String.check(
@@ -21,8 +21,8 @@ export const ClientName = Schema.String.check(
  * An app a person connected over MCP. It acts for that person, and only
  * while it is connected and they are still a member. Kira does not run it.
  */
-export const Agent = Schema.Struct({
-	id: AgentId,
+export const Bot = Schema.Struct({
+	id: BotId,
 	client: ClientName,
 	owner: Email,
 	connected: Schema.Boolean,
@@ -30,34 +30,34 @@ export const Agent = Schema.Struct({
 	disconnectedAt: Schema.NullOr(Schema.Int),
 	/** Paused by its person: every call is refused until they resume it. It stays signed in. */
 	paused: Schema.Boolean,
-	/** Whether it may change things. A read-only agent reads everything and may still post messages. */
+	/** Whether it may change things. A read-only bot reads everything and may still post messages. */
 	mayWrite: Schema.Boolean,
-	/** Whether its person trusts this sign-in: what an untrusted agent writes is marked as from outside. */
+	/** Whether its person trusts this sign-in: what an untrusted bot writes is marked as from outside. */
 	trusted: Schema.Boolean,
 	/**
 	 * Whether it may start a coding session on its person's machine without their yes each
-	 * time. Off, every start waits for them. Only the person sets it, never the agent.
+	 * time. Off, every start waits for them. Only the person sets it, never the bot.
 	 */
 	mayStartCode: Schema.Boolean,
 })
-export type Agent = typeof Agent.Type
+export type Bot = typeof Bot.Type
 
 /**
- * A connected agent as every member may know it: enough to name it in a
+ * A connected bot as every member may know it: enough to name it in a
  * message ("Claude · Ada's") and to show that name where it is named.
  * Nothing of what its person chose for it.
  */
-export const AgentName = Schema.Struct({
-	id: AgentId,
+export const BotName = Schema.Struct({
+	id: BotId,
 	client: ClientName,
 	owner: Email,
 	connectedAt: Schema.Int,
 })
-export type AgentName = typeof AgentName.Type
+export type BotName = typeof BotName.Type
 
-/** What a person chooses about their agent, on the consent page and after. */
-export const AgentChoice = Schema.Literals(["paused", "mayWrite", "trusted", "mayStartCode"])
-export type AgentChoice = typeof AgentChoice.Type
+/** What a person chooses about their bot, on the consent page and after. */
+export const BotChoice = Schema.Literals(["paused", "mayWrite", "trusted", "mayStartCode"])
+export type BotChoice = typeof BotChoice.Type
 const CHOICE_COLUMN = {
 	paused: "paused",
 	mayWrite: "may_write",
@@ -66,14 +66,14 @@ const CHOICE_COLUMN = {
 } as const
 
 const Row = Schema.Struct({
-	...Agent.fields,
+	...Bot.fields,
 	connected: Flag,
 	paused: Flag,
 	mayWrite: Flag,
 	trusted: Flag,
 	mayStartCode: Flag,
 })
-const shown = (row: typeof Row.Type): Agent => ({
+const shown = (row: typeof Row.Type): Bot => ({
 	...row,
 	connected: row.connected === 1,
 	paused: row.paused === 1,
@@ -82,56 +82,56 @@ const shown = (row: typeof Row.Type): Agent => ({
 	mayStartCode: row.mayStartCode === 1,
 })
 const SELECT =
-	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode FROM agents"
+	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode FROM bots"
 
 /**
- * Who is calling, as every change records it: a person, or an agent acting
+ * Who is calling, as every change records it: a person, or a bot acting
  * for the person who connected it. The caller's identity comes from the
  * gate (Cloudflare Access and the door's sign-in), never from the request.
  */
 export const actorOf = (
 	member: string,
-	agent: string | null,
+	bot: string | null,
 	door: Actor["door"],
 	at: number,
 ): Actor =>
-	agent === null
+	bot === null
 		? { by: emailOf(member), kind: "person", for: emailOf(member), door, at }
-		: { by: agent, kind: "agent", for: emailOf(member), door, at }
+		: { by: bot, kind: "agent", for: emailOf(member), door, at }
 
-/** The UTC day a moment falls on: an agent's session is one such day. */
+/** The UTC day a moment falls on: a bot's session is one such day. */
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
-export const makeAgents = (sql: Sql, people: People) => {
-	const get = (id: string): Agent | undefined => {
+export const makeBots = (sql: Sql, people: People) => {
+	const get = (id: string): Bot | undefined => {
 		const [row] = rows(sql, Row, `${SELECT} WHERE id = ?`, id)
 		return row === undefined ? undefined : shown(row)
 	}
-	const marked = (agent: string, at: number): string | undefined =>
+	const marked = (bot: string, at: number): string | undefined =>
 		rows(
 			sql,
 			Schema.Struct({ why: Schema.String }),
-			"SELECT why FROM session_marks WHERE agent = ? AND day = ?",
-			agent,
+			"SELECT why FROM session_marks WHERE bot = ? AND day = ?",
+			bot,
 			dayOf(at),
 		)[0]?.why
-	/** An agent its person may change: theirs, and only by them, on a screen. */
-	const own = (id: string, actor: Actor): Agent => {
-		const agent = get(id)
-		if (agent === undefined) {
+	/** A bot its person may change: theirs, and only by them, on a screen. */
+	const own = (id: string, actor: Actor): Bot => {
+		const bot = get(id)
+		if (bot === undefined) {
 			throw refusal("NotFound")
 		}
-		if (agent.owner !== emailOf(actor.by)) {
+		if (bot.owner !== emailOf(actor.by)) {
 			throw refusal("NotYours")
 		}
-		return agent
+		return bot
 	}
 
 	return {
 		/**
 		 * Connects an app for the person who allowed it. Only that person, on a
 		 * screen; connecting again changes nothing. An id is used once: a
-		 * disconnected agent stays disconnected, and the app signs in anew.
+		 * disconnected bot stays disconnected, and the app signs in anew.
 		 */
 		connect: (
 			id: string,
@@ -139,9 +139,9 @@ export const makeAgents = (sql: Sql, people: People) => {
 			actor: Actor,
 			/** What the person chose on the consent page: by default it may write and isn't trusted. */
 			choices: { readonly mayWrite?: boolean; readonly trusted?: boolean } = {},
-		): Agent => {
-			personOnly("ConnectAgent", actor)
-			if (!Schema.is(AgentId)(id) || !Schema.is(ClientName)(client)) {
+		): Bot => {
+			personOnly("ConnectBot", actor)
+			if (!Schema.is(BotId)(id) || !Schema.is(ClientName)(client)) {
 				throw refusal("BadInput")
 			}
 			const before = get(id)
@@ -150,7 +150,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 					throw refusal("NotYours")
 				}
 				if (!before.connected) {
-					throw refusal("IdTaken", "That agent was disconnected. Connect the app again.")
+					throw refusal("IdTaken", "That bot was disconnected. Connect the app again.")
 				}
 				return before
 			}
@@ -158,7 +158,7 @@ export const makeAgents = (sql: Sql, people: People) => {
 				throw refusal("NotAMember")
 			}
 			sql.run(
-				"INSERT INTO agents (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, ?)",
+				"INSERT INTO bots (id, client, owner, connected, connected_at, may_write, trusted) VALUES (?, ?, ?, 1, ?, ?, ?)",
 				id,
 				client,
 				emailOf(actor.by),
@@ -173,70 +173,70 @@ export const makeAgents = (sql: Sql, people: People) => {
 			return connected
 		},
 
-		/** Ends an agent's access. Only its person; disconnecting again changes nothing. */
-		disconnect: (id: string, actor: Actor): Agent => {
-			personOnly("DisconnectAgent", actor)
-			const agent = own(id, actor)
-			if (agent.connected) {
-				sql.run("UPDATE agents SET connected = 0, disconnected_at = ? WHERE id = ?", actor.at, id)
+		/** Ends a bot's access. Only its person; disconnecting again changes nothing. */
+		disconnect: (id: string, actor: Actor): Bot => {
+			personOnly("DisconnectBot", actor)
+			const bot = own(id, actor)
+			if (bot.connected) {
+				sql.run("UPDATE bots SET connected = 0, disconnected_at = ? WHERE id = ?", actor.at, id)
 				// it asks nothing more: the questions it left open are withdrawn, their commands erased
 				sql.run(
 					`UPDATE approvals SET state = 'withdrawn', input = NULL, shown = command, answered_at = ?
-					WHERE agent = ? AND state = 'asked'`,
+					WHERE bot = ? AND state = 'asked'`,
 					actor.at,
 					id,
 				)
 			}
-			return get(id) ?? agent
+			return get(id) ?? bot
 		},
 
 		/**
 		 * Changes one of its person's choices: pause or resume it, let it write
 		 * or only read, trust it or not. Only its person; it applies from the
-		 * agent's next call.
+		 * bot's next call.
 		 */
-		set: (id: string, choice: AgentChoice, to: boolean, actor: Actor): Agent => {
-			personOnly("ChangeAgent", actor)
-			const agent = own(id, actor)
-			sql.run(`UPDATE agents SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, to ? 1 : 0, id)
-			return get(id) ?? agent
+		set: (id: string, choice: BotChoice, to: boolean, actor: Actor): Bot => {
+			personOnly("ChangeBot", actor)
+			const bot = own(id, actor)
+			sql.run(`UPDATE bots SET ${CHOICE_COLUMN[choice]} = ? WHERE id = ?`, to ? 1 : 0, id)
+			return get(id) ?? bot
 		},
 
 		get,
 
 		/**
-		 * Marks an agent's session of that day as having been handed something
+		 * Marks a bot's session of that day as having been handed something
 		 * from outside the team: once, with the first thing that did it. The
 		 * door calls it before it answers with such a thing.
 		 */
-		mark: (agent: string, at: number, why: string): void => {
+		mark: (bot: string, at: number, why: string): void => {
 			sql.run(
-				"INSERT OR IGNORE INTO session_marks (agent, day, at, why) VALUES (?, ?, ?, ?)",
-				agent,
+				"INSERT OR IGNORE INTO session_marks (bot, day, at, why) VALUES (?, ?, ?, ?)",
+				bot,
 				dayOf(at),
 				at,
 				why,
 			)
 		},
-		/** What marked an agent's session of that day, if anything has. */
+		/** What marked a bot's session of that day, if anything has. */
 		marked,
-		/** The connected agents an app calls by this name ("Claude"), whatever the case. */
-		connectedNamed: (client: string): ReadonlyArray<Agent> =>
+		/** The connected bots an app calls by this name ("Claude"), whatever the case. */
+		connectedNamed: (client: string): ReadonlyArray<Bot> =>
 			rows(
 				sql,
 				Row,
 				`${SELECT} WHERE connected = 1 AND lower(client) = lower(?) ORDER BY connected_at DESC, id`,
 				client.trim(),
 			).map(shown),
-		/** Every connected agent, by name and person only, in the order they were connected. */
-		names: (): ReadonlyArray<AgentName> =>
+		/** Every connected bot, by name and person only, in the order they were connected. */
+		names: (): ReadonlyArray<BotName> =>
 			rows(
 				sql,
-				AgentName,
-				"SELECT id, client, owner, connected_at AS connectedAt FROM agents WHERE connected = 1 ORDER BY connected_at, id",
+				BotName,
+				"SELECT id, client, owner, connected_at AS connectedAt FROM bots WHERE connected = 1 ORDER BY connected_at, id",
 			),
-		/** A person's agents, newest first. */
-		of: (owner: string): ReadonlyArray<Agent> =>
+		/** A person's bots, newest first. */
+		of: (owner: string): ReadonlyArray<Bot> =>
 			rows(
 				sql,
 				Row,
@@ -246,18 +246,18 @@ export const makeAgents = (sql: Sql, people: People) => {
 
 		/**
 		 * The gate's check on every call, reads included: the person is a
-		 * member, and an agent is still connected and acts for its own person.
-		 * Answers who the call is by; a non-member is NotAMember, an agent no longer
+		 * member, and a bot is still connected and acts for its own person.
+		 * Answers who the call is by; a non-member is NotAMember, a bot no longer
 		 * signed in for its person is SignedOut.
 		 */
 		/**
 		 * Whether an app's sign-in still stands: its person is in the workspace
-		 * and the agent is connected for them. Paused is still signed in. The
+		 * and the bot is connected for them. Paused is still signed in. The
 		 * door asks this before every call: when it is false the app is
 		 * answered 401 and its grant is ended, so it signs in again or stops.
 		 */
-		signedIn: (member: string, agent: string): boolean => {
-			const found = get(agent)
+		signedIn: (member: string, bot: string): boolean => {
+			const found = get(bot)
 			return (
 				people.has(member) &&
 				found !== undefined &&
@@ -266,12 +266,12 @@ export const makeAgents = (sql: Sql, people: People) => {
 			)
 		},
 
-		admit: (member: string, agent: string | null, door: Actor["door"], at: number): Actor => {
+		admit: (member: string, bot: string | null, door: Actor["door"], at: number): Actor => {
 			if (!people.has(member)) {
 				throw refusal("NotAMember")
 			}
-			if (agent !== null) {
-				const found = get(agent)
+			if (bot !== null) {
+				const found = get(bot)
 				if (found === undefined || !found.connected || found.owner !== emailOf(member)) {
 					throw refusal("SignedOut", "This app's sign-in has ended. Connect it again.")
 				}
@@ -280,17 +280,17 @@ export const makeAgents = (sql: Sql, people: People) => {
 					throw refusal("Paused")
 				}
 			}
-			const actor = actorOf(member, agent, door, at)
-			// what an agent its person doesn't trust writes is marked as from outside, and so is
+			const actor = actorOf(member, bot, door, at)
+			// what a bot its person doesn't trust writes is marked as from outside, and so is
 			// what a trusted one writes once its session today was handed something from outside
-			if (agent === null) {
+			if (bot === null) {
 				return actor
 			}
-			if (get(agent)?.trusted !== true) {
+			if (get(bot)?.trusted !== true) {
 				return { ...actor, outside: true, untrusted: true }
 			}
-			return marked(agent, at) === undefined ? actor : { ...actor, outside: true }
+			return marked(bot, at) === undefined ? actor : { ...actor, outside: true }
 		},
 	}
 }
-export type Agents = ReturnType<typeof makeAgents>
+export type Bots = ReturnType<typeof makeBots>

@@ -18,7 +18,7 @@ import type { ImportJob, SourceFor } from "./ImportJob.ts"
  * The key never travels in an RPC, so nothing that records commands, refusals
  * or history can hold it. It goes straight to the object's own storage, where
  * only the import's job reads it, and is erased when the import ends. Only a
- * person may start one: an agent is refused before the body is read.
+ * person may start one: a bot is refused before the body is read.
  */
 export const IMPORT_START_PATH = "/api/imports/start"
 
@@ -52,7 +52,7 @@ export const makeImportRoutes = (
 		const at = yield* Clock.currentTimeMillis
 		const admitted = (() => {
 			try {
-				return board.agents.admit(email, null, "screen", at)
+				return board.bots.admit(email, null, "screen", at)
 			} catch (error) {
 				return answerFor(error).status
 			}

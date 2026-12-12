@@ -1,6 +1,6 @@
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
-import { actorOf } from "./Agents.ts"
+import { actorOf } from "./Bots.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { makeDoor } from "./Door.ts"
@@ -20,10 +20,10 @@ export const ACTOR_HEADER = "x-kira-actor"
 export const AGENT_HEADER = "x-kira-agent"
 export interface CallerHeaders {
 	readonly actor: string
-	readonly agent: string
+	readonly bot: string
 }
 
-/** The header the door's worker names the app's origin in, so an agent's links open in the app. */
+/** The header the door's worker names the app's origin in, so a bot's links open in the app. */
 export const APP_URL_HEADER = "x-kira-app-url"
 /**
  * On a 401 from the workspace to the door's worker: the app's sign-in has
@@ -32,12 +32,12 @@ export const APP_URL_HEADER = "x-kira-app-url"
 export const SIGNED_OUT_HEADER = "x-kira-signed-out"
 
 /** The plain names, as a test's caller sets them. The server never passes these. */
-export const PLAIN_HEADERS: CallerHeaders = { actor: ACTOR_HEADER, agent: AGENT_HEADER }
+export const PLAIN_HEADERS: CallerHeaders = { actor: ACTOR_HEADER, bot: AGENT_HEADER }
 
 /** Names for the caller's headers that nothing outside this process can guess. */
 export const callerHeaders = (secret: string): CallerHeaders => ({
 	actor: `${ACTOR_HEADER}-${secret}`,
-	agent: `${AGENT_HEADER}-${secret}`,
+	bot: `${AGENT_HEADER}-${secret}`,
 })
 
 /** Runs a piece of the board. What it refuses is the call's failure; anything else is a defect. */
@@ -111,15 +111,13 @@ export const handlers = (
 		Effect.mapError(Effect.fromOption(Headers.get(headers, names.actor)), () =>
 			refusal("SignedOut"),
 		)
-	/** The member calling, and the agent acting for them if one is. */
+	/** The member calling, and the bot acting for them if one is. */
 	const member = (headers: Headers.Headers) =>
 		Effect.gen(function* () {
 			const email = yield* signedIn(headers)
-			const agent = Option.getOrNull(Headers.get(headers, names.agent))
+			const bot = Option.getOrNull(Headers.get(headers, names.bot))
 			const at = yield* Clock.currentTimeMillis
-			return yield* run(() =>
-				board.agents.admit(email, agent, agent === null ? "screen" : "mcp", at),
-			)
+			return yield* run(() => board.bots.admit(email, bot, bot === null ? "screen" : "mcp", at))
 		})
 	/**
 	 * A read: for members only. Someone not let in is refused, as an answer
@@ -157,9 +155,9 @@ export const handlers = (
 		Join: ({ name, prefix }, { headers }) =>
 			Effect.gen(function* () {
 				const email = yield* signedIn(headers)
-				const agent = Option.getOrNull(Headers.get(headers, names.agent))
+				const bot = Option.getOrNull(Headers.get(headers, names.bot))
 				const at = yield* Clock.currentTimeMillis
-				const actor = actorOf(email, agent, agent === null ? "screen" : "mcp", at)
+				const actor = actorOf(email, bot, bot === null ? "screen" : "mcp", at)
 				yield* run(() =>
 					prefix === undefined
 						? board.people.join(email, name, actor)
@@ -175,11 +173,11 @@ export const handlers = (
 			change("PersonWithdraw", headers, (actor) => board.people.withdraw(email, actor)),
 		PersonRemove: ({ email, key }, { headers }) =>
 			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
-		Agents: (_, { headers }) =>
-			read("Agents", headers, (actor) => board.agents.of(actor.for ?? actor.by)),
-		AgentNames: (_, { headers }) => read("AgentNames", headers, () => board.agents.names()),
-		AgentDisconnect: ({ id }, { headers }) =>
-			change("AgentDisconnect", headers, (actor) => board.disconnectAgent(id, actor)),
+		Bots: (_, { headers }) =>
+			read("Bots", headers, (actor) => board.bots.of(actor.for ?? actor.by)),
+		BotNames: (_, { headers }) => read("BotNames", headers, () => board.bots.names()),
+		BotDisconnect: ({ id }, { headers }) =>
+			change("BotDisconnect", headers, (actor) => board.disconnectBot(id, actor)),
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
 
 		IssueList: ({ filter, order, after, take }, { headers }) =>
@@ -317,8 +315,8 @@ export const handlers = (
 		Search: ({ text, take }, { headers }) =>
 			read("Search", headers, () => board.search(text, take)),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
-		AgentSet: ({ id, choice, to }, { headers }) =>
-			change("AgentSet", headers, (actor) => board.agents.set(id, choice, to, actor)),
+		BotSet: ({ id, choice, to }, { headers }) =>
+			change("BotSet", headers, (actor) => board.bots.set(id, choice, to, actor)),
 		Approvals: (_, { headers }) =>
 			read("Approvals", headers, (actor) => door.cards(board.approvals.open(actor.at))),
 		ApprovalsPast: ({ take }, { headers }) =>
@@ -326,14 +324,14 @@ export const handlers = (
 		ApprovalAnswer: ({ id, yes }, { headers }) =>
 			change("ApprovalAnswer", headers, (actor) => door.answer(id, yes, actor)),
 		Sessions: ({ take }, { headers }) => read("Sessions", headers, () => board.sessions.list(take)),
-		SessionChanges: ({ agent, day }, { headers }) =>
-			read("SessionChanges", headers, () => board.sessions.changes(agent, day)),
-		SessionUndo: ({ agent, day, key }, { headers }) =>
-			change("SessionUndo", headers, (actor) => board.sessions.undo(agent, day, actor, key)),
-		SessionUndoPlan: ({ agent, day }, { headers }) =>
-			read("SessionUndoPlan", headers, (actor) => board.sessions.plan(agent, day, actor)),
-		SessionReview: ({ agent, day, on }, { headers }) =>
-			change("SessionReview", headers, (actor) => board.sessions.review(agent, day, on, actor)),
+		SessionChanges: ({ bot, day }, { headers }) =>
+			read("SessionChanges", headers, () => board.sessions.changes(bot, day)),
+		SessionUndo: ({ bot, day, key }, { headers }) =>
+			change("SessionUndo", headers, (actor) => board.sessions.undo(bot, day, actor, key)),
+		SessionUndoPlan: ({ bot, day }, { headers }) =>
+			read("SessionUndoPlan", headers, (actor) => board.sessions.plan(bot, day, actor)),
+		SessionReview: ({ bot, day, on }, { headers }) =>
+			change("SessionReview", headers, (actor) => board.sessions.review(bot, day, on, actor)),
 		Channels: ({ archived }, { headers }) =>
 			read("Channels", headers, (actor) =>
 				board.channels.list(actor.for ?? actor.by, archived === true),

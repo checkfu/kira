@@ -565,14 +565,14 @@ describe("undoing one line of history, block by block", () => {
 
 	it("leaves alone a block someone changed since, and puts back the rest", () => {
 		const was = "One.\n\nTwo.\n\nThree.\n"
-		const now = "One, by an agent.\n\nTwo.\n\nThree, by an agent.\n"
-		const since = "One, by an agent.\n\nTwo.\n\nThree, by an agent and then me.\n"
+		const now = "One, by a bot.\n\nTwo.\n\nThree, by a bot.\n"
+		const since = "One, by a bot.\n\nTwo.\n\nThree, by a bot and then me.\n"
 		const body = saved(saved(bodyOf(was, "a"), now, "b"), since, "c")
 		const undo = revertOps(body, was, now, ids("u"))
 		assert.strictEqual(undo.left, 1)
 		assert.strictEqual(
 			toMarkdown(applyAll(body, undo.ops).body),
-			"One.\n\nTwo.\n\nThree, by an agent and then me.\n",
+			"One.\n\nTwo.\n\nThree, by a bot and then me.\n",
 		)
 	})
 
@@ -581,7 +581,7 @@ describe("undoing one line of history, block by block", () => {
 			const next = seeded(seed)
 			// the line rewords the first block; someone then rewords the last, far from it
 			const base = `Start.\n\n${someText(next)}\nEnd.\n`
-			const now = base.replace("Start.", "Start, by an agent.")
+			const now = base.replace("Start.", "Start, by a bot.")
 			const since = now.replace("End.", "End, by me.")
 			const body = saved(saved(bodyOf(base, "a"), now, "b"), since, "c")
 			const undo = revertOps(body, base, now, ids("u"))

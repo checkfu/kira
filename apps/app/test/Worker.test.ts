@@ -90,7 +90,7 @@ describe("the gate in front of the board", () => {
 		)
 	})
 
-	it("tells the page the agent door's address from its own", async () => {
+	it("tells the page the bot door's address from its own", async () => {
 		const { ask } = setUp()
 		const answer = await ask("/api/door", { method: "GET", headers: OWN }, {})
 		assert.deepStrictEqual(await answer.json(), {

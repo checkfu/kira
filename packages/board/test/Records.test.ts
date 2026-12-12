@@ -126,7 +126,7 @@ describe("Records.amend", () => {
 		amend("Start.", "A.", person(ADA, MINUTE), "1")
 		// someone else
 		assert.isNull(amend("A.", "B.", person(BEN, 2 * MINUTE), "2"))
-		// an agent for the same person, then the same agent with the outside mark
+		// a bot for the same person, then the same bot with the outside mark
 		assert.isNull(amend("B.", "C.", claude(3 * MINUTE), "3"))
 		assert.isNull(amend("C.", "D.", claude(4 * MINUTE, { outside: true }), "4"))
 		// the same person through another door

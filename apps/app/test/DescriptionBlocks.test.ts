@@ -50,7 +50,7 @@ describe("a description's pictures", () => {
 })
 
 describe("writing a description", () => {
-	// what people and agents have written: none of these reads back the same through the editor
+	// what people and bots have written: none of these reads back the same through the editor
 	const KEPT = "Uses project_cards and 2 * 3 <500>\n- one\n- two\nhttps://example.com/a_b_c"
 
 	it("writes nothing when the field is entered and left with no typing", () => {

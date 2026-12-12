@@ -6,62 +6,79 @@ import { issueKey } from "./Issue.ts"
 /** An issue list's layout as its address holds it: the list has none, the board says so. */
 const LayoutInAddress = Schema.optional(Schema.Literals(["board"]))
 
-export const AppRoute = Route.union({
-	// `?view=board` is the board: a link and a reload keep the layout
-	Issues: Route.make("/", { search: { view: LayoutInAddress } }),
-	MyIssues: Route.make("/my-issues", { search: { view: LayoutInAddress } }),
-	Inbox: Route.make("/inbox"),
-	InboxFilter: Route.make("/inbox/:filter", {
-		params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
-	}),
-	InboxNotice: Route.make("/inbox/:filter/:notice", {
-		params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
-	}),
-	Triage: Route.make("/triage"),
-	Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	IssueByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
-	// links from when an issue was called a task, with and without the title after the key
-	OldIssue: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	OldIssueByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
-	Projects: Route.make("/projects"),
-	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
-	ProjectIssues: Route.make("/project/:id/issues", {
-		params: { id: Schema.String },
-		search: { view: LayoutInAddress },
-	}),
-	// a saved view of an issue list; `?layout=` is the layout chosen on its page, over the saved one
-	View: Route.make("/view/:id", {
-		params: { id: Schema.String },
-		search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
-	}),
-	ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
-	Docs: Route.make("/docs"),
-	Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
-	Designs: Route.make("/designs"),
-	Design: Route.make("/design/:id", { params: { id: Schema.String } }),
-	Code: Route.make("/code"),
-	CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
-	/** Code's start, with a message's words to begin from. */
-	CodeFromMessage: Route.make("/code/from/:message", { params: { message: Schema.String } }),
-	Chat: Route.make("/chat"),
-	Channel: Route.make("/chat/:id", { params: { id: Schema.String } }),
-	CodeMachines: Route.make("/code/machines"),
-	CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
-	Agents: Route.make("/agents"),
-	AgentSession: Route.make("/agents/session/:agent/:day", {
-		params: { agent: Schema.String, day: Schema.String },
-	}),
-	AgentsChanges: Route.make("/agents/changes/:by/:from", {
-		params: { by: Schema.String, from: Schema.FiniteFromString },
-	}),
-	AgentsImport: Route.make("/agents/import/:id", { params: { id: Schema.String } }),
-	AgentsRefused: Route.make("/agents/refused"),
-	AgentsConnected: Route.make("/agents/connected"),
-	// Settings is a dialog over the home list; these give it an address to link to and reload
-	Settings: Route.make("/settings"),
-	SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
-	NotFound: Route.make("/*"),
-})
+export const AppRoute = Route.union(
+	{
+		// `?view=board` is the board: a link and a reload keep the layout
+		Issues: Route.make("/", { search: { view: LayoutInAddress } }),
+		MyIssues: Route.make("/my-issues", { search: { view: LayoutInAddress } }),
+		Inbox: Route.make("/inbox"),
+		InboxFilter: Route.make("/inbox/:filter", {
+			params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
+		}),
+		InboxNotice: Route.make("/inbox/:filter/:notice", {
+			params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
+		}),
+		Triage: Route.make("/triage"),
+		Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
+		IssueByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
+		// links from when an issue was called a task, with and without the title after the key
+		OldIssue: Route.make("/task/:key/:slug", {
+			params: { key: Schema.String, slug: Schema.String },
+		}),
+		OldIssueByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
+		Projects: Route.make("/projects"),
+		Project: Route.make("/project/:id", { params: { id: Schema.String } }),
+		ProjectIssues: Route.make("/project/:id/issues", {
+			params: { id: Schema.String },
+			search: { view: LayoutInAddress },
+		}),
+		// a saved view of an issue list; `?layout=` is the layout chosen on its page, over the saved one
+		View: Route.make("/view/:id", {
+			params: { id: Schema.String },
+			search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
+		}),
+		ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
+		Docs: Route.make("/docs"),
+		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
+		Designs: Route.make("/designs"),
+		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
+		Code: Route.make("/code"),
+		CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
+		/** Code's start, with a message's words to begin from. */
+		CodeFromMessage: Route.make("/code/from/:message", { params: { message: Schema.String } }),
+		Chat: Route.make("/chat"),
+		Channel: Route.make("/chat/:id", { params: { id: Schema.String } }),
+		CodeMachines: Route.make("/code/machines"),
+		CodeSession: Route.make("/code/:id", { params: { id: Schema.String } }),
+		Bots: Route.make("/bots"),
+		BotSession: Route.make("/bots/session/:bot/:day", {
+			params: { bot: Schema.String, day: Schema.String },
+		}),
+		BotsChanges: Route.make("/bots/changes/:by/:from", {
+			params: { by: Schema.String, from: Schema.FiniteFromString },
+		}),
+		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
+		BotsRefused: Route.make("/bots/refused"),
+		BotsConnected: Route.make("/bots/connected"),
+		// Settings is a dialog over the home list; these give it an address to link to and reload
+		Settings: Route.make("/settings"),
+		SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
+		NotFound: Route.make("/*"),
+	},
+	// links from when bots were called agents: each goes to the same page under /bots
+	Route.redirect("/agents", () => ({ _tag: "Bots" })),
+	Route.redirect("/agents/refused", () => ({ _tag: "BotsRefused" })),
+	Route.redirect("/agents/connected", () => ({ _tag: "BotsConnected" })),
+	Route.redirect("/agents/session/:bot/:day", ({ bot, day }) => ({
+		_tag: "BotSession",
+		params: { bot, day },
+	})),
+	Route.redirect("/agents/changes/:by/:from", ({ by, from }) => ({
+		_tag: "BotsChanges",
+		params: { by, from: Number(from) },
+	})),
+	Route.redirect("/agents/import/:id", ({ id }) => ({ _tag: "BotsImport", params: { id } })),
+)
 
 const slugOf = (title: string) =>
 	title
@@ -131,14 +148,14 @@ export const inboxHref = (shows: InboxList) =>
 export const noticeHref = (shows: InboxShows, notice: string) =>
 	AppRoute.print(AppRoute.InboxNotice({ params: { filter: shows, notice } }))
 
-/** Everything one person or agent changed since a moment, that still stands. */
+/** Everything one person or bot changed since a moment, that still stands. */
 /** What an import brought in that still stands, to undo it all. */
 export const importChangesHref = (id: string) =>
-	AppRoute.print(AppRoute.AgentsImport({ params: { id } }))
+	AppRoute.print(AppRoute.BotsImport({ params: { id } }))
 
 export const changesSinceHref = (by: string, from: number) =>
-	AppRoute.print(AppRoute.AgentsChanges({ params: { by, from } }))
+	AppRoute.print(AppRoute.BotsChanges({ params: { by, from } }))
 
-/** One agent's session: what it changed in a day. */
-export const agentSessionHref = (agent: string, day: string) =>
-	AppRoute.print(AppRoute.AgentSession({ params: { agent, day } }))
+/** One bot's session: what it changed in a day. */
+export const botSessionHref = (bot: string, day: string) =>
+	AppRoute.print(AppRoute.BotSession({ params: { bot, day } }))

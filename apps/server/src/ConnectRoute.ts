@@ -1,4 +1,4 @@
-import { actorOf } from "@kira/board/Agents"
+import { actorOf } from "@kira/board/Bots"
 import type { Board } from "@kira/board/Board"
 import { answering } from "@kira/board/Door"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema"
 export const CONNECT_PATH = "/door/connect"
 
 const ConnectRequest = Schema.Struct({
-	agent: Schema.String,
+	bot: Schema.String,
 	client: Schema.String,
 	/** The person's choices on the consent page; left out, it may write and isn't trusted. */
 	mayWrite: Schema.optional(Schema.Boolean),
@@ -20,7 +20,7 @@ const ConnectRequest = Schema.Struct({
 })
 
 /**
- * The person allowed an app on the consent page, so connect a new agent
+ * The person allowed an app on the consent page, so connect a new bot
  * for them. From the door's worker only, which names the person.
  */
 export const makeConnectRoute = (board: Board) =>
@@ -31,11 +31,11 @@ export const makeConnectRoute = (board: Board) =>
 		const at = yield* Clock.currentTimeMillis
 		const connected = yield* Effect.fromResult(
 			answering(() =>
-				board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at), {
+				board.bots.connect(body.bot, body.client, actorOf(person, null, "screen", at), {
 					...(body.mayWrite === undefined ? {} : { mayWrite: body.mayWrite }),
 					...(body.trusted === undefined ? {} : { trusted: body.trusted }),
 				}),
 			),
 		)
-		return HttpServerResponse.jsonUnsafe({ agent: connected.id })
+		return HttpServerResponse.jsonUnsafe({ bot: connected.id })
 	}).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("Refused", { status: 403 })))

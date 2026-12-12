@@ -66,7 +66,7 @@ const emailOf = async (
 	}))
 
 /**
- * The agent door's origin. Deployed, the door's worker is named after this one ("kira-app-…" is
+ * The bot door's origin. Deployed, the door's worker is named after this one ("kira-app-…" is
  * "kira-door-…") on the same workers.dev subdomain. Anywhere else the app can't tell.
  */
 const doorOf = (request: Request) => {

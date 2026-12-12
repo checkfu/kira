@@ -15,7 +15,7 @@ const TABLES = [
 	"settings",
 	"counters",
 	"people",
-	"agents",
+	"bots",
 	"projects",
 	"issues",
 	"machines",
@@ -43,7 +43,7 @@ const TABLES = [
 	"read_marks",
 	"notices",
 	"notice_causes",
-	"agent_mentions",
+	"bot_mentions",
 	"changes",
 ] as const
 
@@ -79,6 +79,36 @@ export const backup = (sql: Sql): Backup =>
 		),
 	}))
 
+/** Tables a backup taken before a rename calls by their old names, and columns likewise. */
+const RENAMED_TABLES = new Map([
+	["agents", "bots"],
+	["agent_mentions", "bot_mentions"],
+])
+const RENAMED_COLUMNS = new Map([
+	["bot_mentions", new Map([["agent", "bot"]])],
+	["session_reviews", new Map([["agent", "bot"]])],
+	["session_marks", new Map([["agent", "bot"]])],
+])
+
+/** A backup's rows under today's names, whichever version of Kira took it. */
+const renamed = (from: Backup): Backup["tables"] =>
+	Object.fromEntries(
+		Object.entries(from.tables).map(([name, held]) => {
+			const table = RENAMED_TABLES.get(name) ?? name
+			const columns = RENAMED_COLUMNS.get(table)
+			return [
+				table,
+				columns === undefined
+					? held
+					: held.map((row) =>
+							Object.fromEntries(
+								Object.entries(row).map(([column, cell]) => [columns.get(column) ?? column, cell]),
+							),
+						),
+			]
+		}),
+	)
+
 /** Puts a backup into a workspace that holds nothing yet. All of it goes in, or none. */
 export const restore = (sql: Sql, from: Backup): void =>
 	sql.atomically(() => {
@@ -90,9 +120,10 @@ export const restore = (sql: Sql, from: Backup): void =>
 				)
 			}
 		}
+		const tables = renamed(from)
 		for (const table of TABLES) {
 			const columns = columnsOf(sql, table)
-			for (const row of from.tables[table] ?? []) {
+			for (const row of tables[table] ?? []) {
 				const given = Object.keys(row)
 				if (given.some((column) => !columns.includes(column))) {
 					throw refusal("BadInput", `The backup's ${table} has a column this version doesn't.`)

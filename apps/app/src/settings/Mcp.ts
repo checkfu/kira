@@ -19,7 +19,7 @@ const McpMessage = UiSchema.TaggedEnum({
 /** The reader followed a link out of Settings: it steps aside for the page behind. */
 export const McpEvents = UiSchema.TaggedEnum({ Left: {} })
 
-/** Where an agent connects to this workspace, and the command that connects one. */
+/** Where a bot connects to this workspace, and the command that connects one. */
 export const Mcp = Html.component({
 	name: "SettingsMcp",
 	model: Schema.Struct({}),
@@ -54,7 +54,7 @@ export const Mcp = Html.component({
 				...header(
 					h,
 					"MCP server",
-					"Let agents like Claude Code read and change issues. An agent signs in as you through Cloudflare Access, and everything it does is recorded as that agent.",
+					"Let bots like Claude Code read and change issues. A bot signs in as you through Cloudflare Access, and everything it does is recorded as that bot.",
 				),
 				h.div
 					.attrs(sx(part.card))
@@ -83,11 +83,11 @@ export const Mcp = Html.component({
 								],
 					),
 				h.p.attrs(sx(part.lede)).children(
-					"The agents you've connected, with pause, trust and disconnect for each, are under ",
+					"The bots you've connected, with pause, trust and disconnect for each, are under ",
 					h.a
-						.attrs({ href: AppRoute.print(AppRoute.AgentsConnected()), ...sx(part.inlineLink) })
+						.attrs({ href: AppRoute.print(AppRoute.BotsConnected()), ...sx(part.inlineLink) })
 						.on("click", McpMessage.ClickedConnected())
-						.children("Agents → Connected"),
+						.children("Bots → Connected"),
 					".",
 				),
 			)

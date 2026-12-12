@@ -6,11 +6,11 @@ import { PERSON_ONLY } from "../src/People.ts"
 import type { PersonOnly } from "../src/People.ts"
 
 /**
- * A screen and an agent send the same commands. Every RPC the screens use
+ * A screen and a bot send the same commands. Every RPC the screens use
  * is listed here as one of: a read; reachable through the door's `act`, by
  * the commands named; a person's alone, by its entry on the person-only
  * list; or not yet reachable, with why. A new RPC that is none of these
- * fails this test, so nothing reaches the screens that agents were simply
+ * fails this test, so nothing reaches the screens that bots were simply
  * forgotten for.
  */
 type Reach =
@@ -22,8 +22,8 @@ type Reach =
 const REACH = {
 	Me: "read",
 	People: "read",
-	Agents: "read",
-	AgentNames: "read",
+	Bots: "read",
+	BotNames: "read",
 	Pulse: "read",
 	IssueList: "read",
 	IssueCounts: "read",
@@ -91,7 +91,7 @@ const REACH = {
 	DocCreate: { act: ["DocCreate"] },
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },
-	// an agent writes the text whole; the board turns it into the same ops on the same items
+	// a bot writes the text whole; the board turns it into the same ops on the same items
 	DocBodyEdit: { act: ["DocWrite"] },
 	LinkSet: { act: ["IssueLink"] },
 	Unlink: { act: ["IssueUnlink"] },
@@ -104,8 +104,8 @@ const REACH = {
 	SessionUndo: { act: ["UndoSession"] },
 
 	Join: { person: "Join" },
-	AgentDisconnect: { person: "DisconnectAgent" },
-	AgentSet: { person: "ChangeAgent" },
+	BotDisconnect: { person: "DisconnectBot" },
+	BotSet: { person: "ChangeBot" },
 	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },
 	MessageImport: { person: "ImportIssue" },
@@ -148,17 +148,17 @@ const REACH = {
 	NoticeMark: { person: "Notice" },
 	FollowSet: { person: "Follow" },
 
-	CodeEdit: { notYet: "a coding session is its person's own; agents start none in phase 1" },
+	CodeEdit: { notYet: "a coding session is its person's own; bots start none in phase 1" },
 	DesignEdit: {
-		notYet: "agents see and draw a canvas through the door once it shows them one (WriteHtml)",
+		notYet: "bots see and draw a canvas through the door once it shows them one (WriteHtml)",
 	},
-	FileAttach: { notYet: "the door takes no bytes yet, so an agent has no upload to attach" },
+	FileAttach: { notYet: "the door takes no bytes yet, so a bot has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },
-	ContactEdit: { notYet: "contacts come from imports, which are people's; no agent use yet" },
+	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
 	UpdateEdit: { act: ["UpdateRetract", "UpdateRestore"] },
 } satisfies { readonly [rpc: string]: Reach }
 
-describe("screens and agents share commands", () => {
+describe("screens and bots share commands", () => {
 	it("every RPC is a read, reachable through act, a person's alone, or listed as not yet", () => {
 		const rpcs = [...Api.requests.keys()].toSorted()
 		assert.deepStrictEqual(Object.keys(REACH).toSorted(), rpcs)

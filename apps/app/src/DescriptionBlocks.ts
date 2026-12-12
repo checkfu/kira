@@ -1,8 +1,8 @@
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 import { fromMarkdown } from "./ui/uicontext/components/Blocks.ts"
 
-// An issue's description is kept as the text its writer typed: people and agents write markdown
-// into it, agents read it raw, and search matches it. So it is never run through the editor and
+// An issue's description is kept as the text its writer typed: people and bots write markdown
+// into it, bots read it raw, and search matches it. So it is never run through the editor and
 // written back. It is edited as plain text, and drawn as blocks only to be read.
 
 /** The address the board serves a stored file at, and nothing else. */

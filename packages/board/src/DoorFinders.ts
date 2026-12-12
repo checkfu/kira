@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { AgentId } from "./Agents.ts"
+import { BotId } from "./Bots.ts"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
@@ -109,7 +109,7 @@ export const makeDoorFinders = (board: Board) => {
 	 * id, or the name its app goes by among connected agents. Every sign-in
 	 * is its own agent, so a name that fits more than one asks which.
 	 */
-	const agentNamed = (value: string, call: DoorCall): string => {
+	const botNamed = (value: string, call: DoorCall): string => {
 		const said = value.trim()
 		if (said.toLowerCase() === "me") {
 			if (call.actor.kind !== "agent") {
@@ -117,13 +117,13 @@ export const makeDoorFinders = (board: Board) => {
 			}
 			return call.actor.by
 		}
-		if (Schema.is(AgentId)(said)) {
-			if (board.agents.get(said) === undefined) {
+		if (Schema.is(BotId)(said)) {
+			if (board.bots.get(said) === undefined) {
 				throw refusal("NotFound", "No agent has that id.")
 			}
 			return said
 		}
-		const named = board.agents.connectedNamed(said)
+		const named = board.bots.connectedNamed(said)
 		const [only, ...others] = named
 		if (only === undefined) {
 			throw refusal("NotFound", "No connected agent by that name.")
@@ -138,8 +138,8 @@ export const makeDoorFinders = (board: Board) => {
 		}
 		return only.id
 	}
-	const agentOrNone = (value: string | null, call: DoorCall) =>
-		value === null ? null : agentNamed(value, call)
+	const botOrNone = (value: string | null, call: DoorCall) =>
+		value === null ? null : botNamed(value, call)
 
 	const personOrNone = (value: string | null | undefined, call: DoorCall) =>
 		value === null || value === undefined ? null : personNamed(value, call)
@@ -174,8 +174,8 @@ export const makeDoorFinders = (board: Board) => {
 		findChannel,
 		machineFor,
 		personNamed,
-		agentNamed,
-		agentOrNone,
+		botNamed,
+		botOrNone,
 		personOrNone,
 		projectOrNone,
 		findDoc,
