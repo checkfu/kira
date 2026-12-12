@@ -1,0 +1,378 @@
+import type { Doc } from "@kira/board/Docs"
+import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import {
+	CreateDoc,
+	DocGet,
+	EditDoc,
+	failureText,
+	readFailed,
+	ReadDoc,
+	refusedAs,
+	SaveDoc,
+} from "./Kira.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { record, recordButton } from "./RecordPage.ts"
+import { AppRoute, docHref, docsHref } from "./routes.ts"
+import { text } from "./text.stylex.ts"
+import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { Block, fromMarkdown, toMarkdown } from "./ui/uicontext/components/Blocks.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Editor } from "./ui/uicontext/components/Editor.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A doc's page: its title, then its text in the block editor. The text is saved whole, a
+// moment after the writer stops typing and when they leave the editor, against the digest
+// of the text this page last had from the board: if someone else saved in between, nothing
+// is overwritten, and the page offers their text.
+
+/** How long after the last keystroke the text is saved. */
+const SAVE_AFTER = "1500 millis"
+
+const styles = stylex.create({
+	column: {
+		paddingBlock: "40px 64px",
+		paddingInline: 24,
+		display: "flex",
+		flexDirection: "column",
+		gap: 16,
+	},
+	head: { display: "flex", alignItems: "flex-start", gap: 12 },
+	title: { flexGrow: 1 },
+	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
+	welcome: {
+		margin: 0,
+		padding: 48,
+		fontSize: text.base,
+		color: color.muted,
+		lineHeight: 1.6,
+	},
+})
+
+const DocBodyMessage = UiSchema.TaggedEnum({
+	ChangedBlocks: { blocks: Schema.Array(Block) },
+	SaveDue: { tick: Schema.Int },
+	LeftEditor: {},
+	Saved: {
+		body: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+		changed: Schema.Boolean,
+	},
+	ClickedTakeTheirs: {},
+	TookTheirs: { text: Schema.NullOr(Schema.String), body: Schema.NullOr(Schema.String) },
+	TypedTitle: { title: Schema.String },
+	ChangedTitle: { title: Schema.String },
+	ClickedArchive: {},
+	ClickedNewInside: {},
+	Settled: { reason: Schema.NullOr(Schema.String) },
+	Went: {},
+	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+})
+
+const SaveLater = Command.make("DocSaveLater", { args: { tick: Schema.Int } }, ({ tick }) =>
+	Effect.sleep(SAVE_AFTER).pipe(Effect.as(DocBodyMessage.SaveDue({ tick }))),
+)
+
+const DocBody = Html.component({
+	name: "DocBody",
+	reads: { locale: localeSource },
+	props: Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		text: Schema.String,
+		/** the digest of `text`, as the board has it */
+		body: Schema.String,
+		archived: Schema.Boolean,
+	}),
+	model: Schema.Struct({
+		blocks: Schema.Array(Block),
+		/** the digest of the text this page last had from the board: what a save names */
+		was: Schema.String,
+		/** every digest this page has had: the board showing another means someone else saved */
+		known: Schema.Array(Schema.String),
+		/** typed since the last save was sent */
+		dirty: Schema.Boolean,
+		saving: Schema.Boolean,
+		/** counts keystrokes, so only the last one's timer saves */
+		tick: Schema.Int,
+		/** someone else saved first: this page's text was not written */
+		theirs: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+		title: Schema.NullOr(Schema.String),
+	}),
+	message: DocBodyMessage,
+}).make({
+	init: ($) => ({
+		blocks: fromMarkdown($.props.text),
+		was: $.props.body,
+		known: [$.props.body],
+		dirty: false,
+		saving: false,
+		tick: 0,
+		theirs: false,
+		error: null,
+		title: null,
+	}),
+	update: ($, message) => {
+		const settled = Command.match({
+			onSuccess: () => DocBodyMessage.Settled({ reason: null }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				DocBodyMessage.Settled({ reason: failureText(failure) }),
+		})
+		const save = () =>
+			!$.model.dirty || $.model.saving || $.model.theirs
+				? $.model
+				: $.evolve({ dirty: false, saving: true, error: null }).run(
+						SaveDoc.make({
+							id: $.props.id,
+							was: $.model.was,
+							text: toMarkdown($.model.blocks),
+						}).pipe(
+							Command.match({
+								onSuccess: (doc) =>
+									DocBodyMessage.Saved({ body: doc.body, reason: null, changed: false }),
+								onFailure: (failure) =>
+									DocBodyMessage.Saved({
+										body: null,
+										reason: failureText(failure),
+										changed: failure._tag === "Refused" && failure.tag === "Changed",
+									}),
+							}),
+						),
+					)
+		return DocBodyMessage.match(message, {
+			ChangedBlocks: ({ blocks }) => {
+				const tick = $.model.tick + 1
+				return $.evolve({ blocks, dirty: true, tick }).run(SaveLater.make({ tick }))
+			},
+			SaveDue: ({ tick }) => (tick === $.model.tick ? save() : $.model),
+			LeftEditor: () => save(),
+			Saved: ({ body, reason, changed }) => {
+				if (body !== null) {
+					const next = $.evolve({
+						saving: false,
+						was: body,
+						known: (known) => [...known, body],
+					})
+					// typed while the save was on its way: that text goes next
+					return $.model.dirty ? next.run(SaveLater.make({ tick: $.model.tick })) : next
+				}
+				// not written: the text stays here, to be sent again or given up for theirs
+				return $.evolve({
+					saving: false,
+					dirty: true,
+					theirs: changed,
+					error: changed ? null : reason,
+				})
+			},
+			ClickedTakeTheirs: () =>
+				$.run(
+					ReadDoc.make({ id: $.props.id }).pipe(
+						Command.match({
+							onSuccess: (doc) => DocBodyMessage.TookTheirs({ text: doc.text, body: doc.body }),
+							onFailure: () => DocBodyMessage.TookTheirs({ text: null, body: null }),
+						}),
+					),
+				),
+			TookTheirs: ({ text: theirs, body }) =>
+				theirs === null || body === null
+					? $.evolve({ error: "Their text couldn't be read. Try again in a moment." })
+					: $.evolve({
+							blocks: fromMarkdown(theirs),
+							was: body,
+							known: (known) => [...known, body],
+							dirty: false,
+							theirs: false,
+							error: null,
+						}),
+			TypedTitle: ({ title }) => $.evolve({ title }),
+			ChangedTitle: ({ title }) => {
+				const to = title.trim()
+				return to === "" || to === $.props.title
+					? $.evolve({ title: null })
+					: $.evolve({ title: null, error: null }).run(
+							EditDoc.make({ id: $.props.id, field: "title", was: $.props.title, to }).pipe(
+								settled,
+							),
+						)
+			},
+			ClickedArchive: () =>
+				$.evolve({ error: null }).run(
+					EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+						Command.match({
+							onSuccess: () => DocBodyMessage.Went(),
+							onFailure: (failure) => DocBodyMessage.Settled({ reason: failureText(failure) }),
+						}),
+					),
+				),
+			ClickedNewInside: () =>
+				$.evolve({ error: null }).run(
+					CreateDoc.make({
+						doc: {
+							id: `doc_${crypto.randomUUID().replaceAll("-", "")}`,
+							title: "Untitled",
+							home: `doc:${$.props.id}`,
+						},
+					}).pipe(
+						Command.match({
+							onSuccess: (doc) => DocBodyMessage.CreatedInside({ id: doc.id, reason: null }),
+							onFailure: (failure) =>
+								DocBodyMessage.CreatedInside({ id: null, reason: failureText(failure) }),
+						}),
+					),
+				),
+			CreatedInside: ({ id, reason }) =>
+				id === null
+					? $.evolve({ error: reason })
+					: $.run(
+							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
+								Command.as(DocBodyMessage.Settled({ reason: null })),
+							),
+						),
+			Went: () =>
+				$.run(
+					Router.push(AppRoute, AppRoute.Docs()).pipe(
+						Command.as(DocBodyMessage.Settled({ reason: null })),
+					),
+				),
+			Settled: ({ reason }) => $.evolve({ error: reason }),
+		})
+	},
+	view: (h, model) => {
+		const props = h.props
+		// the board has a text this page never had: someone else saved, and nothing here is unsent
+		const elsewhere = !model.known.includes(props.body) && !model.dirty && !model.saving
+		const takeTheirs = Button(h, { size: "sm", emphasis: "ghost" })
+			.on("click", DocBodyMessage.ClickedTakeTheirs())
+			.children("Show their text")
+		return h.div.attrs(sx(styles.column)).children(
+			h.div.attrs(sx(styles.head)).children(
+				h.textarea
+					.attrs({
+						"aria-label": "Title",
+						rows: "1",
+						...sx(record.field, record.title, styles.title),
+					})
+					.value(model.title ?? props.title)
+					.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
+					.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", DocBodyMessage.ClickedNewInside())
+					.children(FrameIcon(h, "plus"), "New doc inside"),
+				!props.archived &&
+					recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
+			),
+			props.archived && h.p.attrs(sx(record.archived)).children("This doc is archived."),
+			model.theirs &&
+				InlineNotice(h, {
+					tone: "warning",
+					text: "Someone else saved this doc first, so your text was not saved. It stays here until you take theirs.",
+					action: takeTheirs,
+				}),
+			elsewhere &&
+				!model.theirs &&
+				InlineNotice(h, { tone: "info", text: "This doc changed elsewhere.", action: takeTheirs }),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			Editor(h, {
+				key: `editor:${props.id}`,
+				props: {
+					id: `doc-${props.id}`,
+					label: "Doc text",
+					blocks: model.blocks,
+					readOnly: props.archived,
+					emptyPlaceholder: "Write something, or press / for blocks",
+				},
+				onEmit: only({
+					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
+					Blurred: () => DocBodyMessage.LeftEditor(),
+				}),
+			}),
+			h.p
+				.attrs({ role: "status", ...sx(styles.saved) })
+				.children(model.saving ? "Saving…" : model.dirty && !model.theirs ? "Not saved yet" : ""),
+		)
+	},
+})
+
+const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
+	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
+
+/** A doc: its title and its text, to read and to write. */
+export const DocPage = Html.component({
+	name: "DocPage",
+	reads: { locale: localeSource },
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({ Noop: {} }),
+	queries: { detail: { query: DocGet, args: ({ props }) => ({ id: props.id }) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	head: ({ queries }) => [Head.title(docOf(queries.detail)?.title ?? "Doc")],
+	view: (h) => {
+		const props = h.props
+		const doc = docOf(h.queries.detail)
+		return Page(
+			h,
+			{
+				trail: [
+					{ label: "Docs", href: docsHref() },
+					{ label: doc?.title ?? "Doc", href: docHref(props.id) },
+				],
+			},
+			PageColumn(
+				h,
+				{ width: "reading" },
+				doc === undefined
+					? readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+						? NotLoaded(h, { key: "not-loaded", props: { what: "this doc", page: true } })
+						: h.p
+								.attrs(sx(record.muted))
+								.children(
+									refusedAs(h.queries.detail, "NotFound") ? "There's no such doc." : "Loading…",
+								)
+					: DocBody(h, {
+							key: `body:${doc.id}`,
+							props: {
+								id: doc.id,
+								title: doc.title,
+								text: doc.text,
+								body: doc.body,
+								archived: doc.archived || doc.hidden,
+							},
+						}),
+			),
+		)
+	},
+})
+
+/** Docs with none open: where to start. */
+export const DocsPage = Html.component({
+	name: "DocsPage",
+	reads: { locale: localeSource },
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({ Noop: {} }),
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	head: () => [Head.title("Docs")],
+	view: (h) =>
+		Page(
+			h,
+			{ trail: [{ label: "Docs" }] },
+			PageColumn(
+				h,
+				{ width: "reading" },
+				h.p
+					.attrs(sx(styles.welcome))
+					.children("Pick a doc from the list, or start one with New doc."),
+			),
+		),
+})

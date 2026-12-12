@@ -3,6 +3,7 @@ import { Api } from "@kira/board/Api"
 import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
+import { BodyDigest, Doc, DocField, NewDoc } from "@kira/board/Docs"
 import { Refused } from "@kira/board/Refused"
 import { GoBackLine } from "@kira/board/GoBack"
 import { UndoGroup, UndoRun } from "@kira/board/Sessions"
@@ -235,6 +236,21 @@ export class ProjectGet extends UiRpc.QueryService<ProjectGet>()("kira/ProjectGe
 	group: Api,
 	client: KiraClient,
 	tag: "ProjectGet",
+	staleTime: "30 seconds",
+}) {}
+
+/** Every doc, without its text: the tree the sidebar draws. */
+export class Docs extends UiRpc.QueryService<Docs>()("kira/Docs", {
+	group: Api,
+	client: KiraClient,
+	tag: "DocList",
+	staleTime: "1 minute",
+}) {}
+
+export class DocGet extends UiRpc.QueryService<DocGet>()("kira/DocGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "DocGet",
 	staleTime: "30 seconds",
 }) {}
 
@@ -989,6 +1005,68 @@ export class EditProject extends Command.Service<EditProject>()("kira/EditProjec
 	)
 }
 
+export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
+	args: { doc: NewDoc },
+	success: Doc,
+	error: Failure,
+	invalidates: () => [Docs],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ doc }) =>
+					UiRpc.wrap(keyed((key) => client.DocCreate({ doc, key }))),
+		),
+	)
+}
+
+/** Renames a doc, moves it, sets its project, or archives it. */
+export class EditDoc extends Command.Service<EditDoc>()("kira/EditDoc", {
+	args: { id: Id, field: DocField, was: Value, to: Value },
+	success: Doc,
+	error: Failure,
+	invalidates: ({ id }) => [Docs, DocGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.DocEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
+/** Saves a doc's text whole, against the digest of the text the writer has. */
+export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
+	args: { id: Id, was: BodyDigest, text: Schema.String },
+	success: Doc,
+	error: Failure,
+	invalidates: ({ id }) => [DocGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, was, text }) =>
+					UiRpc.wrap(keyed((key) => client.DocSave({ id, was, text, key }))),
+		),
+	)
+}
+
+/** A doc as the board has it now, read past what the screen holds: to take someone else's text. */
+export class ReadDoc extends Command.Service<ReadDoc>()("kira/ReadDoc", {
+	args: { id: Id },
+	success: Doc,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id }) =>
+					UiRpc.wrap(Effect.map(client.DocGet({ id }), (got) => got.doc)),
+		),
+	)
+}
+
 export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
 	"kira/DisconnectAgent",
 	{
@@ -1348,6 +1426,8 @@ export class RefreshAll extends Command.Service<RefreshAll>()("kira/RefreshAll",
 					Projects.invalidate(),
 					TaskGet.invalidate(),
 					ProjectGet.invalidate(),
+					Docs.invalidate(),
+					DocGet.invalidate(),
 					CodeSessions.invalidate(),
 					TeamCodeSessions.invalidate(),
 					Machines.invalidate(),
@@ -1444,6 +1524,12 @@ export const KiraLayer = Layer.mergeAll(
 	SetStar.layer,
 	CreateProject.layer,
 	EditProject.layer,
+	Docs.layer,
+	DocGet.layer,
+	CreateDoc.layer,
+	EditDoc.layer,
+	SaveDoc.layer,
+	ReadDoc.layer,
 	DisconnectAgent.layer,
 	EditCode.layer,
 	UndoChange.layer,
