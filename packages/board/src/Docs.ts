@@ -482,6 +482,16 @@ export const makeDocs = (sql: Sql, records: Records) => {
 				id,
 			),
 
+		/** One kept version's text, with who saved it and when. */
+		version: (id: string, digest: string) =>
+			rows(
+				sql,
+				Schema.Struct({ text: Schema.String, by: Schema.String, at: Schema.Int }),
+				"SELECT body AS text, by, at FROM doc_versions WHERE doc = ? AND digest = ?",
+				id,
+				digest,
+			)[0],
+
 		/** Docs, oldest first, a thousand at most: a workspace's tree is read whole. */
 		list: (filter: DocFilter): ReadonlyArray<DocListed> => {
 			const where: Array<string> = []

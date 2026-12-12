@@ -15,6 +15,7 @@ import {
 	projectsOf,
 	readFailed,
 	ReadDoc,
+	ReadDocVersion,
 	refusedAs,
 	SaveDoc,
 } from "./Kira.ts"
@@ -64,6 +65,25 @@ const styles = stylex.create({
 		color: { default: color.muted, ":hover": color.fg },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
+	versions: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		marginBlockStart: 24,
+		paddingBlockStart: 16,
+		borderBlockStartWidth: 1,
+		borderBlockStartStyle: "solid",
+		borderBlockStartColor: color.line,
+	},
+	versionsHeading: {
+		margin: 0,
+		marginBlockEnd: 4,
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.fg,
+	},
+	version: { display: "flex", alignItems: "center", gap: 12, minHeight: 28 },
+	versionWho: { flexGrow: 1, fontSize: text.base, color: color.muted },
 	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 	welcome: {
@@ -74,6 +94,9 @@ const styles = stylex.create({
 		lineHeight: 1.6,
 	},
 })
+
+const whenOf = (at: number) =>
+	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
 const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },
@@ -88,6 +111,8 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	TookTheirs: { text: Schema.NullOr(Schema.String), body: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
+	ClickedVersion: { digest: Schema.String },
+	ReadVersion: { text: Schema.NullOr(Schema.String) },
 	ClickedArchive: {},
 	ClickedRestore: {},
 	ClickedNewInside: {},
@@ -112,6 +137,10 @@ const DocBody = Html.component({
 		archived: Schema.Boolean,
 		/** archived itself, not put away with a doc above it: it can be restored here */
 		restorable: Schema.Boolean,
+		/** the kept versions of its text, newest first */
+		versions: Schema.Array(
+			Schema.Struct({ digest: Schema.String, by: Schema.String, at: Schema.Int }),
+		),
 		/** who started it, by name */
 		by: Schema.String,
 		/** its project's name: its own at the top, its top's under a doc */
@@ -178,7 +207,8 @@ const DocBody = Html.component({
 				const tick = $.model.tick + 1
 				return $.evolve({ blocks, dirty: true, tick }).run(SaveLater.make({ tick }))
 			},
-			SaveDue: ({ tick }) => (tick === $.model.tick ? save() : $.model),
+			// tick 0 is a save asked for outright (a version brought back), not a keystroke's
+			SaveDue: ({ tick }) => (tick === 0 || tick === $.model.tick ? save() : $.model),
 			LeftEditor: () => save(),
 			Saved: ({ body, reason, changed }) => {
 				if (body !== null) {
@@ -218,6 +248,27 @@ const DocBody = Html.component({
 							theirs: false,
 							error: null,
 						}),
+			// an earlier version comes back as a save of its text: one line of history, undone like any
+			ClickedVersion: ({ digest }) =>
+				$.model.saving || $.model.theirs
+					? $.model
+					: $.evolve({ error: null }).run(
+							ReadDocVersion.make({ id: $.props.id, digest }).pipe(
+								Command.match({
+									onSuccess: (found) => DocBodyMessage.ReadVersion({ text: found }),
+									onFailure: () => DocBodyMessage.ReadVersion({ text: null }),
+								}),
+							),
+						),
+			ReadVersion: ({ text: found }) => {
+				if (found === null) {
+					return $.evolve({ error: "That version couldn't be read. Try again in a moment." })
+				}
+				const tick = $.model.tick + 1
+				return $.evolve({ blocks: fromMarkdown(found), dirty: true, tick }).run(
+					SaveLater.make({ tick: 0 }),
+				)
+			},
 			TypedTitle: ({ title }) => $.evolve({ title }),
 			ChangedTitle: ({ title }) => {
 				const to = title.trim()
@@ -279,6 +330,8 @@ const DocBody = Html.component({
 		const props = h.props
 		// the board has a text this page never had: someone else saved, and nothing here is unsent
 		const elsewhere = !model.known.includes(props.body) && !model.dirty && !model.saving
+		// every kept version but the text the doc has now
+		const earlier = props.versions.filter((version) => version.digest !== props.body)
 		const takeTheirs = Button(h, { size: "sm", emphasis: "ghost" })
 			.on("click", DocBodyMessage.ClickedTakeTheirs())
 			.children("Show their text")
@@ -348,12 +401,47 @@ const DocBody = Html.component({
 					Blurred: () => DocBodyMessage.LeftEditor(),
 				}),
 			}),
+			earlier.length > 0 &&
+				h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
+					h.h2.attrs(sx(styles.versionsHeading)).children("Earlier versions"),
+					earlier.map((version) =>
+						h.div
+							.key(version.digest)
+							.attrs(sx(styles.version))
+							.children(
+								h.span
+									.attrs(sx(styles.versionWho))
+									.children(`${version.by} · ${whenOf(version.at)}`),
+								!props.archived &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", DocBodyMessage.ClickedVersion({ digest: version.digest }))
+										.children("Bring back"),
+							),
+					),
+				),
 			h.p
 				.attrs({ role: "status", ...sx(styles.saved) })
 				.children(model.saving ? "Saving…" : model.dirty && !model.theirs ? "Not saved yet" : ""),
 		)
 	},
 })
+
+const versionsOf = (
+	detail: AsyncResult.AsyncResult<
+		{
+			readonly versions: ReadonlyArray<{
+				readonly digest: string
+				readonly by: string
+				readonly at: number
+			}>
+		},
+		unknown
+	>,
+) =>
+	Option.getOrElse(
+		Option.map(AsyncResult.value(detail), (got) => got.versions),
+		() => [],
+	)
 
 const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
@@ -405,6 +493,12 @@ export const DocPage = Html.component({
 								body: doc.body,
 								archived: doc.archived || doc.hidden,
 								restorable: doc.archived,
+								versions: versionsOf(h.queries.detail).map((version) => ({
+									...version,
+									by:
+										peopleOf(h.queries.people).find((p) => p.email === version.by)?.name ??
+										version.by,
+								})),
 								by:
 									peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
 									doc.createdBy,
