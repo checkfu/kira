@@ -8,7 +8,7 @@ import { DISPLAY, rowOf } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
-import { CodeSessions, GetMe, GetMessage, liveProjectsOf, Projects } from "./Kira.ts"
+import { CodeReviews, CodeSessions, GetMe, GetMessage, liveProjectsOf, Projects } from "./Kira.ts"
 import { issueKey, numberOfKey } from "./Issue.ts"
 import { IssueGet } from "./kira/Issues.ts"
 import { prefixShown } from "./kira/Selectors.ts"
@@ -75,7 +75,9 @@ export const CodeHome = Html.component({
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
 		sessions: { query: CodeSessions, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		reviews: { query: CodeReviews, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({ project: $.props.project }),
@@ -124,6 +126,11 @@ export const CodeHome = Html.component({
 						CodeFirstRun(h, {
 							host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
 							repoProject,
+							prefix: prefixShown(h.queries.me),
+							github: Option.exists(
+								AsyncResult.value(h.queries.reviews),
+								(answer) => answer.seen > 0,
+							),
 							picked: model.project,
 						}),
 					),
