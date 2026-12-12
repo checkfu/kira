@@ -398,6 +398,33 @@ describe("delegating", () => {
 })
 
 describe("searching everything", () => {
+	it("finds a doc by its title and by its text, the newest first, and a comment on one", () => {
+		const { docs, messages, search } = board()
+		docs.create({ id: "old", title: "Rollout plan", text: "Start with the canary." }, ada(10), "k1")
+		docs.create(
+			{ id: "new", title: "Notes", text: "The canary sang at the rollout." },
+			ada(20),
+			"k2",
+		)
+		docs.create({ id: "away", title: "Rollout, old", text: "" }, ada(30), "k3")
+		docs.edit("away", "archived", false, true, ada(31), "k4")
+		messages.post({ id: "m", homeType: "doc", home: "old", body: "Which canary?" }, ada(40), "k5")
+		const found = (text: string) => search(text, 10).docs.map((doc) => doc.id)
+		assert.deepStrictEqual(found("rollout"), ["new", "old"])
+		assert.deepStrictEqual(found("canary"), ["new", "old"])
+		assert.deepStrictEqual(found("plan"), ["old"])
+		assert.deepStrictEqual(search("rollout", 1).docs.length, 1)
+		// a number names an issue, and no words name nothing
+		assert.deepStrictEqual([found("KIR-1"), found("  ")], [[], []])
+		// a comment on a doc says where it was made
+		assert.include(search("which", 10).messages[0], {
+			homeType: "doc",
+			home: "old",
+			homeTitle: "Rollout plan",
+			homeNumber: null,
+		})
+	})
+
 	it("finds an issue by its description, its key, a project by name and a message by its words", () => {
 		const { issues, projects, messages, search } = board()
 		projects.create({ id: "p", title: "Launch Site" }, ada(), "k1")
