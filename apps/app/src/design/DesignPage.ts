@@ -452,7 +452,7 @@ export const DesignPage = Html.component({
 	message: DesignPageMessage,
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
-		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id, since: 0, ops: [] }) },
+		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id }) },
 		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
