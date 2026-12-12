@@ -53,6 +53,12 @@ export const stageMessages = {
 	},
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
+	/** where each layer with open comments has its top right corner, in the stage's own pixels */
+	Pinned: {
+		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
+	},
+	/** a layer's pin was clicked: its first open comment is opened */
+	ClickedPin: { comment: Schema.String },
 	/** how large the stage is, and where everything drawn on it is, in the stage's own pixels */
 	Viewed: { width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) },
 	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
@@ -365,6 +371,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				// stage changes size or a picture arrives, and said only when it moved.
 				let last = ""
 				let lastView = ""
+				let lastPins = ""
 				let measuring = 0
 				const measure = () => {
 					measuring = 0
@@ -386,6 +393,28 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					if (said !== last) {
 						last = said
 						offer(StageMessage.Measured({ box }))
+					}
+					const pins = (node.getAttribute("data-talked") ?? "")
+						.split(" ")
+						.filter((each) => each !== "")
+						.flatMap((each) => {
+							const held = node
+								.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(each)}"]`)
+								?.getBoundingClientRect()
+							return held === undefined
+								? []
+								: [
+										{
+											layer: each,
+											x: Math.round(held.right - stage.left),
+											y: Math.round(held.top - stage.top),
+										},
+									]
+						})
+					const pinned = JSON.stringify(pins)
+					if (pinned !== lastPins) {
+						lastPins = pinned
+						offer(StageMessage.Pinned({ pins }))
 					}
 					const plane = node.querySelector("[data-plane]")?.getBoundingClientRect()
 					const viewed = {
@@ -537,6 +566,23 @@ export const drawingSrc = (markup: string): string => {
 
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
+	// a speech mark at a layer's corner, the count of what is open on it
+	pin: {
+		position: "absolute",
+		transform: "translate(-50%, -50%)",
+		minWidth: 20,
+		height: 20,
+		paddingInline: 6,
+		borderRadius: "10px 10px 10px 2px",
+		borderWidth: 0,
+		backgroundColor: color.accent,
+		color: "white",
+		fontSize: 11,
+		fontWeight: 600,
+		lineHeight: "20px",
+		cursor: "pointer",
+		boxShadow: "0 1px 3px rgb(0 0 0 / 0.35)",
+	},
 	// where a dragged layer would go: a line between layers, or a frame's whole box
 	drop: {
 		position: "absolute",
@@ -707,6 +753,15 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly theirs: ReadonlyMap<string, string>
 		/** where the selected layer is, when it can be resized: its handles are drawn there */
 		readonly handles: Box | null
+		/** the layers with open comments: how many, the first one, and what the layer is called */
+		readonly talked: ReadonlyArray<{
+			readonly layer: string
+			readonly comment: string
+			readonly count: number
+			readonly label: string
+		}>
+		/** where those layers were last measured to be */
+		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		readonly to: (message: StageMessage) => M
 	},
 	...overlay: C
@@ -792,6 +847,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			tabindex: "0",
 			"data-selected": selected ?? undefined,
 			"data-html": options.html ?? undefined,
+			"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
 			...sx(styles.stage),
 		})
 		.onMount(Track().pipe(Mount.map(options.to)))
@@ -853,6 +909,23 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						width: `${options.drop.width}px`,
 						height: `${options.drop.height}px`,
 					}),
+			// a pin on each layer talked about, at its top right corner: it opens what was said
+			options.talked.map((talk) => {
+				const pin = options.pins.find((each) => each.layer === talk.layer)
+				return (
+					pin !== undefined &&
+					h.button
+						.key(`pin:${talk.layer}`)
+						.attrs({
+							type: "button",
+							"aria-label": `${talk.count} open comment${talk.count === 1 ? "" : "s"} on ${talk.label}`,
+							...sx(styles.pin),
+						})
+						.style({ left: `${pin.x}px`, top: `${pin.y}px` })
+						.on("click", options.to(StageMessage.ClickedPin({ comment: talk.comment })))
+						.children(String(talk.count))
+				)
+			}),
 			options.pointers.map((pointer) =>
 				h.div
 					.key(`pointer:${pointer.key}`)

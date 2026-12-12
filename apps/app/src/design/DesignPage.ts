@@ -424,6 +424,8 @@ export const DesignPage = Html.component({
 		commenting: Schema.Boolean,
 		/** the comment whose layer was last opened from the comments */
 		comment: Schema.NullOr(Schema.String),
+		/** where the layers with open comments were last measured on the stage */
+		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
 		/** a layer's styles, copied to be put on others */
 		copiedStyles: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
 		/** the layer whose row is open to rename it */
@@ -471,6 +473,7 @@ export const DesignPage = Html.component({
 		box: null,
 		sizing: null,
 		here: [],
+		pins: [],
 		renaming: null,
 		copiedStyles: null,
 		commenting: false,
@@ -662,6 +665,22 @@ export const DesignPage = Html.component({
 						),
 					)
 		}
+		// a comment opened: its layer selected and its page shown; opened again, it is let go
+		const opened = (id: string) => {
+			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+			const item = thread.find((message) => message.id === id)?.spot?.item
+			const layer = layers.find((each) => each.id === item && !each.deleted)
+			return layer === undefined || $.model.comment === id
+				? $.evolve({ comment: null })
+				: $.evolve({
+						comment: id,
+						selected: layer.id,
+						page: pageOf(layers, layer) ?? $.model.page,
+						picking: null,
+						tint: null,
+						sizing: null,
+					})
+		}
 		return DesignPageMessage.match(message, {
 			Pasted: ({ html }) => {
 				const frame = frameOf()
@@ -688,6 +707,7 @@ export const DesignPage = Html.component({
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
 			Viewed: (view) => $.evolve({ view }),
+			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// The selected layer, or with none everything on the page, brought to fill the stage.
 			ClickedFit: () => fit(selected === undefined),
 			// "Custom" changes nothing: the sizes stay as they are, to be typed over
@@ -699,21 +719,9 @@ export const DesignPage = Html.component({
 							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
 						]),
 			ClickedComments: () => $.evolve({ commenting: (open) => !open, comment: null }),
-			OpenedComment: ({ id }) => {
-				const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
-				const item = thread.find((message) => message.id === id)?.spot?.item
-				const layer = layers.find((each) => each.id === item && !each.deleted)
-				return layer === undefined || $.model.comment === id
-					? $.evolve({ comment: null })
-					: $.evolve({
-							comment: id,
-							selected: layer.id,
-							page: pageOf(layers, layer) ?? $.model.page,
-							picking: null,
-							tint: null,
-							sizing: null,
-						})
-			},
+			OpenedComment: ({ id }) => opened(id),
+			// a pin opens its comment with the comments shown
+			ClickedPin: ({ comment }) => opened(comment).evolve({ commenting: true }),
 			CanceledComment: () => $.evolve({ selected: null, comment: null }),
 			RenamingLayer: ({ layer }) =>
 				readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer }),
@@ -1188,6 +1196,13 @@ export const DesignPage = Html.component({
 			]
 		})
 		const talkedOf = (layer: Layer) => commented.filter((each) => each.layer === layer).length
+		// the layers talked about, each with its first open comment: their pins on the canvas
+		const talked = layers.flatMap((layer) => {
+			const said = commented.filter((each) => each.layer === layer)
+			return said[0] === undefined
+				? []
+				: [{ layer: layer.id, comment: said[0].id, count: said.length, label: labelOf(layer) }]
+		})
 		const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
 			h.button
 				.attrs({
@@ -1448,6 +1463,8 @@ export const DesignPage = Html.component({
 							selected === undefined || selected.locked || locked || model.typing !== null
 								? null
 								: model.box,
+						talked,
+						pins: model.pins,
 						to: (message) => message,
 					},
 					model.error !== null &&
