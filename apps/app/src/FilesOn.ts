@@ -7,6 +7,10 @@ import { ArchiveFile, AttachFiles, failureText, FilesOf, settledAs } from "./Kir
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { RecordFiles } from "./ui/uicontext/components/RecordFiles.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { text } from "./text.stylex.ts"
+import * as stylex from "@stylexjs/stylex"
 
 /** The most a file may weigh, whatever it is: the board holds pictures and fonts to less, and says so. */
 const MAX_BYTES = 100 * 1024 * 1024
@@ -28,6 +32,11 @@ const FilesOnMessage = UiSchema.TaggedEnum({
 /** What the page hears: files were stored and attached, so a description can name a picture. */
 export const FilesOnEvents = UiSchema.TaggedEnum({
 	Attached: { files: Schema.Array(Stored) },
+})
+
+const styles = stylex.create({
+	root: { display: "flex", flexDirection: "column" },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: text.base, fontWeight: 500, color: color.fg },
 })
 
 /** A file as the kit's list shows it: its bytes are where the board serves them. */
@@ -95,23 +104,28 @@ export const FilesOn = Html.component({
 			AsyncResult.value(h.queries.files),
 			(): ReadonlyArray<File> => [],
 		)
-		return RecordFiles(h, {
-			key: `files:${h.props.homeType}:${h.props.home}`,
-			props: {
-				id: h.props.home,
-				files: files.filter((file) => !file.archived).map(shownOf),
-				can: ["add", "remove"],
-				outcome: model.outcome,
-				accept: { maxSize: MAX_BYTES },
-			},
-			onEmit: only({
-				RequestedAdd: ({ request, files: added }) =>
-					FilesOnMessage.Add({
-						request,
-						files: added.map((file) => ({ name: file.name, type: file.type, uri: file.uri })),
-					}),
-				RequestedRemove: ({ request, file }) => FilesOnMessage.Remove({ request, id: file }),
+		const shown = files.filter((file) => !file.archived)
+		return h.section.attrs({ "aria-label": "Files", ...sx(styles.root) }).children(
+			// named like the parts below it once there is something in it
+			shown.length > 0 && h.h3.attrs(sx(styles.heading)).children("Files"),
+			RecordFiles(h, {
+				key: `files:${h.props.homeType}:${h.props.home}`,
+				props: {
+					id: h.props.home,
+					files: shown.map(shownOf),
+					can: ["add", "remove"],
+					outcome: model.outcome,
+					accept: { maxSize: MAX_BYTES },
+				},
+				onEmit: only({
+					RequestedAdd: ({ request, files: added }) =>
+						FilesOnMessage.Add({
+							request,
+							files: added.map((file) => ({ name: file.name, type: file.type, uri: file.uri })),
+						}),
+					RequestedRemove: ({ request, file }) => FilesOnMessage.Remove({ request, id: file }),
+				}),
 			}),
-		})
+		)
 	},
 })

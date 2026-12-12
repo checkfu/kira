@@ -16,6 +16,8 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 const styles = stylex.create({
 	field: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
 	read: { minHeight: 120, cursor: "text", outline: "none" },
+	// the description and the files are two parts of the page: its own spacing sets them apart
+	parts: { display: "contents" },
 })
 
 const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
@@ -103,7 +105,7 @@ export const DescriptionOn = Html.component({
 				.filter((file) => !file.archived && file.kind.startsWith("image/"))
 				.map((file) => file.id),
 		)
-		return h.div.children(
+		return h.div.attrs(sx(styles.parts)).children(
 			model.editing || shown === ""
 				? h.textarea
 						.key("field")
