@@ -1,11 +1,12 @@
 import { Schema } from "effect"
 import { apply } from "./Canvas.ts"
-import type { Canvas, Kind, Layer, Op, Page } from "./Canvas.ts"
-import { docType } from "./Docs.ts"
+import type { Op } from "./Canvas.ts"
+import { canvasOf, dropUnnamed, keepVersion, layersOf, opened, pagesOf } from "./CanvasStore.ts"
+import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import type { Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
-import { Flag, rows } from "./Sql.ts"
+import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
@@ -144,111 +145,7 @@ export const CANVAS_OPS = 500
 /** How many edits back an op's id is still known; an older one sent again is answered Changed. */
 const KEPT = 1000
 
-const HeadRow = Schema.Struct({ seq: Schema.Int, kept: Schema.Int })
-const PageRow = Schema.Struct({
-	id: Schema.String,
-	name: Schema.String,
-	place: Schema.String,
-	deleted: Flag,
-	seq: Schema.Int,
-})
-const LayerRow = Schema.Struct({
-	id: Schema.String,
-	kind: Schema.Literals(["frame", "text", "image", "vector"]),
-	page: Schema.NullOr(Schema.String),
-	parent: Schema.NullOr(Schema.String),
-	place: Schema.String,
-	name: Schema.String,
-	content: Schema.String,
-	deleted: Flag,
-	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-	seq: Schema.Int,
-})
-const Seen = Schema.Struct({ id: Schema.String })
-
-const pagesOf = (sql: Sql, file: string, after: number) =>
-	rows(
-		sql,
-		PageRow,
-		"SELECT page AS id, name, place, deleted, seq FROM design_pages WHERE file = ? AND seq > ?",
-		file,
-		after,
-	)
-
-const layersOf = (sql: Sql, file: string, after: number) =>
-	rows(
-		sql,
-		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, styles, seq
-		FROM design_layers WHERE file = ? AND seq > ?`,
-		file,
-		after,
-	)
-
-const canvasOf = (sql: Sql, file: string): Canvas => ({
-	pages: new Map(
-		pagesOf(sql, file, 0).map(({ seq: _, deleted, ...page }): [string, Page] => [
-			page.id,
-			{ ...page, deleted: deleted === 1 },
-		]),
-	),
-	layers: new Map(
-		layersOf(sql, file, 0).map(({ seq: _, deleted, styles, ...layer }): [string, Layer] => [
-			layer.id,
-			{ ...layer, deleted: deleted === 1, styles: new Map(Object.entries(styles)) },
-		]),
-	),
-	seen: new Set(
-		rows(sql, Seen, "SELECT id FROM design_ops WHERE file = ?", file).map((op) => op.id),
-	),
-})
-
-const writePage = (sql: Sql, file: string, page: Page, seq: number) =>
-	sql.run(
-		`INSERT INTO design_pages (file, page, name, place, deleted, seq) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (file, page) DO UPDATE SET name = excluded.name, place = excluded.place,
-			deleted = excluded.deleted, seq = excluded.seq`,
-		file,
-		page.id,
-		page.name,
-		page.place,
-		page.deleted ? 1 : 0,
-		seq,
-	)
-
-const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: number) =>
-	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, styles, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
-			place = excluded.place, name = excluded.name, content = excluded.content,
-			deleted = excluded.deleted, styles = excluded.styles, seq = excluded.seq`,
-		file,
-		layer.id,
-		kind,
-		layer.page,
-		layer.parent,
-		layer.place,
-		layer.name,
-		layer.content,
-		layer.deleted ? 1 : 0,
-		JSON.stringify(Object.fromEntries(layer.styles)),
-		seq,
-	)
-
-/** The id of the page every design file starts with. */
-export const FIRST_PAGE = "page-1"
-
-/** The file's counters; a file opened for the first time gets its first page. */
-const opened = (sql: Sql, file: string) => {
-	const [head] = rows(sql, HeadRow, "SELECT seq, kept FROM design_heads WHERE file = ?", file)
-	if (head !== undefined) {
-		return head
-	}
-	writePage(sql, file, { id: FIRST_PAGE, name: "Page 1", place: "i", deleted: false }, 1)
-	sql.run("INSERT INTO design_heads (file, seq, kept) VALUES (?, 1, 0)", file)
-	return { seq: 1, kept: 0 }
-}
+export { FIRST_PAGE } from "./CanvasStore.ts"
 
 export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 	const told = (file: string, since: number, seq: number) => ({
@@ -269,7 +166,13 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 		 * sent again does nothing, one the engine will not take says why, and one too old to be
 		 * recognised is Changed, for the caller to read again. With no ops it only reads.
 		 */
-		edit: (id: string, since: number, ops: ReadonlyArray<Op>, actor: Actor): CanvasEdited =>
+		edit: (
+			id: string,
+			since: number,
+			ops: ReadonlyArray<Op>,
+			actor: Actor,
+			key?: string,
+		): CanvasEdited =>
 			sql.atomically(() => {
 				const file = docs.get(id)
 				if (file === undefined) {
@@ -301,33 +204,47 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 					}
 					return result.outcome
 				})
-				if (done.length === 0) {
+				const [first] = done
+				if (first === undefined) {
 					return { outcomes, ...told(id, since, head.seq) }
 				}
-				const seq = head.seq + 1
-				for (const page of canvas.pages.values()) {
-					if (before.pages.get(page.id) !== page) {
-						writePage(sql, id, page, seq)
-					}
-				}
-				for (const layer of canvas.layers.values()) {
-					if (before.layers.get(layer.id) !== layer) {
-						writeLayer(sql, id, layer, layer.kind, seq)
-					}
-				}
+				// The edit is a line of the file's history, from the version shown to a new one.
+				// Both are kept whole, so the line can be undone; a run of edits in one sitting
+				// is one line. Setting the field shows the version: that writes the rows.
+				// a mark is never used twice: above every edit count and every mark so far
+				const mark = Math.max(head.seq, file.canvas) + 1
+				keepVersion(sql, id, file.canvas, before)
+				keepVersion(sql, id, mark, canvas)
+				records.amend(
+					"doc",
+					id,
+					"canvas",
+					file.canvas,
+					mark,
+					actor,
+					key ?? `canvas:${id}:${first}`,
+					SITTING,
+				)
+				dropUnnamed(sql, id, mark)
+				const seq = opened(sql, id).seq
 				for (const op of done) {
 					sql.run("INSERT INTO design_ops (file, id, seq) VALUES (?, ?, ?)", id, op, seq)
 				}
 				const kept = seq - head.kept > 2 * KEPT ? seq - KEPT : head.kept
 				if (kept !== head.kept) {
 					sql.run("DELETE FROM design_ops WHERE file = ? AND seq <= ?", id, kept)
+					sql.run("UPDATE design_heads SET kept = ? WHERE file = ?", kept, id)
 				}
-				sql.run("UPDATE design_heads SET seq = ?, kept = ? WHERE file = ?", seq, kept, id)
-				sql.run("UPDATE docs SET updated_at = ? WHERE id = ?", actor.at, id)
-				// open screens of this file read again; the canvas's lines of history come with its versions
-				records.beat()
 				return { outcomes, ...told(id, since, seq) }
 			}),
+		/** How many versions of a file's canvas are kept. */
+		versions: (id: string): number =>
+			rows(
+				sql,
+				Schema.Struct({ mark: Schema.Int }),
+				"SELECT mark FROM design_versions WHERE file = ?",
+				id,
+			).length,
 	}
 }
 export type Designs = ReturnType<typeof makeDesigns>
