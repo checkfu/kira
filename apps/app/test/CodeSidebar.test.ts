@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { CodeSidebar } from "../src/CodeSidebar.ts"
@@ -70,6 +70,37 @@ describe("Code's sidebar", () => {
 			yield* TestClock.adjust("2 seconds")
 			yield* page.expect(Locator.text("Didn't start")).toExist()
 			yield* page.expect(Locator.text("Starting")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("keeps your sessions that are over in an Ended group, closed until opened", async () => {
+		const { layer } = world(
+			(board) => {
+				const bea = person(BEA, 2)
+				for (const [id, title] of [
+					["h1", "Live one"],
+					["h2", "Over one"],
+				] as const) {
+					board.code.host({ id, title, project: null, prompt: title }, bea, `k${id}`, null)
+					board.code.attach(id, `run_${id}`, bea, `a${id}`)
+				}
+				board.code.stood("h1", "waiting", 3)
+				board.code.finished("h2", 4)
+			},
+			[],
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.expect(Locator.text("Live one")).toExist()
+			const ended = HtmlLocator.role("button", { name: /Ended/u })
+			yield* page.expect(ended).toHaveAttribute("aria-expanded", "false")
+			yield* page.expect(Locator.text("Over one")).toBeAbsent()
+			yield* page.click(ended)
+			yield* page.expect(ended).toHaveAttribute("aria-expanded", "true")
+			yield* page.expect(Locator.text("Over one")).toExist()
+			yield* page.click(ended)
+			yield* page.expect(Locator.text("Over one")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

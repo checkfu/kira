@@ -2520,4 +2520,13 @@ describe("saying something more to a hosted session", () => {
 		// reading its words marks the bot's session outside, as other outside reads do
 		assert.strictEqual(board.bots.marked(CLAUDE, call.actor.at), "coding session code_s")
 	})
+
+	it("says how its agent stood when the server last saw, in the state a machine's session says", () => {
+		const { get, board, call } = withSession()
+		assert.strictEqual(get({ code: "code_s" }, call).code?.state, null)
+		board.code.stood("code_s", "waiting", call.actor.at)
+		assert.strictEqual(get({ code: "code_s" }, call).code?.state, "waiting")
+		board.code.finished("code_s", call.actor.at)
+		assert.strictEqual(get({ code: "code_s" }, call).code?.state, "ended")
+	})
 })

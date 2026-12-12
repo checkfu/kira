@@ -101,6 +101,7 @@ describe("tending runs", () => {
 					_tag: "Hosted",
 					run: "run_s0",
 					ended: false,
+					standing: "working",
 				})
 				assert.deepStrictEqual([asked, told()], [["s0"], 1])
 				// it has its run: nothing more to tend
@@ -196,6 +197,13 @@ describe("tending runs", () => {
 					yield* land
 					assert.deepStrictEqual(heard, [["run_s0", "Now the docs"]])
 					assert.deepStrictEqual(board.code.unsaid(10), [])
+					// taken, its agent is at work on it, idle as the server last saw it or not
+					board.code.stood("s0", "idle", call.actor.at)
+					board.code.say("s0", { id: "say_2", text: "And the tests" }, person(ADA, 9), "k2")
+					yield* tend
+					yield* land
+					const life = board.code.get("s0")?.life
+					assert.strictEqual(life?._tag === "Hosted" ? life.standing : null, "working")
 				}),
 		)
 

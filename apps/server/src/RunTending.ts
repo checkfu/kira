@@ -5,7 +5,7 @@ import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import type { Checkfu } from "./Checkfu.ts"
-import { startRun } from "./CodeRuns.ts"
+import { stand, startRun } from "./CodeRuns.ts"
 
 /** What the host answers for a session that cannot hear anything more. */
 const GONE = new Set([404, 409, 410])
@@ -60,7 +60,13 @@ export const makeRunTending = (
 			return Effect.sync(() => board.code.dropped(say.id, owner))
 		}
 		return checkfu.message(session.life.run, say.text).pipe(
-			Effect.andThen(Effect.sync(() => board.code.sent(say.id))),
+			// taken: gone from the board, and its agent at work on it
+			Effect.andThen(
+				Effect.sync(() => {
+					board.code.sent(say.id)
+					stand(board, say.session, "working", at)
+				}),
+			),
 			Effect.catch((error) =>
 				error._tag === "CheckfuError" && GONE.has(error.status)
 					? Effect.sync(() => board.code.dropped(say.id, owner))

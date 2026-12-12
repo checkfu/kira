@@ -1,12 +1,41 @@
 import { branchOf } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
-import type { CodeSession } from "@kira/board/CodeSessions"
+import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
+import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
+
+/**
+ * How a hosted session's agent stands, as the server just saw it on the host:
+ * kept on the session as a reading. One the board refuses (the session ended,
+ * or is not on the host) is left: a reading is never worth a failure.
+ */
+export const stand = (board: Board, id: string, standing: CodeStanding, at: number): void => {
+	try {
+		board.code.stood(id, standing, at)
+	} catch (error) {
+		if (!isRefused(error)) {
+			throw error
+		}
+	}
+}
+
+/** How an agent stands after one of its session's events, if the event says. */
+export const standingAfter = (event: {
+	readonly type: string
+	readonly text: string
+}): CodeStanding | undefined =>
+	event.type === "session.status_running"
+		? "working"
+		: event.type === "session.status_idle"
+			? event.text === "requires_action"
+				? "waiting"
+				: "idle"
+			: undefined
 
 /** Between what the agent should know about the project and what the person asked. */
 export const BRIEF_END = "\n\n---\n\n"
@@ -137,6 +166,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {
 			board.code.attach(session.id, started.success, actor, `run:${attempt}:attached`)
+			// its first turn runs as soon as it starts
+			stand(board, session.id, "working", actor.at)
 			return
 		}
 		yield* Effect.logWarning("Code: Checkfu did not start a run", started.failure)

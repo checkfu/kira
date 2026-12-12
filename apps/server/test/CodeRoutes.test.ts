@@ -4,6 +4,7 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
@@ -76,15 +77,15 @@ const setUp = () => {
 }
 
 /** One thing the host says happened in a run, as the feed carries it. */
-const event = (seq: number, type: string) =>
+const event = (seq: number, type: string, text = "", at = "2026-01-01T00:00:00Z") =>
 	({
 		_tag: "Event",
 		event: {
 			seq,
 			id: `e${seq}`,
 			type,
-			at: "2026-01-01T00:00:00Z",
-			text: "",
+			at,
+			text,
 			tool: null,
 			toolId: null,
 			kind: null,
@@ -191,9 +192,9 @@ describe("Code's routes", () => {
 				}
 				// a turn that ends is not the run ending
 				yield* Stream.runDrain(kept(SESSION, Stream.make(event(1, "session.status_idle"))))
-				assert.deepStrictEqual([ended(), told], [false, 0])
+				assert.deepStrictEqual([ended(), told], [false, 1])
 				yield* Stream.runDrain(kept(SESSION, Stream.make(event(2, "session.status_terminated"))))
-				assert.deepStrictEqual([ended(), told], [true, 1])
+				assert.deepStrictEqual([ended(), told], [true, 2])
 				// another session, whose run the host no longer has; a host that is only down says nothing
 				board.code.host({ id: "code_b", title: "Go", prompt: "Build it" }, person(ADA, 4), "k3")
 				board.code.attach("code_b", "cf_2", person(ADA, 5), "k4")
@@ -209,6 +210,53 @@ describe("Code's routes", () => {
 				assert.strictEqual(other(), false)
 				yield* failing(404)
 				assert.strictEqual(other(), true)
+			}),
+	)
+
+	it.effect(
+		"keeps how its agent stands as the feed says it now, not as a replay of its start says it",
+		() =>
+			Effect.gen(function* () {
+				const { board } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				const kept = keepingEnd(board)
+				const standing = () => {
+					const life = board.code.get(SESSION)?.life
+					return life?._tag === "Hosted" ? life.standing : "not hosted"
+				}
+				const NOW = Date.parse("2026-01-01T00:10:00Z")
+				yield* TestClock.setTime(NOW)
+				const at = (secondsAgo: number) => new Date(NOW - secondsAgo * 1000).toISOString()
+				// a page opening replays the session: its old turns say nothing of now
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(1, "session.status_running", "", at(600)))),
+				)
+				assert.strictEqual(standing(), null)
+				// nor does one whose time cannot be read
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(1, "session.status_running", "", "soon"))),
+				)
+				assert.strictEqual(standing(), null)
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(2, "session.status_running", "", at(5)))),
+				)
+				assert.strictEqual(standing(), "working")
+				// its turn over: waiting on its person when the host says it needs them, otherwise idle
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(3, "session.status_idle", "requires_action", at(1)))),
+				)
+				assert.strictEqual(standing(), "waiting")
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(4, "session.status_idle", "end_turn", at(0)))),
+				)
+				assert.strictEqual(standing(), "idle")
+				// ended, a late word of its standing is left, and the feed goes on
+				board.code.finished(SESSION, NOW)
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(5, "session.status_running", "", at(0)))),
+				)
+				const life = board.code.get(SESSION)?.life
+				assert.deepStrictEqual(life?._tag === "Hosted" && [life.ended, life.standing], [true, null])
 			}),
 	)
 })

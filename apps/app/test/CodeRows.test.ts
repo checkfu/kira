@@ -20,10 +20,22 @@ const lives: ReadonlyArray<
 	[{ ...RUNNING, standing: "waiting" }, { status: "waiting" }, "needs its person", true],
 	[{ ...RUNNING, standing: "idle" }, { status: "idle" }, "idle", true],
 	[{ _tag: "Ended", terminal: "t7" }, { status: "stopped", activity: "Ended" }, "ended", false],
-	// on the host a list says nothing of how a run stands, only that it is over
-	[{ _tag: "Hosted", run: "r1", ended: false }, { status: "idle" }, null, true],
+	// on the host, how its agent stood when the server last saw, as a machine's says it
+	[{ _tag: "Hosted", run: "r1", ended: false, standing: null }, { status: "idle" }, null, true],
 	[
-		{ _tag: "Hosted", run: "r1", ended: true },
+		{ _tag: "Hosted", run: "r1", ended: false, standing: "working" },
+		{ status: "running" },
+		"working",
+		true,
+	],
+	[
+		{ _tag: "Hosted", run: "r1", ended: false, standing: "waiting" },
+		{ status: "waiting" },
+		"needs its person",
+		true,
+	],
+	[
+		{ _tag: "Hosted", run: "r1", ended: true, standing: null },
 		{ status: "stopped", activity: "Ended" },
 		"ended",
 		false,
@@ -73,7 +85,7 @@ describe("how a session reads", () => {
 			harness: "pi",
 			model: "claude-sonnet-5-5",
 			machine: null,
-			life: { _tag: "Hosted", run: "r1", ended: false },
+			life: { _tag: "Hosted", run: "r1", ended: false, standing: null },
 		} as const
 		assert.strictEqual(rowOf(hosted, 120_000).branch, "Claude Sonnet 5.5")
 		assert.strictEqual(rowOf({ ...hosted, model: null }, 120_000).branch, "Pi")
