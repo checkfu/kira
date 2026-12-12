@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect"
+import { agentsIn } from "./AgentMentions.ts"
 import { shownOf } from "./Approvals.ts"
 import type { Approval } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
@@ -105,6 +106,7 @@ export const makeDoor = (board: Board) => {
 		activityOf,
 		projectById,
 		docSummaryOf,
+		askedOf,
 		read,
 	} = makeDoorRead(board, finders)
 	/**
@@ -182,6 +184,16 @@ export const makeDoor = (board: Board) => {
 			const given = decode(Acts.CodeStart.input, input)
 			const machine = machineFor(actor.for, given.machine)
 			const project = given.project === undefined ? undefined : findProject(given.project)
+			if (given.askedIn !== undefined) {
+				// the board's own check, not the agent's word: a standing message that names this agent
+				const asking = board.messages.get(given.askedIn)
+				if (asking === undefined || asking.archived || !agentsIn(asking.body).includes(actor.by)) {
+					throw refusal(
+						"BadInput",
+						"askedIn must be a message that stands and names you. get with mentions: true gives their ids; leave it out otherwise.",
+					)
+				}
+			}
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.agents.get(actor.by)?.mayStartCode === true &&
@@ -205,6 +217,8 @@ export const makeDoor = (board: Board) => {
 					day,
 					why: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(held), key },
+					// who asked is read from this message as the card is read (cards), never stored as words
+					...(given.askedIn === undefined ? {} : { askedIn: given.askedIn }),
 					shown: [
 						`Machine: ${machine.name}`,
 						`Tool: ${given.harness}`,
@@ -322,6 +336,22 @@ export const makeDoor = (board: Board) => {
 	const mentionsOf = (call: DoorCall): number =>
 		call.actor.kind === "agent" ? board.agentMentions.count(call.actor) : 0
 	const door = {
+		/**
+		 * Approvals as a person's cards: one an agent asked for because a
+		 * message named it says who asked and where, as that message stands
+		 * now, so a yes is given knowing if it was since retracted.
+		 */
+		cards: (approvals: ReadonlyArray<Approval>): ReadonlyArray<Approval> =>
+			approvals.map((approval) => {
+				const asked =
+					approval.askedIn === null
+						? undefined
+						: askedOf(approval.askedIn, { link: (path) => path })
+				return asked === undefined
+					? approval
+					: { ...approval, asked: { line: asked.line, path: asked.place?.url ?? null } }
+			}),
+
 		/** What waits for a yes in the caller's day session, and the answers given. */
 		approvals: (call: DoorCall) =>
 			board.approvals

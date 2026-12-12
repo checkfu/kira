@@ -90,6 +90,8 @@ export const CodeSession = Schema.Struct({
 	failure: Schema.NullOr(CodeStartFailure),
 	/** Why its machine could not start it; null if it started, or for one that ended later. */
 	startFailed: Schema.NullOr(CodeStartFailed),
+	/** The message that asked for it, when an agent started it for one that named it; null otherwise, or once that message is purged. */
+	askedIn: Schema.NullOr(Schema.String),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -142,7 +144,7 @@ export type CodeSessionFilter = typeof CodeSessionFilter.Type
 const Row = Schema.Struct({ ...CodeSession.fields, archived: Flag })
 const ListedRow = Schema.Struct({ ...CodeSessionListed.fields, archived: Flag })
 const COLUMNS =
-	"id, owner, title, project, harness, model, checkfu, machine, terminal, state, failure, start_failed AS startFailed, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, model, checkfu, machine, terminal, state, failure, start_failed AS startFailed, asked_in AS askedIn, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
@@ -264,7 +266,13 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 		 * Only a person, and only on a machine that is theirs and still stands.
 		 * The machine then starts its terminal and says which (see `placed`).
 		 */
-		open: (session: NewMachineSession, actor: Actor, key: string): CodeSession =>
+		open: (
+			session: NewMachineSession,
+			actor: Actor,
+			key: string,
+			/** The message that asked for it: the door's to say, having checked it; never a caller's word. */
+			askedIn: string | null = null,
+		): CodeSession =>
 			existing(
 				records.once(key, () => {
 					if (!Schema.is(NewMachineSession)(session)) {
@@ -287,8 +295,8 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 					const prompt = session.prompt ?? null
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personOf(actor),
@@ -297,6 +305,7 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 						project,
 						session.harness,
 						session.machine,
+						askedIn,
 						actor.at,
 						actor.at,
 					)

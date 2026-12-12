@@ -43,6 +43,16 @@ export const Approval = Schema.Struct({
 	 * seen are written out. Once settled, only the command's name is left.
 	 */
 	shown: Schema.String,
+	/** The message that asked the agent for this, while the question is open and that message stands. */
+	askedIn: Schema.NullOr(Schema.String),
+	/**
+	 * Who asked the agent for this and where, read from that message as the
+	 * card is read (so it says if the message was since retracted), with the
+	 * place's path in the app. The door's to fill (Door.ts `cards`).
+	 */
+	asked: Schema.optional(
+		Schema.Struct({ line: Schema.String, path: Schema.NullOr(Schema.String) }),
+	),
 	state: ApprovalState,
 	askedAt: Schema.Int,
 	answeredBy: Schema.NullOr(Schema.String),
@@ -59,7 +69,7 @@ export interface Held {
 	readonly key: string
 }
 
-const COLUMNS = `id, agent, (SELECT client FROM agents WHERE agents.id = approvals.agent) AS client, "for", day, command, why, shown, state, asked_at AS askedAt,
+const COLUMNS = `id, agent, (SELECT client FROM agents WHERE agents.id = approvals.agent) AS client, "for", day, command, why, shown, asked_in AS askedIn, state, asked_at AS askedAt,
 	answered_by AS answeredBy, answered_at AS answeredAt, result`
 
 /** Characters a reader can't see: written out, so the card shows exactly what will run. */
@@ -86,7 +96,7 @@ export const makeApprovals = (sql: Sql) => {
 	/** Questions nobody answered in time are over, and their held commands erased. */
 	const expire = (at: number) =>
 		sql.run(
-			`UPDATE approvals SET state = 'expired', input = NULL, shown = command, answered_at = ?
+			`UPDATE approvals SET state = 'expired', input = NULL, shown = command, asked_in = NULL, answered_at = ?
 			WHERE state = 'asked' AND asked_at <= ?`,
 			at,
 			at - APPROVAL_LASTS,
@@ -110,6 +120,8 @@ export const makeApprovals = (sql: Sql) => {
 				readonly why: string
 				readonly held: Held
 				readonly shown: string
+				/** The message that asked the agent for it, if one did. */
+				readonly askedIn?: string
 			},
 			at: number,
 		): Approval => {
@@ -128,8 +140,8 @@ export const makeApprovals = (sql: Sql) => {
 				return open
 			}
 			sql.run(
-				`INSERT INTO approvals (id, agent, "for", day, command, input, key, why, shown, state, asked_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
+				`INSERT INTO approvals (id, agent, "for", day, command, input, key, why, shown, asked_in, state, asked_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'asked', ?)`,
 				asked.id,
 				asked.agent,
 				asked.for,
@@ -139,6 +151,7 @@ export const makeApprovals = (sql: Sql) => {
 				asked.held.key,
 				asked.why,
 				asked.shown,
+				asked.askedIn ?? null,
 				at,
 			)
 			const made = read(asked.id)
@@ -216,7 +229,7 @@ export const makeApprovals = (sql: Sql) => {
 			result: string | null,
 		): void => {
 			sql.run(
-				`UPDATE approvals SET state = ?, input = NULL, shown = command, answered_by = ?, answered_at = ?, result = ?
+				`UPDATE approvals SET state = ?, input = NULL, shown = command, asked_in = NULL, answered_by = ?, answered_at = ?, result = ?
 				WHERE id = ? AND state = 'asked'`,
 				state,
 				by,

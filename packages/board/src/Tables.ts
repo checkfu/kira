@@ -589,4 +589,15 @@ END;
 -- never the machine's own text. NULL for a session that started, or has not been tried.
 ALTER TABLE code_sessions ADD COLUMN start_failed TEXT;
 `,
+	`
+-- The message that asked for a coding session, when an agent started it for one that named
+-- it: on the session, and on the question to its person while that waits. Only the message's
+-- id: who asked, and where, are read from the message each time. A purged message asked nothing.
+ALTER TABLE code_sessions ADD COLUMN asked_in TEXT;
+ALTER TABLE approvals ADD COLUMN asked_in TEXT;
+CREATE TRIGGER messages_removed_asked_in AFTER DELETE ON messages BEGIN
+	UPDATE code_sessions SET asked_in = NULL WHERE asked_in = old.id;
+	UPDATE approvals SET asked_in = NULL WHERE asked_in = old.id;
+END;
+`,
 ]
