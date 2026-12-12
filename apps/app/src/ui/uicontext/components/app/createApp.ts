@@ -40,7 +40,7 @@ import { Toaster } from "../Toast.ts"
 //   import "./ui/uicontext/app-setup/webmcp.ts"
 //   import "./base.css"
 //   import { app } from "./app.ts"
-//   app.run()
+//   app.run(Services)
 //
 // `app.App` is an ordinary root component: mount or hydrate it yourself when the app needs more
 // than `run` does.
@@ -93,20 +93,20 @@ type Context<Route, Auth> = [Auth] extends [false] ? OpenAppContext<Route> : App
 export interface CreateAppOptions<
 	Routes extends Router.Routes,
 	Auth extends AuthOptions<Routes["Type"]> | boolean,
-	RP,
-	RS,
+	P extends View.Input<AppMessage<Routes["Type"]>, unknown>,
+	S extends View.Input<AppMessage<Routes["Type"]>, unknown>,
 > {
 	/** the root component's name, for the message log and agents: "App" by default */
 	readonly name?: string
 	/** the app's route union, with a `/*` catch-all */
 	readonly routes: Routes
 	/** what the current route shows; key each page by `routes.printPath(route)` */
-	readonly page: (h: Html.H<AppMessage<Routes["Type"]>>, context: Context<Routes["Type"], Auth>) => View.Input<AppMessage<Routes["Type"]>, RP>
+	readonly page: (h: Html.H<AppMessage<Routes["Type"]>>, context: Context<Routes["Type"], Auth>) => P
 	/** the frame around every page, such as `AppShell` with the page in its `main` slot */
 	readonly shell?: (
 		h: Html.H<AppMessage<Routes["Type"]>>,
-		context: Context<Routes["Type"], Auth> & { readonly page: View.Input<AppMessage<Routes["Type"]>, RP> },
-	) => View.Input<AppMessage<Routes["Type"]>, RS>
+		context: Context<Routes["Type"], Auth> & { readonly page: P },
+	) => S
 	/**
 	 * sign-in before the app: `true` for the session routes at `/api/auth/*`, or its routes and words.
 	 * Off by default, so an app runs before its server has those routes.
@@ -172,11 +172,12 @@ const isStyleList = (theme: AppTheme | ReadonlyArray<Style>): theme is ReadonlyA
 /** Builds the app's root component and its browser entry. */
 export const createApp = <
 	Routes extends Router.Routes,
-	RP = never,
-	RS = never,
+	// the page as it is returned, so every route's page counts toward what the app needs
+	P extends View.Input<AppMessage<Routes["Type"]>, unknown> = never,
+	S extends View.Input<AppMessage<Routes["Type"]>, unknown> = never,
 	Auth extends AuthOptions<Routes["Type"]> | boolean = false,
 >(
-	options: CreateAppOptions<Routes, Auth, RP, RS>,
+	options: CreateAppOptions<Routes, Auth, P, S>,
 ) => {
 	type Route = Routes["Type"]
 	const routes = options.routes
@@ -252,23 +253,41 @@ export const createApp = <
 	)
 	const App = Root.pipe(Component.provide(session)) as unknown as typeof Root
 
+	/**
+	 * What the pages and the shell ask for that this entry does not give them: the app provides
+	 * these to `layer`, and the compiler says when one is missing.
+	 */
+	type Needs = Exclude<
+		View.Requirements<P> | View.Requirements<S>,
+		| Html.Host
+		| Component.Shared.Any
+		| Layer.Success<ReturnType<typeof BrowserRouter.layer>>
+		| Layer.Success<typeof FetchHttpClient.layer>
+		| Layer.Success<typeof session>
+	>
+
 	/** The browser entry as a Layer: the router, fetch and (with `agent`) the page's agent tools. */
-	const layer = (root: Element) => {
+	const layer = (root: Element): Layer.Layer<never, never, Needs> => {
+		// the root's own type cannot carry the pages' needs through the sign-in gate, so they are
+		// named above from what `page` and `shell` return
 		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<never, never, any>
 		const platform = mounted.pipe(Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]))
-		if (agent === undefined) return platform as Layer.Layer<never>
+		if (agent === undefined) return platform as Layer.Layer<never, never, Needs>
 		return platform.pipe(
 			Layer.provide(agentPageLayer(agent.tasks === undefined ? { allow: agent.allow } : { allow: agent.allow, tasks: agent.tasks })),
 			Layer.provide(agentConfirmLayer(agent.confirmTimeout === undefined ? {} : { timeout: agent.confirmTimeout })),
-		) as Layer.Layer<never>
+		) as Layer.Layer<never, never, Needs>
 	}
 
-	/** Mounts the app into `#app` (or `root`) and runs it for the life of the page. */
-	const run = (root: Element | string = "#app") => {
+	/**
+	 * Mounts the app into `#app` (or `root`) and runs it for the life of the page, with the
+	 * services its pages ask for: `Layer.empty` when they ask for none.
+	 */
+	const run = (services: Layer.Layer<Needs>, root: Element | string = "#app") => {
 		const element = typeof root === "string" ? document.querySelector(root) : root
 		if (element === null) throw new Error(`createApp: nothing matches ${String(root)} to mount the app into.`)
 		applySavedScheme()
-		return Layer.launch(layer(element)).pipe(Effect.runFork)
+		return Layer.launch(layer(element).pipe(Layer.provide(services))).pipe(Effect.runFork)
 	}
 
 	return { App, routes, layer, run }

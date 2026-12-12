@@ -1,9 +1,7 @@
 import { LIST_ROW } from "./Density.ts"
 import * as stylex from "@stylexjs/stylex"
-import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { createApp } from "./ui/uicontext/components/app/createApp.ts"
-import type { AppMessage } from "./ui/uicontext/components/app/createApp.ts"
 import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { AppShell } from "./ui/uicontext/components/AppShell.ts"
@@ -158,9 +156,6 @@ const SECTIONS: ReadonlyArray<{
 	{ id: "agents", label: "Agents", href: AppRoute.print(AppRoute.Agents()), icon: "bot" },
 ]
 
-type NeedsOf<V> = V extends View.Input<infer _M, infer R> ? R : never
-type PageNeeds = NeedsOf<ReturnType<typeof IssuePage>>
-
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
 	IssuePage(h, { key: `issue:${key}`, props: { number: numberOfKey(key) ?? null } })
 
@@ -175,7 +170,7 @@ export const app = createApp({
 		// lists are dense: a row is as tall as a control and a half, not a touch target, on a pointer
 		density: { listRow: `${LIST_ROW}px` },
 	}),
-	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
+	page: (h, { route }) => {
 		switch (route._tag) {
 			case "Issues":
 				return IssuesPage(h, {
