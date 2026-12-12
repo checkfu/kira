@@ -1,3 +1,5 @@
+import { listToolbar } from "./ListToolbar.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { LIST_ROW } from "./Density.ts"
 import { dayLabel } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
@@ -159,30 +161,6 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
-	tabs: {
-		display: "flex",
-		alignItems: "center",
-		gap: 6,
-		height: 44,
-		paddingInline: 12,
-		flexShrink: 0,
-	},
-	tab: {
-		height: 28,
-		paddingInline: 11,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: { default: "light-dark(#ffffff, #151517)", ":hover": color.hover },
-		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
-		fontWeight: 500,
-		fontFamily: "inherit",
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	tabCurrent: { backgroundColor: color.hover, borderColor: "transparent", color: color.fg },
 	list: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
@@ -315,18 +293,19 @@ export const ProjectsPage = Html.component({
 							.children(FrameIcon(h, "plus"), "New project"),
 				),
 			},
-			h.div.attrs({ role: "tablist", "aria-label": "Views", ...sx(styles.tabs) }).children(
-				TABS.map(({ tab, label }) =>
-					h.button
-						.key(tab)
-						.attrs({
-							type: "button",
-							role: "tab",
-							"aria-selected": tab === model.tab ? "true" : "false",
-							...sx(styles.tab, tab === model.tab && styles.tabCurrent),
-						})
-						.on("click", ProjectsPageMessage.ChoseTab({ tab }))
-						.children(label),
+			h.div.attrs(sx(listToolbar.bar)).children(
+				h.div.attrs(sx(listToolbar.start)).children(
+					SegmentedControl(h, {
+						key: "views",
+						label: "Views",
+						size: "sm",
+						value: model.tab,
+						options: TABS.map(({ tab, label }) => ({ value: tab, label })),
+						onChange: (value) =>
+							ProjectsPageMessage.ChoseTab({
+								tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+							}),
+					}),
 				),
 			),
 			h.div.attrs(sx(styles.list)).children(
