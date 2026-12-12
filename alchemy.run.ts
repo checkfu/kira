@@ -38,16 +38,25 @@ export default Alchemy.Stack(
 		// Sign-in in front of the screens: its own application, so the screens' worker can be
 		// told its audience tag. That worker serves static files, and such a worker is not
 		// handed who signed in; it checks the token Access signs for this application instead.
-		const signIn = yield* Cloudflare.Access.Application("SignIn", {
-			type: "self_hosted",
-			policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
-			// A deployment made before this was its own resource keeps its application.
-		}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
+		// A local dev run has no sign-in in front of it (its worker is handed the owner as
+		// the person), so it declares no application and asks Cloudflare for nothing.
+		const { dev } = yield* Alchemy.AlchemyContext
+		const signIn = dev
+			? undefined
+			: yield* Cloudflare.Access.Application("SignIn", {
+					type: "self_hosted",
+					policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
+					// A deployment made before this was its own resource keeps its application.
+				}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
-			env: { KIRA: server, OAUTH_KV: oauth, ACCESS_AUD: signIn.aud },
-			access: signIn,
+			env: {
+				KIRA: server,
+				OAUTH_KV: oauth,
+				...(signIn === undefined ? {} : { ACCESS_AUD: signIn.aud }),
+			},
+			...(signIn === undefined ? {} : { access: signIn }),
 			dev: { access: { identity: { email: owner } } },
 			// every answer passes the worker, which marks it never to be framed
 			assets: { runWorkerFirst: true },
