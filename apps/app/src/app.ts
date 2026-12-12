@@ -115,6 +115,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	ProjectTasks: "home",
 	ProjectUpdates: "home",
 	NotFound: "home",
+	Settings: "home",
+	SettingsSection: "home",
 	Inbox: "inbox",
 	InboxFilter: "inbox",
 	InboxNotice: "inbox",
@@ -247,6 +249,10 @@ export const app = createApp({
 					key: "agents",
 					props: { shows: { _tag: "Import", id: route.params.id } },
 				})
+			// Settings opens over the home list
+			case "Settings":
+			case "SettingsSection":
+				return TasksPage(h, { key: "tasks", props: { project: null, list: "all" } })
 			case "NotFound":
 				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
 		}
@@ -408,7 +414,17 @@ export const app = createApp({
 									Search(h, { key: "search" }),
 									LiveTasks(h, { key: "live-tasks" }),
 									UndoKey(h, { key: "undo-key" }),
-									Settings(h, { key: "settings" }),
+									Settings(h, {
+										key: "settings",
+										props: {
+											at:
+												route._tag === "Settings"
+													? "appearance"
+													: route._tag === "SettingsSection"
+														? route.params.section
+														: null,
+										},
+									}),
 								),
 								sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
 								main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),

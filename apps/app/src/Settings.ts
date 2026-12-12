@@ -1,7 +1,7 @@
 import { ago, DAY } from "./Dates.ts"
 import { ImportData } from "./ImportData.ts"
 import { ImportTracker } from "./ImportTracker.ts"
-import { Command, Component, Query, UiSchema } from "effect/ui"
+import { Command, Component, Query, Router, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -74,6 +74,7 @@ const Section = Schema.Literals([
 	"mcp",
 ])
 type Section = typeof Section.Type
+const decodeSection = Schema.decodeUnknownOption(Section)
 
 const groups: ReadonlyArray<{
 	readonly label: string
@@ -331,6 +332,8 @@ export const Settings = Html.component({
 	name: "Settings",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
+	/** the section its address names (/settings/members), when it was opened by an address */
+	props: Schema.Struct({ at: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		section: Section,
@@ -356,9 +359,10 @@ export const Settings = Html.component({
 	},
 })
 	.make({
-		init: () => ({
-			open: false,
-			section: "appearance" as const,
+		// opened by its address: open at once, at the section named, or the first for an unknown one
+		init: ($) => ({
+			open: $.props.at !== null,
+			section: Option.getOrElse(decodeSection($.props.at), () => "appearance" as const),
 			scheme: currentScheme(),
 			error: null,
 			invite: "",
@@ -367,8 +371,26 @@ export const Settings = Html.component({
 		}),
 		update: ($, message) =>
 			SettingsMessage.match(message, {
-				ChangedOpen: ({ open }) => $.evolve({ open, error: null, scheme: currentScheme() }),
-				Picked: ({ section }) => $.evolve({ section, error: null }),
+				ChangedOpen: ({ open }) => {
+					const next = $.evolve({ open, error: null, scheme: currentScheme() })
+					// closed while its address is in the bar: the address goes back to the list under it
+					return open || $.props.at === null
+						? next
+						: next.run(
+								Router.push(AppRoute, AppRoute.Tasks()).pipe(Command.as(SettingsMessage.Noop())),
+							)
+				},
+				Picked: ({ section }) => {
+					const next = $.evolve({ section, error: null })
+					// opened by its address: the address follows the section, so a copied link is right
+					return $.props.at === null
+						? next
+						: next.run(
+								Router.replace(AppRoute, AppRoute.SettingsSection({ params: { section } })).pipe(
+									Command.as(SettingsMessage.Noop()),
+								),
+							)
+				},
 				ClickedAccount: () => $.evolve({ open: true, section: "profile", error: null }),
 				PickedScheme: ({ scheme }) =>
 					$.evolve({ scheme }).run(
