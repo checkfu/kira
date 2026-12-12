@@ -1,10 +1,11 @@
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Component, Mount, UiSchema } from "effect/ui"
+import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
+import { CarryFonts } from "./Fonts.ts"
 import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
@@ -716,63 +717,6 @@ export const arranged = (layers: ReadonlyArray<Layer>, page: string | undefined)
  * a font it stops carrying is taken out again. Only what the board let through is loaded: a
  * family it allows, from a file of the design's.
  */
-/** A font the board let through: a family it allows, from a file of the design's. */
-const allowed = (font: { readonly family: string; readonly file: string }) =>
-	/^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u.test(font.family) &&
-	/^\/api\/files\/[\w-]{1,80}$/u.test(font.file)
-
-/**
- * Holds the fonts the design carries in the page's document, so its layers are drawn in them:
- * each list it is given (the first, and every change after) is matched, adding what is new and
- * taking out what went, and all of them go when the stage does.
- */
-const CarryFonts = Mount.make(
-	"DesignStage.CarryFonts",
-	{
-		args: {
-			fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
-		},
-	},
-	(node: HTMLElement, _args, changes) =>
-		Effect.acquireRelease(
-			Effect.sync(() => new Map<string, FontFace>()),
-			(held) =>
-				Effect.sync(() => {
-					for (const face of held.values()) {
-						node.ownerDocument.fonts.delete(face)
-					}
-				}),
-		).pipe(
-			Effect.flatMap((held) =>
-				Stream.runForEach(changes, ({ fonts }) =>
-					Effect.sync(() => {
-						const set = node.ownerDocument.fonts
-						const wanted = new Map(
-							fonts.filter(allowed).map((font) => [`${font.family}|${font.file}`, font]),
-						)
-						for (const [key, face] of held) {
-							if (!wanted.has(key)) {
-								set.delete(face)
-								held.delete(key)
-							}
-						}
-						for (const [key, font] of wanted) {
-							if (!held.has(key)) {
-								const face = new FontFace(font.family, `url("${font.file}")`)
-								set.add(face)
-								held.set(key, face)
-								// a file that is not a font is left undrawn; the stack after it draws the words
-								face.load().catch(() => undefined)
-							}
-						}
-					}),
-				),
-			),
-			Effect.as(Component.noop),
-			Effect.scoped,
-		),
-)
-
 export interface Pointer {
 	readonly key: string
 	readonly name: string

@@ -54,6 +54,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
+import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { treeDrag } from "./LayerTree.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
@@ -403,37 +404,6 @@ const tokensOf = (canvas: CanvasEdited | undefined) =>
 	(canvas?.tokens ?? [])
 		.filter((token) => !token.deleted)
 		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
-
-/** The fonts the file carries, by family, without the deleted. */
-const fontsOf = (canvas: CanvasEdited | undefined) =>
-	(canvas?.fonts ?? [])
-		.filter((font) => !font.deleted)
-		.toSorted((one, other) => (one.family < other.family ? -1 : 1))
-
-/** The kinds Files takes a font as, by the file's ending, for a browser that names none. */
-const FONT_KINDS = new Map([
-	["woff2", "font/woff2"],
-	["woff", "font/woff"],
-	["ttf", "font/ttf"],
-	["otf", "font/otf"],
-])
-const endingOf = (name: string) => name.split(".").at(-1)?.toLowerCase() ?? ""
-
-/**
- * A font's family from its file's name: "Brand_Display-Bold.woff2" goes by "Brand Display Bold".
- * Only what a family may hold is kept (Canvas.ts checkFamily); a name left with nothing is "Font".
- */
-export const familyOf = (name: string): string => {
-	const words = name
-		.replace(/\.[^.]*$/u, "")
-		.replaceAll(/[_.-]+/gu, " ")
-		.replaceAll(/[^A-Za-z0-9 ]/gu, "")
-		.replaceAll(/\s+/gu, " ")
-		.trim()
-		.slice(0, 40)
-		.trim()
-	return words === "" || !/^[A-Za-z0-9]/u.test(words) ? "Font" : words
-}
 
 /** What a refused change says. */
 const REFUSED = new Map([
@@ -1377,7 +1347,7 @@ export const DesignPage = Html.component({
 					? $.model
 					: edit(detached(layers, selected, `${selected.id}-d${canvas?.seq ?? 0}-`)),
 			PickedFont: ({ name, type, uri }) => {
-				const kind = type.startsWith("font/") ? type : FONT_KINDS.get(endingOf(name))
+				const kind = fontKindOf(name, type)
 				return kind === undefined
 					? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
 					: $.evolve({ error: null }).run(

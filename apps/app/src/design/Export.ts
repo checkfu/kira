@@ -1,3 +1,5 @@
+import { isFamily } from "./Fonts.ts"
+
 /** A stored file's address in a layer's HTML: the only pictures a design draws. */
 const STORED_SRC = /src="(\/api\/files\/[\w-]{1,80})"/gu
 
@@ -11,18 +13,6 @@ export interface HeldFont {
 	readonly family: string
 	readonly data: string
 }
-
-/**
- * The fonts a layer's HTML names in its styles, of those the design carries: in a style
- * attribute the board writes a family's quotes as `&quot;`.
- */
-export const fontsIn = <F extends { readonly family: string }>(
-	html: string,
-	fonts: ReadonlyArray<F>,
-): ReadonlyArray<F> =>
-	fonts.filter(
-		(font) => html.includes(`&quot;${font.family}&quot;`) || html.includes(`"${font.family}"`),
-	)
 
 /**
  * A layer's HTML as one picture: an SVG of its size that holds the HTML as it is drawn. A
@@ -59,8 +49,7 @@ const faces = (fonts: ReadonlyArray<HeldFont>): string =>
 		? ""
 		: `<style>${fonts
 				.flatMap((font) =>
-					/^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u.test(font.family) &&
-					/^data:[\w/+.-]+;base64,[\w+/=]*$/u.test(font.data)
+					isFamily(font.family) && /^data:[\w/+.-]+;base64,[\w+/=]*$/u.test(font.data)
 						? [`@font-face { font-family: "${font.family}"; src: url("${font.data}"); }`]
 						: [],
 				)
