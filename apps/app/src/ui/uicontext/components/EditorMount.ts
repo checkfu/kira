@@ -172,6 +172,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	dropId: Schema.String,
 	/** ranges people commented on: highlighted, each with a bubble in the margin */
 	comments: Schema.Array(Schema.Struct({ id: Schema.String, range: Range, active: Schema.Boolean })),
+	/** where other people are in the text: a bar at each one's caret in their color, named, and a wash over what they selected */
+	carets: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, range: Range, color: Schema.String, name: Schema.String }))),
 	/** where the comment bubbles are: buttons with `data-comment-bubble` */
 	bubblesId: Schema.String,
 	/** where the app's database views are: elements with `data-database-for`, placed over their blocks */
@@ -260,6 +262,27 @@ const styles = stylex.create({
 		borderRadius: `calc(${corner.tag} - 4px)`,
 		backgroundColor: tint.accentStrong,
 		pointerEvents: "none",
+	},
+	// what someone else selected: a wash of their color (set on the mark)
+	caretWash: { position: "absolute", opacity: 0.22, pointerEvents: "none" },
+	// someone else's caret: a bar of their color, with their name on a flag above it
+	caretBar: {
+		position: "absolute",
+		pointerEvents: "none",
+		"::after": {
+			content: "attr(data-name)",
+			position: "absolute",
+			insetBlockEnd: "100%",
+			insetInlineStart: 0,
+			paddingInline: 4,
+			borderRadius: "3px 3px 3px 0",
+			backgroundColor: "inherit",
+			color: "white",
+			fontSize: 10,
+			fontWeight: 500,
+			lineHeight: "14px",
+			whiteSpace: "nowrap",
+		},
 	},
 	// text someone commented on: a warm underline, stronger while its thread is open
 	comment: {
@@ -2003,16 +2026,30 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				commentRects(c.range).map((rect) => ({ rect, look: classOf(styles.comment, c.active && styles.commentActive) })),
 			),
 			...held.map((rect) => ({ rect, look: classOf(styles.held) })),
-		]
+			...(args.carets ?? []).flatMap((caret) => {
+				const at = domRange({ anchor: caret.range.focus, focus: caret.range.focus })?.getBoundingClientRect()
+				return [
+					...commentRects(caret.range).map((rect) => ({ rect, look: classOf(styles.caretWash), paint: caret.color })),
+					// a bar two pixels wide where they are; nothing when that place is not on the page
+					...(at === undefined || at.height === 0
+						? []
+						: [{ rect: new DOMRect(at.left - 1, at.top, 2, at.height), look: classOf(styles.caretBar), paint: caret.color, name: caret.name }]),
+				]
+			}),
+		] as ReadonlyArray<{ readonly rect: DOMRect; readonly look: string; readonly paint?: string; readonly name?: string }>
 		const origin = layer.getBoundingClientRect()
 		while (layer.childElementCount > marks.length) layer.lastElementChild?.remove()
-		marks.forEach(({ rect, look }, i) => {
+		marks.forEach(({ rect, look, paint, name }, i) => {
 			let mark = layer.children[i] as HTMLElement | undefined
 			if (mark === undefined) {
 				mark = el("div")
 				layer.append(mark)
 			}
 			if (mark.className !== look) mark.className = look
+			if (paint === undefined) mark.style.removeProperty("background-color")
+			else mark.style.setProperty("background-color", paint)
+			if (name === undefined) delete mark.dataset.name
+			else mark.dataset.name = name
 			mark.style.setProperty("top", `${rect.top - origin.top}px`)
 			mark.style.setProperty("left", `${rect.left - origin.left}px`)
 			mark.style.setProperty("width", `${rect.width}px`)

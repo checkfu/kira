@@ -328,4 +328,24 @@ describe("a doc's page", () => {
 			yield* page.expect(also).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
+
+	it("says where this person's caret is to the others on the doc, and when it leaves the text", async () => {
+		const { board, layer, sent } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		const block = board.docs.editBody("doc_a", 0, [], person(BEA, 9), "r").items[0]?.id ?? ""
+		const selection = { anchor: { block, offset: 1 }, focus: { block, offset: 4 } }
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
+			// the live editor's report of its selection is what the page passes on
+			yield* page.mounted(AttachEditor, { _tag: "Selected", selection })
+			yield* page.mounted(AttachEditor, { _tag: "Selected", selection: null })
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [
+				{ here: "doc_a", at: selection },
+				{ here: "doc_a", at: null },
+			])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })
