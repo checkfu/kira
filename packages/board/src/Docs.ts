@@ -225,6 +225,7 @@ const DocRow = Schema.Struct({
 })
 const LastSave = Schema.Struct({
 	seq: Schema.Int,
+	key: Schema.String,
 	was: Schema.NullOr(Schema.String),
 	by: Schema.String,
 	for: Schema.NullOr(Schema.String),
@@ -377,6 +378,10 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		save: (id: string, was: string, text: string, actor: Actor, key: string): Doc =>
 			existing(
 				records.once(key, () => {
+					// an earlier save of a sitting, sent again: its line was rewritten, and it still answers
+					if (any(sql, "SELECT 1 FROM doc_saves WHERE key = ? AND doc = ?", key, id)) {
+						return id
+					}
 					const doc = existing(id)
 					if (doc.archived) {
 						throw refusal("Archived")
@@ -391,7 +396,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					const [last] = rows(
 						sql,
 						LastSave,
-						`SELECT seq, was, by, on_behalf AS "for", door, at, undoes, outside FROM changes
+						`SELECT seq, key, was, by, on_behalf AS "for", door, at, undoes, outside FROM changes
 						WHERE type = 'doc' AND record = ? AND field = 'body' ORDER BY seq DESC LIMIT 1`,
 						id,
 					)
@@ -411,9 +416,11 @@ export const makeDocs = (sql: Sql, records: Records) => {
 						actor.at >= last.at &&
 						actor.at - last.at <= SITTING
 					if (!sitting || before === undefined || before._tag !== "Some") {
+						sql.run("DELETE FROM doc_saves WHERE doc = ?", id)
 						records.edit("doc", id, "body", doc.body, digest, actor, key)
 						return id
 					}
+					sql.run("INSERT OR IGNORE INTO doc_saves (key, doc) VALUES (?, ?)", last.key, id)
 					// the same sitting: its line is written again, from the text before it to the text now
 					sql.run("DELETE FROM changes WHERE seq = ?", last.seq)
 					sql.run("UPDATE docs SET body = ? WHERE id = ?", before.value, id)
@@ -425,6 +432,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 							digest,
 							actor.at,
 						)
+						sql.run("INSERT OR IGNORE INTO doc_saves (key, doc) VALUES (?, ?)", key, id)
 					} else {
 						records.edit("doc", id, "body", before.value, digest, actor, key)
 					}
