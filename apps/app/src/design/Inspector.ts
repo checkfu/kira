@@ -8,6 +8,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { scrub, scrubbed } from "./Scrub.ts"
 import type { Layer } from "./Stage.ts"
 
 // What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
@@ -45,6 +46,7 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	wide: { gridColumn: "1 / -1" },
+	scrub: { cursor: "ew-resize", userSelect: "none", touchAction: "none", alignSelf: "flex-start" },
 	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	control: { width: "100%", minWidth: 0, boxSizing: "border-box" },
 	tinted: { display: "flex", alignItems: "center", gap: 6 },
@@ -147,7 +149,13 @@ export const Inspector = <M>(
 	}
 	const field = (label: string, props: ReadonlyArray<string>, wide = false) =>
 		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
-			label,
+			// a number's caption is dragged sideways to change it
+			scrubbed(shared(layer, props), 0, false) === undefined || locked
+				? label
+				: h.span
+						.attrs({ title: "Drag sideways to change", ...sx(styles.scrub) })
+						.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
+						.children(label),
 			Input(h, { style: styles.control })
 				.key(`${layer.id}:${props[0] ?? label}:${shared(layer, props)}`)
 				.attrs({
