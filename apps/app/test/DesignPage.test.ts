@@ -87,6 +87,9 @@ const topFrames = (board: ReturnType<typeof world>["board"]) =>
 		.layers.filter((layer) => layer.parent === null)
 		.map((layer) => layer.name)
 
+const frameNamed = (board: ReturnType<typeof world>["board"], name: string) =>
+	read(board).find((each) => each.name === name)?.id ?? ""
+
 describe("a design file's page", () => {
 	it("lists design files apart from docs, and draws the file's layers", async () => {
 		const { layer } = seeded()
@@ -325,5 +328,23 @@ describe("a design file's page", () => {
 				.toHaveAttribute("src", drawingSrc(markup))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.match(drawingSrc(markup), /^data:image\/svg\+xml;charset=utf-8,%3Csvg%20xmlns%3D/u)
+	})
+
+	it("moves a layer into another frame, and renames the page with nothing selected", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.change(HtmlLocator.label("Page name"), "Sign in")
+			yield* page.expect(HtmlLocator.role("button", { name: "Sign in" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Frame" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Inside"), frameNamed(board, "Frame 2"))
+			yield* page.expect(HtmlLocator.label("Inside")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "title")?.parent,
+			frameNamed(board, "Frame 2"),
+		)
 	})
 })

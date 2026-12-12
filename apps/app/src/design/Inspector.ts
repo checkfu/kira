@@ -83,6 +83,10 @@ export interface InspectorTo<M> {
 	readonly picking: (prop: string | null) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
+	/** the layer goes into this frame, at its end */
+	readonly moved: (frame: string) => M
+	/** the page shown takes this name */
+	readonly pageNamed: (name: string) => M
 }
 
 export const Inspector = <M>(
@@ -92,14 +96,29 @@ export const Inspector = <M>(
 		readonly locked: boolean
 		/** the color property whose picker is open */
 		readonly picking: string | null
+		/** the page shown: its name is changed here while no layer is selected */
+		readonly page: { readonly name: string } | undefined
+		/** the frames the selected layer could go into: not itself, nor anything in it */
+		readonly frames: ReadonlyArray<{ readonly id: string; readonly name: string }>
 		readonly to: InspectorTo<M>
 	},
 ) => {
 	const { layer, to, locked } = options
 	if (layer === undefined) {
-		return h.aside
-			.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
-			.children(h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."))
+		return h.aside.attrs({ "aria-label": "Inspector", ...sx(styles.root) }).children(
+			options.page !== undefined &&
+				h.section.attrs({ "aria-label": "Page", ...sx(styles.group) }).children(
+					h.h3.attrs(sx(styles.heading)).children("Page"),
+					h.label.attrs(sx(styles.field)).children(
+						"Page name",
+						Input(h, { style: styles.control })
+							.key(`page:${options.page.name}`)
+							.attrs({ value: options.page.name, disabled: locked ? "" : undefined })
+							.on("change", ({ value }) => to.pageNamed(value.trim())),
+					),
+				),
+			h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
+		)
 	}
 	const field = (label: string, props: ReadonlyArray<string>, wide = false) =>
 		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
@@ -198,6 +217,25 @@ export const Inspector = <M>(
 					.attrs({ value: layer.name, disabled: locked ? "" : undefined })
 					.on("change", ({ value }) => to.named(value.trim())),
 			),
+			layer.parent !== null &&
+				options.frames.length > 1 &&
+				h.div.attrs(sx(styles.field, styles.wide)).children(
+					// the caption beside it, the name on the control: a label around a list of
+					// frames would be named by every frame in it
+					h.span.children("Inside"),
+					Select(h, { style: styles.control })
+						.key(`${layer.id}:inside:${layer.parent}`)
+						.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
+						.on("change", ({ value }) => to.moved(value))
+						.children(
+							options.frames.map((frame) =>
+								h.option
+									.key(frame.id)
+									.attrs({ value: frame.id, selected: frame.id === layer.parent ? "" : undefined })
+									.children(frame.name),
+							),
+						),
+				),
 			layer.kind === "text" &&
 				h.label.attrs(sx(styles.field, styles.wide)).children(
 					"Text",
