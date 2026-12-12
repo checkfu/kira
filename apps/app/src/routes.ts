@@ -29,6 +29,11 @@ export const AppRoute = Route.union({
 		params: { id: Schema.String },
 		search: { view: LayoutInAddress },
 	}),
+	// a saved view of a task list; `?layout=` is the layout chosen on its page, over the saved one
+	View: Route.make("/view/:id", {
+		params: { id: Schema.String },
+		search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
+	}),
 	ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
 	Docs: Route.make("/docs"),
 	Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
