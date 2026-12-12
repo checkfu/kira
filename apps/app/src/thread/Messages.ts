@@ -1,0 +1,47 @@
+import type { File as StoredFile } from "@kira/board/Files"
+import type { Message as Stored } from "@kira/board/Messages"
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+
+/** A message as the Thread read gives it: whether its words are from outside, and its files, come with it. */
+export type Message = Stored & {
+	readonly outside?: boolean
+	readonly files?: ReadonlyArray<StoredFile>
+	/** The Code sessions asked for in it. */
+	readonly sessions?: ReadonlyArray<string>
+	readonly emoji?: ReadonlyArray<{
+		readonly emoji: string
+		readonly members: ReadonlyArray<string>
+	}>
+}
+
+// What a thread's screen parts say: the panel answers them, a message's drawing sends them.
+export const ThreadMessage = UiSchema.TaggedEnum({
+	Sent: { text: Schema.String, request: Schema.String, files: Schema.Array(Schema.String) },
+	/** the composer's files now, and the browser's `File`s for any just added */
+	Attached: {
+		ids: Schema.Array(Schema.String),
+		added: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
+	},
+	Posted: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	ClickedReply: { id: Schema.String },
+	CanceledReply: {},
+	ClickedEdit: { id: Schema.String, body: Schema.String },
+	TypedEdit: { body: Schema.String },
+	CanceledEdit: {},
+	SavedEdit: { id: Schema.String, was: Schema.String },
+	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
+	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** the emoji picker under one message opened or closed */
+	ToggledPicker: { id: Schema.String, open: Schema.Boolean },
+	PickedEmoji: { id: Schema.String, emoji: Schema.String, on: Schema.Boolean },
+	/** a doc's comment thread settled, or opened again */
+	ClickedResolve: { id: Schema.String, resolved: Schema.Boolean },
+	ToggledResolved: {},
+	CanceledSpot: {},
+	ClickedQuote: { id: Schema.String },
+	PressedLine: { line: Schema.String, action: Schema.String },
+})
+export type ThreadMessage = typeof ThreadMessage.Type
