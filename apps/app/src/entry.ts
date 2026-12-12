@@ -6,7 +6,7 @@ import { FetchHttpClient } from "effect/http"
 import { app } from "./app.ts"
 import { MachinesOnline, RefreshCode } from "./Code.ts"
 import { KiraLayer } from "./Kira.ts"
-import { GetDoor } from "./Settings.ts"
+import { GetDoor } from "./settings/Door.ts"
 
 const Services = Layer.mergeAll(
 	KiraLayer,
