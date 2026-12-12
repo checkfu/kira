@@ -31,9 +31,23 @@ interface FileState {
 	readonly loose: Array<{ readonly before: string; readonly after: string }>
 }
 
+/** A piece of a file ending in a newline: where an edit stops says nothing of the file's last line. */
+const piece = (text: string) => (text === "" || text.endsWith("\n") ? text : `${text}\n`)
+
 /** A file's whole text, if known, then its unplaced edits, each after a line of its own. */
 const joined = (whole: string | null, loose: ReadonlyArray<string>) =>
-	[...(whole === null ? [] : [whole]), ...loose].join(`\n${UNPLACED}\n`)
+	loose.length === 0
+		? (whole ?? "")
+		: [...(whole === null ? [] : [whole]), ...loose].map(piece).join(`${UNPLACED}\n`)
+
+/**
+ * A path as the repository has it: the host clones it at /workspace/<name>, and
+ * a path under there is shown from the repository's top. Any other is left whole.
+ */
+export const pathIn = (path: string, root: string | undefined): string =>
+	root !== undefined && path.startsWith(`${root}/`) && path.length > root.length + 1
+		? path.slice(root.length + 1)
+		: path
 
 /** Where `part` stands in `text`, when it stands there exactly once. */
 const onlyPlace = (text: string, part: string): number | undefined => {
@@ -48,7 +62,11 @@ const onlyPlace = (text: string, part: string): number | undefined => {
  * The files a session's events changed, in the order first changed. A call
  * whose result was an error changed nothing, and is left out.
  */
-export const changesOf = (events: ReadonlyArray<CodeEvent>): SessionChanges => {
+export const changesOf = (
+	events: ReadonlyArray<CodeEvent>,
+	/** where the repository is cloned on the host, as /workspace/<name>; paths under it are shown from its top */
+	root?: string,
+): SessionChanges => {
 	const failed = new Set(
 		events
 			.filter((event) => event.type.endsWith("tool_result") && event.isError)
@@ -108,7 +126,7 @@ export const changesOf = (events: ReadonlyArray<CodeEvent>): SessionChanges => {
 			const looseBefore = state.loose.map((edit) => edit.before)
 			const looseAfter = state.loose.map((edit) => edit.after)
 			return {
-				path,
+				path: pathIn(path, root),
 				before: joined(state.before, looseBefore),
 				// a write does not say whether the file was there before: no status is claimed
 				after: joined(state.known, looseAfter),

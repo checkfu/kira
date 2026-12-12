@@ -1,6 +1,6 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { branchOf } from "@kira/board/CodeSessions"
-import { repoName } from "@kira/board/Projects"
+import { cloneRoot, repoName } from "@kira/board/Projects"
 import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -378,7 +378,10 @@ export const CodeSessionPage = Html.component({
 						? "didn't start"
 						: "ready for you"
 			// what its agent changed, folded from the feed: only once there is something
-			const changes = changesOf(model.events)
+			const changes = changesOf(
+				model.events,
+				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo),
+			)
 			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changesOpen = model.changesOpen && changes.files.length > 0
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(

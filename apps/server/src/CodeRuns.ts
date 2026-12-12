@@ -1,5 +1,5 @@
 import { branchOf } from "@kira/board/CodeSessions"
-import { repoName, vaultsOf } from "@kira/board/Projects"
+import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
 import { isRefused } from "@kira/board/Refused"
@@ -75,7 +75,7 @@ export const briefOf = (board: Board, project: string | null, session?: string):
 		found.repo === null || session === undefined
 			? ""
 			: [
-					`The project's repository, ${repoName(found.repo)}, is cloned at /workspace/${repoName(found.repo).split("/")[1] ?? ""}.`,
+					`The project's repository, ${repoName(found.repo)}, is cloned at ${cloneRoot(found.repo)}.`,
 					`Do your work on a branch named ${branchOf(session)}, commit it and push that branch.`,
 					"Never push to the repository's default branch, and never force a push.",
 					// a vault may hold a token for the code host's API, which lets `gh` open the pull request
