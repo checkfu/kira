@@ -916,4 +916,9 @@ CREATE TABLE code_says (
 ALTER TABLE code_sessions ADD COLUMN said INTEGER;
 ALTER TABLE code_sessions ADD COLUMN unsent INTEGER;
 `,
+	`
+-- an import read from a file the person uploaded holds the upload while it runs; once it ends,
+-- the upload is swept like any other nobody attached
+ALTER TABLE imports ADD COLUMN file TEXT;
+`,
 ]

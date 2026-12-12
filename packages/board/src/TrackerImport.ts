@@ -116,6 +116,8 @@ export const TrackerDocument = Schema.Struct({
 	issueId: Schema.NullOr(Schema.String),
 	/** The team it belongs to there, when it names one: a private team's stays out unless ticked in. */
 	teamId: Schema.NullOr(Schema.String),
+	/** The document it sits under there: it comes in under that one, which comes first. */
+	parentId: Schema.optional(Schema.NullOr(Schema.String)),
 })
 export type TrackerDocument = typeof TrackerDocument.Type
 
@@ -404,7 +406,8 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 
 	/**
 	 * A project's document becomes a doc at the top that names the project; an issue's sits
-	 * under its issue; any other goes to the top with no project. One whose project or issue did
+	 * under its issue; one under another document sits under that doc; any other goes to the top
+	 * with no project. One whose project or issue did
 	 * not come in (a private team not ticked in) stays out with it, and so does one that names
 	 * such a team itself. A doc that is here already is left as it is: it may have been edited
 	 * here since.
@@ -416,6 +419,13 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			}
 			const id = idOf(document.id)
 			if (board.docs.get(id) !== undefined) {
+				return false
+			}
+			const above =
+				document.parentId === undefined || document.parentId === null
+					? null
+					: idOf(document.parentId)
+			if (above !== null && board.docs.get(above) === undefined) {
 				return false
 			}
 			const issue = document.issueId === null ? null : idOf(document.issueId)
@@ -431,7 +441,13 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					id,
 					title: titleOf(document.title),
 					text: document.content.slice(0, DOC_TEXT),
-					...(issue !== null ? { home: `issue:${issue}` } : project !== null ? { project } : {}),
+					...(above !== null
+						? { home: `doc:${above}` }
+						: issue !== null
+							? { home: `issue:${issue}` }
+							: project !== null
+								? { project }
+								: {}),
 				},
 				actorAt(document.createdAt, document.creatorId),
 				keyOf("document", document.id),

@@ -2,10 +2,10 @@ import { readKey } from "@kira/board/GitHubKey"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ImportTracker } from "../src/ImportTracker.ts"
-import { StartImport } from "../src/Kira.ts"
+import { StartExportImport, StartImport } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
@@ -56,5 +56,32 @@ describe("starting an import from GitHub", () => {
 			})
 			yield* page.expect(HtmlLocator.label("Token, for a private repository")).toHaveValue("")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, starts)), Effect.runPromise)
+	})
+
+	it("sends a docs export as the person picks it, saying pictures stay behind", async () => {
+		const { layer } = world()
+		const sent: Array<string> = []
+		const exports = StartExportImport.toLayer(
+			Effect.succeed(({ file }) =>
+				Effect.sync(() => {
+					sent.push(file.name)
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "A docs export (.zip)" }))
+			yield* page.expect(Locator.text("Pictures and other files in it stay behind")).toExist()
+			// no key to paste for this one
+			yield* page.expect(HtmlLocator.label("API key")).toBeAbsent()
+			yield* page.change(HtmlLocator.label("Docs export"), {
+				files: [
+					new File([new Uint8Array([80, 75, 5, 6])], "export.zip", { type: "application/zip" }),
+				],
+			})
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, ["export.zip"])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, exports)), Effect.runPromise)
 	})
 })

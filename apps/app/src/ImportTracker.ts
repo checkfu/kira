@@ -11,9 +11,12 @@ import {
 	People,
 	peopleOf,
 	RefreshImports,
+	StartExportImport,
 	StartImport,
 	StopImport,
 } from "./Kira.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { importChangesHref } from "./routes.ts"
 import { githubKey } from "@kira/board/GitHubKey"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
@@ -36,11 +39,12 @@ const WATCH = "3 seconds"
 /** A person there, as a member here or kept as a contact (""). */
 const CONTACT = ""
 
-const Source = Schema.Literals(["tracker", "github"])
+const Source = Schema.Literals(["tracker", "github", "workspace"])
 
 const ImportTrackerMessage = UiSchema.TaggedEnum({
 	ChoseSource: { source: Source },
 	TypedRepos: { repos: Schema.String },
+	PickedExport: { file: Schema.instanceOf(File) },
 	TypedKey: { key: Schema.String },
 	ClickedStart: {},
 	Started: { error: Schema.NullOr(Schema.String) },
@@ -155,6 +159,14 @@ export const ImportTracker = Html.component({
 		return ImportTrackerMessage.match(message, {
 			ChoseSource: ({ source }) => $.evolve({ source, key: "", error: null }),
 			TypedRepos: ({ repos }) => $.evolve({ repos, error: null }),
+			PickedExport: ({ file }) =>
+				$.model.busy
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(
+							StartExportImport.make({ file }).pipe(
+								Command.map(({ error }) => ImportTrackerMessage.Started({ error })),
+							),
+						),
 			TypedKey: ({ key }) => $.evolve({ key, error: null }),
 			ClickedStart: () => {
 				const github = $.model.source === "github"
@@ -224,6 +236,30 @@ export const ImportTracker = Html.component({
 				.on("click", ImportTrackerMessage.ClickedStop({ id }))
 				.children("Stop")
 		const github = model.source === "github"
+		/** For a docs export: the file, which starts the import once picked. */
+		const exportView = () => [
+			h.p
+				.attrs(sx(styles.hint))
+				.children(
+					"Pick a docs export (.zip). Each page comes in as a doc, nested as it was, and each table of rows as a doc with the rows in it. Pictures and other files in it stay behind, with their links left as text.",
+				),
+			FileField(h, {
+				key: "docs-export",
+				props: {
+					label: "Docs export",
+					accept: { types: [".zip", "application/zip"], typeLabel: "ZIP" },
+					value: [],
+					placeholder: model.busy ? "Sending it up…" : "Drop a docs export, or pick one",
+					disabled: model.busy,
+				},
+				onEmit: only({
+					RequestedPick: ({ files }) => {
+						const [file] = files
+						return file === undefined ? undefined : ImportTrackerMessage.PickedExport({ file })
+					},
+				}),
+			}),
+		]
 		const openView = () => {
 			if (open === undefined) {
 				return [
@@ -235,51 +271,55 @@ export const ImportTracker = Html.component({
 						options: [
 							{ value: "tracker", label: "Another tracker" },
 							{ value: "github", label: "GitHub issues" },
+							{ value: "workspace", label: "A docs export (.zip)" },
 						],
 						onChange: (value) =>
 							ImportTrackerMessage.ChoseSource({
-								source: value === "github" ? "github" : "tracker",
+								source: value === "github" || value === "workspace" ? value : "tracker",
 							}),
 					}),
-					h.p
-						.attrs(sx(styles.hint))
-						.children(
-							github
-								? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: Kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
-								: "Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
-						),
-					h.form
-						.attrs(sx(styles.row))
-						.on("submit", () => ImportTrackerMessage.ClickedStart())
-						.children(
-							github &&
+					...(model.source === "workspace" ? exportView() : []),
+					model.source !== "workspace" &&
+						h.p
+							.attrs(sx(styles.hint))
+							.children(
+								github
+									? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: Kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
+									: "Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
+							),
+					model.source !== "workspace" &&
+						h.form
+							.attrs(sx(styles.row))
+							.on("submit", () => ImportTrackerMessage.ClickedStart())
+							.children(
+								github &&
+									Input(h, { style: styles.grow })
+										.attrs({
+											name: "github-repos",
+											"aria-label": "Repositories",
+											placeholder: "owner/name, owner/other",
+											autocomplete: "off",
+											spellcheck: "false",
+											readonly: model.busy ? "" : undefined,
+										})
+										.value(model.repos)
+										.on("input", ({ value }) => ImportTrackerMessage.TypedRepos({ repos: value })),
 								Input(h, { style: styles.grow })
 									.attrs({
-										name: "github-repos",
-										"aria-label": "Repositories",
-										placeholder: "owner/name, owner/other",
+										type: "password",
+										name: github ? "github-token" : "tracker-key",
+										"aria-label": github ? "Token, for a private repository" : "API key",
+										placeholder: github ? "Token (private only)" : "API key",
 										autocomplete: "off",
 										spellcheck: "false",
 										readonly: model.busy ? "" : undefined,
 									})
-									.value(model.repos)
-									.on("input", ({ value }) => ImportTrackerMessage.TypedRepos({ repos: value })),
-							Input(h, { style: styles.grow })
-								.attrs({
-									type: "password",
-									name: github ? "github-token" : "tracker-key",
-									"aria-label": github ? "Token, for a private repository" : "API key",
-									placeholder: github ? "Token (private only)" : "API key",
-									autocomplete: "off",
-									spellcheck: "false",
-									readonly: model.busy ? "" : undefined,
-								})
-								.value(model.key)
-								.on("input", ({ value }) => ImportTrackerMessage.TypedKey({ key: value })),
-							Button(h, { size: "sm", emphasis: "outline", type: "submit" })
-								.attrs({ disabled: model.busy || !startable(model) ? "" : undefined })
-								.children(model.busy ? "Starting…" : "Start"),
-						),
+									.value(model.key)
+									.on("input", ({ value }) => ImportTrackerMessage.TypedKey({ key: value })),
+								Button(h, { size: "sm", emphasis: "outline", type: "submit" })
+									.attrs({ disabled: model.busy || !startable(model) ? "" : undefined })
+									.children(model.busy ? "Starting…" : "Start"),
+							),
 				]
 			}
 			if (open.state === "running") {

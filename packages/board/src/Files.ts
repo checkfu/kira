@@ -290,7 +290,12 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		 * files that were purged. Each key is answered once.
 		 */
 		sweep: (at: number): ReadonlyArray<string> => {
-			sql.run("DELETE FROM files WHERE home IS NULL AND uploaded_at <= ?", at - UPLOAD_LASTS)
+			// an upload an open import still reads stays until the import ends
+			sql.run(
+				`DELETE FROM files WHERE home IS NULL AND uploaded_at <= ? AND id NOT IN
+				(SELECT file FROM imports WHERE file IS NOT NULL AND state IN ('uploaded', 'running'))`,
+				at - UPLOAD_LASTS,
+			)
 			const gone = rows(sql, Blob, "SELECT blob FROM blobs_gone").map((row) => row.blob)
 			sql.run("DELETE FROM blobs_gone")
 			return gone

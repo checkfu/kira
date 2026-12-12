@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { makeTrackerImport, PAGED } from "@kira/board/TrackerImport"
 import type { Paged, TrackerPerson, TrackerTeam } from "@kira/board/TrackerImport"
+import { person } from "@kira/board/Values"
 import * as Cause from "effect/Cause"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -141,6 +142,12 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 				const people = yield* source.people
 				const teams = yield* source.teams
 				tracker.offer(people, teams)
+				// nobody to match and nothing private to tick in: starting it was the person's say
+				if (people.length === 0 && !teams.some((team) => team.private)) {
+					board.imports.confirm(id, {}, [], person(running.by, at))
+					yield* store.put(jobName(id), { ...state, phase: PAGED[0], failures: 0 })
+					return NOW
+				}
 				yield* store.put(jobName(id), { ...state, phase: "waiting", failures: 0 })
 				return IDLE
 			}

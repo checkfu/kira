@@ -11,6 +11,7 @@ import {
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
+import * as Stream from "effect/Stream"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
@@ -28,6 +29,7 @@ import { makeFileRoutes } from "./FileRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
+import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
@@ -172,7 +174,17 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, value) => Effect.promise(() => state.raw.storage.put(key, value)),
 					delete: (key) => Effect.asVoid(Effect.promise(() => state.raw.storage.delete(key))),
 				}
-				const { imports, nudge } = yield* makeImportScheduling(board, jobStore, trackerUrl, tell)
+				const { imports, nudge } = yield* makeImportScheduling(
+					board,
+					jobStore,
+					trackerUrl,
+					tell,
+					// a docs export's bytes, read whole: an upload is at most 100 MB
+					(blob) =>
+						Effect.flatMap(bucket.get(blob), (found) =>
+							found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
+						).pipe(Effect.mapError(() => new UploadUnread())),
+				)
 				const tendMachines = makeMachineTending(board, machines)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
 				// hosted sessions that wait for a run have one asked for, behind the answer; none without a host

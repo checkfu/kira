@@ -6,7 +6,9 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
-import { makeImportRoutes } from "./ImportRoutes.ts"
+import { makeImportRoutes, WORKSPACE } from "./ImportRoutes.ts"
+import { workspaceSource } from "./WorkspaceExport.ts"
+import type { UploadUnread } from "./WorkspaceExport.ts"
 import { githubApi } from "./GitHubApi.ts"
 import { trackerApi } from "./TrackerApi.ts"
 
@@ -25,19 +27,29 @@ export const makeImportScheduling = (
 	store: JobStore,
 	trackerUrl: Option.Option<string>,
 	tell: Effect.Effect<void>,
+	/** an upload's bytes, by where they are kept: for a docs export */
+	readUpload: (blob: string) => Effect.Effect<Uint8Array | null, UploadUnread, RuntimeContext>,
 ) =>
 	Effect.gen(function* () {
 		// where imports from the tracker read; with no address, this workspace imports none
 		const tracker = Option.flatMap(trackerUrl, (url) =>
 			URL.canParse(url) ? Option.some(trackerApi(new URL(url))) : Option.none(),
 		)
+		// a docs export: the person's own upload, which the import holds while it runs
+		const reading = yield* Effect.context<RuntimeContext>()
+		const workspace = workspaceSource({
+			blobOf: board.imports.heldBlob,
+			read: (blob) => Effect.provideContext(readUpload(blob), reading),
+		})
 		// GitHub's issues: public repositories with no token, a private one with the person's own
 		const sourceFor: SourceFor = (source, key) =>
 			source === "tracker"
 				? Option.flatMap(tracker, (api) => Option.fromNullishOr(api(key)))
 				: source === "github"
 					? Option.fromNullishOr(githubApi(key))
-					: Option.none()
+					: source === WORKSPACE
+						? Option.fromNullishOr(workspace(key))
+						: Option.none()
 		const job = makeImportJob(board, store, sourceFor)
 		const made: StepHolder = {}
 		const again = (id: string, after: number, at: number) =>
