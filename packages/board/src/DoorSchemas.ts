@@ -889,6 +889,18 @@ export const Acts = {
 		does: "Rename a page of a design, named by its present name.",
 		input: Schema.Struct({ design: DocId, page: Schema.String, name: Title }),
 	},
+	DesignSetToken: {
+		does: "Set a token of a design: a value its layers share by name, such as brand and #3355ff. A layer uses it with DesignChange or DesignDraw as var(--brand), and every layer using it changes with it. Leave value out to delete the token. get with doc shows each page's frames defining them. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			token: Schema.String.annotate({
+				description: "Lower case words joined by hyphens: brand, space-2, text-muted",
+			}),
+			value: Schema.optional(
+				Schema.String.annotate({ description: "A CSS value: a color, a size, a font" }),
+			),
+		}),
+	},
 	DesignRemove: {
 		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
@@ -991,6 +1003,7 @@ export const COMMANDS = [
 	"DesignMove",
 	"DesignAddPage",
 	"DesignRenamePage",
+	"DesignSetToken",
 	"Undo",
 	"UndoSession",
 	"CodeStart",
