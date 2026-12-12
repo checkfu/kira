@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
 import { makeBots } from "./Bots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
+import { makePullRequests } from "./PullRequests.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import type { CodeSession, NewHostedSession } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
@@ -28,7 +29,7 @@ import { makeUpdates, updateType } from "./Updates.ts"
 import { emailOf, makePeople, personOnly } from "./People.ts"
 import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
-import { makeProjects, projectType } from "./Projects.ts"
+import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords } from "./Records.ts"
@@ -231,6 +232,25 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			}
 			return made
 		})
+	const pullRequests = makePullRequests(sql, {
+		// one read of the standing projects that have a repository, matched on owner/name
+		projectsOn: (repo) =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, repo: Schema.String }),
+				"SELECT id, repo FROM projects WHERE archived = 0 AND repo IS NOT NULL",
+			)
+				.filter((project) => repoName(project.repo).toLowerCase() === repo)
+				.map((project) => project.id),
+		prefix: () => prefix(),
+		issueByNumber: (number) => issues.byNumber(number),
+		issueHistory: (id) => records.history("issue", id),
+		moveIssue: (id, was, to, actor, key) => {
+			issues.edit(id, "status", was, to, actor, key)
+		},
+		sessionExists: (id) => code.get(id) !== undefined,
+		beat: () => records.beat(),
+	})
 	const imports = makeImports(sql)
 	const prefix = (): string => setting("prefix") ?? FIRST_PREFIX
 	const setPrefix = (to: string) => {
@@ -276,6 +296,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		docs,
 		suggestions,
 		designs,
+		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
+		pullRequests,
 		code: {
 			...code,
 			host,

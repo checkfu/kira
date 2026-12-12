@@ -40,6 +40,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
+import { pullRequestWords } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -325,7 +326,10 @@ export const CodeSessionPage = Html.component({
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const card = sessionOf(h.queries.detail)
 			// the issue it works on, as it stands
-			const worksOn = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.issue ?? null
+			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+			const worksOn = detail?.issue ?? null
+			// the newest pull request from its branch, as the code host told of it
+			const pull = detail?.pullRequests[0]
 			const prefix = prefixShown(h.queries.me)
 			// a session on a person's machine is its terminal, not a conversation
 			if (card !== undefined && card.machine !== null) {
@@ -413,6 +417,21 @@ export const CodeSessionPage = Html.component({
 								...sx(styles.chip),
 							})
 							.children(FrameIcon(h, "branch", 12), repoName(project.repo)),
+					pull !== undefined &&
+						h.a
+							.attrs({
+								href: pull.url,
+								target: "_blank",
+								rel: "noopener noreferrer",
+								"aria-label": `Pull request #${pull.number}, ${pullRequestWords(pull.state)}, on GitHub`,
+								title: pull.title,
+								"data-outside": "",
+								...sx(styles.chip),
+							})
+							.children(
+								FrameIcon(h, "branch", 12),
+								`#${pull.number} ${pullRequestWords(pull.state)}`,
+							),
 					h.span.attrs(sx(styles.grow)),
 					card !== undefined &&
 						h.span

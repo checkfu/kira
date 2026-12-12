@@ -223,6 +223,7 @@ export const handlers = (
 							: { id: parent.id, number: parent.number, title: parent.title },
 					subIssues: board.issues.subIssuesOf(issue.id),
 					links: board.links.of("issue", issue.id),
+					pullRequests: board.pullRequests.fixing(issue.id),
 				}
 			}),
 		IssueFile: ({ issue, key }, { headers }) =>
@@ -338,6 +339,7 @@ export const handlers = (
 						worksOn === undefined
 							? null
 							: { id: worksOn.id, number: worksOn.number, title: worksOn.title },
+					pullRequests: board.pullRequests.ofSession(id),
 				}
 			}),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>

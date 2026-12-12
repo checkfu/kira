@@ -2,6 +2,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
+import type { PullRequest } from "@kira/board/PullRequests"
 import { IssuePage } from "../src/IssuePage.ts"
 import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
 
@@ -33,6 +34,7 @@ const detail = {
 	parent: null,
 	subIssues: [],
 	links: [],
+	pullRequests: [] as ReadonlyArray<PullRequest>,
 }
 
 const me = { email: "ada@example.com", name: "Ada", prefix: "KIR" }
@@ -75,6 +77,30 @@ describe("the issue page, under the description", () => {
 	it("shows no empty headings", () => {
 		scene(detail, (s) => {
 			s.expect(heading("Sub-issues")).toBeAbsent().expect(Locator.text("No files yet")).toBeAbsent()
+			s.expect(heading("Pull requests")).toBeAbsent()
+		})
+	})
+
+	it("lists the pull requests that say they fix it, each a link out with how it stands", () => {
+		const pull: PullRequest = {
+			id: "acme/web#7",
+			repo: "acme/web",
+			number: 7,
+			title: "Make login work",
+			url: "https://github.com/acme/web/pull/7",
+			state: "merged",
+			session: null,
+			outside: true,
+		}
+		scene({ ...detail, pullRequests: [pull] }, (s) => {
+			s.expect(heading("Pull requests"))
+				.toHaveCount(1)
+				.expect(Locator.text("Make login work"))
+				.toHaveCount(1)
+				.expect(Locator.text("#7"))
+				.toHaveCount(1)
+				.expect(Locator.text("merged"))
+				.toHaveCount(1)
 		})
 	})
 })

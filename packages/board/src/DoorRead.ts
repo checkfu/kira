@@ -7,6 +7,7 @@ import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
+import { systemName } from "./Values.ts"
 import type {
 	DocBlock,
 	ActivityLine,
@@ -69,6 +70,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	const actors = () => {
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		return (line: Change) => {
+			if (line.kind === "system") {
+				return systemName(line.by)
+			}
 			const person = names.get(line.for ?? line.by) ?? line.for ?? line.by
 			const via = line.kind === "agent" ? board.botName(line.by) : undefined
 			return via === undefined ? person : `${person} via ${via}`

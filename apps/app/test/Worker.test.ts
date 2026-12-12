@@ -65,6 +65,22 @@ describe("the gate in front of the board", () => {
 		assert.deepStrictEqual(await answer.json(), { as: null })
 	})
 
+	it("passes the code host's webhook on with no page's word and nobody's name: its signature is its gate", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask(
+			"/api/code/github",
+			{
+				method: "POST",
+				// GitHub sends no origin; whatever else it claims, it names nobody
+				headers: { [ACTOR_HEADER]: "eve@example.com", "x-github-event": "pull_request" },
+				body: "{}",
+			},
+			signedIn("ada@example.com"),
+		)
+		assert.deepStrictEqual(await answer.json(), { as: null })
+		assert.strictEqual(sent[0]?.headers.get("x-github-event"), "pull_request")
+	})
+
 	it("refuses a command or a read sent from another site's page", async () => {
 		const { sent, ask } = setUp()
 		const answer = await ask(
