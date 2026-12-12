@@ -1,7 +1,6 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { dayLabel } from "./Dates.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
-import { FilesOn } from "./FilesOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
@@ -34,7 +33,10 @@ import {
 	projectStatusField,
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
-import { ActivityFeed } from "./ActivityFeed.ts"
+import { activityLines } from "./ActivityFeed.ts"
+import { DescriptionOn } from "./DescriptionOn.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
@@ -87,7 +89,6 @@ import { FollowButton } from "./Follow.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
-	TypedDescription: { description: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	ChangedDescription: { description: Schema.String },
 	OpenedPicker: { key: ProjectPickerKey },
@@ -95,7 +96,12 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
-	ClickedCopy: { text: Schema.String, title: Schema.String },
+	ClickedCopy: {
+		text: Schema.String,
+		title: Schema.String,
+		/** a path on this site: its whole address is copied */
+		here: Schema.optional(Schema.Boolean),
+	},
 	ClickedArchive: { archived: Schema.Boolean },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
@@ -109,7 +115,6 @@ type ProjectPageMessage = typeof ProjectPageMessage.Type
 /** A page too narrow for its properties beside it. */
 
 const styles = stylex.create({
-	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 96 },
 	summary: {
 		display: "flex",
 		alignItems: "center",
@@ -229,7 +234,6 @@ export const ProjectPage = Html.component({
 		picker: ProjectPickerState,
 		typing: Schema.Struct({
 			title: Schema.optional(Schema.String),
-			description: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
 		/** the change GoBack is being asked about, while its dialog is open */
@@ -274,7 +278,6 @@ export const ProjectPage = Html.component({
 			}
 			return ProjectPageMessage.match(message, {
 				TypedTitle: ({ title }) => $.evolve({ typing: (t) => ({ ...t, title }) }),
-				TypedDescription: ({ description }) => $.evolve({ typing: (t) => ({ ...t, description }) }),
 				ChangedTitle: ({ title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
 					const done = $.evolve({ typing: ({ title: _, ...t }) => t })
@@ -282,8 +285,7 @@ export const ProjectPage = Html.component({
 						? done
 						: save({ title: line }).evolve({ typing: ({ title: _, ...t }) => t })
 				},
-				ChangedDescription: ({ description }) =>
-					save({ description }).evolve({ typing: ({ description: _, ...t }) => t }),
+				ChangedDescription: ({ description }) => save({ description }),
 				OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
 				ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
 				TypedQuery: ({ query }) =>
@@ -293,7 +295,8 @@ export const ProjectPage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
 				},
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
-				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				ClickedCopy: ({ text, title, here }) =>
+					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
 				ClickedArchive: ({ archived }) => {
 					const projectId = $.props.id
 					return $.evolve({ error: null }).run(
@@ -498,7 +501,8 @@ const projectActions = (h: Html.H<ProjectPageMessage>, project: DetailedProject)
 		"link",
 		"Copy project link",
 		ProjectPageMessage.ClickedCopy({
-			text: `${location.origin}${projectHref(project.id)}`,
+			text: projectHref(project.id),
+			here: true,
 			title: `Copied the link to ${project.title}`,
 		}),
 	),
@@ -519,7 +523,6 @@ const projectView = (
 		readonly goingBack: number | null
 		readonly typing: {
 			readonly title?: string | undefined
-			readonly description?: string | undefined
 		}
 	},
 	people: ReadonlyArray<Person>,
@@ -547,45 +550,62 @@ const projectView = (
 				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
 				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value })),
 			summary(h, project, people),
-			h.textarea
-				.attrs({
-					"aria-label": "Description",
-					placeholder: "Write a description, a project brief, or collect ideas…",
-					...sx(record.field, styles.description),
-				})
-				.value(model.typing.description ?? project.description)
-				.on("input", ({ value }) => ProjectPageMessage.TypedDescription({ description: value }))
-				.on("change", ({ value }) => ProjectPageMessage.ChangedDescription({ description: value })),
+			// the description, then what is on the project: each part a line of its own once it
+			// holds something, and one small control in the last row until then
+			h.div.attrs(sx(quiet.row)).children(
+				DescriptionOn(h, {
+					key: `description:${project.id}`,
+					props: {
+						homeType: "project",
+						home: project.id,
+						text: project.description,
+						quiet: true,
+					},
+					onEmit: ({ description }) => ProjectPageMessage.ChangedDescription({ description }),
+				}),
+				AttachmentsOn(h, {
+					key: `attachments:${project.id}`,
+					props: { homeType: "project", home: project.id, quiet: true },
+				}),
+				DocsOn(h, {
+					key: `docs:${project.id}`,
+					props: {
+						homeType: "project",
+						home: project.id,
+						readOnly: project.archived,
+						quiet: true,
+					},
+				}),
+			),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
-			FilesOn(h, {
-				key: `files:${project.id}`,
-				props: { homeType: "project", home: project.id },
-			}),
-			DocsOn(h, {
-				key: `docs:${project.id}`,
-				props: { homeType: "project", home: project.id, readOnly: project.archived },
-			}),
-			AttachmentsOn(h, {
-				key: `attachments:${project.id}`,
-				props: { homeType: "project", home: project.id },
-			}),
 			latestView(h, project.id, latest, actors, now),
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
+			// one stream: what changed and what was said, in the order it happened, then the composer
 			ThreadPanel(h, {
 				key: `thread:${project.id}`,
-				props: { homeType: "project", home: project.id, archived: project.archived },
-			}),
-			ActivityFeed(h, {
-				now,
-				activity,
-				actors,
-				record: { what: "project", fields: projectFields(people) },
-				links,
-				prefix,
-				undo: (seq) => ProjectPageMessage.ClickedUndo({ seq }),
-				goBack: (seq) => ProjectPageMessage.ClickedGoBack({ seq }),
+				props: {
+					homeType: "project",
+					home: project.id,
+					archived: project.archived,
+					heading: "Activity",
+					lines: activityLines({
+						activity,
+						actors,
+						record: { what: "project", fields: projectFields(people) },
+						links,
+						prefix,
+						undo: true,
+						goBack: true,
+					}),
+				},
+				onEmit: only({
+					PressedLine: ({ line, action }) =>
+						action === "undo"
+							? ProjectPageMessage.ClickedUndo({ seq: Number(line) })
+							: ProjectPageMessage.ClickedGoBack({ seq: Number(line) }),
+				}),
 			}),
 			model.goingBack !== null &&
 				GoBackDialog(h, {
