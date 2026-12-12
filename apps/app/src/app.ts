@@ -31,7 +31,7 @@ import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { StarredLinks } from "./Stars.ts"
 import { AppRoute, codeHref, inboxHref, numberOfKey } from "./routes.ts"
-import type { InboxShows } from "./routes.ts"
+import type { InboxList } from "./routes.ts"
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
@@ -258,13 +258,13 @@ export const app = createApp({
 		const onInbox =
 			route._tag === "Inbox" || route._tag === "InboxFilter" || route._tag === "InboxNotice"
 		const notice = route._tag === "InboxNotice" ? route.params.notice : null
-		const shows: InboxShows =
+		const shows: InboxList =
 			route._tag === "InboxFilter" || route._tag === "InboxNotice" ? route.params.filter : "all"
 		const inboxLink = (
-			to: InboxShows,
+			to: InboxList,
 			label: string,
 			icon: Parameters<typeof FrameIcon>[1],
-			which: "all" | "mention" | "assigned",
+			which: "all" | "mention" | "assigned" | "approvals",
 		) =>
 			h.a
 				.attrs({
@@ -373,6 +373,7 @@ export const app = createApp({
 												inboxLink("all", "All", "inbox", "all"),
 												inboxLink("mentions", "Mentions", "chat", "mention"),
 												inboxLink("assigned", "Assigned", "person", "assigned"),
+												inboxLink("approvals", "Approvals", "check", "approvals"),
 											)
 									: h.div.attrs(sx(styles.sidebar)).children(
 											h.h2.attrs(sx(styles.heading)).children("Home"),
@@ -414,7 +415,11 @@ export const app = createApp({
 						panel:
 							notice === null
 								? null
-								: InboxSubject(h, { key: `inbox-subject:${notice}`, props: { notice, shows } }),
+								: InboxSubject(h, {
+										key: `inbox-subject:${notice}`,
+										// a notice is only ever open beside one of the notice lists
+										props: { notice, shows: shows === "approvals" ? "all" : shows },
+									}),
 					},
 				}),
 		})

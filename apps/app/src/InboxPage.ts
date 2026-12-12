@@ -98,7 +98,7 @@ const InboxPageMessage = UiSchema.TaggedEnum({
 export const InboxPage = Html.component({
 	name: "InboxPage",
 	props: Schema.Struct({
-		shows: Schema.Literals(["all", "mentions", "assigned"]),
+		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
 		open: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({}),
@@ -141,6 +141,7 @@ export const InboxPage = Html.component({
 				h.props.shows === "all" ||
 				notice.reason === (h.props.shows === "mentions" ? "mention" : "assigned"),
 		)
+		const { shows } = h.props
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
 		const actors = actorsOf(h.queries.people, h.queries.agents)
@@ -151,34 +152,49 @@ export const InboxPage = Html.component({
 					{ label: "Inbox", href: inboxHref("all") },
 					...(h.props.shows === "all"
 						? []
-						: [{ label: h.props.shows === "mentions" ? "Mentions" : "Assigned" }]),
+						: [
+								{
+									label: { mentions: "Mentions", assigned: "Assigned", approvals: "Approvals" }[
+										h.props.shows
+									],
+								},
+							]),
 				],
 			},
 			h.div
 				.attrs(sx(styles.body))
 				.onMount(ListPageKeys())
 				.children(
-					h.props.shows === "all" && ApprovalCards(h, { key: "approvals" }),
-					failed
-						? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
-						: Inbox(h, {
-								key: "inbox",
+					h.props.shows === "all" &&
+						ApprovalCards(h, { key: "approvals", props: { whenNone: null } }),
+					shows === "approvals"
+						? ApprovalCards(h, {
+								key: "approvals",
 								props: {
-									label: "Inbox",
-									items: shown.map((notice) => rowOf(notice, prefix, actors, h.props.shows)),
-									current: h.props.open,
-									now: new Date().toISOString(),
-									loading: inbox === undefined,
-									preview: "two-lines",
-									empty:
-										"Nothing needs you. Mentions, assignments and replies on what you follow show here.",
+									whenNone:
+										"Nothing waits for a yes. A command an agent sends that is too big to run by itself shows here.",
 								},
-								onEmit: only({
-									RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
-									RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
-									RequestedDone: ({ item }) => InboxPageMessage.Done({ item }),
+							})
+						: failed
+							? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
+							: Inbox(h, {
+									key: "inbox",
+									props: {
+										label: "Inbox",
+										items: shown.map((notice) => rowOf(notice, prefix, actors, shows)),
+										current: h.props.open,
+										now: new Date().toISOString(),
+										loading: inbox === undefined,
+										preview: "two-lines",
+										empty:
+											"Nothing needs you. Mentions, assignments and replies on what you follow show here.",
+									},
+									onEmit: only({
+										RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
+										RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
+										RequestedDone: ({ item }) => InboxPageMessage.Done({ item }),
+									}),
 								}),
-							}),
 				),
 		)
 	},
