@@ -9,8 +9,14 @@ import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
 
-/** How long ago a moment was, shortly: "just now", "5m ago", "3d ago". */
-export const ago = (at: number, now = Date.now()) => {
+/**
+ * How long ago a moment was, shortly: "just now", "5m ago", "3d ago". `now` is the shell's
+ * shared time (`nowOf(h)`); before its first reading it is null and this says nothing.
+ */
+export const ago = (at: number, now: number | null) => {
+	if (now === null) {
+		return ""
+	}
 	const seconds = Math.max(0, (now - at) / 1000)
 	const steps: ReadonlyArray<[number, string]> = [
 		[60 * 60 * 24 * 365, "y"],

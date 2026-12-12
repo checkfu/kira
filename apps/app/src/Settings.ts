@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { ago, DAY } from "./Dates.ts"
 import { ImportData } from "./ImportData.ts"
 import { ImportTracker } from "./ImportTracker.ts"
@@ -331,7 +332,7 @@ const copyButton = (h: H, value: string, title: string) =>
 export const Settings = Html.component({
 	name: "Settings",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	/** the section its address names (/settings/members), when it was opened by an address */
 	props: Schema.Struct({ at: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({
@@ -481,6 +482,7 @@ export const Settings = Html.component({
 			}),
 		view: (h, model) => {
 			const page = pageOf(h, model.section, model.scheme, {
+				now: nowOf(h),
 				me: Option.getOrUndefined(AsyncResult.value(h.queries.me)),
 				prefix: prefixShown(h.queries.me),
 				directory: h.queries.directory,
@@ -567,6 +569,8 @@ export const Settings = Html.component({
 	.pipe(Component.provide(CopyText.layer))
 
 interface PageData {
+	/** the shell's shared time, for "5m ago" and "since yesterday" */
+	readonly now: number | null
 	readonly me: { readonly email: string; readonly name: string } | undefined
 	readonly prefix: string
 	readonly directory: DirectoryQuery
@@ -594,6 +598,7 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
 		: failureText(failure)
 
 function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
+	const { now } = data
 	const header = (title: string, lede: string) => [
 		h.h2.attrs(sx(styles.title)).children(title),
 		h.p.attrs(sx(styles.lede)).children(lede),
@@ -764,7 +769,8 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 								h.span.attrs(sx(styles.hint)).children(hint),
 							),
 						person.state === "active" &&
-							ButtonLink(h, changesSinceHref(person.email, Date.now() - DAY), {
+							now !== null &&
+							ButtonLink(h, changesSinceHref(person.email, now - DAY), {
 								size: "sm",
 								emphasis: "ghost",
 							})
@@ -811,7 +817,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 									Button(h, { size: "sm", emphasis: "outline" })
 										.on("click", SettingsMessage.ClickedWithdraw({ email: person.email }))
 										.children("Withdraw"),
-									`${person.email} · invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt)}`}`,
+									`${person.email} · invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
 								),
 							),
 						),

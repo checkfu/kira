@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { ago } from "./Dates.ts"
 import { OutsideMark } from "./Outside.ts"
 import type { File as StoredFile } from "@kira/board/Files"
@@ -126,6 +127,8 @@ const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
 
 export const ThreadPanel = Html.component({
 	name: "ThreadPanel",
+	// the shell's clock: this screen says how long ago things were
+	reads: { now: nowSource },
 	props: Schema.Struct({ homeType: HomeType, home: Schema.String, archived: Schema.Boolean }),
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
@@ -247,6 +250,7 @@ export const ThreadPanel = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.agents)
 		const top = messages.filter((m) => m.parent === null)
 		const shown: Shown = {
+			now: nowOf(h),
 			actors,
 			people: peopleOf(h.queries.people),
 			me: me?.email,
@@ -334,6 +338,8 @@ interface Shown {
 	readonly prefix: string
 	/** the message whose emoji picker is open */
 	readonly picking: string | null
+	/** the shell's shared time, for "5m ago" */
+	readonly now: number | null
 }
 
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
@@ -384,7 +390,7 @@ const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) =
 const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, people, me, editing, prefix, picking }: Shown,
+	{ actors, people, me, editing, prefix, picking, now }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 ) => {
@@ -410,7 +416,7 @@ const messageView = (
 						h.span
 							.attrs(sx(styles.muted))
 							.children(
-								`${ago(message.createdAt)}${message.updatedAt !== message.createdAt && !message.archived ? " · edited" : ""}`,
+								`${ago(message.createdAt, now)}${message.updatedAt !== message.createdAt && !message.archived ? " · edited" : ""}`,
 							),
 						message.outside === true && OutsideMark(h),
 					),

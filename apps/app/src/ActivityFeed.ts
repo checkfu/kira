@@ -210,6 +210,8 @@ export const ActivityFeed = <M>(
 		readonly undo?: ((seq: number) => M) | undefined
 		/** Sets the record back to how it was just after a line; offered on every line but the newest. */
 		readonly goBack?: ((seq: number) => M) | undefined
+		/** the shell's shared time, which the lines' "5m ago" count from */
+		readonly now: number | null
 	},
 ) =>
 	Feed(
@@ -230,6 +232,7 @@ export const ActivityFeed = <M>(
 			}
 		}),
 		options.actors,
+		options.now,
 		options.undo,
 		options.goBack,
 	)
@@ -239,6 +242,7 @@ export const Feed = <M>(
 	h: Html.H<M>,
 	activity: ReadonlyArray<Happened>,
 	people: ReadonlyArray<Actor>,
+	now: number | null,
 	undo?: (seq: number) => M,
 	goBack?: (seq: number) => M,
 ) =>
@@ -269,7 +273,7 @@ export const Feed = <M>(
 									datetime: new Date(event.at).toISOString(),
 									title: new Date(event.at).toLocaleString(),
 								})
-								.children(ago(event.at)),
+								.children(ago(event.at, now)),
 							event.outside === true && " ",
 							event.outside === true && OutsideMark(h),
 						),
