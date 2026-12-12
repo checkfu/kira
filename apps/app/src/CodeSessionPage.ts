@@ -24,7 +24,7 @@ import {
 import type { Turn } from "./CodeRun.ts"
 import { BotNames, Bots, CodeGet, failureText, GetMe, liveProjectsOf, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
-import { issueHref, projectHref } from "./routes.ts"
+import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { CodeTerminalPage } from "./CodeTerminalPage.ts"
@@ -162,6 +162,22 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	endedLine: {
+		margin: 0,
+		paddingBlock: space.md,
+		paddingInline: space.lg,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	endedLink: {
+		color: color.fg,
+		textDecoration: { default: "none", ":hover": "underline" },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 	starting: {
 		display: "flex",
 		alignItems: "center",
@@ -360,6 +376,8 @@ export const CodeSessionPage = Html.component({
 						: "starting"
 			const now = nowOf(h)
 			const starting = run === "starting" || (run === "failed" && model.retrying)
+			// its agent has started, by what the server heard: an empty transcript is still being read
+			const heard = card?.life._tag === "Hosted" && (card.life.ended || card.life.standing !== null)
 			// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
 			const stalled =
 				!model.retrying &&
@@ -494,10 +512,13 @@ export const CodeSessionPage = Html.component({
 									h.p
 										.attrs({
 											role: "status",
-											"aria-label": "Starting the agent",
+											"aria-label": heard ? "Reading the session" : "Starting the agent",
 											...sx(styles.starting),
 										})
-										.children(h.span.attrs(sx(styles.spinner)), "Starting the agent…"),
+										.children(
+											h.span.attrs(sx(styles.spinner)),
+											heard ? "Reading the session…" : "Starting the agent…",
+										),
 								turns.length === 0 &&
 									run === "failed" &&
 									!model.retrying &&
@@ -571,37 +592,52 @@ export const CodeSessionPage = Html.component({
 					),
 				h.div.attrs(sx(styles.dock)).children(
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-					Composer(h, {
-						key: h.props.id,
-						props: {
-							label: "Message the agent",
-							agentId: `code-composer:${h.props.id}`,
-							placeholder: starting
-								? "The agent is starting…"
-								: working
-									? "Queue another message…"
-									: "Tell the agent what to do next…",
-							busy: working,
-							running: working,
-							disabledReason:
-								card?.archived === true
-									? "This session is archived."
-									: card?.life._tag === "Hosted" && card.life.ended
-										? "This session has ended."
+					// over for good: nothing more is said to it, and a new session is where to go on
+					ended &&
+						h.p.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) }).children(
+							"This session has ended. What it said and changed stays here. ",
+							h.a
+								.attrs({
+									href:
+										worksOn === null ? codeHref() : codeFromIssueHref(issueKey(prefix, worksOn)),
+									...sx(styles.endedLink),
+								})
+								.children(
+									worksOn === null
+										? "Start a new session"
+										: `Start another on ${issueKey(prefix, worksOn)}`,
+								),
+						),
+					!ended &&
+						Composer(h, {
+							key: h.props.id,
+							props: {
+								label: "Message the agent",
+								agentId: `code-composer:${h.props.id}`,
+								placeholder: starting
+									? "The agent is starting…"
+									: working
+										? "Queue another message…"
+										: "Tell the agent what to do next…",
+								busy: working,
+								running: working,
+								disabledReason:
+									card?.archived === true
+										? "This session is archived."
 										: card !== undefined && card.owner !== me?.email
 											? `Only ${person} can message this session.`
 											: run !== "running"
 												? "Wait for the agent to start."
 												: null,
-							hints: false,
-						},
-						onEmit: (event) =>
-							event._tag === "Sent"
-								? CodeSessionMessage.SentMessage({ text: event.text })
-								: event._tag === "RequestedStop"
-									? CodeSessionMessage.RequestedStop()
-									: undefined,
-					}),
+								hints: false,
+							},
+							onEmit: (event) =>
+								event._tag === "Sent"
+									? CodeSessionMessage.SentMessage({ text: event.text })
+									: event._tag === "RequestedStop"
+										? CodeSessionMessage.RequestedStop()
+										: undefined,
+						}),
 				),
 			)
 		},
