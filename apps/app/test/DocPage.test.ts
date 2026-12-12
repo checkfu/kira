@@ -1,9 +1,9 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -139,6 +139,31 @@ describe("a doc's page", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Launch" }))
 			assert.strictEqual(board.docs.get("doc_a")?.project, "p1")
 			yield* page.expect(HtmlLocator.role("button", { name: "Project: Launch" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("downloads the doc as one markdown file, with the docs inside it", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+			board.docs.create(
+				{ id: "doc_b", title: "Notes", text: "Inside words.\n", home: "doc:doc_a" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		const services = Layer.merge(withOutside(layer), TestFiles.layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Download as markdown" }))
+			yield* TestHost.settle
+			const files = yield* TestFiles.downloads
+			assert.lengthOf(files, 1)
+			const file = files[0]
+			assert.strictEqual(file?.name, "Plan.md")
+			const text = file === undefined ? "" : yield* Effect.promise(() => file.text())
+			assert.include(text, "Words.")
+			assert.include(text, "Notes")
+			assert.include(text, "Inside words.")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 })
