@@ -5,6 +5,7 @@ import { and, KiraClient } from "./kira/Client.ts"
 import { WorkspaceData } from "./kira/Workspace.ts"
 import { IssuesData } from "./kira/Issues.ts"
 import { DocsData } from "./kira/Docs.ts"
+import { DesignsData } from "./kira/Designs.ts"
 import { CodeData } from "./kira/Code.ts"
 import { MessagesData } from "./kira/Messages.ts"
 import { NoticesData } from "./kira/Notices.ts"
@@ -75,6 +76,7 @@ export {
 	ReadDocVersion,
 	DocsData,
 } from "./kira/Docs.ts"
+export { AddLayer, Canvas, EditCanvas, DesignsData } from "./kira/Designs.ts"
 export {
 	CodeGet,
 	Machines,
@@ -180,6 +182,7 @@ const everything = pipe(
 	WorkspaceData,
 	and(IssuesData),
 	and(DocsData),
+	and(DesignsData),
 	and(CodeData),
 	and(MessagesData),
 	and(NoticesData),
