@@ -333,6 +333,29 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(inCard(), ["Hello there"])
 	})
 
+	it("adds a frame, a text and a rectangle by their letters", async () => {
+		const { board, layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.keydown(canvas, "f", { code: "KeyF" })
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			yield* page.keydown(canvas, "t", { code: "KeyT" })
+			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			yield* page.keydown(canvas, "r", { code: "KeyR" })
+			// with ⌘ the letter is the browser's
+			yield* page.keydown(canvas, "f", { code: "KeyF", meta: true })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const live = read(board).filter((each) => !each.deleted)
+		assert.strictEqual(live.filter((each) => each.parent === null).length, 2)
+		assert.strictEqual(
+			live.filter((each) => each.kind === "text" && each.content === "Text").length,
+			1,
+		)
+		assert.strictEqual(live.filter((each) => each.name === "Rectangle").length, 1)
+	})
+
 	it("moves the selected layer back among the layers beside it, and adds a page", async () => {
 		const { board, layer } = seeded()
 		const inCard = () =>

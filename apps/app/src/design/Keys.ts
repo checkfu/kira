@@ -28,6 +28,9 @@ export type DesignAction =
 	| "zoomReset"
 	| "fitAll"
 	| "fitSelected"
+	| "addFrame"
+	| "addText"
+	| "addBox"
 
 /** The modifiers exactly: those named held, the rest not. */
 const held =
@@ -93,6 +96,24 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Lock or unlock the selected layer",
 		action: "toggleLocked",
 		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyL",
+	},
+	{
+		keys: "f",
+		label: "Add a frame",
+		action: "addFrame",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyF",
+	},
+	{
+		keys: "t",
+		label: "Add a text in the selected frame",
+		action: "addText",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyT",
+	},
+	{
+		keys: "r",
+		label: "Add a rectangle in the selected frame",
+		action: "addBox",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyR",
 	},
 	{
 		keys: "]",

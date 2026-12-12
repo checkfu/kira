@@ -563,6 +563,38 @@ export const DesignPage = Html.component({
 		}
 		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
 		const untold = () => ($.model.gesture === null ? [] : [tell(null, $.model.aim)])
+		/** a frame, a text or a rectangle: into the selected frame, or beside the selected layer */
+		const addLayer = (kind: typeof Kind.Type) => {
+			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
+			if (page === undefined) {
+				return $.model
+			}
+			const { tops, inside } = arranged(layers, page.id)
+			// into the selected frame, or beside the selected layer; with none selected, onto the page
+			const frame = frameOf()
+			if (frame === undefined) {
+				// only a frame sits straight on a page
+				return added({
+					id: $.props.id,
+					kind: "frame",
+					home: { page: page.id },
+					place: placeBetween(tops.at(-1)?.place ?? "", null),
+					name: `Frame ${tops.length + 1}`,
+					styles: SCREEN,
+				})
+			}
+			const start = STARTS[kind]
+			return added({
+				id: $.props.id,
+				kind: start.kind,
+				home: { parent: frame },
+				place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+				name: start.name,
+				content: start.content,
+				styles: start.styles,
+			})
+		}
 		const edit = (changes: ReadonlyArray<Change>) =>
 			$.evolve({ error: null }).run(
 				EditCanvas.make({ id: $.props.id, changes }).pipe(
@@ -1115,6 +1147,17 @@ export const DesignPage = Html.component({
 						return fit(true)
 					case "fitSelected":
 						return fit(false)
+					// as the toolbar offers them: a frame on a page, a text or a rectangle in a frame
+					case "addFrame":
+						return readFile($.queries)?.archived === true ? $.model : addLayer("frame")
+					case "addText":
+						return selected === undefined || readFile($.queries)?.archived === true
+							? $.model
+							: addLayer("text")
+					case "addBox":
+						return selected === undefined || readFile($.queries)?.archived === true
+							? $.model
+							: addLayer("box")
 					case undefined:
 						return $.model
 				}
@@ -1234,37 +1277,7 @@ export const DesignPage = Html.component({
 				page === null
 					? $.evolve({ error: reason })
 					: $.evolve({ page, selected: null, camera: FIRST_VIEW, error: null }),
-			ClickedAdd: ({ kind }) => {
-				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
-				if (page === undefined) {
-					return $.model
-				}
-				const { tops, inside } = arranged(layers, page.id)
-				// into the selected frame, or beside the selected layer; with none selected, onto the page
-				const frame = frameOf()
-				if (frame === undefined) {
-					// only a frame sits straight on a page
-					return added({
-						id: $.props.id,
-						kind: "frame",
-						home: { page: page.id },
-						place: placeBetween(tops.at(-1)?.place ?? "", null),
-						name: `Frame ${tops.length + 1}`,
-						styles: SCREEN,
-					})
-				}
-				const start = STARTS[kind]
-				return added({
-					id: $.props.id,
-					kind: start.kind,
-					home: { parent: frame },
-					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
-					name: start.name,
-					content: start.content,
-					styles: start.styles,
-				})
-			},
+			ClickedAdd: ({ kind }) => addLayer(kind),
 			Added: ({ layer, reason }) =>
 				$.evolve({ error: reason, selected: layer ?? $.model.selected }),
 			Named: ({ name }) =>
@@ -1468,7 +1481,14 @@ export const DesignPage = Html.component({
 										: DesignPageMessage.Pointed(),
 								)
 								.children(
-									FrameIcon(h, ICON_OF[layer.kind]),
+									FrameIcon(
+										h,
+										layer.component
+											? "component"
+											: layer.master === null
+												? ICON_OF[layer.kind]
+												: "instance",
+									),
 									h.span.attrs(sx(styles.name)).children(labelOf(layer)),
 									talkedOf(layer) > 0 &&
 										h.span

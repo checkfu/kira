@@ -35,5 +35,11 @@ describe("a design's keys", () => {
 		// a plain copy is the browser's; Backspace with a modifier is not a delete
 		assert.isUndefined(actionOf(press("c", "KeyC", { mod: true })))
 		assert.isUndefined(actionOf(press("Backspace", "Backspace", { mod: true })))
+		// a tool by its letter, and only alone: ⌘R is the browser's reload
+		assert.strictEqual(actionOf(press("f", "KeyF")), "addFrame")
+		assert.strictEqual(actionOf(press("t", "KeyT")), "addText")
+		assert.strictEqual(actionOf(press("r", "KeyR")), "addBox")
+		assert.isUndefined(actionOf(press("r", "KeyR", { mod: true })))
+		assert.isUndefined(actionOf(press("T", "KeyT", { shift: true })))
 	})
 })
