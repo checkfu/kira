@@ -1,15 +1,16 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { EndCode, saidBy } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { FetchHttpClient } from "effect/http"
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import type { CodeChange } from "@kira/board/CodeFeed"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -74,6 +75,43 @@ const hosted = (owner: string, failed: boolean, run: "none" | "running" | "ended
 		[],
 		["sonnet"],
 	)
+
+/** A server whose feed for the session sends these events once, then nothing new. */
+const feeding = (changes: ReadonlyArray<CodeChange>) => {
+	const events = [
+		{ type: "user.message", text: "Fix the login bug", change: null },
+		...changes.map((change) => ({
+			type: "agent.tool_use",
+			text: change.path,
+			change,
+		})),
+	].map((each, n) => ({
+		seq: n + 1,
+		id: `e${n + 1}`,
+		at: "2026-01-01T00:00:00Z",
+		tool: each.type === "agent.tool_use" ? "edit" : null,
+		toolId: null,
+		kind: each.type === "agent.tool_use" ? "write" : null,
+		isError: false,
+		tokens: 0,
+		...each,
+	}))
+	return HttpClient.make((request) => {
+		const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
+		const body = events
+			.flatMap((event) =>
+				event.seq > after ? [`data: ${JSON.stringify({ _tag: "Event", event })}\n\n`] : [],
+			)
+			.join("")
+		return Effect.succeed(
+			HttpClientResponse.fromWeb(
+				request,
+				new Response(body, { headers: { "content-type": "text/event-stream" } }),
+			),
+		)
+		// the page asks by path, as a browser does on its own origin
+	}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+}
 
 // The feed asks the server, which is not here: it fails, and the page stands without it.
 
@@ -244,6 +282,44 @@ describe("which turns a bot asked for", () => {
 		assert.deepStrictEqual(
 			[...saidBy(turns.slice(0, 1), [{ field: "said", by: "agent_a", at: 0 }])],
 			[],
+		)
+	})
+
+	it("shows what its agent changed beside the conversation: a write, an edit placed in it, and one that is not", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const client = feeding([
+			{
+				path: "src/login.ts",
+				edits: [{ before: "", after: "one\ntwo\n" }],
+				whole: true,
+				cut: false,
+			},
+			{ path: "src/login.ts", edits: [{ before: "two", after: "TWO" }], whole: false, cut: false },
+			{
+				path: "src/login.ts",
+				edits: [{ before: "nine", after: "NINE" }],
+				whole: false,
+				cut: false,
+			},
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const button = HtmlLocator.role("button", { name: /Changes, 1 file/u })
+			yield* page.expect(button).toHaveAttribute("aria-pressed", "false")
+			yield* page.click(button)
+			const panel = HtmlLocator.role("complementary", { name: "Changes" })
+			yield* page.expect(panel).toExist()
+			yield* page.expect(panel).toHaveText(/not a diff of its branch/u)
+			// the edit is placed in the written text; the one whose text is not there stands on its own
+			yield* page.expect(Locator.text("TWO")).toExist()
+			yield* page.expect(Locator.text("NINE")).toExist()
+			yield* page.expect(Locator.text("two")).toBeAbsent()
+			yield* page.click(button)
+			yield* page.expect(panel).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
 		)
 	})
 })

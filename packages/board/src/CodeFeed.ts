@@ -7,6 +7,24 @@ import * as Schema from "effect/Schema"
  * depends on the host's.
  */
 
+/** The most of one text of a change the feed carries; `cut` says when there was more. */
+export const CHANGE_TEXT_MOST = 20_000
+
+/**
+ * What an edit or a write did to a file, as its agent asked for it: each edit's
+ * text before and after, or (`whole`) the file's whole new text. Not a diff of
+ * any branch: what the agent did in this session.
+ */
+export const CodeChange = Schema.Struct({
+	path: Schema.String,
+	edits: Schema.Array(Schema.Struct({ before: Schema.String, after: Schema.String })),
+	/** a write: the one edit's after is the whole file, its before unknown */
+	whole: Schema.Boolean,
+	/** some text was longer than CHANGE_TEXT_MOST and is cut there */
+	cut: Schema.Boolean,
+})
+export type CodeChange = typeof CodeChange.Type
+
 /** One thing that happened in a session. */
 export const CodeEvent = Schema.Struct({
 	/** its place in the session, counting from 1; the feed resumes after the last one seen */
@@ -27,6 +45,8 @@ export const CodeEvent = Schema.Struct({
 	isError: Schema.Boolean,
 	/** for the end of a turn: the tokens it used, in and out */
 	tokens: Schema.Int,
+	/** for an edit or a write: what it did to its file */
+	change: Schema.optional(Schema.NullOr(CodeChange)),
 })
 export type CodeEvent = typeof CodeEvent.Type
 

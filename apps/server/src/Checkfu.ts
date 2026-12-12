@@ -1,5 +1,6 @@
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
-import { CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
+import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
+import type { CodeChange } from "@kira/board/CodeFeed"
 import * as Config from "effect/Config"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -158,6 +159,74 @@ const inputLine = (input: unknown): string =>
 		},
 	})
 
+/** The inputs of an edit or a write, in the shapes coding agents give them. */
+const ChangeInput = Schema.Struct({
+	path: Schema.optional(Schema.String),
+	file_path: Schema.optional(Schema.String),
+	/** a write: the whole file */
+	content: Schema.optional(Schema.String),
+	edits: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				oldText: Schema.optional(Schema.String),
+				newText: Schema.optional(Schema.String),
+				old_string: Schema.optional(Schema.String),
+				new_string: Schema.optional(Schema.String),
+			}),
+		),
+	),
+	oldText: Schema.optional(Schema.String),
+	newText: Schema.optional(Schema.String),
+	old_string: Schema.optional(Schema.String),
+	new_string: Schema.optional(Schema.String),
+})
+const decodeChangeInput = Schema.decodeUnknownOption(ChangeInput)
+
+/**
+ * What a tool call did to a file, when its input is an edit or a write: each
+ * text at most CHANGE_TEXT_MOST characters. Null for any other call.
+ */
+export const changeOf = (input: unknown): CodeChange | null =>
+	Option.match(decodeChangeInput(input), {
+		onNone: () => null,
+		onSome: (i) => {
+			const path = i.path ?? i.file_path
+			if (path === undefined) {
+				return null
+			}
+			const pairs =
+				i.edits?.map((edit) => ({
+					before: edit.oldText ?? edit.old_string,
+					after: edit.newText ?? edit.new_string,
+				})) ??
+				(i.oldText !== undefined || i.old_string !== undefined
+					? [{ before: i.oldText ?? i.old_string, after: i.newText ?? i.new_string }]
+					: undefined)
+			const whole = pairs === undefined
+			const raw =
+				pairs ?? (i.content === undefined ? undefined : [{ before: "", after: i.content }])
+			if (
+				raw === undefined ||
+				raw.some((edit) => edit.before === undefined || edit.after === undefined)
+			) {
+				return null
+			}
+			let cut = false
+			const capped = (text: string) => {
+				if (text.length <= CHANGE_TEXT_MOST) {
+					return text
+				}
+				cut = true
+				return text.slice(0, CHANGE_TEXT_MOST)
+			}
+			const edits = raw.map((edit) => ({
+				before: capped(edit.before ?? ""),
+				after: capped(edit.after ?? ""),
+			}))
+			return { path, edits, whole, cut }
+		},
+	})
+
 const textOf = (content: (typeof StoredEvent.Type)["content"]) =>
 	content === undefined
 		? ""
@@ -181,6 +250,8 @@ const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 					: textOf(event.content),
 		tool: event.name ?? null,
 		toolId: event.tool_use_id ?? event.mcp_tool_use_id ?? null,
+		// an edit or a write: what it did, for the session's changes
+		...(isCall ? { change: changeOf(event.input) } : {}),
 		kind: event.tool_kind ?? null,
 		isError: event.is_error === true,
 		tokens:
