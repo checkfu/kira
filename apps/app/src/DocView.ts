@@ -1,0 +1,168 @@
+import type { IssueFilter } from "@kira/board/Issues"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Chosen, filterOf } from "./FilterBar.ts"
+import { issueFields } from "./fields.ts"
+import { issueHref } from "./routes.ts"
+import { GetMe, hasMoreIssues, Issues, loadedIssues, prefixShown, readFailed } from "./Kira.ts"
+import { text } from "./text.stylex.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A live list in a doc, drawn over its block: the issues a list's address asks for, as they are
+// now and as the reader may see them. It reads one page, the size the list page reads, and shows
+// the first rows of it; the heading and the last line open the list itself.
+
+/** How many rows a doc shows: the rest are a click away, on the list. */
+export const ROWS_SHOWN = 10
+
+const styles = stylex.create({
+	root: {
+		display: "flex",
+		flexDirection: "column",
+		paddingBlock: 6,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		pointerEvents: "auto",
+		backgroundColor: color.panel,
+	},
+	heading: {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		height: 28,
+		paddingInline: 12,
+		color: color.fg,
+		fontSize: text.base,
+		fontWeight: 500,
+		textDecoration: { default: "none", ":hover": "underline" },
+	},
+	list: { margin: 0, padding: 0, listStyle: "none" },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 30,
+		paddingInline: 12,
+		color: color.fg,
+		fontSize: text.base,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	key: { flexShrink: 0, minWidth: 56, color: color.muted, fontVariantNumeric: "tabular-nums" },
+	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: text.base },
+	more: {
+		paddingInline: 12,
+		paddingBlock: 6,
+		color: color.muted,
+		fontSize: text.base,
+		textDecoration: { default: "none", ":hover": "underline" },
+	},
+})
+
+const statusGlyph = (status: string) =>
+	issueFields
+		.find((field) => field.key === "status")
+		?.options?.find((option) => option.value === status)?.glyph
+
+/** The board's filter for what a list's address asks: the reader's own issues, for "mine". */
+const askedFilter = (
+	asked: {
+		readonly list: "all" | "mine"
+		readonly project: string | null
+		readonly chosen: Chosen
+	},
+	me: string | undefined,
+): IssueFilter | undefined => {
+	const base = {
+		...filterOf(asked.chosen),
+		...(asked.project === null ? {} : { project: asked.project }),
+	}
+	return asked.list === "mine" ? (me === undefined ? undefined : { ...base, assignee: me }) : base
+}
+
+export const DocView = Html.component({
+	name: "DocView",
+	props: Schema.Struct({
+		/** the block it is drawn over */
+		block: Schema.String,
+		/** the line's words: its heading */
+		label: Schema.String,
+		/** the list's own address */
+		href: Schema.String,
+		list: Schema.Literals(["all", "mine"]),
+		project: Schema.NullOr(Schema.String),
+		chosen: Chosen,
+	}),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		issues: {
+			query: Issues,
+			args: ({ props, queries }) => {
+				const me = AsyncResult.isSuccess(queries.me) ? queries.me.value.email : undefined
+				const filter = askedFilter(props, me)
+				return filter === undefined ? undefined : { filter, order: "board" as const }
+			},
+		},
+	},
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const prefix = prefixShown(h.queries.me)
+		const issues = loadedIssues(h.queries.issues)
+		const waiting =
+			AsyncResult.isInitial(h.queries.issues) || AsyncResult.isWaiting(h.queries.issues)
+		const shown = issues.slice(0, ROWS_SHOWN)
+		const more = issues.length - shown.length
+		return h.section
+			.attrs({
+				"data-database-for": h.props.block,
+				"aria-label": h.props.label,
+				...sx(styles.root),
+			})
+			.children(
+				h.a
+					.attrs({ href: h.props.href, ...sx(styles.heading) })
+					.children(FrameIcon(h, "board", 14), h.props.label),
+				readFailed(h.queries.issues)
+					? h.p
+							.attrs({ role: "alert", ...sx(styles.note) })
+							.children("This list could not be read.")
+					: issues.length === 0
+						? waiting
+							? null
+							: h.p.attrs(sx(styles.note)).children("No issues match this list.")
+						: h.ul.attrs(sx(styles.list)).children(
+								shown.map((issue) => {
+									const glyph = statusGlyph(issue.status)
+									return h.li
+										.key(issue.id)
+										.children(
+											h.a
+												.attrs({ href: issueHref(prefix, issue), ...sx(styles.row) })
+												.children(
+													glyph === undefined ? null : GlyphView(h, glyph, 14),
+													h.span.attrs(sx(styles.key)).children(`${prefix}-${issue.number}`),
+													h.span.attrs(sx(styles.title)).children(issue.title),
+												),
+										)
+								}),
+							),
+				more > 0 &&
+					h.a
+						.attrs({ href: h.props.href, ...sx(styles.more) })
+						.children(`${more}${hasMoreIssues(h.queries.issues) ? "+" : ""} more`),
+			)
+	},
+})

@@ -35,7 +35,9 @@ import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIs
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
+import { searchOf } from "./ListAddress.ts"
 import { AppRoute, projectHref } from "./routes.ts"
+import type { ListSearch } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
@@ -196,6 +198,8 @@ export const IssuesPage = Html.component({
 		list: IssueList,
 		/** from the address (`?view=board`), so a link and a reload keep it */
 		layout: Schema.Literals(["list", "board"]),
+		/** the filter in the address (`?status=todo`): the list starts with it */
+		chosen: Schema.optional(Chosen),
 		/** the saved view this page shows: the list starts as it was saved */
 		view: Schema.optional(
 			Schema.Struct({
@@ -258,7 +262,7 @@ export const IssuesPage = Html.component({
 		fresh: [],
 		outcomes: [],
 		palette: null,
-		chosen: $.props.view?.chosen ?? nothingChosen,
+		chosen: $.props.view?.chosen ?? $.props.chosen ?? nothingChosen,
 		filterMenu: null,
 	}),
 	update: ($, message) => {
@@ -272,26 +276,35 @@ export const IssuesPage = Html.component({
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
 		const draft = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		/**
+		 * The list's address for a layout and a filter, put in place of the one there: replaced, never
+		 * pushed, so choosing filters leaves one step in the history. A saved view keeps its own
+		 * address, with only the layout riding on it.
+		 */
+		const addressed = (layout: "list" | "board", chosen: Chosen) => {
+			const search: ListSearch & { readonly view?: "board" } = {
+				...(layout === "board" ? { view: "board" as const } : {}),
+				...searchOf(chosen),
+			}
+			const { project, list, view } = $.props
+			return Router.replace(
+				AppRoute,
+				view !== undefined
+					? AppRoute.View({ params: { id: view.id }, search: { layout } })
+					: project !== null
+						? AppRoute.ProjectIssues({ params: { id: project }, search })
+						: list === "mine"
+							? AppRoute.MyIssues({ search })
+							: list === "triage"
+								? AppRoute.Triage()
+								: AppRoute.Issues({ search }),
+			).pipe(Command.as(IssuesPageMessage.Went()))
+		}
+		const readdress = (layout: "list" | "board", chosen: Chosen) => $.run(addressed(layout, chosen))
 		return IssuesPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
 			// the layout lives in the address: choosing one replaces it, and the page follows
-			ChoseLayout: ({ layout }) => {
-				const search = layout === "board" ? { view: "board" as const } : {}
-				const { project, list, view } = $.props
-				return $.run(
-					Router.replace(
-						AppRoute,
-						// a saved view keeps its own address: the layout chosen here rides on it
-						view !== undefined
-							? AppRoute.View({ params: { id: view.id }, search: { layout } })
-							: project !== null
-								? AppRoute.ProjectIssues({ params: { id: project }, search })
-								: list === "mine"
-									? AppRoute.MyIssues({ search })
-									: AppRoute.Issues({ search }),
-					).pipe(Command.as(IssuesPageMessage.Went())),
-				)
-			},
+			ChoseLayout: ({ layout }) => readdress(layout, $.model.chosen),
 			Went: () => $.model,
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
@@ -299,9 +312,15 @@ export const IssuesPage = Html.component({
 				$.evolve({ filterMenu: (menu) => (menu === null ? null : { ...menu, query }) }),
 			PickedFilter: ({ value }) => {
 				const next = picked($.model.filterMenu, $.model.chosen, value)
-				return $.evolve({ filterMenu: next.menu, chosen: next.chosen })
+				const moved = $.evolve({ filterMenu: next.menu, chosen: next.chosen })
+				return next.chosen === $.model.chosen
+					? moved
+					: moved.run(addressed($.props.layout, next.chosen))
 			},
-			RemovedFilter: ({ field }) => $.evolve({ chosen: (chosen) => ({ ...chosen, [field]: [] }) }),
+			RemovedFilter: ({ field }) => {
+				const chosen = { ...$.model.chosen, [field]: [] }
+				return $.evolve({ chosen }).run(addressed($.props.layout, chosen))
+			},
 			ChangedComposer: ({ open }) =>
 				$.evolve({
 					draft: (d) =>
