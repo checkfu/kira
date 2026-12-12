@@ -151,6 +151,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	ClickedAddPage: {},
+	MovedInto: { frame: Schema.String },
+	NamedPage: { name: Schema.String },
 	/** show an earlier version of the canvas again */
 	ClickedVersion: { mark: Schema.Int },
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
@@ -277,6 +279,28 @@ const sizedBy =
 					},
 				}
 			: layer
+
+/** The frames a layer could go into: every frame but itself and those in it, named by their path. */
+const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
+	const byId = new Map(layers.map((each) => [each.id, each]))
+	const within = (each: Layer): boolean => {
+		for (let at: Layer | undefined = each; at !== undefined;) {
+			if (at.id === layer.id) {
+				return true
+			}
+			at = at.parent === null ? undefined : byId.get(at.parent)
+		}
+		return false
+	}
+	const named = (each: Layer): string => {
+		const own = each.name === "" ? "Frame" : each.name
+		const parent = each.parent === null ? undefined : byId.get(each.parent)
+		return parent === undefined ? own : `${named(parent)} / ${own}`
+	}
+	return layers.flatMap((each) =>
+		each.kind === "frame" && !within(each) ? [{ id: each.id, name: named(each) }] : [],
+	)
+}
 
 /** What a refused change says. */
 const REFUSED = new Map([
@@ -558,6 +582,27 @@ export const DesignPage = Html.component({
 				return $.model
 			},
 			ClickedOrder: ({ direction }) => order(direction),
+			MovedInto: ({ frame }) => {
+				if (selected === undefined || frame === selected.parent) {
+					return $.model
+				}
+				const { inside } = arranged(layers, selected.page ?? undefined)
+				return edit([
+					{
+						_tag: "MoveLayer",
+						layer: selected.id,
+						home: { parent: frame },
+						place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+					},
+				])
+			},
+			NamedPage: ({ name }) => {
+				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
+				return page === undefined || name === "" || name === page.name
+					? $.model
+					: edit([{ _tag: "SetPage", page: page.id, slot: "name", value: name }])
+			},
 			ClickedVersion: ({ mark }) =>
 				$.evolve({ error: null, selected: null, picking: null, tint: null, typing: null }).run(
 					RestoreCanvas.make({ id: $.props.id, mark }).pipe(
@@ -884,7 +929,11 @@ export const DesignPage = Html.component({
 					layer: selected,
 					locked,
 					picking: model.picking,
+					page,
+					frames: selected === undefined ? [] : framesFor(selected, layers),
 					to: {
+						moved: (frame) => DesignPageMessage.MovedInto({ frame }),
+						pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 						picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 						tinted: (props, value, live) =>
 							DesignPageMessage.Tinted({ props: [...props], value, live }),
