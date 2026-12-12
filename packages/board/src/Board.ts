@@ -164,7 +164,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const dashboards = makeDashboards(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
-	const automations = makeAutomations(sql, records, (id) => {
+	const approvals = makeApprovals(sql)
+	const automations = makeAutomations(sql, records, approvals, (id) => {
 		const bot = bots.get(id)
 		return bot !== undefined && bot.connected && !bot.paused && bot.mayWrite
 	})
@@ -196,7 +197,6 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const contacts = makeContacts(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
-	const approvals = makeApprovals(sql)
 	const sessions = makeSessions(sql, records)
 	const undoGroups = makeUndoGroups(sql, records)
 	/**

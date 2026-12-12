@@ -1,3 +1,4 @@
+import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
 import { shownOf } from "./Approvals.ts"
@@ -731,7 +732,16 @@ export const makeDoor = (board: Board, hosted = false) => {
 						: `Only ${whose} can answer this: it runs on their machine.`,
 				)
 			}
-			if (!yes) {
+			if (held.command === STEP_HELD) {
+				// the answer goes to the waiting run; nothing runs here
+				board.approvals.settle(
+					id,
+					yes ? "used" : "denied",
+					actor.by,
+					actor.at,
+					yes ? "The run goes on." : null,
+				)
+			} else if (!yes) {
 				board.approvals.settle(id, "denied", actor.by, actor.at, null)
 			} else if (board.bots.get(approval.bot)?.connected !== true) {
 				board.approvals.settle(

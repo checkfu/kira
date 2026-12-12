@@ -1,4 +1,4 @@
-import type { Definition, Problem, Step } from "./Automations.ts"
+import type { Definition, Policies, Problem, Step } from "./Automations.ts"
 
 /**
  * An automation's version as the workflow Checkfu runs: one node per step, under the step's own id.
@@ -33,6 +33,7 @@ const ANSWER = /^[a-z][a-z0-9_]*$/u
 export const graphOf = (
 	definition: Definition,
 	checkfuOf: (automation: string) => string | undefined,
+	policies: Policies = {},
 ): Translated => {
 	const problems: Array<Problem> = []
 	const nodes: Record<string, Node> = {}
@@ -51,7 +52,99 @@ export const graphOf = (
 			nodes[id] = node.node
 		}
 	}
-	return problems.length > 0 ? { problems } : { graph: { start: definition.start, nodes } }
+	if (problems.length > 0) {
+		return { problems }
+	}
+	// an outward step set to ask: on a marked run, a person's yes first, showing its exact input
+	const gated = new Map<string, string>()
+	for (const [id, step] of Object.entries(definition.steps)) {
+		if (inline.has(id)) {
+			continue
+		}
+		const asks = (step.kind === "loop" ? [id, step.each] : [id]).some(
+			(each) => policies[each] === "ask",
+		)
+		const shown = askedOf(step, definition)
+		if (!asks || shown === undefined) {
+			continue
+		}
+		const gate = `${id}${GATE}`
+		const ask = `${id}${ASK}`
+		if (gate in definition.steps || ask in definition.steps) {
+			return { problems: [{ step: id, why: `Rename ${gate} or ${ask}: Kira puts its yes there.` }] }
+		}
+		gated.set(id, gate)
+		nodes[gate] = {
+			type: "if",
+			cases: [
+				{
+					when: { all: [{ value: "{{trigger.body.outside}}", op: "equals", to: true }] },
+					then: ask,
+				},
+			],
+			else: id,
+		}
+		nodes[ask] = {
+			type: "approve",
+			message: shown,
+			then: { approved: id, declined: null, timed_out: null },
+		}
+	}
+	const to = (target: Json): Json =>
+		typeof target === "string" ? (gated.get(target) ?? target) : target
+	for (const [id, node] of Object.entries(nodes)) {
+		if (!id.endsWith(GATE) && !id.endsWith(ASK)) {
+			nodes[id] = retarget(node, to)
+		}
+	}
+	return { graph: { start: gated.get(definition.start) ?? definition.start, nodes } }
+}
+
+/** Where Kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
+export const GATE = "__gate"
+export const ASK = "__ask"
+
+/** What a person is shown before an outward step runs: its request as Checkfu will send it. */
+const askedOf = (step: Step, definition: Definition): string | undefined => {
+	if (step.kind === "web") {
+		return step.body === undefined
+			? `${step.method} ${step.url}`
+			: `${step.method} ${step.url}\n\n${step.body}`
+	}
+	if (step.kind === "loop") {
+		const each = definition.steps[step.each]
+		const inner = each === undefined ? undefined : askedOf(each, definition)
+		return inner === undefined ? undefined : `For each of ${step.items}:\n${inner}`
+	}
+	return undefined
+}
+
+const isRecord = (value: Json | undefined): value is Node =>
+	typeof value === "object" && value !== null && !isList(value)
+const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)
+
+/** A node with each step it goes to passed through `to`. */
+const retarget = (node: Node, to: (target: Json) => Json) => {
+	const then = node["then"]
+	const cases = node["cases"]
+	return {
+		...node,
+		...(isRecord(then)
+			? {
+					then: Object.fromEntries(
+						Object.entries(then).map(([exit, target]) => [exit, to(target)]),
+					),
+				}
+			: {}),
+		...("else" in node ? { else: to(node["else"] ?? null) } : {}),
+		...(isList(cases)
+			? {
+					cases: cases.map((each) =>
+						isRecord(each) ? { ...each, then: to(each["then"] ?? null) } : each,
+					),
+				}
+			: {}),
+	} satisfies Node
 }
 
 type Made = { readonly node: Node } | { readonly why: string }

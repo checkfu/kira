@@ -85,7 +85,14 @@ const Created = Schema.Struct({ id: Schema.String })
 export const CheckfuRun = Schema.Struct({
 	id: Schema.String,
 	status: Schema.String,
-	wait: Schema.optional(Schema.Struct({ node: Schema.String, kind: Schema.String })),
+	wait: Schema.optional(
+		Schema.Struct({
+			node: Schema.String,
+			kind: Schema.String,
+			visit: Schema.optional(Schema.Int),
+			message: Schema.optional(Schema.NullOr(Schema.String)),
+		}),
+	),
 	steps: Schema.Array(
 		Schema.Struct({
 			node: Schema.String,
@@ -744,6 +751,18 @@ export const makeCheckfu = (
 		const automationRun = (checkfuRun: string) =>
 			json(CheckfuRun, HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}`))
 
+		/** A person's yes or no to the step a run waits at. */
+		const resolveApproval = (
+			checkfuRun: string,
+			wait: { readonly node: string; readonly visit: number },
+			resolution: "approved" | "declined",
+		) =>
+			send(
+				HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/approval`).pipe(
+					HttpClientRequest.bodyJsonUnsafe({ node: wait.node, visit: wait.visit, resolution }),
+				),
+			).pipe(Effect.asVoid)
+
 		/** Stops a run; one already over stays as it ended. */
 		const cancelRun = (checkfuRun: string) =>
 			send(HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/cancel`)).pipe(
@@ -759,6 +778,7 @@ export const makeCheckfu = (
 			runAutomation,
 			automationRun,
 			cancelRun,
+			resolveApproval,
 			start,
 			models,
 			environments,

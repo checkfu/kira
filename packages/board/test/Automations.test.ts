@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { APPROVAL_LASTS } from "../src/Approvals.ts"
 import { TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
@@ -566,5 +567,47 @@ describe("running on Checkfu", () => {
 		)
 		assert.strictEqual(made.automations.get("a1")?.on, false)
 		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "stopped")
+	})
+})
+
+/** A run started on Checkfu, and how it waits at a step. */
+const waiting = () => {
+	const made = on()
+	made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+	manual(made, "k1", 20)
+	made.automations.started("a1.1", "run_1", 21)
+	return made
+}
+const wait = (message: string) => ({ node: "post__ask", visit: 1, message })
+
+describe("the yes a run's step waits for", () => {
+	it("is asked once, of every member, for that exact input; a changed input needs a new yes", () => {
+		const made = waiting()
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x\n\nhello"), 30), undefined)
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x\n\nhello"), 31), undefined)
+		const [first] = made.approvals.open(32)
+		assert.strictEqual(made.approvals.open(32).length, 1)
+		made.automations.yesFor("a1.1", wait("POST /x\n\ngoodbye"), 33)
+		const open = made.approvals.open(34)
+		assert.strictEqual(open.length, 1)
+		assert.notStrictEqual(open[0]?.id, first?.id)
+		assert.strictEqual(made.approvals.get(first?.id ?? "")?.state, "withdrawn")
+		makeDoor(made).answer(open[0]?.id ?? "", true, ada(35))
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x\n\ngoodbye"), 36), "approved")
+		made.automations.yesSent("a1.1", wait(""))
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x\n\ngoodbye"), 37), undefined)
+	})
+
+	it("answers declined to a no, and expired when nobody answers in time", () => {
+		const made = waiting()
+		made.automations.yesFor("a1.1", wait("POST /x"), 30)
+		makeDoor(made).answer(made.approvals.open(31)[0]?.id ?? "", false, ada(31))
+		assert.strictEqual(made.automations.yesFor("a1.1", wait("POST /x"), 32), "declined")
+		const other = waiting()
+		other.automations.yesFor("a1.1", wait("POST /x"), 30)
+		assert.strictEqual(
+			other.automations.yesFor("a1.1", wait("POST /x"), 30 + APPROVAL_LASTS + 1),
+			"expired",
+		)
 	})
 })

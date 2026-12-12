@@ -112,6 +112,12 @@ export const makeApprovals = (sql: Sql) => {
 	return {
 		get: read,
 
+		/** Where an approval is at this moment: one nobody answered in time has expired. */
+		stateAt: (id: string, at: number): ApprovalState | undefined => {
+			expire(at)
+			return read(id)?.state
+		},
+
 		/**
 		 * Asks for a yes to one held command. Asking again for the same
 		 * command while the question is open gives back the same approval.

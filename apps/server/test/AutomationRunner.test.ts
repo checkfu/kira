@@ -1,6 +1,8 @@
 import { makeBoard } from "@kira/board/Board"
+import { startingPolicies } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Sql } from "@kira/board/Sql"
+import { makeDoor } from "@kira/board/Door"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -73,6 +75,14 @@ const setUp = () => {
 			Effect.sync(() => {
 				asked.push(`cancel ${checkfuRun}`)
 			}),
+		resolveApproval: (
+			checkfuRun: string,
+			wait: { readonly node: string; readonly visit: number },
+			resolution: "approved" | "declined",
+		) =>
+			Effect.sync(() => {
+				asked.push(`${resolution} ${checkfuRun} ${wait.node} ${wait.visit}`)
+			}),
 	}
 	let clock = 100
 	const runner = makeAutomationRunner(board, checkfu, () => (clock += 1))
@@ -95,7 +105,7 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			assert.deepStrictEqual(asked, [
 				"twin a1 new",
-				'run aut_1 a1.1 {"run":"a1.1","automation":"a1","cause":{"kind":"manual"},"for":"ada@example.com"}',
+				'run aut_1 a1.1 {"run":"a1.1","automation":"a1","cause":{"kind":"manual"},"for":"ada@example.com","outside":false}',
 			])
 			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
 			// going: read again soon
@@ -170,4 +180,80 @@ describe("running automations on Checkfu", () => {
 			301,
 		)
 	})
+
+	it.effect(
+		"story 35: of two outward steps, the one always allowed runs; the other waits for a yes showing the exact reply",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, asked, runs } = setUp()
+				const replying: Definition = {
+					trigger: { kind: "webhook" },
+					start: "ping",
+					steps: {
+						ping: {
+							kind: "web",
+							method: "POST",
+							url: "https://status.example.com/seen",
+							next: "reply",
+						},
+						reply: {
+							kind: "web",
+							method: "POST",
+							url: "https://chat.example.com/reply",
+							body: "{{trigger.body.body.text}}",
+							next: null,
+						},
+					},
+					bot: BOT,
+					budget: 100,
+				}
+				board.automations.create({ id: "a2", title: "Answer" }, person(ADA, 20), "a2")
+				const saved = board.automations.saveDraft("a2", 0, replying, person(ADA, 21), "d2")
+				board.automations.turnOn(
+					"a2",
+					1,
+					saved.digest,
+					startingPolicies(replying),
+					person(ADA, 22),
+					"on2",
+				)
+				const sending = board.automations.work().send.find((each) => each.id === "a2")
+				assert.ok(sending !== undefined && "graph" in sending.translated)
+				const graph = "graph" in sending.translated ? sending.translated.graph : undefined
+				// the fixed step goes straight on; the one with a filled-in body asks on a marked run
+				assert.deepStrictEqual(graph?.nodes["ping"]?.["then"], { out: "reply__gate", error: null })
+				assert.deepStrictEqual(graph?.nodes["reply__ask"], {
+					type: "approve",
+					message: "POST https://chat.example.com/reply\n\n{{trigger.body.body.text}}",
+					then: { approved: "reply", declined: null, timed_out: null },
+				})
+				board.automations.delivered("a2", "body:1", JSON.stringify({ text: "hello" }), 30)
+				yield* runner.pass
+				const run = board.automations.runs("a2")[0]?.id ?? ""
+				runs.set(`cr_${run}`, {
+					id: `cr_${run}`,
+					status: "waiting",
+					wait: {
+						node: "reply__ask",
+						kind: "approval",
+						visit: 1,
+						message: "POST https://chat.example.com/reply\n\nhello",
+					},
+					steps: [],
+				})
+				yield* runner.pass
+				yield* runner.pass
+				const open = board.approvals.open(40)
+				assert.strictEqual(open.length, 1)
+				assert.ok(open[0]?.shown.endsWith("POST https://chat.example.com/reply\n\nhello"))
+				assert.ok(open[0]?.shown.includes("(marked outside)"))
+				makeDoor(board).answer(open[0]?.id ?? "", true, person(ADA, 41))
+				yield* runner.pass
+				yield* runner.pass
+				assert.deepStrictEqual(
+					asked.filter((line) => line.startsWith("approved")),
+					[`approved cr_${run} reply__ask 1`],
+				)
+			}),
+	)
 })
