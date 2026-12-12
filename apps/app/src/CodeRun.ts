@@ -3,7 +3,7 @@ import { Context, Effect, Layer, Ref, Schedule, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CodeEvent } from "@kira/board/CodeFeed"
-import { CodeFeedItem } from "@kira/board/CodeFeed"
+import { CodeFeedItem, pathIn } from "@kira/board/CodeFeed"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -291,6 +291,9 @@ export interface Turn {
 }
 
 /** The words a tool call reads with: what it is, by its name first and Checkfu's category second. */
+/** The kinds of call whose target is one file's path. */
+const FILE_KINDS: ReadonlySet<ToolCallKind> = new Set(["read", "edit", "create"])
+
 const kindOf = (name: string | null, kind: string | null): ToolCallKind => {
 	const n = (name ?? "").toLowerCase()
 	if (/bash|shell|exec|run|terminal|command/u.test(n)) {
@@ -377,6 +380,8 @@ export const saidBy = (
 export const turnsOf = (
 	events: ReadonlyArray<CodeEvent>,
 	preview: { readonly id: string; readonly text: string } | null,
+	/** where the repository is cloned on the host: a file's path under it is shown from its top */
+	root?: string,
 ): ReadonlyArray<Turn> => {
 	const turns: Array<{
 		id: string
@@ -452,10 +457,12 @@ export const turnsOf = (
 			case "agent.mcp_tool_use": {
 				const result = event.toolId === null ? undefined : results.get(event.toolId)
 				const kind = kindOf(event.tool, event.kind)
+				// a file it read or wrote, from the repository's top; a command stays as it ran
+				const target = FILE_KINDS.has(kind) ? pathIn(event.text, root) : event.text
 				const call: ToolCall = {
 					id: event.id,
 					kind,
-					target: event.text.length > 400 ? `${event.text.slice(0, 399)}…` : event.text,
+					target: target.length > 400 ? `${target.slice(0, 399)}…` : target,
 					status: result === undefined ? "running" : result.isError ? "failed" : "succeeded",
 					...(result === undefined
 						? {}

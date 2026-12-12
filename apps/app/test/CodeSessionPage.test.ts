@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
-import { EndCode, saidBy } from "../src/CodeRun.ts"
+import { EndCode, saidBy, turnsOf } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -482,5 +482,48 @@ describe("which turns a bot asked for", () => {
 			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
 			Effect.runPromise,
 		)
+	})
+})
+
+describe("a turn's calls", () => {
+	const at = "2027-01-15T08:00:00.000Z"
+	const event = (
+		seq: number,
+		type: string,
+		text: string,
+		tool: string | null,
+		kind: string | null,
+	) => ({
+		seq,
+		id: `e${seq}`,
+		type,
+		at,
+		text,
+		tool,
+		toolId: null,
+		kind,
+		isError: false,
+		tokens: 0,
+	})
+
+	it("names a file it read or wrote from the repository's top, and a command as it ran", () => {
+		const [turn] = turnsOf(
+			[
+				event(1, "user.message", "Fix it", null, null),
+				event(2, "agent.tool_use", "/workspace/web/README.md", "read", "read"),
+				event(3, "agent.tool_use", "/workspace/web/src/a.ts", "edit", "write"),
+				event(4, "agent.tool_use", "cd /workspace/web && git diff", "bash", "execute"),
+				event(5, "agent.tool_use", "/etc/hosts", "read", "read"),
+			],
+			null,
+			"/workspace/web",
+		)
+		const tools = turn?.items.find((item) => item._tag === "Tools")
+		assert.deepStrictEqual(tools?._tag === "Tools" ? tools.calls.map((call) => call.target) : [], [
+			"README.md",
+			"src/a.ts",
+			"cd /workspace/web && git diff",
+			"/etc/hosts",
+		])
 	})
 })
