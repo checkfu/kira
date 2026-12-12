@@ -225,11 +225,27 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 							? { homeType: "project" as const, project: findProject(given.project) }
 							: given.channel !== undefined
 								? { homeType: "channel" as const, channel: findChannel(given.channel) }
-								: undefined
+								: given.doc !== undefined
+									? { homeType: "doc" as const, doc: findDoc(given.doc) }
+									: undefined
 				if (home === undefined) {
 					throw refusal(
 						"BadInput",
-						"Give the task's key, the project's name or the channel's name to post in.",
+						"Give the task's key, the project's name, the channel's name or the doc's id to post in.",
+					)
+				}
+				if (given.quote !== undefined && (home.homeType !== "doc" || given.replyTo !== undefined)) {
+					throw refusal("BadInput", "quote is for a new comment on a doc.")
+				}
+				// where the quoted words are in the doc's text: its blocks are set apart by blank lines
+				const found =
+					home.homeType === "doc" && given.quote !== undefined
+						? home.doc.text.indexOf(given.quote)
+						: undefined
+				if (found !== undefined && found < 0) {
+					throw refusal(
+						"BadInput",
+						"Those words are not in the doc. Copy quote exactly from its text, within one paragraph.",
 					)
 				}
 				board.messages.post(
@@ -241,8 +257,18 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 								? home.task.id
 								: home.homeType === "project"
 									? home.project.id
-									: home.channel.id,
+									: home.homeType === "doc"
+										? home.doc.id
+										: home.channel.id,
 						body: given.body.trim(),
+						...(home.homeType !== "doc" || given.quote === undefined || found === undefined
+							? {}
+							: {
+									spot: {
+										quote: given.quote,
+										at: home.doc.text.slice(0, found).split(/\n\s*\n/u).length - 1,
+									},
+								}),
 						...(given.replyTo === undefined ? {} : { parent: given.replyTo }),
 					},
 					call.actor,
@@ -250,6 +276,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				)
 				if (home.homeType === "channel") {
 					return { done: `Posted in # ${home.channel.title}` }
+				}
+				if (home.homeType === "doc") {
+					return { done: `Commented on ${home.doc.title}`, doc: home.doc.id }
 				}
 				return home.homeType === "task"
 					? task(home.task.number, "Posted on")
