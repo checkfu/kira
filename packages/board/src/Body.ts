@@ -1,9 +1,9 @@
 // The Body of a doc: its text as items, changed one part at a time.
 //
 // An item is one block (a paragraph, a heading, a list item). Its kind is set when it is added
-// and never changes. It has three parts, each a string: its `place` (a sort key among the
-// items), its `content` (the block's own markdown) and `deleted` ("" or "1": a deleted item
-// stays, marked). An op changes one part of one item. It carries the value its writer saw
+// and never changes. It has four parts, each a string: its `place` (a sort key among the
+// items), its `content` (the block's own markdown), `deleted` ("" or "1": a deleted item
+// stays, marked) and `gap` (how many blank lines the text has before it). An op changes one part of one item. It carries the value its writer saw
 // (`before`) and the value it sets (`after`); sent again, it does nothing.
 //
 // This file is the engine alone: plain values in, plain values out, no tables. A store keeps
@@ -29,7 +29,7 @@ export type Kind = (typeof KINDS)[number]
 export const isKnownKind = (kind: string): kind is Kind =>
 	(KINDS as ReadonlyArray<string>).includes(kind)
 
-export const SLOTS = ["place", "content", "deleted"] as const
+export const SLOTS = ["place", "content", "deleted", "gap"] as const
 export type Slot = (typeof SLOTS)[number]
 
 export interface Item {
@@ -38,6 +38,8 @@ export interface Item {
 	readonly place: string
 	readonly content: string
 	readonly deleted: string
+	/** how many blank lines the text has before it: "1" unless its text says another */
+	readonly gap: string
 }
 
 /**
@@ -106,6 +108,7 @@ export const apply = (body: Body, op: Op): Result => {
 			place: op.after,
 			content: "",
 			deleted: "",
+			gap: "1",
 		}
 		return {
 			body: {
@@ -160,11 +163,18 @@ export interface Snapshot {
 		readonly kind: string
 		readonly place: string
 		readonly content: string
+		readonly gap: string
 	}>
 }
 
 export const snapshot = (body: Body): Snapshot => ({
-	items: shown(body).map(({ id, kind, place, content }) => ({ id, kind, place, content })),
+	items: shown(body).map(({ id, kind, place, content, gap }) => ({
+		id,
+		kind,
+		place,
+		content,
+		gap,
+	})),
 })
 
 /**
@@ -228,10 +238,12 @@ export const restore = (body: Body, to: Snapshot, makeId: () => string): Readonl
 				kind: want.kind,
 			})
 			set(want.id, "content", "", want.content)
+			set(want.id, "gap", "1", want.gap)
 		} else {
 			set(want.id, "place", has.place, want.place)
 			set(want.id, "content", has.content, want.content)
 			set(want.id, "deleted", has.deleted, "")
+			set(want.id, "gap", has.gap, want.gap)
 		}
 	}
 	for (const item of body.items.values()) {
@@ -270,20 +282,35 @@ export const placeBetween = (after: string, before: string | null): string => {
 
 // ---- Markdown -------------------------------------------------------------------------------
 // The doc's text stays markdown everywhere outside the engine: search, the door, a download.
-// An item's content is its block's own markdown, so the text is the contents in order.
+// An item's content is its block's own markdown and its gap is the blank lines before it, so
+// the text is the contents in order, each after its gap. A text read into items and written
+// back is the same text, as far as `settled` says: the items hold everything but the kind of
+// line ending, spaces on a line that has nothing else, and how many newlines end the text.
 
-/** The text the body shows. List items sit on adjacent lines; every other pair has a blank line between. */
+/** A text as the items can say it: unix line endings, blank lines empty, one newline at the end. */
+export const settled = (text: string): string => {
+	const lines = text
+		.replaceAll("\r\n", "\n")
+		.split("\n")
+		.map((line) => (line.trim() === "" ? "" : line))
+	while (lines.length > 0 && lines.at(-1) === "") {
+		lines.pop()
+	}
+	return lines.length === 0 ? "" : `${lines.join("\n")}\n`
+}
+
+/** An item's gap as a count: what it says, or one blank line when it says nothing a text could hold. */
+const gapOf = (item: { readonly gap: string }): number => {
+	const count = Number.parseInt(item.gap, 10)
+	return Number.isInteger(count) && count >= 0 && count <= 1000 ? count : 1
+}
+
+/** The text the body shows: each item on a new line, after as many blank lines as its gap. */
 export const toMarkdown = (body: Body): string => {
 	const items = shown(body)
-	let text = ""
-	items.forEach((item, index) => {
-		const previous = items[index - 1]
-		if (previous !== undefined) {
-			text += previous.kind === "listItem" && item.kind === "listItem" ? "\n" : "\n\n"
-		}
-		text += item.content
-	})
-	return items.length === 0 ? "" : `${text}\n`
+	return items.length === 0
+		? ""
+		: `${items.map((item, index) => `${"\n".repeat(gapOf(item) + (index === 0 ? 0 : 1))}${item.content}`).join("")}\n`
 }
 
 const LIST_LINE = /^(?:[-*+]|\d+[.)])\s/u
@@ -301,18 +328,37 @@ const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
 
 const kindOf = (chunk: string): Kind => SIGNS.find(([, says]) => says(chunk))?.[0] ?? "paragraph"
 
-/** A text's blocks, each with the kind its first line says: split at blank lines outside code, a list one item a line. */
-export const blocksOf = (
-	text: string,
-): ReadonlyArray<{ readonly kind: Kind; readonly content: string }> => {
-	const chunks: Array<string> = []
+interface Block {
+	readonly kind: Kind
+	readonly content: string
+	readonly gap: string
+}
+
+/**
+ * A text's blocks, each with the kind its first line says and the blank lines before it. A
+ * block ends at a blank line, at the fence that closes its code, where code begins, and where
+ * the next item of a list begins.
+ */
+export const blocksOf = (text: string): ReadonlyArray<Block> => {
+	const blocks: Array<Block> = []
 	let lines: Array<string> = []
 	let fence: string | null = null
+	let blank = 0
+	let gap = 0
 	const close = () => {
 		if (lines.length > 0) {
-			chunks.push(lines.join("\n"))
+			const content = lines.join("\n")
+			blocks.push({ kind: kindOf(content), content, gap: String(gap) })
 			lines = []
+			gap = 0
 		}
+	}
+	const open = (line: string) => {
+		if (lines.length === 0) {
+			gap = blank
+			blank = 0
+		}
+		lines.push(line)
 	}
 	for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
 		if (fence !== null) {
@@ -324,20 +370,29 @@ export const blocksOf = (
 		} else if (line.startsWith("```") || line.startsWith("~~~")) {
 			close()
 			fence = line.slice(0, 3)
-			lines.push(line)
+			open(line)
 		} else if (line.trim() === "") {
 			close()
-		} else if (LIST_LINE.test(line) && lines.length > 0 && LIST_LINE.test(lines[0] ?? "")) {
-			// the next item of a list: the one before it ends here
-			close()
-			lines.push(line)
+			blank += 1
 		} else {
-			lines.push(line)
+			if (LIST_LINE.test(line) && LIST_LINE.test(lines[0] ?? "")) {
+				// the next item of a list: the one before it ends here
+				close()
+			}
+			open(line)
 		}
 	}
 	close()
-	return chunks.map((content) => ({ kind: kindOf(content), content }))
+	return blocks
 }
+
+/** Whether a block of the text is the item as it stands: the same words, of the same kind. */
+const same = (item: Item | undefined, block: Block | undefined) =>
+	item !== undefined &&
+	block !== undefined &&
+	item.content === block.content &&
+	// an item of a kind this version does not know keeps it: its text is all that is compared
+	(item.kind === block.kind || !isKnownKind(item.kind))
 
 /**
  * The ops that make the body show a text. Blocks the text still has keep their items, so a
@@ -348,12 +403,6 @@ export const blocksOf = (
 export const fromMarkdown = (body: Body, text: string, makeId: () => string): ReadonlyArray<Op> => {
 	const had = shown(body)
 	const want = blocksOf(text)
-	const same = (item: Item | undefined, block: (typeof want)[number] | undefined) =>
-		item !== undefined &&
-		block !== undefined &&
-		item.content === block.content &&
-		// an item of a kind this version does not know keeps it: its text is all that is compared
-		(item.kind === block.kind || !isKnownKind(item.kind))
 	let head = 0
 	while (head < had.length && head < want.length && same(had[head], want[head])) {
 		head += 1
@@ -367,6 +416,24 @@ export const fromMarkdown = (body: Body, text: string, makeId: () => string): Re
 		tail += 1
 	}
 	const ops: Array<Op> = []
+	const set = (item: string, slot: Slot, before: string, after: string) => {
+		if (before !== after) {
+			ops.push({ id: makeId(), item, action: "set", slot, before, after })
+		}
+	}
+	// the blocks kept at the start and the end: only the blank lines before one may differ
+	for (let index = 0; index < head; index += 1) {
+		const item = had[index]
+		if (item !== undefined) {
+			set(item.id, "gap", item.gap, want[index]?.gap ?? item.gap)
+		}
+	}
+	for (let back = 1; back <= tail; back += 1) {
+		const item = had[had.length - back]
+		if (item !== undefined) {
+			set(item.id, "gap", item.gap, want[want.length - back]?.gap ?? item.gap)
+		}
+	}
 	const old = had.slice(head, had.length - tail)
 	const next = want.slice(head, want.length - tail)
 	const after = had[had.length - tail]?.place ?? null
@@ -375,43 +442,29 @@ export const fromMarkdown = (body: Body, text: string, makeId: () => string): Re
 		const item = old[index]
 		if (item !== undefined && item.kind === block.kind) {
 			place = item.place
-			ops.push({
-				id: makeId(),
-				item: item.id,
-				action: "set",
-				slot: "content",
-				before: item.content,
-				after: block.content,
-			})
+			set(item.id, "content", item.content, block.content)
+			set(item.id, "gap", item.gap, block.gap)
 			return
 		}
 		// no item to keep here: a new one, before whatever of the old is still ahead
 		const ahead = old.slice(index).find((each, offset) => each.kind === next[index + offset]?.kind)
 		place = placeBetween(place, ahead?.place ?? after)
 		const id = makeId()
-		ops.push(
-			{
-				id: makeId(),
-				item: id,
-				action: "add",
-				slot: "place",
-				before: null,
-				after: place,
-				kind: block.kind,
-			},
-			{ id: makeId(), item: id, action: "set", slot: "content", before: "", after: block.content },
-		)
+		ops.push({
+			id: makeId(),
+			item: id,
+			action: "add",
+			slot: "place",
+			before: null,
+			after: place,
+			kind: block.kind,
+		})
+		set(id, "content", "", block.content)
+		set(id, "gap", "1", block.gap)
 	})
 	old.forEach((item, index) => {
 		if (next[index]?.kind !== item.kind) {
-			ops.push({
-				id: makeId(),
-				item: item.id,
-				action: "set",
-				slot: "deleted",
-				before: "",
-				after: "1",
-			})
+			set(item.id, "deleted", "", "1")
 		}
 	})
 	return ops
