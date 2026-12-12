@@ -9,6 +9,7 @@ import { ProjectPage } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A project's page on a real board in memory: what is on the project is a row of small
@@ -49,6 +50,7 @@ describe("a project's page", () => {
 				"k2",
 			)
 		})
+		const services = withOutside(layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
 			yield* page.expect(HtmlLocator.label("Project name")).toHaveValue("Launch")
@@ -56,11 +58,11 @@ describe("a project's page", () => {
 			yield* page.expect(heading("Docs")).toBeAbsent()
 			yield* page.expect(heading("Links")).toBeAbsent()
 			yield* page.expect(Locator.text("No files yet")).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: "Add docs" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New doc" })).toExist()
 			// one stream under one heading: what was said sits with what changed
 			yield* page.expect(heading("Activity")).toHaveCount(1)
 			yield* page.expect(heading("Thread")).toBeAbsent()
 			yield* page.expect(Locator.text("Shipping Friday")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 })

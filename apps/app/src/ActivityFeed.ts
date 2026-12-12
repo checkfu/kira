@@ -1,15 +1,9 @@
 import { nameOf } from "./Kira.ts"
 import { dayLabel } from "./Dates.ts"
-import type { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
-import { streamLine } from "./StreamLines.ts"
 import type { StreamLine } from "./StreamLines.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
-import { text } from "./text.stylex.ts"
 
 /**
  * A field's value as a sentence names it: its option's label ("In Progress",
@@ -121,21 +115,6 @@ export const linkSaid = (
 		? `unlinked: ${phrase}`
 		: `linked: ${phrase}`
 }
-
-const styles = stylex.create({
-	section: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 16,
-		marginBlockStart: 24,
-		paddingBlockStart: 32,
-		borderBlockStartWidth: 1,
-		borderBlockStartStyle: "solid",
-		borderBlockStartColor: color.line,
-	},
-	heading: { margin: 0, fontSize: text.body, fontWeight: 600, color: color.fg },
-	list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
-})
 
 /** The mark a line shows: the glyph of the option the field now holds, such as a status ring. */
 const glyphOf = (line: ActivityLine, record: Described) =>
