@@ -74,6 +74,9 @@ export {
 	ReadDoc,
 	DownloadDoc,
 	ReadDocVersion,
+	DocSuggestions,
+	AcceptHunk,
+	RejectHunk,
 	DocsData,
 } from "./kira/Docs.ts"
 export { AddLayer, Canvas, EditCanvas, DesignsData } from "./kira/Designs.ts"

@@ -40,6 +40,7 @@ import { byPlace, foundOf, spotOf } from "../DocComments.ts"
 import { cardNumbers, withCards, withoutCards } from "../DocCards.ts"
 import { statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
+import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
 import { drawn, Held, merged, opsFor, ownersOf, redrawn, wanted } from "./Items.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -604,6 +605,10 @@ export const DocBody = Html.component({
 					held: model.saving || model.reading,
 				},
 				onEmit: (event) => DocBodyMessage.PickedVersion({ text: event.text }),
+			}),
+			Suggestions(h, {
+				key: `suggestions:${props.id}`,
+				props: { doc: props.id, archived: props.archived },
 			}),
 		]
 		return Page(
