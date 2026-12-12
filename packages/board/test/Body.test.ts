@@ -6,6 +6,7 @@ import {
 	fromMarkdown,
 	placeBetween,
 	restore,
+	settled,
 	revert,
 	shown,
 	snapshot,
@@ -31,11 +32,12 @@ const seeded = (seed: number) => {
 const SEEDS = Array.from({ length: 200 }, (_, index) => index + 1)
 const ITEMS = ["a", "b"] as const
 const KINDS = ["paragraph", "heading", "listItem", "later-kind"] as const
-const SLOTS = ["place", "content", "deleted"] as const satisfies ReadonlyArray<Slot>
+const SLOTS = ["place", "content", "deleted", "gap"] as const satisfies ReadonlyArray<Slot>
 const VALUES = {
 	place: ["1", "5", "5", "c", "z"],
 	content: ["", "one", "two", "# three"],
 	deleted: ["", "1"],
+	gap: ["0", "1", "3"],
 } as const satisfies Record<Slot, ReadonlyArray<string>>
 
 /** Ops over two items, some of them ones the engine must refuse, some sent twice. */
@@ -323,6 +325,54 @@ describe("the body as markdown", () => {
 		const now = shown(after)
 		assert.deepStrictEqual([now[0]?.id, now[2]?.id], before)
 		assert.strictEqual(now[1]?.kind, "heading")
+	})
+
+	it("a text written any way comes back the same, as far as settled says", () => {
+		const texts = [
+			"- a\n\n- b\n",
+			"One.\n\n\n\nTwo.\n",
+			"text\n```\ncode\n```\nmore\n",
+			"No newline at end",
+			"\n\nStarts late.\n",
+			"1. a\n2. b\n\n- [ ] c\n",
+			"# H\nright under it\n\n\n> quoted\n> twice\n- item\n  continued\n",
+			"a\r\n\r\nb\r\n",
+			"a\n   \nb\n\n\n",
+			"",
+			"\n\n",
+		]
+		for (const text of texts) {
+			const body = applyAll(empty, fromMarkdown(empty, text, ids("x"))).body
+			assert.strictEqual(toMarkdown(body), settled(text), JSON.stringify(text))
+		}
+	})
+
+	it("generated texts with any spacing come back the same, saved over any other", () => {
+		for (const seed of SEEDS) {
+			const next = seeded(seed)
+			const write = () => {
+				let text = "\n".repeat(Math.floor(next() * 3))
+				const count = Math.floor(next() * 7)
+				for (let index = 0; index < count; index += 1) {
+					text += BLOCKS[Math.floor(next() * BLOCKS.length)] ?? ""
+					text += "\n".repeat(1 + Math.floor(next() * 4))
+				}
+				return next() < 0.2 ? text.trimEnd() : text
+			}
+			const first = write()
+			const second = write()
+			const makeId = ids(`g${seed}:`)
+			const one = applyAll(empty, fromMarkdown(empty, first, makeId))
+			assert.strictEqual(toMarkdown(one.body), settled(first), `seed ${seed}`)
+			const two = applyAll(one.body, fromMarkdown(one.body, second, makeId))
+			assert.isTrue(
+				two.outcomes.every((outcome) => outcome === "applied"),
+				`seed ${seed}`,
+			)
+			assert.strictEqual(toMarkdown(two.body), settled(second), `seed ${seed}`)
+			// saved again: nothing to do
+			assert.deepStrictEqual(fromMarkdown(two.body, second, makeId), [], `seed ${seed}`)
+		}
 	})
 
 	it("UnknownKindsRoundTrip: an item of a kind this version does not know is kept as it is", () => {
