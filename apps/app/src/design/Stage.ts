@@ -47,6 +47,10 @@ export const stageMessages = {
 	Measured: { box: Schema.NullOr(Box) },
 	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
 	MovedPointer: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	/** the selected layer was cut: its HTML is on the clipboard, and it goes */
+	CutLayer: {},
+	/** the shortcut for a copy of the selected layer beside it */
+	PressedDuplicate: {},
 	/** HTML was pasted onto the canvas */
 	Pasted: { html: Schema.String },
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
@@ -132,6 +136,32 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 			if (html !== "") {
 				event.preventDefault()
 				offer(StageMessage.Pasted({ html }))
+			}
+		}
+		// A copy or a cut of the selected layer puts its HTML on the clipboard as text: what a
+		// paste here, or in any editor, takes. Words selected while typing are left to the browser.
+		const onCopy = (event: ClipboardEvent) => {
+			const target = event.target
+			const html = node.getAttribute("data-html")
+			if (
+				event.clipboardData === null ||
+				html === null ||
+				html === "" ||
+				(isElement(target) && target.closest("[contenteditable]") !== null)
+			) {
+				return
+			}
+			event.preventDefault()
+			event.clipboardData.setData("text/plain", html)
+			if (event.type === "cut") {
+				offer(StageMessage.CutLayer())
+			}
+		}
+		// the browser's own meaning of the key (a bookmark) is not wanted on the canvas
+		const onKey = (event: KeyboardEvent) => {
+			if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
+				event.preventDefault()
+				offer(StageMessage.PressedDuplicate())
 			}
 		}
 		return Effect.acquireRelease(
@@ -245,6 +275,9 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("paste", onPaste)
+				node.addEventListener("copy", onCopy)
+				node.addEventListener("cut", onCopy)
+				node.addEventListener("keydown", onKey)
 				node.addEventListener("pointerdown", onDown)
 				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
@@ -259,6 +292,9 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("paste", onPaste)
+					node.removeEventListener("copy", onCopy)
+					node.removeEventListener("cut", onCopy)
+					node.removeEventListener("keydown", onKey)
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
 					node.removeEventListener("gesturestart", onGesture)
@@ -468,6 +504,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly selected: string | null
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
+		/** the selected layer as HTML, for a copy or a cut; null when nothing is selected */
+		readonly html: string | null
 		/** the others' pointers on this page, in the stage's own pixels */
 		readonly pointers: ReadonlyArray<Pointer>
 		/** the layers the others have selected, each with that person's color */
@@ -548,6 +586,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			"aria-label": "Canvas",
 			tabindex: "0",
 			"data-selected": selected ?? undefined,
+			"data-html": options.html ?? undefined,
 			...sx(styles.stage),
 		})
 		.onMount(Track().pipe(Mount.map(options.to)))
