@@ -79,7 +79,11 @@ describe("tending runs", () => {
 				// nothing is asked of the host until the start runs, behind the answer
 				assert.deepStrictEqual([asked, held.length], [[], 1])
 				yield* land
-				assert.deepStrictEqual(board.code.get("s0")?.life, { _tag: "Hosted", run: "run_s0" })
+				assert.deepStrictEqual(board.code.get("s0")?.life, {
+					_tag: "Hosted",
+					run: "run_s0",
+					ended: false,
+				})
 				assert.deepStrictEqual([asked, told()], [["s0"], 1])
 				// it has its run: nothing more to tend
 				yield* tend

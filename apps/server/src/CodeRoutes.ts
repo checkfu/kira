@@ -10,8 +10,9 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
-import { sseOf } from "./Checkfu.ts"
-import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
+import type { CodeFeedItem } from "@kira/board/CodeFeed"
+import { CheckfuError, sseOf } from "./Checkfu.ts"
+import type { makeCheckfu } from "./Checkfu.ts"
 
 /**
  * What Code asks of a run on Checkfu, which is not the board's to answer:
@@ -47,7 +48,43 @@ const runOf = (session: CodeSession) =>
 		? Effect.succeed(session.life.run)
 		: Effect.fail(new Answered({ status: 409, message: "The session is still starting" }))
 
-export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
+/** The host's event that a run is over for good. */
+const TERMINATED = "session.status_terminated"
+
+/**
+ * A run's feed, with the board told when the host says the run is over: by
+ * its event, or by no longer having the run. `told` runs after, so open pages
+ * read their lists again. Whoever reads the feed, the board keeps it.
+ */
+export const keepingEnd =
+	(board: Board, told: Effect.Effect<void> = Effect.void) =>
+	<E extends { readonly _tag: string }, R>(id: string, feed: Stream.Stream<CodeFeedItem, E, R>) => {
+		const ended = Effect.flatMap(Clock.currentTimeMillis, (at) =>
+			Effect.andThen(
+				Effect.sync(() => board.code.finished(id, at)),
+				told,
+			),
+		).pipe(
+			Effect.catchCause((cause) => Effect.logWarning("Code: an ended run was not kept", cause)),
+		)
+		return feed.pipe(
+			Stream.tap((item) =>
+				item._tag === "Event" && item.event.type === TERMINATED ? ended : Effect.void,
+			),
+			Stream.tapError((error) => (isGone(error) ? ended : Effect.void)),
+		)
+	}
+
+/** The host no longer has the run. */
+const isGone = (error: { readonly _tag: string }) =>
+	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
+
+export const makeCodeRoutes = (
+	board: Board,
+	checkfu: Checkfu,
+	told: Effect.Effect<void> = Effect.void,
+) => {
+	const kept = keepingEnd(board, told)
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -88,7 +125,7 @@ export const makeCodeRoutes = (board: Board, checkfu: Checkfu) => {
 			const request = yield* HttpServerRequest
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 			return HttpServerResponse.stream(
-				checkfu.follow(session.life.run, Number.isSafeInteger(after) ? after : 0).pipe(
+				kept(id, checkfu.follow(session.life.run, Number.isSafeInteger(after) ? after : 0)).pipe(
 					Stream.map(sseOf),
 					Stream.encodeText,
 					// A stream that breaks ends the response; the screen reconnects after the last event.

@@ -10,9 +10,9 @@ import type { WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
 /** The rows show what the session is doing, its tool and when it last changed. */
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
-/** Whether a session may still change on its machine: one that never started or has ended will not. */
+/** Whether a session may still change where it runs: one that never started or has ended will not. */
 export const mayMove = (life: CodeLife): boolean =>
-	life._tag === "Starting" || life._tag === "Running"
+	life._tag === "Starting" || life._tag === "Running" || (life._tag === "Hosted" && !life.ended)
 
 /**
  * A session's mark and words in a list.
@@ -33,9 +33,9 @@ export const readingOf = (
 		case "Ended": {
 			return { status: "stopped", activity: "Ended" }
 		}
-		// its run is the host's to tell of: the session's page follows it, a list does not
+		// its run is the host's to tell of: the session's page follows it, a list says only that it is over
 		case "Hosted": {
-			return { status: "idle" }
+			return life.ended ? { status: "stopped", activity: "Ended" } : { status: "idle" }
 		}
 		case "Running": {
 			return life.standing === "working"
@@ -80,7 +80,7 @@ export const lifeWords = (life: CodeLife): string | null => {
 			return "ended"
 		}
 		case "Hosted": {
-			return null
+			return life.ended ? "ended" : null
 		}
 		case "Running": {
 			return life.standing === "waiting" ? "needs its person" : life.standing
