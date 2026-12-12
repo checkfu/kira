@@ -41,6 +41,10 @@ export type CodeHarness = typeof CodeHarness.Type
 /** What is said where a hosted session is asked for and this workspace has no host. */
 export const NO_HOST = "Coding sessions are not set up on this workspace."
 
+/** What leaves Kira for the host when a hosted session starts: said wherever one is started or agreed to. */
+export const SENT_TO_HOST =
+	"What is asked is sent to the agents' host, and with a project its description and the titles of up to 200 of its issues."
+
 /** The model a hosted session runs on, as the host names it. */
 export const CodeModel = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 
@@ -159,7 +163,7 @@ export const CodeSession = Schema.Struct({
 	harness: CodeHarness,
 	/** The machine it runs on; null when it runs on the agents' host. */
 	machine: Schema.NullOr(MachineId),
-	/** The model it runs on, on the host; null on a machine, where the person's own tool picks. */
+	/** The model it runs on, on the host; null for the host's first, and on a machine, where the person's own tool picks. */
 	model: Schema.NullOr(CodeModel),
 	/** Where it is in its life. */
 	life: CodeLife,
@@ -193,7 +197,8 @@ export const NewHostedSession = Schema.Struct({
 	title: CodeTitle,
 	project: Schema.optional(Schema.NullOr(Id)),
 	prompt: CodePrompt,
-	model: CodeModel,
+	/** Left out, the host's first model. */
+	model: Schema.optional(CodeModel),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -418,7 +423,7 @@ export const makeCodeSessions = (
 						session.prompt,
 						project,
 						HOSTED_HARNESS,
-						session.model,
+						session.model ?? null,
 						askedIn,
 						actor.at,
 						actor.at,
@@ -426,7 +431,12 @@ export const makeCodeSessions = (
 					records.created(
 						"code_session",
 						session.id,
-						{ title: session.title, project, harness: HOSTED_HARNESS, model: session.model },
+						{
+							title: session.title,
+							project,
+							harness: HOSTED_HARNESS,
+							model: session.model ?? null,
+						},
 						actor,
 						key,
 					)

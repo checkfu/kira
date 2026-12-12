@@ -103,7 +103,7 @@ export const handlers = (
 			? Effect.void
 			: Effect.flatMap(member(headers), () => Effect.fail(refusal("Unavailable", NO_HOST)))
 	// a person's yes runs the held command through the door it came in by
-	const door = makeDoor(board)
+	const door = makeDoor(board, hosted)
 	/** What a doc's home names, for a page to link to: an issue by number, a doc by id. */
 	const underOf = (home: string | null) => {
 		if (home === null) {

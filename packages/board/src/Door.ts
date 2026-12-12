@@ -4,6 +4,7 @@ import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { personOnly } from "./People.ts"
+import { SENT_TO_HOST } from "./CodeSessions.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { dayOf as utcDayOf } from "./Sessions.ts"
 import { OPEN } from "./Issues.ts"
@@ -83,8 +84,9 @@ const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 	"ProjectArchive",
 ])
 
-export const makeDoor = (board: Board) => {
-	const finders = makeDoorFinders(board)
+/** `hosted`: whether this workspace has an agents' host for a session to run on. */
+export const makeDoor = (board: Board, hosted = false) => {
+	const finders = makeDoorFinders(board, hosted)
 	const {
 		keyOf,
 
@@ -92,6 +94,7 @@ export const makeDoor = (board: Board) => {
 		findProject,
 
 		machineFor,
+		onHost,
 		personNamed,
 		botNamed,
 
@@ -183,7 +186,8 @@ export const makeDoor = (board: Board) => {
 			// unless they said this agent need not ask; and always when its words may be from
 			// outside, or it has started many today.
 			const given = decode(Acts.CodeStart.input, input)
-			const machine = machineFor(actor.for, given.machine)
+			// on the host there is no machine; what is said of where it runs follows from that
+			const machine = onHost(given) ? undefined : machineFor(actor.for, given.machine)
 			const project = given.project === undefined ? undefined : findProject(given.project)
 			if (given.askedIn !== undefined) {
 				// the board's own check, not the agent's word: a standing message that names this agent
@@ -209,21 +213,33 @@ export const makeDoor = (board: Board) => {
 			const name = board.botName(actor.by) ?? "This agent"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
 			// what is held is what runs: the machine by its id, the prompt whole
-			const held = { ...given, machine: machine.id }
+			const held = machine === undefined ? given : { ...given, machine: machine.id }
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
+					why:
+						machine === undefined
+							? `${name} asks to start a coding session for ${whose} on Kira's host, on the workspace's model keys. Only ${whose} can answer.`
+							: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(held), key },
 					// who asked is read from this message as the card is read (cards), never stored as words
 					...(given.askedIn === undefined ? {} : { askedIn: given.askedIn }),
 					shown: [
-						`Machine: ${machine.name}`,
-						`Tool: ${given.harness}`,
-						`Folder: the machine's own`,
+						...(machine === undefined
+							? [
+									"Runs on: Kira's host",
+									`Model: ${given.model ?? "the host's first"}`,
+									// what a yes sends out of Kira, said where the yes is given
+									SENT_TO_HOST,
+								]
+							: [
+									`Machine: ${machine.name}`,
+									`Tool: ${given.harness}`,
+									`Folder: the machine's own`,
+								]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
 						"",
 						given.prompt,
@@ -233,7 +249,9 @@ export const makeDoor = (board: Board) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
+				machine === undefined
+					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`
+					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
 			)
 		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
