@@ -24,6 +24,7 @@ import {
 	RestoreCanvas,
 	DocGet,
 	EditCanvas,
+	Thread,
 	failureText,
 } from "../Kira.ts"
 import { personColor } from "../PersonColor.ts"
@@ -46,6 +47,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ThreadPanel } from "../ThreadPanel.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { treeDrag } from "./LayerTree.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
@@ -119,6 +121,21 @@ const styles = stylex.create({
 	current: { backgroundColor: color.selected },
 	rowLine: { position: "relative", display: "flex", alignItems: "center" },
 	faded: { opacity: 0.5 },
+	talked: {
+		color: color.muted,
+		fontSize: text.base,
+		marginInlineStart: "auto",
+		paddingInlineEnd: 4,
+	},
+	comments: {
+		width: 280,
+		flexShrink: 0,
+		overflow: "auto",
+		padding: 12,
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
 	rename: { flex: 1, minWidth: 0, height: 26, fontSize: text.base },
 	flag: {
 		display: "grid",
@@ -216,6 +233,12 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	/** the comments column was opened or closed */
+	ClickedComments: {},
+	/** a comment's layer was pressed in the comments: show and select it */
+	OpenedComment: { id: Schema.String },
+	/** the person no longer wants to comment on the selected layer */
+	CanceledComment: {},
 	/** a layer's row was opened to rename it, or closed (null) */
 	RenamingLayer: { layer: Schema.NullOr(Schema.String) },
 	/** a layer was given a name in its row */
@@ -305,6 +328,19 @@ const labelOf = (layer: Layer) =>
 			? layer.content
 			: layer.kind
 		: layer.name
+/** The page a layer is on: its own, or the page of the top layer holding it. */
+const pageOf = (layers: ReadonlyArray<Layer>, layer: Layer): string | undefined => {
+	let at: Layer | undefined = layer
+	for (let step = 0; at !== undefined && step < layers.length; step++) {
+		if (at.parent === null) {
+			return at.page ?? undefined
+		}
+		const parent: string = at.parent
+		at = layers.find((each) => each.id === parent)
+	}
+	return undefined
+}
+
 /** A field that appears to be typed in takes the caret, with what it holds selected. */
 const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
 	Effect.sync(() => {
@@ -495,6 +531,10 @@ export const DesignPage = Html.component({
 		camera: Camera,
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
+		/** whether the comments are shown in place of the inspector */
+		commenting: Schema.Boolean,
+		/** the comment whose layer was last opened from the comments */
+		comment: Schema.NullOr(Schema.String),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
 		/** how large the stage is and where everything drawn is, as the stage measured it */
@@ -514,6 +554,7 @@ export const DesignPage = Html.component({
 		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
 	},
 }).make({
 	// this page is on the design for as long as it shows it, and hears who else is
@@ -539,6 +580,8 @@ export const DesignPage = Html.component({
 		sizing: null,
 		here: [],
 		renaming: null,
+		commenting: false,
+		comment: null,
 		view: null,
 		drop: null,
 		points: [],
@@ -698,6 +741,23 @@ export const DesignPage = Html.component({
 							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
 							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
 						]),
+			ClickedComments: () => $.evolve({ commenting: (open) => !open, comment: null }),
+			OpenedComment: ({ id }) => {
+				const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+				const item = thread.find((message) => message.id === id)?.spot?.item
+				const layer = layers.find((each) => each.id === item && !each.deleted)
+				return layer === undefined || $.model.comment === id
+					? $.evolve({ comment: null })
+					: $.evolve({
+							comment: id,
+							selected: layer.id,
+							page: pageOf(layers, layer) ?? $.model.page,
+							picking: null,
+							tint: null,
+							sizing: null,
+						})
+			},
+			CanceledComment: () => $.evolve({ selected: null, comment: null }),
 			RenamingLayer: ({ layer }) =>
 				readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer }),
 			RenamedLayer: ({ layer, name }) => {
@@ -1095,6 +1155,23 @@ export const DesignPage = Html.component({
 		)
 
 		// a row's own switches: shown while it is pointed at, and always when they are on
+		// the open comments on layers, with the layer each is about while it is still there
+		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const commented = thread.flatMap((message) => {
+			if (
+				message.parent !== null ||
+				message.archived ||
+				message.resolved ||
+				message.spot === null
+			) {
+				return []
+			}
+			const layer = layers.find((each) => each.id === message.spot?.item && !each.deleted)
+			return [
+				{ id: message.id, layer, place: layer === undefined ? Infinity : layers.indexOf(layer) },
+			]
+		})
+		const talkedOf = (layer: Layer) => commented.filter((each) => each.layer === layer).length
 		const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
 			h.button
 				.attrs({
@@ -1147,6 +1224,13 @@ export const DesignPage = Html.component({
 								.children(
 									FrameIcon(h, ICON_OF[layer.kind]),
 									h.span.attrs(sx(styles.name)).children(labelOf(layer)),
+									talkedOf(layer) > 0 &&
+										h.span
+											.attrs({
+												"aria-label": `${talkedOf(layer)} open ${talkedOf(layer) === 1 ? "comment" : "comments"}`,
+												...sx(styles.talked),
+											})
+											.children(String(talkedOf(layer))),
 								),
 					flagButton(layer, "locked"),
 					flagButton(layer, "hidden"),
@@ -1239,6 +1323,10 @@ export const DesignPage = Html.component({
 							.attrs({ title: "Save this layer as an SVG picture" })
 							.on("click", DesignPageMessage.ClickedExport({ as: "svg" }))
 							.children("SVG"),
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-pressed": model.commenting ? "true" : "false" })
+						.on("click", DesignPageMessage.ClickedComments())
+						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
 					selected !== undefined &&
 						CopyButton(h, {
 							key: `copy:${selected.id}`,
@@ -1384,26 +1472,55 @@ export const DesignPage = Html.component({
 							.children("Fit"),
 					),
 				),
-				Inspector(h, {
-					layer: selected,
-					locked,
-					picking: model.picking,
-					page,
-					spare: pages.length > 1,
-					frames: selected === undefined ? [] : framesFor(selected, layers),
-					to: {
-						moved: (frame) => DesignPageMessage.MovedInto({ frame }),
-						pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
-						pageRemoved: () => DesignPageMessage.RemovedPage(),
-						screened: (width, height) => DesignPageMessage.Screened({ width, height }),
-						picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
-						tinted: (props, value, live) =>
-							DesignPageMessage.Tinted({ props: [...props], value, live }),
-						named: (name) => DesignPageMessage.Named({ name }),
-						wrote: (content) => DesignPageMessage.Wrote({ content }),
-						styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
-					},
-				}),
+				model.commenting
+					? h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
+							ThreadPanel(h, {
+								key: `comments:${h.props.id}`,
+								props: {
+									homeType: "doc",
+									home: h.props.id,
+									archived: locked,
+									heading: "Comments",
+									spot:
+										selected === undefined
+											? null
+											: {
+													quote: labelOf(selected).slice(0, 500),
+													at: Math.max(0, layers.indexOf(selected)),
+													item: selected.id,
+												},
+									gone: commented.flatMap(({ id, layer }) => (layer === undefined ? [id] : [])),
+									order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
+									open: model.comment,
+								},
+								onEmit: (event) =>
+									event._tag === "OpenedSpot"
+										? DesignPageMessage.OpenedComment({ id: event.id })
+										: event._tag === "CanceledSpot"
+											? DesignPageMessage.CanceledComment()
+											: undefined,
+							}),
+						)
+					: Inspector(h, {
+							layer: selected,
+							locked,
+							picking: model.picking,
+							page,
+							spare: pages.length > 1,
+							frames: selected === undefined ? [] : framesFor(selected, layers),
+							to: {
+								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
+								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
+								pageRemoved: () => DesignPageMessage.RemovedPage(),
+								screened: (width, height) => DesignPageMessage.Screened({ width, height }),
+								picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
+								tinted: (props, value, live) =>
+									DesignPageMessage.Tinted({ props: [...props], value, live }),
+								named: (name) => DesignPageMessage.Named({ name }),
+								wrote: (content) => DesignPageMessage.Wrote({ content }),
+								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
+							},
+						}),
 			),
 		)
 	},
