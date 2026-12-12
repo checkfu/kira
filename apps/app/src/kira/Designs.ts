@@ -1,8 +1,15 @@
 import { Api } from "@kira/board/Api"
-import { CanvasChange, CanvasHome, CanvasOutcome, CanvasPasted } from "@kira/board/Designs"
+import {
+	CanvasChange,
+	CanvasEdited,
+	CanvasHome,
+	CanvasOutcome,
+	CanvasPasted,
+	mergeTold,
+} from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { Command, Query, UiRpc } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { pictureOf, storedIn } from "../design/Export.ts"
@@ -11,13 +18,52 @@ import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
 // renamed and put away with the doc services (Docs.ts).
 
-/** A design file's whole canvas: its pages and the layers shown. */
-export class Canvas extends UiRpc.QueryService<Canvas>()("kira/Canvas", {
-	group: Api,
-	client: KiraClient,
-	tag: "DesignEdit",
+/** How many files' canvases are held between reads: the newest read. */
+const HELD_CANVASES = 20
+
+/**
+ * A design file's whole canvas: its pages, the layers shown and its tokens. The canvas last
+ * read of each file is held, and read again only from the count it was held at, so a screen
+ * that refreshes on every change in the workspace is sent only what changed in this file. A
+ * board whose count went back (a backup restored) is read whole again.
+ */
+export class Canvas extends Query.Service<Canvas>()("kira/Canvas", {
+	args: { id: Id },
+	success: CanvasEdited,
+	error: UiRpc.schemas({ group: Api, tag: "DesignEdit" }).error,
 	staleTime: "30 seconds",
-}) {}
+}) {
+	static readonly layer = this.toLayer(
+		withClient((client) => {
+			const held = new Map<string, CanvasEdited>()
+			const read = (id: string, since: number) =>
+				UiRpc.wrap(client.DesignEdit({ id, since, ops: [] }))
+			return ({ id }: { readonly id: string }) => {
+				const before = held.get(id)
+				return (
+					before === undefined
+						? read(id, 0)
+						: Effect.flatMap(read(id, before.seq), (told) =>
+								told.seq < before.seq ? read(id, 0) : Effect.succeed(mergeTold(before, told)),
+							)
+				).pipe(
+					Effect.tap((canvas) =>
+						Effect.sync(() => {
+							held.delete(id)
+							held.set(id, canvas)
+							for (const old of held.keys()) {
+								if (held.size <= HELD_CANVASES) {
+									break
+								}
+								held.delete(old)
+							}
+						}),
+					),
+				)
+			}
+		}),
+	)
+}
 
 /** The versions of a canvas that can be shown again, newest first. */
 export class CanvasVersions extends UiRpc.QueryService<CanvasVersions>()("kira/CanvasVersions", {
@@ -27,7 +73,7 @@ export class CanvasVersions extends UiRpc.QueryService<CanvasVersions>()("kira/C
 	staleTime: "30 seconds",
 }) {}
 
-const whole = (id: string) => Canvas.entry({ id, since: 0, ops: [] })
+const whole = (id: string) => Canvas.entry({ id })
 /** What an edit of a canvas makes stale: the canvas and its list of versions. */
 const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
 
