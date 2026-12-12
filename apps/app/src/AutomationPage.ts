@@ -14,6 +14,7 @@ import {
 	Bots,
 	failureText,
 	nameOf,
+	MakeAutomationHook,
 	People,
 	RunAutomationNow,
 	SaveAutomationDraft,
@@ -26,7 +27,7 @@ import { automationsHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
-import { Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -175,6 +176,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedTurnOff: {},
 	ClickedRun: {},
 	Ran: { said: Schema.String },
+	ClickedMakeHook: {},
+	MadeHook: { address: Schema.NullOr(Schema.String) },
 	OpenedEditor: { text: Schema.String },
 	TypedDefinition: { text: Schema.String },
 	ClickedSave: {},
@@ -195,6 +198,8 @@ export const AutomationPage = Html.component({
 		busy: Schema.Boolean,
 		/** what the last Run now said */
 		ran: Schema.NullOr(Schema.String),
+		/** a webhook address just made, shown this once */
+		address: Schema.NullOr(Schema.String),
 	}),
 	message: AutomationPageMessage,
 	reads: { now: nowSource },
@@ -205,7 +210,7 @@ export const AutomationPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null, picked: {}, editing: null, busy: false, ran: null }),
+	init: () => ({ error: null, picked: {}, editing: null, busy: false, ran: null, address: null }),
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 		const finished = (onDone: (error: string | null) => typeof AutomationPageMessage.Type) =>
@@ -259,6 +264,19 @@ export const AutomationPage = Html.component({
 							),
 						),
 			Ran: ({ said }) => $.evolve({ ran: said, busy: false }),
+			ClickedMakeHook: () =>
+				detail === undefined
+					? $.model
+					: $.evolve({ error: null, address: null, busy: true }).run(
+							MakeAutomationHook.make({ id: detail.automation.id }).pipe(
+								Command.match({
+									onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						),
+			MadeHook: ({ address }) => $.evolve({ address, busy: false }),
 			OpenedEditor: ({ text }) => $.evolve({ editing: text, error: null }),
 			TypedDefinition: ({ text }) => $.evolve({ editing: text }),
 			ClosedEditor: () => $.evolve({ editing: null, error: null }),
@@ -320,6 +338,9 @@ export const AutomationPage = Html.component({
 		const now = nowOf(h)
 		const latest: AutomationVersion | undefined = versions.find(
 			(version) => version.number === automation.latest,
+		)
+		const live: AutomationVersion | undefined = versions.find(
+			(version) => version.number === automation.live,
 		)
 		const firstBot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])[0]?.id ?? ""
 		const editorText =
@@ -502,6 +523,34 @@ export const AutomationPage = Html.component({
 												.attrs({ disabled: model.busy ? "" : undefined })
 												.on("click", AutomationPageMessage.ClickedTurnOn())
 												.children(`Turn on version ${latest.number}`),
+										),
+									),
+								live?.definition.trigger.kind === "webhook" &&
+									h.section.attrs(sx(styles.section)).children(
+										h.h2.attrs(sx(styles.heading)).children("Webhook"),
+										model.address === null
+											? h.p
+													.attrs(sx(styles.summary))
+													.children(
+														"Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
+													)
+											: h.div.children(
+													Input(h).attrs({
+														"aria-label": "Webhook address",
+														readonly: "",
+														value: model.address,
+													}),
+													h.p
+														.attrs(sx(styles.summary))
+														.children(
+															"Copy it now: Kira keeps only a digest, and won't show it again.",
+														),
+												),
+										h.div.attrs(sx(styles.actions)).children(
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ disabled: model.busy ? "" : undefined })
+												.on("click", AutomationPageMessage.ClickedMakeHook())
+												.children("Make a new address"),
 										),
 									),
 								runs.length > 0 &&

@@ -139,6 +139,34 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 	)
 }
 
+/**
+ * A new webhook address for an automation: the whole address, answered only this once; null when
+ * the same try was sent before and nothing new was made.
+ */
+export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
+	"kira/MakeAutomationHook",
+	{
+		args: { id: Id },
+		success: Schema.NullOr(Schema.String),
+		error: Failure,
+		invalidates: ({ id }) => [AutomationOf.entry({ id })],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							Effect.map(client.AutomationHookMake({ id, key }), ({ path }) =>
+								path === null ? null : `${globalThis.location?.origin ?? ""}${path}`,
+							),
+						),
+					),
+		),
+	)
+}
+
 /** Everything automations need, read and changed. */
 export const AutomationsData = pipe(
 	refreshed(AutomationsOf),
@@ -149,4 +177,5 @@ export const AutomationsData = pipe(
 	and(held(TurnOnAutomation)),
 	and(held(TurnOffAutomation)),
 	and(held(RunAutomationNow)),
+	and(held(MakeAutomationHook)),
 )

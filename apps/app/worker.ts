@@ -1,5 +1,6 @@
 import { AccessKey, AccessKeys, personIn } from "@kira/board/AccessToken"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
 import {
 	dropClaims,
 	FRAME_HEADERS,
@@ -106,9 +107,9 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 	if (!path.startsWith("/api")) {
 		return env.ASSETS.fetch(request)
 	}
-	// The code host's webhook: no person, no page. Its signature is its only gate, checked by the
-	// server over its bytes; nobody is named on it.
-	if (path === GITHUB_HOOK_PATH) {
+	// The code host's webhook, and automations' own: no person, no page. A signature over its bytes,
+	// or the secret its address holds, is its only gate, checked by the server; nobody is named on it.
+	if (path === GITHUB_HOOK_PATH || path.startsWith(AUTOMATION_HOOK_PATH)) {
 		const delivered = new Request(request)
 		dropClaims(delivered.headers)
 		delivered.headers.delete(ACTOR_HEADER)

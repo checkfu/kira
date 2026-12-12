@@ -1,0 +1,63 @@
+import type { Board } from "@kira/board/Board"
+import { AUTOMATION_HOOK_PATH, digestOf, sameDigest } from "@kira/board/HookSecret"
+import * as Clock from "effect/Clock"
+import * as Effect from "effect/Effect"
+import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
+
+/**
+ * An automation's webhook:
+ *
+ *   POST /api/hooks/automation/<automation>/<secret>     anything, up to 256 KB
+ *
+ * The address is the secret: its digest is compared with the automation's kept ones in constant
+ * time, before the body is read. An address that is wrong, retired more than ten minutes ago, or
+ * whose automation is off is answered the same, as not found, and leaves nothing behind. A good
+ * one starts a run marked outside, keyed by the sender's Idempotency-Key, or by the body's digest
+ * when it sends none, so the same delivery twice starts one run.
+ */
+export { AUTOMATION_HOOK_PATH }
+
+/** The most an automation's delivery may weigh. */
+export const AUTOMATION_HOOK_MOST = 256 * 1024
+
+const SHAPE = /^([^/]{1,600})\/([0-9a-f]{64})$/u
+
+/** A path part as it was before it was encoded; undefined for one that was never encoded right. */
+const decoded = (part: string): string | undefined => {
+	try {
+		return decodeURIComponent(part)
+	} catch {
+		return undefined
+	}
+}
+
+export const makeAutomationHook = (board: Board) => (path: string) =>
+	Effect.gen(function* () {
+		const parts = SHAPE.exec(path.slice(AUTOMATION_HOOK_PATH.length))
+		const id = parts?.[1] === undefined ? undefined : decoded(parts[1])
+		const secret = parts?.[2]
+		if (id === undefined || secret === undefined) {
+			return notFound()
+		}
+		const at = yield* Clock.currentTimeMillis
+		const given = yield* digestOf(secret)
+		// every kept digest is compared, so how long it takes says nothing of which one matched
+		const matches = board.automations
+			.hookDigests(id, at)
+			.reduce((found, kept) => sameDigest(kept, given) || found, false)
+		if (!matches || board.automations.get(id)?.on !== true) {
+			return notFound()
+		}
+		const read = yield* readDelivery(AUTOMATION_HOOK_MOST)
+		if ("refused" in read) {
+			return read.refused
+		}
+		const text = new TextDecoder().decode(read.body)
+		const named = headerOf(read.request, "idempotency-key")?.trim()
+		const delivery =
+			named !== undefined && named !== "" && named.length <= 200
+				? `key:${named}`
+				: `body:${yield* digestOf(text)}`
+		const admitted = board.automations.delivered(id, delivery, text, at)
+		return admitted.outcome === "off" ? notFound() : answer(202, "Accepted")
+	})
