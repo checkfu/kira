@@ -156,10 +156,13 @@ const pickers = <M>(
 			})),
 			// until the harness's models arrive, the button names the one asked for
 			models:
-				options.machine === null
-					? options.models.map((id) => ({ id, name: modelLabel(id) }))
-					: // the tool picks its own model there: the button names the tool
-						[{ id: options.harness, name: harnessLabel(options.harness) }],
+				options.machine !== null
+					? // the tool picks its own model there: the button names the tool
+						[{ id: options.harness, name: harnessLabel(options.harness) }]
+					: options.models.length === 0
+						? // no model has arrived, or none can run it: the button still names the agent
+							[{ id: "", name: harnessLabel(options.harness) }]
+						: options.models.map((id) => ({ id, name: modelLabel(id) })),
 			value: {
 				harness: options.harness,
 				model: options.machine === null ? (options.model ?? "") : options.harness,
