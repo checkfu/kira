@@ -175,6 +175,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (doc !== undefined) {
 							return !doc.archived && !doc.hidden
 						}
+						// every member reads every channel; were a channel ever private, check its members here
 						const home = board.channels.get(id) ?? board.projects.get(id)
 						return home !== undefined && !home.archived
 					},
