@@ -5,9 +5,11 @@ import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { lifeWords } from "./CodeRows.ts"
-import { Machines, TeamCodeSessions } from "./Kira.ts"
+import { pullStanding } from "./IssuePullRequests.ts"
+import { CodeGet, Machines, TeamCodeSessions } from "./Kira.ts"
 import { codeSessionHref, machineHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A Code session's or a machine's address written in a message draws as a chip: its name, and how
@@ -106,7 +108,9 @@ export const CodeChip = Html.component({
 			(each) => each.id === h.props.id,
 		)
 		const life = session?.life
-		const standing = life?._tag === "Running" ? life.standing : null
+		// on a machine or on Kira's host: how its agent stands while it runs
+		const standing =
+			life?._tag === "Running" || (life?._tag === "Hosted" && !life.ended) ? life.standing : null
 		const where = machines.find((each) => each.id === session?.machine)?.name
 		return h.a.attrs({ href: codeSessionHref(h.props.id), ...sx(styles.chip) }).children(
 			h.span.attrs({
@@ -134,6 +138,41 @@ export const CodeChip = Html.component({
 								.join(" "),
 				),
 		)
+	},
+})
+
+/**
+ * A session's newest pull request, as a chip that links out to the code host: its number and
+ * how it and its checks stand. Nothing before its branch has one. Its title is outside words,
+ * so it is left to the code host's page.
+ */
+export const SessionPullChip = Html.component({
+	name: "SessionPullChip",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: { detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const pull = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.pullRequests[0]
+		return pull === undefined
+			? h.span.attrs({ hidden: "" })
+			: h.a
+					.attrs({
+						href: pull.url,
+						target: "_blank",
+						rel: "noopener noreferrer",
+						title: `${pull.repo}#${pull.number}, on GitHub`,
+						"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}`,
+						...sx(styles.chip),
+					})
+					.children(
+						FrameIcon(h, "branch", 12),
+						h.span.attrs(sx(styles.name)).children(`#${pull.number}`),
+						h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
+					)
 	},
 })
 
