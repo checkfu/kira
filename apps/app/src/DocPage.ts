@@ -21,6 +21,7 @@ import {
 	settledAs,
 } from "./Kira.ts"
 import { DOC_BLOCKS } from "./DocBlocks.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { saveFile } from "./Download.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordButton } from "./RecordPage.ts"
@@ -75,13 +76,6 @@ const styles = stylex.create({
 	versionWho: { flexGrow: 1, fontSize: text.base, color: color.muted },
 	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
-	welcome: {
-		margin: 0,
-		padding: 48,
-		fontSize: text.base,
-		color: color.muted,
-		lineHeight: 1.6,
-	},
 })
 
 const whenOf = (at: number) =>
@@ -549,9 +543,12 @@ export const DocsPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading" },
-				h.p
-					.attrs(sx(styles.welcome))
-					.children("Pick a doc from the list, or start one with New doc."),
+				EmptyState(h, {
+					title: "Pick a doc",
+					hint: "Docs are in the sidebar. Start one there with New doc.",
+					art: "docs",
+					density: "comfortable",
+				}),
 			),
 		),
 })
