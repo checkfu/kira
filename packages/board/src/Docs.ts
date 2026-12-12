@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { applyAll, revertOps, toMarkdown } from "./Body.ts"
 import type { Body, Op } from "./Body.ts"
+import { hasVersion, show } from "./CanvasStore.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -27,7 +28,7 @@ export const BODY_LIMIT = 512 * 1024
 /** How deep docs nest: a doc at the top is level 1. */
 export const DEPTH = 5
 /** Saves by one person this close together are one sitting: one line of history, one version. */
-const SITTING = 10 * 60_000
+export const SITTING = 10 * 60_000
 
 /** Where a doc sits when not at the top: "issue:<id>" or "doc:<id>". */
 export const DocHome = Schema.String.check(
@@ -42,6 +43,8 @@ const DocFields = {
 	body: BodyDigest,
 	home: Schema.NullOr(DocHome),
 	project: Schema.NullOr(Id),
+	/** a design file's: the mark of the version of its canvas shown (CanvasStore.ts) */
+	canvas: Schema.Int,
 }
 
 export const DocField = Schema.Literals(["title", "home", "project", "archived"])
@@ -57,6 +60,8 @@ export type DocKind = typeof DocKind.Type
 export const Doc = Schema.Struct({
 	id: Id,
 	kind: DocKind,
+	/** a design file's: which version of its canvas is shown; a doc's stays 0 */
+	canvas: Schema.Int,
 	title: Title,
 	/** The digest of `text`: a save sends it back as what it saw. */
 	body: BodyDigest,
@@ -75,7 +80,7 @@ export type Doc = typeof Doc.Type
 
 /** A doc as a list shows it: no text. */
 export const DocListed = Schema.Struct(
-	Doc.mapFields(({ text: _, body: __, hidden: ___, ...fields }) => fields).fields,
+	Doc.mapFields(({ text: _, body: __, hidden: ___, canvas: ____, ...fields }) => fields).fields,
 )
 export type DocListed = typeof DocListed.Type
 
@@ -210,6 +215,9 @@ export const docType = (sql: Sql): RecordType => ({
 	},
 	checkChange: (record, field, to) => {
 		const id = String(record["id"])
+		if (field === "canvas" && !(typeof to === "number" && hasVersion(sql, id, to))) {
+			throw refusal("CannotUndo", "That version of the design is no longer kept.")
+		}
 		if (
 			field === "body" &&
 			!any(sql, "SELECT 1 FROM doc_versions WHERE doc = ? AND digest = ?", id, String(to))
@@ -270,6 +278,10 @@ export const docType = (sql: Sql): RecordType => ({
 	// it was set whole, and putting a doc away or bringing it back ends its sitting.
 	follow: (record, field, to) => {
 		const id = String(record["id"])
+		if (field === "canvas" && typeof to === "number") {
+			// the rows become the version named: an edit's new one, or an older one put back
+			show(sql, id, to)
+		}
 		if (field === "body") {
 			sql.run(
 				"UPDATE docs SET text = (SELECT body FROM doc_versions WHERE doc = ?1 AND digest = ?2) WHERE id = ?1",
@@ -328,7 +340,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			DocRow,
-			`${TREE} SELECT docs.id, docs.kind, docs.title, docs.body, docs.text, docs.home, top.project,
+			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project,
 				docs.created_by AS createdBy, docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
 			FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top WHERE docs.id = ?`,
 			id,

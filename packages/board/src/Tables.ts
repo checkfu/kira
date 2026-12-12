@@ -780,4 +780,23 @@ ALTER TABLE session_marks RENAME COLUMN agent TO bot;
 -- page knew it. A hint, like the words and the place: the item may be gone later.
 ALTER TABLE messages ADD COLUMN spot_item TEXT;
 `,
+	// A design file's canvas is a field of its doc: the mark of the version shown. Each
+	// version a line of history names is kept whole, so the line can be undone.
+	`
+ALTER TABLE docs ADD COLUMN canvas INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE design_versions (
+	file TEXT NOT NULL,
+	mark INTEGER NOT NULL,
+	canvas TEXT NOT NULL,
+	PRIMARY KEY (file, mark)
+) WITHOUT ROWID;
+DROP TRIGGER docs_removed_canvas;
+CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
+	DELETE FROM design_pages WHERE file = old.id;
+	DELETE FROM design_layers WHERE file = old.id;
+	DELETE FROM design_ops WHERE file = old.id;
+	DELETE FROM design_heads WHERE file = old.id;
+	DELETE FROM design_versions WHERE file = old.id;
+END;
+`,
 ]

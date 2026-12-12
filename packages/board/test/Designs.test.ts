@@ -209,6 +209,74 @@ describe("a design file", () => {
 		)
 	})
 
+	it("keeps an edit as a line of its history: a sitting's edits are one line, undone and redone whole", () => {
+		const made = board()
+		const lines = () => made.history("doc", "f").filter((line) => line.field === "canvas")
+		const shown = () =>
+			made.designs
+				.edit("f", 0, [], ada(99))
+				.layers.map((layer) => layer.id)
+				.toSorted()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], ada(21))
+		assert.deepStrictEqual(
+			lines().map((line) => line.by),
+			[ADA],
+		)
+		const [line] = lines()
+		const before = made.designs.edit("f", 0, [], ada(22)).seq
+		made.undo(line?.seq ?? 0, ada(30), "undo")
+		assert.deepStrictEqual(shown(), [])
+		// a screen that held the layers is told they are gone
+		assert.deepStrictEqual(
+			made.designs
+				.edit("f", before, [], ada(31))
+				.layers.map((layer) => `${layer.id}: ${layer.deleted}`),
+			["card: true", "title: true"],
+		)
+		const undone = lines().at(-1)
+		assert.strictEqual(undone?.undoes, line?.seq)
+		made.undo(undone?.seq ?? 0, ada(32), "redo")
+		assert.deepStrictEqual(shown(), ["card", "title"])
+	})
+
+	it("does not undo an edit over someone else's later one", () => {
+		const made = board()
+		made.people.invite("bob@example.com", ada(2))
+		made.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], person("bob@example.com", 21))
+		const [mine, theirs] = made.history("doc", "f").filter((line) => line.field === "canvas")
+		assert.strictEqual(theirs?.by, "bob@example.com")
+		assert.strictEqual(
+			refusedAs(() => made.undo(mine?.seq ?? 0, ada(30), "undo")),
+			"Changed",
+		)
+		assert.strictEqual(made.designs.edit("f", 0, [], ada(31)).layers.length, 2)
+	})
+
+	it("keeps only the versions its history names", () => {
+		const made = board()
+		for (let step = 0; step < 6; step += 1) {
+			made.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: `s${step}`,
+						_tag: "SetPage",
+						page: FIRST_PAGE,
+						slot: "name",
+						value: `Page ${step}`,
+					},
+				],
+				ada(20 + step),
+			)
+		}
+		// one sitting: one line, so the version before it and the one shown
+		assert.strictEqual(made.designs.versions("f"), 2)
+	})
+
 	it("is only a design file's: a doc has no canvas", () => {
 		const made = board()
 		made.docs.create({ id: "d", title: "Plan" }, ada(11), "doc")
