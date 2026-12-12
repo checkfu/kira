@@ -4,7 +4,7 @@ import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import { personOnly } from "./People.ts"
-import { pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
+import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { dayOf as utcDayOf } from "./Sessions.ts"
@@ -19,6 +19,7 @@ import type {
 	DoorRefused,
 	DoorCall,
 	Done,
+	HostReading,
 	WhereItIs,
 } from "./DoorSchemas.ts"
 import {
@@ -30,6 +31,7 @@ import {
 	NEXT_STEP,
 	decode,
 	mentionsWaiting,
+	saidOf,
 } from "./DoorSchemas.ts"
 
 import { makeDoorFinders } from "./DoorFinders.ts"
@@ -263,6 +265,46 @@ export const makeDoor = (board: Board, hosted = false) => {
 					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
 			)
 		}
+		if (command === "CodeSay") {
+			// it speaks for the person in their session: it waits for them, as a start does
+			const given = decode(Acts.CodeSay.input, input)
+			if (!hosted) {
+				throw refusal("Unavailable", NO_HOST)
+			}
+			const session = board.code.get(given.code)
+			if (session === undefined) {
+				throw refusal("NotFound", "There is no coding session with that id.")
+			}
+			board.code.sayable(session.id, actor)
+			if (
+				board.bots.get(actor.by)?.mayStartCode === true &&
+				board.bots.get(actor.by)?.trusted === true &&
+				actor.untrusted !== true &&
+				actor.outside !== true &&
+				board.sessions.codeStarted(actor.by, day) < CODE_STARTS
+			) {
+				return
+			}
+			const name = board.botName(actor.by) ?? "This agent"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to say this to ${whose}'s coding session on Kira's host. Only ${whose} can answer.`,
+					// what is held is what is sent, whole; a yes or a no erases it
+					held: { command, input: JSON.stringify(given), key },
+					shown: [`Session: ${session.title}`, SENT_TO_HOST, "", given.text].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in Kira: it speaks in their coding session (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
+			)
+		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
 			return
 		}
@@ -309,6 +351,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 		const made = board.sessions.madeOrArchived(actor.by, day)
 		if (more === 0 || made + more <= allowed) {
 			return
+		}
+		// a held batch's yes is anyone's; what only one person may say yes to goes on its own
+		if (commands.some((one) => one.command === "CodeStart" || one.command === "CodeSay")) {
+			throw refusal(
+				"BadInput",
+				"This batch would wait for a yes, and CodeStart and CodeSay wait for their own person's: send them on their own with act.",
+			)
 		}
 		const approval = board.approvals.ask(
 			{
@@ -570,16 +619,33 @@ export const makeDoor = (board: Board, hosted = false) => {
 				readonly code?: string | undefined
 			},
 			call: DoorCall,
-		) =>
-			handing(
+			/** For a hosted session: how the host said its turn stands, read by whoever holds the board. */
+			host?: HostReading,
+		) => {
+			const found = read(given, call)
+			return handing(
 				call,
 				(given.mentions === true ? "messages that name it" : undefined) ??
 					given.key?.toUpperCase() ??
 					given.project ??
 					given.doc ??
+					(given.code === undefined ? undefined : `coding session ${given.code}`) ??
 					(given.channel === undefined ? "a record" : `# ${given.channel.replace(/^#\s*/u, "")}`),
-				read(given, call),
-			),
+				found.code === undefined || host === undefined
+					? found
+					: {
+							...found,
+							code: {
+								...found.code,
+								turn: host.turn,
+								said: host.said === null ? null : saidOf(host.said),
+								read: new Date(host.at).toISOString(),
+								// its agent's words may carry what it read anywhere: reading them is reading outside text
+								...(host.said === null ? {} : { outside: true }),
+							},
+						},
+			)
+		},
 
 		describe: () => ({
 			mentions: ABOUT_MENTIONS,
@@ -611,11 +677,19 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (approval === undefined) {
 				throw refusal("NotFound")
 			}
-			if (held.command === "CodeStart" && actor.by !== approval.for) {
+			if (
+				(held.command === "CodeStart" || held.command === "CodeSay") &&
+				actor.by !== approval.for
+			) {
 				// it starts that person's own tool on their machine: the yes, and the no, are theirs
 				const whose =
 					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
-				throw refusal("NotYours", `Only ${whose} can answer this: it runs on their machine.`)
+				throw refusal(
+					"NotYours",
+					held.command === "CodeSay"
+						? `Only ${whose} can answer this: it speaks in their coding session.`
+						: `Only ${whose} can answer this: it runs on their machine.`,
+				)
 			}
 			if (!yes) {
 				board.approvals.settle(id, "denied", actor.by, actor.at, null)

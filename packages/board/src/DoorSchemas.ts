@@ -39,6 +39,21 @@ export const ProjectName = Schema.String.annotate({
 })
 /** How many coding sessions an agent may start in a day before each one waits for a yes. */
 export const CODE_STARTS = 10
+/** The most of a hosted session's latest reply that get gives, in characters. */
+export const SAID_MOST = 4000
+
+/** How a hosted session's turn stands and what its agent said last, as the host was read at `at`. */
+export interface HostReading {
+	readonly turn: "working" | "ready" | "ended"
+	readonly said: string | null
+	readonly at: number
+}
+
+/** A reply as get gives it: whole, or its last characters (not bytes) after "…". */
+export const saidOf = (said: string): string => {
+	const characters = Array.from(said)
+	return characters.length <= SAID_MOST ? said : `…${characters.slice(-SAID_MOST).join("")}`
+}
 export const ChannelName = Schema.String.annotate({
 	description: 'A channel\'s name, with or without its "#": "general"',
 })
@@ -402,6 +417,23 @@ export const CodeInFull = Schema.Struct({
 	}),
 	archived: Schema.Boolean,
 	url: Schema.String.annotate({ description: "Where a person opens the session in the app" }),
+	turn: Schema.optional(
+		Schema.Literals(["working", "ready", "ended"]).annotate({
+			description:
+				"On Kira's host, once its run started: working while its agent works, ready when it waits for what is said next, ended once the run is over",
+		}),
+	),
+	said: Schema.optional(
+		Schema.NullOr(Schema.String).annotate({
+			description: `On Kira's host: its agent's latest reply, its last ${SAID_MOST.toLocaleString("en-US")} characters when longer; null before it replied. From outside the team: what it read may have come from anywhere.`,
+		}),
+	),
+	read: Schema.optional(
+		Schema.String.annotate({
+			description:
+				"When turn and said were read from the host. Asked again within a few seconds, the same reading comes back.",
+		}),
+	),
 	outside: Schema.optional(Schema.Boolean),
 })
 export type CodeInFull = typeof CodeInFull.Type
@@ -890,6 +922,13 @@ export const Acts = {
 			),
 		}),
 	},
+	CodeSay: {
+		does: `Say something more to a coding session on Kira's host that the person you act for started, after its run has started: a follow-up, an answer to what its agent asked, a correction. Only your person's sessions; not one on a machine, not one still starting, not one that ended. It waits for that person's yes in Kira, as CodeStart does, unless they let you start sessions without asking; it counts in the same ${CODE_STARTS} a day. What you say is sent to the host and not kept in Kira. get with code then reads its turn and its agent's latest reply.`,
+		input: Schema.Struct({
+			code: Schema.String.annotate({ description: "The session's id, from its address" }),
+			text: CodePrompt.annotate({ description: "What to say to its agent" }),
+		}),
+	},
 	UndoSession: {
 		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
 		input: Schema.Struct({}),
@@ -950,6 +989,7 @@ export const COMMANDS = [
 	"Undo",
 	"UndoSession",
 	"CodeStart",
+	"CodeSay",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
@@ -971,6 +1011,8 @@ export const SAID = new Map(
 		start: "set the start",
 		target: "set the target",
 		purged: "erased it",
+		said: "said something to it",
+		unsent: "dropped something said to it, unsent",
 	}),
 )
 
@@ -1017,7 +1059,16 @@ export interface DoorCall {
 	readonly link: (path: string) => string
 	/** A new record's id. */
 	readonly newId: (
-		type: "issue" | "project" | "message" | "update" | "approval" | "attachment" | "doc" | "code",
+		type:
+			| "issue"
+			| "project"
+			| "message"
+			| "update"
+			| "approval"
+			| "attachment"
+			| "doc"
+			| "code"
+			| "say",
 	) => string
 }
 

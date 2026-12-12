@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
 import * as Stream from "effect/Stream"
+import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
 
@@ -111,6 +112,54 @@ describe("the door's tools", () => {
 				assert.include(read, '"id":"m1"')
 				assert.notInclude(read, '"waiting"')
 				assert.include(yield* said(tools.handle("whoami", {})), '"mentions":0')
+			}),
+	)
+
+	it.effect(
+		"get reads a hosted session's turn and latest reply from the host, at most once in ten seconds",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				board.code.host(
+					{ id: "code_s", title: "Fix it", project: null, prompt: "Fix it" },
+					person(ADA, 3),
+					"h",
+					null,
+				)
+				board.code.attach("code_s", "run_s", person(ADA, 4), "a")
+				let reads = 0
+				const host = {
+					latest: (run: string) =>
+						Effect.sync(() => {
+							reads += 1
+							return { turn: "ready" as const, said: `${run} is done (${reads})` }
+						}),
+				}
+				const tools = yield* DoorTools.pipe(
+					Effect.provide(doorHandlers(board, PLAIN_HEADERS, true, host)),
+				)
+				const request = HttpServerRequest.fromWeb(
+					new Request("http://kira/mcp", {
+						headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+					}),
+				)
+				const read = tools.handle("get", { code: "code_s" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+				)
+				const first = yield* read
+				assert.include(first, '"turn":"ready"')
+				assert.include(first, '"said":"run_s is done (1)"')
+				assert.include(first, '"outside":true')
+				// within ten seconds: the same reading, the host not asked again
+				yield* TestClock.adjust("5 seconds")
+				assert.include(yield* read, "(1)")
+				yield* TestClock.adjust("6 seconds")
+				assert.include(yield* read, "(2)")
+				assert.strictEqual(reads, 2)
 			}),
 	)
 })

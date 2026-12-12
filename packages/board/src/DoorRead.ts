@@ -18,6 +18,7 @@ import type {
 	IssueSummary,
 	UpdateLine,
 	DoorCall,
+	CodeInFull,
 } from "./DoorSchemas.ts"
 import { SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
@@ -496,24 +497,23 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					? null
 					: { by: asked.by, in: asked.place.in, url: asked.place.url }
 			}
-			return {
-				code: {
-					id: session.id,
-					title: session.title,
-					// how its machine last said it stands; null before its terminal started
-					state: stateIn(session.life),
-					machine:
-						board.machines
-							.of(session.owner, { revoked: true })
-							.find((machine) => machine.id === session.machine)?.name ?? null,
-					tool: session.harness,
-					startedBy: via === undefined ? person : `${person} via ${via}`,
-					askedIn: askedInOf(session.askedIn, call),
-					archived: session.archived,
-					url: call.link(`/code/${session.id}`),
-					...(board.outside("code_session", session.id).length > 0 ? { outside: true } : {}),
-				},
+			const code: CodeInFull = {
+				id: session.id,
+				title: session.title,
+				// how its machine last said it stands; null before its terminal started
+				state: stateIn(session.life),
+				machine:
+					board.machines
+						.of(session.owner, { revoked: true })
+						.find((machine) => machine.id === session.machine)?.name ?? null,
+				tool: session.harness,
+				startedBy: via === undefined ? person : `${person} via ${via}`,
+				askedIn: askedInOf(session.askedIn, call),
+				archived: session.archived,
+				url: call.link(`/code/${session.id}`),
+				...(board.outside("code_session", session.id).length > 0 ? { outside: true } : {}),
 			}
+			return { code }
 		}
 		throw refusal(
 			"BadInput",

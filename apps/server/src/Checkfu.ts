@@ -219,6 +219,12 @@ const failed = (response: HttpClientResponse.HttpClientResponse) =>
 			Effect.fail(new CheckfuError({ status: response.status, message: text.slice(0, 500) })),
 	)
 
+/** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
+export interface HostTurn {
+	readonly turn: "working" | "ready" | "ended"
+	readonly said: string | null
+}
+
 const userMessage = (text: string) => ({
 	type: "user.message",
 	content: [{ type: "text", text }],
@@ -468,6 +474,39 @@ export const makeCheckfu = (
 				return session.id
 			})
 
+		/**
+		 * How a session's turn stands and what its agent said last, from its
+		 * latest events: working while a turn runs, ready once it went idle,
+		 * ended once the host closed it. Read when asked, never kept.
+		 */
+		const latest = (session: string) =>
+			Effect.map(
+				json(
+					Page(StoredEvent),
+					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+						HttpClientRequest.setUrlParam("order", "desc"),
+						HttpClientRequest.setUrlParam("limit", "50"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.message"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_running"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_idle"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_terminated"),
+					),
+				),
+				({ data }): HostTurn => {
+					const status = data.find((event) => event.type !== "agent.message")
+					const said = data.find((event) => event.type === "agent.message")
+					return {
+						turn:
+							status?.type === "session.status_terminated"
+								? "ended"
+								: status?.type === "session.status_idle"
+									? "ready"
+									: "working",
+						said: said === undefined ? null : textOf(said.content),
+					}
+				},
+			)
+
 		const post = (session: string, events: ReadonlyArray<unknown>) =>
 			send(
 				HttpClientRequest.post(`/v1/sessions/${session}/events`).pipe(
@@ -523,6 +562,7 @@ export const makeCheckfu = (
 			models,
 			environments,
 			vaults,
+			latest,
 			message: (session: string, text: string) => post(session, [userMessage(text)]),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			/**

@@ -152,7 +152,16 @@ describe("code sessions", () => {
 		const after = sql.all("SELECT * FROM code_sessions")
 		assert.deepStrictEqual(
 			after,
-			before.map((row) => Object.assign({}, row, { model: null, checkfu: null, failure: null })),
+			before.map((row) =>
+				// and the columns later versions added, empty
+				Object.assign({}, row, {
+					model: null,
+					checkfu: null,
+					failure: null,
+					said: null,
+					unsent: null,
+				}),
+			),
 		)
 		// a terminal is still one session's alone
 		assert.throws(() =>
@@ -513,5 +522,56 @@ describe("code sessions", () => {
 				],
 			)
 		})
+	})
+})
+
+/** A board with Ada's hosted session code_s, its run started. */
+const hosted = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", ada(1))
+	board.code.host(
+		{ id: "code_s", title: "Fix it", project: null, prompt: "Fix it" },
+		ada(2),
+		"h",
+		null,
+	)
+	board.code.attach("code_s", "sesn_run", ada(3), "a")
+	return board
+}
+
+describe("what is said to a hosted session", () => {
+	it("waits only until it is sent or dropped, and a backup never holds it", () => {
+		const board = hosted()
+		board.code.say("code_s", { id: "say_1", text: "the secret plan" }, claude, "s1")
+		// said again with the same key: once
+		board.code.say("code_s", { id: "say_1", text: "the secret plan" }, claude, "s1")
+		assert.deepStrictEqual(
+			board.code.unsaid(10).map((each) => [each.id, each.text, each.at]),
+			[["say_1", "the secret plan", 20]],
+		)
+		assert.notInclude(JSON.stringify(board.backup()), "the secret plan")
+		// dropped: gone, and its history says something said was not sent, never what
+		board.code.dropped("say_1", ada(40))
+		board.code.dropped("say_1", ada(41))
+		assert.deepStrictEqual(board.code.unsaid(10), [])
+		const lines = board.history("code_session", "code_s")
+		assert.deepStrictEqual(
+			lines
+				.filter((line) => line.field === "said" || line.field === "unsent")
+				.map((line) => [line.field, line.by]),
+			[
+				["said", claude.by],
+				["unsent", ADA],
+			],
+		)
+		assert.notInclude(JSON.stringify(lines), "the secret plan")
+	})
+
+	it("is said only to a run that started and has not ended, by its person or their bots", () => {
+		const board = hosted()
+		refused("NotYours", () => board.code.say("code_s", { id: "say_b", text: "hi" }, bob, "b"))
+		board.code.finished("code_s", 50)
+		refused("BadInput", () => board.code.say("code_s", { id: "say_e", text: "hi" }, ada(51), "e"))
+		assert.deepStrictEqual(board.code.unsaid(10), [])
 	})
 })
