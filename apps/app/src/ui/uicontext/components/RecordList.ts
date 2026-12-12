@@ -622,6 +622,9 @@ const styles = stylex.create({
 		transitionProperty: "border-color, background-color",
 		transitionDuration: { default: motion.fast, "@media (prefers-reduced-motion: reduce)": "0s" },
 	},
+	// a chip that shows its border always, as wide as its own words
+	chipOwn: { borderColor: color.line },
+	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
 	chipOpen: { borderColor: color.line, backgroundColor: color.panel },
 	chipLocked: { borderColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "transparent" } }, backgroundColor: "transparent" },
 	// the title takes what the chips leave, but never less than 40% of the row: past that the label
@@ -1748,6 +1751,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									...cellHintHost,
 									styles.cell,
 									trailing && styles.chip,
+									trailing && column.own === true && !isEmpty(value) && styles.chipOwn,
 									trailing && editing && styles.chipOpen,
 									trailing && locked !== undefined && styles.chipLocked,
 									!trailing && locked === undefined && styles.cellEditable,
@@ -1768,6 +1772,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											styles.slot,
 											editing && editor === "input"
 												? null
+												: column.own === true ? styles.own
 												: (numericWidth(column, property, props.records, localeOf(h, props.locale)) ??
 													contentWidth(column, property, props.records, localeOf(h, props.locale)) ??
 													chipWidth(property.kind, compact)),
