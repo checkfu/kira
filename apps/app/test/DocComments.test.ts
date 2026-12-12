@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { placeOf, QUOTE_LIMIT, spotOf } from "../src/DocComments.ts"
+import { byPlace, foundOf, placeOf, QUOTE_LIMIT, spotOf } from "../src/DocComments.ts"
 import { fromMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 
 const blocks = fromMarkdown("Ship the list first.\n\nThen the board.\n\nShip the list first.")
@@ -48,5 +48,55 @@ describe("a comment's spot in a doc", () => {
 
 	it("says nothing when the words are gone", () => {
 		assert.isUndefined(placeOf(fromMarkdown("Ship the board."), { quote: "the list", at: 0 }))
+	})
+})
+
+describe("where a comment is now, when blocks have names", () => {
+	// each block's item: the first and the last say the same words
+	const owners = { [id(0)]: "i0", [id(1)]: "i1", [id(2)]: "i2" }
+
+	it("is its own block when two say the same, wherever that block has moved to", () => {
+		const onLast = foundOf(blocks, owners, { quote: "the list", at: 0, item: "i2" })
+		assert.deepStrictEqual(onLast, {
+			_tag: "Words",
+			index: 2,
+			range: { anchor: { block: id(2), offset: 5 }, focus: { block: id(2), offset: 13 } },
+		})
+	})
+
+	it("is the words wherever they are, for a comment made before blocks had names", () => {
+		const old = foundOf(blocks, owners, { quote: "the board", at: 0 })
+		assert.strictEqual(old._tag, "Words")
+		assert.strictEqual(old._tag === "Words" ? old.index : -1, 1)
+	})
+
+	it("follows words that were moved to another block", () => {
+		const moved = foundOf(blocks, owners, { quote: "the board", at: 0, item: "i0" })
+		assert.strictEqual(moved._tag === "Words" ? moved.index : -1, 1)
+	})
+
+	it("is its block when the words were changed, and gone when the block is too", () => {
+		assert.deepStrictEqual(foundOf(blocks, owners, { quote: "the cards", at: 1, item: "i1" }), {
+			_tag: "Block",
+			block: id(1),
+			index: 1,
+		})
+		assert.deepStrictEqual(foundOf(blocks, owners, { quote: "the cards", at: 1, item: "i9" }), {
+			_tag: "Gone",
+		})
+		assert.deepStrictEqual(foundOf(blocks, owners, { quote: "the cards", at: 1 }), { _tag: "Gone" })
+	})
+
+	it("lists threads in the order of their places, those gone last, ties as they were", () => {
+		const spots = [
+			{ name: "gone", spot: { quote: "nowhere", at: 0 } },
+			{ name: "third", spot: { quote: "the list", at: 2, item: "i2" } },
+			{ name: "second", spot: { quote: "the board", at: 1, item: "i1" } },
+			{ name: "second too", spot: { quote: "Then", at: 1, item: "i1" } },
+		]
+		assert.deepStrictEqual(
+			byPlace(spots, (each) => foundOf(blocks, owners, each.spot)).map((each) => each.name),
+			["second", "second too", "third", "gone"],
+		)
 	})
 })

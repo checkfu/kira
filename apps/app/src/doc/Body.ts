@@ -36,7 +36,7 @@ import {
 	toMarkdown,
 } from "../ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
-import { placeOf, spotOf } from "../DocComments.ts"
+import { byPlace, foundOf, spotOf } from "../DocComments.ts"
 import { cardNumbers, withCards, withoutCards } from "../DocCards.ts"
 import { statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
@@ -279,7 +279,19 @@ export const DocBody = Html.component({
 				$.evolve({ blocks: withoutCards(blocks), dirty: true, tick: (tick) => tick + 1 }),
 			SaveDue: () => save(),
 			LeftEditor: () => save(),
-			ChoseWords: ({ range }) => $.evolve({ spot: spotOf($.model.blocks, range) ?? null }),
+			ChoseWords: ({ range }) => {
+				const spot = spotOf($.model.blocks, range)
+				// the block's item, when the board has it: a block just typed has none yet
+				const item =
+					spot === undefined ? undefined : $.model.owners[$.model.blocks[spot.at]?.id ?? ""]
+				const known = $.model.held?.items.some((held) => held.id === item) === true
+				return $.evolve({
+					spot:
+						spot === undefined
+							? null
+							: { ...spot, ...(item !== undefined && known ? { item } : {}) },
+				})
+			},
 			ClearedWords: () => $.evolve({ spot: null }),
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
 			// moving to another page waits for the save: the move is run again once the text is kept
@@ -488,7 +500,7 @@ export const DocBody = Html.component({
 				: [
 						{
 							id: message.id,
-							range: placeOf(model.blocks, message.spot),
+							found: foundOf(model.blocks, model.owners, message.spot),
 							count:
 								1 + thread.filter((reply) => reply.parent === message.id && !reply.archived).length,
 						},
@@ -538,8 +550,8 @@ export const DocBody = Html.component({
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
 					actions: props.archived ? [] : [{ id: "comment", label: "Comment", icon: "chat" }],
-					comments: places.flatMap(({ id, range, count }) =>
-						range === undefined ? [] : [{ id, range, count }],
+					comments: places.flatMap(({ id, found, count }) =>
+						found._tag === "Words" ? [{ id, range: found.range, count }] : [],
 					),
 					activeComment: model.comment,
 				},
@@ -561,7 +573,9 @@ export const DocBody = Html.component({
 							home: props.id,
 							archived: props.archived,
 							spot: model.spot,
-							gone: places.flatMap(({ id, range }) => (range === undefined ? [id] : [])),
+							gone: places.flatMap(({ id, found }) => (found._tag === "Gone" ? [id] : [])),
+							changed: places.flatMap(({ id, found }) => (found._tag === "Block" ? [id] : [])),
+							order: byPlace(places, (place) => place.found).map((place) => place.id),
 							open: model.comment,
 						},
 						onEmit: (event) =>

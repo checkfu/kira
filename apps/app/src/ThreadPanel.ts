@@ -213,6 +213,10 @@ export const ThreadPanel = Html.component({
 		spot: Schema.optional(Schema.NullOr(Spot)),
 		/** in a doc: the comments whose quoted words are no longer in the text */
 		gone: Schema.optional(Schema.Array(Schema.String)),
+		/** in a doc: the comments whose block is still there and no longer says their words */
+		changed: Schema.optional(Schema.Array(Schema.String)),
+		/** in a doc: the open comments in the order their places come in the text */
+		order: Schema.optional(Schema.Array(Schema.String)),
 		/** in a doc: the comment whose words are shown in the text now */
 		open: Schema.optional(Schema.NullOr(Schema.String)),
 		/** other dated lines of the record, drawn among the messages by their time */
@@ -369,8 +373,16 @@ export const ThreadPanel = Html.component({
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length
 		// a settled thread is out of the way until asked for
-		const top = firsts.filter((m) => !m.resolved || model.resolvedShown)
+		const order = h.props.order ?? []
+		// in a doc the threads read down the page as the text does; the rest keep their time
+		const placed = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length)
+		const top = firsts
+			.filter((m) => !m.resolved || model.resolvedShown)
+			.map((m, at) => ({ m, at }))
+			.toSorted((a, b) => placed(a.m.id) - placed(b.m.id) || a.at - b.at)
+			.map(({ m }) => m)
 		const gone = new Set(h.props.gone ?? [])
+		const changed = new Set(h.props.changed ?? [])
 		const spot = h.props.spot ?? null
 		const shown: Shown = {
 			now: nowOf(h),
@@ -419,7 +431,9 @@ export const ThreadPanel = Html.component({
 										type: "button",
 										title: gone.has(first.id)
 											? "These words are no longer in the text"
-											: "Show in the text",
+											: changed.has(first.id)
+												? "Its block no longer says these words"
+												: "Show in the text",
 										"aria-pressed": h.props.open === first.id ? "true" : "false",
 										...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
 									})
@@ -427,6 +441,8 @@ export const ThreadPanel = Html.component({
 									.children(
 										gone.has(first.id) &&
 											h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
+										changed.has(first.id) &&
+											h.span.attrs(sx(styles.goneMark)).children("The words changed · "),
 										first.spot.quote,
 									),
 							messageView(

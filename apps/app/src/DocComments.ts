@@ -9,6 +9,8 @@ import { plainText } from "./ui/uicontext/components/Blocks.ts"
 export interface Spot {
 	readonly quote: string
 	readonly at: number
+	/** the block's item on the board, when the comment was made on a page that knew it */
+	readonly item?: string | undefined
 }
 
 /** The most words a comment quotes. */
@@ -52,3 +54,68 @@ export const placeOf = (blocks: ReadonlyArray<Block>, spot: Spot): Range | undef
 				focus: { block: found.block.id, offset: found.offset + spot.quote.length },
 			}
 }
+
+/** Where a comment is in the doc now. */
+export type Found =
+	/** its words, where they are */
+	| { readonly _tag: "Words"; readonly range: Range; readonly index: number }
+	/** its block, which no longer says those words */
+	| { readonly _tag: "Block"; readonly block: string; readonly index: number }
+	/** neither: "moved or gone" */
+	| { readonly _tag: "Gone" }
+
+const wordsIn = (block: Block, index: number, quote: string): Found | undefined => {
+	const offset = plainText(block.content).indexOf(quote)
+	return offset < 0
+		? undefined
+		: {
+				_tag: "Words",
+				index,
+				range: {
+					anchor: { block: block.id, offset },
+					focus: { block: block.id, offset: offset + quote.length },
+				},
+			}
+}
+
+/**
+ * Where a comment is now, given which item each block belongs to. Its own block first, if that
+ * still says the words: two blocks may say the same, and the comment is on one of them. Then
+ * the words wherever they are (a comment from before blocks had names, or words that were
+ * moved to another block), nearest to where they were. Then its block without the words.
+ */
+export const foundOf = (
+	blocks: ReadonlyArray<Block>,
+	owners: Readonly<Record<string, string>>,
+	spot: Spot,
+): Found => {
+	const own =
+		spot.item === undefined ? -1 : blocks.findIndex((block) => owners[block.id] === spot.item)
+	const mine = blocks[own]
+	const inOwn = mine === undefined ? undefined : wordsIn(mine, own, spot.quote)
+	if (inOwn !== undefined) {
+		return inOwn
+	}
+	const range = placeOf(blocks, spot)
+	if (range !== undefined) {
+		return {
+			_tag: "Words",
+			range,
+			index: blocks.findIndex((block) => block.id === range.anchor.block),
+		}
+	}
+	return mine === undefined ? { _tag: "Gone" } : { _tag: "Block", block: mine.id, index: own }
+}
+
+/** Open threads in the order their places come in the doc, those moved or gone last. */
+export const byPlace = <A>(
+	threads: ReadonlyArray<A>,
+	found: (thread: A) => Found,
+): ReadonlyArray<A> =>
+	threads
+		.map((thread, at) => {
+			const where = found(thread)
+			return { thread, at, index: where._tag === "Gone" ? Infinity : where.index }
+		})
+		.toSorted((a, b) => a.index - b.index || a.at - b.at)
+		.map((each) => each.thread)
