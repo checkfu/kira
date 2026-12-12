@@ -4,12 +4,13 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { channelName, CreateChannel } from "./Chat.ts"
+import { CreateChannel } from "./Chat.ts"
 import { Channels, failureText, liveProjectsOf, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { AppRoute, channelHref, projectHref } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
-import { sidebar, sidebarHeading } from "./Sidebar.ts"
+import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -18,6 +19,8 @@ import { color, font, space, weight } from "./ui/uicontext/components/tokens.sty
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
+	// a channel's "#", where another row has its icon
+	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
 	unread: { color: color.fg, fontWeight: weight.semibold },
 	name: {
 		flexGrow: 1,
@@ -43,6 +46,8 @@ const styles = stylex.create({
 })
 
 const ChatSidebarMessage = UiSchema.TaggedEnum({
+	ClickedNew: {},
+	PressedKey: { key: Schema.String },
 	TypedName: { name: Schema.String },
 	SubmittedName: {},
 	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -53,6 +58,8 @@ export const ChatSidebar = Html.component({
 	name: "ChatSidebar",
 	props: Schema.Struct({ current: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({
+		/** whether the row that makes a channel is open as a field */
+		adding: Schema.Boolean,
 		name: Schema.String,
 		busy: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -64,9 +71,13 @@ export const ChatSidebar = Html.component({
 	},
 })
 	.make({
-		init: () => ({ name: "", busy: false, error: null }),
+		init: () => ({ adding: false, name: "", busy: false, error: null }),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
+				ClickedNew: () => $.evolve({ adding: true, error: null }),
+				// Escape puts the row back
+				PressedKey: ({ key }) =>
+					key === "Escape" ? $.evolve({ adding: false, name: "", error: null }) : $.model,
 				TypedName: ({ name }) => $.evolve({ name, error: null }),
 				SubmittedName: () =>
 					$.model.busy || $.model.name.trim() === ""
@@ -85,7 +96,7 @@ export const ChatSidebar = Html.component({
 				Created: ({ id, error }) =>
 					id === null
 						? $.evolve({ busy: false, error })
-						: $.evolve({ busy: false, name: "", error: null }).run(
+						: $.evolve({ adding: false, busy: false, name: "", error: null }).run(
 								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
 									Command.as(ChatSidebarMessage.Navigated()),
 								),
@@ -111,7 +122,8 @@ export const ChatSidebar = Html.component({
 								),
 							})
 							.children(
-								h.span.attrs(sx(styles.name)).children(channelName(channel.title)),
+								h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+								h.span.attrs(sx(styles.name)).children(channel.title),
 								channel.unread > 0 &&
 									h.span
 										.attrs({ "aria-label": `${channel.unread} new`, ...sx(styles.count) })
@@ -122,23 +134,30 @@ export const ChatSidebar = Html.component({
 						channels.length === 0 &&
 						h.p.attrs(sx(styles.none)).children("No channels yet."),
 				),
-				h.form
-					.attrs(sx(styles.form))
-					.on("submit", () => ChatSidebarMessage.SubmittedName())
-					.children(
-						Input(h)
-							.attrs({
-								type: "text",
-								name: "channel-name",
-								"aria-label": "New channel",
-								placeholder: "New channel…",
-								autocomplete: "off",
-								maxlength: "80",
-								readonly: model.busy ? "" : undefined,
-							})
-							.value(model.name)
-							.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value })),
-					),
+				model.adding
+					? h.form
+							.attrs(sx(styles.form))
+							.on("submit", () => ChatSidebarMessage.SubmittedName())
+							.children(
+								Input(h)
+									.attrs({
+										type: "text",
+										name: "channel-name",
+										"aria-label": "New channel's name",
+										placeholder: "Name, then Enter",
+										autocomplete: "off",
+										autofocus: "",
+										maxlength: "80",
+										readonly: model.busy ? "" : undefined,
+									})
+									.value(model.name)
+									.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
+									.on("keydown", ({ key }) => ChatSidebarMessage.PressedKey({ key })),
+							)
+					: h.button
+							.attrs({ type: "button", ...sx(sidebar.link) })
+							.on("click", ChatSidebarMessage.ClickedNew())
+							.children(FrameIcon(h, "plus"), "New channel"),
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 				// a project's own talk is its thread, on its page
@@ -146,10 +165,12 @@ export const ChatSidebar = Html.component({
 					h.nav.attrs({ "aria-label": "Project threads", ...sx(sidebar.group) }).children(
 						h.h3.attrs(sx(sidebar.groupName)).children("Projects"),
 						projects.map((project) =>
-							h.a
-								.key(project.id)
-								.attrs({ href: `${projectHref(project.id)}#thread`, ...sx(sidebar.link) })
-								.children(h.span.attrs(sx(styles.name)).children(project.title)),
+							sidebarLink(h, {
+								href: `${projectHref(project.id)}#thread`,
+								current: false,
+								icon: "target",
+								label: project.title,
+							}).key(project.id),
 						),
 					),
 			)
