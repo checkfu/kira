@@ -456,4 +456,44 @@ CREATE TABLE channels (
 );
 CREATE UNIQUE INDEX channels_title ON channels (lower(title)) WHERE archived = 0;
 `,
+	`
+-- A doc: a page of text, at the top (home null, where it may name a project), on a task
+-- ('task:<id>') or under another doc ('doc:<id>'). \`body\` is the digest of its text: history
+-- carries digests, and each version's text is in doc_versions. \`text\` is the current one.
+CREATE TABLE docs (
+	id TEXT PRIMARY KEY,
+	title TEXT NOT NULL,
+	body TEXT NOT NULL,
+	text TEXT NOT NULL DEFAULT '',
+	home TEXT,
+	project TEXT,
+	created_by TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX docs_home ON docs (home);
+CREATE INDEX docs_project ON docs (project);
+-- The text of each version a line of history still names, by its digest.
+CREATE TABLE doc_versions (
+	doc TEXT NOT NULL,
+	digest TEXT NOT NULL,
+	body TEXT NOT NULL,
+	by TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (doc, digest)
+);
+CREATE VIRTUAL TABLE doc_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER doc_words_added AFTER INSERT ON docs BEGIN
+	INSERT INTO doc_words (rowid, words) VALUES (new.rowid, new.title || ' ' || new.text);
+END;
+CREATE TRIGGER doc_words_changed AFTER UPDATE OF title, text ON docs BEGIN
+	INSERT OR REPLACE INTO doc_words (rowid, words) VALUES (new.rowid, new.title || ' ' || new.text);
+END;
+-- erased: its words and every version of its text go with it
+CREATE TRIGGER docs_removed AFTER DELETE ON docs BEGIN
+	DELETE FROM doc_words WHERE rowid = old.rowid;
+	DELETE FROM doc_versions WHERE doc = old.id;
+END;
+`,
 ]
