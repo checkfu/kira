@@ -428,6 +428,50 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	it.effect(
+		"a person suggests changes to a doc, takes one hunk, turns one down, and withdraws the rest",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				board.docs.create(
+					{ id: "d", title: "Plan", text: "One.\n\nTwo.\n\nThree.\n" },
+					person("ada@example.com", 3),
+					"kd",
+				)
+				const api = yield* clientOf(board)
+				const blocks = board.docs.blocks("d")
+				const made = yield* api.DocSuggest(
+					{
+						id: "s1",
+						doc: "d",
+						summary: "Tidy",
+						edits: [
+							{ _tag: "Replace", block: blocks[0]?.id ?? "", markdown: "First." },
+							{ _tag: "Delete", block: blocks[1]?.id ?? "" },
+							{ _tag: "Insert", markdown: "Four.", after: blocks[2]?.id ?? "" },
+						],
+					},
+					ADA,
+				)
+				assert.deepStrictEqual([made.state, made.hunks.length], ["open", 3])
+				assert.deepStrictEqual(
+					(yield* api.DocSuggestions({ doc: "d" }, ADA)).map((each) => each.id),
+					["s1"],
+				)
+				const taken = yield* api.HunkAccept({ suggestion: "s1", i: 0, key: "h0" }, ADA)
+				assert.strictEqual(taken.hunks[0]?.state, "accepted")
+				assert.strictEqual(board.docs.get("d")?.text, "First.\n\nTwo.\n\nThree.\n")
+				const left = yield* api.HunkReject({ suggestion: "s1", i: 1 }, ADA)
+				assert.strictEqual(left.hunks[1]?.state, "rejected")
+				const gone = yield* api.SuggestionWithdraw({ suggestion: "s1" }, ADA)
+				assert.strictEqual(gone.state, "withdrawn")
+				assert.strictEqual(
+					yield* refusedTag(api.HunkAccept({ suggestion: "s1", i: 2, key: "h2" }, ADA)),
+					"NotAllowedHere",
+				)
+			}),
+	)
+
 	it.effect("every person-only operation is refused to a bot acting for its person", () =>
 		Effect.gen(function* () {
 			const board = joined()
@@ -467,6 +511,7 @@ describe("the server's answers", () => {
 					api.ChannelCreate({ channel: { id: "ch", title: "general" }, key: "ch" }, CLAUDE),
 				),
 				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
+				AcceptHunk: refusedTag(api.HunkAccept({ suggestion: "s", i: 0, key: "h" }, CLAUDE)),
 				ReviewSession: refusedTag(
 					api.SessionReview({ bot: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),

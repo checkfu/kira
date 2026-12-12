@@ -67,6 +67,7 @@ export const PERSON_ONLY = [
 	"Notifications",
 	"Machine",
 	"Channel",
+	"AcceptHunk",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

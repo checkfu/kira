@@ -1,6 +1,7 @@
 import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
 import { EDITS_LIMIT } from "./Body.ts"
+import { HUNKS_LIMIT } from "./Suggestions.ts"
 import { CodePrompt, CodeState, CodeTitle, MachineHarness } from "./CodeSessions.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
@@ -282,6 +283,28 @@ export const DocBlock = Schema.Struct({
 })
 export type DocBlock = typeof DocBlock.Type
 
+/** A suggestion still open on a doc: changes held for a person to take or leave. */
+export const DocSuggestion = Schema.Struct({
+	id: Schema.String,
+	summary: Schema.String,
+	by: Schema.String.annotate({ description: "Who suggested it" }),
+	hunks: Schema.Array(
+		Schema.Struct({
+			hunk: Schema.Int.annotate({ description: "Its number in the suggestion, from 1" }),
+			action: Schema.Literals(["replace", "insert", "delete"]),
+			block: Schema.NullOr(Schema.String).annotate({
+				description: "The block it changes; for an insert, the block it goes under (null: the top)",
+			}),
+			was: Schema.NullOr(Schema.String).annotate({
+				description: "The block's markdown when it was suggested",
+			}),
+			markdown: Schema.NullOr(Schema.String),
+			state: Schema.Literals(["open", "accepted", "rejected"]),
+		}),
+	),
+})
+export type DocSuggestion = typeof DocSuggestion.Type
+
 /** A doc in full: what get answers with. */
 export const DocInFull = Schema.Struct({
 	...DocSummary.fields,
@@ -306,6 +329,11 @@ export const DocInFull = Schema.Struct({
 	outside: Schema.optional(
 		Schema.Array(Schema.String).annotate({
 			description: "The parts written by an agent its person doesn't trust: body, title",
+		}),
+	),
+	suggestions: Schema.optional(
+		Schema.Array(DocSuggestion).annotate({
+			description: "Changes suggested and not all decided yet; left out when there are none",
 		}),
 	),
 	...threadFields,
@@ -441,6 +469,9 @@ export const NEXT_STEP = new Map(
 /** What each command an agent may run takes, in plain words and keys. */
 const BlockId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
 	description: "A block's id, as get of the doc gives it",
+})
+const SuggestionId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+	description: "A suggestion's id, as DocSuggest answered it and get of the doc shows it",
 })
 const BlockMarkdown = Schema.String.check(Schema.isMaxLength(100_000))
 const BlockWas = Schema.String.check(Schema.isMaxLength(100_000)).annotate({
@@ -695,6 +726,44 @@ export const Acts = {
 			).check(Schema.isMinLength(1), Schema.isMaxLength(EDITS_LIMIT)),
 		}),
 	},
+	DocSuggest: {
+		does: "Suggest changes to a doc without making them: a person takes or leaves each one. Use it where a person should decide, or when asked to propose rather than edit. Same edits as DocEditBlocks, without move; 60 at most, each must change something. Answers with the suggestion's id.",
+		input: Schema.Struct({
+			doc: DocId,
+			summary: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300)).annotate({
+				description: "One line a person reads first: what these changes are for",
+			}),
+			edits: Schema.Array(
+				Schema.Union([
+					Schema.Struct({
+						replace: BlockId,
+						markdown: BlockMarkdown,
+						was: Schema.optional(BlockWas),
+					}),
+					Schema.Struct({
+						insert: BlockMarkdown.annotate({
+							description: "One block or several, as markdown",
+						}),
+						after: Schema.NullOr(BlockId).annotate({
+							description: "The block it goes under; null puts it at the top",
+						}),
+					}),
+					Schema.Struct({ delete: BlockId, was: Schema.optional(BlockWas) }),
+				]),
+			).check(Schema.isMinLength(1), Schema.isMaxLength(HUNKS_LIMIT)),
+		}),
+	},
+	SuggestionReject: {
+		does: "Take back one change of a suggestion this agent made: the hunk's number, from 1, as get of the doc shows it.",
+		input: Schema.Struct({
+			suggestion: SuggestionId,
+			hunk: Schema.Int.check(Schema.isGreaterThan(0)),
+		}),
+	},
+	SuggestionWithdraw: {
+		does: "Take back what is still open of a suggestion this agent made. What a person already accepted stays.",
+		input: Schema.Struct({ suggestion: SuggestionId }),
+	},
 	DocRename: {
 		does: "Rename a doc.",
 		input: Schema.Struct({ doc: DocId, title: Title }),
@@ -818,6 +887,9 @@ export const COMMANDS = [
 	"DocCreate",
 	"DocWrite",
 	"DocEditBlocks",
+	"DocSuggest",
+	"SuggestionReject",
+	"SuggestionWithdraw",
 	"DocRename",
 	"DocMove",
 	"DocSetProject",
