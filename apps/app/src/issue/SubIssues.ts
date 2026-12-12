@@ -1,0 +1,147 @@
+import { SubIssue } from "@kira/board/Issues"
+import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { issueFields } from "../fields.ts"
+import { issueKey } from "../Issue.ts"
+import { FileIssue, settledAs } from "../Kira.ts"
+import { QuietAction, quiet } from "../QuietRow.ts"
+import { record } from "../RecordPage.ts"
+import { issueHref } from "../routes.ts"
+import { text } from "../text.stylex.ts"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { GlyphView } from "../ui/uicontext/components/Glyph.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+
+// An issue's sub-issues, and the field that adds one. The part keeps what is being typed and
+// files the new issue itself; the page gives it the sub-issues it has read.
+
+const SubIssuesMessage = UiSchema.TaggedEnum({
+	ClickedAdd: {},
+	Typed: { title: Schema.String },
+	Submitted: {},
+	Closed: {},
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
+	head: { display: "flex", gap: 8, alignItems: "center", fontSize: text.base },
+	name: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	progress: { color: color.muted, fontWeight: 400 },
+	row: { display: "flex", alignItems: "center", gap: 8 },
+	grow: { flexGrow: 1 },
+	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
+})
+
+const statusGlyph = (status: string) =>
+	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
+
+/**
+ * An issue's sub-issues and how many are done. With none it is one small control; the field
+ * that adds one opens when asked, and stays open to add the next.
+ */
+export const SubIssues = Html.component({
+	name: "SubIssues",
+	props: Schema.Struct({
+		/** the workspace's prefix, for the sub-issues' keys */
+		prefix: Schema.String,
+		/** the issue they are under */
+		parent: Schema.String,
+		/** an archived issue takes no new ones */
+		archived: Schema.Boolean,
+		subIssues: Schema.Array(SubIssue),
+	}),
+	model: Schema.Struct({
+		/** the field for a new sub-issue is open */
+		adding: Schema.Boolean,
+		/** the title being typed */
+		title: Schema.String,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: SubIssuesMessage,
+}).make({
+	init: () => ({ adding: false, title: "", error: null }),
+	update: ($, message) =>
+		SubIssuesMessage.match(message, {
+			ClickedAdd: () => $.evolve({ adding: true }),
+			Typed: ({ title }) => $.evolve({ title }),
+			Submitted: () =>
+				$.model.title.trim() === ""
+					? $.model
+					: $.evolve({ title: "", error: null }).run(
+							FileIssue.make({
+								issue: { title: $.model.title.trim(), parent: $.props.parent },
+							}).pipe(settledAs((reason) => SubIssuesMessage.Settled({ reason }))),
+						),
+			Closed: () => $.evolve({ adding: false, title: "" }),
+			Settled: ({ reason }) => $.evolve({ error: reason }),
+		}),
+	view: (h, model) => {
+		const { prefix, archived, subIssues } = h.props
+		const { adding } = model
+		const done = subIssues.filter((sub) => sub.status === "done").length
+		if (subIssues.length === 0 && !adding) {
+			return h.section
+				.attrs({ "aria-label": "Sub-issues", ...sx(quiet.small) })
+				.children(
+					!archived &&
+						Button(h, { size: "sm", emphasis: "ghost", style: quiet.control })
+							.on("click", SubIssuesMessage.ClickedAdd())
+							.children(FrameIcon(h, "plus"), "Add sub-issues"),
+				)
+		}
+		return h.section.attrs({ "aria-label": "Sub-issues", ...sx(styles.root, quiet.full) }).children(
+			// the heading names the part alone: the count and the control sit beside it
+			h.div
+				.attrs(sx(styles.head))
+				.children(
+					h.h2.attrs(sx(styles.name)).children("Sub-issues"),
+					subIssues.length > 0 &&
+						h.span.attrs(sx(styles.progress)).children(`${done} of ${subIssues.length} done`),
+					!archived &&
+						!adding &&
+						QuietAction(h, { label: "Add sub-issue", icon: "plus" }).on(
+							"click",
+							SubIssuesMessage.ClickedAdd(),
+						),
+				),
+			...subIssues.map((sub) => {
+				const glyph = statusGlyph(sub.status)
+				return h.div
+					.attrs(sx(styles.row))
+					.children(
+						glyph === undefined ? null : GlyphView(h, glyph, 14),
+						h.a
+							.attrs({ href: issueHref(prefix, sub), ...sx(styles.link) })
+							.children(`${issueKey(prefix, sub)} ${sub.title}`),
+					)
+			}),
+			!archived &&
+				adding &&
+				h.form
+					.attrs(sx(styles.row))
+					.on("submit", SubIssuesMessage.Submitted(), { preventDefault: true })
+					.children(
+						Input(h, { style: styles.grow })
+							.attrs({
+								name: "subIssue",
+								"aria-label": "New sub-issue",
+								placeholder: "Sub-issue title, then Enter",
+								autofocus: "",
+							})
+							.value(model.title)
+							.on("input", ({ value }) => SubIssuesMessage.Typed({ title: value }))
+							.on("keydown", ({ key }) =>
+								key === "Escape" ? SubIssuesMessage.Closed() : undefined,
+							),
+					),
+			model.error !== null &&
+				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+		)
+	},
+})

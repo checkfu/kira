@@ -9,12 +9,12 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
-import { QuietAction, quiet } from "./QuietRow.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { quiet } from "./QuietRow.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { listFields, originalField, parentField, ISSUE_KEYS, issueFields } from "./fields.ts"
+import { listFields, originalField, parentField, ISSUE_KEYS } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -48,7 +48,6 @@ import {
 	projectsOf,
 	IssueGet,
 	Issues,
-	FileIssue,
 	loadedIssues,
 	readFailed,
 	prefixShown,
@@ -67,9 +66,6 @@ import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
-import { Button } from "./ui/uicontext/components/Button.ts"
-import { Input } from "./ui/uicontext/components/FormControls.ts"
-import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { AppRoute, issueHref } from "./routes.ts"
@@ -77,17 +73,13 @@ import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FollowButton } from "./Follow.ts"
+import { SubIssues } from "./issue/SubIssues.ts"
 
 export const IssuePageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	ChangedDescription: { id: Schema.String, description: Schema.String },
 	OpenedPicker: { key: PickerKey },
-	TypedSubIssue: { title: Schema.String },
-	AddedSubIssue: { parent: Schema.String },
-	SubIssueSettled: { reason: Schema.NullOr(Schema.String) },
-	ClickedAddSubIssue: {},
-	ClosedSubIssue: {},
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { id: Schema.String, value: Schema.String },
@@ -129,12 +121,6 @@ const styles = stylex.create({
 	},
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
-	subIssues: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
-	subIssuesHead: { display: "flex", gap: 8, alignItems: "center", fontSize: text.base },
-	subIssuesName: { margin: 0, fontSize: text.base, fontWeight: 500 },
-	progress: { color: color.muted, fontWeight: 400 },
-	subIssue: { display: "flex", alignItems: "center", gap: 8 },
-	grow: { flexGrow: 1 },
 	related: {
 		display: "flex",
 		flexDirection: "column",
@@ -143,76 +129,6 @@ const styles = stylex.create({
 		fontSize: text.base,
 	},
 })
-
-/**
- * An issue's sub-issues and how many are done. With none it is one small
- * control; the field that adds one opens when asked.
- */
-const SubIssues = (
-	h: Html.H<IssuePageMessage>,
-	prefix: string,
-	issue: DetailedIssue,
-	subIssues: ReadonlyArray<SubIssue>,
-	typing: string,
-	adding: boolean,
-) => {
-	const done = subIssues.filter((sub) => sub.status === "done").length
-	if (subIssues.length === 0 && !adding) {
-		return h.section
-			.attrs({ "aria-label": "Sub-issues", ...sx(quiet.small) })
-			.children(
-				!issue.archived &&
-					Button(h, { size: "sm", emphasis: "ghost", style: quiet.control })
-						.on("click", IssuePageMessage.ClickedAddSubIssue())
-						.children(FrameIcon(h, "plus"), "Add sub-issues"),
-			)
-	}
-	return h.section
-		.attrs({ "aria-label": "Sub-issues", ...sx(styles.subIssues, quiet.full) })
-		.children(
-			// the heading names the part alone: the count and the control sit beside it
-			h.div
-				.attrs(sx(styles.subIssuesHead))
-				.children(
-					h.h2.attrs(sx(styles.subIssuesName)).children("Sub-issues"),
-					subIssues.length > 0 &&
-						h.span.attrs(sx(styles.progress)).children(`${done} of ${subIssues.length} done`),
-					!issue.archived &&
-						!adding &&
-						QuietAction(h, { label: "Add sub-issue", icon: "plus" }).on(
-							"click",
-							IssuePageMessage.ClickedAddSubIssue(),
-						),
-				),
-			...subIssues.map((sub) => {
-				const glyph = statusGlyph(sub.status)
-				return h.div
-					.attrs(sx(styles.subIssue))
-					.children(glyph === undefined ? null : GlyphView(h, glyph, 14), refLink(h, prefix, sub))
-			}),
-			!issue.archived &&
-				adding &&
-				h.form
-					.attrs(sx(styles.subIssue))
-					.on("submit", () => IssuePageMessage.AddedSubIssue({ parent: issue.id }), {
-						preventDefault: true,
-					})
-					.children(
-						Input(h, { style: styles.grow })
-							.attrs({
-								name: "subIssue",
-								"aria-label": "New sub-issue",
-								placeholder: "Sub-issue title, then Enter",
-								autofocus: "",
-							})
-							.value(typing)
-							.on("input", ({ value }) => IssuePageMessage.TypedSubIssue({ title: value }))
-							.on("keydown", ({ key }) =>
-								key === "Escape" ? IssuePageMessage.ClosedSubIssue() : undefined,
-							),
-					),
-		)
-}
 
 const choiceOf = (prefix: string, issue: IssueRef) => ({
 	id: issue.id,
@@ -228,16 +144,8 @@ const refLink = (h: Html.H<IssuePageMessage>, prefix: string, issue: IssueRef, i
 		.attrs({ href: issueHref(prefix, issue), ...sx(styles.link, inset && styles.inset) })
 		.children(`${issueKey(prefix, issue)} ${issue.title}`)
 
-const fileSubIssue = (parent: string, title: string) =>
-	FileIssue.make({
-		issue: { title, parent },
-	}).pipe(settledAs((reason) => IssuePageMessage.SubIssueSettled({ reason })))
-
 const setLink = (link: NewLink, on: boolean) =>
 	SetLink.make({ link, on }).pipe(settledAs((reason) => IssuePageMessage.LinkSettled({ reason })))
-
-const statusGlyph = (status: string) =>
-	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
 
 export const IssuePage = Html.component({
 	name: "IssuePage",
@@ -258,10 +166,6 @@ export const IssuePage = Html.component({
 		purging: Schema.Boolean,
 		/** the change GoBack is being asked about, while its dialog is open */
 		goingBack: Schema.NullOr(Schema.Int),
-		/** the title being typed for a new sub-issue */
-		subIssue: Schema.String,
-		/** the field for a new sub-issue is open */
-		addingSub: Schema.Boolean,
 	}),
 	message: IssuePageMessage,
 	queries: {
@@ -299,8 +203,6 @@ export const IssuePage = Html.component({
 			picker: closedPicker,
 			typing: {},
 			error: null,
-			subIssue: "",
-			addingSub: false,
 			purging: false,
 			goingBack: null,
 		}),
@@ -423,16 +325,6 @@ export const IssuePage = Html.component({
 						: $.evolve({ error: null }).run(setLink(linkOf(shown.id, link), false))
 				},
 				LinkSettled: ({ reason }) => $.evolve({ error: reason }),
-				TypedSubIssue: ({ title }) => $.evolve({ subIssue: title }),
-				AddedSubIssue: ({ parent }) =>
-					$.model.subIssue.trim() === ""
-						? $.model
-						: $.evolve({ subIssue: "", error: null }).run(
-								fileSubIssue(parent, $.model.subIssue.trim()),
-							),
-				SubIssueSettled: ({ reason }) => $.evolve({ error: reason }),
-				ClickedAddSubIssue: () => $.evolve({ addingSub: true }),
-				ClosedSubIssue: () => $.evolve({ addingSub: false, subIssue: "" }),
 			})
 		},
 		head: ({ props, queries }) => [
@@ -567,8 +459,6 @@ const issueView = (
 	model: {
 		readonly picker: PickerState
 		readonly error: string | null
-		readonly subIssue: string
-		readonly addingSub: boolean
 		readonly purging: boolean
 		readonly goingBack: number | null
 		readonly typing: Readonly<
@@ -656,7 +546,15 @@ const issueView = (
 					},
 					unlink: (link) => IssuePageMessage.ClickedUnlink({ id: link.id }),
 				}),
-				SubIssues(h, prefix, issue, links.subIssues, model.subIssue, model.addingSub),
+				SubIssues(h, {
+					key: `sub-issues:${issue.id}`,
+					props: {
+						prefix,
+						parent: issue.id,
+						archived: issue.archived,
+						subIssues: links.subIssues,
+					},
+				}),
 			),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),

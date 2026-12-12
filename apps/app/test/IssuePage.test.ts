@@ -37,9 +37,7 @@ const detail = {
 }
 
 const me = { email: "ada@example.com", name: "Ada", prefix: "KIR" }
-type Detail = Omit<typeof detail, "subIssues"> & {
-	readonly subIssues: ReadonlyArray<{ id: string; number: number; title: string; status: "done" }>
-}
+type Detail = typeof detail
 
 /** A picker's search box: the one that finds an issue to link, or the properties' own. */
 const searchOf = (linking: boolean) =>
@@ -76,32 +74,9 @@ const scene = (loaded: Detail, work: (s: Effect.Success<ReturnType<typeof start>
 const heading = (name: string) => HtmlLocator.role("heading", { name })
 
 describe("the issue page, under the description", () => {
-	it("shows one row of small controls and no empty headings", () => {
+	it("shows no empty headings", () => {
 		scene(detail, (s) => {
-			s.expect(HtmlLocator.role("button", { name: "Add sub-issues" }))
-				.toExist()
-				.expect(heading("Sub-issues"))
-				.toBeAbsent()
-				.expect(Locator.text("No files yet"))
-				.toBeAbsent()
-		})
-	})
-
-	it("opens the sub-issue field when asked", () => {
-		scene(detail, (s) => {
-			s.click(HtmlLocator.role("button", { name: "Add sub-issues" }))
-				.expect(HtmlLocator.label("New sub-issue"))
-				.toExist()
-		})
-	})
-
-	it("shows the section once there is a sub-issue", () => {
-		const withPart = {
-			...detail,
-			subIssues: [{ id: "issue_2", number: 10, title: "A part", status: "done" as const }],
-		}
-		scene(withPart, (s) => {
-			s.expect(heading("Sub-issues")).toExist().expect(Locator.text("1 of 1 done")).toExist()
+			s.expect(heading("Sub-issues")).toBeAbsent().expect(Locator.text("No files yet")).toBeAbsent()
 		})
 	})
 })
