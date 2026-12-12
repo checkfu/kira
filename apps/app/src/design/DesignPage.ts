@@ -3,7 +3,7 @@ import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
-import { Command, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -33,6 +33,7 @@ import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import {
 	Camera,
@@ -118,6 +119,7 @@ const styles = stylex.create({
 	current: { backgroundColor: color.selected },
 	rowLine: { position: "relative", display: "flex", alignItems: "center" },
 	faded: { opacity: 0.5 },
+	rename: { flex: 1, minWidth: 0, height: 26, fontSize: text.base },
 	flag: {
 		display: "grid",
 		placeItems: "center",
@@ -214,6 +216,10 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	/** a layer's row was opened to rename it, or closed (null) */
+	RenamingLayer: { layer: Schema.NullOr(Schema.String) },
+	/** a layer was given a name in its row */
+	RenamedLayer: { layer: Schema.String, name: Schema.String },
 	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
 	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
 	/** bring the selected layer, or everything on the page, to fill the stage */
@@ -291,6 +297,21 @@ const STARTS = {
 		},
 	},
 } as const
+
+/** What a row calls its layer: its name, a nameless text's words, or its kind. */
+const labelOf = (layer: Layer) =>
+	layer.name === ""
+		? layer.kind === "text" && layer.content !== ""
+			? layer.content
+			: layer.kind
+		: layer.name
+/** A field that appears to be typed in takes the caret, with what it holds selected. */
+const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
+	Effect.sync(() => {
+		node.focus({ preventScroll: true })
+		node.select()
+	}).pipe(Effect.as(Component.noop)),
+)
 
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
 
@@ -474,6 +495,8 @@ export const DesignPage = Html.component({
 		camera: Camera,
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
+		/** the layer whose row is open to rename it */
+		renaming: Schema.NullOr(Schema.String),
 		/** how large the stage is and where everything drawn is, as the stage measured it */
 		view: Schema.NullOr(
 			Schema.Struct({ width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) }),
@@ -515,6 +538,7 @@ export const DesignPage = Html.component({
 		box: null,
 		sizing: null,
 		here: [],
+		renaming: null,
 		view: null,
 		drop: null,
 		points: [],
@@ -674,6 +698,17 @@ export const DesignPage = Html.component({
 							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
 							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
 						]),
+			RenamingLayer: ({ layer }) =>
+				readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer }),
+			RenamedLayer: ({ layer, name }) => {
+				const held = layers.find((each) => each.id === layer)
+				const named = name.trim()
+				return held === undefined || named === held.name
+					? $.evolve({ renaming: null })
+					: edit([{ _tag: "SetLayer", layer, slot: "name", value: named }]).evolve({
+							renaming: null,
+						})
+			},
 			ToggledFlag: ({ layer, slot }) => {
 				const held = layers.find((each) => each.id === layer)
 				return held === undefined || readFile($.queries)?.archived === true
@@ -1064,7 +1099,7 @@ export const DesignPage = Html.component({
 			h.button
 				.attrs({
 					type: "button",
-					"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${layer.name === "" ? layer.kind : layer.name}`,
+					"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${labelOf(layer)}`,
 					"aria-pressed": layer[slot] ? "true" : "false",
 					disabled: locked ? "" : undefined,
 					...sx(styles.flag, layer[slot] && styles.flagOn),
@@ -1074,32 +1109,45 @@ export const DesignPage = Html.component({
 		const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<Message>> => [
 			h.li.key(layer.id).children(
 				h.div.attrs(sx(styles.rowLine, stylex.defaultMarker())).children(
-					h.button
-						.attrs({
-							type: "button",
-							"aria-pressed": layer.id === model.selected ? "true" : "false",
-							"data-row": layer.id,
-							"data-kind": layer.kind,
-							...sx(
-								styles.row,
-								depth > 0 && styles.inner,
-								layer.id === model.selected && styles.current,
-								layer.hidden && styles.faded,
-							),
-						})
-						.on("click", DesignPageMessage.PickedLayer({ layer: layer.id }))
-						.children(
-							FrameIcon(h, ICON_OF[layer.kind]),
-							h.span
-								.attrs(sx(styles.name))
+					model.renaming === layer.id
+						? Input(h, { style: styles.rename })
+								.key(`rename:${layer.id}`)
+								.attrs({ "aria-label": "Layer name", maxlength: "200" })
+								.value(layer.name)
+								.onMount(FocusName())
+								.on("change", ({ value }) =>
+									DesignPageMessage.RenamedLayer({ layer: layer.id, name: value }),
+								)
+								.on("keydown", ({ key }) =>
+									key === "Escape"
+										? DesignPageMessage.RenamingLayer({ layer: null })
+										: DesignPageMessage.Pointed(),
+								)
+						: h.button
+								.attrs({
+									type: "button",
+									"aria-pressed": layer.id === model.selected ? "true" : "false",
+									"data-row": layer.id,
+									"data-kind": layer.kind,
+									...sx(
+										styles.row,
+										depth > 0 && styles.inner,
+										layer.id === model.selected && styles.current,
+										layer.hidden && styles.faded,
+									),
+								})
+								.on("click", DesignPageMessage.PickedLayer({ layer: layer.id }))
+								.on("dblclick", DesignPageMessage.RenamingLayer({ layer: layer.id }))
+								// as a file is renamed: F2 on its row
+								.on("keydown", ({ key }) =>
+									key === "F2"
+										? DesignPageMessage.RenamingLayer({ layer: layer.id })
+										: DesignPageMessage.Pointed(),
+								)
 								.children(
-									layer.name === ""
-										? layer.kind === "text" && layer.content !== ""
-											? layer.content
-											: layer.kind
-										: layer.name,
+									FrameIcon(h, ICON_OF[layer.kind]),
+									h.span.attrs(sx(styles.name)).children(labelOf(layer)),
 								),
-						),
 					flagButton(layer, "locked"),
 					flagButton(layer, "hidden"),
 				),
