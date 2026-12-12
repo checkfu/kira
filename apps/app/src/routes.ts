@@ -38,6 +38,7 @@ export const AppRoute = Route.union(
 			search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
 		}),
 		ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
+		ProjectDocs: Route.make("/project/:id/docs", { params: { id: Schema.String } }),
 		Docs: Route.make("/docs"),
 		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
 		Designs: Route.make("/designs"),
@@ -104,6 +105,8 @@ export const projectIssuesHref = (id: string) =>
 
 export const projectUpdatesHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectUpdates({ params: { id } }))
+export const projectDocsHref = (id: string) =>
+	AppRoute.print(AppRoute.ProjectDocs({ params: { id } }))
 
 export const docsHref = () => AppRoute.print(AppRoute.Docs())
 

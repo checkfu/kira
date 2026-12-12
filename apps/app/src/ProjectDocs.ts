@@ -1,0 +1,169 @@
+import type { DocListed } from "@kira/board/Docs"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AsyncResult } from "effect/reactivity"
+import { docsUnder } from "./DocsSidebar.ts"
+import { CreateDoc, Docs, failureText, IssueCounts, ProjectGet, totalOf } from "./Kira.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { ProjectTabs } from "./ProjectTabs.ts"
+import { AppRoute, docHref } from "./routes.ts"
+import { text } from "./text.stylex.ts"
+import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A project's docs: every doc at its top, with the docs inside each under it, the way Docs'
+// sidebar shows them under the project, and a way to start one in the project.
+
+const styles = stylex.create({
+	body: { display: "flex", flexDirection: "column", gap: 12, padding: 32 },
+	bar: { display: "flex", justifyContent: "flex-end" },
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 32,
+		paddingInlineEnd: 8,
+		borderRadius: 6,
+		color: color.fg,
+		fontSize: text.base,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	empty: { margin: 0, color: color.muted, fontSize: text.base },
+	error: { margin: 0, color: color.danger, fontSize: text.base },
+})
+
+/** A doc sits further in for each doc it is inside: five levels at most. */
+const indent = stylex.create({
+	l0: { paddingInlineStart: 8 },
+	l1: { paddingInlineStart: 30 },
+	l2: { paddingInlineStart: 52 },
+	l3: { paddingInlineStart: 74 },
+	l4: { paddingInlineStart: 96 },
+})
+const INDENT = [indent.l0, indent.l1, indent.l2, indent.l3, indent.l4]
+
+const ProjectDocsMessage = UiSchema.TaggedEnum({
+	ClickedNew: {},
+	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	Navigated: {},
+})
+
+/** Each doc of a project in the order it is drawn, with how far in it sits. */
+export const projectTree = (docs: ReadonlyArray<DocListed>) => {
+	const under = docsUnder(docs)
+	const walk = (
+		home: string | null,
+		level: number,
+	): ReadonlyArray<{ readonly doc: DocListed; readonly level: number }> =>
+		(under.get(home) ?? []).flatMap((doc) => [{ doc, level }, ...walk(`doc:${doc.id}`, level + 1)])
+	return walk(null, 0)
+}
+
+export const ProjectDocs = Html.component({
+	name: "ProjectDocs",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	message: ProjectDocsMessage,
+	queries: {
+		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
+		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
+		docs: { query: Docs, args: ({ props }) => ({ filter: { project: props.id } }) },
+	},
+}).make({
+	init: () => ({ error: null }),
+	update: ($, message) =>
+		ProjectDocsMessage.match(message, {
+			ClickedNew: () =>
+				$.evolve({ error: null }).run(
+					CreateDoc.make({ doc: { title: "Untitled", project: $.props.id } }).pipe(
+						Command.match({
+							onSuccess: (doc) => ProjectDocsMessage.Created({ id: doc.id, reason: null }),
+							onFailure: (failure) =>
+								ProjectDocsMessage.Created({ id: null, reason: failureText(failure) }),
+						}),
+					),
+				),
+			Created: ({ id, reason }) =>
+				id === null
+					? $.evolve({ error: reason })
+					: $.run(
+							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
+								Command.as(ProjectDocsMessage.Navigated()),
+							),
+						),
+			Navigated: () => $.model,
+		}),
+	head: ({ queries }) => [
+		Head.title(
+			`Docs · ${Option.match(AsyncResult.value(queries.detail), {
+				onNone: () => "Project",
+				onSome: (detail) => detail.project.title,
+			})}`,
+		),
+	],
+	view: (h, model) => {
+		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const tree = projectTree(
+			Option.getOrElse(AsyncResult.value(h.queries.docs), (): ReadonlyArray<DocListed> => []),
+		)
+		return Page(
+			h,
+			{
+				trail: [
+					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+					{ label: detail?.project.title ?? "Project" },
+				],
+			},
+			ProjectTabs(h, h.props.id, "docs", totalOf(h.queries.counts) ?? 0),
+			PageColumn(
+				h,
+				{ width: "narrow", style: styles.body },
+				!(detail?.project.archived ?? false) &&
+					h.div
+						.attrs(sx(styles.bar))
+						.children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ProjectDocsMessage.ClickedNew())
+								.children(FrameIcon(h, "plus"), "New doc"),
+						),
+				model.error !== null &&
+					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				AsyncResult.isFailure(h.queries.docs)
+					? NotLoaded(h, { key: "not-loaded", props: { what: "the docs" } })
+					: tree.length === 0
+						? AsyncResult.isSuccess(h.queries.docs) &&
+							h.p.attrs(sx(styles.empty)).children("No docs in this project yet.")
+						: h.ul.attrs({ "aria-label": "Docs", ...sx(styles.list) }).children(
+								tree.map(({ doc, level }) =>
+									h.li.key(doc.id).children(
+										h.a
+											.attrs({
+												href: docHref(doc.id),
+												...sx(styles.row, INDENT[level] ?? indent.l4),
+											})
+											.children(
+												FrameIcon(h, "doc"),
+												h.span.attrs(sx(styles.title)).children(doc.title),
+											),
+									),
+								),
+							),
+			),
+		)
+	},
+})
