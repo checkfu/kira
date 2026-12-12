@@ -2,6 +2,8 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
+import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -44,6 +46,19 @@ const styles = stylex.create({
 	wide: { gridColumn: "1 / -1" },
 	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	control: { width: "100%", minWidth: 0, boxSizing: "border-box" },
+	tinted: { display: "flex", alignItems: "center", gap: 6 },
+	swatch: {
+		width: 24,
+		height: 24,
+		flexShrink: 0,
+		padding: 0,
+		borderRadius: 6,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		cursor: "pointer",
+	},
+	shade: (backgroundColor: string) => ({ backgroundColor }),
 })
 
 const SIDES = ["top", "right", "bottom", "left"] as const
@@ -63,6 +78,10 @@ export interface InspectorTo<M> {
 	readonly wrote: (content: string) => M
 	/** the properties take the value; "" clears them */
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
+	/** a color's swatch was pressed: its picker opens, or closes when it was open */
+	readonly picking: (prop: string | null) => M
+	/** the picker moved: a color to show while it is dragged (live), or to keep */
+	readonly tinted: (prop: string, value: string, live: boolean) => M
 }
 
 export const Inspector = <M>(
@@ -70,6 +89,8 @@ export const Inspector = <M>(
 	options: {
 		readonly layer: Layer | undefined
 		readonly locked: boolean
+		/** the color property whose picker is open */
+		readonly picking: string | null
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -91,6 +112,44 @@ export const Inspector = <M>(
 				})
 				.on("change", ({ value }) => to.styled(props, value.trim())),
 		)
+	// a color: its value as written, a swatch of it, and under them its picker when open
+	const tint = (label: string, prop: string) => {
+		const value = layer.styles[prop] ?? ""
+		const open = options.picking === prop && !locked
+		return h.div.attrs(sx(styles.field, styles.wide)).children(
+			// the caption names the field alone: a label around both would name the swatch
+			h.span.children(label),
+			h.div.attrs(sx(styles.tinted)).children(
+				h.button
+					.attrs({
+						type: "button",
+						"aria-label": `Pick ${label.toLowerCase()}`,
+						"aria-expanded": open ? "true" : "false",
+						disabled: locked ? "" : undefined,
+						...sx(styles.swatch, styles.shade(value === "" ? "transparent" : value)),
+					})
+					.on("click", to.picking(open ? null : prop)),
+				Input(h, { style: styles.control })
+					.key(`${layer.id}:${prop}:${value}`)
+					.attrs({
+						"aria-label": label,
+						value,
+						disabled: locked ? "" : undefined,
+						spellcheck: "false",
+					})
+					.on("change", ({ value: typed }) => to.styled([prop], typed.trim())),
+			),
+			open &&
+				ColorPicker(h, {
+					key: `pick:${layer.id}:${prop}`,
+					props: { value: value === "" ? "#FFFFFF" : value },
+					onEmit: only({
+						RequestedColor: ({ color: picked, live }) =>
+							to.tinted(prop, picked.toLowerCase(), live),
+					}),
+				}),
+		)
+	}
 	const choice = (label: string, prop: string, values: ReadonlyArray<string>, wide = false) =>
 		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			label,
@@ -175,8 +234,8 @@ export const Inspector = <M>(
 			),
 		group(
 			"Fill",
-			layer.kind !== "text" && field("Background", ["background-color"], true),
-			layer.kind === "text" && field("Color", ["color"], true),
+			layer.kind !== "text" && tint("Background", "background-color"),
+			layer.kind === "text" && tint("Color", "color"),
 			field("Corners", RADIUS),
 			field("Opacity", ["opacity"]),
 		),
