@@ -16,18 +16,27 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 // A Code session on a person's machine: its terminal, as it is there. Its owner types in it;
 // everyone else in the workspace watches.
 
+/** A page as narrow as a phone. */
+const NARROW = "@media (max-width: 639px)"
+
 const styles = stylex.create({
 	page: {
 		display: "grid",
 		gridTemplateRows: "auto minmax(0, 1fr)",
+		// the terminal is as wide as the page, never the page as wide as the terminal
+		gridTemplateColumns: "minmax(0, 1fr)",
 		height: "100%",
 		minHeight: 0,
 	},
 	header: {
 		display: "flex",
 		alignItems: "center",
-		gap: space.md,
-		height: 44,
+		columnGap: space.md,
+		// on a narrow page the title takes a line and who runs it the next
+		flexWrap: { default: "nowrap", [NARROW]: "wrap" },
+		height: { default: 44, [NARROW]: "auto" },
+		paddingBlock: { default: 0, [NARROW]: space.sm },
+		rowGap: space.xs,
 		paddingInline: space.xl,
 		borderBlockEndWidth: 1,
 		borderBlockEndStyle: "solid",
@@ -43,6 +52,7 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		minWidth: 0,
+		flexBasis: { default: "auto", [NARROW]: "100%" },
 	},
 	chip: {
 		display: "inline-flex",
@@ -57,8 +67,16 @@ const styles = stylex.create({
 		backgroundColor: color.raised,
 		textDecoration: "none",
 	},
-	grow: { flexGrow: 1 },
-	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
+	grow: { flexGrow: 1, display: { default: "block", [NARROW]: "none" } },
+	byline: {
+		flexShrink: { default: 0, [NARROW]: 1 },
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		fontSize: font.meta,
+		color: color.muted,
+		whiteSpace: "nowrap",
+	},
 	person: { color: color.fg, fontWeight: 500 },
 	dot: {
 		inlineSize: 7,
@@ -70,11 +88,18 @@ const styles = stylex.create({
 	dotLive: { backgroundColor: color.success },
 	body: {
 		minHeight: 0,
+		minWidth: 0,
 		display: "flex",
 		flexDirection: "column",
 		backgroundColor: terminal.ground,
 	},
-	terminal: { flexGrow: 1, minHeight: 0, paddingInline: space.md, paddingBlock: space.sm },
+	terminal: {
+		flexGrow: 1,
+		minHeight: 0,
+		minWidth: 0,
+		paddingInline: space.md,
+		paddingBlock: space.sm,
+	},
 	wait: {
 		margin: "auto",
 		maxInlineSize: 440,
