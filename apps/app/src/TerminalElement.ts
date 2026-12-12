@@ -3,6 +3,7 @@ import { FitAddon } from "@xterm/addon-fit"
 import { Schema } from "effect"
 import { Terminal } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
+import { terminal as surface } from "./terminal.stylex.ts"
 
 /**
  * <kira-terminal>: a Code session's terminal, as it is on its owner's
@@ -34,11 +35,21 @@ const MAX_REFUSALS = 3
 const utf8 = new TextEncoder()
 const isBuffer = Schema.is(Schema.instanceOf(ArrayBuffer))
 
-const THEME = {
-	background: "#111113",
-	foreground: "#ececf0",
-	cursor: "#ececf0",
-	selectionBackground: "#3a3a44",
+/**
+ * The terminal's colours, read from the page's tokens: the drawing library wants plain
+ * colours, not custom properties, so each is resolved against the element once it is in the page.
+ */
+const themeOf = (element: HTMLElement) => {
+	const styles = getComputedStyle(element)
+	// a token is `var(--name)`: its value is that property's on the element
+	const valueOf = (token: string) => styles.getPropertyValue(token.slice(4, -1)).trim()
+	const ink = valueOf(surface.ink)
+	return {
+		background: valueOf(surface.ground),
+		foreground: ink,
+		cursor: ink,
+		selectionBackground: valueOf(surface.selection),
+	}
 }
 
 const define = () => {
@@ -69,11 +80,11 @@ const define = () => {
 		connectedCallback() {
 			this.style.display = "block"
 			this.style.overflow = "auto"
-			this.style.backgroundColor = THEME.background
+			this.style.backgroundColor = surface.ground
 			const terminal = new Terminal({
 				fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 				fontSize: 13,
-				theme: THEME,
+				theme: themeOf(this),
 				cursorBlink: true,
 				scrollback: 5000,
 			})
