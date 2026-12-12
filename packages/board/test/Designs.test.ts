@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import type { Op } from "../src/Canvas.ts"
 import { makeBoard } from "../src/Board.ts"
-import { FIRST_PAGE, VERSIONS } from "../src/Designs.ts"
+import { FIRST_PAGE, mergeTold, VERSIONS } from "../src/Designs.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -334,6 +334,39 @@ describe("a design file", () => {
 		assert.deepStrictEqual(
 			copy.designs.edit("f", 0, [], ada(31)).tokens.map((each) => each.name),
 			["brand"],
+		)
+	})
+
+	it("brings a canvas held up to date from what changed since, as a read from nothing would", () => {
+		const made = board()
+		const sorted = (canvas: ReturnType<typeof made.designs.edit>) => ({
+			pages: canvas.pages.map((each) => JSON.stringify(each)).toSorted(),
+			layers: canvas.layers.map((each) => JSON.stringify(each)).toSorted(),
+			tokens: canvas.tokens.map((each) => JSON.stringify(each)).toSorted(),
+		})
+		made.designs.edit("f", 0, [frame, title, token("t1", "brand", "#3355ff")], ada(20))
+		const held = made.designs.edit("f", 0, [], ada(21))
+		made.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "o3", _tag: "SetLayer", layer: "title", slot: "content", value: "Hi" },
+				{ id: "o4", _tag: "SetLayer", layer: "card", slot: "deleted", value: "1" },
+				token("t2", "brand", null),
+				token("t3", "space", "8px"),
+				{ id: "o5", _tag: "AddPage", page: "two", name: "Two", place: "n" },
+			],
+			ada(22),
+		)
+		const told = made.designs.edit("f", held.seq, [], ada(23))
+		// only what changed is sent
+		assert.isBelow(
+			told.layers.length + told.pages.length,
+			held.layers.length + held.pages.length + 2,
+		)
+		assert.deepStrictEqual(
+			sorted(mergeTold(held, told)),
+			sorted(made.designs.edit("f", 0, [], ada(24))),
 		)
 	})
 

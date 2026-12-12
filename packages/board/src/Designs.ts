@@ -171,6 +171,36 @@ export const CanvasEdited = Schema.Struct({
 })
 export type CanvasEdited = typeof CanvasEdited.Type
 
+/** What a caller holds of a canvas, by id: the told replace the held, the gone leave. */
+const merged = <A extends { readonly deleted: boolean }>(
+	held: ReadonlyArray<A>,
+	told: ReadonlyArray<A>,
+	idOf: (each: A) => string,
+): ReadonlyArray<A> => {
+	const by = new Map(held.map((each) => [idOf(each), each]))
+	for (const each of told) {
+		if (each.deleted) {
+			by.delete(idOf(each))
+		} else {
+			by.set(idOf(each), each)
+		}
+	}
+	return [...by.values()]
+}
+
+/**
+ * A canvas held, brought up to date by what an edit told since its count: what a caller that
+ * asks with `since` keeps, so it is sent only what changed. The result is what asking from 0
+ * would answer: nothing deleted in it.
+ */
+export const mergeTold = (held: CanvasEdited, told: CanvasEdited): CanvasEdited => ({
+	outcomes: told.outcomes,
+	seq: told.seq,
+	pages: merged(held.pages, told.pages, (page) => page.id),
+	layers: merged(held.layers, told.layers, (layer) => layer.id),
+	tokens: merged(held.tokens, told.tokens, (token) => token.name),
+})
+
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
 export const CANVAS_OPS = 500
 
