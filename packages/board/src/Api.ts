@@ -9,6 +9,7 @@ import {
 	CodeSessionListed,
 	CodeTerminal as CodeTerminalReach,
 	NewCodeSession,
+	NewHostedSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
 import { Import, PeopleMatches } from "./Imports.ts"
@@ -404,6 +405,29 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		/** The messages that name it, newest first: where it was talked about. The newest twenty. */
 		discussed: Schema.Array(MessageFound),
 	}),
+	error: Refused,
+}) {}
+
+/**
+ * Starts a session on the agents' host. The server then asks the host for its
+ * run and records what it answered. Refused in words when this workspace has
+ * no host set up: nothing is started then.
+ */
+export class CodeHost extends Rpc.make("CodeHost", {
+	payload: {
+		session: NewHostedSession,
+		key: Key,
+		/** The message it is started from, if one: a standing message, which then shows the session under it. */
+		askedIn: Schema.optional(Id),
+	},
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/** Starts a hosted session's run again after the host did not start it. Only its owner. */
+export class CodeRetry extends Rpc.make("CodeRetry", {
+	payload: { id: Id },
+	success: CodeSession,
 	error: Refused,
 }) {}
 
@@ -1020,6 +1044,8 @@ export const Api = RpcGroup.make(
 	CodeList,
 	CodeGet,
 	CodeStart,
+	CodeHost,
+	CodeRetry,
 	CodeTerminal,
 	CodeEdit,
 	Search,

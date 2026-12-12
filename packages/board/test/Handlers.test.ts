@@ -606,6 +606,71 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect(
+		"a hosted session is refused in words where no host is set up, and nothing is started",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const api = yield* clientOf(board)
+				const session = { id: "code_h", title: "Go", prompt: "Build it", model: "m" }
+				const refused = yield* Effect.flip(api.CodeHost({ session, key: "k1" }, ADA))
+				assert.deepStrictEqual(
+					[refused.tag, refused.message],
+					["Unavailable", "Coding sessions are not set up on this workspace."],
+				)
+				assert.isUndefined(board.code.get("code_h"))
+				assert.strictEqual(yield* refusedTag(api.CodeRetry({ id: "code_h" }, ADA)), "Unavailable")
+			}),
+	)
+
+	it.effect(
+		"a hosted session starts, its run is asked for after, and a failed start is tried again",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const ada = person("ada@example.com", 4)
+				const asked: Array<string> = []
+				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+					Effect.provide(
+						Api.toLayer(
+							Effect.sync(() =>
+								handlers(board, PLAIN_HEADERS, undefined, undefined, (session, actor) =>
+									Effect.sync(() => void asked.push(`${session.id} for ${actor.for ?? actor.by}`)),
+								),
+							),
+						),
+					),
+				)
+				board.channels.create({ id: "c1", title: "general" }, ada, "c1")
+				board.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: "Fix it" },
+					ada,
+					"m1",
+				)
+				const session = { id: "code_h", title: "Go", prompt: "Build it", model: "m" }
+				const started = yield* api.CodeHost({ session, key: "k1", askedIn: "m1" }, ADA)
+				assert.deepStrictEqual(
+					[started.machine, started.harness, started.life, started.askedIn],
+					[null, "pi", { _tag: "Starting" }, "m1"],
+				)
+				// a message that does not stand starts nothing
+				assert.strictEqual(
+					yield* refusedTag(
+						api.CodeHost(
+							{ session: { ...session, id: "code_i" }, key: "k2", askedIn: "nope" },
+							ADA,
+						),
+					),
+					"NotFound",
+				)
+				// still starting: not to be tried again; after the host said no, it is
+				assert.strictEqual(yield* refusedTag(api.CodeRetry({ id: "code_h" }, ADA)), "BadInput")
+				board.code.fail("code_h", "refused", ada, "f1")
+				yield* api.CodeRetry({ id: "code_h" }, ADA)
+				assert.deepStrictEqual(asked, ["code_h for ada@example.com", "code_h for ada@example.com"])
+			}),
+	)
+
 	it.effect("a session says where it was talked about: the messages that name it", () =>
 		Effect.gen(function* () {
 			const board = joined()

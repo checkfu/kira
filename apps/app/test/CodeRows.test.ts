@@ -50,6 +50,7 @@ describe("how a session reads", () => {
 			title: "",
 			project: null,
 			harness: "codex",
+			model: null,
 			machine: `machine_${"a".repeat(32)}`,
 			life: { _tag: "Starting" },
 			askedIn: null,
