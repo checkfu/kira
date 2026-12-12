@@ -50,6 +50,7 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 	const said = {
 		mention: `${who}${via} mentioned you`,
 		assigned: `${who}${via} assigned it to you`,
+		regressed: "It came back after it was resolved",
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
 		status: `${who}${via} changed its status`,

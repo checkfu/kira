@@ -6,7 +6,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
-export const SubjectType = Schema.Literals(["issue", "project", "channel", "doc", "row"])
+export const SubjectType = Schema.Literals(["issue", "project", "channel", "doc", "row", "error"])
 export type SubjectType = typeof SubjectType.Type
 
 /**
@@ -16,6 +16,7 @@ export type SubjectType = typeof SubjectType.Type
 export const NoticeReason = Schema.Literals([
 	"mention",
 	"assigned",
+	"regressed",
 	"lead",
 	"update",
 	"status",
@@ -68,6 +69,9 @@ export const Inbox = Schema.Struct({
 	unread: Schema.Struct({ all: Schema.Int, mention: Schema.Int, assigned: Schema.Int }),
 })
 export type Inbox = typeof Inbox.Type
+
+/** The errors clock's actor: the one part of Kira itself whose lines tell people. */
+const ERRORS_CLOCK = "errors"
 
 /** One line of history as it is written: what `tell` reads to know who hears of it. */
 export interface Line {
@@ -306,6 +310,27 @@ export const makeNotices = (sql: Sql) => {
 				hear: [{ person: assignee.assignee, reason: "assigned" }],
 			}
 		}
+		// an error resolved by hand came back: whoever has it hears so
+		if (
+			type === "error" &&
+			field === "state" &&
+			line.was === "resolved" &&
+			line.now === "open" &&
+			line.actor.by === "errors"
+		) {
+			const group = one(
+				Schema.Struct({ assignee: Schema.NullOr(Schema.String) }),
+				"SELECT assignee FROM error_groups WHERE id = ?",
+				record,
+			)
+			return typeof group?.assignee === "string"
+				? {
+						subject: ["error", record],
+						source: ["error", record],
+						hear: [{ person: group.assignee, reason: "regressed" }],
+					}
+				: undefined
+		}
 		if (type === "issue" && field === "assignee") {
 			// the one it was taken from hears no more of the assignment
 			if (typeof line.was === "string") {
@@ -462,8 +487,12 @@ export const makeNotices = (sql: Sql) => {
 	}
 
 	const tell = (line: Line) => {
-		// history brought in or written by Kira itself tells nobody
-		if (line.actor.door === "import" || line.actor.door === "system") {
+		// history brought in or written by Kira itself tells nobody, but for the errors clock:
+		// the issue it files and an error that came back tell whoever has them
+		if (
+			line.actor.door === "import" ||
+			(line.actor.door === "system" && line.actor.by !== ERRORS_CLOCK)
+		) {
 			return
 		}
 		retracted(line)
@@ -605,7 +634,7 @@ export const makeNotices = (sql: Sql) => {
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS title, issues.number AS number, n.state,
+					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title) AS title, issues.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
 					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt
@@ -617,13 +646,14 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
 				LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
 				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
+				LEFT JOIN error_groups ON n.subject_type = 'error' AND error_groups.id = n.subject
 				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
 				JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
 				WHERE n.person = ? AND n.state != 'done'
-					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived) = 0
+					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived) = 0
 				GROUP BY n.id
 				ORDER BY latest.seq DESC
 				LIMIT ${INBOX_TAKE}`,

@@ -17,31 +17,49 @@ import { BEA, StageMessage, world } from "./world.ts"
 // The errors screens on a real board in memory: the open groups with how often each was seen,
 // one group's counts by release and its samples marked as outside text, resolved and taken here.
 
-const stage = (page: "list" | "one") =>
-	Html.component({
-		name: "TheErrors",
-		model: Schema.Struct({}),
-		message: StageMessage,
-	}).make({
-		init: () => ({}),
-		update: ($) => $.model,
-		view: (h) =>
-			LocaleProvider(h, {
-				props: { locale: "en", labels: KIRA_WORDS },
-				view: () =>
-					NowProvider(h, {
-						key: "now",
-						view: () =>
-							ToastProvider(h, {
-								props: {},
-								view: () =>
-									page === "list"
-										? ErrorsPage(h, { key: "page", props: {} })
-										: ErrorPage(h, { key: "page", props: { id: ID } }),
-							}),
-					}),
-			}),
-	})
+const TheList = Html.component({
+	name: "TheList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ErrorsPage(h, { key: "page", props: {} }),
+						}),
+				}),
+		}),
+})
+
+const TheError = Html.component({
+	name: "TheError",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ErrorPage(h, { key: "page", props: { id: ID } }),
+						}),
+				}),
+		}),
+})
 
 const seen = (at: number, release: string): Seen => ({
 	source: "api",
@@ -64,7 +82,7 @@ describe("the errors screens", () => {
 	it("list the open groups, each with how often it was seen", async () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(stage("list"), {})
+			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(HtmlLocator.role("link", { name: /TypeError in loadUser/u })).toExist()
 			yield* page.expect(Locator.text("v2")).toExist()
 			yield* page.click(HtmlLocator.role("radio", { name: "Resolved" }))
@@ -75,7 +93,7 @@ describe("the errors screens", () => {
 	it("show one group's releases and its samples as outside text, and resolve it and take it", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(stage("one"), {})
+			const page = yield* HtmlPlay.make(TheError, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "TypeError in loadUser" })).toExist()
 			yield* page.expect(HtmlLocator.role("cell", { name: "v1" })).toExist()
 			yield* page.expect(HtmlLocator.role("cell", { name: "v2" })).toExist()
@@ -98,7 +116,7 @@ describe("the errors screens", () => {
 	it("says so when there's no such error", async () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(stage("one"), {})
+			const page = yield* HtmlPlay.make(TheError, {})
 			yield* page.expect(Locator.text("There's no such error.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

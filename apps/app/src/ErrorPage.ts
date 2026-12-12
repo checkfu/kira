@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import type { ErrorState } from "@kira/board/Errors"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ageOf } from "./Code.ts"
 import {

@@ -200,6 +200,11 @@ describe("errors from the team's own Worker", () => {
 			assert.notInclude(issue?.description, "ada@example.com")
 			assert.notInclude(issue?.description, "token")
 			assert.strictEqual(made.history("issue", issueIdOf(id, 1))[0]?.by, "errors")
+			// whoever has the group hears the issue is theirs
+			assert.deepStrictEqual(
+				made.notices.inbox(ADA).entries.map((entry) => [entry.subject, entry.reason]),
+				[[issueIdOf(id, 1), "assigned"]],
+			)
 			// once a window
 			assert.deepStrictEqual(errors.tend(T0 + WINDOW + 6), { spiked: 0, filed: 0, failed: 0 })
 			// a person can put it back, as any line
@@ -276,6 +281,20 @@ describe("errors from the team's own Worker", () => {
 				filed: FILED_A_DAY,
 				failed: 0,
 			})
+		})
+
+		it("tells whoever has a group, resolved by hand, that it came back", () => {
+			const { errors, notices } = board()
+			const id = idOf()
+			errors.seen([seen()])
+			errors.edit(id, "assignee", null, ADA, person(ADA, T0 + 1), "k-a")
+			errors.edit(id, "state", "open", "resolved", person(ADA, T0 + 2), "k-r")
+			errors.seen([seen({ at: T0 + 3 })])
+			const [entry] = notices.inbox(ADA).entries
+			assert.strictEqual(entry?.subjectType, "error")
+			assert.strictEqual(entry?.subject, id)
+			assert.strictEqual(entry?.reason, "regressed")
+			assert.strictEqual(entry?.title, "TypeError in loadUser")
 		})
 
 		it("an ignored group spikes and files nothing", () => {
