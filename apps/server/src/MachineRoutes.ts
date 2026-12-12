@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { stateIn, terminalIn } from "@kira/board/CodeSessions"
+import { HOSTED_HARNESS, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -157,16 +157,23 @@ export const makeMachineRoutes = (board: Board) => {
 		handlers.handleAll({
 			sessions: () =>
 				Effect.map(CallingMachine, ({ machine }) => ({
-					sessions: board.code.onMachine(machine).map((session) => ({
-						id: session.id,
-						title: session.title,
-						harness: session.harness,
-						terminal: terminalIn(session.life),
-						state: stateIn(session.life),
-						// what to ask first, only until its terminal has started
-						prompt: terminalIn(session.life) === null ? session.prompt : null,
-						project: projectOf(session.project),
-					})),
+					sessions: board.code.onMachine(machine).flatMap((session) =>
+						// a session on a machine runs one of the machine's tools, never the host's agent
+						session.harness === HOSTED_HARNESS
+							? []
+							: [
+									{
+										id: session.id,
+										title: session.title,
+										harness: session.harness,
+										terminal: terminalIn(session.life),
+										state: stateIn(session.life),
+										// what to ask first, only until its terminal has started
+										prompt: terminalIn(session.life) === null ? session.prompt : null,
+										project: projectOf(session.project),
+									},
+								],
+					),
 				})),
 			projects: ({ query }) => {
 				const name = (query.name ?? "").trim().toLowerCase()

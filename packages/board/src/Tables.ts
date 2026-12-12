@@ -842,4 +842,46 @@ CREATE TRIGGER suggestions_removed AFTER DELETE ON suggestions BEGIN
 	DELETE FROM suggestion_hunks WHERE suggestion = old.id;
 END;
 `,
+	`
+-- A coding session may run on the agents' host instead of a machine: then it has no machine,
+-- and it has the model it runs on, the host's run once that has started, and why a start
+-- failed. \`machine\` becomes optional, which a column cannot become in place, so the table is
+-- made again and every row moved as it is.
+-- The trigger that names this table is dropped first and put back after: a rename reads every trigger.
+DROP TRIGGER messages_removed_asked_in;
+CREATE TABLE code_sessions_kept (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	title TEXT NOT NULL,
+	prompt TEXT,
+	project TEXT,
+	harness TEXT NOT NULL,
+	-- which of its owner's machines, and its terminal there once the machine has started it; NULL on the host
+	machine TEXT REFERENCES machines (id),
+	terminal TEXT,
+	state TEXT,
+	start_failed TEXT,
+	asked_in TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	-- on the host: the model, the host's run (one session, one run), and why its last start failed
+	model TEXT,
+	checkfu TEXT UNIQUE,
+	failure TEXT
+);
+INSERT INTO code_sessions_kept
+	(id, owner, title, prompt, project, harness, machine, terminal, state, start_failed, asked_in, archived, created_at, updated_at)
+	SELECT id, owner, title, prompt, project, harness, machine, terminal, state, start_failed, asked_in, archived, created_at, updated_at
+	FROM code_sessions;
+DROP TABLE code_sessions;
+ALTER TABLE code_sessions_kept RENAME TO code_sessions;
+CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at DESC, id);
+CREATE INDEX code_sessions_project ON code_sessions (project);
+CREATE UNIQUE INDEX code_sessions_terminal ON code_sessions (machine, terminal) WHERE terminal IS NOT NULL;
+CREATE TRIGGER messages_removed_asked_in AFTER DELETE ON messages BEGIN
+	UPDATE code_sessions SET asked_in = NULL WHERE asked_in = old.id;
+	UPDATE approvals SET asked_in = NULL WHERE asked_in = old.id;
+END;
+`,
 ]

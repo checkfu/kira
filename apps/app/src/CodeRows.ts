@@ -33,6 +33,10 @@ export const readingOf = (
 		case "Ended": {
 			return { status: "stopped", activity: "Ended" }
 		}
+		// its run is the host's to tell of: the session's page follows it, a list does not
+		case "Hosted": {
+			return { status: "idle" }
+		}
 		case "Running": {
 			return life.standing === "working"
 				? { status: "running" }
@@ -74,6 +78,9 @@ export const lifeWords = (life: CodeLife): string | null => {
 		}
 		case "Ended": {
 			return "ended"
+		}
+		case "Hosted": {
+			return null
 		}
 		case "Running": {
 			return life.standing === "waiting" ? "needs its person" : life.standing

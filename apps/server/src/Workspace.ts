@@ -32,6 +32,9 @@ import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
+import { hostSettings, makeCheckfu } from "./Checkfu.ts"
+import { makeCodeRoutes } from "./CodeRoutes.ts"
+import { startRun } from "./CodeRuns.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -66,9 +69,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			// where imports from the tracker read; unset, this workspace imports none
 			Effect.orDie(Config.option(Config.String("TRACKER_API_URL"))),
 			Machine,
+			// the agents' host and its key; unset, hosted coding sessions are refused in words
+			Effect.orDie(hostSettings),
 		]),
-		([state, bucket, trackerUrl, machines]) =>
+		([state, bucket, trackerUrl, machines, host]) =>
 			Effect.gen(function* () {
+				const checkfu = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
 				const say = Effect.runForkWith(yield* Effect.context<never>())
 				const board = makeBoard(sqlOf(state.raw.storage), (line) => {
@@ -80,6 +86,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
 				const gate = makeMachineRoutes(board)
+				const code = checkfu === undefined ? undefined : makeCodeRoutes(board, checkfu)
+				const context = yield* Effect.context<never>()
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
 				const names = callerHeaders(yield* (yield* SecureRandom.SecureRandom).ulid)
@@ -160,20 +168,35 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
 						Api.toLayer(
-							handlers(board, names, nudge, (ids) =>
-								// asked of each machine's own object, which alone knows; one that cannot answer is not up
-								Effect.map(
-									Effect.forEach(
-										ids,
-										(id) =>
-											machines
-												.getByName(id)
-												.online()
-												.pipe(Effect.orElseSucceed(() => false)),
-										{ concurrency: 8 },
+							handlers(
+								board,
+								names,
+								nudge,
+								(ids) =>
+									// asked of each machine's own object, which alone knows; one that cannot answer is not up
+									Effect.map(
+										Effect.forEach(
+											ids,
+											(id) =>
+												machines
+													.getByName(id)
+													.online()
+													.pipe(Effect.orElseSucceed(() => false)),
+											{ concurrency: 8 },
+										),
+										(up) => new Set(ids.filter((_, at) => up[at] === true)),
 									),
-									(up) => new Set(ids.filter((_, at) => up[at] === true)),
-								),
+								checkfu === undefined
+									? undefined
+									: (session, actor) =>
+											// The command answers at once; its run starts behind it.
+											Effect.sync(() => {
+												state.raw.waitUntil(
+													Effect.runPromiseWith(context)(
+														Effect.andThen(startRun(board, checkfu, session, actor), tell),
+													),
+												)
+											}),
 							),
 						),
 						RpcSerialization.layerNdjson,
@@ -242,6 +265,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path.startsWith("/machine/")) {
 							return yield* Effect.ensuring(machineCalls, settle)
+						}
+						const coded = code?.(path, request.method)
+						if (coded !== undefined && Option.isSome(coded)) {
+							return yield* coded.value
 						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {

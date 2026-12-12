@@ -8,6 +8,7 @@ import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
+import type { CodeSession } from "./CodeSessions.ts"
 
 /**
  * The headers that say who is calling. Only the server may set them, and a
@@ -89,7 +90,19 @@ export const handlers = (
 	 */
 	linesUp: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>> = () =>
 		Effect.succeed(new Set()),
+	/**
+	 * Starts a hosted session's run, after the command that asked for it has
+	 * answered. Unsaid, this workspace has no host: hosted sessions are refused.
+	 */
+	startRun?: (session: CodeSession, actor: Actor) => Effect.Effect<void>,
 ) => {
+	/** The host's to start a run on, or a refusal in words: never a session that nothing will run. */
+	const hosting = (headers: Headers.Headers) =>
+		startRun === undefined
+			? Effect.flatMap(member(headers), () =>
+					Effect.fail(refusal("Unavailable", "Coding sessions are not set up on this workspace.")),
+				)
+			: Effect.succeed(startRun)
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board)
 	/** What a doc's home names, for a page to link to: an issue by number, a doc by id. */
@@ -328,6 +341,29 @@ export const handlers = (
 				}
 				return board.code.start(session, actor, key, askedIn ?? null)
 			}),
+		CodeHost: ({ session, key, askedIn }, { headers }) =>
+			Effect.flatMap(hosting(headers), (start) =>
+				Effect.flatMap(member(headers), (actor) =>
+					Effect.tap(
+						change("CodeHost", headers, () => {
+							if (askedIn !== undefined) {
+								standingMessage(askedIn)
+							}
+							return board.code.host(session, actor, key, askedIn ?? null)
+						}),
+						(started) => start(started, actor),
+					),
+				),
+			),
+		CodeRetry: ({ id }, { headers }) =>
+			Effect.flatMap(hosting(headers), (start) =>
+				Effect.flatMap(member(headers), (actor) =>
+					Effect.tap(
+						change("CodeRetry", headers, () => board.code.retry(id, actor)),
+						(session) => start(session, actor),
+					),
+				),
+			),
 		CodeTerminal: ({ id }, { headers }) =>
 			read("CodeTerminal", headers, (actor) => board.code.terminalOf(id, actor)),
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>

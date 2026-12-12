@@ -31,6 +31,23 @@ export const CodePrompt = Schema.String.check(Schema.isMinLength(1), Schema.isMa
 export const MachineHarness = MachineTool
 export type MachineHarness = typeof MachineHarness.Type
 
+/** The agent that runs a session on the agents' host, on the workspace's model keys. */
+export const HOSTED_HARNESS = "pi"
+
+/** Which coding agent runs a session: the host's, or a person's own tool on their machine. */
+export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineHarness.literals])
+export type CodeHarness = typeof CodeHarness.Type
+
+/** The model a hosted session runs on, as the host names it. */
+export const CodeModel = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+/** The host's run of a session: one session is one run. */
+export const HostedRun = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+/** Why the host did not start a run: it said no, or it could not be reached in time. */
+export const HostedStartFailed = Schema.Literals(["refused", "unreachable"])
+export type HostedStartFailed = typeof HostedStartFailed.Type
+
 export { TerminalAddress }
 
 /** What the owner may change, one field at a time. */
@@ -63,13 +80,15 @@ export type CodeStanding = typeof CodeStanding.Type
 
 /**
  * Where a session is in its life, decided here and nowhere else:
- * its machine has not started it yet; its machine could not start it, and why;
+ * it has not been started yet; it could not be started, and why;
  * it has its terminal, and its agent stands some way there (null until the
- * machine first says); or its terminal has ended.
+ * machine first says); its terminal has ended; or it runs on the agents'
+ * host, which keeps what happens in it.
  */
 export const CodeLife = Schema.Union([
 	Schema.TaggedStruct("Starting", {}),
-	Schema.TaggedStruct("NotStarted", { why: CodeStartFailed }),
+	Schema.TaggedStruct("NotStarted", { why: Schema.Union([CodeStartFailed, HostedStartFailed]) }),
+	Schema.TaggedStruct("Hosted", { run: HostedRun }),
 	Schema.TaggedStruct("Running", {
 		terminal: TerminalAddress,
 		standing: Schema.NullOr(CodeStanding),
@@ -84,7 +103,11 @@ export const terminalIn = (life: CodeLife): string | null =>
 
 /** A life in the word a machine would say for it; null before a machine has said any. */
 export const stateIn = (life: CodeLife): CodeState | null =>
-	life._tag === "Starting" ? null : life._tag === "Running" ? life.standing : "ended"
+	life._tag === "Starting" || life._tag === "Hosted"
+		? null
+		: life._tag === "Running"
+			? life.standing
+			: "ended"
 
 /**
  * The life three columns hold: `terminal` and `state` as the machine's two
@@ -92,10 +115,20 @@ export const stateIn = (life: CodeLife): CodeState | null =>
  * Nothing here writes any other combination; one that is found is no life.
  */
 const lifeOf = (stored: {
+	readonly machine: string | null
 	readonly terminal: string | null
 	readonly state: CodeState | null
 	readonly startFailed: CodeStartFailed | null
+	readonly checkfu: string | null
+	readonly failure: HostedStartFailed | null
 }): CodeLife | undefined => {
+	if (stored.machine === null) {
+		return stored.checkfu !== null
+			? { _tag: "Hosted", run: stored.checkfu }
+			: stored.failure !== null
+				? { _tag: "NotStarted", why: stored.failure }
+				: { _tag: "Starting" }
+	}
 	if (stored.terminal === null) {
 		return stored.state === null
 			? { _tag: "Starting" }
@@ -109,9 +142,10 @@ const lifeOf = (stored: {
 }
 
 /**
- * A coding session: a terminal on its owner's machine, running their own
- * coding tool. Kira holds what it is for and whose it is, never what the
- * terminal showed. Its prompt, if it has one, is what its agent is asked first.
+ * A coding session. It runs on the agents' host, or in a terminal on its
+ * owner's machine with their own coding tool: then `machine` is set and there
+ * is no model. Kira holds what it is for and whose it is, never what happened
+ * in it. Its prompt, if it has one, is what its agent is asked first.
  */
 export const CodeSession = Schema.Struct({
 	id: Id,
@@ -119,10 +153,12 @@ export const CodeSession = Schema.Struct({
 	...CodeSessionFields,
 	/** Null when its terminal was opened bare. */
 	prompt: Schema.NullOr(CodePrompt),
-	harness: MachineHarness,
-	/** The machine it runs on. */
-	machine: MachineId,
-	/** Where it is in its life on that machine. */
+	harness: CodeHarness,
+	/** The machine it runs on; null when it runs on the agents' host. */
+	machine: Schema.NullOr(MachineId),
+	/** The model it runs on, on the host; null on a machine, where the person's own tool picks. */
+	model: Schema.NullOr(CodeModel),
+	/** Where it is in its life. */
 	life: CodeLife,
 	/** The message that asked for it, when an agent started it for one that named it; null otherwise, or once that message is purged. */
 	askedIn: Schema.NullOr(Schema.String),
@@ -148,6 +184,16 @@ export const NewCodeSession = Schema.Struct({
 })
 export type NewCodeSession = typeof NewCodeSession.Type
 
+/** A session to run on the agents' host. */
+export const NewHostedSession = Schema.Struct({
+	id: Id,
+	title: CodeTitle,
+	project: Schema.optional(Schema.NullOr(Id)),
+	prompt: CodePrompt,
+	model: CodeModel,
+})
+export type NewHostedSession = typeof NewHostedSession.Type
+
 /** How to reach a session's terminal, and whether the caller may type into it. */
 export const CodeTerminal = Schema.Struct({
 	machine: MachineId,
@@ -171,13 +217,15 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	terminal: Schema.NullOr(TerminalAddress),
 	state: Schema.NullOr(CodeState),
 	startFailed: Schema.NullOr(CodeStartFailed),
+	checkfu: Schema.NullOr(HostedRun),
+	failure: Schema.NullOr(HostedStartFailed),
 	archived: Flag,
 })
 const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, terminal, state, start_failed AS startFailed, asked_in AS askedIn, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
@@ -193,7 +241,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
 	fields: CodeSessionFields,
-	facts: ["terminal"],
+	facts: ["terminal", "checkfu", "failure"],
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -218,9 +266,11 @@ export const makeCodeSessions = (
 		terminal,
 		state,
 		startFailed,
+		checkfu,
+		failure,
 		...row
 	}: R) => {
-		const life = lifeOf({ terminal, state, startFailed })
+		const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
 		if (life === undefined) {
 			said(`code session ${row.id} was left out: it has no terminal, yet its state is "${state}"`)
 			return []
@@ -238,6 +288,39 @@ export const makeCodeSessions = (
 		}
 		return session
 	}
+	/** A fact about a hosted session's run, recorded once: what the host said. */
+	const learned = (
+		id: string,
+		field: "checkfu" | "failure",
+		to: string,
+		actor: Actor,
+		key: string,
+	) =>
+		existing(
+			records.once(key, () => {
+				const session = existing(id)
+				ownedBy(session.owner, actor)
+				if (session.archived) {
+					throw refusal("Archived")
+				}
+				if (session.machine !== null) {
+					throw refusal("BadInput")
+				}
+				if (session.life._tag === "Hosted") {
+					if (field === "checkfu" && session.life.run === to) {
+						return id
+					}
+					throw refusal("IdTaken", "This session's run has already started.")
+				}
+				// Every failed start is recorded, the same reason again too: each is an attempt.
+				records.set("code_session", id, field, to, actor, key)
+				if (field === "checkfu" && session.life._tag === "NotStarted") {
+					records.set("code_session", id, "failure", null, actor, `${key}:cleared`)
+				}
+				return id
+			}),
+		)
+
 	return {
 		/**
 		 * Starts a session in a terminal on one of the person's own machines.
@@ -298,13 +381,94 @@ export const makeCodeSessions = (
 				}),
 			),
 
+		/**
+		 * Starts a session on the agents' host, for the caller's person. Started
+		 * again with the same id, it answers with the session; someone else's id
+		 * is refused. The server then asks the host for a run and records what it
+		 * answered (see `attach` and `fail`).
+		 */
+		host: (
+			session: NewHostedSession,
+			actor: Actor,
+			key: string,
+			/** The message that asked for it: the door's to say, having checked it; never a caller's word. */
+			askedIn: string | null = null,
+		): CodeSession =>
+			existing(
+				records.once(key, () => {
+					if (!Schema.is(NewHostedSession)(session)) {
+						throw refusal("BadInput")
+					}
+					const before = read(session.id)
+					if (before !== undefined) {
+						ownedBy(before.owner, actor)
+						return before.id
+					}
+					const project = session.project ?? null
+					type.check?.("project", project)
+					sql.run(
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						session.id,
+						personOf(actor),
+						session.title,
+						session.prompt,
+						project,
+						HOSTED_HARNESS,
+						session.model,
+						askedIn,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"code_session",
+						session.id,
+						{ title: session.title, project, harness: HOSTED_HARNESS, model: session.model },
+						actor,
+						key,
+					)
+					return session.id
+				}),
+			),
+
+		/** Its run started on the host: one run, never another. */
+		attach: (id: string, run: string, actor: Actor, key: string): CodeSession =>
+			learned(id, "checkfu", run, actor, key),
+
+		/** Its run did not start. Each failed attempt is a line of history; the session may be started again. */
+		fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
+			learned(id, "failure", failure, actor, key),
+
+		/**
+		 * Whether its owner may start its run again: it is theirs, not archived,
+		 * and its last start failed. Answers the session for the server to start.
+		 */
+		retry: (id: string, actor: Actor): CodeSession => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.archived) {
+				throw refusal("Archived")
+			}
+			if (session.machine !== null) {
+				throw refusal("BadInput", "A session on a machine is started by its machine.")
+			}
+			if (session.life._tag === "Hosted") {
+				throw refusal("IdTaken", "This session's run has already started.")
+			}
+			if (session.life._tag !== "NotStarted" || session.prompt === null) {
+				throw refusal("BadInput", "This session is still starting.")
+			}
+			return session
+		},
+
 		/** Its machine started its terminal: one terminal, never another. */
 		placed: (id: string, terminal: string, actor: Actor, key: string): CodeSession =>
 			existing(
 				records.once(key, () => {
 					const session = existing(id)
 					ownedBy(session.owner, actor)
-					if (!Schema.is(TerminalAddress)(terminal)) {
+					// a session on the host has no machine to give it a terminal
+					if (session.machine === null || !Schema.is(TerminalAddress)(terminal)) {
 						throw refusal("BadInput")
 					}
 					switch (session.life._tag) {
@@ -313,6 +477,7 @@ export const makeCodeSessions = (
 							return id
 						// it was said not to have started: there is no terminal to give it now
 						case "NotStarted":
+						case "Hosted":
 							throw refusal("BadInput")
 						case "Running":
 						case "Ended":
@@ -339,7 +504,8 @@ export const makeCodeSessions = (
 		): CodeSession => {
 			const session = existing(id)
 			ownedBy(session.owner, actor)
-			if (!Schema.is(CodeState)(state)) {
+			// a session on the host has no machine to say how it stands
+			if (session.machine === null || !Schema.is(CodeState)(state)) {
 				throw refusal("BadInput")
 			}
 			// only a state that differs is written, and only then do pages read again
@@ -371,8 +537,9 @@ export const makeCodeSessions = (
 						say(null)
 					}
 					break
-				// once ended it stays ended
+				// once ended it stays ended; a hosted session was refused above, having no machine
 				case "Ended":
+				case "Hosted":
 					break
 			}
 			return existing(id)
@@ -389,7 +556,7 @@ export const makeCodeSessions = (
 			personOnly("Machine", actor)
 			const session = read(id)
 			// an archived session is put away: nobody looks at its terminal
-			if (session === undefined || session.archived) {
+			if (session === undefined || session.machine === null || session.archived) {
 				throw refusal("NotFound")
 			}
 			const { machine, steer } = machines.open(session.machine, actor)
