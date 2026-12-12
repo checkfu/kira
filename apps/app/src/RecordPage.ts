@@ -83,7 +83,7 @@ export const record = stylex.create({
 /** A round button in a record's corner: copy its link, archive it. */
 export const recordButton = <M>(
 	h: Html.H<M>,
-	icon: "link" | "copy" | "archive" | "download",
+	icon: "link" | "copy" | "archive" | "download" | "chat",
 	label: string,
 	message: M,
 ) =>

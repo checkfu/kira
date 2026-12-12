@@ -4,6 +4,8 @@ import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
+import { bundled, insideOf } from "../DocDownload.ts"
+import { saveFile } from "../Download.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 /** Every doc, without its text: the tree the sidebar draws. */
@@ -85,19 +87,34 @@ export class ReadDoc extends Command.Service<ReadDoc>()("kira/ReadDoc", {
 	)
 }
 
-/** Several docs with their text, in the order asked for: what a download of a doc and the docs inside it reads. */
-export class ReadDocs extends Command.Service<ReadDocs>()("kira/ReadDocs", {
-	args: { ids: Schema.Array(Id) },
-	success: Schema.Array(Doc),
+/**
+ * Saves a doc as one markdown file: the text given (what the page holds now), then every doc
+ * inside it, read here, each under its title.
+ */
+export class DownloadDoc extends Command.Service<DownloadDoc>()("kira/DownloadDoc", {
+	args: { id: Id, name: Schema.String, text: Schema.String },
+	success: Schema.Void,
 	error: Failure,
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
-				({ ids }) =>
+				({ id, name, text }) =>
 					UiRpc.wrap(
-						Effect.forEach(ids, (id) => Effect.map(client.DocGet({ id }), (got) => got.doc), {
-							concurrency: 4,
+						Effect.gen(function* () {
+							const inside = insideOf(yield* client.DocList({ filter: {} }), id)
+							const read = yield* Effect.forEach(
+								inside,
+								(doc) => Effect.map(client.DocGet({ id: doc.id }), (got) => got.doc),
+								{ concurrency: 4 },
+							)
+							const parts = inside.flatMap((doc, index) => {
+								const found = read[index]
+								return found === undefined
+									? []
+									: [{ title: found.title, depth: doc.depth, text: found.text }]
+							})
+							yield* saveFile(name, "text/markdown", bundled(text, parts))
 						}),
 					),
 		),
@@ -129,6 +146,6 @@ export const DocsData = pipe(
 	and(held(EditDoc)),
 	and(held(SaveDoc)),
 	and(held(ReadDoc)),
-	and(held(ReadDocs)),
+	and(held(DownloadDoc)),
 	and(held(ReadDocVersion)),
 )
