@@ -284,20 +284,7 @@ export const placeBetween = (after: string, before: string | null): string => {
 // The doc's text stays markdown everywhere outside the engine: search, the door, a download.
 // An item's content is its block's own markdown and its gap is the blank lines before it, so
 // the text is the contents in order, each after its gap. A text read into items and written
-// back is the same text, as far as `settled` says: the items hold everything but the kind of
-// line ending, spaces on a line that has nothing else, and how many newlines end the text.
-
-/** A text as the items can say it: unix line endings, blank lines empty, one newline at the end. */
-export const settled = (text: string): string => {
-	const lines = text
-		.replaceAll("\r\n", "\n")
-		.split("\n")
-		.map((line) => (line.trim() === "" ? "" : line))
-	while (lines.length > 0 && lines.at(-1) === "") {
-		lines.pop()
-	}
-	return lines.length === 0 ? "" : `${lines.join("\n")}\n`
-}
+// back is the text `settled` says: see there for the little the items do not hold.
 
 /** An item's gap as a count: what it says, or one blank line when it says nothing a text could hold. */
 const gapOf = (item: { readonly gap: string }): number => {
@@ -305,15 +292,83 @@ const gapOf = (item: { readonly gap: string }): number => {
 	return Number.isInteger(count) && count >= 0 && count <= 1000 ? count : 1
 }
 
-/** The text the body shows: each item on a new line, after as many blank lines as its gap. */
-export const toMarkdown = (body: Body): string => {
-	const items = shown(body)
-	return items.length === 0
-		? ""
-		: `${items.map((item, index) => `${"\n".repeat(gapOf(item) + (index === 0 ? 0 : 1))}${item.content}`).join("")}\n`
+/** A line that begins a list item, however deep it is indented. */
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d+[.)])\s/u
+/** A numbered item's first line: its indent, its number, and the mark after the number. */
+const NUMBERED = /^([ \t]*)(\d+)([.)]\s)/u
+
+interface Written {
+	readonly kind: string
+	readonly content: string
+	readonly gap: string
 }
 
-const LIST_LINE = /^(?:[-*+]|\d+[.)])\s/u
+/**
+ * The number each numbered list item shows, and whether it begins its list. A list counts up
+ * from its first item's own number; the numbers written on the items after it are not kept
+ * (an item put in the middle would otherwise change the content of every item below it). A
+ * list goes on across deeper items and blank lines, and ends at anything that is not a list
+ * item and at a bulleted item of its own depth.
+ */
+const numbering = (
+	blocks: ReadonlyArray<Written>,
+): ReadonlyArray<{ readonly number: number; readonly first: boolean } | null> => {
+	const last = new Map<number, number>()
+	return blocks.map((block) => {
+		if (block.kind !== "listItem") {
+			last.clear()
+			return null
+		}
+		const numbered = NUMBERED.exec(block.content)
+		const depth = /^[ \t]*/u.exec(block.content)?.[0].length ?? 0
+		for (const deeper of last.keys()) {
+			if (deeper > depth) {
+				last.delete(deeper)
+			}
+		}
+		if (numbered === null) {
+			last.delete(depth)
+			return null
+		}
+		const before = last.get(depth)
+		const number = before === undefined ? Number(numbered[2]) : before + 1
+		last.set(depth, number)
+		return { number, first: before === undefined }
+	})
+}
+
+const numberedAs = (content: string, number: number) =>
+	content.replace(
+		NUMBERED,
+		(_, indent: string, __: string, mark: string) => `${indent}${number}${mark}`,
+	)
+
+/** Blocks as text: each on a new line after as many blank lines as its gap, its lists counted. */
+const written = (blocks: ReadonlyArray<Written>): string => {
+	const numbers = numbering(blocks)
+	return blocks.length === 0
+		? ""
+		: `${blocks
+				.map((block, index) => {
+					const shows = numbers[index]
+					const content =
+						shows === null || shows === undefined
+							? block.content
+							: numberedAs(block.content, shows.number)
+					return `${"\n".repeat(gapOf(block) + (index === 0 ? 0 : 1))}${content}`
+				})
+				.join("")}\n`
+}
+
+/** The text the body shows. */
+export const toMarkdown = (body: Body): string => written(shown(body))
+
+/**
+ * A text as the items say it. It is the text itself but for: the kind of line ending, spaces
+ * on a line that has nothing else, how many newlines end it, and the numbers of a numbered
+ * list after its first, which count up from the first.
+ */
+export const settled = (text: string): string => written(blocksOf(text))
 
 /** What a block's first characters say it is, tried in order; a block none names is a paragraph. */
 const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
@@ -383,7 +438,14 @@ export const blocksOf = (text: string): ReadonlyArray<Block> => {
 		}
 	}
 	close()
-	return blocks
+	// a list's numbers after its first are counted when written, not kept: each is held as 1
+	const numbers = numbering(blocks)
+	return blocks.map((block, index) => {
+		const shows = numbers[index]
+		return shows === null || shows === undefined || shows.first
+			? block
+			: { ...block, content: numberedAs(block.content, 1) }
+	})
 }
 
 /** Whether a block of the text is the item as it stands: the same words, of the same kind. */

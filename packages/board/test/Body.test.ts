@@ -375,6 +375,58 @@ describe("the body as markdown", () => {
 		}
 	})
 
+	it("each list item is an item, nested ones too", () => {
+		const text = "- a\n  - a1\n  - a2\n    continued\n- b\n"
+		const body = applyAll(empty, fromMarkdown(empty, text, ids("l"))).body
+		assert.deepStrictEqual(
+			shown(body).map((item) => [item.kind, item.content]),
+			[
+				["listItem", "- a"],
+				["listItem", "  - a1"],
+				["listItem", "  - a2\n    continued"],
+				["listItem", "- b"],
+			],
+		)
+		assert.strictEqual(toMarkdown(body), text)
+	})
+
+	it("a numbered list counts up from its first item, whatever the items after it say", () => {
+		const cases: ReadonlyArray<readonly [string, string]> = [
+			["1. a\n1. b\n1. c\n", "1. a\n2. b\n3. c\n"],
+			["3. a\n9. b\n", "3. a\n4. b\n"],
+			// a deeper list counts on its own, and the outer one goes on after it
+			["1. a\n   1. x\n   1. y\n1. b\n", "1. a\n   1. x\n   2. y\n2. b\n"],
+			// a paragraph ends the list: the next begins again at its own number
+			["1. a\n2. b\n\ntext\n\n1. c\n", "1. a\n2. b\n\ntext\n\n1. c\n"],
+			// a bulleted item of the same depth ends it too
+			["1. a\n- b\n1. c\n", "1. a\n- b\n1. c\n"],
+			// a loose list still counts
+			["1. a\n\n1. b\n", "1. a\n\n2. b\n"],
+			["1) a\n1) b\n", "1) a\n2) b\n"],
+		]
+		for (const [text, counted] of cases) {
+			const body = applyAll(empty, fromMarkdown(empty, text, ids("n"))).body
+			assert.strictEqual(toMarkdown(body), counted, JSON.stringify(text))
+			assert.strictEqual(settled(text), counted, JSON.stringify(text))
+		}
+	})
+
+	it("an item put into a numbered list changes no other item, and the list still counts", () => {
+		const makeId = ids("p")
+		const body = applyAll(empty, fromMarkdown(empty, "1. a\n2. b\n3. c\n", makeId)).body
+		const ops = fromMarkdown(body, "1. a\n2. new\n3. b\n4. c\n", makeId)
+		// one new item: its place and its words, and the blank lines before it
+		assert.deepStrictEqual(
+			ops.map((op) => [op.action, op.slot]),
+			[
+				["add", "place"],
+				["set", "content"],
+				["set", "gap"],
+			],
+		)
+		assert.strictEqual(toMarkdown(applyAll(body, ops).body), "1. a\n2. new\n3. b\n4. c\n")
+	})
+
 	it("UnknownKindsRoundTrip: an item of a kind this version does not know is kept as it is", () => {
 		const makeId = ids("e")
 		const start = applyAll(empty, [
