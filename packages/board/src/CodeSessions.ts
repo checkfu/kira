@@ -328,7 +328,11 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 		told: (id: string, state: CodeState, actor: Actor, at: number): CodeSession => {
 			const session = existing(id)
 			ownedBy(session.owner, actor)
-			if (session.machine === null || session.terminal === null || !Schema.is(CodeState)(state)) {
+			if (session.machine === null || !Schema.is(CodeState)(state)) {
+				throw refusal("BadInput")
+			}
+			// before its terminal, the one thing a machine can say is that it could not start it
+			if (session.terminal === null && state !== "ended") {
 				throw refusal("BadInput")
 			}
 			if (session.state !== state && session.state !== "ended") {
