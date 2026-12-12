@@ -1,6 +1,6 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
-import { FilesOn } from "./FilesOn.ts"
+import { DescriptionOn } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { GoBackDialog } from "./GoBackDialog.ts"
 import { REFUSALS } from "@kira/board/Refused"
@@ -76,7 +76,6 @@ import { FollowButton } from "./Follow.ts"
 
 export const TaskPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { id: Schema.String, title: Schema.String },
-	TypedDescription: { id: Schema.String, description: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	ChangedDescription: { id: Schema.String, description: Schema.String },
 	OpenedPicker: { key: PickerKey },
@@ -297,7 +296,6 @@ export const TaskPage = Html.component({
 				}
 			return TaskPageMessage.match(message, {
 				TypedTitle: ({ id, title }) => typed(id, { title }),
-				TypedDescription: ({ id, description }) => typed(id, { description }),
 				ChangedTitle: ({ id, title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
 					return line === ""
@@ -572,20 +570,12 @@ const taskView = (
 				.value(model.typing[task.id]?.title ?? task.title)
 				.on("input", ({ value }) => TaskPageMessage.TypedTitle({ id: task.id, title: value }))
 				.on("change", ({ value }) => TaskPageMessage.ChangedTitle({ id: task.id, title: value })),
-			h.textarea
-				.attrs({
-					"aria-label": "Description",
-					placeholder: "Add description…",
-					...sx(record.field, styles.description),
-				})
-				.value(model.typing[task.id]?.description ?? task.description)
-				.on("input", ({ value }) =>
-					TaskPageMessage.TypedDescription({ id: task.id, description: value }),
-				)
-				.on("change", ({ value }) =>
-					TaskPageMessage.ChangedDescription({ id: task.id, description: value }),
-				),
-			FilesOn(h, { key: `files:${task.id}`, props: { homeType: "task", home: task.id } }),
+			DescriptionOn(h, {
+				key: `description:${task.id}`,
+				props: { homeType: "task", home: task.id, text: task.description },
+				onEmit: ({ description }) =>
+					TaskPageMessage.ChangedDescription({ id: task.id, description }),
+			}),
 			DocsOn(h, {
 				key: `docs:${task.id}`,
 				props: { homeType: "task", home: task.id, readOnly: task.archived },
