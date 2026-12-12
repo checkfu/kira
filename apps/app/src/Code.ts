@@ -2,7 +2,8 @@ import { Command, Query, UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
-import type { CodeSessionListed, MachineHarness } from "@kira/board/CodeSessions"
+import { MachineHarness } from "@kira/board/CodeSessions"
+import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
 import { CodeSessions, KiraClient, Machines, TeamCodeSessions } from "./Kira.ts"
@@ -12,10 +13,13 @@ import { Failure, problemOf } from "./kira/Client.ts"
 // the sessions on machines stand. Kira starts nothing itself and holds none of a tool's sign-ins.
 
 /** The coding tools a person runs on their own machine, on their own sign-in there. */
-export const HARNESSES: ReadonlyArray<{ readonly id: MachineHarness; readonly label: string }> = [
-	{ id: "claude-code", label: "Claude Code" },
-	{ id: "codex", label: "Codex" },
-]
+const HARNESS_LABELS: Record<MachineHarness, string> = {
+	"claude-code": "Claude Code",
+	codex: "Codex",
+}
+
+/** The tools to pick from, in the order the board names them. */
+export const HARNESSES = MachineHarness.literals.map((id) => ({ id, label: HARNESS_LABELS[id] }))
 
 /** Sends a request; a refusal becomes the server's words for it. */
 export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
@@ -38,8 +42,7 @@ export const call = <S extends Schema.Top & { readonly DecodingServices: never }
 	)
 
 /** A coding tool's name as people know it. */
-export const harnessLabel = (harness: string) =>
-	HARNESSES.find((h) => h.id === harness)?.label ?? harness
+export const harnessLabel = (harness: MachineHarness) => HARNESS_LABELS[harness]
 
 /** A session that was started: where to go to see it. */
 export const CodeStarted = Schema.Struct({ id: Schema.String })
@@ -56,7 +59,7 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 		prompt: Schema.String,
 		project: Schema.NullOr(Schema.String),
 		machine: MachineId,
-		harness: Schema.Literals(["claude-code", "codex"]),
+		harness: MachineHarness,
 	},
 	success: CodeStarted,
 	error: Failure,

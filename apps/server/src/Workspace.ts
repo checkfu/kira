@@ -67,7 +67,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 		]),
 		([state, bucket, trackerUrl, machines]) =>
 			Effect.gen(function* () {
-				const board = makeBoard(sqlOf(state.raw.storage))
+				// a row the board had to leave out of an answer goes to the log, said by its id
+				const say = Effect.runForkWith(yield* Effect.context<never>())
+				const board = makeBoard(sqlOf(state.raw.storage), (line) => {
+					say(Effect.logError(line))
+				})
 				const files = makeFileRoutes(board, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key) => bucket.get(key),

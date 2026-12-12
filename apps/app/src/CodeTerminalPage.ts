@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel, MachinesOnline } from "./Code.ts"
+import { mayMove } from "./CodeRows.ts"
 import {
 	AgentNames,
 	Agents,
@@ -194,6 +195,7 @@ export const CodeTerminalPage = Html.component({
 				? undefined
 				: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 		const mine = card !== undefined && card.owner === me?.email
+		const life = card?.life
 		// the agent that asked for it, when one did: the first line of its history is by that agent
 		const first = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.history.find(
 			(line) => line.field === "created",
@@ -230,7 +232,7 @@ export const CodeTerminalPage = Html.component({
 							(from.path === null
 								? from.words
 								: h.a.attrs({ href: from.path, ...sx(styles.asked) }).children(from.words)),
-						`${asked === undefined ? "" : from === null ? `, asked by ${asked},` : ` through ${asked},`} on ${machineName}, ${card.state === "ended" ? "ended" : lineWords(model.line, mine, machineName)}`,
+						`${asked === undefined ? "" : from === null ? `, asked by ${asked},` : ` through ${asked},`} on ${machineName}, ${life !== undefined && !mayMove(life) ? "ended" : lineWords(model.line, mine, machineName)}`,
 					),
 				card !== undefined &&
 					h.span
@@ -241,20 +243,20 @@ export const CodeTerminalPage = Html.component({
 						),
 			),
 			h.div.attrs(sx(styles.body)).children(
-				card !== undefined && card.terminal === null && card.state === "ended"
+				card !== undefined && life?._tag === "NotStarted"
 					? // its machine could not start it: there was never a terminal
 						h.p
 							.attrs({ role: "status", ...sx(styles.wait) })
 							.children(
 								`${
-									card.startFailed === "tool_missing"
+									life.why === "tool_missing"
 										? `${harnessLabel(card.harness)} is not installed on ${machineName}, or the connector there cannot find it.`
-										: card.startFailed === "folder_missing"
+										: life.why === "folder_missing"
 											? `The folder this session was to start in is not there on ${machineName}.`
 											: `${harnessLabel(card.harness)} could not start on ${machineName}.`
 								} The Kira connector's output on that machine says more. Fix it there, then start a new session.`,
 							)
-					: card !== undefined && card.terminal === null
+					: card !== undefined && life?._tag === "Starting"
 						? h.p
 								.attrs({ role: "status", ...sx(styles.wait) })
 								.children(
@@ -263,7 +265,7 @@ export const CodeTerminalPage = Html.component({
 										: `${machineName} is offline. This session starts when it is back: run the Kira connector there.`,
 								)
 						: card !== undefined &&
-							  (card.state === "ended" || (model.line !== null && model.line.ended !== null)) &&
+							  (life?._tag === "Ended" || (model.line !== null && model.line.ended !== null)) &&
 							  !model.live
 							? // it ended before this page saw it: there is no screen to show, so say so
 								h.p

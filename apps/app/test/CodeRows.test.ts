@@ -1,0 +1,67 @@
+import type { CodeLife } from "@kira/board/CodeSessions"
+import { assert, describe, it } from "vitest"
+import { lifeWords, mayMove, readingOf, rowOf } from "../src/CodeRows.ts"
+
+// How a session reads in a list, for each place it can be in its life.
+
+const RUNNING = { _tag: "Running", terminal: "t7" } as const
+const lives: ReadonlyArray<
+	readonly [CodeLife, ReturnType<typeof readingOf>, string | null, boolean]
+> = [
+	[
+		{ _tag: "Starting" },
+		{ status: "setup", activity: "Starting on its machine" },
+		"starting",
+		true,
+	],
+	[
+		{ _tag: "NotStarted", why: "tool_missing" },
+		{ status: "stopped", activity: "Didn't start" },
+		"didn't start",
+		false,
+	],
+	[{ ...RUNNING, standing: null }, { status: "idle" }, null, true],
+	[{ ...RUNNING, standing: "working" }, { status: "running" }, "working", true],
+	[{ ...RUNNING, standing: "waiting" }, { status: "waiting" }, "needs its person", true],
+	[{ ...RUNNING, standing: "idle" }, { status: "idle" }, "idle", true],
+	[{ _tag: "Ended", terminal: "t7" }, { status: "stopped", activity: "Ended" }, "ended", false],
+]
+
+describe("how a session reads", () => {
+	it("says each place in its life one way, in a row and in a chip", () => {
+		for (const [life, reading, words, moves] of lives) {
+			assert.deepStrictEqual(readingOf(life), reading)
+			assert.strictEqual(lifeWords(life), words)
+			assert.strictEqual(mayMove(life), moves)
+		}
+	})
+
+	it("someone else's session that waits, waits on them: nothing there needs the reader", () => {
+		assert.deepStrictEqual(readingOf({ ...RUNNING, standing: "waiting" }, "Ada"), {
+			status: "idle",
+			activity: "Waiting on Ada",
+		})
+	})
+
+	it("a row of the reader's own names its tool; one of someone else's names them", () => {
+		const session = {
+			id: "code_1",
+			owner: "ada@example.com",
+			title: "",
+			project: null,
+			harness: "codex",
+			machine: `machine_${"a".repeat(32)}`,
+			life: { _tag: "Starting" },
+			askedIn: null,
+			archived: false,
+			createdAt: 0,
+			updatedAt: 0,
+		} as const
+		const mine = rowOf(session, 120_000)
+		assert.deepStrictEqual(
+			[mine.title, mine.branch, mine.href, mine.age],
+			["Session", "Codex", "/code/code_1", "2m"],
+		)
+		assert.strictEqual(rowOf(session, null, "Ada").branch, "Ada")
+	})
+})
