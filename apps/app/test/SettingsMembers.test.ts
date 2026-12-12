@@ -1,0 +1,72 @@
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { Effect } from "effect"
+import { Command } from "effect/ui"
+import { refusal } from "@kira/board/Refused"
+import { describe, it } from "vitest"
+import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
+import { Members } from "../src/settings/Members.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+
+// The Members section of Settings, driven as a person drives it.
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const person = (email: string, name: string) => ({
+	email,
+	name,
+	joinedAt: 1,
+	state: "active" as const,
+	invitedBy: null,
+	invitedAt: null,
+})
+
+// what the board answers is not this test's: only what was asked
+const asked = Command.match({ onSuccess: () => null, onFailure: () => null })
+// the remove confirmation's frame is on the page from the start, closed
+const start = () => Effect.map(HtmlScene.make(Members, {}), (s) => s.expectMount(DialogFrame({})))
+const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
+	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
+const loaded = (s: Effect.Success<ReturnType<typeof start>>) =>
+	s
+		.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+		.loaded("directory", [person(ADA, "Ada"), person(BEN, "Ben")])
+
+describe("settings: members", () => {
+	it("invites the address typed, and says why when the board refuses", () => {
+		scene((s) => {
+			loaded(s)
+				.type(HtmlLocator.label("Email to invite"), " cy@example.com ")
+				.click(HtmlLocator.role("button", { name: "Invite" }))
+				.expectExact(InvitePerson.make({ email: "cy@example.com" }).pipe(asked))
+				.fail(InvitePerson, refusal("NameTaken"))
+				.expect(Locator.text("They are already a member."))
+				.toExist()
+		})
+	})
+
+	it("offers Remove for everyone but the reader", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(HtmlLocator.role("button", { name: "Remove" }))
+				.toHaveCount(1)
+				.expect(Locator.text("ada@example.com · you"))
+				.toExist()
+		})
+	})
+
+	it("withdraws an invitation", () => {
+		scene((s) => {
+			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+				.loaded("directory", [
+					person(ADA, "Ada"),
+					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
+				])
+				.expect(Locator.text("invited by Ada"))
+				.toExist()
+				.click(HtmlLocator.role("button", { name: "Withdraw" }))
+				.expectExact(WithdrawInvite.make({ email: BEN }).pipe(asked))
+				.resolve(WithdrawInvite, undefined)
+		})
+	})
+})
