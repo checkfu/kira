@@ -87,8 +87,8 @@ export const world = (
 						PLAIN_HEADERS,
 						undefined,
 						(machines) => Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
-						// with a host, a run is asked for and nothing answers: the session stays starting
-						models.length === 0 ? undefined : () => Effect.void,
+						// with a host, a session waits for a run that nothing here starts: it stays starting
+						models.length > 0,
 					),
 				),
 			),

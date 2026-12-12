@@ -619,25 +619,23 @@ describe("the server's answers", () => {
 					["Unavailable", "Coding sessions are not set up on this workspace."],
 				)
 				assert.isUndefined(board.code.get("code_h"))
-				assert.strictEqual(yield* refusedTag(api.CodeRetry({ id: "code_h" }, ADA)), "Unavailable")
+				assert.strictEqual(
+					yield* refusedTag(api.CodeRetry({ id: "code_h", key: "r9" }, ADA)),
+					"Unavailable",
+				)
 			}),
 	)
 
 	it.effect(
-		"a hosted session starts, its run is asked for after, and a failed start is tried again",
+		"a hosted session starts and waits for its run, and a failed start is tried again",
 		() =>
 			Effect.gen(function* () {
 				const board = joined()
 				const ada = person("ada@example.com", 4)
-				const asked: Array<string> = []
 				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 					Effect.provide(
 						Api.toLayer(
-							Effect.sync(() =>
-								handlers(board, PLAIN_HEADERS, undefined, undefined, (session, actor) =>
-									Effect.sync(() => void asked.push(`${session.id} for ${actor.for ?? actor.by}`)),
-								),
-							),
+							Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
 						),
 					),
 				)
@@ -664,10 +662,17 @@ describe("the server's answers", () => {
 					"NotFound",
 				)
 				// still starting: not to be tried again; after the host said no, it is
-				assert.strictEqual(yield* refusedTag(api.CodeRetry({ id: "code_h" }, ADA)), "BadInput")
+				assert.strictEqual(
+					yield* refusedTag(api.CodeRetry({ id: "code_h", key: "r0" }, ADA)),
+					"BadInput",
+				)
+				// it waits for a run; after the host said no it waits for its owner, who tries again
+				const waiting = () => board.code.unstarted(10).map((each) => each.id)
+				assert.deepStrictEqual(waiting(), ["code_h"])
 				board.code.fail("code_h", "refused", ada, "f1")
-				yield* api.CodeRetry({ id: "code_h" }, ADA)
-				assert.deepStrictEqual(asked, ["code_h for ada@example.com", "code_h for ada@example.com"])
+				assert.deepStrictEqual(waiting(), [])
+				yield* api.CodeRetry({ id: "code_h", key: "r1" }, ADA)
+				assert.deepStrictEqual(waiting(), ["code_h"])
 			}),
 	)
 

@@ -34,7 +34,7 @@ import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
-import { startRun } from "./CodeRuns.ts"
+import { makeRunTending } from "./RunTending.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -164,7 +164,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const { imports, nudge } = yield* makeImportScheduling(board, jobStore, trackerUrl, tell)
 				const tendMachines = makeMachineTending(board, machines)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
-				const settle = Effect.andThen(tell, tendMachines)
+				// hosted sessions that wait for a run have one asked for, behind the answer; none without a host
+				const tendRuns = makeRunTending(
+					board,
+					checkfu,
+					(start) => {
+						state.raw.waitUntil(Effect.runPromiseWith(context)(start))
+					},
+					tell,
+				)
+				const settle = Effect.andThen(tell, Effect.andThen(tendMachines, tendRuns))
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
@@ -188,17 +197,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										),
 										(up) => new Set(ids.filter((_, at) => up[at] === true)),
 									),
-								checkfu === undefined
-									? undefined
-									: (session, actor) =>
-											// The command answers at once; its run starts behind it.
-											Effect.sync(() => {
-												state.raw.waitUntil(
-													Effect.runPromiseWith(context)(
-														Effect.andThen(startRun(board, checkfu, session, actor), tell),
-													),
-												)
-											}),
+								checkfu !== undefined,
 							),
 						),
 						RpcSerialization.layerNdjson,

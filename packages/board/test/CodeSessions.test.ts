@@ -212,18 +212,29 @@ describe("code sessions", () => {
 			refused("IdTaken", () => code.fail("h1", "refused", ada(5), "k5"))
 		})
 
-		it("keeps why a start failed, may be tried again, and forgets the failure once it runs", () => {
+		it("waits for a run until one starts; a failed start waits for its owner to try again", () => {
 			const { code } = board()
 			code.host(HOSTED, ada(1), "k1")
-			refused("BadInput", () => code.retry("h1", ada(2)))
+			const waiting = () => code.unstarted(10).map((session) => session.id)
+			assert.deepStrictEqual(waiting(), ["h1"])
+			refused("BadInput", () => code.retry("h1", ada(2), "r0"))
 			assert.deepStrictEqual(code.fail("h1", "unreachable", ada(2), "k2").life, {
 				_tag: "NotStarted",
 				why: "unreachable",
 			})
-			assert.strictEqual(code.retry("h1", ada(3)).prompt, "Fix the login bug")
-			refused("NotYours", () => code.retry("h1", bob))
+			// a start that failed is not asked for again until its owner says so
+			assert.deepStrictEqual(waiting(), [])
+			refused("NotYours", () => code.retry("h1", bob, "r1"))
+			assert.deepStrictEqual(code.retry("h1", ada(3), "r2").life, { _tag: "Starting" })
+			assert.deepStrictEqual(waiting(), ["h1"])
 			assert.deepStrictEqual(code.attach("h1", "run_1", ada(4), "k4").life._tag, "Hosted")
-			refused("IdTaken", () => code.retry("h1", ada(5)))
+			assert.deepStrictEqual(waiting(), [])
+			refused("IdTaken", () => code.retry("h1", ada(5), "r3"))
+			// an archived session, and one on a machine, wait for no run
+			code.host({ ...HOSTED, id: "h2" }, ada(6), "k6")
+			code.edit("h2", "archived", false, true, ada(7), "k7")
+			code.start(NEW, claude, "k8")
+			assert.deepStrictEqual(waiting(), [])
 		})
 
 		it("has no terminal, and no machine may speak for it", () => {
