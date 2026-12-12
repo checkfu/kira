@@ -265,7 +265,10 @@ export const app = createApp({
 			case "Design":
 				return DesignPage(h, { key: `design:${route.params.id}`, props: { id: route.params.id } })
 			case "Table":
-				return TablePage(h, { key: `table:${route.params.id}`, props: { id: route.params.id } })
+				return TablePage(h, {
+					key: `table:${route.params.id}`,
+					props: { id: route.params.id, layout: route.search.layout ?? null },
+				})
 			case "Doc":
 				return DocPage(h, {
 					key: `doc:${route.params.id}`,
