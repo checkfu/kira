@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import type { Canvas, Kind, Layer, Page } from "./Canvas.ts"
+import type { Canvas, Kind, Layer, Page, Token } from "./Canvas.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -36,6 +36,12 @@ const LayerRow = Schema.Struct({
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	seq: Schema.Int,
 })
+const TokenRow = Schema.Struct({
+	name: Schema.String,
+	value: Schema.String,
+	deleted: Flag,
+	seq: Schema.Int,
+})
 const Seen = Schema.Struct({ id: Schema.String })
 
 export const pagesOf = (sql: Sql, file: string, after: number) =>
@@ -53,6 +59,15 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 		LayerRow,
 		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, hidden, locked, styles, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
+		file,
+		after,
+	)
+
+export const tokensOf = (sql: Sql, file: string, after: number) =>
+	rows(
+		sql,
+		TokenRow,
+		"SELECT token AS name, value, deleted, seq FROM design_tokens WHERE file = ? AND seq > ?",
 		file,
 		after,
 	)
@@ -78,6 +93,12 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 			],
 		),
 	),
+	tokens: new Map(
+		tokensOf(sql, file, 0).map(({ seq: _, deleted, ...token }): [string, Token] => [
+			token.name,
+			{ ...token, deleted: deleted === 1 },
+		]),
+	),
 	seen: new Set(
 		rows(sql, Seen, "SELECT id FROM design_ops WHERE file = ?", file).map((op) => op.id),
 	),
@@ -93,6 +114,18 @@ const writePage = (sql: Sql, file: string, page: Page, seq: number) =>
 		page.name,
 		page.place,
 		page.deleted ? 1 : 0,
+		seq,
+	)
+
+const writeToken = (sql: Sql, file: string, token: Token, seq: number) =>
+	sql.run(
+		`INSERT INTO design_tokens (file, token, value, deleted, seq) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (file, token) DO UPDATE SET value = excluded.value, deleted = excluded.deleted,
+			seq = excluded.seq`,
+		file,
+		token.name,
+		token.value,
+		token.deleted ? 1 : 0,
 		seq,
 	)
 
@@ -161,6 +194,10 @@ const Version = Schema.fromJsonString(
 				styles: Schema.Record(Schema.String, Schema.String),
 			}),
 		),
+		// versions kept before a file had tokens hold none
+		tokens: Schema.Array(
+			Schema.Struct({ name: Schema.String, value: Schema.String, deleted: Schema.Boolean }),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 )
 
@@ -184,6 +221,7 @@ export const keepVersion = (sql: Sql, file: string, mark: number, canvas: Canvas
 			...layer,
 			styles: Object.fromEntries(layer.styles),
 		})),
+		tokens: [...canvas.tokens.values()],
 	})
 	sql.run(
 		"INSERT INTO design_versions (file, mark, canvas) VALUES (?, ?, ?) ON CONFLICT (file, mark) DO NOTHING",
@@ -258,6 +296,20 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	for (const layer of now.layers.values()) {
 		if (!layers.has(layer.id) && !layer.deleted) {
 			writeLayer(sql, file, { ...layer, deleted: true }, layer.kind, seq)
+			wrote = true
+		}
+	}
+	const tokens = new Map(kept.canvas.tokens.map((token) => [token.name, token]))
+	for (const token of tokens.values()) {
+		const held = now.tokens.get(token.name)
+		if (held === undefined || held.value !== token.value || held.deleted !== token.deleted) {
+			writeToken(sql, file, token, seq)
+			wrote = true
+		}
+	}
+	for (const token of now.tokens.values()) {
+		if (!tokens.has(token.name) && !token.deleted) {
+			writeToken(sql, file, { ...token, deleted: true }, seq)
 			wrote = true
 		}
 	}

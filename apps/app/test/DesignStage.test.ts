@@ -36,6 +36,7 @@ const TheStage = Html.component({
 				theirs: new Map(),
 				handles: null,
 				talked: [{ layer: "title", comment: "c1", count: 2, label: "Hello there" }],
+				tokens: [],
 				pins: h.props.measured ? [{ layer: "title", x: 120, y: 40 }] : [],
 				to: (message) => message,
 			}),

@@ -587,11 +587,11 @@ const styles = stylex.create({
 	drop: {
 		position: "absolute",
 		pointerEvents: "none",
-		backgroundColor: "color-mix(in srgb, var(--drop) 25%, transparent)",
+		backgroundColor: "color-mix(in srgb, var(--stage_drop) 25%, transparent)",
 		outlineStyle: "solid",
 		outlineWidth: 1,
 		outlineColor: color.accent,
-		"--drop": color.accent,
+		"--stage_drop": color.accent,
 	},
 	// someone else's pointer: its tip is the place, its flag says whose
 	pointer: {
@@ -665,15 +665,15 @@ const styles = stylex.create({
 		color: color.muted,
 		whiteSpace: "nowrap",
 		transformOrigin: "0 100%",
-		scale: "calc(1 / var(--zoom))",
+		scale: "calc(1 / var(--stage_zoom))",
 	},
 	labelPicked: { color: color.accent },
 	// drawn at the same weight on screen whatever the zoom
 	picked: {
 		outlineStyle: "solid",
 		outlineColor: color.accent,
-		outlineWidth: "calc(2px / var(--zoom))",
-		outlineOffset: "calc(-1px / var(--zoom))",
+		outlineWidth: "calc(2px / var(--stage_zoom))",
+		outlineOffset: "calc(-1px / var(--stage_zoom))",
 	},
 	placeholder: {
 		backgroundColor: color.raised,
@@ -725,8 +725,8 @@ const outlined = (held: Layer["styles"], color: string | undefined): Layer["styl
 		? held
 		: {
 				...held,
-				outline: `calc(2px / var(--zoom)) solid ${color}`,
-				"outline-offset": "calc(-1px / var(--zoom))",
+				outline: `calc(2px / var(--stage_zoom)) solid ${color}`,
+				"outline-offset": "calc(-1px / var(--stage_zoom))",
 			}
 
 /** A hidden layer is kept and listed, but not drawn: nor is what is in it. */
@@ -760,6 +760,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			readonly count: number
 			readonly label: string
 		}>
+		/** the file's tokens: custom properties every layer may name */
+		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** where those layers were last measured to be */
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		readonly to: (message: StageMessage) => M
@@ -858,7 +860,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			h.div
 				.attrs({ "data-plane": "", ...sx(styles.plane) })
 				.style({
-					"--zoom": String(camera.zoom),
+					// the stage's own properties have an underscore, which no token's name has
+					...Object.fromEntries(options.tokens.map((token) => [`--${token.name}`, token.value])),
+					"--stage_zoom": String(camera.zoom),
 					transform: `translate(${-camera.x * camera.zoom}px, ${-camera.y * camera.zoom}px) scale(${camera.zoom})`,
 				})
 				.children(

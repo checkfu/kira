@@ -12,6 +12,7 @@ import {
 	layersOf,
 	opened,
 	pagesOf,
+	tokensOf,
 } from "./CanvasStore.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
@@ -84,6 +85,12 @@ const CHANGES = {
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
 	},
+	SetToken: {
+		token: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+		value: Schema.NullOr(Schema.String),
+		before: Schema.optional(Schema.NullOr(Schema.String)),
+		...strict,
+	},
 } as const
 
 /** One change to one part of a canvas, before it has an id: what a screen decides. See Canvas.ts. */
@@ -94,6 +101,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("MoveLayer", CHANGES.MoveLayer),
 	Schema.TaggedStruct("SetLayer", CHANGES.SetLayer),
 	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
+	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
 ])
 
 /** A change as it is sent: under an id, so one sent again is applied once. */
@@ -104,6 +112,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("MoveLayer", { id: Part, ...CHANGES.MoveLayer }),
 	Schema.TaggedStruct("SetLayer", { id: Part, ...CHANGES.SetLayer }),
 	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
+	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
 ])
 
 export const CanvasOutcome = Schema.Literals([
@@ -142,6 +151,13 @@ export const LayerTold = Schema.Struct({
 	styles: Schema.Record(Schema.String, Schema.String),
 })
 
+/** A token of the file: a value its layers share by name. */
+export const TokenTold = Schema.Struct({
+	name: Schema.String,
+	value: Schema.String,
+	deleted: Schema.Boolean,
+})
+
 /** What an edit of a canvas answers: each op's outcome, and what the caller lacks. */
 export const CanvasEdited = Schema.Struct({
 	outcomes: Schema.Array(CanvasOutcome),
@@ -150,6 +166,8 @@ export const CanvasEdited = Schema.Struct({
 	/** the pages and layers changed since the count the caller held; the deleted among them say so */
 	pages: Schema.Array(PageTold),
 	layers: Schema.Array(LayerTold),
+	/** the tokens changed since that count, the same way */
+	tokens: Schema.Array(TokenTold),
 })
 export type CanvasEdited = typeof CanvasEdited.Type
 
@@ -238,6 +256,9 @@ export const makeDesigns = (
 				hidden: hidden === 1,
 				locked: locked === 1,
 			})),
+		tokens: tokensOf(sql, file, since)
+			.filter((token) => since > 0 || token.deleted === 0)
+			.map(({ seq: _, deleted, ...token }) => ({ ...token, deleted: deleted === 1 })),
 	})
 
 	const designs = {
