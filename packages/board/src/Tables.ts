@@ -1111,8 +1111,27 @@ CREATE TABLE dashboards (
 CREATE INDEX dashboards_listed ON dashboards (archived, created_at DESC, id);
 `,
 	`
--- A bot's memory: the one doc that lives under a bot, made when it connects. It never moves.
+-- A bot's memory: the one doc that lives under a bot, made the first time the bot asks for it. It never moves.
 ALTER TABLE docs ADD COLUMN memory_of TEXT;
 CREATE UNIQUE INDEX docs_memory_of ON docs (memory_of) WHERE memory_of IS NOT NULL;
+`,
+	`
+-- A person's muted channels: a muted one tells them only of a mention. Personal, no history.
+CREATE TABLE channel_mutes (
+	person TEXT NOT NULL,
+	channel TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	PRIMARY KEY (person, channel)
+) WITHOUT ROWID;
+-- The project a channel is about, if any: it shows on that project's page.
+ALTER TABLE channels ADD COLUMN project TEXT;
+CREATE INDEX channels_project ON channels (project) WHERE project IS NOT NULL;
+-- a purged channel is nobody's to mute; a purged project is no channel's subject
+CREATE TRIGGER channel_mutes_purged AFTER DELETE ON channels BEGIN
+	DELETE FROM channel_mutes WHERE channel = old.id;
+END;
+CREATE TRIGGER channels_project_purged AFTER DELETE ON projects BEGIN
+	UPDATE channels SET project = NULL WHERE project = old.id;
+END;
 `,
 ]

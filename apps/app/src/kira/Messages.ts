@@ -19,6 +19,14 @@ export class Channels extends UiRpc.QueryService<Channels>()("kira/Channels", {
 	staleTime: "1 minute",
 }) {}
 
+/** The live channels that name a project, for its page. */
+export class ProjectChannels extends UiRpc.QueryService<ProjectChannels>()("kira/ProjectChannels", {
+	group: Api,
+	client: KiraClient,
+	tag: "ProjectChannels",
+	staleTime: "1 minute",
+}) {}
+
 /** The projects whose thread holds a message, latest talk first. */
 export class ProjectThreads extends UiRpc.QueryService<ProjectThreads>()("kira/ProjectThreads", {
 	group: Api,
@@ -295,6 +303,7 @@ export class DetachLink extends Command.Service<DetachLink>()("kira/DetachLink",
 export const MessagesData = pipe(
 	// read again by a refresh
 	refreshed(Channels),
+	and(refreshed(ProjectChannels)),
 	and(refreshed(ProjectThreads)),
 	and(refreshed(Thread)),
 	and(refreshed(GetMessage)),

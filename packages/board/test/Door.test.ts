@@ -1668,6 +1668,20 @@ describe("the door", () => {
 			[read?.name, read?.topic, read?.thread.map((message) => message.body)],
 			["general", "Say hello", ["Build is green."]],
 		)
+		// it names the project it is about, while that project is live
+		assert.isUndefined(read?.project)
+		board.projects.create({ id: "p9", title: "Billing" }, person(ADA, 5), "p9")
+		board.channels.edit(
+			board.channels.named("general")?.id ?? "",
+			"project",
+			null,
+			"p9",
+			person(ADA, 6),
+			"about",
+		)
+		assert.strictEqual(get({ channel: "general" }, call).channel?.project, "Billing")
+		board.projects.edit("p9", "archived", false, true, person(ADA, 7), "away")
+		assert.isUndefined(get({ channel: "general" }, call).channel?.project)
 		assert.deepStrictEqual(
 			search({ text: "green" }, call).messages.map((hit) => hit.in),
 			["# general"],

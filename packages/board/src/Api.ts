@@ -810,6 +810,20 @@ export class ChannelEdit extends Rpc.make("ChannelEdit", {
 	error: Refused,
 }) {}
 
+/** Mutes a channel for the caller, or stops: muted, it tells them only of a mention. Personal state. */
+export class ChannelMute extends Rpc.make("ChannelMute", {
+	payload: { id: Id, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** The live channels that name a project: what its page lists beside its own thread. */
+export class ProjectChannels extends Rpc.make("ProjectChannels", {
+	payload: { project: Id },
+	success: Schema.Array(Channel),
+	error: Refused,
+}) {}
+
 /** Erases an archived channel and everything said in it. A person's alone. */
 export class ChannelPurge extends Rpc.make("ChannelPurge", {
 	payload: { id: Id, key: Key },
@@ -1315,6 +1329,8 @@ export const Api = RpcGroup.make(
 	ChannelCreate,
 	ChannelEdit,
 	ChannelPurge,
+	ChannelMute,
+	ProjectChannels,
 	CodeList,
 	CodeGet,
 	CodeReviews,

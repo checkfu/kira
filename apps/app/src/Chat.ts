@@ -4,7 +4,7 @@ import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Command, UiRpc } from "effect/ui"
-import { Channels, InboxOf, KiraClient } from "./Kira.ts"
+import { Channels, InboxOf, KiraClient, ProjectChannels } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
 // Chat's own commands. A channel is a name and a topic; what is said in it is a Thread whose
@@ -38,7 +38,7 @@ export class EditChannel extends Command.Service<EditChannel>()("kira/EditChanne
 	args: { id: Schema.String, field: ChannelField, was: Value, to: Value },
 	success: Channel,
 	error: Failure,
-	invalidates: () => [Channels],
+	invalidates: () => [Channels, ProjectChannels],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
@@ -59,6 +59,22 @@ export class EditChannel extends Command.Service<EditChannel>()("kira/EditChanne
 					const key = yield* random.uuidV4()
 					return yield* client.ChannelEdit({ id, field, was, to, key })
 				}).pipe(UiRpc.wrap)
+		}),
+	)
+}
+
+/** Mutes a channel for the reader, or stops: muted, it tells them only of a mention. */
+export class MuteChannel extends Command.Service<MuteChannel>()("kira/MuteChannel", {
+	args: { id: Schema.String, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [Channels],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			return ({ id, on }: { readonly id: string; readonly on: boolean }) =>
+				client.ChannelMute({ id, on }).pipe(UiRpc.wrap)
 		}),
 	)
 }
