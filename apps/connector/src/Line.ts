@@ -7,7 +7,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as Queue from "effect/Queue"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import type { Kira, KiraError, Line, MachineSession } from "./Bridge.ts"
+import type { Kira, KiraError, Line, MachineProjects, MachineSession } from "./Bridge.ts"
 import type { Kept } from "./SignIn.ts"
 
 /**
@@ -29,12 +29,19 @@ const Sessions = Schema.Struct({
 			terminal: Schema.NullOr(Schema.String),
 			state: Schema.optionalKey(Schema.NullOr(Schema.String)),
 			prompt: Schema.optionalKey(Schema.NullOr(Schema.String)),
+			project: Schema.optionalKey(
+				Schema.NullOr(Schema.Struct({ id: Schema.String, title: Schema.String })),
+			),
 		}),
 	),
 })
 
+const Projects = Schema.Struct({
+	projects: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+})
+
 /** The board, asked as this machine. */
-export const kiraOf = (kept: Kept): Kira => {
+export const kiraOf = (kept: Kept): Kira & MachineProjects => {
 	const call = (request: HttpClientRequest.HttpClientRequest) =>
 		Effect.gen(function* () {
 			const http = yield* HttpClient.HttpClient
@@ -58,6 +65,18 @@ export const kiraOf = (kept: Kept): Kira => {
 				kiraError("Kira's sessions were not understood"),
 			),
 		).pipe(Effect.map(({ sessions }): ReadonlyArray<MachineSession> => sessions)),
+		projects: (name) =>
+			Effect.flatMap(
+				call(
+					HttpClientRequest.get(`${kept.door}/machine/projects`).pipe(
+						HttpClientRequest.setUrlParam("name", name),
+					),
+				),
+				(body) =>
+					Effect.mapError(Schema.decodeEffect(Schema.fromJsonString(Projects))(body), () =>
+						kiraError("Kira's projects were not understood"),
+					),
+			).pipe(Effect.map(({ projects }) => projects)),
 		told: (session, state, why) =>
 			Effect.asVoid(
 				call(

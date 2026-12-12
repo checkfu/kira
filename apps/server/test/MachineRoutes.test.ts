@@ -2,6 +2,12 @@ import { makeBoard } from "@kira/board/Board"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { MACHINE_HEADER } from "@kira/wire/Machine"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
 import { DatabaseSync } from "node:sqlite"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 
@@ -80,4 +86,58 @@ describe("the gates in front of a machine", () => {
 		assert.strictEqual(gate.reach("t7", ADA, 9).ok, false)
 		assert.strictEqual(gate.reach("s1", "eve@example.com", 9).ok, false)
 	})
+
+	it.effect(
+		"tells a machine the project each of its sessions is filed under, and the id of one named to it",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+				board.projects.create({ id: "p1", title: "Billing" }, person(ADA, 3), "p1")
+				board.projects.create({ id: "p2", title: "Billing v2" }, person(ADA, 3), "p2")
+				board.code.open(
+					{ id: "m1", title: "Fix login", machine: MINI, harness: "claude-code", project: "p1" },
+					person(ADA, 4),
+					"k1",
+				)
+				board.code.open(
+					{ id: "m2", title: "No project", machine: MINI, harness: "claude-code" },
+					person(ADA, 5),
+					"k2",
+				)
+				/** A machine's GET, as the door passes it on: the JSON it is answered. */
+				const asked = (path: string, as = ADA) =>
+					Option.getOrThrow(gate.route(path.split("?")[0] ?? path, "GET")).pipe(
+						Effect.provideService(
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request(`http://kira${path}`, {
+									headers: { [ACTOR_HEADER]: as, [MACHINE_HEADER]: MINI },
+								}),
+							),
+						),
+						Effect.flatMap((response) => Effect.promise(() => HttpServerResponseText(response))),
+					)
+				const sessions = yield* asked("/machine/sessions")
+				assert.include(sessions, '"id":"m1"')
+				assert.include(sessions, '"project":{"id":"p1","title":"Billing"}')
+				assert.include(sessions, '"project":null')
+				// a name, any case, answers the id of the one live project that has it: not one that only starts so
+				assert.strictEqual(
+					yield* asked("/machine/projects?name=billing"),
+					'{"projects":[{"id":"p1","title":"Billing"}]}',
+				)
+				assert.strictEqual(yield* asked("/machine/projects?name=Nothing"), '{"projects":[]}')
+				assert.strictEqual(yield* asked("/machine/projects"), '{"projects":[]}')
+				// an archived project is not one to keep a folder for
+				board.projects.edit("p1", "archived", false, true, person(ADA, 6), "a1")
+				assert.strictEqual(yield* asked("/machine/projects?name=Billing"), '{"projects":[]}')
+				// and nobody but the machine's own sign-in is answered
+				assert.notInclude(yield* asked("/machine/projects?name=Billing v2", BEN), "p2")
+			}),
+	)
 })
+
+/** A response's body as text. */
+const HttpServerResponseText = (response: HttpServerResponse.HttpServerResponse) =>
+	HttpServerResponse.toWeb(response).text()

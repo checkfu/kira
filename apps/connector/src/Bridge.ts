@@ -38,6 +38,8 @@ export interface MachineSession {
 	readonly state?: string | null
 	/** What to ask its coding agent first, if the person wrote it in Kira. */
 	readonly prompt?: string | null
+	/** The project it is filed under, if any: this machine may keep a folder for it. */
+	readonly project?: { readonly id: string; readonly title: string } | null
 }
 
 /** What the bridge asks of Kira. */
@@ -51,6 +53,13 @@ export interface Kira {
 		/** with "ended" for a session that never got its terminal: why it could not start */
 		why?: StartFailed,
 	) => Effect.Effect<void, KiraError>
+}
+
+/** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
+export interface MachineProjects {
+	readonly projects: (
+		name: string,
+	) => Effect.Effect<ReadonlyArray<{ readonly id: string; readonly title: string }>, KiraError>
 }
 
 /** How a session's coding agent stands in its terminal. */
@@ -110,6 +119,8 @@ export interface BridgeOptions {
 	readonly cwd: string
 	/** The program for a harness, when it is not the usual one. */
 	readonly commands?: Record<string, ReadonlyArray<string>>
+	/** The folder this machine keeps for a project, if it keeps one. */
+	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -147,11 +158,19 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						) {
 							continue
 						}
+						// a project with a folder of its own starts there, and nowhere else if that folder is gone
+						const kept =
+							session.project === null ||
+							session.project === undefined ||
+							options.folderOf === undefined
+								? undefined
+								: yield* options.folderOf(session.project.id)
+						const folder = kept ?? options.cwd
 						const started = yield* Effect.result(
 							core.run({
 								// the agent starts on the person's first words, as if typed at its prompt
 								argv: typeof session.prompt === "string" ? [...argv, session.prompt] : argv,
-								cwd: options.cwd,
+								cwd: folder,
 								labels: { [SESSION_LABEL]: session.id },
 								keep: true,
 							}),
@@ -159,10 +178,10 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						if (Result.isFailure(started)) {
 							// one that cannot start here ends, so its page says so and the rest still start
 							yield* log(
-								`Could not start ${session.harness} for "${session.title}": ${started.failure.message}`,
+								`Could not start ${session.harness} for "${session.title}" in ${folder}: ${started.failure.message}`,
 							)
 							// one word for the page; what the core said stays in this output
-							const why: StartFailed = !(yield* there(options.cwd))
+							const why: StartFailed = !(yield* there(folder))
 								? "folder_missing"
 								: started.failure.kind === "spawn_failed"
 									? "tool_missing"
@@ -172,7 +191,11 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 						const terminal = started.success
 						yield* kira.placed(session.id, terminal.address)
-						yield* log(`Started ${session.harness} for "${session.title}" in ${terminal.address}`)
+						yield* log(
+							`Started ${session.harness} for "${session.title}" in ${terminal.address}, in ${folder}${
+								kept === undefined ? "" : ` (kept for ${session.project?.title ?? "its project"})`
+							}`,
+						)
 					}
 					// and the ones that started without the board hearing where
 					const terminals = yield* core.list

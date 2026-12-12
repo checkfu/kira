@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock"
 import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as FileSystem from "effect/FileSystem"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as Option from "effect/Option"
 import * as Result from "effect/Result"
@@ -11,6 +12,7 @@ import * as Schedule from "effect/Schedule"
 import { resolve } from "node:path"
 import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
+import { folderOf, foldersPath, keepFolder } from "./Folders.ts"
 import { dial, kiraOf } from "./Line.ts"
 import { fresh, keptPath, readKept, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
@@ -21,9 +23,12 @@ import type { Kept } from "./SignIn.ts"
  *
  *   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>]
  *   kira-connector run [--dir <folder>]
+ *   kira-connector folder "<project name>" <folder>
  *
  * `connect` signs this machine in, then runs. `run` uses the sign-in kept
  * from before. Sessions start in `--dir`, or the folder this was run from.
+ * `folder` keeps a folder on this machine for one project: sessions filed
+ * under it start there, and nowhere else if that folder is ever gone.
  *
  * The coding agents run here, as the person, on the sign-ins already on
  * this machine. Kira is never given one. herdr-core keeps the terminals, so
@@ -32,7 +37,11 @@ import type { Kept } from "./SignIn.ts"
 
 const USAGE = `Usage:
   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>]
-  kira-connector run [--dir <folder>]`
+  kira-connector run [--dir <folder>]
+  kira-connector folder "<project name>" <folder>`
+
+const NOT_CONNECTED =
+	"This machine is not connected yet. Run: kira-connector connect <kira's door address>"
 
 const SIGNED_OUT =
 	"This machine was disconnected from Kira, or its sign-in ended. To connect it again, run: connect <kira's door address>"
@@ -60,6 +69,7 @@ const hold = (signedIn: Kept, cwd: string) =>
 			}
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
+				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				log: (line) => Console.log(line),
 			})
 			const { line, ended } = yield* dial(kept)
@@ -98,12 +108,42 @@ const main = Effect.gen(function* () {
 		yield* Console.log(`Signed in. Kept in ${keptPath()}.`)
 		return yield* hold(kept, cwd)
 	}
+	if (command === "folder") {
+		const [name, path] = args
+		if (name === undefined || path === undefined || name.startsWith("--")) {
+			return yield* Console.error(USAGE)
+		}
+		const kept = yield* readKept
+		if (Option.isNone(kept)) {
+			return yield* Console.error(NOT_CONNECTED)
+		}
+		const folder = resolve(path)
+		const files = yield* FileSystem.FileSystem
+		const info = yield* Effect.option(files.stat(folder))
+		if (Option.isNone(info) || info.value.type !== "Directory") {
+			return yield* Console.error(`${folder} is not a folder on this machine. Nothing was kept.`)
+		}
+		const found = yield* kiraOf(yield* fresh(kept.value, now)).projects(name)
+		const [project, ...others] = found
+		if (project === undefined) {
+			return yield* Console.error(
+				`Kira has no project named "${name}". Nothing was kept. Check the name on the project's page.`,
+			)
+		}
+		if (others.length > 0) {
+			return yield* Console.error(
+				`Kira has ${found.length} projects named "${name}". Nothing was kept. Rename one in Kira first.`,
+			)
+		}
+		yield* keepFolder(project, folder)
+		return yield* Console.log(
+			`Sessions filed under "${project.title}" start in ${folder} on this machine. Kept in ${foldersPath()}.`,
+		)
+	}
 	if (command === "run") {
 		const kept = yield* readKept
 		if (Option.isNone(kept)) {
-			return yield* Console.error(
-				"This machine is not connected yet. Run: kira-connector connect <kira's door address>",
-			)
+			return yield* Console.error(NOT_CONNECTED)
 		}
 		return yield* hold(kept.value, cwd)
 	}
