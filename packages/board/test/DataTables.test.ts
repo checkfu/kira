@@ -1,0 +1,322 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { FIELDS_A_TABLE } from "../src/DataTables.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// Tables: fields kept on the table, rows whose cells are checked against them when written.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+
+const refused = (tag: RefusalTag, work: () => void, words?: string) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		if (words !== undefined && isRefused(error)) {
+			assert.include(error.message, words)
+		}
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BOB, person(ADA, 2))
+	made.people.join(BOB, "Bob", person(BOB, 3))
+	return made
+}
+
+/** A table of tasks: a name, a size, a status with its groups, and an owner. */
+const tasks = () => {
+	const made = board()
+	const { tables } = made
+	tables.create({ id: "t1", title: "Launch tasks" }, person(ADA, 10), "k-t1")
+	tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(ADA, 11), "k-f1")
+	tables.addField("t1", { id: "f_size", name: "Size", kind: "number" }, person(ADA, 12), "k-f2")
+	tables.addField(
+		"t1",
+		{
+			id: "f_state",
+			name: "State",
+			kind: "status",
+			choices: [
+				{ name: "Not yet", group: "todo" },
+				{ name: "On it", group: "doing" },
+				{ name: "Shipped", group: "done" },
+			],
+		},
+		person(ADA, 13),
+		"k-f3",
+	)
+	tables.addField("t1", { id: "f_who", name: "Owner", kind: "person" }, person(ADA, 14), "k-f4")
+	tables.addRow(
+		{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_size: 3 } },
+		person(ADA, 20),
+		"k-r1",
+	)
+	return made
+}
+
+describe("a table's fields", () => {
+	it("grow the schema with each change, and keep each change as a line of the table's history", () => {
+		const { tables, records } = tasks()
+		const table = tables.get("t1")
+		assert.deepStrictEqual(
+			table?.fields.map((field) => [field.id, field.kind]),
+			[
+				["f_name", "text"],
+				["f_size", "number"],
+				["f_state", "status"],
+				["f_who", "person"],
+			],
+		)
+		assert.strictEqual(table?.schema, 4)
+		tables.editField("t1", "f_size", { name: "Points" }, person(BOB, 30), "k-e1")
+		assert.strictEqual(tables.get("t1")?.schema, 5)
+		const lines = records.history("table", "t1").filter((line) => line.field === "fields")
+		assert.strictEqual(lines.length, 5)
+		assert.strictEqual(lines.at(-1)?.by, BOB)
+		// undoing a change is a change too: the version still grows
+		records.undo(lines.at(-1)?.seq ?? 0, person(BOB, 31), "k-u1")
+		assert.deepStrictEqual(
+			[tables.get("t1")?.fields[1]?.name, tables.get("t1")?.schema],
+			["Size", 6],
+		)
+	})
+
+	it("refuse a status choice with no group, a shared name, a reused id, and more than a table holds", () => {
+		const { tables } = tasks()
+		refused(
+			"BadInput",
+			() =>
+				tables.addField(
+					"t1",
+					{ id: "f_s2", name: "Stage", kind: "status", choices: [{ name: "Open" }] },
+					person(ADA, 30),
+					"k1",
+				),
+			"says where it stands",
+		)
+		refused("NameTaken", () =>
+			tables.addField("t1", { id: "f_x", name: "name", kind: "text" }, person(ADA, 31), "k2"),
+		)
+		refused("IdTaken", () =>
+			tables.addField("t1", { id: "f_size", name: "Other", kind: "text" }, person(ADA, 32), "k3"),
+		)
+		for (let index = 4; index < FIELDS_A_TABLE; index += 1) {
+			tables.addField(
+				"t1",
+				{ id: `g${index}`, name: `Field ${index}`, kind: "text" },
+				person(ADA, 40 + index),
+				`k-g${index}`,
+			)
+		}
+		refused(
+			"BadInput",
+			() =>
+				tables.addField(
+					"t1",
+					{ id: "g_last", name: "One too many", kind: "text" },
+					person(ADA, 999),
+					"k-last",
+				),
+			"at most",
+		)
+	})
+
+	it("never take back a field a row holds a value for, nor reuse its id once taken back", () => {
+		const { tables, records } = tasks()
+		const lastFieldsLine = () =>
+			records
+				.history("table", "t1")
+				.filter((line) => line.field === "fields")
+				.at(-1)
+		tables.addField("t1", { id: "f_note", name: "Note", kind: "text" }, person(ADA, 30), "k-note")
+		tables.setCells("r1", { f_note: null }, { f_note: "kept" }, person(ADA, 31), "k-w")
+		// Note holds a value: undoing its add is refused, so the row's value stays
+		refused(
+			"BadInput",
+			() => records.undo(lastFieldsLine()?.seq ?? 0, person(ADA, 32), "k-u0"),
+			"retire it instead",
+		)
+		tables.setCells("r1", { f_note: "kept" }, { f_note: null }, person(ADA, 33), "k-w2")
+		// it holds none now: its add can be taken back, and its id is never used again
+		records.undo(lastFieldsLine()?.seq ?? 0, person(ADA, 34), "k-u1")
+		assert.isUndefined(tables.get("t1")?.fields.find((field) => field.id === "f_note"))
+		refused("IdTaken", () =>
+			tables.addField(
+				"t1",
+				{ id: "f_note", name: "Note again", kind: "text" },
+				person(ADA, 35),
+				"k-again",
+			),
+		)
+	})
+
+	it("retire and come back, keeping their values, which can't be written while retired", () => {
+		const { tables } = tasks()
+		tables.editField("t1", "f_size", { retired: true }, person(ADA, 30), "k-r")
+		assert.strictEqual(tables.row("r1")?.cells["f_size"], 3)
+		refused(
+			"BadInput",
+			() => tables.setCells("r1", { f_size: 3 }, { f_size: 5 }, person(ADA, 31), "k-w"),
+			"retired",
+		)
+		tables.editField("t1", "f_size", { retired: false }, person(ADA, 32), "k-back")
+		tables.setCells("r1", { f_size: 3 }, { f_size: 5 }, person(ADA, 33), "k-w2")
+		assert.strictEqual(tables.row("r1")?.cells["f_size"], 5)
+	})
+})
+
+describe("a table's rows", () => {
+	it("take only values of their fields' kinds", () => {
+		const { tables, docs } = tasks()
+		const write = (
+			cells: Record<string, string | number | null | { type: "doc"; id: string }>,
+			key: string,
+		) =>
+			tables.setCells(
+				"r1",
+				Object.fromEntries(
+					Object.keys(cells).map((field) => [field, tables.row("r1")?.cells[field] ?? null]),
+				),
+				cells,
+				person(ADA, 40),
+				key,
+			)
+		refused("BadInput", () => write({ f_size: "three" }, "k1"), "Size takes a number")
+		refused("BadInput", () => write({ f_state: "Done-ish" }, "k2"), "one of its choices")
+		refused("BadInput", () => write({ f_who: "eve@example.com" }, "k3"), "a member")
+		refused("BadInput", () => write({ f_nope: "x" }, "k4"), "no field like that")
+		refused("BadInput", () => write({ f_name: 7 }, "k5"))
+		write({ f_state: "On it", f_who: BOB }, "k6")
+		assert.deepStrictEqual(tables.row("r1")?.cells, {
+			f_name: "Write the post",
+			f_size: 3,
+			f_state: "On it",
+			f_who: BOB,
+		})
+		// a link is checked when written; once its record is gone it reads as gone, never an error
+		tables.addField("t1", { id: "f_doc", name: "Brief", kind: "link" }, person(ADA, 41), "k-link")
+		refused("BadInput", () => write({ f_doc: { type: "doc", id: "doc_missing" } }, "k7"), "a link")
+		docs.create({ id: "doc_brief", title: "Brief" }, person(ADA, 42), "k-doc")
+		write({ f_doc: { type: "doc", id: "doc_brief" } }, "k8")
+		assert.deepStrictEqual(tables.row("r1")?.cells["f_doc"], { type: "doc", id: "doc_brief" })
+	})
+
+	it("let two people write different cells of one row, and refuse a write over a cell that moved", () => {
+		const { tables } = tasks()
+		const seen = tables.row("r1")?.cells ?? {}
+		tables.setCells(
+			"r1",
+			{ f_size: seen["f_size"] ?? null },
+			{ f_size: 8 },
+			person(ADA, 40),
+			"k-ada",
+		)
+		// Bob saw the row before Ada wrote: his write of another cell still goes in
+		tables.setCells(
+			"r1",
+			{ f_state: seen["f_state"] ?? null },
+			{ f_state: "Shipped" },
+			person(BOB, 41),
+			"k-bob",
+		)
+		assert.deepStrictEqual(
+			[tables.row("r1")?.cells["f_size"], tables.row("r1")?.cells["f_state"]],
+			[8, "Shipped"],
+		)
+		// but not over the cell Ada moved
+		refused("Changed", () =>
+			tables.setCells("r1", { f_size: 3 }, { f_size: 4 }, person(BOB, 42), "k-bob2"),
+		)
+	})
+
+	it("keep only the written cells in each line, and an undo puts back each that still stands", () => {
+		const { tables, records } = tasks()
+		tables.setCells(
+			"r1",
+			{ f_name: "Write the post", f_size: 3 },
+			{ f_name: "Write it", f_size: 5 },
+			person(ADA, 40),
+			"k1",
+		)
+		tables.setCells("r1", { f_size: 5 }, { f_size: 8 }, person(BOB, 41), "k2")
+		const [first] = records.history("row", "r1").filter((line) => line.field === "cells")
+		assert.deepStrictEqual(
+			[first?.was, first?.now],
+			[
+				JSON.stringify({ f_name: "Write the post", f_size: 3 }),
+				JSON.stringify({ f_name: "Write it", f_size: 5 }),
+			],
+		)
+		// Bob has moved the size since: undoing Ada's write puts back only the name
+		records.undo(first?.seq ?? 0, person(ADA, 42), "k-undo")
+		assert.deepStrictEqual(
+			[tables.row("r1")?.cells["f_name"], tables.row("r1")?.cells["f_size"]],
+			["Write the post", 8],
+		)
+		// and an undo of that undo puts the name forward again
+		const undone = records.history("row", "r1").at(-1)
+		records.undo(undone?.seq ?? 0, person(ADA, 43), "k-redo")
+		assert.strictEqual(tables.row("r1")?.cells["f_name"], "Write it")
+	})
+
+	it("stay in their table, page in the order they came, and follow the schema they were written to", () => {
+		const { tables } = tasks()
+		for (let index = 2; index <= 5; index += 1) {
+			tables.addRow(
+				{ id: `r${index}`, table: "t1", cells: {} },
+				person(ADA, 20 + index),
+				`k-r${index}`,
+			)
+		}
+		tables.create({ id: "t2", title: "Other" }, person(ADA, 30), "k-t2")
+		tables.addRow({ id: "r9", table: "t2", cells: {} }, person(ADA, 31), "k-r9")
+		const first = tables.rows("t1", { take: 3 })
+		const second = tables.rows("t1", { take: 3, after: first.next ?? "" })
+		assert.deepStrictEqual(
+			[...first.rows, ...second.rows].map((row) => row.id),
+			["r1", "r2", "r3", "r4", "r5"],
+		)
+		assert.isNull(second.next)
+		assert.strictEqual(tables.get("t1")?.rows, 5)
+		refused("BadInput", () => tables.rows("t1", { take: 3, after: "nonsense" }))
+		// a row written after a field changed carries the schema it was written to
+		tables.addField("t1", { id: "f_more", name: "More", kind: "text" }, person(ADA, 40), "k-more")
+		tables.setCells("r2", { f_more: null }, { f_more: "yes" }, person(ADA, 41), "k-w")
+		assert.deepStrictEqual([tables.row("r1")?.schema, tables.row("r2")?.schema], [4, 5])
+	})
+
+	it("sit at the top, where a table names a project, or in a doc, which names none", () => {
+		const made = tasks()
+		const { tables, docs } = made
+		docs.create({ id: "doc_plan", title: "Plan" }, person(ADA, 30), "k-doc")
+		tables.create({ id: "t_in", title: "In the doc", doc: "doc_plan" }, person(ADA, 31), "k-tin")
+		assert.deepStrictEqual(
+			tables.inDoc("doc_plan").map((table) => table.id),
+			["t_in"],
+		)
+		assert.deepStrictEqual(
+			tables.list().map((table) => table.id),
+			["t1"],
+		)
+		made.projects.create({ id: "p1", title: "Launch" }, person(ADA, 32), "k-p1")
+		refused(
+			"BadInput",
+			() => tables.edit("t_in", "project", null, "p1", person(ADA, 33), "k-p"),
+			"at the top",
+		)
+		tables.edit("t1", "project", null, "p1", person(ADA, 34), "k-p2")
+		assert.deepStrictEqual(
+			tables.list("p1").map((table) => table.id),
+			["t1"],
+		)
+	})
+})

@@ -416,6 +416,40 @@ export const handlers = (
 			change("ViewShare", headers, (actor) => board.views.share(id, shared, actor)),
 		ViewEdit: ({ id, field, was, now, key }, { headers }) =>
 			change("ViewEdit", headers, (actor) => board.views.change(id, field, was, now, actor, key)),
+		TableList: ({ project }, { headers }) =>
+			read("TableList", headers, () => board.tables.list(project)),
+		TableGet: ({ id }, { headers }) =>
+			read("TableGet", headers, () => {
+				const found = board.tables.get(id)
+				if (found === undefined) {
+					throw refusal("NotFound")
+				}
+				return found
+			}),
+		TableCreate: ({ table, key }, { headers }) =>
+			change("TableCreate", headers, (actor) => board.tables.create(table, actor, key)),
+		TableEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("TableEdit", headers, (actor) => board.tables.edit(id, field, was, to, actor, key)),
+		FieldAdd: ({ table, field, key }, { headers }) =>
+			change("FieldAdd", headers, (actor) => board.tables.addField(table, field, actor, key)),
+		FieldEdit: ({ table, field, change: what, key }, { headers }) =>
+			change("FieldEdit", headers, (actor) =>
+				board.tables.editField(table, field, what, actor, key),
+			),
+		RowList: ({ table, after, take, archived }, { headers }) =>
+			read("RowList", headers, () =>
+				board.tables.rows(table, {
+					take,
+					...(after === undefined ? {} : { after }),
+					...(archived === undefined ? {} : { archived }),
+				}),
+			),
+		RowAdd: ({ row, key }, { headers }) =>
+			change("RowAdd", headers, (actor) => board.tables.addRow(row, actor, key)),
+		RowCells: ({ id, was, now, key }, { headers }) =>
+			change("RowCells", headers, (actor) => board.tables.setCells(id, was, now, actor, key)),
+		RowEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("RowEdit", headers, (actor) => board.tables.editRow(id, field, was, to, actor, key)),
 		StarSet: ({ type, id, on }, { headers }) =>
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),

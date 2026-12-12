@@ -22,6 +22,18 @@ import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { NewView, View, ViewField } from "./Views.ts"
+import {
+	Cells,
+	DataRow,
+	DataTable,
+	FieldChange,
+	FieldId,
+	NewField,
+	NewRow,
+	NewTable,
+	RowField,
+	TableField_,
+} from "./DataTables.ts"
 import { Channel, ChannelField, ChannelListed, NewChannel } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -814,6 +826,84 @@ export class ViewEdit extends Rpc.make("ViewEdit", {
 	error: Refused,
 }) {}
 
+/** The tables at the top of the workspace, or of one project, newest first. */
+export class TableList extends Rpc.make("TableList", {
+	payload: { project: Schema.optional(Id) },
+	success: Schema.Array(DataTable),
+	error: Refused,
+}) {}
+
+/** One table, with its fields. */
+export class TableGet extends Rpc.make("TableGet", {
+	payload: { id: Id },
+	success: DataTable,
+	error: Refused,
+}) {}
+
+/** Makes a table, with no fields yet: at the top, where it may name a project, or in a doc. */
+export class TableCreate extends Rpc.make("TableCreate", {
+	payload: { table: NewTable, key: Key },
+	success: DataTable,
+	error: Refused,
+}) {}
+
+/** Renames a table, names its project, or archives or restores it. */
+export class TableEdit extends Rpc.make("TableEdit", {
+	payload: { id: Id, field: TableField_, was: Value, to: Value, key: Key },
+	success: DataTable,
+	error: Refused,
+}) {}
+
+/** Adds a field to a table: its id is new to the table, and its kind never changes. */
+export class FieldAdd extends Rpc.make("FieldAdd", {
+	payload: { table: Id, field: NewField, key: Key },
+	success: DataTable,
+	error: Refused,
+}) {}
+
+/** Renames a field, sets its choices, or retires or restores it. */
+export class FieldEdit extends Rpc.make("FieldEdit", {
+	payload: { table: Id, field: FieldId, change: FieldChange, key: Key },
+	success: DataTable,
+	error: Refused,
+}) {}
+
+/** A table's rows a page at a time, in the order they were added. */
+export class RowList extends Rpc.make("RowList", {
+	payload: {
+		table: Id,
+		after: Schema.optional(Schema.String),
+		take: Take,
+		archived: Schema.optional(Schema.Boolean),
+	},
+	success: Schema.Struct({ rows: Schema.Array(DataRow), next: Schema.NullOr(Schema.String) }),
+	error: Refused,
+}) {}
+
+/** Adds a row to a table. */
+export class RowAdd extends Rpc.make("RowAdd", {
+	payload: { row: NewRow, key: Key },
+	success: DataRow,
+	error: Refused,
+}) {}
+
+/**
+ * Writes some cells of a row, each as the caller saw it: refused as Changed only when one of
+ * those cells has moved since.
+ */
+export class RowCells extends Rpc.make("RowCells", {
+	payload: { id: Id, was: Cells, now: Cells, key: Key },
+	success: DataRow,
+	error: Refused,
+}) {}
+
+/** Assigns a row, or archives or restores it. */
+export class RowEdit extends Rpc.make("RowEdit", {
+	payload: { id: Id, field: RowField, was: Value, to: Value, key: Key },
+	success: DataRow,
+	error: Refused,
+}) {}
+
 /** The caller's inbox: their notices, newest first, and how many are unread. */
 /** How the caller hears of things. */
 export class NotificationsGet extends Rpc.make("NotificationsGet", {
@@ -1113,6 +1203,16 @@ export const Api = RpcGroup.make(
 	ViewDelete,
 	ViewShare,
 	ViewEdit,
+	TableList,
+	TableGet,
+	TableCreate,
+	TableEdit,
+	FieldAdd,
+	FieldEdit,
+	RowList,
+	RowAdd,
+	RowCells,
+	RowEdit,
 	Machines,
 	MachineRename,
 	MachineRevoke,
