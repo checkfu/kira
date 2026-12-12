@@ -107,7 +107,11 @@ const lineWords = (line: LineState | null, mine: boolean, machine: string) => {
 export const CodeTerminalPage = Html.component({
 	name: "CodeTerminalPage",
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({ line: Schema.NullOr(LineState) }),
+	model: Schema.Struct({
+		line: Schema.NullOr(LineState),
+		/** whether this page has shown the terminal live: then its last screen stays when it ends */
+		live: Schema.Boolean,
+	}),
 	message: TerminalPageMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
@@ -119,10 +123,11 @@ export const CodeTerminalPage = Html.component({
 		agents: { query: Agents, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ line: null }),
+	init: () => ({ line: null, live: false }),
 	update: ($, message) =>
 		TerminalPageMessage.match(message, {
-			LineChanged: ({ line }) => $.evolve({ line }),
+			LineChanged: ({ line }) =>
+				$.evolve({ line, live: $.model.live || (line.online && line.ended === null) }),
 		}),
 	head: ($) => {
 		const title = Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.title ?? ""
@@ -177,7 +182,7 @@ export const CodeTerminalPage = Html.component({
 							.attrs(sx(styles.byline))
 							.children(
 								h.span.attrs(sx(styles.person)).children(person),
-								`${asked === undefined ? "" : `, asked by ${asked},`} on ${machineName}, ${lineWords(model.line, mine, machineName)}`,
+								`${asked === undefined ? "" : `, asked by ${asked},`} on ${machineName}, ${card.state === "ended" ? "ended" : lineWords(model.line, mine, machineName)}`,
 							),
 					card !== undefined &&
 						h.span
@@ -197,6 +202,15 @@ export const CodeTerminalPage = Html.component({
 									: `${machineName} is offline. This session starts when it is back: run the Kira connector there.`,
 							)
 					: card !== undefined &&
+						  (card.state === "ended" || (model.line !== null && model.line.ended !== null)) &&
+						  !model.live
+						? // it ended before this page saw it: there is no screen to show, so say so
+							h.p
+								.attrs({ role: "status", ...sx(styles.wait) })
+								.children(
+									`This session ended. Its terminal closed with it on ${machineName}; Kira keeps nothing a terminal showed.`,
+								)
+						: card !== undefined &&
 							TerminalView(h)
 								.key(card.id)
 								.attrs({
