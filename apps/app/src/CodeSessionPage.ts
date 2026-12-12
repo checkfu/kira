@@ -1,3 +1,4 @@
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { branchOf } from "@kira/board/CodeSessions"
 import { repoName } from "@kira/board/Projects"
 import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
@@ -15,6 +16,8 @@ import {
 	isWorking,
 	modelLabel,
 	RetryCode,
+	EndCode,
+	END_WORDS,
 	SendCode,
 	turnsOf,
 } from "./CodeRun.ts"
@@ -168,6 +171,10 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	CodeSent: { error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
 	CodeRetried: { error: Schema.NullOr(Schema.String) },
+	ClickedEnd: {},
+	CanceledEnd: {},
+	ConfirmedEnd: {},
+	CodeEnded: { error: Schema.NullOr(Schema.String) },
 })
 
 /** How a message or a stop ended, as the session page hears it. */
@@ -190,6 +197,8 @@ export const CodeSessionPage = Html.component({
 		latest: Schema.String,
 		/** a retry is on its way; the failure stays on the card until a run attaches */
 		retrying: Schema.Boolean,
+		/** asking its owner whether to end it */
+		ending: Schema.Boolean,
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
@@ -207,6 +216,7 @@ export const CodeSessionPage = Html.component({
 			error: null,
 			latest: "",
 			retrying: false,
+			ending: false,
 		}),
 		subscriptions: ($) => [
 			// a session on a machine has no feed: its terminal is its own line. Until the session
@@ -262,6 +272,18 @@ export const CodeSessionPage = Html.component({
 						),
 					),
 				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null }),
+				ClickedEnd: () => $.evolve({ ending: true }),
+				CanceledEnd: () => $.evolve({ ending: false }),
+				ConfirmedEnd: () =>
+					$.evolve({ ending: false, error: null }).run(
+						EndCode.make({ id: $.props.id }).pipe(
+							Command.match({
+								onSuccess: () => CodeSessionMessage.CodeEnded({ error: null }),
+								onFailure: (error: string) => CodeSessionMessage.CodeEnded({ error }),
+							}),
+						),
+					),
+				CodeEnded: ({ error }) => $.evolve({ error }),
 			}),
 		head: ($) => {
 			const card = sessionOf($.queries.detail)
@@ -332,7 +354,25 @@ export const CodeSessionPage = Html.component({
 								` via ${harnessLabel(card.harness)}, ${state}`,
 							),
 					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
+					// its owner ends a run on the host for good; a machine's session ends on its machine
+					card !== undefined &&
+						card.owner === me?.email &&
+						!card.archived &&
+						card.life._tag === "Hosted" &&
+						!card.life.ended &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", CodeSessionMessage.ClickedEnd())
+							.children("End session"),
 				),
+				ConfirmDialog(h, {
+					key: "end-session",
+					open: model.ending,
+					title: "End this session?",
+					description: END_WORDS,
+					confirmLabel: "End for good",
+					onCancel: CodeSessionMessage.CanceledEnd(),
+					onConfirm: CodeSessionMessage.ConfirmedEnd(),
+				}),
 				h.div.attrs(sx(styles.viewport)).children(
 					ConversationViewport(h, {
 						key: h.props.id,
@@ -436,6 +476,7 @@ export const CodeSessionPage = Html.component({
 	})
 	.pipe(
 		Component.provide(SendCode.layer),
+		Component.provide(EndCode.layer),
 		Component.provide(RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
 		Component.provide(CodeFeed.layer),
 	)

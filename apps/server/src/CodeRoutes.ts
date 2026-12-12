@@ -21,6 +21,7 @@ import type { makeCheckfu } from "./Checkfu.ts"
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
  *   POST /api/code/sessions/:id/messages   { text }
  *   POST /api/code/sessions/:id/interrupt
+ *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *
  * A session is its owner's alone: anyone else's is not found. Starting a
  * session and starting it again are commands on the board (see CodeRuns).
@@ -28,13 +29,14 @@ import type { makeCheckfu } from "./Checkfu.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"models" | "follow" | "message" | "interrupt"
+	"models" | "follow" | "message" | "interrupt" | "end"
 >
 
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16_000)),
 })
-const SESSION_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt)$/u
+const SESSION_ROUTE =
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end)$/u
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,
@@ -154,6 +156,35 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/**
+	 * Its owner ends the run: the host archives it, and then the board keeps
+	 * that it ended. Asked again it answers the same. A run the host has
+	 * already put away is ended all the same.
+	 */
+	const end = (id: string): Answer =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			if (session.machine !== null) {
+				return yield* new Answered({
+					status: 409,
+					message: "A session on a machine ends on its machine.",
+				})
+			}
+			if (session.life._tag === "Hosted" && session.life.ended) {
+				return HttpServerResponse.empty({ status: 204 })
+			}
+			yield* checkfu.end(yield* runOf(session)).pipe(
+				Effect.catchIf(
+					(error) => isGone(error) || error.status === 409,
+					() => Effect.void,
+				),
+			)
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() => board.code.finished(id, at))
+			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
 		if (path === "/api/code/models" && method === "GET") {
 			return models
@@ -167,6 +198,9 @@ export const makeCodeRoutes = (
 		}
 		if (action === "interrupt" && method === "POST") {
 			return interrupt(id)
+		}
+		if (action === "end" && method === "POST") {
+			return end(id)
 		}
 		return undefined
 	}

@@ -1,8 +1,13 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Command } from "effect/ui"
+import { makeBoard } from "@kira/board/Board"
+import { EndCode } from "../src/CodeRun.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -14,6 +19,9 @@ import { BEA, StageMessage, world } from "./world.ts"
 // arrives: what is read is how the page says a session is starting, or did not start.
 
 const ADA = "ada@example.com"
+
+/** The end, with what comes back from it left aside: a scene matches it by its arguments. */
+const ended = Command.match({ onSuccess: () => "ended", onFailure: () => "failed" })
 
 const Page = Html.component({
 	name: "Page",
@@ -33,7 +41,7 @@ const Page = Html.component({
 		}),
 })
 
-const hosted = (owner: string, failed: boolean) =>
+const hosted = (owner: string, failed: boolean, run: "none" | "running" | "ended" = "none") =>
 	world(
 		(board) => {
 			// started just now: a start long unanswered is offered another try instead
@@ -54,6 +62,12 @@ const hosted = (owner: string, failed: boolean) =>
 			)
 			if (failed) {
 				board.code.fail("code_one", "refused", who, "f1")
+			}
+			if (run !== "none") {
+				board.code.attach("code_one", "cf_1", who, "a1")
+			}
+			if (run === "ended") {
+				board.code.finished("code_one", Date.now())
 			}
 		},
 		[],
@@ -92,4 +106,59 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
+
+	it("lets its owner end a running session, after saying in a dialog what is lost", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEA, 2),
+			"s1",
+		)
+		board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")
+		const session = board.code.get("code_one")
+		if (session === undefined) {
+			throw new Error("The session was not made.")
+		}
+		const dialog = HtmlLocator.role("dialog", { name: "End this session?" })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("detail", { session, history: [], asked: null, discussed: [] })
+						.loaded("projects", [])
+						.expectMount(DialogFrame({}))
+						.click(HtmlLocator.role("button", { name: "End session" }))
+						.expect(dialog)
+						.toHaveText(/thrown away with anything not pushed\. .*can't be undone/u)
+						// cancelled, nothing is asked; confirmed, the end is
+						.click(HtmlLocator.role("button", { name: "Cancel" }))
+						.expectNone()
+						.click(HtmlLocator.role("button", { name: "End session" }))
+						.click(HtmlLocator.role("button", { name: "End for good" }))
+						.expectExact(EndCode.make({ id: "code_one" }).pipe(ended))
+						.resolve(EndCode, undefined)
+				}),
+			),
+		)
+	})
+
+	it("offers no end to someone else's session, to one still starting, or to one that has ended", async () => {
+		const end = HtmlLocator.role("button", { name: "End session" })
+		for (const [owner, run] of [
+			[ADA, "running"],
+			[BEA, "none"],
+			[BEA, "ended"],
+		] as const) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+				yield* page.expect(end).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([hosted(owner, false, run).layer, FetchHttpClient.layer]),
+				Effect.runPromise,
+			)
+		}
+	}, 30_000)
 })
