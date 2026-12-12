@@ -347,7 +347,7 @@ export const CodeSessionPage = Html.component({
 								href: `${project.repo}/tree/${branchOf(card.id)}`,
 								target: "_blank",
 								rel: "noreferrer",
-								"aria-label": `Its branch on ${repoName(project.repo)}`,
+								"aria-label": `Its branch on ${repoName(project.repo)}, once pushed`,
 								...sx(styles.chip),
 							})
 							.children(FrameIcon(h, "branch", 12), repoName(project.repo)),
