@@ -150,9 +150,10 @@ describe("code sessions", () => {
 		const before = sql.all("SELECT * FROM code_sessions")
 		migrate(sql, MIGRATIONS)
 		const after = sql.all("SELECT * FROM code_sessions")
-		assert.deepStrictEqual(after, [
-			{ ...(before[0] as object), model: null, checkfu: null, failure: null },
-		])
+		assert.deepStrictEqual(
+			after,
+			before.map((row) => Object.assign({}, row, { model: null, checkfu: null, failure: null })),
+		)
 		// a terminal is still one session's alone
 		assert.throws(() =>
 			sql.run(
