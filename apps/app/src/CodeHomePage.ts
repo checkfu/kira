@@ -5,6 +5,8 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { codeSessionsOf } from "./Code.ts"
 import { DISPLAY, rowOf } from "./CodeRows.ts"
+import { CodeFirstRun } from "./CodeFirstRun.ts"
+import { CodeModels } from "./CodeRun.ts"
 import { StartFrom, StartSession } from "./CodeStart.ts"
 import { CodeSessions, GetMessage, liveProjectsOf, Projects } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -66,6 +68,7 @@ export const CodeHome = Html.component({
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
 		sessions: { query: CodeSessions, args: () => ({}) },
+		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({ project: $.props.project }),
@@ -85,7 +88,16 @@ export const CodeHome = Html.component({
 		const project = liveProjectsOf(h.queries.projects).find((p) => p.id === model.project)
 		const now = nowOf(h)
 		// your latest sessions, in this project when one is picked
-		const recent = codeSessionsOf(h.queries.sessions)
+		const mine = codeSessionsOf(h.queries.sessions)
+		// before any session was started: what it takes, ticking itself
+		const firstRun =
+			AsyncResult.isSuccess(h.queries.sessions) &&
+			mine.length === 0 &&
+			!AsyncResult.isInitial(h.queries.models)
+		const repoProject = liveProjectsOf(h.queries.projects).find(
+			(each) => each.repo !== null && (model.project === null || each.id === model.project),
+		)
+		const recent = mine
 			.filter((s) => !s.archived && (model.project === null || s.project === model.project))
 			.slice(0, RECENT)
 			.map((s) => rowOf(s, now))
@@ -97,21 +109,36 @@ export const CodeHome = Html.component({
 						? "What should we build?"
 						: `What should we build in ${project.title}?`,
 				),
-			h.div.attrs(sx(styles.column)).children(
-				h.props.gone === true &&
-					h.p
-						.attrs({ role: "status", ...sx(styles.gone) })
-						.children("That message is gone, so there is nothing to start from."),
-				StartSession(h, {
-					key: "start",
-					props: { project: model.project, from: h.props.from },
-					onEmit: only({
-						PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
-						// its answer takes the person to the session
-						Started: ({ id }) => CodeHomeMessage.RequestedOpen({ id }),
+			firstRun &&
+				h.div
+					.key("first-run")
+					.attrs(sx(styles.column))
+					.children(
+						CodeFirstRun(h, {
+							host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
+							repoProject,
+							picked: model.project,
+						}),
+					),
+			// keyed, so the field keeps what is in it as the checklist above it comes and goes
+			h.div
+				.key("start")
+				.attrs(sx(styles.column))
+				.children(
+					h.props.gone === true &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.gone) })
+							.children("That message is gone, so there is nothing to start from."),
+					StartSession(h, {
+						key: "start",
+						props: { project: model.project, from: h.props.from },
+						onEmit: only({
+							PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
+							// its answer takes the person to the session
+							Started: ({ id }) => CodeHomeMessage.RequestedOpen({ id }),
+						}),
 					}),
-				}),
-			),
+				),
 			recent.length > 0 &&
 				h.div.attrs(sx(styles.column, styles.recent)).children(
 					WorkspaceList(h, {

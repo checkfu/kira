@@ -29,6 +29,7 @@ describe("Code's home", () => {
 		scene((s) => {
 			s.loaded("projects", [])
 				.loaded("sessions", [])
+				.loaded("models", ["sonnet"])
 				.childEmit(StartSession, "start", StartSessionEvents.Started({ id: "code_1" }))
 				.expectExact(
 					Router.push(AppRoute, AppRoute.CodeSession({ params: { id: "code_1" } })).pipe(
@@ -43,6 +44,7 @@ describe("Code's home", () => {
 		scene((s) => {
 			s.loaded("projects", launch())
 				.loaded("sessions", [])
+				.loaded("models", ["sonnet"])
 				.expect(Locator.text("What should we build?"))
 				.toExist()
 				.childEmit(StartSession, "start", StartSessionEvents.PickedProject({ project: "p1" }))
