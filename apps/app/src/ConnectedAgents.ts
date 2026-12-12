@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Agents, DisconnectAgent, failureText, People, peopleOf, SetAgent } from "./Kira.ts"
+import { Agents, DisconnectAgent, failureText, GetMe, People, peopleOf, SetAgent } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
@@ -26,7 +26,7 @@ const ConnectedAgentsMessage = UiSchema.TaggedEnum({
 	ConfirmedDisconnect: {},
 	ClickedChoice: {
 		agentId: Schema.String,
-		choice: Schema.Literals(["paused", "mayWrite", "trusted"]),
+		choice: Schema.Literals(["paused", "mayWrite", "trusted", "mayStartCode"]),
 		to: Schema.Boolean,
 	},
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -54,6 +54,7 @@ const styles = stylex.create({
 	},
 	head: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
 	switches: { display: "flex", flexWrap: "wrap", columnGap: 24, rowGap: 6, paddingInlineStart: 36 },
+	note: { fontSize: text.base, color: color.muted, paddingInlineStart: 36 },
 	words: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
 	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
 	hint: {
@@ -81,6 +82,7 @@ export const ConnectedAgents = Html.component({
 	queries: {
 		agents: { query: Agents, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ disconnecting: null, error: null }),
@@ -113,7 +115,12 @@ export const ConnectedAgents = Html.component({
 			AsyncResult.value(h.queries.agents),
 			() => [],
 		).filter((agent) => agent.connected)
-		const choice = (agent: Agent, which: "paused" | "mayWrite" | "trusted", label: string) =>
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		const choice = (
+			agent: Agent,
+			which: "paused" | "mayWrite" | "trusted" | "mayStartCode",
+			label: string,
+		) =>
 			Switch(h, {
 				key: `${agent.id}:${which}`,
 				size: "sm",
@@ -152,13 +159,23 @@ export const ConnectedAgents = Html.component({
 											.on("click", ConnectedAgentsMessage.ClickedDisconnect({ agentId: agent.id }))
 											.children("Disconnect"),
 									),
-									h.div
-										.attrs(sx(styles.switches))
-										.children(
-											choice(agent, "paused", "Pause"),
-											choice(agent, "mayWrite", "Let it change things"),
-											choice(agent, "trusted", "Trust"),
-										),
+									h.div.attrs(sx(styles.switches)).children(
+										choice(agent, "paused", "Pause"),
+										choice(agent, "mayWrite", "Let it change things"),
+										choice(agent, "trusted", "Trust"),
+										// it starts your own coding tool on your machine: yours alone to allow
+										agent.owner === me &&
+											choice(agent, "mayStartCode", "Start coding sessions without asking"),
+									),
+									// a start still waits while the agent is untrusted: say so, or the switch looks broken
+									agent.owner === me &&
+										agent.mayStartCode &&
+										!agent.trusted &&
+										h.p
+											.attrs(sx(styles.note))
+											.children(
+												"A start still waits for your yes while this agent isn't trusted, and past ten starts in a day.",
+											),
 								),
 						),
 			),
