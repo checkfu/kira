@@ -142,6 +142,8 @@ describe("a design file's page", () => {
 			// nothing is selected: the inspector says so
 			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			// a selected layer can be copied as the HTML it is
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
 			yield* page.change(HtmlLocator.label("Font size"), "32px")
 			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32px")
 			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
