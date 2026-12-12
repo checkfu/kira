@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Approval, Asked } from "./Approvals.ts"
@@ -198,7 +198,7 @@ export class IssueGet extends Rpc.make("IssueGet", {
 		/** the links it is an end of, on and off: history names the other end through them */
 		links: Schema.Array(LinkShown),
 		/** the pull requests that say they fix it, as the code host told of them; their titles are outside text */
-		pullRequests: Schema.Array(PullRequest),
+		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	error: Refused,
 }) {}
@@ -452,9 +452,9 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		/** The messages that name it, newest first: where it was talked about. The newest twenty. */
 		discussed: Schema.Array(MessageFound),
 		/** The issue it works on, as it stands; null if none, or once that issue is purged. */
-		issue: Schema.NullOr(IssueRef),
+		issue: Schema.NullOr(IssueRef).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The pull requests from its branch, as the code host told of them; their titles are outside text. */
-		pullRequests: Schema.Array(PullRequest),
+		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	error: Refused,
 }) {}
@@ -1191,6 +1191,12 @@ export class UpdateEdit extends Rpc.make("UpdateEdit", {
 	error: Refused,
 }) {}
 
+/**
+ * Every call a page or a bot may make. An answer only ever gains fields, and a field it gains
+ * decodes to a default when missing (withDecodingDefaultKey): for a while after a deploy, a page
+ * already on the new version still meets a Durable Object running the one before, and a field
+ * it requires would leave that page empty.
+ */
 export const Api = RpcGroup.make(
 	Me,
 	Join,

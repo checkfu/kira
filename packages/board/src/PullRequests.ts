@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { branchOf } from "./CodeSessions.ts"
 import type { Issue, Status } from "./Issues.ts"
 import { isRefused } from "./Refused.ts"
@@ -57,7 +57,7 @@ export const PullRequest = Schema.Struct({
 	/** the coding session whose branch it is, when it is one */
 	session: Schema.NullOr(Schema.String),
 	/** the checks on its head, once the code host told of one; null before */
-	checks: Schema.NullOr(Checks),
+	checks: Schema.NullOr(Checks).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** what it says is always from outside: its author is whoever the code host let write */
 	outside: Schema.Literal(true),
 })
