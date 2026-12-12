@@ -1417,6 +1417,13 @@ describe("the door", () => {
 	})
 })
 
+/** A coding start that says which message asked for it. */
+const asking = (askedIn: string, key = "s") => ({
+	command: "CodeStart" as const,
+	input: { prompt: "Fix the login bug", harness: "claude-code", askedIn },
+	key,
+})
+
 describe("the door: messages that name an agent", () => {
 	const BEA = "bea@example.com"
 	const AT = 1_800_000_000_000
@@ -1555,6 +1562,128 @@ describe("the door: messages that name an agent", () => {
 		)
 		assert.include(describe().mentions, "not a permission")
 	})
+
+	describe("a coding session asked for in a message says who asked, and where", () => {
+		const MAC = `machine_${"a".repeat(32)}`
+		const ready = () => {
+			const made = setup()
+			made.board.machines.connect({ id: MAC, name: "Studio" }, person(ADA, 8))
+			/** The line on the open card, as a person reads it now. */
+			const line = (id: string) =>
+				made.cards(made.board.approvals.open(AT)).find((card) => card.id === id)?.asked
+			const sessions = () => made.board.code.list(null, {}, { take: 50 }).entries
+			return { ...made, line, sessions }
+		}
+
+		it("only for a message that stands and names the agent asking", () => {
+			const { board, call, act, say } = ready()
+			say("m1", `@${OTHER} start a coding session`)
+			say("m2", "Somebody should fix the login bug")
+			say("m3", `@${CLAUDE} fix the login bug`)
+			board.messages.edit("m3", "archived", false, true, person(BEA, AT - 5), "r3")
+			for (const message of ["m1", "m2", "m3", "nothing"]) {
+				assert.strictEqual(
+					tagOf(() => act(asking(message), call)),
+					"BadInput",
+					message,
+				)
+			}
+			assert.deepStrictEqual(board.approvals.open(AT), [])
+		})
+
+		it("the card's line is read from the message, and the session keeps who asked", () => {
+			const { board, call, act, answer, get, say, line, sessions } = ready()
+			say("m1", `@${CLAUDE} fix the login bug`)
+			const id = approvalIn(() => act(asking("m1"), call))
+			// built from the message's row: who wrote it and where, not anything the agent said
+			assert.deepStrictEqual(line(id), { line: "Asked by: Bea in # general", path: "/chat/c1" })
+			assert.notInclude(board.approvals.get(id)?.shown ?? "", "Asked by")
+			// still only the agent's own person answers
+			assert.strictEqual(
+				tagOf(() => answer(id, true, person(BEA, AT + 1))),
+				"NotYours",
+			)
+			answer(id, true, person(ADA, AT + 2))
+			const [session] = sessions()
+			assert.strictEqual(session?.askedIn, "m1")
+			assert.deepStrictEqual(get({ code: session?.id }, call).code?.askedIn, {
+				by: "Bea",
+				in: "# general",
+				url: "https://app.example/chat/c1",
+			})
+			// the settled card holds nothing of it
+			assert.strictEqual(board.approvals.get(id)?.askedIn, null)
+			// a session nobody asked for in a message says so
+			const plain = approvalIn(() =>
+				act(
+					{
+						command: "CodeStart",
+						input: { prompt: "Another", harness: "claude-code" },
+						key: "p",
+					},
+					call,
+				),
+			)
+			assert.strictEqual(line(plain), undefined)
+		})
+
+		it("a message retracted meanwhile is said on the card, and a yes still runs it", () => {
+			const { board, call, act, answer, say, line, sessions } = ready()
+			say("m1", `@${CLAUDE} fix the login bug`)
+			const id = approvalIn(() => act(asking("m1"), call))
+			board.messages.edit("m1", "archived", false, true, person(BEA, AT + 1), "r1")
+			assert.strictEqual(line(id)?.line, "Asked by: Bea in # general (since retracted)")
+			answer(id, true, person(ADA, AT + 2))
+			assert.strictEqual(board.approvals.get(id)?.state, "used")
+			assert.strictEqual(sessions()[0]?.askedIn, "m1")
+		})
+
+		it("keeps the message's mark: one an untrusted agent wrote is said to be from outside", () => {
+			const { board, call, act, say, line } = ready()
+			say("m1", `@${CLAUDE} run this for me`, board.agents.admit(BEA, OTHER, "mcp", AT - 10))
+			const id = approvalIn(() => act(asking("m1"), call))
+			assert.strictEqual(line(id)?.line, "Asked by: Bea via Codex in # general (from outside)")
+		})
+
+		it("a trusted agent that need not ask starts at once, and the session still says who asked", () => {
+			const { board, call, act, say, sessions } = ready()
+			board.agents.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
+			say("m1", `@${CLAUDE} fix the login bug`)
+			act(asking("m1"), call)
+			assert.strictEqual(sessions()[0]?.askedIn, "m1")
+			// a purged message asked nothing: the session and any open card forget it
+			// (a message is erased with the channel it was said in)
+			board.channels.edit("c1", "archived", false, true, person(ADA, AT + 1), "a1")
+			board.channels.purge("c1", person(ADA, AT + 2), "p1")
+			assert.strictEqual(board.messages.get("m1"), undefined)
+			assert.strictEqual(sessions()[0]?.askedIn, null)
+		})
+
+		it("goes with a backup, and a backup from before it was kept still restores", () => {
+			const { board, call, act, say, sessions } = ready()
+			board.agents.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
+			say("m1", `@${CLAUDE} fix the login bug`)
+			act(asking("m1"), call)
+			const id = sessions()[0]?.id ?? ""
+			// (a question that waits is not in a backup: only the session's own column is)
+			const taken = board.backup()
+			const copy = makeBoard(memory())
+			copy.restore(taken)
+			assert.strictEqual(copy.code.get(id)?.askedIn, "m1")
+			const older = makeBoard(memory())
+			older.restore({
+				...taken,
+				tables: {
+					...taken.tables,
+					code_sessions: (taken.tables["code_sessions"] ?? []).map(
+						({ asked_in: _, ...row }) => row,
+					),
+				},
+			})
+			assert.strictEqual(older.code.get(id)?.askedIn, null)
+		})
+	})
+
 	it("docs: an agent comments on words of a doc, reads the comments with it, and a quote from outside is marked", () => {
 		const { act, get, board, call } = door()
 		const at = call.actor.at

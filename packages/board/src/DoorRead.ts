@@ -290,7 +290,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
 	const placeOf = (
 		message: { readonly homeType: "issue" | "project" | "channel" | "doc"; readonly home: string },
-		call: DoorCall,
+		call: Pick<DoorCall, "link">,
 	): { readonly in: string; readonly url: string } | undefined => {
 		if (message.homeType === "channel") {
 			const channel = board.channels.get(message.home)
@@ -310,6 +310,31 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		return project === undefined
 			? undefined
 			: { in: project.title, url: call.link(`/project/${project.id}`) }
+	}
+	/**
+	 * Who asked an agent for something in a message, and where, as that
+	 * message stands now: read each time, never kept, and never the agent's
+	 * own account of it. Undefined once the message is purged.
+	 */
+	const askedOf = (id: string, call: Pick<DoorCall, "link">) => {
+		const message = board.messages.get(id)
+		if (message === undefined) {
+			return undefined
+		}
+		const person =
+			board.people.everyone(0).find((each) => each.email === message.author)?.name || message.author
+		const via = message.by === message.author ? undefined : board.agentName(message.by)
+		const place = placeOf(message, call)
+		const by = via === undefined ? person : `${person} via ${via}`
+		// the message's own mark: from outside, or written by an agent its person doesn't trust
+		const outside = board.outside("message", message.id).some((field) => field !== "archived")
+		return {
+			by,
+			place,
+			line: `Asked by: ${by}${place === undefined ? "" : ` in ${place.in}`}${
+				outside ? " (from outside)" : ""
+			}${message.archived ? " (since retracted)" : ""}`,
+		}
 	}
 	/**
 	 * The messages that name the agent calling, oldest first, marked read as
@@ -430,6 +455,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			const via =
 				first === undefined || first.by === session.owner ? undefined : board.agentName(first.by)
 			const person = names.get(session.owner) ?? session.owner
+			const askedInOf = (id: string | null, at: Pick<DoorCall, "link">) => {
+				const asked = id === null ? undefined : askedOf(id, at)
+				return asked?.place === undefined
+					? null
+					: { by: asked.by, in: asked.place.in, url: asked.place.url }
+			}
 			return {
 				code: {
 					id: session.id,
@@ -444,6 +475,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 									.find((machine) => machine.id === session.machine)?.name ?? null),
 					tool: session.harness,
 					startedBy: via === undefined ? person : `${person} via ${via}`,
+					askedIn: askedInOf(session.askedIn, call),
 					archived: session.archived,
 					url: call.link(`/code/${session.id}`),
 					...(board.outside("code_session", session.id).length > 0 ? { outside: true } : {}),
@@ -463,6 +495,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		activityOf,
 		projectById,
 		docSummaryOf,
+		askedOf,
 		read,
 	}
 }

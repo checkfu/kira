@@ -331,6 +331,11 @@ export const CodeInFull = Schema.Struct({
 	startedBy: Schema.String.annotate({
 		description: "The person, and the agent that asked if one did",
 	}),
+	askedIn: Schema.NullOr(
+		Schema.Struct({ by: Schema.String, in: Schema.String, url: Schema.String }),
+	).annotate({
+		description: "Who asked the agent for it in a message, and where; null if nobody did",
+	}),
 	archived: Schema.Boolean,
 	url: Schema.String.annotate({ description: "Where a person opens the session in the app" }),
 	outside: Schema.optional(Schema.Boolean),
@@ -661,6 +666,12 @@ export const Acts = {
 				}),
 			),
 			project: Schema.optional(ProjectName),
+			askedIn: Schema.optional(
+				Schema.String.annotate({
+					description:
+						"The id of the message that named you and asked for this (get with mentions: true gives it). The person's card then says who asked and where.",
+				}),
+			),
 		}),
 	},
 	UndoSession: {
