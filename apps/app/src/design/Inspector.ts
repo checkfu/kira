@@ -1,0 +1,194 @@
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { text } from "../text.stylex.ts"
+import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import type { Layer } from "./Stage.ts"
+
+// What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
+// is written ("390px", "#ffffff", "1.4"): the board checks it, and one it refuses is said so.
+// A field over several properties (the four paddings) shows a value only when they agree.
+
+const styles = stylex.create({
+	root: {
+		width: 248,
+		flexShrink: 0,
+		display: "flex",
+		flexDirection: "column",
+		overflow: "auto",
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
+	group: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 8,
+		padding: 12,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+	},
+	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
+	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
+	field: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 4,
+		minWidth: 0,
+		fontSize: text.base,
+		color: color.muted,
+	},
+	wide: { gridColumn: "1 / -1" },
+	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	control: { width: "100%", minWidth: 0, boxSizing: "border-box" },
+})
+
+const SIDES = ["top", "right", "bottom", "left"] as const
+const PADDING = SIDES.map((side) => `padding-${side}`)
+const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
+	(corner) => `border-${corner}-radius`,
+)
+
+/** The one value the properties share, or "" when they differ or none is set. */
+export const shared = (layer: Layer, props: ReadonlyArray<string>): string => {
+	const first = layer.styles[props[0] ?? ""] ?? ""
+	return props.every((prop) => (layer.styles[prop] ?? "") === first) ? first : ""
+}
+
+export interface InspectorTo<M> {
+	readonly named: (name: string) => M
+	readonly wrote: (content: string) => M
+	/** the properties take the value; "" clears them */
+	readonly styled: (props: ReadonlyArray<string>, value: string) => M
+}
+
+export const Inspector = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly layer: Layer | undefined
+		readonly locked: boolean
+		readonly to: InspectorTo<M>
+	},
+) => {
+	const { layer, to, locked } = options
+	if (layer === undefined) {
+		return h.aside
+			.attrs({ "aria-label": "Inspector", ...sx(styles.root) })
+			.children(h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."))
+	}
+	const field = (label: string, props: ReadonlyArray<string>, wide = false) =>
+		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
+			label,
+			Input(h, { style: styles.control })
+				.key(`${layer.id}:${props[0] ?? label}:${shared(layer, props)}`)
+				.attrs({
+					value: shared(layer, props),
+					disabled: locked ? "" : undefined,
+					spellcheck: "false",
+				})
+				.on("change", ({ value }) => to.styled(props, value.trim())),
+		)
+	const choice = (label: string, prop: string, values: ReadonlyArray<string>, wide = false) =>
+		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
+			label,
+			Select(h, { style: styles.control })
+				.key(`${layer.id}:${prop}:${layer.styles[prop] ?? ""}`)
+				.attrs({ disabled: locked ? "" : undefined })
+				.on("change", ({ value }) => to.styled([prop], value))
+				.children(
+					["", ...values].map((value) =>
+						h.option
+							.key(value)
+							.attrs({ value, selected: (layer.styles[prop] ?? "") === value ? "" : undefined })
+							.children(value === "" ? "—" : value),
+					),
+				),
+		)
+	const group = <const C extends ReadonlyArray<View.Input<M, unknown>>>(
+		name: string,
+		...fields: C
+	) =>
+		h.section
+			.attrs({ "aria-label": name, ...sx(styles.group) })
+			.children(
+				h.h3.attrs(sx(styles.heading)).children(name),
+				h.div.attrs(sx(styles.grid)).children(...fields),
+			)
+	const flex = layer.styles.display === "flex" || layer.styles.display === "inline-flex"
+	return h.aside.attrs({ "aria-label": "Inspector", ...sx(styles.root) }).children(
+		group(
+			"Layer",
+			h.label.attrs(sx(styles.field, styles.wide)).children(
+				"Name",
+				Input(h, { style: styles.control })
+					.key(`${layer.id}:name:${layer.name}`)
+					.attrs({ value: layer.name, disabled: locked ? "" : undefined })
+					.on("change", ({ value }) => to.named(value.trim())),
+			),
+			layer.kind === "text" &&
+				h.label.attrs(sx(styles.field, styles.wide)).children(
+					"Text",
+					Textarea(h, { style: styles.control })
+						.key(`${layer.id}:content:${layer.content}`)
+						.attrs({ rows: "3", value: layer.content, disabled: locked ? "" : undefined })
+						.on("change", ({ value }) => to.wrote(value)),
+				),
+		),
+		group(
+			"Size",
+			field("Width", ["width"]),
+			field("Height", ["height"]),
+			field("Min height", ["min-height"]),
+			field("Max width", ["max-width"]),
+			choice("In its frame", "align-self", ["auto", "stretch", "flex-start", "center", "flex-end"]),
+			field("Grow", ["flex-grow"]),
+		),
+		layer.kind === "frame" &&
+			group(
+				"Layout",
+				choice("Display", "display", ["flex", "block", "grid", "none"]),
+				flex &&
+					choice("Direction", "flex-direction", ["row", "column", "row-reverse", "column-reverse"]),
+				flex &&
+					choice("Align", "align-items", [
+						"stretch",
+						"flex-start",
+						"center",
+						"flex-end",
+						"baseline",
+					]),
+				flex &&
+					choice("Justify", "justify-content", [
+						"flex-start",
+						"center",
+						"flex-end",
+						"space-between",
+						"space-around",
+						"space-evenly",
+					]),
+				flex && field("Gap", ["row-gap", "column-gap"]),
+				flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"]),
+				field("Padding", PADDING, true),
+			),
+		group(
+			"Fill",
+			layer.kind !== "text" && field("Background", ["background-color"], true),
+			layer.kind === "text" && field("Color", ["color"], true),
+			field("Corners", RADIUS),
+			field("Opacity", ["opacity"]),
+		),
+		layer.kind === "text" &&
+			group(
+				"Type",
+				field("Font", ["font-family"], true),
+				field("Font size", ["font-size"]),
+				choice("Weight", "font-weight", ["300", "400", "500", "600", "700", "800"]),
+				field("Line height", ["line-height"]),
+				field("Spacing", ["letter-spacing"]),
+				choice("Align", "text-align", ["left", "center", "right", "justify"], true),
+			),
+	)
+}

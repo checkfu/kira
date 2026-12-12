@@ -77,6 +77,9 @@ const seeded = () =>
 		)
 	})
 
+const read = (board: ReturnType<typeof world>["board"]) =>
+	board.designs.edit("f", 0, [], person(BEA, 9)).layers
+
 const topFrames = (board: ReturnType<typeof world>["board"]) =>
 	board.designs
 		.edit("f", 0, [], person(BEA, 9))
@@ -125,9 +128,48 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Add a frame" }))
-			yield* page.expect(Locator.text("Frame 2")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Frame" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(topFrames(board), ["Card", "Frame 2"])
+	})
+
+	it("changes the selected layer from the inspector, and says so when the board refuses a value", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// nothing is selected: the inspector says so
+			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Font size"), "32px")
+			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32px")
+			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
+			// a value the board will not keep
+			yield* page.change(HtmlLocator.label("Color"), "url(javascript:alert(1))")
+			yield* page.expect(Locator.text("That value can't be used there.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(title()?.styles, { color: "red", "font-size": "32px" })
+		assert.strictEqual(title()?.content, "Goodbye")
+	})
+
+	it("adds a text into the selected frame, selects it, and deletes it with the key", async () => {
+		const { board, layer } = seeded()
+		const inCard = () =>
+			read(board)
+				.filter((each) => each.parent === "card")
+				.map((each) => each.content)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Text" }))
+			// the new text is selected: the inspector shows its words
+			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
+			yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Backspace")
+			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(inCard(), ["Hello there"])
 	})
 })
