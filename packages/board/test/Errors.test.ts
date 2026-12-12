@@ -57,13 +57,26 @@ const tagOf = (work: () => void): string => {
 const ten = (at: number, more: Partial<Seen> = {}) =>
 	Array.from({ length: 10 }, (_, index) => seen({ at: at + index, ...more }))
 
+const DAY = 24 * 60 * 60_000
+/** A group seen about twice in ten minutes all the day before T0, with issue iss_x. */
+const steady = () => {
+	const made = board()
+	const usual = Array.from({ length: 288 }, (_, index) =>
+		seen({ at: T0 - DAY + index * 5 * 60_000 }),
+	)
+	made.errors.seen(usual)
+	made.sql.run("UPDATE error_groups SET issue = 'iss_x' WHERE id = ?", idOf())
+	return made
+}
 const fixed = (made: ReturnType<typeof board>, state: string, at: number) => {
 	made.sql.run(
-		`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at)
-		VALUES ('pr_1', 'acme/api', 1, 'Fix it', 'https://example.com/1', ?, NULL, ?, ?)`,
+		`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, merged_at)
+		VALUES ('pr_1', 'acme/api', 1, 'Fix it', 'https://example.com/1', ?, NULL, ?, ?, ?)`,
 		state,
 		at,
-		at,
+		// a rename after the merge moves at; merged_at stays the merge
+		at + DAY,
+		state === "merged" ? at : null,
 	)
 	made.sql.run("INSERT INTO code_change_fixes (change, issue) VALUES ('pr_1', 'iss_x')")
 }
@@ -354,17 +367,6 @@ describe("errors from the team's own Worker", () => {
 	})
 
 	describe("resolved as quiet", () => {
-		const DAY = 24 * 60 * 60_000
-		/** A group seen about twice in ten minutes all the day before T0, with issue iss_x. */
-		const steady = () => {
-			const made = board()
-			const usual = Array.from({ length: 288 }, (_, index) =>
-				seen({ at: T0 - DAY + index * 5 * 60_000 }),
-			)
-			made.errors.seen(usual)
-			made.sql.run("UPDATE error_groups SET issue = 'iss_x' WHERE id = ?", idOf())
-			return made
-		}
 		it("after a deploy of its Worker that carries a merged fix, once its usual rate would have shown it", () => {
 			const made = steady()
 			const id = idOf()

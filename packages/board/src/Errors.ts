@@ -290,10 +290,11 @@ export const makeErrors = (sql: Sql, records: Records, filing: Filing, releases:
 		const watched = rows(
 			sql,
 			Schema.Struct({ id: Schema.String, merged: Schema.Int }),
-			`SELECT error_groups.id AS id, MIN(code_changes.at) AS merged
+			`SELECT error_groups.id AS id, MIN(code_changes.merged_at) AS merged
 			FROM error_groups
 			JOIN code_change_fixes ON code_change_fixes.issue = error_groups.issue
 			JOIN code_changes ON code_changes.id = code_change_fixes.change AND code_changes.state = 'merged'
+				AND code_changes.merged_at IS NOT NULL
 			WHERE error_groups.state = 'open' AND error_groups.archived = 0 AND error_groups.overflow = 0
 			GROUP BY error_groups.id`,
 		)
