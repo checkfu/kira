@@ -1,0 +1,418 @@
+// The Body of a doc: its text as items, changed one part at a time.
+//
+// An item is one block (a paragraph, a heading, a list item). Its kind is set when it is added
+// and never changes. It has three parts, each a string: its `place` (a sort key among the
+// items), its `content` (the block's own markdown) and `deleted` ("" or "1": a deleted item
+// stays, marked). An op changes one part of one item. It carries the value its writer saw
+// (`before`) and the value it sets (`after`); sent again, it does nothing.
+//
+// This file is the engine alone: plain values in, plain values out, no tables. A store keeps
+// the parts and the ops; the rules the engine keeps are tested on generated op sequences in
+// test/Body.test.ts.
+
+/** The kinds this version knows. An item of another kind is kept and written back unchanged. */
+export const KINDS = [
+	"paragraph",
+	"heading",
+	"listItem",
+	"quote",
+	"code",
+	"image",
+	"table",
+	"divider",
+	"embed",
+	"view",
+] as const
+export type Kind = (typeof KINDS)[number]
+
+/** Whether this version can draw a kind; an item of an unknown kind is still kept. */
+export const isKnownKind = (kind: string): kind is Kind =>
+	(KINDS as ReadonlyArray<string>).includes(kind)
+
+export const SLOTS = ["place", "content", "deleted"] as const
+export type Slot = (typeof SLOTS)[number]
+
+export interface Item {
+	readonly id: string
+	readonly kind: string
+	readonly place: string
+	readonly content: string
+	readonly deleted: string
+}
+
+/**
+ * One change to one part. `add` makes the item, at the place `after`; `set` changes a part of
+ * an item there is. A strict op is refused as Changed when the part no longer holds `before`
+ * (an undo, a server's edit); any other applies over what is there: the last writer of a part
+ * wins.
+ */
+export interface Op {
+	readonly id: string
+	readonly item: string
+	readonly action: "add" | "set"
+	readonly slot: Slot
+	readonly before: string | null
+	readonly after: string
+	/** the item's kind: on `add` only */
+	readonly kind?: string
+	readonly strict?: boolean
+}
+
+/** An op as it was applied: with the value the part really held before it. */
+export interface Applied {
+	readonly op: Op
+	readonly was: string | null
+}
+
+export interface Body {
+	readonly items: ReadonlyMap<string, Item>
+	/** every op applied, oldest first */
+	readonly log: ReadonlyArray<Applied>
+}
+
+export const empty: Body = { items: new Map(), log: [] }
+
+export type Outcome =
+	/** the part changed */
+	| "applied"
+	/** an op with this id was applied before: nothing changes */
+	| "nothing"
+	/** a strict op whose `before` is no longer what the part holds */
+	| "Changed"
+	/** not an op this body can take: an item that is not there, one added twice, a kind changed */
+	| "Refused"
+
+export interface Result {
+	readonly body: Body
+	readonly outcome: Outcome
+}
+
+const partOf = (item: Item, slot: Slot): string => item[slot]
+
+/** Applies one op. Total: every op has an outcome, and only "applied" changes the body. */
+export const apply = (body: Body, op: Op): Result => {
+	if (body.log.some((applied) => applied.op.id === op.id)) {
+		return { body, outcome: "nothing" }
+	}
+	const item = body.items.get(op.item)
+	if (op.action === "add") {
+		// an item is added once, with its kind; its place is the one part an add sets
+		if (item !== undefined || op.kind === undefined || op.slot !== "place") {
+			return { body, outcome: "Refused" }
+		}
+		const added: Item = {
+			id: op.item,
+			kind: op.kind,
+			place: op.after,
+			content: "",
+			deleted: "",
+		}
+		return {
+			body: {
+				items: new Map(body.items).set(op.item, added),
+				log: [...body.log, { op, was: null }],
+			},
+			outcome: "applied",
+		}
+	}
+	if (item === undefined || op.kind !== undefined) {
+		return { body, outcome: "Refused" }
+	}
+	const was = partOf(item, op.slot)
+	if (op.strict === true && was !== op.before) {
+		return { body, outcome: "Changed" }
+	}
+	const changed: Item = { ...item, [op.slot]: op.after }
+	return {
+		body: {
+			items: new Map(body.items).set(op.item, changed),
+			log: [...body.log, { op, was }],
+		},
+		outcome: "applied",
+	}
+}
+
+/** Applies ops in order; the outcomes line up with the ops. */
+export const applyAll = (body: Body, ops: ReadonlyArray<Op>) => {
+	let now = body
+	const outcomes: Array<Outcome> = []
+	for (const op of ops) {
+		const result = apply(now, op)
+		now = result.body
+		outcomes.push(result.outcome)
+	}
+	return { body: now, outcomes }
+}
+
+// two items at one place are ordered by their ids: an order no later op changes, so putting
+// a place back puts the order back
+const byPlace = (a: Item, b: Item) =>
+	a.place < b.place ? -1 : a.place > b.place ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
+/** The items a reader sees, in order: every item not deleted. */
+export const shown = (body: Body): ReadonlyArray<Item> =>
+	[...body.items.values()].filter((item) => item.deleted === "").toSorted(byPlace)
+
+/** What a version is: the items shown, with nothing of how they came to be. */
+export interface Snapshot {
+	readonly items: ReadonlyArray<{
+		readonly id: string
+		readonly kind: string
+		readonly place: string
+		readonly content: string
+	}>
+}
+
+export const snapshot = (body: Body): Snapshot => ({
+	items: shown(body).map(({ id, kind, place, content }) => ({ id, kind, place, content })),
+})
+
+/**
+ * The ops that undo one applied op: each part it set goes back to what it held. They are
+ * strict, so a part someone changed since is refused as Changed rather than overwritten. An
+ * added item is not removed: it is marked deleted.
+ */
+export const revert = (body: Body, id: string, makeId: () => string): ReadonlyArray<Op> => {
+	const applied = body.log.find((each) => each.op.id === id)
+	if (applied === undefined) {
+		return []
+	}
+	const { op, was } = applied
+	return op.action === "add"
+		? [
+				{
+					id: makeId(),
+					item: op.item,
+					action: "set",
+					slot: "deleted",
+					before: "",
+					after: "1",
+					strict: true,
+				},
+			]
+		: [
+				{
+					id: makeId(),
+					item: op.item,
+					action: "set",
+					slot: op.slot,
+					before: op.after,
+					after: was ?? "",
+					strict: true,
+				},
+			]
+}
+
+/**
+ * The ops that make the body show exactly a snapshot: items it lacks come back (added, or
+ * un-deleted), parts that differ are set, and every other item is marked deleted.
+ */
+export const restore = (body: Body, to: Snapshot, makeId: () => string): ReadonlyArray<Op> => {
+	const ops: Array<Op> = []
+	const set = (item: string, slot: Slot, before: string, after: string) => {
+		if (before !== after) {
+			ops.push({ id: makeId(), item, action: "set", slot, before, after })
+		}
+	}
+	const wanted = new Set(to.items.map((item) => item.id))
+	for (const want of to.items) {
+		const has = body.items.get(want.id)
+		if (has === undefined) {
+			ops.push({
+				id: makeId(),
+				item: want.id,
+				action: "add",
+				slot: "place",
+				before: null,
+				after: want.place,
+				kind: want.kind,
+			})
+			set(want.id, "content", "", want.content)
+		} else {
+			set(want.id, "place", has.place, want.place)
+			set(want.id, "content", has.content, want.content)
+			set(want.id, "deleted", has.deleted, "")
+		}
+	}
+	for (const item of body.items.values()) {
+		if (!wanted.has(item.id)) {
+			set(item.id, "deleted", item.deleted, "1")
+		}
+	}
+	return ops
+}
+
+// ---- Places ---------------------------------------------------------------------------------
+// A place is a string of digits that sorts as text. Between any two there is another, so an
+// item goes between its neighbours without moving them. No place ends in the lowest digit,
+// which is what leaves room under every one.
+
+const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+const BASE = DIGITS.length
+
+/** A place after `after` and before `before`; "" is before every place, null after every one. */
+export const placeBetween = (after: string, before: string | null): string => {
+	let place = ""
+	let upper = before
+	for (let index = 0; ; index += 1) {
+		const low = index < after.length ? DIGITS.indexOf(after.charAt(index)) : 0
+		const high = upper !== null && index < upper.length ? DIGITS.indexOf(upper.charAt(index)) : BASE
+		if (high - low > 1) {
+			return place + DIGITS.charAt(Math.floor((low + high) / 2))
+		}
+		place += DIGITS.charAt(low)
+		// one apart: everything that starts like `after` here is already under `before`
+		if (high > low) {
+			upper = null
+		}
+	}
+}
+
+// ---- Markdown -------------------------------------------------------------------------------
+// The doc's text stays markdown everywhere outside the engine: search, the door, a download.
+// An item's content is its block's own markdown, so the text is the contents in order.
+
+/** The text the body shows. List items sit on adjacent lines; every other pair has a blank line between. */
+export const toMarkdown = (body: Body): string => {
+	const items = shown(body)
+	let text = ""
+	items.forEach((item, index) => {
+		const previous = items[index - 1]
+		if (previous !== undefined) {
+			text += previous.kind === "listItem" && item.kind === "listItem" ? "\n" : "\n\n"
+		}
+		text += item.content
+	})
+	return items.length === 0 ? "" : `${text}\n`
+}
+
+const LIST_LINE = /^(?:[-*+]|\d+[.)])\s/u
+
+/** What a block's first characters say it is, tried in order; a block none names is a paragraph. */
+const SIGNS: ReadonlyArray<readonly [Kind, (chunk: string) => boolean]> = [
+	["heading", (chunk) => /^#{1,6}\s/u.test(chunk)],
+	["code", (chunk) => chunk.startsWith("```") || chunk.startsWith("~~~")],
+	["quote", (chunk) => chunk.startsWith(">")],
+	["divider", (chunk) => /^(?:-{3,}|\*{3,}|_{3,})$/u.test(chunk)],
+	["listItem", (chunk) => LIST_LINE.test(chunk)],
+	["image", (chunk) => /^!\[[^\]]*\]\([^)]*\)$/u.test(chunk)],
+	["table", (chunk) => chunk.startsWith("|")],
+]
+
+const kindOf = (chunk: string): Kind => SIGNS.find(([, says]) => says(chunk))?.[0] ?? "paragraph"
+
+/** A text's blocks, each with the kind its first line says: split at blank lines outside code, a list one item a line. */
+export const blocksOf = (
+	text: string,
+): ReadonlyArray<{ readonly kind: Kind; readonly content: string }> => {
+	const chunks: Array<string> = []
+	let lines: Array<string> = []
+	let fence: string | null = null
+	const close = () => {
+		if (lines.length > 0) {
+			chunks.push(lines.join("\n"))
+			lines = []
+		}
+	}
+	for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
+		if (fence !== null) {
+			lines.push(line)
+			if (line.startsWith(fence)) {
+				fence = null
+				close()
+			}
+		} else if (line.startsWith("```") || line.startsWith("~~~")) {
+			close()
+			fence = line.slice(0, 3)
+			lines.push(line)
+		} else if (line.trim() === "") {
+			close()
+		} else if (LIST_LINE.test(line) && lines.length > 0 && LIST_LINE.test(lines[0] ?? "")) {
+			// the next item of a list: the one before it ends here
+			close()
+			lines.push(line)
+		} else {
+			lines.push(line)
+		}
+	}
+	close()
+	return chunks.map((content) => ({ kind: kindOf(content), content }))
+}
+
+/**
+ * The ops that make the body show a text. Blocks the text still has keep their items, so a
+ * save of the whole text (the door's, an older screen's) changes only the parts that differ:
+ * unchanged blocks at the start and the end are kept, a changed block of the same kind keeps
+ * its item and gets new content, and the rest are deleted and added.
+ */
+export const fromMarkdown = (body: Body, text: string, makeId: () => string): ReadonlyArray<Op> => {
+	const had = shown(body)
+	const want = blocksOf(text)
+	const same = (item: Item | undefined, block: (typeof want)[number] | undefined) =>
+		item !== undefined &&
+		block !== undefined &&
+		item.content === block.content &&
+		// an item of a kind this version does not know keeps it: its text is all that is compared
+		(item.kind === block.kind || !isKnownKind(item.kind))
+	let head = 0
+	while (head < had.length && head < want.length && same(had[head], want[head])) {
+		head += 1
+	}
+	let tail = 0
+	while (
+		tail < had.length - head &&
+		tail < want.length - head &&
+		same(had[had.length - 1 - tail], want[want.length - 1 - tail])
+	) {
+		tail += 1
+	}
+	const ops: Array<Op> = []
+	const old = had.slice(head, had.length - tail)
+	const next = want.slice(head, want.length - tail)
+	const after = had[had.length - tail]?.place ?? null
+	let place = had[head - 1]?.place ?? ""
+	next.forEach((block, index) => {
+		const item = old[index]
+		if (item !== undefined && item.kind === block.kind) {
+			place = item.place
+			ops.push({
+				id: makeId(),
+				item: item.id,
+				action: "set",
+				slot: "content",
+				before: item.content,
+				after: block.content,
+			})
+			return
+		}
+		// no item to keep here: a new one, before whatever of the old is still ahead
+		const ahead = old.slice(index).find((each, offset) => each.kind === next[index + offset]?.kind)
+		place = placeBetween(place, ahead?.place ?? after)
+		const id = makeId()
+		ops.push(
+			{
+				id: makeId(),
+				item: id,
+				action: "add",
+				slot: "place",
+				before: null,
+				after: place,
+				kind: block.kind,
+			},
+			{ id: makeId(), item: id, action: "set", slot: "content", before: "", after: block.content },
+		)
+	})
+	old.forEach((item, index) => {
+		if (next[index]?.kind !== item.kind) {
+			ops.push({
+				id: makeId(),
+				item: item.id,
+				action: "set",
+				slot: "deleted",
+				before: "",
+				after: "1",
+			})
+		}
+	})
+	return ops
+}

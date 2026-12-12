@@ -1,0 +1,373 @@
+import { assert, describe, it } from "vitest"
+import {
+	apply,
+	applyAll,
+	empty,
+	fromMarkdown,
+	placeBetween,
+	restore,
+	revert,
+	shown,
+	snapshot,
+	toMarkdown,
+} from "../src/Body.ts"
+import type { Body, Op, Slot } from "../src/Body.ts"
+
+// The engine's rules, on op sequences made from a seed: the same seed makes the same
+// sequence, so a failure names the seed that shows it.
+
+/** A small seeded generator (mulberry32): numbers in [0, 1). */
+const seeded = (seed: number) => {
+	let state = seed >>> 0
+	return () => {
+		state = (state + 0x6d_2b_79_f5) >>> 0
+		let mixed = state
+		mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1)
+		mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61)
+		return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296
+	}
+}
+
+const SEEDS = Array.from({ length: 200 }, (_, index) => index + 1)
+const ITEMS = ["a", "b"] as const
+const KINDS = ["paragraph", "heading", "listItem", "later-kind"] as const
+const SLOTS = ["place", "content", "deleted"] as const satisfies ReadonlyArray<Slot>
+const VALUES = {
+	place: ["1", "5", "5", "c", "z"],
+	content: ["", "one", "two", "# three"],
+	deleted: ["", "1"],
+} as const satisfies Record<Slot, ReadonlyArray<string>>
+
+/** Ops over two items, some of them ones the engine must refuse, some sent twice. */
+const sequence = (seed: number, length = 30): ReadonlyArray<Op> => {
+	const next = seeded(seed)
+	const pick = <A>(from: readonly [A, ...Array<A>]): A =>
+		from[Math.floor(next() * from.length)] ?? from[0]
+	const ops: Array<Op> = []
+	for (let index = 0; index < length; index += 1) {
+		const roll = next()
+		const item = pick(ITEMS)
+		const [sent, ...others] = ops
+		if (roll < 0.1 && sent !== undefined) {
+			// a retry: the same op again
+			ops.push(pick([sent, ...others]))
+		} else if (roll < 0.35) {
+			ops.push({
+				id: `${seed}:${index}`,
+				item,
+				action: "add",
+				slot: "place",
+				before: null,
+				after: pick(VALUES.place),
+				kind: pick(KINDS),
+			})
+		} else {
+			const slot = pick(SLOTS)
+			ops.push({
+				id: `${seed}:${index}`,
+				item,
+				action: "set",
+				slot,
+				before: pick(VALUES[slot]),
+				after: pick(VALUES[slot]),
+				...(next() < 0.3 ? { strict: true } : {}),
+				// now and then an op that tries to change a kind: never taken
+				...(next() < 0.1 ? { kind: pick(KINDS) } : {}),
+			})
+		}
+	}
+	return ops
+}
+
+const ids = (prefix: string) => {
+	let made = 0
+	return () => `${prefix}${(made += 1)}`
+}
+
+const built = (seed: number): Body => applyAll(empty, sequence(seed)).body
+
+describe("the Body engine, on generated op sequences", () => {
+	it("OpAppliesOnce: an op sent again does nothing", () => {
+		for (const seed of SEEDS) {
+			let body = empty
+			for (const op of sequence(seed)) {
+				const first = apply(body, op)
+				const again = apply(first.body, op)
+				if (first.outcome === "applied") {
+					assert.strictEqual(again.outcome, "nothing", `seed ${seed}`)
+				}
+				assert.strictEqual(again.body, first.body, `seed ${seed}`)
+				body = first.body
+			}
+		}
+	})
+
+	it("only an applied op changes the body", () => {
+		for (const seed of SEEDS) {
+			let body = empty
+			for (const op of sequence(seed)) {
+				const result = apply(body, op)
+				if (result.outcome !== "applied") {
+					assert.strictEqual(result.body, body, `seed ${seed}`)
+				}
+				body = result.body
+			}
+		}
+	})
+
+	it("OpIsImmutable: the log holds each applied op as it was sent, in order", () => {
+		for (const seed of SEEDS) {
+			const ops = sequence(seed)
+			const { body, outcomes } = applyAll(empty, ops)
+			const applied = ops.filter((_, index) => outcomes[index] === "applied")
+			assert.deepStrictEqual(
+				body.log.map((each) => each.op),
+				applied,
+				`seed ${seed}`,
+			)
+		}
+	})
+
+	it("BlockKindNeverChanges: an item keeps the kind it was added with", () => {
+		for (const seed of SEEDS) {
+			const first = new Map<string, string>()
+			let body = empty
+			for (const op of sequence(seed)) {
+				body = apply(body, op).body
+				for (const item of body.items.values()) {
+					const kind = first.get(item.id) ?? item.kind
+					first.set(item.id, kind)
+					assert.strictEqual(item.kind, kind, `seed ${seed}`)
+				}
+			}
+		}
+	})
+
+	it("a strict op is refused as Changed when its part moved on, and applies when it has not", () => {
+		for (const seed of SEEDS) {
+			let body = empty
+			for (const op of sequence(seed)) {
+				const item = body.items.get(op.item)
+				const result = apply(body, op)
+				if (
+					op.action === "set" &&
+					op.strict === true &&
+					item !== undefined &&
+					op.kind === undefined
+				) {
+					const seen = body.log.some((each) => each.op.id === op.id)
+					const expected = seen ? "nothing" : item[op.slot] === op.before ? "applied" : "Changed"
+					assert.strictEqual(result.outcome, expected, `seed ${seed}`)
+				}
+				body = result.body
+			}
+		}
+	})
+
+	it("RevertRestoresExactly: undoing an op shows what was shown before it", () => {
+		for (const seed of SEEDS) {
+			let body = empty
+			const makeId = ids(`undo:${seed}:`)
+			for (const op of sequence(seed)) {
+				const result = apply(body, op)
+				if (result.outcome === "applied") {
+					const undone = applyAll(result.body, revert(result.body, op.id, makeId))
+					assert.isTrue(
+						undone.outcomes.every((outcome) => outcome === "applied"),
+						`seed ${seed}`,
+					)
+					assert.deepStrictEqual(snapshot(undone.body), snapshot(body), `seed ${seed}`)
+				}
+				body = result.body
+			}
+		}
+	})
+
+	it("an undo does not overwrite a part someone changed since", () => {
+		const added = applyAll(empty, [
+			{
+				id: "1",
+				item: "a",
+				action: "add",
+				slot: "place",
+				before: null,
+				after: "5",
+				kind: "paragraph",
+			},
+			{ id: "2", item: "a", action: "set", slot: "content", before: "", after: "mine" },
+			{ id: "3", item: "a", action: "set", slot: "content", before: "mine", after: "theirs" },
+		]).body
+		const undone = applyAll(added, revert(added, "2", ids("u")))
+		assert.deepStrictEqual(undone.outcomes, ["Changed"])
+		assert.strictEqual(undone.body, added)
+	})
+
+	it("RestoreIsExact: restoring a version shows exactly that version", () => {
+		for (const seed of SEEDS) {
+			const then = built(seed)
+			const version = snapshot(then)
+			const later = applyAll(then, sequence(seed + 10_000)).body
+			const restored = applyAll(later, restore(later, version, ids(`restore:${seed}:`)))
+			assert.deepStrictEqual(snapshot(restored.body), version, `seed ${seed}`)
+			// and onto a body that never had these items
+			const fresh = applyAll(empty, restore(empty, version, ids(`fresh:${seed}:`)))
+			assert.deepStrictEqual(snapshot(fresh.body), version, `seed ${seed}`)
+		}
+	})
+
+	it("deleted items stay: nothing is ever removed", () => {
+		for (const seed of SEEDS) {
+			let body = empty
+			for (const op of sequence(seed)) {
+				const result = apply(body, op)
+				for (const id of body.items.keys()) {
+					assert.isTrue(result.body.items.has(id), `seed ${seed}`)
+				}
+				body = result.body
+			}
+		}
+	})
+})
+
+describe("places", () => {
+	it("a place between two sorts between them, and leaves room under itself", () => {
+		for (const seed of SEEDS) {
+			const next = seeded(seed)
+			const places = [placeBetween("", null)]
+			for (let step = 0; step < 60; step += 1) {
+				const at = Math.floor(next() * (places.length + 1))
+				const after = places[at - 1] ?? ""
+				const before = places[at] ?? null
+				const made = placeBetween(after, before)
+				assert.isTrue(made > after, `seed ${seed}: ${made} after ${after}`)
+				assert.isTrue(before === null || made < before, `seed ${seed}: ${made} before ${before}`)
+				assert.isFalse(made.endsWith("0"), `seed ${seed}: ${made}`)
+				places.splice(at, 0, made)
+			}
+		}
+	})
+})
+
+const BLOCKS = [
+	"A paragraph.",
+	"Another, on\ntwo lines.",
+	"# A heading",
+	"## A smaller one",
+	"- first",
+	"- second",
+	"1. numbered",
+	"> quoted",
+	"```\ncode\n\nwith a blank line\n```",
+	"---",
+	"| a | b |\n| - | - |\n| 1 | 2 |",
+	"![a picture](/files/f1)",
+]
+
+/** A text of blocks from the pool, as the engine itself writes text. */
+const textOf = (seed: number) => {
+	const next = seeded(seed)
+	const count = Math.floor(next() * 7)
+	const blocks = Array.from(
+		{ length: count },
+		() => BLOCKS[Math.floor(next() * BLOCKS.length)] ?? "",
+	)
+	const makeId = ids(`t${seed}:`)
+	return toMarkdown(applyAll(empty, fromMarkdown(empty, blocks.join("\n\n"), makeId)).body)
+}
+
+describe("the body as markdown", () => {
+	it("a text saved whole is the text shown", () => {
+		for (const seed of SEEDS) {
+			const first = textOf(seed)
+			const second = textOf(seed + 5000)
+			const makeId = ids(`m${seed}:`)
+			const one = applyAll(empty, fromMarkdown(empty, first, makeId))
+			assert.isTrue(
+				one.outcomes.every((outcome) => outcome === "applied"),
+				`seed ${seed}`,
+			)
+			assert.strictEqual(toMarkdown(one.body), first, `seed ${seed}`)
+			const two = applyAll(one.body, fromMarkdown(one.body, second, makeId))
+			assert.isTrue(
+				two.outcomes.every((outcome) => outcome === "applied"),
+				`seed ${seed}`,
+			)
+			assert.strictEqual(toMarkdown(two.body), second, `seed ${seed}`)
+		}
+	})
+
+	it("a text saved again unchanged makes no ops", () => {
+		for (const seed of SEEDS) {
+			const text = textOf(seed)
+			const body = applyAll(empty, fromMarkdown(empty, text, ids("a"))).body
+			assert.deepStrictEqual(fromMarkdown(body, text, ids("b")), [], `seed ${seed}`)
+		}
+	})
+
+	it("a change to one block leaves the others' items alone", () => {
+		const makeId = ids("c")
+		const body = applyAll(empty, fromMarkdown(empty, "One.\n\nTwo.\n\nThree.\n", makeId)).body
+		const before = shown(body)
+		const ops = fromMarkdown(body, "One.\n\nTwo, changed.\n\nThree.\n", makeId)
+		assert.deepStrictEqual(
+			ops.map(({ item, action, slot, after }) => ({ item, action, slot, after })),
+			[{ item: before[1]?.id, action: "set", slot: "content", after: "Two, changed." }],
+		)
+	})
+
+	it("a block put in the middle goes between its neighbours, which keep their items", () => {
+		const makeId = ids("d")
+		const body = applyAll(empty, fromMarkdown(empty, "One.\n\nThree.\n", makeId)).body
+		const before = shown(body).map((item) => item.id)
+		const after = applyAll(body, fromMarkdown(body, "One.\n\n# Two\n\nThree.\n", makeId)).body
+		const now = shown(after)
+		assert.deepStrictEqual([now[0]?.id, now[2]?.id], before)
+		assert.strictEqual(now[1]?.kind, "heading")
+	})
+
+	it("UnknownKindsRoundTrip: an item of a kind this version does not know is kept as it is", () => {
+		const makeId = ids("e")
+		const start = applyAll(empty, [
+			{
+				id: "1",
+				item: "p",
+				action: "add",
+				slot: "place",
+				before: null,
+				after: "3",
+				kind: "paragraph",
+			},
+			{ id: "2", item: "p", action: "set", slot: "content", before: "", after: "Words." },
+			{
+				id: "3",
+				item: "x",
+				action: "add",
+				slot: "place",
+				before: null,
+				after: "6",
+				kind: "later-kind",
+			},
+			{
+				id: "4",
+				item: "x",
+				action: "set",
+				slot: "content",
+				before: "",
+				after: "{{later-kind 42}}",
+			},
+		]).body
+		// read and saved back unchanged: nothing to do
+		assert.deepStrictEqual(fromMarkdown(start, toMarkdown(start), makeId), [])
+		// the paragraph edited by a version that only knows the text: the other item is untouched
+		const edited = applyAll(
+			start,
+			fromMarkdown(start, "Words, changed.\n\n{{later-kind 42}}\n", makeId),
+		).body
+		const kept = edited.items.get("x")
+		assert.deepStrictEqual(
+			{ kind: kept?.kind, content: kept?.content, deleted: kept?.deleted },
+			{ kind: "later-kind", content: "{{later-kind 42}}", deleted: "" },
+		)
+		assert.strictEqual(edited.items.get("p")?.content, "Words, changed.")
+	})
+})
