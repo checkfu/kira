@@ -16,7 +16,17 @@ export class Canvas extends UiRpc.QueryService<Canvas>()("kira/Canvas", {
 	staleTime: "30 seconds",
 }) {}
 
+/** The versions of a canvas that can be shown again, newest first. */
+export class CanvasVersions extends UiRpc.QueryService<CanvasVersions>()("kira/CanvasVersions", {
+	group: Api,
+	client: KiraClient,
+	tag: "DesignVersions",
+	staleTime: "30 seconds",
+}) {}
+
 const whole = (id: string) => Canvas.entry({ id, since: 0, ops: [] })
+/** What an edit of a canvas makes stale: the canvas and its list of versions. */
+const edited = (id: string) => [whole(id), CanvasVersions.entry({ id })]
 
 /**
  * Changes a canvas: each change is sent under an id made here, so sent again it is applied
@@ -26,7 +36,7 @@ export class EditCanvas extends Command.Service<EditCanvas>()("kira/EditCanvas",
 	args: { id: Id, changes: Schema.Array(CanvasChange) },
 	success: Schema.Array(CanvasOutcome),
 	error: Failure,
-	invalidates: ({ id }) => [whole(id)],
+	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -64,7 +74,7 @@ export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 	},
 	success: Schema.Struct({ layer: Schema.String, outcome: CanvasOutcome }),
 	error: Failure,
-	invalidates: ({ id }) => [whole(id)],
+	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -103,7 +113,7 @@ export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
 	args: { id: Id, name: Schema.String, place: Schema.String },
 	success: Schema.Struct({ page: Schema.String, outcome: CanvasOutcome }),
 	error: Failure,
-	invalidates: ({ id }) => [whole(id)],
+	invalidates: ({ id }) => edited(id),
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -125,12 +135,29 @@ export class AddPage extends Command.Service<AddPage>()("kira/AddPage", {
 	)
 }
 
+/** Shows an earlier version of a canvas again: one change, undone like any other. */
+export class RestoreCanvas extends Command.Service<RestoreCanvas>()("kira/RestoreCanvas", {
+	args: { id: Id, mark: Schema.Int },
+	error: Failure,
+	invalidates: ({ id }) => edited(id),
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, mark }) =>
+					UiRpc.wrap(keyed((key) => client.DesignRestore({ id, mark, key }))),
+		),
+	)
+}
+
 /** This file's services, design files. */
 export const DesignsData = pipe(
 	// read again by a refresh
 	refreshed(Canvas),
+	and(refreshed(CanvasVersions)),
 	// the rest: commands
 	and(held(EditCanvas)),
 	and(held(AddLayer)),
 	and(held(AddPage)),
+	and(held(RestoreCanvas)),
 )

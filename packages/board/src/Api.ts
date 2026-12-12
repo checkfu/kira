@@ -33,7 +33,7 @@ import {
 	NewMessage,
 	ProjectThread,
 } from "./Messages.ts"
-import { CANVAS_OPS, CanvasEdited, CanvasOp } from "./Designs.ts"
+import { CANVAS_OPS, CanvasEdited, CanvasOp, CanvasVersion } from "./Designs.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import {
@@ -365,6 +365,19 @@ export class DesignEdit extends Rpc.make("DesignEdit", {
 		ops: Schema.Array(CanvasOp).check(Schema.isMaxLength(CANVAS_OPS)),
 	},
 	success: CanvasEdited,
+	error: Refused,
+}) {}
+
+/** The versions of a design file's canvas that can be shown again, newest first. */
+export class DesignVersions extends Rpc.make("DesignVersions", {
+	payload: { id: Id },
+	success: Schema.Array(CanvasVersion),
+	error: Refused,
+}) {}
+
+/** Shows an earlier version of a canvas again, as one undoable change. */
+export class DesignRestore extends Rpc.make("DesignRestore", {
+	payload: { id: Id, mark: Schema.Int, key: Key },
 	error: Refused,
 }) {}
 
@@ -994,6 +1007,8 @@ export const Api = RpcGroup.make(
 	HunkAccept,
 	HunkReject,
 	DesignEdit,
+	DesignVersions,
+	DesignRestore,
 	DocPurge,
 	IssuePurge,
 	Channels,

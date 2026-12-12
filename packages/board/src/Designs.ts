@@ -154,6 +154,16 @@ export type CanvasEdited = typeof CanvasEdited.Type
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
 export const CANVAS_OPS = 500
 
+/** A version of a canvas that can be shown again. */
+export const CanvasVersion = Schema.Struct({
+	mark: Schema.Int,
+	by: Schema.String,
+	at: Schema.Int,
+	/** it is the version the canvas shows now */
+	shown: Schema.Boolean,
+})
+export type CanvasVersion = typeof CanvasVersion.Type
+
 /** How many versions of a canvas are kept: an older line of its history can no longer be undone. */
 export const VERSIONS = 200
 
@@ -380,6 +390,54 @@ export const makeDesigns = (
 				const refused = outcomes.find((outcome) => outcome !== "applied" && outcome !== "nothing")
 				if (refused !== undefined) {
 					throw refusal("BadInput", WHY.get(refused) ?? "That could not be changed.")
+				}
+			}),
+
+		/**
+		 * The versions of a canvas that can be shown again, newest first: each edit's line of
+		 * history whose version is still kept, with who made it and when.
+		 */
+		history: (id: string): ReadonlyArray<CanvasVersion> => {
+			const shown = docs.get(id)?.canvas
+			const seen = new Set<number>()
+			return rows(
+				sql,
+				Schema.Struct({ mark: Schema.Int, by: Schema.String, at: Schema.Int }),
+				`SELECT CAST(changes.now AS INTEGER) AS mark, changes.by, changes.at FROM changes
+					WHERE changes.type = 'doc' AND changes.record = ?1 AND changes.field = 'canvas'
+						AND EXISTS (SELECT 1 FROM design_versions
+							WHERE file = ?1 AND mark = CAST(changes.now AS INTEGER))
+					ORDER BY changes.seq DESC LIMIT ?2`,
+				id,
+				VERSIONS,
+			).flatMap((line) => {
+				// a version shown again has a line for each time: the newest stands for it
+				if (seen.has(line.mark)) {
+					return []
+				}
+				seen.add(line.mark)
+				return [{ ...line, shown: line.mark === shown }]
+			})
+		},
+
+		/**
+		 * Shows an earlier version of a canvas again: one line of history, undone like any
+		 * other. Refused when that version is no longer kept.
+		 */
+		restore: (id: string, mark: number, actor: Actor, key: string): void =>
+			sql.atomically(() => {
+				const file = docs.get(id)
+				if (file === undefined) {
+					throw refusal("NotFound")
+				}
+				if (file.kind !== "design") {
+					throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+				}
+				if (file.archived || file.hidden) {
+					throw refusal("Archived")
+				}
+				if (file.canvas !== mark) {
+					records.edit("doc", id, "canvas", file.canvas, mark, actor, key)
 				}
 			}),
 
