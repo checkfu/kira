@@ -30,6 +30,8 @@ export const PickerKey = Schema.Literals([
 	"relates",
 	// the menu of what isn't set yet: picking one opens its own picker
 	"add",
+	// the menu of ways to link: picking one opens its search
+	"link",
 ])
 /** The pickers that add a link rather than set a field. */
 export const linking = (key: PickerKey | undefined) =>

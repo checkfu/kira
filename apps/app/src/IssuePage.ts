@@ -9,7 +9,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
+import { QuietAction, quiet } from "./QuietRow.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -66,9 +67,11 @@ import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
-import { ActivityFeed } from "./ActivityFeed.ts"
+import { activityLines } from "./ActivityFeed.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { AppRoute, issueHref } from "./routes.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -83,11 +86,18 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	TypedSubIssue: { title: Schema.String },
 	AddedSubIssue: { parent: Schema.String },
 	SubIssueSettled: { reason: Schema.NullOr(Schema.String) },
+	ClickedAddSubIssue: {},
+	ClosedSubIssue: {},
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { id: Schema.String, value: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
-	ClickedCopy: { text: Schema.String, title: Schema.String },
+	ClickedCopy: {
+		text: Schema.String,
+		title: Schema.String,
+		/** a path on this site: its whole address is copied */
+		here: Schema.optional(Schema.Boolean),
+	},
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	ClickedPurge: {},
 	CanceledPurge: {},
@@ -140,46 +150,73 @@ const styles = stylex.create({
 	},
 })
 
-/** An issue's sub-issues, how many are done, and a field to add one. */
+/**
+ * An issue's sub-issues and how many are done. With none it is one small
+ * control; the field that adds one opens when asked.
+ */
 const SubIssues = (
 	h: Html.H<IssuePageMessage>,
 	prefix: string,
 	issue: DetailedIssue,
 	subIssues: ReadonlyArray<SubIssue>,
 	typing: string,
+	adding: boolean,
 ) => {
 	const done = subIssues.filter((sub) => sub.status === "done").length
-	return h.section.attrs({ "aria-label": "Sub-issues", ...sx(styles.subIssues) }).children(
-		h.h2
-			.attrs(sx(styles.subIssuesHead))
+	if (subIssues.length === 0 && !adding) {
+		return h.section
+			.attrs({ "aria-label": "Sub-issues", ...sx(quiet.small) })
 			.children(
-				"Sub-issues",
-				subIssues.length > 0 &&
-					h.span.attrs(sx(styles.progress)).children(`${done} of ${subIssues.length} done`),
-			),
-		...subIssues.map((sub) => {
-			const glyph = statusGlyph(sub.status)
-			return h.div
-				.attrs(sx(styles.subIssue))
-				.children(glyph === undefined ? null : GlyphView(h, glyph, 14), refLink(h, prefix, sub))
-		}),
-		!issue.archived &&
-			h.form
-				.attrs(sx(styles.subIssue))
-				.on("submit", () => IssuePageMessage.AddedSubIssue({ parent: issue.id }), {
-					preventDefault: true,
-				})
+				!issue.archived &&
+					Button(h, { size: "sm", emphasis: "ghost", style: quiet.control })
+						.on("click", IssuePageMessage.ClickedAddSubIssue())
+						.children(FrameIcon(h, "plus"), "Add sub-issues"),
+			)
+	}
+	return h.section
+		.attrs({ "aria-label": "Sub-issues", ...sx(styles.subIssues, quiet.full) })
+		.children(
+			h.h2
+				.attrs(sx(styles.subIssuesHead))
 				.children(
-					Input(h, { style: styles.grow })
-						.attrs({
-							name: "subIssue",
-							"aria-label": "New sub-issue",
-							placeholder: "Add sub-issue…",
-						})
-						.value(typing)
-						.on("input", ({ value }) => IssuePageMessage.TypedSubIssue({ title: value })),
+					"Sub-issues",
+					subIssues.length > 0 &&
+						h.span.attrs(sx(styles.progress)).children(`${done} of ${subIssues.length} done`),
+					!issue.archived &&
+						!adding &&
+						QuietAction(h, { label: "Add sub-issue", icon: "plus" }).on(
+							"click",
+							IssuePageMessage.ClickedAddSubIssue(),
+						),
 				),
-	)
+			...subIssues.map((sub) => {
+				const glyph = statusGlyph(sub.status)
+				return h.div
+					.attrs(sx(styles.subIssue))
+					.children(glyph === undefined ? null : GlyphView(h, glyph, 14), refLink(h, prefix, sub))
+			}),
+			!issue.archived &&
+				adding &&
+				h.form
+					.attrs(sx(styles.subIssue))
+					.on("submit", () => IssuePageMessage.AddedSubIssue({ parent: issue.id }), {
+						preventDefault: true,
+					})
+					.children(
+						Input(h, { style: styles.grow })
+							.attrs({
+								name: "subIssue",
+								"aria-label": "New sub-issue",
+								placeholder: "Sub-issue title, then Enter",
+								autofocus: "",
+							})
+							.value(typing)
+							.on("input", ({ value }) => IssuePageMessage.TypedSubIssue({ title: value }))
+							.on("keydown", ({ key }) =>
+								key === "Escape" ? IssuePageMessage.ClosedSubIssue() : undefined,
+							),
+					),
+		)
 }
 
 const choiceOf = (prefix: string, issue: IssueRef) => ({
@@ -228,6 +265,8 @@ export const IssuePage = Html.component({
 		goingBack: Schema.NullOr(Schema.Int),
 		/** the title being typed for a new sub-issue */
 		subIssue: Schema.String,
+		/** the field for a new sub-issue is open */
+		addingSub: Schema.Boolean,
 	}),
 	message: IssuePageMessage,
 	queries: {
@@ -266,6 +305,7 @@ export const IssuePage = Html.component({
 			typing: {},
 			error: null,
 			subIssue: "",
+			addingSub: false,
 			purging: false,
 			goingBack: null,
 		}),
@@ -317,6 +357,12 @@ export const IssuePage = Html.component({
 					$.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
 				PickedChoice: ({ id, value }) => {
 					const key = $.model.picker?.key
+					// the menu of ways to link: the way picked opens its search
+					if (key === "link") {
+						return value === "blocks" || value === "blocked_by" || value === "relates"
+							? $.evolve({ picker: openPicker(value) })
+							: $.evolve({ picker: closedPicker })
+					}
 					if (key === "blocks" || key === "blocked_by" || key === "relates") {
 						const link = linkFrom(id, key, value)
 						return link === undefined
@@ -326,7 +372,8 @@ export const IssuePage = Html.component({
 					const change = pickedChange($.model.picker?.key ?? null, value)
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
-				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
+				ClickedCopy: ({ text, title, here }) =>
+					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
 				ClickedArchive: ({ archived }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
@@ -389,6 +436,8 @@ export const IssuePage = Html.component({
 								fileSubIssue(parent, $.model.subIssue.trim()),
 							),
 				SubIssueSettled: ({ reason }) => $.evolve({ error: reason }),
+				ClickedAddSubIssue: () => $.evolve({ addingSub: true }),
+				ClosedSubIssue: () => $.evolve({ addingSub: false, subIssue: "" }),
 			})
 		},
 		head: ({ props, queries }) => [
@@ -494,7 +543,8 @@ const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: Detail
 		"link",
 		"Copy issue link",
 		IssuePageMessage.ClickedCopy({
-			text: `${location.origin}${issueHref(prefix, issue)}`,
+			text: issueHref(prefix, issue),
+			here: true,
 			title: `Copied the link to ${issueKey(prefix, issue)}`,
 		}),
 	),
@@ -523,6 +573,7 @@ const issueView = (
 		readonly picker: PickerState
 		readonly error: string | null
 		readonly subIssue: string
+		readonly addingSub: boolean
 		readonly purging: boolean
 		readonly goingBack: number | null
 		readonly typing: Readonly<
@@ -577,58 +628,74 @@ const issueView = (
 				.value(model.typing[issue.id]?.title ?? issue.title)
 				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
 				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value })),
-			DescriptionOn(h, {
-				key: `description:${issue.id}`,
-				props: { homeType: "issue", home: issue.id, text: issue.description },
-				onEmit: ({ description }) =>
-					IssuePageMessage.ChangedDescription({ id: issue.id, description }),
-			}),
-			DocsOn(h, {
-				key: `docs:${issue.id}`,
-				props: { homeType: "issue", home: issue.id, readOnly: issue.archived },
-			}),
-			SubIssues(h, prefix, issue, links.subIssues, model.subIssue),
-			AttachmentsOn(h, {
-				key: `attachments:${issue.id}`,
-				props: { homeType: "issue", home: issue.id },
-			}),
-			LinksPanel(h, {
-				prefix,
-				issue,
-				links: links.links,
-				candidates,
-				projects,
-				state: model.picker,
-				messages: {
-					opened: (key) => IssuePageMessage.OpenedPicker({ key }),
-					closed: IssuePageMessage.ClosedPicker(),
-					typed: (query) => IssuePageMessage.TypedQuery({ query }),
-					picked: (value) => IssuePageMessage.PickedChoice({ id: issue.id, value }),
-				},
-				unlink: (link) => IssuePageMessage.ClickedUnlink({ id: link.id }),
-			}),
+			// the description, then what is on the issue: each part a line of its own once it
+			// holds something, and one small control in the last row until then
+			h.div.attrs(sx(quiet.row)).children(
+				DescriptionOn(h, {
+					key: `description:${issue.id}`,
+					props: { homeType: "issue", home: issue.id, text: issue.description, quiet: true },
+					onEmit: ({ description }) =>
+						IssuePageMessage.ChangedDescription({ id: issue.id, description }),
+				}),
+				AttachmentsOn(h, {
+					key: `attachments:${issue.id}`,
+					props: { homeType: "issue", home: issue.id, quiet: true },
+				}),
+				DocsOn(h, {
+					key: `docs:${issue.id}`,
+					props: { homeType: "issue", home: issue.id, readOnly: issue.archived, quiet: true },
+				}),
+				LinksPanel(h, {
+					quiet: true,
+					prefix,
+					issue,
+					links: links.links,
+					candidates,
+					projects,
+					state: model.picker,
+					messages: {
+						opened: (key) => IssuePageMessage.OpenedPicker({ key }),
+						closed: IssuePageMessage.ClosedPicker(),
+						typed: (query) => IssuePageMessage.TypedQuery({ query }),
+						picked: (value) => IssuePageMessage.PickedChoice({ id: issue.id, value }),
+					},
+					unlink: (link) => IssuePageMessage.ClickedUnlink({ id: link.id }),
+				}),
+				SubIssues(h, prefix, issue, links.subIssues, model.subIssue, model.addingSub),
+			),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			// one stream: what changed and what was said, in the order it happened, then the composer
 			ThreadPanel(h, {
 				key: `thread:${issue.id}`,
-				props: { homeType: "issue", home: issue.id, archived: issue.archived },
-			}),
-			ActivityFeed(h, {
-				now,
-				activity,
-				actors,
-				record: {
-					what: "issue",
-					fields: [
-						...listFields(people, projects, agents),
-						parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
-						originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
-					],
+				props: {
+					homeType: "issue",
+					home: issue.id,
+					archived: issue.archived,
+					heading: "Activity",
+					lines: activityLines({
+						activity,
+						actors,
+						record: {
+							what: "issue",
+							fields: [
+								...listFields(people, projects, agents),
+								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
+								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
+							],
+						},
+						links: links.links,
+						prefix,
+						undo: true,
+						goBack: true,
+					}),
 				},
-				links: links.links,
-				prefix,
-				undo: (seq) => IssuePageMessage.ClickedUndo({ seq }),
-				goBack: (seq) => IssuePageMessage.ClickedGoBack({ seq }),
+				onEmit: only({
+					PressedLine: ({ line, action }) =>
+						action === "undo"
+							? IssuePageMessage.ClickedUndo({ seq: Number(line) })
+							: IssuePageMessage.ClickedGoBack({ seq: Number(line) }),
+				}),
 			}),
 			model.goingBack !== null &&
 				GoBackDialog(h, {

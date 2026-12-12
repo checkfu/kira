@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText } from "./Kira.ts"
+import { QuietAction, quiet } from "./QuietRow.ts"
 import { AppRoute, docHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -69,6 +70,8 @@ export const DocsOn = Html.component({
 		home: Schema.String,
 		/** an archived record takes no new doc */
 		readOnly: Schema.Boolean,
+		/** in a row of small controls until it holds a doc */
+		quiet: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DocsOnMessage,
@@ -110,21 +113,37 @@ export const DocsOn = Html.component({
 			h.props.homeType,
 			h.props.home,
 		)
-		return h.section.attrs({ "aria-label": "Docs", ...sx(styles.root) }).children(
-			h.h3.attrs(sx(styles.heading)).children("Docs"),
-			docs.map((doc) =>
-				h.a
-					.key(doc.id)
-					.attrs({ href: docHref(doc.id), ...sx(styles.row) })
-					.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title)),
-			),
-			!h.props.readOnly &&
-				h.button
-					.attrs({ type: "button", ...sx(styles.row, styles.add) })
-					.on("click", DocsOnMessage.ClickedNew())
-					.children(FrameIcon(h, "plus"), "New doc"),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-		)
+		if (h.props.quiet === true && docs.length === 0) {
+			// nothing here yet: the one control that starts a doc
+			return h.section
+				.attrs({ "aria-label": "Docs", ...sx(quiet.small) })
+				.children(
+					!h.props.readOnly &&
+						QuietAction(h, { label: "New doc", icon: "doc" }).on(
+							"click",
+							DocsOnMessage.ClickedNew(),
+						),
+					model.error !== null &&
+						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				)
+		}
+		return h.section
+			.attrs({ "aria-label": "Docs", ...sx(styles.root, h.props.quiet === true && quiet.full) })
+			.children(
+				h.h3.attrs(sx(styles.heading)).children("Docs"),
+				docs.map((doc) =>
+					h.a
+						.key(doc.id)
+						.attrs({ href: docHref(doc.id), ...sx(styles.row) })
+						.children(FrameIcon(h, "doc"), h.span.attrs(sx(styles.title)).children(doc.title)),
+				),
+				!h.props.readOnly &&
+					h.button
+						.attrs({ type: "button", ...sx(styles.row, styles.add) })
+						.on("click", DocsOnMessage.ClickedNew())
+						.children(FrameIcon(h, "plus"), "New doc"),
+				model.error !== null &&
+					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+			)
 	},
 })

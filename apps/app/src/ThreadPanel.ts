@@ -52,6 +52,7 @@ import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { FileList } from "./ui/uicontext/components/FileList.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -85,12 +86,22 @@ const ThreadMessage = UiSchema.TaggedEnum({
 	ToggledResolved: {},
 	CanceledSpot: {},
 	ClickedQuote: { id: Schema.String },
+	PressedLine: { line: Schema.String, action: Schema.String },
 })
 type ThreadMessage = typeof ThreadMessage.Type
 
 const styles = stylex.create({
 	thread: { display: "flex", flexDirection: "column", gap: 12, fontSize: text.base },
 	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	/** a record's whole stream, set apart from what is above it */
+	stream: {
+		marginBlockStart: 4,
+		paddingBlockStart: 28,
+		borderBlockStartWidth: 1,
+		borderBlockStartStyle: "solid",
+		borderBlockStartColor: color.line,
+	},
+	streamHead: { marginBlockEnd: 4, fontSize: text.body, fontWeight: 600 },
 	count: { color: color.muted, fontWeight: 400, marginInlineStart: 8 },
 	message: { display: "flex", gap: 8, alignItems: "flex-start" },
 	reply: { marginInlineStart: 24 },
@@ -157,6 +168,19 @@ const styles = stylex.create({
 	goneMark: { fontStyle: "italic" },
 })
 
+/** Dated things in time order, oldest first: messages and lines as one stream. */
+interface Dated<A> {
+	readonly at: number
+	readonly view: () => ReadonlyArray<A>
+}
+const byTime = <A, B>(
+	said: ReadonlyArray<Dated<A>>,
+	lines: ReadonlyArray<Dated<B>>,
+): ReadonlyArray<A | B> =>
+	[...said, ...lines]
+		.toSorted((a, b) => a.at - b.at)
+		.flatMap((each): ReadonlyArray<A | B> => each.view())
+
 /** What the page hears from a doc's comments. */
 export const ThreadEvents = UiSchema.TaggedEnum({
 	/** a message went: the words a new comment was about are used up */
@@ -165,6 +189,8 @@ export const ThreadEvents = UiSchema.TaggedEnum({
 	CanceledSpot: {},
 	/** a comment's quoted words were pressed: show them in the text */
 	OpenedSpot: { id: Schema.String },
+	/** one of the caller's lines had an action pressed */
+	PressedLine: { line: Schema.String, action: Schema.String },
 })
 
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
@@ -184,6 +210,10 @@ export const ThreadPanel = Html.component({
 		gone: Schema.optional(Schema.Array(Schema.String)),
 		/** in a doc: the comment whose words are shown in the text now */
 		open: Schema.optional(Schema.NullOr(Schema.String)),
+		/** other dated lines of the record, drawn among the messages by their time */
+		lines: Schema.optional(Schema.Array(StreamLine)),
+		/** what the stream is called, in place of "Thread" */
+		heading: Schema.optional(Schema.String),
 	}),
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
@@ -272,6 +302,7 @@ export const ThreadPanel = Html.component({
 			ToggledResolved: () => $.evolve({ resolvedShown: (shown) => !shown }),
 			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
 			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
+			PressedLine: ({ line, action }) => $.emit(ThreadEvents.PressedLine({ line, action })),
 			ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
 			CanceledReply: () => $.evolve({ replyTo: null }),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
@@ -348,52 +379,80 @@ export const ThreadPanel = Html.component({
 		const replyingTo =
 			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
 		const live = messages.filter((m) => !m.archived).length
+		const lines = h.props.lines ?? []
 		return h.section
-			.attrs({ id: "thread", "aria-label": inDoc ? "Comments" : "Thread", ...sx(styles.thread) })
+			.attrs({
+				id: "thread",
+				"aria-label": h.props.heading ?? (inDoc ? "Comments" : "Thread"),
+				...sx(styles.thread, h.props.lines !== undefined && styles.stream),
+			})
 			.children(
 				// a channel's page names it already: the heading is for a thread under a record
 				h.props.homeType !== "channel" &&
 					h.h2
-						.attrs(sx(styles.head))
+						.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
 						.children(
-							inDoc ? "Comments" : "Thread",
+							h.props.heading ?? (inDoc ? "Comments" : "Thread"),
 							live > 0 &&
 								h.span
 									.attrs(sx(styles.count))
 									.children(`${live} ${live === 1 ? "message" : "messages"}`),
 						),
-				...top.flatMap((first) => [
-					inDoc &&
-						first.spot !== null &&
-						!first.archived &&
-						h.button
-							.key(`quote:${first.id}`)
-							.attrs({
-								type: "button",
-								title: gone.has(first.id)
-									? "These words are no longer in the text"
-									: "Show in the text",
-								"aria-pressed": h.props.open === first.id ? "true" : "false",
-								...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
-							})
-							.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
-							.children(
-								gone.has(first.id) &&
-									h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
-								first.spot.quote,
+				...byTime(
+					top.map((first) => ({
+						at: first.createdAt,
+						view: () => [
+							inDoc &&
+								first.spot !== null &&
+								!first.archived &&
+								h.button
+									.key(`quote:${first.id}`)
+									.attrs({
+										type: "button",
+										title: gone.has(first.id)
+											? "These words are no longer in the text"
+											: "Show in the text",
+										"aria-pressed": h.props.open === first.id ? "true" : "false",
+										...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
+									})
+									.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
+									.children(
+										gone.has(first.id) &&
+											h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
+										first.spot.quote,
+									),
+							messageView(
+								h,
+								first,
+								shown,
+								false,
+								!h.props.archived,
+								inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
 							),
-					messageView(
-						h,
-						first,
-						shown,
-						false,
-						!h.props.archived,
-						inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
-					),
-					...messages
-						.filter((m) => m.parent === first.id)
-						.map((reply) => messageView(h, reply, shown, true, false)),
-				]),
+							...messages
+								.filter((m) => m.parent === first.id)
+								.map((reply) => messageView(h, reply, shown, true, false)),
+						],
+					})),
+					lines.map((line, index) => ({
+						at: line.at,
+						view: () => [
+							streamLine(h, {
+								line,
+								actors,
+								now: shown.now,
+								// joined to the line after it when nothing was said between them
+								joined:
+									index < lines.length - 1 &&
+									!top.some(
+										(m) => m.createdAt > line.at && m.createdAt <= (lines[index + 1]?.at ?? 0),
+									),
+								element: "div",
+								press: (action) => ThreadMessage.PressedLine({ line: line.id, action }),
+							}),
+						],
+					})),
+				),
 				settled > 0 &&
 					h.div.children(
 						Button(h, { size: "sm", emphasis: "ghost" })

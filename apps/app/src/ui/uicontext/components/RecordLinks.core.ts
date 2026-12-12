@@ -28,6 +28,8 @@ export const RecordLinksProps = /* @__PURE__ */ Schema.Struct({
 	can: Can(["attach", "detach"]),
 	/** the app's answer to the last request, by its `request` */
 	outcome: Schema.optional(Schema.NullOr(Outcome)),
+	/** nothing to show yet is one small control, without the words that say so */
+	quiet: Schema.optional(Schema.Boolean),
 })
 export type RecordLinksProps = typeof RecordLinksProps.Type
 

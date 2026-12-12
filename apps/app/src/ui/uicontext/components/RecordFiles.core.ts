@@ -42,6 +42,8 @@ export const RecordFilesProps = /* @__PURE__ */ Schema.Struct({
 	/** which files it takes; any type up to 25 MB by default */
 	accept: Schema.optional(UploadAccept),
 	locale: Schema.optional(Schema.String),
+	/** nothing to show yet is one small control, without the words that say so */
+	quiet: Schema.optional(Schema.Boolean),
 })
 export type RecordFilesProps = typeof RecordFilesProps.Type
 
