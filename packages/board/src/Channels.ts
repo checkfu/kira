@@ -68,6 +68,33 @@ export const NewChannel = Schema.Struct({
 export type NewChannel = typeof NewChannel.Type
 
 const Row = Schema.Struct({ ...Channel.fields, archived: Flag })
+/** BODY_SHOWN: how much of a thread's first message a person's threads list shows. */
+const BODY_SHOWN = 280
+
+/** THREADS_LISTED: the most threads one person's list holds, latest talk first. */
+const THREADS_LISTED = 100
+
+/** A thread in a channel that a person follows, as their threads list shows it. */
+export const ThreadMine = Schema.Struct({
+	/** Its first message, which names the thread. */
+	top: Id,
+	channel: Id,
+	channelTitle: Schema.String,
+	author: Schema.String,
+	/** The start of what the first message says. */
+	body: Schema.String,
+	replies: Schema.Int,
+	/** When it was last replied to, or started if nobody has replied. */
+	lastAt: Schema.Int,
+	/** Replies since the person last looked that aren't their own. */
+	unread: Schema.Int,
+	/** Its channel is muted for the person: its count is not shown. */
+	muted: Schema.Boolean,
+})
+export type ThreadMine = typeof ThreadMine.Type
+
+const ThreadRow = Schema.Struct({ ...ThreadMine.fields, muted: Flag })
+
 const ListedRow = Schema.Struct({ ...ChannelListed.fields, archived: Flag, muted: Flag })
 const COLUMNS =
 	"channels.id, channels.title, channels.description, channels.project, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
@@ -222,6 +249,53 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				`SELECT ${COLUMNS} FROM channels WHERE project = ? AND archived = 0 ORDER BY lower(title), id`,
 				project,
 			).map((row) => ({ ...row, archived: false })),
+
+		/**
+		 * The channel threads a person follows (started, replied to or followed), latest talk
+		 * first: each with its replies and how many are new to them. Only live channels and
+		 * threads whose first message stands. With no read mark, what came before they joined
+		 * is not news.
+		 */
+		threads: (person: string): ReadonlyArray<ThreadMine> =>
+			rows(
+				sql,
+				ThreadRow,
+				`SELECT top.id AS top, top.home AS channel, channels.title AS channelTitle,
+					top.author, substr(top.body, 1, ${BODY_SHOWN}) AS body,
+					(SELECT COUNT(*) FROM messages AS reply
+						WHERE reply.parent = top.id AND reply.archived = 0) AS replies,
+					COALESCE((SELECT MAX(reply.created_at) FROM messages AS reply
+						WHERE reply.parent = top.id AND reply.archived = 0), top.created_at) AS lastAt,
+					(SELECT COUNT(*) FROM messages AS reply
+						WHERE reply.parent = top.id AND reply.archived = 0 AND reply.author != ?1
+							AND reply.created_at > COALESCE(
+								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'message' AND subject = top.id),
+								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS unread,
+					EXISTS (SELECT 1 FROM channel_mutes WHERE person = ?1 AND channel = top.home) AS muted
+				FROM follows
+				JOIN messages AS top ON top.id = follows.subject AND top.home_type = 'channel'
+					AND top.parent IS NULL AND top.archived = 0
+				JOIN channels ON channels.id = top.home AND channels.archived = 0
+				WHERE follows.person = ?1 AND follows.subject_type = 'message' AND follows.following = 1
+				ORDER BY lastAt DESC, top.id
+				LIMIT ${THREADS_LISTED}`,
+				person,
+			).map((row) => ({ ...row, muted: row.muted === 1 })),
+
+		/**
+		 * The person has seen a channel thread's replies up to now: its count clears. Personal
+		 * state: no history, and it never moves back.
+		 */
+		threadSeen: (top: string, actor: Actor): void => {
+			personOnly("Follow", actor)
+			sql.run(
+				`INSERT INTO read_marks (person, subject_type, subject, at) VALUES (?, 'message', ?, ?)
+				ON CONFLICT DO UPDATE SET at = MAX(at, excluded.at)`,
+				actor.by,
+				top,
+				actor.at,
+			)
+		},
 
 		/**
 		 * Mutes a channel for the person, or stops: muted, it tells them only of a mention.

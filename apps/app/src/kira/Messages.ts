@@ -27,6 +27,14 @@ export class ProjectChannels extends UiRpc.QueryService<ProjectChannels>()("kira
 	staleTime: "1 minute",
 }) {}
 
+/** The channel threads the reader follows, latest talk first, with what is new to them. */
+export class ThreadsMine extends UiRpc.QueryService<ThreadsMine>()("kira/ThreadsMine", {
+	group: Api,
+	client: KiraClient,
+	tag: "ThreadsMine",
+	staleTime: "1 minute",
+}) {}
+
 /** The projects whose thread holds a message, latest talk first. */
 export class ProjectThreads extends UiRpc.QueryService<ProjectThreads>()("kira/ProjectThreads", {
 	group: Api,
@@ -304,6 +312,7 @@ export const MessagesData = pipe(
 	// read again by a refresh
 	refreshed(Channels),
 	and(refreshed(ProjectChannels)),
+	and(refreshed(ThreadsMine)),
 	and(refreshed(ProjectThreads)),
 	and(refreshed(Thread)),
 	and(refreshed(GetMessage)),

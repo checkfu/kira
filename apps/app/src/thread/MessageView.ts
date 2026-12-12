@@ -11,7 +11,7 @@ import { withKeyLinks } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { mentionedBotsOf, mentionRuns, typedMentions } from "../Mentions.ts"
 import { OutsideMark } from "../Outside.ts"
-import { codeFromMessageHref } from "../routes.ts"
+import { codeFromMessageHref, messageAnchor } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FileList } from "../ui/uicontext/components/FileList.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
@@ -159,7 +159,12 @@ export const messageView = (
 			: (actors.find((actor) => actor.email === message.by)?.via ?? "a bot")
 	const ghost = { size: "sm", emphasis: "ghost" } as const
 	return h.article
-		.attrs({ "aria-label": `${author}'s message`, ...sx(styles.message, isReply && styles.reply) })
+		.attrs({
+			// a link to a thread lands on it
+			id: messageAnchor(message.id),
+			"aria-label": `${author}'s message`,
+			...sx(styles.message, isReply && styles.reply),
+		})
 		.children(
 			Avatar(h, { id: message.author, name: author }, 20),
 			h.div.attrs(sx(styles.content)).children(

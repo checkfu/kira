@@ -17,6 +17,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
 import { CodeSessionPage } from "./CodeSessionPage.ts"
+import { ThreadsPage } from "./ThreadsPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { CodeMachinesPage } from "./CodeMachinesPage.ts"
@@ -152,6 +153,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Designs: "designs",
 	Design: "designs",
 	Chat: "chat",
+	Threads: "chat",
 	Channel: "chat",
 	Code: "code",
 	CodeInProject: "code",
@@ -312,6 +314,8 @@ export const app = createApp({
 				})
 			case "Chat":
 				return ChatPage(h, { key: "chat", props: { id: null } })
+			case "Threads":
+				return ThreadsPage(h, { key: "threads", props: {} })
 			case "Channel":
 				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
 			case "Dashboards":
@@ -434,7 +438,10 @@ export const app = createApp({
 					return [
 						ChatSidebar(h, {
 							key: "chat-sidebar",
-							props: { current: route._tag === "Channel" ? route.params.id : null },
+							props: {
+								current: route._tag === "Channel" ? route.params.id : null,
+								onThreads: route._tag === "Threads",
+							},
 						}),
 					]
 				case "bots":

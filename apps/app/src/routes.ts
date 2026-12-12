@@ -74,6 +74,8 @@ export const AppRoute = Route.union(
 		/** Code's start, for an issue: the session works on it. Named by the issue's key. */
 		CodeFromIssue: Route.make("/code/issue/:key", { params: { key: Schema.String } }),
 		Chat: Route.make("/chat"),
+		/** The channel threads a person follows. Before Channel, whose id would take it. */
+		Threads: Route.make("/chat/threads"),
 		Channel: Route.make("/chat/:id", { params: { id: Schema.String } }),
 		CodeMachines: Route.make("/code/machines"),
 		/** The open pull requests waiting on a person. */
@@ -155,6 +157,9 @@ export const designHref = (id: string) => AppRoute.print(AppRoute.Design({ param
 export const codeHref = () => AppRoute.print(AppRoute.Code())
 
 export const chatHref = () => AppRoute.print(AppRoute.Chat())
+export const threadsHref = () => AppRoute.print(AppRoute.Threads())
+/** A message's anchor on its page, for a link that lands on it. */
+export const messageAnchor = (id: string) => `message-${id}`
 
 export const channelHref = (id: string) => AppRoute.print(AppRoute.Channel({ params: { id } }))
 

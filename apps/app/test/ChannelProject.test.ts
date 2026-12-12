@@ -3,14 +3,18 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
+import { ThreadsPage } from "../src/ThreadsPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+
+const ADA = "ada@example.com"
 
 // A channel on a real board in memory: muted from its page, and about a project, where the
 // project's page lists it.
@@ -57,6 +61,59 @@ const TheProject = Html.component({
 						}),
 				}),
 		}),
+})
+
+const TheThreads = Html.component({
+	name: "TheThreads",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => ThreadsPage(h, { key: "page", props: {} }),
+				}),
+		}),
+})
+
+describe("a person's threads", () => {
+	it("lists the ones they follow with what is new, each a link to it on its channel", async () => {
+		const { layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Ship it?" },
+				person(BEA, 3),
+				"m1",
+			)
+			made.messages.post(
+				{ id: "r1", homeType: "channel", home: "c1", body: "Yes", parent: "m1" },
+				person(ADA, 4),
+				"r1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			const thread = HtmlLocator.role("link", { name: /Ship it\?/u })
+			yield* page.expect(thread).toHaveAttribute("href", "/chat/c1#message-m1")
+			yield* page.expect(HtmlLocator.label("1 new")).toExist()
+			yield* page.expect(Locator.text("1 reply")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so when there are none", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			yield* page.expect(Locator.text("No threads yet")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("a channel's page", () => {

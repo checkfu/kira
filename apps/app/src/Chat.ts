@@ -4,7 +4,7 @@ import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Command, UiRpc } from "effect/ui"
-import { Channels, InboxOf, KiraClient, ProjectChannels } from "./Kira.ts"
+import { Channels, InboxOf, KiraClient, ProjectChannels, ThreadsMine } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
 
 // Chat's own commands. A channel is a name and a topic; what is said in it is a Thread whose
@@ -90,6 +90,20 @@ export class SeeThread extends Command.Service<SeeThread>()("kira/SeeThread", {
 			const client = yield* KiraClient
 			return ({ type, id }: { readonly type: SubjectType; readonly id: string }) =>
 				Effect.ignore(client.ThreadSeen({ type, id }))
+		}),
+	)
+}
+
+/** The reader has seen a channel thread's replies up to now: its count clears. */
+export class SeeReplies extends Command.Service<SeeReplies>()("kira/SeeReplies", {
+	args: { top: Schema.String },
+	success: Schema.Void,
+	invalidates: () => [ThreadsMine],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			return ({ top }: { readonly top: string }) => Effect.ignore(client.ThreadReplySeen({ top }))
 		}),
 	)
 }
