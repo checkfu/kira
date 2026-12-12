@@ -130,7 +130,6 @@ export const ProjectUpdates = Html.component({
 					: $.evolve({ outcome: pending(request), error: null }).run(
 							PostUpdate.make({
 								update: {
-									id: `update_${crypto.randomUUID().replaceAll("-", "")}`,
 									project: $.props.id,
 									health: $.model.health,
 									description: words.trim(),

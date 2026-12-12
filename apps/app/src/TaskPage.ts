@@ -192,7 +192,7 @@ const refLink = (h: Html.H<TaskPageMessage>, prefix: string, task: TaskRef, inse
 
 const fileSubtask = (parent: string, title: string) =>
 	FileTask.make({
-		task: { id: `task_${crypto.randomUUID().replaceAll("-", "")}`, title, parent },
+		task: { title, parent },
 	}).pipe(
 		Command.match({
 			onSuccess: () => TaskPageMessage.SubtaskSettled({ reason: null }),

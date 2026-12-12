@@ -324,7 +324,6 @@ const DocBody = Html.component({
 				$.evolve({ error: null }).run(
 					CreateDoc.make({
 						doc: {
-							id: `doc_${crypto.randomUUID().replaceAll("-", "")}`,
 							title: "Untitled",
 							home: `doc:${$.props.id}`,
 						},

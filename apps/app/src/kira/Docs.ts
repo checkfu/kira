@@ -22,16 +22,18 @@ export class DocGet extends UiRpc.QueryService<DocGet>()("kira/DocGet", {
 }) {}
 
 export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
-	args: { doc: NewDoc },
+	args: { doc: NewDoc.mapFields(({ id: _, ...fields }) => fields) },
 	success: Doc,
 	error: Failure,
 	invalidates: () => [Docs],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client, keyed) =>
+			(client, keyed, newId) =>
 				({ doc }) =>
-					UiRpc.wrap(keyed((key) => client.DocCreate({ doc, key }))),
+					Effect.flatMap(newId("doc"), (id) =>
+						UiRpc.wrap(keyed((key) => client.DocCreate({ doc: { ...doc, id }, key }))),
+					),
 		),
 	)
 }

@@ -100,10 +100,8 @@ const FadeFresh = Command.make("FadeFresh", { args: { id: Schema.String } }, ({ 
 )
 
 const fileTask = (draft: Writing) => {
-	const taskId = `task_${crypto.randomUUID().replaceAll("-", "")}`
 	return FileTask.make({
 		task: {
-			id: taskId,
 			title: draft.title.trim(),
 			description: draft.description,
 			status: draft.status,
@@ -114,7 +112,7 @@ const fileTask = (draft: Writing) => {
 	}).pipe(
 		Command.match({
 			onSuccess: (task) =>
-				TasksPageMessage.CreatedTask({ id: taskId, number: task.number, title: task.title }),
+				TasksPageMessage.CreatedTask({ id: task.id, number: task.number, title: task.title }),
 			onFailure: (failure) => TasksPageMessage.FailedCreateTask({ reason: failureText(failure) }),
 		}),
 	)

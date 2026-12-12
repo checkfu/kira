@@ -24,13 +24,23 @@ export const withClient = <A>(
 	build: (
 		client: RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>,
 		keyed: Keyed,
+		newId: NewId,
 	) => A,
 ) =>
 	Effect.gen(function* () {
 		const random = yield* SecureRandom.SecureRandom
 		const keyed: Keyed = (send) => Effect.flatMap(random.uuidV4(), send)
-		return build(yield* KiraClient, keyed)
+		const newId: NewId = (prefix) =>
+			Effect.map(random.uuidV4(), (uuid) => `${prefix}_${uuid.replaceAll("-", "")}`)
+		return build(yield* KiraClient, keyed, newId)
 	})
+
+/**
+ * The id of a record about to be made: "task_…", "doc_…". Made here, inside
+ * the command and from the secure random source, never in a screen: a screen
+ * says what to make, and reads the id off the answer.
+ */
+export type NewId = (prefix: string) => Effect.Effect<string>
 
 /** Sends a command with a key made once per intent, so the board runs it once whatever happens on the way. */
 export type Keyed = <A, E>(send: (key: string) => Effect.Effect<A, E>) => Effect.Effect<A, E>

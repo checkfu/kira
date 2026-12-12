@@ -8,7 +8,7 @@ import { NewUpdate, Update } from "@kira/board/Updates"
 import { Value } from "@kira/board/Sql"
 import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
 import { Id } from "@kira/board/Values"
-import { pipe, Option, Schema } from "effect"
+import { Effect, pipe, Option, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
@@ -100,7 +100,7 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 }
 
 export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
-	args: { task: NewTask },
+	args: { task: NewTask.mapFields(({ id: _, ...fields }) => fields) },
 	success: Task,
 	error: Failure,
 	// a subtask shows on its parent's page
@@ -108,9 +108,11 @@ export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client, keyed) =>
+			(client, keyed, newId) =>
 				({ task }) =>
-					UiRpc.wrap(keyed((key) => client.TaskFile({ task, key }))),
+					Effect.flatMap(newId("task"), (id) =>
+						UiRpc.wrap(keyed((key) => client.TaskFile({ task: { ...task, id }, key }))),
+					),
 		),
 	)
 }
@@ -134,16 +136,18 @@ export class UpdatesOf extends UiRpc.QueryService<UpdatesOf>()("kira/Updates", {
 
 /** Posts an update on a project; the project's health in lists follows it. */
 export class PostUpdate extends Command.Service<PostUpdate>()("kira/PostUpdate", {
-	args: { update: NewUpdate },
+	args: { update: NewUpdate.mapFields(({ id: _, ...fields }) => fields) },
 	success: Update,
 	error: Failure,
 	invalidates: ({ update }) => [UpdatesOf.entry({ project: update.project }), Projects],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client, keyed) =>
+			(client, keyed, newId) =>
 				({ update }) =>
-					UiRpc.wrap(keyed((key) => client.UpdatePost({ update, key }))),
+					Effect.flatMap(newId("update"), (id) =>
+						UiRpc.wrap(keyed((key) => client.UpdatePost({ update: { ...update, id }, key }))),
+					),
 		),
 	)
 }
@@ -272,16 +276,18 @@ export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
 }
 
 export class CreateProject extends Command.Service<CreateProject>()("kira/CreateProject", {
-	args: { project: NewProject },
+	args: { project: NewProject.mapFields(({ id: _, ...fields }) => fields) },
 	success: Project,
 	error: Failure,
 	invalidates: () => [Projects],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client, keyed) =>
+			(client, keyed, newId) =>
 				({ project }) =>
-					UiRpc.wrap(keyed((key) => client.ProjectCreate({ project, key }))),
+					Effect.flatMap(newId("project"), (id) =>
+						UiRpc.wrap(keyed((key) => client.ProjectCreate({ project: { ...project, id }, key }))),
+					),
 		),
 	)
 }

@@ -81,10 +81,8 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 })
 
 const createProject = (draft: ProjectWriting) => {
-	const projectId = `project_${crypto.randomUUID().replaceAll("-", "")}`
 	return CreateProject.make({
 		project: {
-			id: projectId,
 			title: draft.title.trim(),
 			description: draft.description,
 			status: draft.status,
@@ -95,7 +93,7 @@ const createProject = (draft: ProjectWriting) => {
 		},
 	}).pipe(
 		Command.match({
-			onSuccess: () => ProjectsPageMessage.CreatedProject({ id: projectId }),
+			onSuccess: (project) => ProjectsPageMessage.CreatedProject({ id: project.id }),
 			onFailure: (failure) =>
 				ProjectsPageMessage.FailedCreateProject({ reason: failureText(failure) }),
 		}),

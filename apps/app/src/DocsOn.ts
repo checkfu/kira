@@ -81,7 +81,6 @@ export const DocsOn = Html.component({
 				$.evolve({ error: null }).run(
 					CreateDoc.make({
 						doc: {
-							id: `doc_${crypto.randomUUID().replaceAll("-", "")}`,
 							title: "Untitled",
 							...($.props.homeType === "task"
 								? { home: `task:${$.props.home}` }

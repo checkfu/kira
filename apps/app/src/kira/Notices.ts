@@ -68,9 +68,11 @@ export class AskNotifyPermission extends Command.Service<AskNotifyPermission>()(
 		Effect.succeed(() =>
 			typeof Notification === "undefined"
 				? Effect.succeed("unsupported")
-				: Effect.promise(() => Notification.requestPermission()).pipe(
-						Effect.orElseSucceed(() => notifyPermission()),
-					),
+				: // a browser that turns the question down outright answers with what it already allows
+					Effect.tryPromise({
+						try: () => Notification.requestPermission(),
+						catch: () => "NotAsked",
+					}).pipe(Effect.orElseSucceed(() => notifyPermission())),
 		),
 	)
 }

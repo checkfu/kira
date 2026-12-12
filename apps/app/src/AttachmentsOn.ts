@@ -65,7 +65,6 @@ export const AttachmentsOn = Html.component({
 				$.evolve({ outcome: pending(request) }).run(
 					AttachLink.make({
 						attachment: {
-							id: `attachment_${crypto.randomUUID().replaceAll("-", "")}`,
 							homeType: $.props.homeType,
 							home: $.props.home,
 							address: url,
