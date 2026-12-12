@@ -527,4 +527,23 @@ CREATE INDEX amended_field ON amended (type, record, field);
 DROP TRIGGER doc_saves_removed;
 DROP TABLE doc_saves;
 `,
+	`
+-- Saved views: a person's own named lists (Views.ts). Personal state, like stars: outside
+-- history. home is 'all', 'mine' or a project's id; chosen is the filter bar's picks as JSON.
+CREATE TABLE views (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	name TEXT NOT NULL,
+	home TEXT NOT NULL,
+	tab TEXT NOT NULL,
+	chosen TEXT NOT NULL,
+	layout TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX views_owner ON views (owner, created_at);
+-- a purged project's views go with it
+CREATE TRIGGER views_project_removed AFTER DELETE ON projects BEGIN
+	DELETE FROM views WHERE home = old.id;
+END;
+`,
 ]

@@ -359,6 +359,7 @@ describe("the server's answers", () => {
 				PurgeContact: refusedTag(api.ContactPurge({ id: "c", key: "z" }, CLAUDE)),
 				Emoji: refusedTag(api.EmojiSet({ message: "m", emoji: "👍", on: true }, CLAUDE)),
 				Star: refusedTag(api.StarSet({ type: "task", id: "t", on: true }, CLAUDE)),
+				View: refusedTag(api.ViewDelete({ id: "v" }, CLAUDE)),
 				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),
 				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
 				AnswerApproval: refusedTag(api.ApprovalAnswer({ id: "none", yes: true }, CLAUDE)),

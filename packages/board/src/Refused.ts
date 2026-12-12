@@ -29,6 +29,7 @@ export const RefusalTag = Schema.Literals([
 	"NotInvited",
 	"LastPerson",
 	"ReadOnlyAgent",
+	"TooMany",
 ])
 export type RefusalTag = typeof RefusalTag.Type
 
@@ -58,6 +59,7 @@ export const REFUSALS = {
 	Paused: "This agent is paused. Its person can resume it in Kira; signing in again won't.",
 	ReadOnlyAgent:
 		"This agent may read and post messages, not change things. Its person can allow it in Kira.",
+	TooMany: "There are already as many of these as can be kept. Remove one first.",
 } satisfies { readonly [Tag in RefusalTag]: string }
 
 export class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()(
@@ -103,6 +105,7 @@ export const REFUSAL_STATUS = {
 	NotInvited: 403,
 	LastPerson: 409,
 	ReadOnlyAgent: 403,
+	TooMany: 409,
 } satisfies { readonly [Tag in RefusalTag]: number }
 
 /**

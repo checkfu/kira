@@ -25,6 +25,7 @@ const TABLES = [
 	"links",
 	"updates",
 	"stars",
+	"views",
 	"files",
 	"contacts",
 	"emoji",
