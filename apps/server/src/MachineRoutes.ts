@@ -28,6 +28,7 @@ import * as Schema from "effect/Schema"
  * machine's sign-in and named the machine and its owner in the headers:
  *
  *   GET  /machine/sessions   the live sessions on this machine → { sessions }
+ *   GET  /machine/projects?name=…  the live projects with that name → { projects: [{ id, title }] }
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
  *   POST /machine/told       { session, state, why? }: how the session's coding agent stands,
  *                            and with "ended" before a terminal, why it could not start
@@ -38,7 +39,8 @@ import * as Schema from "effect/Schema"
  *
  * A machine acts as nobody but its owner, and only to say where a session's
  * terminal is and how it stands. It reads no task, message or file, and nothing of a terminal
- * passes through here.
+ * passes through here. Of projects it learns an id and a name: the ones its sessions are filed
+ * under, and one its person names to it, so it can keep a folder of its own for each.
  */
 
 /** What a gate answers: the thing asked for, or why not, as an HTTP status and a sentence. */
@@ -122,6 +124,29 @@ export const makeMachineRoutes = (board: Board) => {
 		}))
 	})
 
+	/** A project as a machine is told of it: its id and its name, nothing else. */
+	const projectOf = (id: string | null) => {
+		const project = id === null ? undefined : board.projects.get(id)
+		return project === undefined ? null : { id: project.id, title: project.title }
+	}
+	/** The live projects with this name, any case: for a machine to learn the id of one its person named. */
+	const projects = Effect.gen(function* () {
+		const caller = yield* calling
+		const request = yield* HttpServerRequest
+		const name = (new URL(request.url, "http://kira").searchParams.get("name") ?? "")
+			.trim()
+			.toLowerCase()
+		return answer(caller, () => ({
+			projects:
+				name === ""
+					? []
+					: board.projects
+							.list({ name }, { take: 50 })
+							.entries.filter((project) => project.title.trim().toLowerCase() === name)
+							.map((project) => ({ id: project.id, title: project.title })),
+		}))
+	})
+
 	const sessions = Effect.map(calling, (caller) =>
 		answer(caller, ({ machine }) => ({
 			sessions: board.code.onMachine(machine.id).map((session) => ({
@@ -132,6 +157,8 @@ export const makeMachineRoutes = (board: Board) => {
 				state: session.state,
 				// what to ask first, only until its terminal has started
 				prompt: session.terminal === null ? session.prompt : null,
+				// the project it is filed under: the machine may keep a folder of its own for it
+				project: projectOf(session.project),
 			})),
 		})),
 	)
@@ -218,6 +245,9 @@ export const makeMachineRoutes = (board: Board) => {
 		route: (path: string, method: string) => {
 			if (path === "/machine/sessions" && method === "GET") {
 				return Option.some(sessions)
+			}
+			if (path === "/machine/projects" && method === "GET") {
+				return Option.some(projects)
 			}
 			if (path === "/machine/placed" && method === "POST") {
 				return Option.some(placed)
