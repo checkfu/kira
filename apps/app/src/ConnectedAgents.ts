@@ -1,3 +1,4 @@
+import { fullDay } from "./Dates.ts"
 import { AgentId } from "@kira/board/Agents"
 import type { Agent } from "@kira/board/Agents"
 import { Command, UiSchema } from "effect/ui"
@@ -5,7 +6,16 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Agents, DisconnectAgent, failureText, GetMe, People, peopleOf, SetAgent } from "./Kira.ts"
+import {
+	Agents,
+	DisconnectAgent,
+	failureText,
+	GetMe,
+	People,
+	peopleOf,
+	SetAgent,
+	nameOf,
+} from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
@@ -67,8 +77,6 @@ const styles = stylex.create({
 	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
-const day = (at: number) => new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" })
-
 /** A person's connected agents, with pause, write, trust and disconnect for each. */
 export const ConnectedAgents = Html.component({
 	name: "ConnectedAgents",
@@ -110,7 +118,6 @@ export const ConnectedAgents = Html.component({
 	},
 	view: (h, model) => {
 		const people = peopleOf(h.queries.people)
-		const nameOf = (email: string) => people.find((p) => p.email === email)?.name ?? email
 		const agents: ReadonlyArray<Agent> = Option.getOrElse(
 			AsyncResult.value(h.queries.agents),
 			() => [],
@@ -152,7 +159,7 @@ export const ConnectedAgents = Html.component({
 												h.span
 													.attrs(sx(styles.hint))
 													.children(
-														`Acts for ${nameOf(agent.owner)} · connected ${day(agent.connectedAt)}${agent.paused ? " · paused: its calls are refused" : ""}`,
+														`Acts for ${nameOf(people, agent.owner)} · connected ${fullDay(agent.connectedAt)}${agent.paused ? " · paused: its calls are refused" : ""}`,
 													),
 											),
 										Button(h, { size: "sm", emphasis: "outline" })

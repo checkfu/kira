@@ -1,7 +1,6 @@
 import type { ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
 import type { TaskListed } from "@kira/board/Tasks"
-import type { Change } from "@kira/board/Values"
 import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Actor, Person } from "../Task.ts"
@@ -115,13 +114,26 @@ export const actorsOf = (people: PeopleResult, agents: AgentsResult): ReadonlyAr
 	]
 }
 
-/** Who made a change, as history says it: "Ada", or "Ada via Claude". */
-export const actorName = (actors: ReadonlyArray<Actor>, line: Change): string => {
+/** A person's name by their email: "Ada", the email's first part for someone unknown, "no one" for nobody. */
+export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
+	email === null
+		? "no one"
+		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
+
+/**
+ * Who did a thing, as every screen says it: "Ada", or "Ada via Claude" when
+ * one of the reader's own agents did it for her, or "Ada via an agent" for
+ * an agent the page doesn't know.
+ */
+export const actorName = (
+	actors: ReadonlyArray<Actor>,
+	line: { readonly by: string | null; readonly for?: string | null; readonly kind?: string | null },
+): string => {
 	const known = actors.find((actor) => actor.email === line.by)
 	if (known !== undefined) {
 		return known.via === undefined ? known.name : `${known.name} via ${known.via}`
 	}
-	const person = actors.find((actor) => actor.email === line.for)?.name ?? line.for ?? line.by
+	const person = nameOf(actors, line.for ?? line.by)
 	return line.kind === "agent" ? `${person} via an agent` : person
 }
 
