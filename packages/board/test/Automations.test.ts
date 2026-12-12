@@ -447,3 +447,124 @@ describe("automations", () => {
 		})
 	})
 })
+
+/** A run by hand, as Ada. */
+const manual = (made: ReturnType<typeof on>, key: string, at: number) =>
+	made.automations.runNow("a1", ada(at), key)
+
+describe("running on Checkfu", () => {
+	it("sends the live version first, then starts its runs one at a time, oldest first", () => {
+		const made = on()
+		manual(made, "k1", 20)
+		manual(made, "k2", 21)
+		const first = made.automations.work()
+		assert.deepStrictEqual(
+			first.send.map((each) => [each.id, each.checkfuId, "graph" in each.translated]),
+			[["a1", null, true]],
+		)
+		// nothing starts before Checkfu holds the version its runs are pinned to
+		assert.deepStrictEqual(first.start, [])
+		made.automations.sent("a1", "aut_1", first.send[0]?.digest ?? "")
+		const next = made.automations.work()
+		assert.deepStrictEqual(next.send, [])
+		assert.deepStrictEqual(
+			next.start.map((each) => [each.run.id, each.checkfuId]),
+			[["a1.1", "aut_1"]],
+		)
+		made.automations.started("a1.1", "run_1", 30)
+		const going = made.automations.work()
+		assert.deepStrictEqual(going.start, [])
+		assert.deepStrictEqual(going.follow, [
+			{ run: "a1.1", checkfuRun: "run_1", budget: 200, on: true },
+		])
+		made.automations.mirrored("a1.1", { waitingOn: "approve", spent: 3 }, 31)
+		assert.strictEqual(made.automations.run("a1.1")?.state, "waiting")
+		made.automations.ended("a1.1", "done", 4, 40)
+		const ended = made.automations.run("a1.1")
+		assert.deepStrictEqual([ended?.state, ended?.endedHow, ended?.spent], ["ended", "done", 4])
+		assert.deepStrictEqual(
+			made.automations.work().start.map((each) => each.run.id),
+			["a1.2"],
+		)
+		// told twice, a run ends once
+		made.automations.ended("a1.1", "failed", 9, 41)
+		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "done")
+	})
+
+	it("turns itself off after failures in a row at its limit, and its queued runs never start", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		for (const n of [1, 2, 3]) {
+			manual(made, `k${n}`, 20 + n)
+		}
+		manual(made, "k4", 24)
+		for (const n of [1, 2, 3]) {
+			made.automations.started(`a1.${n}`, `run_${n}`, 30 + n)
+			made.automations.ended(`a1.${n}`, n === 2 ? "over_budget" : "failed", 0, 40 + n)
+		}
+		assert.strictEqual(made.automations.get("a1")?.on, false)
+		const stopped = made.automations.run("a1.4")
+		assert.deepStrictEqual([stopped?.state, stopped?.endedHow], ["ended", "stopped"])
+		assert.deepStrictEqual(made.automations.work().start, [])
+	})
+
+	it("starts the count again after a run that does not fail", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		const hows = ["failed", "failed", "done", "failed", "failed"] as const
+		hows.forEach((how, index) => {
+			manual(made, `k${index}`, 20 + index)
+			made.automations.started(`a1.${index + 1}`, `run_${index}`, 30 + index)
+			made.automations.ended(`a1.${index + 1}`, how, 0, 40 + index)
+		})
+		assert.strictEqual(made.automations.get("a1")?.on, true)
+	})
+
+	it("ends queued runs that will never start: turned off, or pinned to an older version", () => {
+		const made = on()
+		manual(made, "k1", 20)
+		const saved = made.automations.saveDraft("a1", 1, { ...morning, budget: 20 }, ada(21), "d2")
+		made.automations.turnOn("a1", 2, saved.digest, {}, ada(22), "on2")
+		manual(made, "k2", 23)
+		made.automations.tidy(24)
+		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "stopped")
+		assert.strictEqual(made.automations.run("a1.2")?.state, "queued")
+		made.automations.turnOff("a1", ada(25), "off")
+		made.automations.tidy(26)
+		assert.strictEqual(made.automations.run("a1.2")?.endedHow, "stopped")
+		assert.deepStrictEqual(
+			made.automations.triggers("a1").map((each) => each.why),
+			["It was turned off.", "A newer version was turned on before it started."],
+		)
+	})
+
+	it("turns off one Checkfu cannot run, saying why", () => {
+		const made = board()
+		made.automations.create({ id: "a2", title: "Other" }, ada(10), "a2")
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				steps: {
+					...morning.steps,
+					post: { kind: "web", method: "POST", url: "https://hooks.example.com/kira", next: "x" },
+					x: { kind: "sub", automation: "a2", next: null },
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+		manual(made, "k1", 20)
+		const sending = made.automations.work().send[0]
+		assert.ok(sending !== undefined && "problems" in sending.translated)
+		made.automations.unsendable(
+			"a1",
+			"problems" in sending.translated ? sending.translated.problems : [],
+			21,
+		)
+		assert.strictEqual(made.automations.get("a1")?.on, false)
+		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "stopped")
+	})
+})

@@ -1,6 +1,7 @@
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange } from "@kira/board/CodeFeed"
+import type { Graph } from "@kira/board/AutomationGraph"
 import * as Config from "effect/Config"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -79,6 +80,21 @@ export const covers = (targets: ReadonlyArray<string>, repo: string): boolean =>
 	targets.includes(repo)
 
 const Created = Schema.Struct({ id: Schema.String })
+
+/** A run on Checkfu, with the fields Kira mirrors; the rest are ignored. */
+export const CheckfuRun = Schema.Struct({
+	id: Schema.String,
+	status: Schema.String,
+	wait: Schema.optional(Schema.Struct({ node: Schema.String, kind: Schema.String })),
+	steps: Schema.Array(
+		Schema.Struct({
+			node: Schema.String,
+			input_tokens: Schema.optional(Schema.Finite),
+			guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
+		}),
+	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+})
+export type CheckfuRun = typeof CheckfuRun.Type
 
 const Block = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })
 
@@ -662,7 +678,87 @@ export const makeCheckfu = (
 				),
 			)
 
+		/**
+		 * An automation's copy on Checkfu: made the first time with this digest as its idempotency key,
+		 * so a lost answer never leaves two; after that its workflow is replaced. Agent steps run as the
+		 * agent of the first model the host lists, in Kira's environment.
+		 */
+		const twin = (options: {
+			readonly kiraId: string
+			readonly title: string
+			readonly digest: string
+			readonly checkfuId: string | null
+			readonly graph: Graph
+		}) =>
+			Effect.gen(function* () {
+				const name = options.title.slice(0, 200)
+				if (options.checkfuId !== null) {
+					yield* send(
+						HttpClientRequest.post(`/v1/automations/${options.checkfuId}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ name, ...options.graph }),
+						),
+					)
+					return options.checkfuId
+				}
+				const model = (yield* models())[0]
+				if (model === undefined) {
+					return yield* new CheckfuError({
+						status: 409,
+						message: "The host lists no model to run with.",
+					})
+				}
+				const made = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/automations").pipe(
+						HttpClientRequest.setHeader(
+							"idempotency-key",
+							`kira-automation-${options.kiraId}-${options.digest}`,
+						),
+						HttpClientRequest.bodyJsonUnsafe({
+							name,
+							agent: yield* agentFor(model),
+							environment_id: yield* environmentId,
+							initial_events: [userMessage(name)],
+							metadata: { kira_automation: options.kiraId },
+							...options.graph,
+						}),
+					),
+				)
+				return made.id
+			})
+
+		/** Queues a run with this input; the Kira run's id is the idempotency key, so a retry is one run. */
+		const runAutomation = (checkfuId: string, run: string, input: unknown) =>
+			Effect.map(
+				json(
+					Created,
+					HttpClientRequest.post(`/v1/automations/${checkfuId}/run_with_input`).pipe(
+						HttpClientRequest.setHeader("idempotency-key", `kira-run-${run}`),
+						HttpClientRequest.bodyJsonUnsafe({ input }),
+					),
+				),
+				(queued) => queued.id,
+			)
+
+		/** How a run stands on Checkfu: read when asked, never kept. */
+		const automationRun = (checkfuRun: string) =>
+			json(CheckfuRun, HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}`))
+
+		/** Stops a run; one already over stays as it ended. */
+		const cancelRun = (checkfuRun: string) =>
+			send(HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/cancel`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 409,
+					() => Effect.void,
+				),
+			)
+
 		return {
+			twin,
+			runAutomation,
+			automationRun,
+			cancelRun,
 			start,
 			models,
 			environments,

@@ -1,0 +1,182 @@
+import { assert, describe, it } from "vitest"
+import { graphOf } from "../src/AutomationGraph.ts"
+import type { Definition } from "../src/Automations.ts"
+
+const definition = (
+	steps: Definition["steps"],
+	start = Object.keys(steps)[0] ?? "a",
+): Definition => ({
+	trigger: { kind: "manual" },
+	start,
+	steps,
+	bot: "bot_1",
+	budget: 100,
+})
+const none = () => undefined
+
+describe("an automation as Checkfu's workflow", () => {
+	it("makes one node per step under its own id, texts as they are", () => {
+		const made = graphOf(
+			definition({
+				fetch: {
+					kind: "web",
+					method: "GET",
+					url: "https://status.example/{{trigger.body.service}}",
+					next: "check",
+					failed: "done",
+				},
+				check: {
+					kind: "if",
+					rules: [{ when: "{{nodes.fetch.output.down}}", next: "tell" }],
+					otherwise: "done",
+				},
+				tell: { kind: "agent", prompt: "Say what is down: {{nodes.fetch.output}}", next: "pause" },
+				pause: { kind: "wait", seconds: 60, next: "ask" },
+				ask: { kind: "approve", message: "Page the on-call?", yes: "done", no: null },
+				done: { kind: "end", result: "{{nodes.tell.output}}" },
+			}),
+			none,
+		)
+		assert.deepStrictEqual(made, {
+			graph: {
+				start: "fetch",
+				nodes: {
+					fetch: {
+						type: "http",
+						method: "GET",
+						url: "https://status.example/{{trigger.body.service}}",
+						then: { out: "check", error: "done" },
+					},
+					check: {
+						type: "if",
+						cases: [
+							{
+								when: {
+									any: [
+										{ value: "{{nodes.fetch.output.down}}", op: "equals", to: true },
+										{ value: "{{nodes.fetch.output.down}}", op: "equals", to: "true" },
+									],
+								},
+								then: "tell",
+							},
+						],
+						else: "done",
+					},
+					tell: {
+						type: "agent",
+						prompt: "Say what is down: {{nodes.fetch.output}}",
+						then: { done: "pause", needs_action: null, error: null },
+					},
+					pause: { type: "wait", for: 60, then: { out: "ask" } },
+					ask: {
+						type: "approve",
+						message: "Page the on-call?",
+						then: { approved: "done", declined: null, timed_out: null },
+					},
+					done: { type: "end", result: "{{nodes.tell.output}}" },
+				},
+			},
+		})
+	})
+
+	it("asks yes or no, or chooses among named answers; unsure ends the run", () => {
+		const yesNo = graphOf(
+			definition({
+				d: { kind: "decide", question: "Is it urgent?", paths: { yes: "e", no: null } },
+				e: { kind: "end" },
+			}),
+			none,
+		)
+		assert.deepStrictEqual("graph" in yesNo && yesNo.graph.nodes["d"], {
+			type: "decide",
+			input: "{{trigger.body}}",
+			question: { type: "yes_no", ask: "Is it urgent?" },
+			then: { yes: "e", no: null, unsure: null },
+		})
+		const choose = graphOf(
+			definition({
+				d: {
+					kind: "decide",
+					question: "Which team?",
+					paths: { billing: "e", sign_in: null, other: null },
+				},
+				e: { kind: "end" },
+			}),
+			none,
+		)
+		assert.deepStrictEqual("graph" in choose && choose.graph.nodes["d"], {
+			type: "decide",
+			input: "{{trigger.body}}",
+			question: {
+				type: "choose",
+				ask: "Which team?",
+				options: { billing: "billing", sign_in: "sign in", other: "other" },
+			},
+			then: { billing: "e", sign_in: null, other: null, unsure: null },
+		})
+		assert.deepStrictEqual(
+			graphOf(
+				definition({ d: { kind: "decide", question: "?", paths: { "Not sure": null, no: null } } }),
+				none,
+			),
+			{
+				problems: [
+					{
+						step: "d",
+						why: 'The answer "Not sure" must be lower-case letters, digits and _, starting with a letter.',
+					},
+				],
+			},
+		)
+	})
+
+	it("puts a loop's step inside it, and runs another automation by its Checkfu id", () => {
+		const made = graphOf(
+			definition({
+				each: {
+					kind: "loop",
+					items: "{{trigger.body.urls}}",
+					max: 10,
+					each: "ping",
+					next: "other",
+				},
+				ping: { kind: "web", method: "POST", url: "{{trigger.item}}", body: "{}", next: null },
+				other: { kind: "sub", automation: "a2", next: null },
+			}),
+			(id) => (id === "a2" ? "aut_2" : undefined),
+		)
+		assert.deepStrictEqual(made, {
+			graph: {
+				start: "each",
+				nodes: {
+					each: {
+						type: "each",
+						items: "{{trigger.body.urls}}",
+						max_items: 10,
+						do: { type: "http", method: "POST", url: "{{trigger.item}}", body: "{}" },
+						then: { out: "other", error: null },
+					},
+					other: { type: "run", automation_id: "aut_2", then: { out: null, error: null } },
+				},
+			},
+		})
+	})
+
+	it("says what it cannot send yet: tools, steps Checkfu lacks, an automation never turned on", () => {
+		const made = graphOf(
+			definition({
+				t: { kind: "tool", connection: "c1", tool: "send", input: {}, next: "s" },
+				s: { kind: "sub", automation: "a9", next: "x" },
+				x: { kind: "transform", template: "{{trigger.body}}", next: null },
+			}),
+			none,
+		)
+		assert.deepStrictEqual(made, {
+			problems: [
+				{ step: "t", why: "A tool step needs a connected app, which Kira does not hold yet." },
+				{ step: "s", why: "It runs a9, which has not been turned on yet." },
+				{ step: "x", why: "Checkfu cannot run a transform step yet." },
+			],
+		})
+	})
+})
