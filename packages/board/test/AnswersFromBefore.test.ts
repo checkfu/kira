@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet } from "../src/Api.ts"
 import { LayerTold } from "../src/Designs.ts"
-import { InboxNotice } from "../src/Notices.ts"
+import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
@@ -55,5 +55,11 @@ describe("an answer from the version before", () => {
 		const { runs, triggers } = AutomationGet.successSchema.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ runs, triggers }))
 		assert.deepStrictEqual(read({}), { runs: [], triggers: [] })
+	})
+
+	it("reads an inbox from before automations told anyone anything", () => {
+		const { automations } = Inbox.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ automations }))
+		assert.deepStrictEqual(read({}), { automations: [] })
 	})
 })

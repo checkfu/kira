@@ -607,6 +607,10 @@ export const handlers = (
 			change("NotificationsSet", headers, (actor) => board.notices.setSettings({ browser }, actor)),
 		InboxRead: (_, { headers }) =>
 			read("InboxRead", headers, (actor) => board.notices.inbox(actor.for ?? actor.by)),
+		AutomationNoticeMark: ({ id, state }, { headers }) =>
+			change("AutomationNoticeMark", headers, (actor) =>
+				board.notices.markFromAutomation(id, state, actor),
+			),
 		NoticeMark: ({ id, state }, { headers }) =>
 			change("NoticeMark", headers, (actor) => board.notices.mark(id, state, actor)),
 		Following: ({ type, id }, { headers }) =>

@@ -1190,6 +1190,13 @@ export class NoticeMark extends Rpc.make("NoticeMark", {
 	error: Refused,
 }) {}
 
+/** Marks what an automation told the caller read, unread or done. */
+export class AutomationNoticeMark extends Rpc.make("AutomationNoticeMark", {
+	payload: { id: Schema.Int, state: NoticeState },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Whether the caller follows an issue's or project's thread. */
 export class Following extends Rpc.make("Following", {
 	payload: { type: SubjectType, id: Id },
@@ -1511,6 +1518,7 @@ export const Api = RpcGroup.make(
 	NotificationsGet,
 	NotificationsSet,
 	NoticeMark,
+	AutomationNoticeMark,
 	Following,
 	FollowSet,
 	ThreadSeen,
