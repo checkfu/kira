@@ -8,12 +8,7 @@ const RUNNING = { _tag: "Running", terminal: "t7" } as const
 const lives: ReadonlyArray<
 	readonly [CodeLife, ReturnType<typeof readingOf>, string | null, boolean]
 > = [
-	[
-		{ _tag: "Starting" },
-		{ status: "setup", activity: "Starting on its machine" },
-		"starting",
-		true,
-	],
+	[{ _tag: "Starting" }, { status: "setup", activity: "Starting" }, "starting", true],
 	[
 		{ _tag: "NotStarted", why: "tool_missing" },
 		{ status: "stopped", activity: "Didn't start" },

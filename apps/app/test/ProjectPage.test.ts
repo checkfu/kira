@@ -4,8 +4,8 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { ProjectPage } from "../src/ProjectPage.ts"
+import { assert, describe, it } from "vitest"
+import { NOT_A_REPO, ProjectPage } from "../src/ProjectPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -64,5 +64,26 @@ describe("a project's page", () => {
 			yield* page.expect(heading("Thread")).toBeAbsent()
 			yield* page.expect(Locator.text("Shipping Friday")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("keeps the project's repository: a pasted address is tidied and saved, and what is not one is said", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const repo = HtmlLocator.label("Repository")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(repo).toHaveValue("")
+			yield* page.change(repo, "acme/api")
+			yield* page.expect(Locator.text(NOT_A_REPO)).toExist()
+			assert.strictEqual(board.projects.get("p1")?.repo, null)
+			yield* page.change(repo, "https://github.com/acme/api.git")
+			yield* page.expect(repo).toHaveValue("https://github.com/acme/api")
+			assert.strictEqual(board.projects.get("p1")?.repo, "https://github.com/acme/api")
+			// emptied, the project has none again
+			yield* page.change(repo, "")
+			yield* page.expect(repo).toHaveValue("")
+			assert.strictEqual(board.projects.get("p1")?.repo, null)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

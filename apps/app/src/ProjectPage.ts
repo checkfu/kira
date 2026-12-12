@@ -38,6 +38,8 @@ import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
+import { repoFrom } from "@kira/board/Projects"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import type { IssueListed } from "@kira/board/Issues"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
@@ -92,6 +94,7 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
+	ChangedRepo: { repo: Schema.String },
 	ClickedCopy: {
 		text: Schema.String,
 		title: Schema.String,
@@ -106,7 +109,12 @@ type ProjectPageMessage = typeof ProjectPageMessage.Type
 
 /** A page too narrow for its properties beside it. */
 
+/** Said when what was typed for a repository is not one's address. */
+export const NOT_A_REPO = "A repository is its whole address, like https://github.com/owner/name."
+
 const styles = stylex.create({
+	repo: { display: "grid", gap: "4px", paddingBlockStart: "8px" },
+	repoLabel: { color: color.muted, fontSize: "12px" },
 	summary: {
 		display: "flex",
 		alignItems: "center",
@@ -215,6 +223,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 	leadField(people),
 	{ key: "start", label: "Start date", kind: "date" },
 	{ key: "target", label: "Target date", kind: "date" },
+	{ key: "repo", label: "Repository", kind: "url" },
 ]
 
 export const ProjectPage = Html.component({
@@ -285,6 +294,16 @@ export const ProjectPage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
 				},
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
+				ChangedRepo: ({ repo }) => {
+					if (repo.trim() === "") {
+						return shown()?.repo === null ? $.model : save({ repo: null })
+					}
+					const address = repoFrom(repo)
+					if (address === undefined) {
+						return $.evolve({ error: NOT_A_REPO })
+					}
+					return address === shown()?.repo ? $.model : save({ repo: address })
+				},
 				ClickedCopy: ({ text, title, here }) =>
 					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
 				ClickedArchive: ({ archived }) => {
@@ -599,6 +618,21 @@ const projectView = (
 				},
 				look: "rows",
 			}),
+			// where its code is kept: coding sessions of the project work on it
+			h.label.attrs(sx(styles.repo)).children(
+				h.span.attrs(sx(styles.repoLabel)).children("Repository"),
+				Input(h, { size: "sm" })
+					.attrs({
+						type: "url",
+						inputmode: "url",
+						autocomplete: "off",
+						spellcheck: "false",
+						placeholder: "https://github.com/owner/name",
+						...(project.archived ? { disabled: "" } : {}),
+					})
+					.value(project.repo ?? "")
+					.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value })),
+			),
 		],
 	})
 

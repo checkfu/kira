@@ -59,17 +59,17 @@ describe("Code's sidebar", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.expect(Locator.text("Fix login")).toExist()
-			yield* page.expect(Locator.text("Starting on its machine")).toExist()
+			yield* page.expect(Locator.text("Starting")).toExist()
 			// the machine could not start it: a reading, which writes no history and still moves the pulse
 			board.code.told("s1", "ended", person(BEA, 4), 4, "tool_missing")
 			// time alone shows nothing new
 			yield* TestClock.adjust("1 minute")
-			yield* page.expect(Locator.text("Starting on its machine")).toExist()
+			yield* page.expect(Locator.text("Starting")).toExist()
 			yield* pulse
 			yield* TestHost.settle
 			yield* TestClock.adjust("2 seconds")
 			yield* page.expect(Locator.text("Didn't start")).toExist()
-			yield* page.expect(Locator.text("Starting on its machine")).toBeAbsent()
+			yield* page.expect(Locator.text("Starting")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

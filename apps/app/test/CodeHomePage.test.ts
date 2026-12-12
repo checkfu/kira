@@ -45,6 +45,29 @@ const Home = Html.component({
 		}),
 })
 
+/** Code's start in the project "p1", as the shell draws it. */
+const InProject = Html.component({
+	name: "InProject",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeHome(h, { key: "page", props: { project: "p1", from: null } }),
+						}),
+				}),
+		}),
+})
+
 /** Code's start from the message "m1", as the shell draws it. */
 const FromMessage = Html.component({
 	name: "FromMessage",
@@ -68,6 +91,19 @@ const FromMessage = Html.component({
 		}),
 })
 
+/** A workspace with a host and the project "p1", with this repository or none. */
+const seeded = (repo: string | null) =>
+	world(
+		(board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			if (repo !== null) {
+				board.projects.edit("p1", "repo", null, repo, person(BEA, 3), "k2")
+			}
+		},
+		[],
+		["sonnet"],
+	)
+
 describe("Code's home", () => {
 	it("starts a session on the agents' host where there is one: no machine, the first model", async () => {
 		const { board, layer } = world(undefined, [], ["sonnet"])
@@ -86,6 +122,23 @@ describe("Code's home", () => {
 		)
 		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
+	it("says, in a project with a repository on the host, that the session can push a branch to it", async () => {
+		const note = HtmlLocator.role("note")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(InProject, {})
+			yield* page.expect(note).toHaveText(/It works on acme\/api and can push a branch to it\./u)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
+			Effect.runPromise,
+		)
+		// a project with none: what is sent is said, and nothing of pushing
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(InProject, {})
+			yield* page.expect(note).toHaveText(/sent to the agents' host.*of its issues\.$/u)
+		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
 	})
 
 	it("starts a session on the person's own machine, and the board holds it after", async () => {

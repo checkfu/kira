@@ -1,3 +1,5 @@
+import { branchOf } from "@kira/board/CodeSessions"
+import { repoName } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import type { Actor } from "@kira/board/Values"
@@ -20,8 +22,12 @@ const titleOf = (prompt: string) => {
 	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
 }
 
-/** What the agent should know about the project it works for: its description and its issues. */
-export const briefOf = (board: Board, project: string | null): string => {
+/**
+ * What the agent should know about the project it works for: its description,
+ * its issues, and for a session with a repository where that is and which
+ * branch is its own.
+ */
+export const briefOf = (board: Board, project: string | null, session?: string): string => {
 	const found = project === null ? undefined : board.projects.get(project)
 	if (project === null || found === undefined) {
 		return ""
@@ -33,6 +39,13 @@ export const briefOf = (board: Board, project: string | null): string => {
 		.map((issue) => `- ${prefix}-${issue.number} ${issue.title} (${issue.status})`)
 	return [
 		`This session is for the project "${found.title}" in Kira, the team's tracker.`,
+		found.repo === null || session === undefined
+			? ""
+			: [
+					`The project's repository, ${repoName(found.repo)}, is cloned at /workspace/${repoName(found.repo).split("/")[1] ?? ""}.`,
+					`Do your work on a branch named ${branchOf(session)}, commit it and push that branch.`,
+					"Never push to the repository's default branch, and never force a push.",
+				].join(" "),
 		found.description === "" ? "" : `Project description:\n${found.description}`,
 		issues.length === 0 ? "" : `Its issues:\n${issues.join("\n")}`,
 	]
@@ -70,7 +83,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			return
 		}
 		const attempt = attemptOf(board, session.id)
-		const brief = briefOf(board, session.project)
+		const brief = briefOf(board, session.project, session.id)
+		const repo =
+			session.project === null ? null : (board.projects.get(session.project)?.repo ?? null)
 		const prompt = session.prompt
 		const started = yield* Effect.gen(function* () {
 			// a session that names no model runs on the host's first
@@ -86,6 +101,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				attempt,
 				model,
 				title: titleOf(prompt),
+				...(repo === null ? {} : { repo }),
 				text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
