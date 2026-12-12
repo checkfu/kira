@@ -4,7 +4,6 @@ import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
-import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 
 // The issue page under its description: nothing on the issue is one row of small controls,
 // and a part gets its heading only once it holds something.
@@ -63,8 +62,7 @@ const start = (loaded: Detail) =>
 			.loaded("agents", [])
 			.loaded("named", [])
 			.loaded("thread", [])
-			// on the page from the start, closed: the delete confirmation and the two pickers' menus
-			.expectMount(DialogFrame({}))
+			// on the page from the start, closed: the two pickers' menus
 			.expectMount(searchOf(false), EnterAddsChoice({}))
 			.expectMount(searchOf(true), EnterAddsChoice({})),
 	)
