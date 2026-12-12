@@ -561,7 +561,7 @@ const messageView = (
 						h.span
 							.attrs(sx(styles.muted))
 							.children(
-								`${ago(message.createdAt, now)}${message.updatedAt !== message.createdAt && !message.archived ? " · edited" : ""}`,
+								`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
 							),
 						message.outside === true && OutsideMark(h),
 					),
