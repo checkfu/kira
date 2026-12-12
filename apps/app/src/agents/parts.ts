@@ -1,0 +1,93 @@
+import type { Session } from "@kira/board/Sessions"
+import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { AsyncResult } from "effect/reactivity"
+import type { Actor } from "../Issue.ts"
+import { nameOf } from "../Kira.ts"
+import { NotLoaded } from "../NotLoaded.ts"
+import { text } from "../text.stylex.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+
+// What the Agents app's screens share: their look, and how they name a session.
+
+export const part = stylex.create({
+	body: { paddingBlock: 16, paddingInline: 16 },
+	lede: { margin: 0, marginBlockEnd: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	list: { display: "flex", flexDirection: "column", margin: 0, padding: 0, listStyle: "none" },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: 12,
+		paddingBlock: 10,
+		paddingInline: 12,
+		borderRadius: 8,
+		color: color.fg,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	rowText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
+	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
+	hint: { fontSize: text.base, color: color.muted },
+	empty: {
+		margin: 0,
+		paddingBlock: 24,
+		textAlign: "center",
+		fontSize: text.base,
+		color: color.muted,
+	},
+	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
+	group: { marginBlockEnd: 20 },
+	home: {
+		display: "inline-block",
+		marginBlockEnd: 6,
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.fg,
+		textDecoration: { default: "none", ":hover": "underline" },
+	},
+	line: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		minHeight: 32,
+		paddingInlineStart: 12,
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+		fontSize: text.base,
+		color: color.muted,
+	},
+	lineText: { flexGrow: 1, minWidth: 0 },
+	undone: { textDecoration: "line-through" },
+	unreviewed: {
+		width: 7,
+		height: 7,
+		borderRadius: 999,
+		flexShrink: 0,
+		backgroundColor: color.accent,
+	},
+})
+
+/** A read that has not answered yet, or could not. */
+export const loading = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown, unknown>) =>
+	AsyncResult.isFailure(result)
+		? NotLoaded(h, { key: "agents-failed", props: { what: "this", page: true } })
+		: h.p.attrs(sx(part.empty)).children("Loading…")
+
+/** A moment, as the page names it: "Dec 11, 9:00 AM". */
+export const sinceText = (at: number) =>
+	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+
+/** "Claude for Ada": the agent's app, and the person it acted for. */
+export const sessionName = (
+	session: Pick<Session, "client" | "for">,
+	actors: ReadonlyArray<Actor>,
+) => `${session.client ?? "An agent"} for ${nameOf(actors, session.for)}`
+
+/** How many changes, said: "12 changes, 10 still standing". */
+export const countsOf = (session: Session) =>
+	`${session.changes} ${session.changes === 1 ? "change" : "changes"}, ${session.standing} still standing`
+
+export const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`

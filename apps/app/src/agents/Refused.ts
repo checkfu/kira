@@ -1,0 +1,71 @@
+import type { RefusalNoted } from "@kira/board/Refusals"
+import { REFUSALS } from "@kira/board/Refused"
+import { Option, Schema } from "effect"
+import { Head } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { AsyncResult } from "effect/reactivity"
+import { ago } from "../Dates.ts"
+import { actorName, actorsOf, Agents, People, RefusalsOf } from "../Kira.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { loading, part } from "./parts.ts"
+
+/** The commands that did nothing, newest first: who sent each and why it was refused. */
+export const Refused = Html.component({
+	name: "AgentRefusals",
+	// the shell's clock: this screen says how long ago things were
+	reads: { now: nowSource },
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: {
+		people: { query: People, args: () => ({}) },
+		agents: { query: Agents, args: () => ({}) },
+		refusals: { query: RefusalsOf, args: () => ({ take: 100 }) },
+	},
+}).make({
+	init: () => ({}),
+	head: () => [Head.title("Refused")],
+	update: ($) => $.model,
+	view: (h) => {
+		const now = nowOf(h)
+		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.refusals))
+		// "Ada", or "Ada via Claude" when an agent sent it for her
+		const whoOf = (line: RefusalNoted) => actorName(actors, line)
+		return Page(
+			h,
+			{ trail: [{ label: "Refused" }] },
+			PageColumn(
+				h,
+				{ style: part.body },
+				h.p
+					.attrs(sx(part.lede))
+					.children(
+						"Commands that did nothing, newest first: who sent each one and why it was refused. What a command was sent with is never kept.",
+					),
+				lines === undefined
+					? loading(h, h.queries.refusals)
+					: lines.length === 0
+						? h.p.attrs(sx(part.empty)).children("Nothing has been refused.")
+						: h.ul.attrs(sx(part.list)).children(
+								lines.map((line) =>
+									h.li
+										.key(String(line.seq))
+										.attrs(sx(part.row))
+										.children(
+											h.div
+												.attrs(sx(part.rowText))
+												.children(
+													h.span.attrs(sx(part.label)).children(REFUSALS[line.refused]),
+													h.span
+														.attrs(sx(part.hint))
+														.children(`${whoOf(line)} · ${line.command} · ${ago(line.at, now)}`),
+												),
+										),
+								),
+							),
+			),
+		)
+	},
+})
