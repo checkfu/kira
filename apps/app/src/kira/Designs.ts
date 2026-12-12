@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { CanvasEdited, CanvasHome, CanvasOp } from "@kira/board/Designs"
+import { CanvasChange, CanvasHome, CanvasOutcome } from "@kira/board/Designs"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
@@ -16,25 +16,41 @@ export class Canvas extends UiRpc.QueryService<Canvas>()("kira/Canvas", {
 	staleTime: "30 seconds",
 }) {}
 
-/** Changes a canvas by ops; answers each op's outcome. The canvas is read again after. */
+const whole = (id: string) => Canvas.entry({ id, since: 0, ops: [] })
+
+/**
+ * Changes a canvas: each change is sent under an id made here, so sent again it is applied
+ * once. Answers each change's outcome; the canvas is read again after.
+ */
 export class EditCanvas extends Command.Service<EditCanvas>()("kira/EditCanvas", {
-	args: { id: Id, since: Schema.Int, ops: Schema.Array(CanvasOp) },
-	success: CanvasEdited,
+	args: { id: Id, changes: Schema.Array(CanvasChange) },
+	success: Schema.Array(CanvasOutcome),
 	error: Failure,
-	invalidates: ({ id }) => [Canvas.entry({ id, since: 0, ops: [] })],
+	invalidates: ({ id }) => [whole(id)],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
-			(client) =>
-				({ id, since, ops }) =>
-					UiRpc.wrap(client.DesignEdit({ id, since, ops })),
+			(client, _keyed, newId) =>
+				({ id, changes }) =>
+					Effect.flatMap(newId("op"), (op) =>
+						UiRpc.wrap(
+							Effect.map(
+								client.DesignEdit({
+									id,
+									since: 0,
+									ops: changes.map((change, index) => ({ ...change, id: `${op}:${index}` })),
+								}),
+								(edited) => edited.outcomes,
+							),
+						),
+					),
 		),
 	)
 }
 
 /**
- * Adds a layer to a canvas: a frame on a page, or any layer in a frame. The layer's id and its
- * op's are made here, so sent again it is added once.
+ * Adds a layer to a canvas: a frame on a page, or any layer in a frame. The layer's id is made
+ * here; the answer names it, so the screen can select what it added.
  */
 export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 	args: {
@@ -46,9 +62,9 @@ export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 		content: Schema.optional(Schema.String),
 		styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 	},
-	success: CanvasEdited,
+	success: Schema.Struct({ layer: Schema.String, outcome: CanvasOutcome }),
 	error: Failure,
-	invalidates: ({ id }) => [Canvas.entry({ id, since: 0, ops: [] })],
+	invalidates: ({ id }) => [whole(id)],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -56,23 +72,26 @@ export class AddLayer extends Command.Service<AddLayer>()("kira/AddLayer", {
 				({ id, kind, home, place, name, content, styles }) =>
 					Effect.flatMap(newId("layer"), (layer) =>
 						UiRpc.wrap(
-							client.DesignEdit({
-								id,
-								since: 0,
-								ops: [
-									{
-										_tag: "AddLayer",
-										id: `add:${layer}`,
-										layer,
-										kind,
-										home,
-										place,
-										name,
-										...(content === undefined ? {} : { content }),
-										...(styles === undefined ? {} : { styles }),
-									},
-								],
-							}),
+							Effect.map(
+								client.DesignEdit({
+									id,
+									since: 0,
+									ops: [
+										{
+											_tag: "AddLayer",
+											id: `add:${layer}`,
+											layer,
+											kind,
+											home,
+											place,
+											name,
+											...(content === undefined ? {} : { content }),
+											...(styles === undefined ? {} : { styles }),
+										},
+									],
+								}),
+								(edited) => ({ layer, outcome: edited.outcomes[0] ?? "NotThere" }),
+							),
 						),
 					),
 		),
