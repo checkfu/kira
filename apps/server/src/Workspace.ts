@@ -19,13 +19,10 @@ import * as Option from "effect/Option"
 import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { sqlOf } from "./BoardSql.ts"
-import { makeCheckfu } from "./Checkfu.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { makeMachineTending } from "./MachineTending.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, makeDumpRoute } from "./DumpRoute.ts"
-import { makeCodeRoutes } from "./CodeRoutes.ts"
-import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
 import type { JobStore } from "./ImportJob.ts"
@@ -60,7 +57,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	"Workspace",
 	Effect.map(
 		Effect.all([
-			Effect.orDie(makeCheckfu),
 			Effect.service(Cloudflare.DurableObjectState),
 			Cloudflare.R2.ReadWriteBucket(Files).pipe(
 				Effect.provide(Cloudflare.R2.ReadWriteBucketBinding),
@@ -69,10 +65,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.orDie(Config.option(Config.String("TRACKER_API_URL"))),
 			Machine,
 		]),
-		([checkfu, state, bucket, trackerUrl, machines]) =>
+		([state, bucket, trackerUrl, machines]) =>
 			Effect.gen(function* () {
 				const board = makeBoard(sqlOf(state.raw.storage))
-				const code = makeCodeRoutes(board, checkfu)
 				const files = makeFileRoutes(board, {
 					put: (key, bytes, how) => bucket.put(key, bytes, how),
 					get: (key) => bucket.get(key),
@@ -124,22 +119,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
-						Api.toLayer(
-							handlers(
-								board,
-								names,
-								(session, actor) =>
-									// The command answers at once; its run starts behind it.
-									Effect.map(Effect.context<never>(), (context) => {
-										state.raw.waitUntil(
-											Effect.runPromiseWith(context)(
-												Effect.andThen(startRun(board, checkfu, session, actor), tell),
-											),
-										)
-									}),
-								nudge,
-							),
-						),
+						Api.toLayer(handlers(board, names, nudge)),
 						RpcSerialization.layerNdjson,
 					]),
 				)
@@ -206,10 +186,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
 							return yield* filed.value
-						}
-						const coded = code(path, request.method)
-						if (Option.isSome(coded)) {
-							return yield* coded.value
 						}
 						if (path === RPC_PATH) {
 							// a purge leaves bytes behind: they are deleted before the call is over

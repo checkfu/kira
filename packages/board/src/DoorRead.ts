@@ -466,14 +466,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				code: {
 					id: session.id,
 					title: session.title,
-					// how its machine last said it stands; null before its terminal started, or in the cloud
+					// how its machine last said it stands; null before its terminal started
 					state: session.state,
 					machine:
-						session.machine === null
-							? null
-							: (board.machines
-									.of(session.owner, { revoked: true })
-									.find((machine) => machine.id === session.machine)?.name ?? null),
+						board.machines
+							.of(session.owner, { revoked: true })
+							.find((machine) => machine.id === session.machine)?.name ?? null,
 					tool: session.harness,
 					startedBy: via === undefined ? person : `${person} via ${via}`,
 					askedIn: askedInOf(session.askedIn, call),
