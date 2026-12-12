@@ -3,27 +3,18 @@ import { SubjectType } from "@kira/board/Notices"
 import { Value } from "@kira/board/Sql"
 import { Effect, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { Command } from "effect/ui"
+import { Command, UiRpc } from "effect/ui"
 import { Channels, InboxOf, KiraClient } from "./Kira.ts"
+import { Failure } from "./kira/Client.ts"
 
 // Chat's own commands. A channel is a name and a topic; what is said in it is a Thread whose
 // home is the channel, read and posted with the same parts a task's thread uses.
 
-/** How a command ended: the channel it made or changed, or the board's words for why not. */
-export const ChannelDone = Schema.TaggedStruct("ChannelDone", {
-	channel: Schema.NullOr(Channel),
-	error: Schema.NullOr(Schema.String),
-})
-
-const wordsOf = (error: { readonly _tag: string; readonly message?: string }) =>
-	error._tag === "Refused" && typeof error.message === "string"
-		? error.message
-		: "Couldn't reach the server."
-
 /** Makes a channel with this name. */
 export class CreateChannel extends Command.Service<CreateChannel>()("kira/CreateChannel", {
 	args: { title: Schema.String },
-	success: ChannelDone,
+	success: Channel,
+	error: Failure,
 	invalidates: () => [Channels],
 }) {
 	static readonly layer = this.toLayer(
@@ -36,13 +27,8 @@ export class CreateChannel extends Command.Service<CreateChannel>()("kira/Create
 					const key = yield* random.uuidV4()
 					// a name is written without its "#"
 					const name = title.trim().replace(/^#\s*/u, "")
-					const channel = yield* client.ChannelCreate({ channel: { id, title: name }, key })
-					return ChannelDone.make({ channel, error: null })
-				}).pipe(
-					Effect.catch((error) =>
-						Effect.succeed(ChannelDone.make({ channel: null, error: wordsOf(error) })),
-					),
-				)
+					return yield* client.ChannelCreate({ channel: { id, title: name }, key })
+				}).pipe(UiRpc.wrap)
 		}),
 	)
 }
@@ -50,7 +36,8 @@ export class CreateChannel extends Command.Service<CreateChannel>()("kira/Create
 /** Renames or describes a channel, or archives or restores it. */
 export class EditChannel extends Command.Service<EditChannel>()("kira/EditChannel", {
 	args: { id: Schema.String, field: ChannelField, was: Value, to: Value },
-	success: ChannelDone,
+	success: Channel,
+	error: Failure,
 	invalidates: () => [Channels],
 }) {
 	static readonly layer = this.toLayer(
@@ -70,13 +57,8 @@ export class EditChannel extends Command.Service<EditChannel>()("kira/EditChanne
 			}) =>
 				Effect.gen(function* () {
 					const key = yield* random.uuidV4()
-					const channel = yield* client.ChannelEdit({ id, field, was, to, key })
-					return ChannelDone.make({ channel, error: null })
-				}).pipe(
-					Effect.catch((error) =>
-						Effect.succeed(ChannelDone.make({ channel: null, error: wordsOf(error) })),
-					),
-				)
+					return yield* client.ChannelEdit({ id, field, was, to, key })
+				}).pipe(UiRpc.wrap)
 		}),
 	)
 }

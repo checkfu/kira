@@ -4,7 +4,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ageOf, harnessLabel, MachinesOnline, RevokeMachine } from "./Code.ts"
-import { GetMe, Machines, People, TeamCodeSessions } from "./Kira.ts"
+import { failureText, GetMe, Machines, People, TeamCodeSessions } from "./Kira.ts"
+import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
 import { GetDoor } from "./Settings.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -140,7 +141,11 @@ export const CodeMachinesPage = Html.component({
 				ClickedDisconnect: ({ id }) =>
 					$.evolve({ error: null }).run(
 						RevokeMachine.make({ id }).pipe(
-							Command.map(({ error }) => MachinesMessage.Disconnected({ error })),
+							Command.match({
+								onSuccess: () => MachinesMessage.Disconnected({ error: null }),
+								onFailure: (failure: typeof Failure.Type) =>
+									MachinesMessage.Disconnected({ error: failureText(failure) }),
+							}),
 						),
 					),
 				Disconnected: ({ error }) => $.evolve({ error }),

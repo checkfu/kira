@@ -5,7 +5,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { channelName, EditChannel, SeeThread } from "./Chat.ts"
-import { Channels } from "./Kira.ts"
+import { Channels, failureText } from "./Kira.ts"
+import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -75,7 +76,13 @@ export const ChatPage = Html.component({
 									field: "archived",
 									was: channel.archived,
 									to: archived,
-								}).pipe(Command.map(({ error }) => ChatPageMessage.Edited({ error }))),
+								}).pipe(
+									Command.match({
+										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatPageMessage.Edited({ error: failureText(failure) }),
+									}),
+								),
 							),
 				Edited: ({ error }) => $.evolve({ error }),
 			})
