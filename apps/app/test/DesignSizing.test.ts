@@ -16,6 +16,8 @@ const layer = (styles: Record<string, string>, parent: string | null = "row"): L
 	deleted: false,
 	hidden: false,
 	locked: false,
+	component: false,
+	master: null,
 	styles,
 })
 
