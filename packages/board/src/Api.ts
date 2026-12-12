@@ -212,6 +212,12 @@ export class DocList extends Rpc.make("DocList", {
 	error: Refused,
 }) {}
 
+/** What a doc sits under: an issue, by its number, or another doc. */
+export const DocUnder = Schema.Union([
+	Schema.Struct({ type: Schema.Literal("issue"), number: Schema.Int, title: Schema.String }),
+	Schema.Struct({ type: Schema.Literal("doc"), id: Id, title: Schema.String }),
+])
+
 /** A doc with its text, its history, and the versions of its text that are kept. */
 export class DocGet extends Rpc.make("DocGet", {
 	payload: { id: Id },
@@ -221,6 +227,8 @@ export class DocGet extends Rpc.make("DocGet", {
 		/** The fields whose current words an untrusted agent wrote: "body" for the text. */
 		outside: Schema.Array(Schema.String),
 		versions: Schema.Array(DocVersion),
+		/** What it sits under, named so a page can link to it: null at the top, or when that is gone. */
+		under: Schema.optionalKey(Schema.NullOr(DocUnder)),
 	}),
 	error: Refused,
 }) {}

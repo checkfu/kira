@@ -89,6 +89,21 @@ export const handlers = (
 ) => {
 	// a person's yes runs the held command through the door it came in by
 	const door = makeDoor(board)
+	/** What a doc's home names, for a page to link to: an issue by number, a doc by id. */
+	const underOf = (home: string | null) => {
+		if (home === null) {
+			return null
+		}
+		const id = home.slice(home.indexOf(":") + 1)
+		if (home.startsWith("issue:")) {
+			const issue = board.issues.get(id)
+			return issue === undefined
+				? null
+				: { type: "issue" as const, number: issue.number, title: issue.title }
+		}
+		const doc = board.docs.get(id)
+		return doc === undefined ? null : { type: "doc" as const, id: doc.id, title: doc.title }
+	}
 	const signedIn = (headers: Headers.Headers) =>
 		Effect.mapError(Effect.fromOption(Headers.get(headers, names.actor)), () =>
 			refusal("SignedOut"),
@@ -221,6 +236,7 @@ export const handlers = (
 		DocGet: ({ id }, { headers }) =>
 			read("DocGet", headers, () => ({
 				doc: found(board.docs.get(id)),
+				under: underOf(found(board.docs.get(id)).home),
 				history: board.activity("doc", id),
 				outside: board.outside("doc", id).filter((field) => field !== "archived"),
 				versions: board.docs.versions(id),

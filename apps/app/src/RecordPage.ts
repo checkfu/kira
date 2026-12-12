@@ -143,9 +143,9 @@ export const RecordLayout = <M>(
 	options: {
 		/** the record's id: another record's page is another element */
 		readonly id: string
-		readonly kind: "issue" | "project"
+		readonly kind: "issue" | "project" | "doc"
 		readonly main: ReadonlyArray<View.Input<M, unknown>>
-		/** under the "Properties" heading */
+		/** under the side's heading: "Properties", or "Details" on a doc */
 		readonly side: ReadonlyArray<View.Input<M, unknown>>
 	},
 ) =>
@@ -158,8 +158,13 @@ export const RecordLayout = <M>(
 				.children(h.div.attrs(sx(styles.column)).children(...options.main)),
 			h.aside
 				.attrs({
-					"aria-label": "Properties",
+					"aria-label": options.kind === "doc" ? "Details" : "Properties",
 					...sx(styles.side, options.kind === "issue" ? styles.sideIssue : styles.sideProject),
 				})
-				.children(h.h2.attrs(sx(record.sideLabel)).children("Properties"), ...options.side),
+				.children(
+					h.h2
+						.attrs(sx(record.sideLabel))
+						.children(options.kind === "doc" ? "Details" : "Properties"),
+					...options.side,
+				),
 		)

@@ -30,8 +30,8 @@ import { DOC_BLOCKS } from "./DocBlocks.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { saveFile } from "./Download.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { record, recordActions, recordButton } from "./RecordPage.ts"
-import { AppRoute, docHref, docsHref } from "./routes.ts"
+import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
+import { AppRoute, docHref, docsHref, issueHref, projectHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Block, fromMarkdown, Range, toMarkdown } from "./ui/uicontext/components/Blocks.ts"
@@ -57,35 +57,50 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 const SAVE_AFTER = "1500 millis"
 
 const styles = stylex.create({
-	column: {
-		paddingBlock: "40px 64px",
-		paddingInline: 24,
+	// one line of the side: what it is, then what it holds
+	detail: {
 		display: "flex",
-		flexDirection: "column",
-		gap: 16,
-	},
-	versions: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 2,
-		marginBlockStart: 24,
-		paddingBlockStart: 16,
-		borderBlockStartWidth: 1,
-		borderBlockStartStyle: "solid",
-		borderBlockStartColor: color.line,
-	},
-	versionsHeading: {
+		alignItems: "center",
+		gap: 8,
+		minHeight: 32,
 		margin: 0,
-		marginBlockEnd: 4,
+		paddingInline: 8,
 		fontSize: text.base,
-		fontWeight: 500,
-		color: color.fg,
 	},
-	version: { display: "flex", alignItems: "center", gap: 12, minHeight: 28 },
-	versionWho: { flexGrow: 1, fontSize: text.base, color: color.muted },
+	detailLabel: { flexShrink: 0, width: 64, color: color.muted },
+	detailValue: {
+		minWidth: 0,
+		margin: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	details: { margin: 0 },
+	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
+	none: { color: color.muted },
+	versions: { display: "flex", flexDirection: "column", marginBlockStart: 16 },
+	version: { display: "flex", alignItems: "center", gap: 8, minHeight: 32, paddingInline: 8 },
+	versionWho: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: text.base,
+		color: color.muted,
+	},
 	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 })
+
+/** A time in the narrow side: the day and the hour, the year left to the full words on hover. */
+const shortWhenOf = (at: number) =>
+	new Date(at).toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
 
 const whenOf = (at: number) =>
 	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -157,6 +172,10 @@ const DocBody = Html.component({
 		by: Schema.String,
 		/** its project's name: its own at the top, its top's under a doc */
 		project: Schema.NullOr(Schema.String),
+		/** where that project opens */
+		projectHref: Schema.NullOr(Schema.String),
+		/** what it sits under, by name, and where that opens */
+		under: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
 	}),
 	model: Schema.Struct({
 		blocks: Schema.Array(Block),
@@ -458,7 +477,7 @@ const DocBody = Html.component({
 						},
 					],
 		)
-		const body = h.div.attrs(sx(styles.column)).children(
+		const body = [
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 				.value(model.title ?? props.title)
@@ -533,17 +552,57 @@ const DocBody = Html.component({
 						? DocBodyMessage.OpenedComment({ id: event.id })
 						: DocBodyMessage.ClearedWords(),
 			}),
+			h.p
+				.attrs({ role: "status", ...sx(styles.saved) })
+				.children(model.saving ? "Saving…" : model.dirty && !model.theirs ? "Not saved yet" : ""),
+		]
+		/** One line of the side: a link to what it names, or the words for none. */
+		const detail = (
+			label: string,
+			to: { readonly label: string; readonly href: string } | null,
+			none: string,
+		) =>
+			h.div
+				.attrs(sx(styles.detail))
+				.children(
+					h.dt.attrs(sx(styles.detailLabel)).children(label),
+					to === null
+						? h.dd.attrs(sx(styles.detailValue, styles.none)).children(none)
+						: h.dd
+								.attrs(sx(styles.detailValue))
+								.children(
+									h.a
+										.attrs({ href: to.href, title: to.label, ...sx(styles.link) })
+										.children(to.label),
+								),
+				)
+		const side = [
+			h.dl
+				.attrs(sx(styles.details))
+				.children(
+					detail(
+						"Project",
+						props.project === null || props.projectHref === null
+							? null
+							: { label: props.project, href: props.projectHref },
+						"No project",
+					),
+					detail("Parent", props.under, "None"),
+				),
 			earlier.length > 0 &&
 				h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
-					h.h2.attrs(sx(styles.versionsHeading)).children("Earlier versions"),
+					h.h2.attrs(sx(record.sideLabel)).children("Earlier versions"),
 					earlier.map((version) =>
 						h.div
 							.key(version.digest)
 							.attrs(sx(styles.version))
 							.children(
 								h.span
-									.attrs(sx(styles.versionWho))
-									.children(`${version.by} · ${whenOf(version.at)}`),
+									.attrs({
+										title: `${version.by} · ${whenOf(version.at)}`,
+										...sx(styles.versionWho),
+									})
+									.children(`${shortWhenOf(version.at)} · ${version.by}`),
 								!props.archived &&
 									Button(h, { size: "sm", emphasis: "ghost" })
 										.on("click", DocBodyMessage.ClickedVersion({ digest: version.digest }))
@@ -551,10 +610,7 @@ const DocBody = Html.component({
 							),
 					),
 				),
-			h.p
-				.attrs({ role: "status", ...sx(styles.saved) })
-				.children(model.saving ? "Saving…" : model.dirty && !model.theirs ? "Not saved yet" : ""),
-		)
+		]
 		return Page(
 			h,
 			{
@@ -563,8 +619,10 @@ const DocBody = Html.component({
 					{ label: model.title ?? props.title, href: docHref(props.id) },
 				],
 				actions,
+				// the side goes under the text when the page is too narrow for both
+				contained: true,
 			},
-			PageColumn(h, { width: "reading" }, body),
+			RecordLayout(h, { id: props.id, kind: "doc", main: body, side }),
 		)
 	},
 })
@@ -600,6 +658,7 @@ export const DocPage = Html.component({
 		detail: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -610,6 +669,9 @@ export const DocPage = Html.component({
 		const doc = docOf(h.queries.detail)
 		// a doc that is here draws its own page: its bar carries the doc's actions
 		if (doc !== undefined) {
+			const project = projectsOf(h.queries.projects).find((p) => p.id === doc.project)
+			const under = Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.under
+			const prefix = prefixShown(h.queries.me)
 			return DocBody(h, {
 				key: `body:${doc.id}`,
 				props: {
@@ -626,7 +688,17 @@ export const DocPage = Html.component({
 					by:
 						peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
 						doc.createdBy,
-					project: projectsOf(h.queries.projects).find((p) => p.id === doc.project)?.title ?? null,
+					project: project?.title ?? null,
+					projectHref: project === undefined ? null : projectHref(project.id),
+					under:
+						under === undefined || under === null
+							? null
+							: under.type === "doc"
+								? { label: under.title, href: docHref(under.id) }
+								: {
+										label: `${issueKey(prefix, under)} ${under.title}`,
+										href: issueHref(prefix, under),
+									},
 				},
 			})
 		}
