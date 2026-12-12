@@ -13,7 +13,7 @@ type Message = Stored & {
 		readonly members: ReadonlyArray<string>
 	}>
 }
-import { HomeType } from "@kira/board/Messages"
+import { HomeType, Spot } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
@@ -78,6 +78,11 @@ const ThreadMessage = UiSchema.TaggedEnum({
 	/** the emoji picker under one message opened or closed */
 	ToggledPicker: { id: Schema.String, open: Schema.Boolean },
 	PickedEmoji: { id: Schema.String, emoji: Schema.String, on: Schema.Boolean },
+	/** a doc's comment thread settled, or opened again */
+	ClickedResolve: { id: Schema.String, resolved: Schema.Boolean },
+	ToggledResolved: {},
+	CanceledSpot: {},
+	ClickedQuote: { id: Schema.String },
 })
 type ThreadMessage = typeof ThreadMessage.Type
 
@@ -126,6 +131,38 @@ const styles = stylex.create({
 		objectFit: "cover",
 	},
 	error: { margin: 0, color: color.danger },
+	/** the words of the doc a comment is about, above it */
+	quote: {
+		display: "block",
+		font: "inherit",
+		textAlign: "start",
+		color: color.muted,
+		backgroundColor: "transparent",
+		borderWidth: 0,
+		borderInlineStartWidth: 2,
+		borderStyle: "solid",
+		borderColor: color.line,
+		paddingBlock: 2,
+		paddingInline: 8,
+		cursor: "pointer",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		maxWidth: "100%",
+	},
+	quoteOpen: { borderColor: color.accent, color: color.fg },
+	quotePending: { cursor: "default", flexGrow: 1, minWidth: 0 },
+	goneMark: { fontStyle: "italic" },
+})
+
+/** What the page hears from a doc's comments. */
+export const ThreadEvents = UiSchema.TaggedEnum({
+	/** a message went: the words a new comment was about are used up */
+	Posted: {},
+	/** the person no longer wants to comment on the words they chose */
+	CanceledSpot: {},
+	/** a comment's quoted words were pressed: show them in the text */
+	OpenedSpot: { id: Schema.String },
 })
 
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
@@ -135,7 +172,17 @@ export const ThreadPanel = Html.component({
 	name: "ThreadPanel",
 	// the shell's clock: this screen says how long ago things were
 	reads: { now: nowSource },
-	props: Schema.Struct({ homeType: HomeType, home: Schema.String, archived: Schema.Boolean }),
+	props: Schema.Struct({
+		homeType: HomeType,
+		home: Schema.String,
+		archived: Schema.Boolean,
+		/** in a doc: the words chosen in the text, which the next new comment will be about */
+		spot: Schema.optional(Schema.NullOr(Spot)),
+		/** in a doc: the comments whose quoted words are no longer in the text */
+		gone: Schema.optional(Schema.Array(Schema.String)),
+		/** in a doc: the comment whose words are shown in the text now */
+		open: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
 		editing: Schema.NullOr(Schema.Struct({ id: Schema.String, body: Schema.String })),
@@ -147,8 +194,11 @@ export const ThreadPanel = Html.component({
 		),
 		/** the message whose emoji picker is open */
 		picking: Schema.NullOr(Schema.String),
+		/** in a doc: settled threads are shown too */
+		resolvedShown: Schema.Boolean,
 	}),
 	message: ThreadMessage,
+	events: ThreadEvents,
 	queries: {
 		thread: {
 			query: Thread,
@@ -166,6 +216,7 @@ export const ThreadPanel = Html.component({
 		error: null,
 		held: [],
 		picking: null,
+		resolvedShown: false,
 	}),
 	update: ($, message) => {
 		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
@@ -184,6 +235,12 @@ export const ThreadPanel = Html.component({
 									home: $.props.home,
 									body: words.trim(),
 									parent: $.model.replyTo,
+									// a new comment is about the words chosen; a reply is about its thread
+									...($.model.replyTo === null &&
+									$.props.spot !== undefined &&
+									$.props.spot !== null
+										? { spot: $.props.spot }
+										: {}),
 								},
 								uploads,
 							}).pipe(settle(request)),
@@ -192,11 +249,25 @@ export const ThreadPanel = Html.component({
 			Attached: ({ ids, added }) =>
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			Posted: ({ request, reason }) =>
-				$.evolve(
-					reason === null
-						? { outcome: accepted(request), replyTo: null, held: [] }
-						: { outcome: refused(request, reason) },
+				reason === null
+					? $.evolve({ outcome: accepted(request), replyTo: null, held: [] }).emit(
+							ThreadEvents.Posted(),
+						)
+					: $.evolve({ outcome: refused(request, reason) }),
+			ClickedResolve: ({ id, resolved }) =>
+				$.evolve({ error: null }).run(
+					EditMessage.make({
+						id,
+						homeType: $.props.homeType,
+						home: $.props.home,
+						field: "resolved",
+						was: !resolved,
+						to: resolved,
+					}).pipe(edited),
 				),
+			ToggledResolved: () => $.evolve({ resolvedShown: (shown) => !shown }),
+			CanceledSpot: () => $.evolve({}).emit(ThreadEvents.CanceledSpot()),
+			ClickedQuote: ({ id }) => $.evolve({}).emit(ThreadEvents.OpenedSpot({ id })),
 			ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
 			CanceledReply: () => $.evolve({ replyTo: null }),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
@@ -254,7 +325,13 @@ export const ThreadPanel = Html.component({
 		const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const actors = actorsOf(h.queries.people, h.queries.agents)
-		const top = messages.filter((m) => m.parent === null)
+		const inDoc = h.props.homeType === "doc"
+		const firsts = messages.filter((m) => m.parent === null)
+		const settled = firsts.filter((m) => m.resolved && !m.archived).length
+		// a settled thread is out of the way until asked for
+		const top = firsts.filter((m) => !m.resolved || model.resolvedShown)
+		const gone = new Set(h.props.gone ?? [])
+		const spot = h.props.spot ?? null
 		const shown: Shown = {
 			now: nowOf(h),
 			actors,
@@ -267,69 +344,114 @@ export const ThreadPanel = Html.component({
 		const replyingTo =
 			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
 		const live = messages.filter((m) => !m.archived).length
-		return h.section.attrs({ id: "thread", "aria-label": "Thread", ...sx(styles.thread) }).children(
-			// a channel's page names it already: the heading is for a thread under a record
-			h.props.homeType !== "channel" &&
-				h.h2
-					.attrs(sx(styles.head))
-					.children(
-						"Thread",
-						live > 0 &&
-							h.span
-								.attrs(sx(styles.count))
-								.children(`${live} ${live === 1 ? "message" : "messages"}`),
+		return h.section
+			.attrs({ id: "thread", "aria-label": inDoc ? "Comments" : "Thread", ...sx(styles.thread) })
+			.children(
+				// a channel's page names it already: the heading is for a thread under a record
+				h.props.homeType !== "channel" &&
+					h.h2
+						.attrs(sx(styles.head))
+						.children(
+							inDoc ? "Comments" : "Thread",
+							live > 0 &&
+								h.span
+									.attrs(sx(styles.count))
+									.children(`${live} ${live === 1 ? "message" : "messages"}`),
+						),
+				...top.flatMap((first) => [
+					inDoc &&
+						first.spot !== null &&
+						!first.archived &&
+						h.button
+							.key(`quote:${first.id}`)
+							.attrs({
+								type: "button",
+								title: gone.has(first.id)
+									? "These words are no longer in the text"
+									: "Show in the text",
+								"aria-pressed": h.props.open === first.id ? "true" : "false",
+								...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
+							})
+							.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
+							.children(
+								gone.has(first.id) &&
+									h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
+								first.spot.quote,
+							),
+					messageView(
+						h,
+						first,
+						shown,
+						false,
+						!h.props.archived,
+						inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
 					),
-			...top.flatMap((first) => [
-				messageView(h, first, shown, false, !h.props.archived),
-				...messages
-					.filter((m) => m.parent === first.id)
-					.map((reply) => messageView(h, reply, shown, true, false)),
-			]),
-			model.error !== null &&
-				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-			!h.props.archived &&
-				replyingTo !== undefined &&
-				h.div
-					.attrs(sx(styles.replying))
-					.children(
-						`Replying to ${nameOf(actors, replyingTo.author)}`,
+					...messages
+						.filter((m) => m.parent === first.id)
+						.map((reply) => messageView(h, reply, shown, true, false)),
+				]),
+				settled > 0 &&
+					h.div.children(
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", ThreadMessage.CanceledReply())
-							.children("Cancel"),
+							.on("click", ThreadMessage.ToggledResolved())
+							.children(model.resolvedShown ? "Hide resolved" : `Show resolved (${settled})`),
 					),
-			!h.props.archived &&
-				Composer(h, {
-					key: `thread:${h.props.home}`,
-					props: {
-						label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
-						agentId: `thread:${h.props.homeType}:${h.props.home}`,
-						placeholder:
-							replyingTo !== undefined
-								? "Reply…"
-								: h.props.homeType === "channel"
-									? "Message the channel…"
-									: "Leave a comment…",
-						outcome: model.outcome,
-						hints: false,
-						mentionables: mentionablesOf(namedIn(h.queries)),
-						attachments: true,
-					},
-					onEmit: (event) =>
-						event._tag === "Sent"
-							? ThreadMessage.Sent({
-									text: storedMentions(event.text, event.mentions ?? []),
-									// the composer names every send
-									request: event.request ?? "",
-									files: (event.files ?? []).map((file) => file.id),
-								})
-							: event._tag === "Attached"
-								? ThreadMessage.Attached({
-										ids: (event.files ?? []).map((file) => file.id),
-										added: event.added ?? [],
+				model.error !== null &&
+					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				!h.props.archived &&
+					replyingTo === undefined &&
+					spot !== null &&
+					h.div
+						.attrs(sx(styles.replying))
+						.children(
+							h.span.attrs(sx(styles.quote, styles.quotePending)).children(spot.quote),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ThreadMessage.CanceledSpot())
+								.children("Cancel"),
+						),
+				!h.props.archived &&
+					replyingTo !== undefined &&
+					h.div
+						.attrs(sx(styles.replying))
+						.children(
+							`Replying to ${nameOf(actors, replyingTo.author)}`,
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ThreadMessage.CanceledReply())
+								.children("Cancel"),
+						),
+				!h.props.archived &&
+					Composer(h, {
+						key: `thread:${h.props.home}`,
+						props: {
+							label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
+							agentId: `thread:${h.props.homeType}:${h.props.home}`,
+							placeholder:
+								replyingTo !== undefined
+									? "Reply…"
+									: h.props.homeType === "channel"
+										? "Message the channel…"
+										: "Leave a comment…",
+							outcome: model.outcome,
+							hints: false,
+							mentionables: mentionablesOf(namedIn(h.queries)),
+							attachments: true,
+						},
+						onEmit: (event) =>
+							event._tag === "Sent"
+								? ThreadMessage.Sent({
+										text: storedMentions(event.text, event.mentions ?? []),
+										// the composer names every send
+										request: event.request ?? "",
+										files: (event.files ?? []).map((file) => file.id),
 									})
-								: undefined,
-				}),
-		)
+								: event._tag === "Attached"
+									? ThreadMessage.Attached({
+											ids: (event.files ?? []).map((file) => file.id),
+											added: event.added ?? [],
+										})
+									: undefined,
+					}),
+			)
 	},
 })
 
@@ -414,6 +536,8 @@ const messageView = (
 	{ actors, people, me, editing, prefix, picking, now }: Shown,
 	isReply: boolean,
 	canReply: boolean,
+	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
+	resolved?: boolean,
 ) => {
 	const mine = me !== undefined && message.by === me
 	const author = nameOf(actors, message.author)
@@ -502,6 +626,10 @@ const messageView = (
 							Button(h, ghost)
 								.on("click", ThreadMessage.ClickedReply({ id: message.id }))
 								.children("Reply"),
+						resolved !== undefined &&
+							Button(h, ghost)
+								.on("click", ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }))
+								.children(resolved ? "Reopen" : "Resolve"),
 						mine &&
 							!message.archived &&
 							Button(h, ghost)
