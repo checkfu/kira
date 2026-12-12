@@ -219,6 +219,53 @@ describe("pull requests from the code host", () => {
 		assert.isTrue(after?.outside)
 	})
 
+	it("shows a bot what waits on a review: the open ones, with the issues they fix, as from outside", () => {
+		const made = board()
+		made.bots.connect(CLAUDE, "Claude", person(ADA, 1))
+		const call: DoorCall = {
+			actor: { by: CLAUDE, kind: "agent", for: ADA, door: "mcp", at: 1_800_000_000_000 },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_x`,
+		}
+		const { get } = makeDoor(made, false)
+		assert.deepStrictEqual(get({ reviews: true }, call).reviews, {
+			pullRequests: [],
+			more: false,
+			outside: true,
+		})
+		made.pullRequests.seen(pull(), 100)
+		made.pullRequests.seen(
+			pull({ number: 8, url: "https://github.com/acme/web/pull/8", state: "merged" }),
+			200,
+		)
+		assert.deepStrictEqual(get({ reviews: true }, call).reviews, {
+			pullRequests: [
+				{
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					repo: "acme/web",
+					fixes: ["KIR-1"],
+				},
+			],
+			more: false,
+			outside: true,
+		})
+		// past fifty, the newest fifty, and more says so
+		for (let number = 10; number < 60; number++) {
+			made.pullRequests.seen(
+				pull({ number, url: `https://github.com/acme/web/pull/${number}`, body: "" }),
+				300 + number,
+			)
+		}
+		const many = get({ reviews: true }, call).reviews
+		assert.deepStrictEqual(
+			[many?.pullRequests.length, many?.pullRequests[0]?.number, many?.more],
+			[50, 59, true],
+		)
+	})
+
 	describe("its checks", () => {
 		const HEAD = "a".repeat(40)
 		const NEXT = "b".repeat(40)

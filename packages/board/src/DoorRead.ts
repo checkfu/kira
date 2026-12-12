@@ -2,6 +2,7 @@ import type { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
+import type { PullRequest } from "./PullRequests.ts"
 import { stateIn } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
@@ -21,9 +22,27 @@ import type {
 	UpdateLine,
 	DoorCall,
 	CodeInFull,
+	PullRequestLine,
+	ReviewsRead,
 } from "./DoorSchemas.ts"
-import { SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
+import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
+
+/** A pull request as the door says it: its checks by how they stand, and the names of those that failed. */
+const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): PullRequestLine => ({
+	number,
+	title,
+	url,
+	state,
+	...(checks === null
+		? {}
+		: {
+				checks: {
+					state: checks.state,
+					failed: checks.runs.filter((run) => run.state === "failed").map((run) => run.name),
+				},
+			}),
+})
 
 const ISSUES_IN_A_PROJECT = 100
 const UPDATES_SHOWN = 5
@@ -418,10 +437,26 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 	}
 
+	/** The open pull requests waiting on a person, as the door hands them over. */
+	const reviewsOf = (): ReviewsRead => {
+		const open = board.pullRequests.open()
+		return {
+			pullRequests: open.slice(0, REVIEWS_READ).map(({ pullRequest, fixes }) => ({
+				...pullRequestLine(pullRequest),
+				repo: pullRequest.repo,
+				fixes: fixes.map((issue) => keyOf(issue.number)),
+			})),
+			more: open.length > REVIEWS_READ,
+			// what GitHub says is from outside
+			outside: true,
+		}
+	}
+
 	/** An issue or a project in full: what `get` answers with. */
 	const read = (
 		given: {
 			readonly mentions?: boolean | undefined
+			readonly reviews?: boolean | undefined
 			readonly key?: string | undefined
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
@@ -432,6 +467,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	) => {
 		if (given.mentions === true) {
 			return { mentions: mentionsOf(call) }
+		}
+		if (given.reviews === true) {
+			return { reviews: reviewsOf() }
 		}
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)
@@ -531,22 +569,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				...(pulls.length === 0
 					? {}
 					: {
-							pullRequests: pulls.map(({ number, title, url, state, checks }) => ({
-								number,
-								title,
-								url,
-								state,
-								...(checks === null
-									? {}
-									: {
-											checks: {
-												state: checks.state,
-												failed: checks.runs
-													.filter((run) => run.state === "failed")
-													.map((run) => run.name),
-											},
-										}),
-							})),
+							pullRequests: pulls.map(pullRequestLine),
 						}),
 				// what GitHub says is from outside, as anything else that came from there
 				...(board.outside("code_session", session.id).length > 0 || pulls.length > 0
@@ -557,7 +580,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		throw refusal(
 			"BadInput",
-			"Give an issue's key, a project's name, a channel's name, a doc's id, or a coding session's id, or ask for your mentions.",
+			"Give an issue's key, a project's name, a channel's name, a doc's id, or a coding session's id, or ask for your mentions or the reviews.",
 		)
 	}
 	return {
