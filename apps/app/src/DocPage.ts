@@ -578,7 +578,7 @@ export const DocsPage = Html.component({
 			{ trail: [{ label: "Docs" }] },
 			PageColumn(
 				h,
-				{ width: "reading", fills: true },
+				{ width: "reading" },
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				docs !== undefined &&
 					EmptyState(h, {

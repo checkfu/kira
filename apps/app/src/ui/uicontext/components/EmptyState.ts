@@ -21,8 +21,9 @@ const styles = stylex.create({
 		textAlign: "center",
 	},
 	// inside a table, a list or a panel: smaller type, and it fills the space it's given
-	// standing for a whole page: in the middle of it, a little above centre, wherever the page puts it
-	emptyPage: { flexGrow: 1, minBlockSize: "56vh", paddingBlockEnd: "12vh", boxSizing: "border-box" },
+	// standing for a whole page: a little above the middle of the window, the same on every page.
+	// Its own height, not the parent's, so it does not depend on how the page lays out its column.
+	emptyPage: { minBlockSize: "64vh", paddingBlock: 0, paddingBlockEnd: "8vh", boxSizing: "border-box" },
 	emptyCompact: { flexGrow: 1, gap: space.xs, paddingInline: space.xxl },
 	emptyArt: { display: "grid", placeItems: "center", inlineSize: 120, marginBlockEnd: space.xs },
 	emptyArtCompact: { inlineSize: 84, marginBlockEnd: 0 },
