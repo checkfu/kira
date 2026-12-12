@@ -25,7 +25,8 @@ import {
 	EditCanvas,
 	failureText,
 } from "../Kira.ts"
-import { Presence } from "../PulseLine.ts"
+import { personColor } from "../PersonColor.ts"
+import { PointAt, Presence } from "../PulseLine.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -143,6 +144,15 @@ const styles = stylex.create({
 
 const Kind = Schema.Literals(["frame", "text", "box"])
 
+/** Where a page points on a canvas: a place on one of its pages, and the layer selected there. */
+const CanvasPoint = Schema.Struct({
+	page: Schema.String,
+	x: Schema.Finite,
+	y: Schema.Finite,
+	layer: Schema.NullOr(Schema.String),
+})
+const TabPoint = Schema.Struct({ from: Schema.String, tab: Schema.Finite, ...CanvasPoint.fields })
+
 const DesignPageMessage = UiSchema.TaggedEnum({
 	...stageMessages,
 	PickedPage: { page: Schema.String },
@@ -159,6 +169,10 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	Here: { people: Schema.Array(Schema.String) },
+	/** it was said; nothing follows */
+	Pointed: {},
+	/** where someone else on this design points now; `at` is whatever their page sent */
+	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
 	ClickedAddPage: {},
 	/** a copy of the selected layer, beside it */
 	ClickedDuplicate: {},
@@ -370,6 +384,8 @@ export const DesignPage = Html.component({
 		camera: Camera,
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
+		/** where each of the others' tabs points on this design */
+		points: Schema.Array(TabPoint),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -383,6 +399,11 @@ export const DesignPage = Html.component({
 }).make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
+		Subscription.make("points", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
+			).pipe(Stream.map((point) => DesignPageMessage.PointedBy(point))),
+		),
 		Subscription.make("here", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
@@ -398,6 +419,7 @@ export const DesignPage = Html.component({
 		box: null,
 		sizing: null,
 		here: [],
+		points: [],
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -546,7 +568,41 @@ export const DesignPage = Html.component({
 			PressedLayer: ({ layer }) =>
 				$.evolve({ selected: layer, picking: null, tint: null, sizing: null }),
 			Measured: ({ box }) => $.evolve({ box }),
-			Here: ({ people }) => $.evolve({ here: people }),
+			// someone who left takes their pointers with them
+			Here: ({ people }) =>
+				$.evolve({
+					here: people,
+					points: (points) => points.filter((point) => people.includes(point.from)),
+				}),
+			// Said in the canvas's own measure, so it lands on the same spot whatever each one's view.
+			MovedPointer: ({ at }) => {
+				const { camera } = $.model
+				const page = shownPage()
+				return $.run(
+					PointAt.make({
+						id: $.props.id,
+						at:
+							at === null || page === undefined
+								? null
+								: {
+										page: page.id,
+										x: Math.round(at.x / camera.zoom + camera.x),
+										y: Math.round(at.y / camera.zoom + camera.y),
+										layer: $.model.selected,
+									},
+					}).pipe(Command.as(DesignPageMessage.Pointed())),
+				)
+			},
+			Pointed: () => $.model,
+			PointedBy: ({ from, tab, at }) => {
+				const read = Schema.decodeUnknownOption(CanvasPoint)(at)
+				return $.evolve({
+					points: (points) => [
+						...points.filter((point) => !(point.from === from && point.tab === tab)),
+						...(Option.isSome(read) ? [{ from, tab, ...read.value }] : []),
+					],
+				})
+			},
 			DraggedHandle: ({ edge, phase, dx, dy }) => {
 				const box = $.model.box
 				if (selected === undefined || box === null) {
@@ -778,12 +834,11 @@ export const DesignPage = Html.component({
 		const locked = file?.archived === true
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
+		const nameOf = (email: string) =>
+			peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email
 		const others = model.here
 			.filter((email) => email !== mine)
-			.map((email) => ({
-				id: email,
-				name: peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email,
-			}))
+			.map((email) => ({ id: email, name: nameOf(email) }))
 		const versions = Option.getOrElse(
 			AsyncResult.value(h.queries.versions),
 			(): ReadonlyArray<CanvasVersion> => [],
@@ -969,6 +1024,24 @@ export const DesignPage = Html.component({
 						inside,
 						selected: model.selected,
 						typing: model.typing,
+						pointers: model.points.flatMap((point) =>
+							point.page === page?.id
+								? [
+										{
+											key: `${point.from}:${point.tab}`,
+											name: nameOf(point.from),
+											color: personColor(point.from),
+											x: (point.x - model.camera.x) * model.camera.zoom,
+											y: (point.y - model.camera.y) * model.camera.zoom,
+										},
+									]
+								: [],
+						),
+						theirs: new Map(
+							model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
+								point.layer === null ? [] : [[point.layer, personColor(point.from)]],
+							),
+						),
 						handles: selected === undefined || locked || model.typing !== null ? null : model.box,
 						to: (message) => message,
 					},
