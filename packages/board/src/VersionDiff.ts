@@ -1,4 +1,4 @@
-import { blocksOf } from "@kira/board/Body"
+import { blocksOf } from "./Body.ts"
 
 // What an earlier version of a doc's text has that the text now does not, and the other way
 // round, block by block. A block is the same when its words are the same; the blank lines

@@ -151,6 +151,14 @@ export class DownloadDoc extends Command.Service<DownloadDoc>()("kira/DownloadDo
 	)
 }
 
+/** The latest edits of a doc's text: who, what each added and took out, what undid it. */
+export class DocEditsOf extends UiRpc.QueryService<DocEditsOf>()("kira/DocEdits", {
+	group: Api,
+	client: KiraClient,
+	tag: "DocEdits",
+	staleTime: "30 seconds",
+}) {}
+
 /** The text of one kept version of a doc. */
 export class ReadDocVersion extends Command.Service<ReadDocVersion>()("kira/ReadDocVersion", {
 	args: { id: Id, digest: BodyDigest },
@@ -217,6 +225,7 @@ export const DocsData = pipe(
 	// read again by a refresh
 	refreshed(Docs),
 	and(refreshed(DocGet)),
+	and(refreshed(DocEditsOf)),
 	and(refreshed(DocSuggestions)),
 	// the rest: commands
 	and(held(CreateDoc)),

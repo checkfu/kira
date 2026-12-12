@@ -269,6 +269,11 @@ export const handlers = (
 			})),
 		DocVersionGet: ({ id, digest }, { headers }) =>
 			read("DocVersionGet", headers, () => found(board.docs.version(id, digest))),
+		DocEdits: ({ id }, { headers }) =>
+			read("DocEdits", headers, () => {
+				found(board.docs.get(id))
+				return board.docs.edits(id)
+			}),
 		DocCreate: ({ doc, key }, { headers }) =>
 			change("DocCreate", headers, (actor) => board.docs.create(doc, actor, key)),
 		DocEdit: ({ id, field, was, to, key }, { headers }) =>

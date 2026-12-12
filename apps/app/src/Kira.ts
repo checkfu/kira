@@ -76,6 +76,7 @@ export {
 	ReadDoc,
 	DownloadDoc,
 	ReadDocVersion,
+	DocEditsOf,
 	DocSuggestions,
 	AcceptHunk,
 	RejectHunk,

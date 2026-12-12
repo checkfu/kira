@@ -1,9 +1,24 @@
 import * as stylex from "@stylexjs/stylex"
+import type { TextEdit } from "@kira/board/Docs"
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { projectField } from "../fields.ts"
-import { EditDoc, Projects, projectsOf, ReadDocVersion, settledAs } from "../Kira.ts"
+import {
+	actorName,
+	actorsOf,
+	BotNames,
+	Bots,
+	DocEditsOf,
+	EditDoc,
+	People,
+	Projects,
+	projectsOf,
+	ReadDocVersion,
+	settledAs,
+	UndoChange,
+} from "../Kira.ts"
 import { NONE, PropertyPickers } from "../PropertyPickers.ts"
 import { record } from "../RecordPage.ts"
 import { text } from "../text.stylex.ts"
@@ -11,13 +26,16 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { compared, countsOf } from "./VersionDiff.ts"
+import { compared, countsOf } from "@kira/board/VersionDiff"
 
 // The side of a doc's page: where it sits (its project, changed here for a doc at the top; what
-// it is under otherwise) and the earlier versions of its text. Bringing a version back is the
-// text's business: this reads the version and says its text up.
+// it is under otherwise) and the edits of its text: who made each, the blocks it added and took
+// out, what undid it. An edit is compared with the text before it or with the text now, reverted
+// (its blocks nobody changed since are put back), or its version brought back. Bringing a
+// version back is the text's business: this reads the version and says its text up.
 
 const styles = stylex.create({
 	// the side's parts lay out in the page's own column
@@ -79,7 +97,33 @@ const styles = stylex.create({
 	runLabel: { margin: 0, fontSize: text.base, color: color.muted },
 	words: { margin: 0, fontSize: text.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	gone: { color: color.muted, textDecorationLine: "line-through" },
+	edit: { display: "flex", flexDirection: "column", paddingBlock: 4 },
+	editNote: { paddingInline: 8, fontSize: text.base, color: color.muted },
+	counts: {
+		flexShrink: 0,
+		fontSize: text.base,
+		color: color.muted,
+		fontVariantNumeric: "tabular-nums",
+	},
+	undone: { textDecorationLine: "line-through" },
+	compareBody: { display: "flex", flexDirection: "column", gap: 12 },
 })
+
+/** What an edit was, in a few words: an undo, a version brought back, or undone since. */
+const noteOf = (edit: TextEdit, edits: ReadonlyArray<TextEdit>): string | null => {
+	if (edit.undoes !== null) {
+		const undid = edits.find((each) => each.seq === edit.undoes)
+		return undid?.undoes !== null && undid !== undefined ? "Put an edit back" : "Reverted an edit"
+	}
+	if (edit.restores !== null) {
+		return `Brought back the version of ${shortWhenOf(edit.restores)}`
+	}
+	return edit.undone ? "Reverted since" : null
+}
+
+/** The blocks an edit added and took out, as "+2 −1"; nothing where a text isn't kept. */
+const countsText = (edit: TextEdit): string =>
+	edit.added === null || edit.removed === null ? "" : `+${edit.added} −${edit.removed}`
 
 /** A time in the narrow side: the day and the hour, the year left to the full words on hover. */
 const shortWhenOf = (at: number) =>
@@ -99,10 +143,21 @@ const DetailsMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedProject: { value: Schema.String },
 	ClickedVersion: { digest: Schema.String },
-	/** a version's line was pressed: its text is read, to compare with the text now */
-	ClickedCompare: { digest: Schema.String },
-	ReadCompare: { digest: Schema.String, text: Schema.NullOr(Schema.String) },
+	/** an edit's line was pressed: the texts before and after it are read, to compare */
+	ClickedCompare: {
+		seq: Schema.Int,
+		was: Schema.NullOr(Schema.String),
+		now: Schema.NullOr(Schema.String),
+	},
+	ReadCompare: {
+		seq: Schema.Int,
+		side: Schema.Literals(["before", "after"]),
+		text: Schema.NullOr(Schema.String),
+	},
+	ChoseCompare: { mode: Schema.Literals(["edit", "now"]) },
 	ClosedCompare: {},
+	ClickedRevert: { seq: Schema.Int },
+	Reverted: { left: Schema.NullOr(Schema.Int) },
 	ReadVersion: { text: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
@@ -120,10 +175,6 @@ export const Details = Html.component({
 		/** the text the doc has now, as the board has it: what a version is compared with */
 		text: Schema.String,
 		archived: Schema.Boolean,
-		/** the kept versions of its text, newest first */
-		versions: Schema.Array(
-			Schema.Struct({ digest: Schema.String, by: Schema.String, at: Schema.Int }),
-		),
 		/** its project's name: its own at the top, its top's under a doc */
 		project: Schema.NullOr(Schema.String),
 		/** where that project opens */
@@ -141,16 +192,34 @@ export const Details = Html.component({
 		/** the project picker, while it is open: what was typed into it */
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literal("project"), query: Schema.String })),
 		error: Schema.NullOr(Schema.String),
-		/** the version being compared with the text now; its text is null until it is read */
+		/**
+		 * The edit being compared: with the text before it, or its version with the text now. Each
+		 * text is null until it is read.
+		 */
 		compare: Schema.NullOr(
-			Schema.Struct({ digest: Schema.String, text: Schema.NullOr(Schema.String) }),
+			Schema.Struct({
+				seq: Schema.Int,
+				mode: Schema.Literals(["edit", "now"]),
+				/** the version before it, by digest: null for none, as before a doc's first line */
+				was: Schema.NullOr(Schema.String),
+				before: Schema.NullOr(Schema.String),
+				after: Schema.NullOr(Schema.String),
+			}),
 		),
+		/** what a revert did, said once */
+		notice: Schema.NullOr(Schema.String),
 	}),
 	message: DetailsMessage,
 	events: DetailsEvents,
-	queries: { projects: { query: Projects, args: () => ({}) } },
+	queries: {
+		projects: { query: Projects, args: () => ({}) },
+		edits: { query: DocEditsOf, args: ({ props }) => ({ id: props.id }) },
+		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
+	},
 }).make({
-	init: () => ({ picker: null, error: null, compare: null }),
+	init: () => ({ picker: null, error: null, compare: null, notice: null }),
 	update: ($, message) =>
 		DetailsMessage.match(message, {
 			OpenedPicker: () => $.evolve({ picker: { key: "project" as const, query: "" } }),
@@ -186,33 +255,87 @@ export const Details = Html.component({
 				found === null
 					? $.evolve({ error: "That version couldn't be read. Try again in a moment." })
 					: $.emit(DetailsEvents.PickedVersion({ text: found })),
-			ClickedCompare: ({ digest }) =>
-				$.evolve({ error: null, compare: { digest, text: null } }).run(
+			ClickedCompare: ({ seq, was, now }) => {
+				const read = (side: "before" | "after", digest: string) =>
 					ReadDocVersion.make({ id: $.props.id, digest }).pipe(
 						Command.match({
-							onSuccess: (found) => DetailsMessage.ReadCompare({ digest, text: found }),
-							onFailure: () => DetailsMessage.ReadCompare({ digest, text: null }),
+							onSuccess: (found) => DetailsMessage.ReadCompare({ seq, side, text: found }),
+							onFailure: () => DetailsMessage.ReadCompare({ seq, side, text: null }),
+						}),
+					)
+				const opened = $.evolve({
+					error: null,
+					notice: null,
+					// a text not kept reads as none: the edit's version is the doc's first, or long gone
+					compare: {
+						seq,
+						mode: "edit" as const,
+						was,
+						before: was === null ? "" : null,
+						after: null,
+					},
+				})
+				return now === null
+					? $.evolve({ compare: null, error: "That version isn't kept any more." })
+					: opened.run(read("after", now))
+			},
+			ReadCompare: ({ seq, side, text: found }) => {
+				const compare = $.model.compare
+				// an answer for an edit no longer asked about is dropped
+				if (compare?.seq !== seq) {
+					return $.model
+				}
+				if (found === null) {
+					return $.evolve({
+						compare: null,
+						error: "That version couldn't be read. Try again in a moment.",
+					})
+				}
+				const next = $.evolve({ compare: { ...compare, [side]: found } })
+				return side === "after" && compare.before === null && compare.was !== null
+					? next.run(
+							ReadDocVersion.make({ id: $.props.id, digest: compare.was }).pipe(
+								Command.match({
+									onSuccess: (text) => DetailsMessage.ReadCompare({ seq, side: "before", text }),
+									onFailure: () => DetailsMessage.ReadCompare({ seq, side: "before", text: null }),
+								}),
+							),
+						)
+					: next
+			},
+			ChoseCompare: ({ mode }) =>
+				$.model.compare === null ? $.model : $.evolve({ compare: { ...$.model.compare, mode } }),
+			// a revert is the undo of the edit's line: its blocks nobody changed since are put back
+			ClickedRevert: ({ seq }) =>
+				$.evolve({ error: null, notice: null, compare: null }).run(
+					UndoChange.make({ seq }).pipe(
+						Command.match({
+							onSuccess: (undone) => DetailsMessage.Reverted({ left: undone.left ?? 0 }),
+							onFailure: () => DetailsMessage.Reverted({ left: null }),
 						}),
 					),
 				),
-			ReadCompare: ({ digest, text: found }) =>
-				// an answer for a version no longer asked about is dropped
-				$.model.compare?.digest !== digest
-					? $.model
-					: found === null
-						? $.evolve({
-								compare: null,
-								error: "That version couldn't be read. Try again in a moment.",
-							})
-						: $.evolve({ compare: { digest, text: found } }),
+			Reverted: ({ left }) =>
+				left === null
+					? $.evolve({
+							error:
+								"That edit couldn't be reverted: nothing it did still stands, or its text isn't kept.",
+						})
+					: $.evolve({
+							notice:
+								left === 0
+									? null
+									: `Reverted. ${left} ${left === 1 ? "block" : "blocks"} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`,
+						}),
 			ClosedCompare: () => $.evolve({ compare: null }),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		}),
 	view: (h, model) => {
 		const props = h.props
 		const projects = projectsOf(h.queries.projects)
-		// every kept version but the text the doc has now
-		const earlier = props.versions.filter((version) => version.digest !== props.body)
+		const edits = AsyncResult.getOrElse(h.queries.edits, () => [])
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const whoOf = (edit: TextEdit) => actorName(actors, edit)
 		/** One line of the side: a link to what it names, or the words for none. */
 		const detail = (
 			label: string,
@@ -271,74 +394,132 @@ export const Details = Html.component({
 							),
 							detail("Parent", props.under, "None"),
 						),
-			earlier.length > 0 &&
-				h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
-					h.h2.attrs(sx(record.sideLabel)).children("Earlier versions"),
-					earlier.map((version) =>
-						h.div
-							.key(version.digest)
-							.attrs(sx(styles.version))
+			edits.length > 0 &&
+				h.section.attrs({ "aria-label": "Edits", ...sx(styles.versions) }).children(
+					h.h2.attrs(sx(record.sideLabel)).children("Edits"),
+					edits.map((edit) => {
+						const note = noteOf(edit, edits)
+						const counts = countsText(edit)
+						return h.div
+							.key(String(edit.seq))
+							.attrs(sx(styles.edit))
 							.children(
-								h.button
-									.attrs({
-										type: "button",
-										title: `${version.by} · ${whenOf(version.at)}: compare with the text now`,
-										...sx(styles.versionWho, styles.versionButton),
-									})
-									.on("click", DetailsMessage.ClickedCompare({ digest: version.digest }))
-									.children(`${shortWhenOf(version.at)} · ${version.by}`),
-								!props.archived &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", DetailsMessage.ClickedVersion({ digest: version.digest }))
-										.children("Bring back"),
-							),
-					),
+								h.div.attrs(sx(styles.version)).children(
+									h.button
+										.attrs({
+											type: "button",
+											title: `${whoOf(edit)} · ${whenOf(edit.at)}: compare`,
+											...sx(styles.versionWho, styles.versionButton, edit.undone && styles.undone),
+										})
+										.on(
+											"click",
+											DetailsMessage.ClickedCompare({
+												seq: edit.seq,
+												was: edit.was,
+												now: edit.now,
+											}),
+										)
+										.children(`${shortWhenOf(edit.at)} · ${whoOf(edit)}`),
+									counts !== "" && h.span.attrs(sx(styles.counts)).children(counts),
+									!props.archived &&
+										!edit.undone &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({
+												"aria-label": `Revert the edit by ${whoOf(edit)} at ${shortWhenOf(edit.at)}`,
+												title: "Put back what this edit changed, where nobody has changed it since",
+											})
+											.on("click", DetailsMessage.ClickedRevert({ seq: edit.seq }))
+											.children("Revert"),
+								),
+								note !== null && h.div.attrs(sx(styles.editNote)).children(note),
+							)
+					}),
 				),
 		]
-		// one earlier version against the text now, block by block
-		const chosen = props.versions.find((version) => version.digest === model.compare?.digest)
-		const runs =
-			model.compare === null || model.compare.text === null
-				? []
-				: compared(model.compare.text, props.text)
+		// one edit, block by block: against the text before it, or its version against the text now
+		const compare = model.compare
+		const chosen = edits.find((edit) => edit.seq === compare?.seq)
+		const pair =
+			compare === null
+				? null
+				: compare.mode === "edit"
+					? compare.before === null || compare.after === null
+						? null
+						: { then: compare.before, now: compare.after }
+					: compare.after === null
+						? null
+						: { then: compare.after, now: props.text }
+		const runs = pair === null ? [] : compared(pair.then, pair.now)
 		const counts = countsOf(runs)
+		// what the dialog brings back: the text before the edit, or the edit's own version
+		const bringing =
+			chosen === undefined ? null : compare?.mode === "edit" ? chosen.was : chosen.now
+		const bringable = !props.archived && bringing !== null && bringing !== props.body
 		const comparison = Dialog(h, {
 			key: "compare",
-			open: model.compare !== null,
+			open: compare !== null,
 			onOpenChange: (open) => (open ? undefined : DetailsMessage.ClosedCompare()),
-			title: chosen === undefined ? "Earlier version" : `${whenOf(chosen.at)} · ${chosen.by}`,
+			title: chosen === undefined ? "Edit" : `${whenOf(chosen.at)} · ${whoOf(chosen)}`,
 			description:
-				model.compare === null || model.compare.text === null
-					? "Reading the version…"
+				pair === null
+					? "Reading the versions…"
 					: counts.then + counts.now === 0
-						? "The same as the text now."
-						: `Compared with the text now: ${counts.then} only in this version, ${counts.now} added since.`,
+						? compare?.mode === "edit"
+							? "It changed no block."
+							: "Its version is the same as the text now."
+						: compare?.mode === "edit"
+							? `It added ${counts.now} and took out ${counts.then}.`
+							: `Against the text now: ${counts.then} only in its version, ${counts.now} added since.`,
 			size: "lg",
 			children: DialogBody(
 				h,
-				h.ol.attrs(sx(styles.runs)).children(
-					runs.map((run, at) =>
-						h.li
-							.key(String(at))
-							.attrs(sx(styles.run))
-							.children(
-								h.p
-									.attrs(sx(styles.runLabel))
-									.children(
-										run.kind === "same"
-											? `${run.blocks.length} ${run.blocks.length === 1 ? "block" : "blocks"} the same`
-											: run.kind === "then"
-												? "Only in this version"
-												: "Added since",
-									),
-								run.kind !== "same" &&
-									run.blocks.map((words, i) =>
-										h.p
-											.key(String(i))
-											.attrs(sx(styles.words, run.kind === "now" && styles.gone))
-											.children(words),
-									),
-							),
+				h.div.attrs(sx(styles.compareBody)).children(
+					SegmentedControl(h, {
+						key: "mode",
+						label: "Compare",
+						size: "sm",
+						value: compare?.mode ?? "edit",
+						options: [
+							{ value: "edit", label: "This edit" },
+							{ value: "now", label: "Against now" },
+						],
+						onChange: (value) =>
+							DetailsMessage.ChoseCompare({ mode: value === "now" ? "now" : "edit" }),
+					}),
+					h.ol.attrs(sx(styles.runs)).children(
+						runs.map((run, at) =>
+							h.li
+								.key(String(at))
+								.attrs(sx(styles.run))
+								.children(
+									h.p
+										.attrs(sx(styles.runLabel))
+										.children(
+											run.kind === "same"
+												? `${run.blocks.length} ${run.blocks.length === 1 ? "block" : "blocks"} the same`
+												: run.kind === "then"
+													? compare?.mode === "edit"
+														? "Taken out"
+														: "Only in its version"
+													: compare?.mode === "edit"
+														? "Added"
+														: "Added since",
+										),
+									run.kind !== "same" &&
+										run.blocks.map((words, i) =>
+											h.p
+												.key(String(i))
+												.attrs(
+													sx(
+														styles.words,
+														(compare?.mode === "edit" ? run.kind === "then" : run.kind === "now") &&
+															styles.gone,
+													),
+												)
+												.children(words),
+										),
+								),
+						),
 					),
 				),
 			),
@@ -346,12 +527,13 @@ export const Details = Html.component({
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", DetailsMessage.ClosedCompare())
 					.children("Close"),
-				!props.archived &&
-					model.compare !== null &&
+				bringable &&
 					Button(h, { size: "sm" })
 						.attrs(props.held ? { disabled: "" } : {})
-						.on("click", DetailsMessage.ClickedVersion({ digest: model.compare.digest }))
-						.children("Bring back"),
+						.on("click", DetailsMessage.ClickedVersion({ digest: bringing ?? "" }))
+						.children(
+							compare?.mode === "edit" ? "Bring back the text before it" : "Bring back its version",
+						),
 			],
 		})
 		return h.div
@@ -359,6 +541,7 @@ export const Details = Html.component({
 			.children(
 				...side,
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				model.notice !== null && InlineNotice(h, { tone: "info", text: model.notice }),
 				comparison,
 			)
 	},
