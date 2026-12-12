@@ -12,6 +12,9 @@ import type { environmentPickerLabels } from "./locale/en/environmentPicker.ts"
 export type EnvironmentPickerKey = keyof typeof environmentPickerLabels
 type Say = (key: EnvironmentPickerKey, vars?: Readonly<Record<string, string>>) => string
 
+/** How many choices before the menu offers to find one by typing. */
+export const FIND_FROM = 8
+
 /** The radio value that stands for no environment. */
 export const NO_ENVIRONMENT = "none"
 /** The item that asks to set up a new one. */
@@ -34,6 +37,8 @@ export const environmentEntries = (o: {
 	readonly value: string | null
 	readonly allowNone?: boolean | undefined
 	readonly canCreate?: boolean | undefined
+	/** says where each one runs; off when all run in the same place */
+	readonly showWhere?: boolean | undefined
 }, say: Say): ReadonlyArray<MenuEntry> => {
 	const devices = o.devices ?? []
 	return [
@@ -45,7 +50,7 @@ export const environmentEntries = (o: {
 					const block = environmentBlock(env, devices)
 					return {
 						value: env.id, label: env.name,
-						description: [env.name === env.repo ? null : env.repo, whereWords(env, devices, say), block === null ? null : say(blockKey[block])].filter((w): w is string => w !== null).join(" · "),
+						description: [env.name === env.repo ? null : env.repo, o.showWhere === false ? null : whereWords(env, devices, say), block === null ? null : say(blockKey[block])].filter((w): w is string => w !== null).join(" · "),
 						...(block === null ? {} : { disabled: true }),
 					}
 				}),

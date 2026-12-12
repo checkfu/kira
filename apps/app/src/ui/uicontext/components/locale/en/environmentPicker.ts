@@ -9,4 +9,6 @@ export const environmentPickerLabels = {
 	"environmentPicker.settingUp": "Setting up",
 	"environmentPicker.failed": "Setup failed",
 	"environmentPicker.offline": "Device offline",
+	"environmentPicker.find": "Find an environment…",
+	"environmentPicker.noMatch": "No environment matches",
 } as const
