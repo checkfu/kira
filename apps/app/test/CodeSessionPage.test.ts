@@ -7,6 +7,7 @@ import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Html } from "effect/ui/html"
+import { Refused } from "@kira/board/Refused"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -125,6 +126,46 @@ const feeding = (changes: ReadonlyArray<CodeChange>) => {
 }
 
 // The feed asks the server, which is not here: it fails, and the page stands without it.
+
+describe("A session that could not be read", () => {
+	it("says there is no such session, with a way to start one, and offers no field to write in", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("There's no such session")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Start a new session" }))
+				.toHaveAttribute("href", "/code")
+			yield* page.expect(HtmlLocator.role("textbox")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([world().layer, FetchHttpClient.layer]),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it could not be read, in its place, with a way to try again", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						// while it is read, the page stands with its end dialog closed
+						.expectMount(DialogFrame({}))
+						.loadFailed("detail", new Refused({ tag: "Unavailable", message: "Not now." }))
+						.loaded("projects", [])
+						.loaded("bots", [])
+						.loaded("named", [])
+						// in its place the page's own "couldn't load" (NotLoaded), never a wait on nothing
+						.expect(HtmlLocator.role("heading", { name: "Session" }))
+						.toHaveCount(1)
+						.expect(Locator.text("Loading the session…"))
+						.toBeAbsent()
+						.expect(HtmlLocator.role("textbox"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+})
 
 describe("A hosted session's page", () => {
 	it("says the agent is starting, shows what was asked, and names its model", async () => {
