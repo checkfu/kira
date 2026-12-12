@@ -209,7 +209,7 @@ export const makeBoard = (sql: Sql) => {
 		},
 
 		/**
-		 * One search over issues, projects and messages. An issue's number
+		 * One search over issues, projects, docs and messages. An issue's number
 		 * ("KIR-12", "12") finds that issue only; each kind gives at most `take`.
 		 */
 		search: (text: string, take: number) => {
@@ -218,6 +218,9 @@ export const makeBoard = (sql: Sql) => {
 			return {
 				issues: issues.list({ text: words }, { take }).entries,
 				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
+				// by their titles and their text; the newest first, as messages are
+				docs:
+					byNumber || words === "" ? [] : docs.list({ text: words }).toReversed().slice(0, take),
 				messages: byNumber ? [] : messages.find(words, take),
 			}
 		},

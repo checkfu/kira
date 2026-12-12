@@ -417,13 +417,14 @@ export class BackupRestore extends Rpc.make("BackupRestore", {
 }) {}
 
 /**
- * One search over issues, projects and messages, at most `take` of each. A
+ * One search over issues, projects, docs and messages, at most `take` of each. A
  * issue's number ("KIR-12") finds that issue only.
  */
 /** What one search found: at most `take` of each kind. */
 export const Found = Schema.Struct({
 	issues: Schema.Array(IssueListed),
 	projects: Schema.Array(ProjectListed),
+	docs: Schema.Array(DocListed),
 	messages: Schema.Array(MessageFound),
 })
 export type Found = typeof Found.Type
