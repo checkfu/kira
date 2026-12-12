@@ -1,13 +1,12 @@
-import { Command, Query, UiRpc } from "effect/ui"
+import { Command, UiRpc } from "effect/ui"
 import { Effect, Option, Schema } from "effect"
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { MachineId } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
 import { CodeSessions, KiraClient, Machines, TeamCodeSessions } from "./Kira.ts"
-import { Failure, problemOf } from "./kira/Client.ts"
+import { Failure } from "./kira/Client.ts"
 
 // Code's side of the screen: start a session in a terminal on one of your machines, and see how
 // the sessions on machines stand. Kira starts nothing itself and holds none of a tool's sign-ins.
@@ -20,26 +19,6 @@ const HARNESS_LABELS: Record<MachineHarness, string> = {
 
 /** The tools to pick from, in the order the board names them. */
 export const HARNESSES = MachineHarness.literals.map((id) => ({ id, label: HARNESS_LABELS[id] }))
-
-/** Sends a request; a refusal becomes the server's words for it. */
-export const call = <S extends Schema.Top & { readonly DecodingServices: never }>(
-	http: HttpClient.HttpClient,
-	request: HttpClientRequest.HttpClientRequest,
-	success: S,
-) =>
-	http.execute(request).pipe(
-		Effect.mapError(() => "Couldn't reach the server."),
-		Effect.flatMap((response) =>
-			response.status < 300
-				? Effect.mapError(
-						HttpClientResponse.schemaBodyJson(success)(response),
-						() => "The server answered something unexpected.",
-					)
-				: Effect.flatMap(problemOf(response), (said) =>
-						Effect.fail(said ?? `The server answered ${response.status}.`),
-					),
-		),
-	)
 
 /** A coding tool's name as people know it. */
 export const harnessLabel = (harness: MachineHarness) => HARNESS_LABELS[harness]
@@ -91,31 +70,12 @@ export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
 	)
 }
 
-/**
- * Reads the sessions again. How a session stands on its machine is a reading
- * the machine sends, not a change, so no pulse tells a page of it: the screens
- * that show it ask again while a session may still move.
- */
-export class RefreshCode extends Command.Service<RefreshCode>()("kira/RefreshCode", {
-	args: {},
-	success: Schema.Void,
-}) {
-	static readonly layer = this.toLayer(
-		Effect.succeed(() =>
-			Effect.asVoid(Effect.all([TeamCodeSessions.invalidate(), CodeSessions.invalidate()])),
-		),
-	)
-}
-
-/** How often a screen asks how the sessions on machines stand. */
-export const CODE_WATCH = "5 seconds"
-
 /** Disconnect one of your machines: its sign-in ends, and its sessions close to everyone. */
 export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/RevokeMachine", {
 	args: { id: MachineId },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [Machines, MachinesOnline, CodeSessions, TeamCodeSessions],
+	invalidates: () => [Machines, CodeSessions, TeamCodeSessions],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
@@ -123,25 +83,6 @@ export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/Revoke
 			(client) =>
 				({ id }) =>
 					UiRpc.wrap(Effect.asVoid(client.MachineRevoke({ id }))),
-		),
-	)
-}
-
-/** The machines whose line to Kira is up right now. */
-export class MachinesOnline extends Query.Service<MachinesOnline>()("kira/MachinesOnline", {
-	success: Schema.Array(Schema.String),
-	error: Schema.String,
-	staleTime: "15 seconds",
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) => () =>
-				call(
-					http,
-					HttpClientRequest.get("/api/machines/online"),
-					Schema.Struct({ online: Schema.Array(Schema.String) }),
-				).pipe(Effect.map(({ online }) => online)),
 		),
 	)
 }

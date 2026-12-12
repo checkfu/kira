@@ -12,13 +12,14 @@ import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 const BEA = "bea@example.com"
 const STUDIO = `machine_${"a".repeat(32)}`
 const LAPTOP = `machine_${"b".repeat(32)}`
-const machine = (id: string, name: string, owner: string) => ({
+const machine = (id: string, name: string, owner: string, online = true) => ({
 	id,
 	name,
 	owner,
 	connectedAt: 1,
 	lastSeenAt: 1,
 	revokedAt: null,
+	online,
 })
 
 /** The start, with what comes back from it left aside: a scene matches it by its arguments. */
@@ -35,7 +36,6 @@ describe("starting a session", () => {
 					machine(LAPTOP, "Ada's laptop", "ada@example.com"),
 					machine(STUDIO, "Studio", BEA),
 				])
-				.loaded("online", [LAPTOP, STUDIO])
 				.loaded("projects", [])
 				// the composer is a component of its own: what it emits when a person sends
 				.childEmit(Composer, "start", {
@@ -62,7 +62,6 @@ describe("starting a session", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
-				.loaded("online", [LAPTOP])
 				.loaded("projects", [])
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(/A session runs on a computer of your own/u)

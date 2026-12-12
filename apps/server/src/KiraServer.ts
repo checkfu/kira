@@ -19,8 +19,6 @@ import { CONNECT_PATH, MCP_PATH, pathOf, workspace } from "./Workspace.ts"
 
 /** A page's line to a session's terminal. */
 const TERMINAL_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/terminal$/u
-/** Which machines' lines are up. */
-const ONLINE_PATH = "/api/machines/online"
 /** A machine's own line. */
 const MACHINE_SOCKET = "/machine/socket"
 
@@ -76,28 +74,6 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 						)
 						.pipe(Effect.orDie)
 				}
-				if (path === ONLINE_PATH && request.method === "GET") {
-					if (caller === undefined) {
-						return refused(401, "Signed out")
-					}
-					const known = yield* board().knownMachines(caller).pipe(Effect.orDie)
-					if (!known.ok) {
-						return refused(known.status, known.error)
-					}
-					const online = yield* Effect.forEach(
-						known.machines,
-						(id) =>
-							machines
-								.getByName(id)
-								.online()
-								.pipe(
-									Effect.map((up) => (up ? [id] : [])),
-									Effect.orElseSucceed(() => []),
-								),
-						{ concurrency: 8 },
-					)
-					return HttpServerResponse.jsonUnsafe({ online: online.flat() })
-				}
 				if (path === MACHINE_SOCKET) {
 					const machine = Option.getOrUndefined(Headers.get(request.headers, MACHINE_HEADER))
 					if (caller === undefined || machine === undefined) {
@@ -114,12 +90,17 @@ export default class KiraServer extends Cloudflare.Worker<KiraServer>()(
 							{ status: 401, headers: { [SIGNED_OUT_HEADER]: "machine" } },
 						)
 					}
-					return yield* machines
+					const line = yield* machines
 						.getByName(machine)
 						.fetch(
 							request.modify({ headers: Headers.set(request.headers, LINE_HEADER, MACHINE_LINE) }),
 						)
 						.pipe(Effect.orDie)
+					// its line is up: open pages read their machines again and see it
+					if (line.status === 101) {
+						yield* board().lineOpened().pipe(Effect.orDie)
+					}
+					return line
 				}
 				if (
 					path.startsWith("/api/") ||

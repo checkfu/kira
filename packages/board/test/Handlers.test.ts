@@ -383,6 +383,51 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect(
+		"machines are listed with whether each line is up, as whoever holds the board says",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const up = `machine_${"a".repeat(32)}`
+				const down = `machine_${"b".repeat(32)}`
+				const gone = `machine_${"c".repeat(32)}`
+				for (const [id, name] of [
+					[up, "Studio"],
+					[down, "Laptop"],
+					[gone, "Old"],
+				] as const) {
+					board.machines.connect({ id, name }, person("ada@example.com", 4))
+				}
+				// a revoked machine is not listed, so its line is never asked after
+				board.machines.revoke(gone, person("ada@example.com", 5))
+				const asked: Array<ReadonlyArray<string>> = []
+				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+					Effect.provide(
+						Api.toLayer(
+							Effect.sync(() =>
+								handlers(board, PLAIN_HEADERS, undefined, (ids) => {
+									asked.push(ids)
+									return Effect.succeed(new Set([up]))
+								}),
+							),
+						),
+					),
+				)
+				const listed = yield* api.Machines(undefined, ADA)
+				assert.deepStrictEqual(
+					listed.map((each) => [each.name, each.online]),
+					[
+						["Studio", true],
+						["Laptop", false],
+					],
+				)
+				assert.deepStrictEqual(asked, [[up, down]])
+				// with nobody to say, none is up
+				const plain = yield* clientOf(board)
+				assert.ok((yield* plain.Machines(undefined, ADA)).every((each) => !each.online))
+			}),
+	)
+
 	it.effect("every person-only operation is refused to an agent acting for its person", () =>
 		Effect.gen(function* () {
 			const board = joined()

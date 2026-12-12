@@ -335,7 +335,9 @@ export const makeCodeSessions = (
 			if (!Schema.is(CodeState)(state)) {
 				throw refusal("BadInput")
 			}
-			const say = (startFailed: CodeStartFailed | null) =>
+			// only a state that differs is written, and only then do pages read again
+			const say = (startFailed: CodeStartFailed | null) => {
+				records.beat()
 				sql.run(
 					"UPDATE code_sessions SET state = ?, start_failed = ?, updated_at = ? WHERE id = ?",
 					state,
@@ -343,6 +345,7 @@ export const makeCodeSessions = (
 					at,
 					id,
 				)
+			}
 			switch (session.life._tag) {
 				// before its terminal, the one thing a machine can say is that it could not start it
 				case "Starting":

@@ -374,6 +374,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		},
 		/** The last change's number. A screen holding an older one reads again. */
 		pulse: records.pulse,
+		/** Moves the pulse for a reading only (see `Records.beat`). */
+		beat: records.beat,
 	}
 }
 export type Board = ReturnType<typeof makeBoard>

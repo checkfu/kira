@@ -683,4 +683,14 @@ CREATE TRIGGER docs_removed_body AFTER DELETE ON docs BEGIN
 	DELETE FROM doc_heads WHERE doc = old.id;
 END;
 `,
+	`
+-- Beats: how many times a reading moved. A reading is something a machine says that is no
+-- change anyone made (how a session's agent stands, that a line came up): it writes no history,
+-- yet open pages must read again. The pulse is the last change's number plus this.
+CREATE TABLE beats (
+	only INTEGER PRIMARY KEY CHECK (only = 1),
+	count INTEGER NOT NULL
+);
+INSERT INTO beats (only, count) VALUES (1, 0);
+`,
 ]

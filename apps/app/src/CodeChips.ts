@@ -3,7 +3,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { harnessLabel, MachinesOnline } from "./Code.ts"
+import { harnessLabel } from "./Code.ts"
 import { lifeWords } from "./CodeRows.ts"
 import { Machines, TeamCodeSessions } from "./Kira.ts"
 import { codeSessionHref, machineHref } from "./routes.ts"
@@ -82,7 +82,6 @@ export const CodeChip = Html.component({
 	queries: {
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
-		online: { query: MachinesOnline, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -91,10 +90,7 @@ export const CodeChip = Html.component({
 		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
 		if (h.props.kind === "Machine") {
 			const machine = machines.find((each) => each.id === h.props.id)
-			const up = Option.getOrElse(
-				AsyncResult.value(h.queries.online),
-				(): ReadonlyArray<string> => [],
-			).includes(h.props.id)
+			const up = machine?.online === true
 			return h.a.attrs({ href: machineHref(h.props.id), ...sx(styles.chip) }).children(
 				h.span.attrs({
 					"aria-hidden": "true",

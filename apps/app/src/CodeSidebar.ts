@@ -1,10 +1,10 @@
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema, Stream } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CODE_WATCH, codeSessionsOf, RefreshCode } from "./Code.ts"
-import { DISPLAY, mayMove, rowOf } from "./CodeRows.ts"
+import { codeSessionsOf } from "./Code.ts"
+import { DISPLAY, rowOf } from "./CodeRows.ts"
 import {
 	EditCode,
 	failureText,
@@ -46,7 +46,6 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	RequestedArchive: { id: Schema.String },
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
-	Watched: {},
 })
 
 export const CodeSidebar = Html.component({
@@ -71,11 +70,6 @@ export const CodeSidebar = Html.component({
 	},
 }).make({
 	init: () => ({ collapsed: [], error: null }),
-	subscriptions: () => [
-		Subscription.make("watch", "code", () =>
-			Stream.tick(CODE_WATCH).pipe(Stream.map(() => CodeSidebarMessage.Watched())),
-		),
-	],
 	update: ($, message) => {
 		const go = (route: typeof AppRoute.Type) =>
 			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
@@ -108,13 +102,6 @@ export const CodeSidebar = Html.component({
 				),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
-			// only while a session on a machine may still move
-			Watched: () =>
-				codeSessionsOf($.queries.sessions).some((s) => !s.archived && mayMove(s.life))
-					? $.set($.model).run(
-							RefreshCode.make({}).pipe(Command.as(CodeSidebarMessage.Navigated())),
-						)
-					: $.model,
 		})
 	},
 	view: (h, model) => {

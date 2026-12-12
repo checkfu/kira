@@ -18,7 +18,7 @@ import { Contact, SeenContact } from "./Contacts.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
-import { Machine, MachineId, MachineName } from "./Machines.ts"
+import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { NewView, View } from "./Views.ts"
 import { Channel, ChannelField, ChannelListed, NewChannel } from "./Channels.ts"
@@ -546,9 +546,12 @@ export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
 	error: Refused,
 }) {}
 
-/** Every machine in the workspace, the newest first. A person's to read, never an agent's. */
+/**
+ * Every machine in the workspace, the newest first, each with whether its line is up.
+ * A person's to read, never an agent's.
+ */
 export class Machines extends Rpc.make("Machines", {
-	success: Schema.Array(Machine),
+	success: Schema.Array(MachineListed),
 	error: Refused,
 }) {}
 

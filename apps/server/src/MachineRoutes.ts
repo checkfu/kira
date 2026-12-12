@@ -28,7 +28,6 @@ import * as Schema from "effect/Schema"
  *
  *   reach    may this person see this session's terminal, and may they type
  *   admit    is this still the machine its sign-in was for
- *   known    the machines whose state a member may ask after
  *
  * The machine's own calls, which the door forwards once it has checked the
  * machine's sign-in and named the machine and its owner in the headers:
@@ -242,12 +241,6 @@ export const makeMachineRoutes = (board: Board) => {
 			}
 		},
 		/** The machines a member may ask after: every one that still stands. */
-		known: (email: string, at: number) =>
-			gated(() => ({
-				machines: board.machines
-					.all(board.agents.admit(email, null, "screen", at))
-					.map((machine) => machine.id),
-			})),
 		/** Answers a machine's or the door's call, or None when the path is not one. */
 		route: (path: string, method: string) => {
 			if (path === "/machine/sessions" && method === "GET") {

@@ -576,13 +576,19 @@ export const makeRecords = (
 			erase(type, id)
 		},
 
-		/** The last change's number. A screen holding an older one reads again. */
+		/**
+		 * A number that grows with every change and every beat. A screen holding
+		 * an older one reads again. It is no position in history: only "newer".
+		 */
 		pulse: (): number =>
 			rows(
 				sql,
-				Schema.Struct({ seq: Schema.NullOr(Schema.Int) }),
-				"SELECT MAX(seq) AS seq FROM changes",
-			)[0]?.seq ?? 0,
+				Schema.Struct({ pulse: Schema.Int }),
+				"SELECT COALESCE((SELECT MAX(seq) FROM changes), 0) + (SELECT count FROM beats) AS pulse",
+			)[0]?.pulse ?? 0,
+
+		/** Moves the pulse for a reading only: what a machine says. A change goes through records. */
+		beat: (): void => sql.run("UPDATE beats SET count = count + 1"),
 	}
 }
 export type Records = ReturnType<typeof makeRecords>
