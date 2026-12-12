@@ -429,6 +429,10 @@ export const handlers = (
 			),
 		ChannelPurge: ({ id, key }, { headers }) =>
 			change("ChannelPurge", headers, (actor) => board.channels.purge(id, actor, key)),
+		ChannelMute: ({ id, on }, { headers }) =>
+			change("ChannelMute", headers, (actor) => board.channels.mute(id, on, actor)),
+		ProjectChannels: ({ project }, { headers }) =>
+			read("ProjectChannels", headers, () => board.channels.of(project)),
 		Stars: (_, { headers }) =>
 			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
 		Views: (_, { headers }) =>

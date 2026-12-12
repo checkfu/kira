@@ -4,8 +4,9 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { channelName, EditChannel, SeeThread } from "./Chat.ts"
-import { Channels, failureText } from "./Kira.ts"
+import { channelName, EditChannel, MuteChannel, SeeThread } from "./Chat.ts"
+import { Channels, failureText, liveProjectsOf, Projects } from "./Kira.ts"
+import { Select } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { channelHref, chatHref } from "./routes.ts"
@@ -29,6 +30,7 @@ const styles = stylex.create({
 		gap: space.lg,
 	},
 	topic: { margin: 0, fontSize: font.sm, color: color.muted },
+	about: { display: "flex", alignItems: "center", gap: space.sm },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	list: { display: "flex", flexDirection: "column", gap: 2 },
@@ -74,6 +76,8 @@ const ChatPageMessage = UiSchema.TaggedEnum({
 	Watched: {},
 	Seen: {},
 	ClickedArchive: { archived: Schema.Boolean },
+	ClickedMute: { on: Schema.Boolean },
+	PickedProject: { project: Schema.String },
 	Edited: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -84,6 +88,7 @@ export const ChatPage = Html.component({
 	message: ChatPageMessage,
 	queries: {
 		channels: { query: Channels, args: () => ({ archived: true }) },
+		projects: { query: Projects, args: () => ({}) },
 	},
 })
 	.make({
@@ -125,6 +130,35 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
+				ClickedMute: ({ on }) =>
+					channel === undefined
+						? $.model
+						: $.evolve({ error: null }).run(
+								MuteChannel.make({ id: channel.id, on }).pipe(
+									Command.match({
+										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatPageMessage.Edited({ error: failureText(failure) }),
+									}),
+								),
+							),
+				PickedProject: ({ project }) =>
+					channel === undefined || (project === "" ? null : project) === channel.project
+						? $.model
+						: $.evolve({ error: null }).run(
+								EditChannel.make({
+									id: channel.id,
+									field: "project",
+									was: channel.project,
+									to: project === "" ? null : project,
+								}).pipe(
+									Command.match({
+										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatPageMessage.Edited({ error: failureText(failure) }),
+									}),
+								),
+							),
 				Edited: ({ error }) => $.evolve({ error }),
 			})
 		},
@@ -133,6 +167,7 @@ export const ChatPage = Html.component({
 			const loaded = AsyncResult.isSuccess(h.queries.channels)
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const channel = channels.find((each) => each.id === h.props.id)
+			const projects = liveProjectsOf(h.queries.projects)
 			const live = channels.filter((each) => !each.archived)
 			if (h.props.id === null && live.length > 0) {
 				// Chat's own page lists the channels: at phone width there is no sidebar beside it
@@ -189,14 +224,43 @@ export const ChatPage = Html.component({
 				h,
 				{
 					trail: [{ label: "Chat", href: chatHref() }, { label: channelName(channel.title) }],
-					actions: Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", ChatPageMessage.ClickedArchive({ archived: !channel.archived }))
-						.children(channel.archived ? "Restore" : "Archive"),
+					actions: [
+						// muted, it tells you only of a mention
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-pressed": channel.muted ? "true" : "false" })
+							.on("click", ChatPageMessage.ClickedMute({ on: !channel.muted }))
+							.children(channel.muted ? "Unmute" : "Mute"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", ChatPageMessage.ClickedArchive({ archived: !channel.archived }))
+							.children(channel.archived ? "Restore" : "Archive"),
+					],
 				},
 				PageColumn(
 					h,
 					{ width: "reading", style: styles.column },
 					channel.description !== "" && h.p.attrs(sx(styles.topic)).children(channel.description),
+					// the project it is about: it shows on that project's page
+					h.div.attrs(sx(styles.about)).children(
+						h.label.attrs({ for: "channel-project", ...sx(styles.topic) }).children("About"),
+						Select(h, { size: "sm" })
+							.attrs({ id: "channel-project", disabled: channel.archived ? "" : undefined })
+							.on("change", ({ value }) => ChatPageMessage.PickedProject({ project: value }))
+							.children(
+								h.option
+									.key("none")
+									.attrs({ value: "", selected: channel.project === null ? "" : undefined })
+									.children("No project"),
+								projects.map((project) =>
+									h.option
+										.key(project.id)
+										.attrs({
+											value: project.id,
+											selected: project.id === channel.project ? "" : undefined,
+										})
+										.children(project.title),
+								),
+							),
+					),
 					channel.archived &&
 						h.p
 							.attrs(sx(styles.note))
@@ -214,4 +278,5 @@ export const ChatPage = Html.component({
 	.pipe(
 		Component.provide(EditChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
 		Component.provide(SeeThread.layer),
+		Component.provide(MuteChannel.layer),
 	)
