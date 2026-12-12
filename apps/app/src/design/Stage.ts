@@ -7,6 +7,8 @@ import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
+import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
+import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
@@ -18,6 +20,15 @@ export type Layer = CanvasEdited["layers"][number]
 
 /** Where the camera starts: the first frame a little in from the corner. */
 export const FIRST_VIEW: Camera = { x: -64, y: -56, zoom: 1 }
+
+export const Box = Schema.Struct({
+	x: Schema.Finite,
+	y: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
+})
+export type Box = typeof Box.Type
+const Edge = Schema.Literals(["right", "bottom", "corner"])
 
 /** What the stage tells the page: what was pressed, how the wheel moved, which key. */
 export const stageMessages = {
@@ -32,6 +43,15 @@ export const stageMessages = {
 		zoom: Schema.Boolean,
 	},
 	PressedStageKey: { key: Schema.String },
+	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
+	Measured: { box: Schema.NullOr(Box) },
+	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
+	DraggedHandle: {
+		edge: Edge,
+		phase: Schema.Literals(["start", "move", "end"]),
+		dx: Schema.Finite,
+		dy: Schema.Finite,
+	},
 	/** a text was pressed twice: its words are now typed in place */
 	OpenedText: { layer: Schema.String },
 	/** typing in place ended: the words as they were left, or null when it was given up */
@@ -39,6 +59,13 @@ export const stageMessages = {
 } as const
 
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
+type Edge = typeof Edge.Type
+
+const dragOf = (edge: Edge) => (point: DragPoint) =>
+	StageMessage.DraggedHandle({ edge, phase: point.phase, dx: point.dx, dy: point.dy })
+const DragRight = dragMount("DesignStage.DragRight", dragOf("right"))
+const DragBottom = dragMount("DesignStage.DragBottom", dragOf("bottom"))
+const DragCorner = dragMount("DesignStage.DragCorner", dragOf("corner"))
 type StageMessage = typeof StageMessage.Type
 
 /** The camera after the wheel moved: a pan, or a zoom about the pointer. */
@@ -108,18 +135,67 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					}
 					const under = document.elementFromPoint(event.clientX, event.clientY)
 					// what floats over the canvas (the zoom buttons, a notice) is not the canvas
-					if (under === null || !(under === node || under.closest("[data-plane]") !== null)) {
+					if (
+						under === null ||
+						under.closest("[data-handle]") !== null ||
+						!(under === node || under.closest("[data-plane]") !== null)
+					) {
 						return
 					}
 					const layer = under.closest("[data-layer]")
 					offer(StageMessage.PressedLayer({ layer: layer?.getAttribute("data-layer") ?? null }))
 				}
+				// Where the selected layer is: read again whenever the plane is drawn again, the
+				// stage changes size or a picture arrives, and said only when it moved.
+				let last = ""
+				let measuring = 0
+				const measure = () => {
+					measuring = 0
+					const id = node.getAttribute("data-selected")
+					const element =
+						id === null ? null : node.querySelector(`[data-kind][data-layer="${CSS.escape(id)}"]`)
+					const stage = node.getBoundingClientRect()
+					const rect = element?.getBoundingClientRect()
+					const box =
+						rect === undefined
+							? null
+							: {
+									x: Math.round(rect.left - stage.left),
+									y: Math.round(rect.top - stage.top),
+									width: Math.round(rect.width),
+									height: Math.round(rect.height),
+								}
+					const said = JSON.stringify(box)
+					if (said !== last) {
+						last = said
+						offer(StageMessage.Measured({ box }))
+					}
+				}
+				const soon = () => {
+					if (measuring === 0) {
+						measuring = requestAnimationFrame(measure)
+					}
+				}
+				const drawn = new MutationObserver(soon)
+				drawn.observe(node, {
+					attributes: true,
+					childList: true,
+					characterData: true,
+					subtree: true,
+				})
+				const sized = new ResizeObserver(soon)
+				sized.observe(node)
+				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("pointerdown", onDown)
 				node.addEventListener("dblclick", onDouble)
 				node.addEventListener("gesturestart", onGesture)
 				return () => {
 					cancelAnimationFrame(frame)
+					cancelAnimationFrame(measuring)
+					drawn.disconnect()
+					sized.disconnect()
+					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("pointerdown", onDown)
 					node.removeEventListener("dblclick", onDouble)
@@ -184,6 +260,27 @@ export const drawingSrc = (markup: string): string => {
 }
 
 const styles = stylex.create({
+	handles: { position: "absolute", pointerEvents: "none" },
+	handle: {
+		position: "absolute",
+		pointerEvents: "auto",
+		touchAction: "none",
+		backgroundColor: "transparent",
+	},
+	right: { top: 0, bottom: 8, right: -4, width: 8, cursor: "ew-resize" },
+	bottom: { left: 0, right: 8, bottom: -4, height: 8, cursor: "ns-resize" },
+	corner: {
+		right: -5,
+		bottom: -5,
+		width: 10,
+		height: 10,
+		cursor: "nwse-resize",
+		backgroundColor: color.panel,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.accent,
+		borderRadius: 2,
+	},
 	typing: { userSelect: "text", cursor: "text", outlineStyle: "none" },
 	stage: {
 		position: "relative",
@@ -270,6 +367,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly selected: string | null
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
+		/** where the selected layer is, when it can be resized: its handles are drawn there */
+		readonly handles: Box | null
 		readonly to: (message: StageMessage) => M
 	},
 	...overlay: C
@@ -337,7 +436,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		}
 	}
 	return h.div
-		.attrs({ role: "application", "aria-label": "Canvas", tabindex: "0", ...sx(styles.stage) })
+		.attrs({
+			role: "application",
+			"aria-label": "Canvas",
+			tabindex: "0",
+			"data-selected": selected ?? undefined,
+			...sx(styles.stage),
+		})
 		.onMount(Track().pipe(Mount.map(options.to)))
 		.on("keydown", ({ key }) => options.to(StageMessage.PressedStageKey({ key })))
 		.children(
@@ -363,6 +468,28 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							),
 					),
 				),
+			// the selected layer's handles, over where it is drawn: its right edge, its foot, its corner
+			options.handles !== null &&
+				h.div
+					.key("handles")
+					.attrs(sx(styles.handles))
+					.style({
+						left: `${options.handles.x}px`,
+						top: `${options.handles.y}px`,
+						width: `${options.handles.width}px`,
+						height: `${options.handles.height}px`,
+					})
+					.children(
+						h.div
+							.attrs({ "data-handle": "right", ...sx(styles.handle, styles.right) })
+							.onMount(DragRight().pipe(Mount.map(options.to))),
+						h.div
+							.attrs({ "data-handle": "bottom", ...sx(styles.handle, styles.bottom) })
+							.onMount(DragBottom().pipe(Mount.map(options.to))),
+						h.div
+							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
+							.onMount(DragCorner().pipe(Mount.map(options.to))),
+					),
 			...overlay,
 		)
 }
