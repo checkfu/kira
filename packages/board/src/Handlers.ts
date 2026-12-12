@@ -121,7 +121,9 @@ export const handlers = (
 		Me: (_, { headers }) =>
 			Effect.zipWith(signedIn(headers), Clock.currentTimeMillis, (email, at) => ({
 				email,
-				name: board.people.get(email)?.name ?? null,
+				// a name only once they have joined: an invited person's row holds their address as a
+				// placeholder, and a screen that took it for a name would never offer them Join
+				name: ((known) => (known?.state === "active" ? known.name : null))(board.people.get(email)),
 				prefix: board.settings.prefix(),
 				mayJoin: board.people.mayJoin(email, at),
 				claiming: board.people.claiming(),

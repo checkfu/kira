@@ -152,6 +152,17 @@ describe("the server's answers", () => {
 			)
 			assert.strictEqual(late.tag, "BadInput")
 			assert.strictEqual(board.settings.prefix(), "ACME")
+			// invited is not joined: no name yet, so the screen offers Join; then their own name
+			const BEN = { headers: { [ACTOR_HEADER]: "ben@example.com" } }
+			assert.deepStrictEqual(
+				[(yield* api.Me(undefined, BEN)).name, (yield* api.Me(undefined, BEN)).mayJoin],
+				[null, true],
+			)
+			yield* api.Join({ name: "Ben" }, BEN)
+			assert.strictEqual((yield* api.Me(undefined, BEN)).name, "Ben")
+			// and someone removed has no name here either
+			board.people.remove("ben@example.com", person("ada@example.com", 5))
+			assert.strictEqual((yield* api.Me(undefined, BEN)).name, null)
 		}),
 	)
 
