@@ -32,24 +32,17 @@ export const CanvasHome = Schema.Union([
 
 const strict = { strict: Schema.optional(Schema.Boolean) }
 
-/** One change to one part of a canvas; see Canvas.ts. */
-export const CanvasOp = Schema.Union([
-	Schema.TaggedStruct("AddPage", {
-		id: Part,
-		page: Part,
-		name: Name,
-		place: Place,
-	}),
-	Schema.TaggedStruct("SetPage", {
-		id: Part,
+/** What each change says, without the id it is sent under. */
+const CHANGES = {
+	AddPage: { page: Part, name: Name, place: Place },
+	SetPage: {
 		page: Part,
 		slot: Schema.Literals(["name", "place", "deleted"]),
 		value: Schema.String,
 		before: Schema.optional(Schema.String),
 		...strict,
-	}),
-	Schema.TaggedStruct("AddLayer", {
-		id: Part,
+	},
+	AddLayer: {
 		layer: Part,
 		kind: Schema.String.check(Schema.isMaxLength(40)),
 		home: CanvasHome,
@@ -57,31 +50,48 @@ export const CanvasOp = Schema.Union([
 		name: Schema.optional(Name),
 		content: Schema.optional(Schema.String),
 		styles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-	}),
-	Schema.TaggedStruct("MoveLayer", {
-		id: Part,
+	},
+	MoveLayer: {
 		layer: Part,
 		home: CanvasHome,
 		place: Place,
 		before: Schema.optional(Schema.Struct({ home: CanvasHome, place: Place })),
 		...strict,
-	}),
-	Schema.TaggedStruct("SetLayer", {
-		id: Part,
+	},
+	SetLayer: {
 		layer: Part,
 		slot: Schema.Literals(["name", "content", "deleted"]),
 		value: Schema.String,
 		before: Schema.optional(Schema.String),
 		...strict,
-	}),
-	Schema.TaggedStruct("SetStyle", {
-		id: Part,
+	},
+	SetStyle: {
 		layer: Part,
 		prop: Schema.String.check(Schema.isMaxLength(64)),
 		value: Schema.NullOr(Schema.String),
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
-	}),
+	},
+} as const
+
+/** One change to one part of a canvas, before it has an id: what a screen decides. See Canvas.ts. */
+export const CanvasChange = Schema.Union([
+	Schema.TaggedStruct("AddPage", CHANGES.AddPage),
+	Schema.TaggedStruct("SetPage", CHANGES.SetPage),
+	Schema.TaggedStruct("AddLayer", CHANGES.AddLayer),
+	Schema.TaggedStruct("MoveLayer", CHANGES.MoveLayer),
+	Schema.TaggedStruct("SetLayer", CHANGES.SetLayer),
+	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
+])
+
+/** A change as it is sent: under an id, so one sent again is applied once. */
+export const CanvasOp = Schema.Union([
+	Schema.TaggedStruct("AddPage", { id: Part, ...CHANGES.AddPage }),
+	Schema.TaggedStruct("SetPage", { id: Part, ...CHANGES.SetPage }),
+	Schema.TaggedStruct("AddLayer", { id: Part, ...CHANGES.AddLayer }),
+	Schema.TaggedStruct("MoveLayer", { id: Part, ...CHANGES.MoveLayer }),
+	Schema.TaggedStruct("SetLayer", { id: Part, ...CHANGES.SetLayer }),
+	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
 ])
 
 export const CanvasOutcome = Schema.Literals([

@@ -1,27 +1,31 @@
 import { placeBetween } from "@kira/board/Body"
-import type { CanvasEdited } from "@kira/board/Designs"
+import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { Command, Head, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AddLayer, Canvas, DocGet, failureText } from "../Kira.ts"
+import { AddLayer, Canvas, DocGet, EditCanvas, failureText } from "../Kira.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { Camera, stepZoom, zoomAt, zoomLabel } from "../ui/uicontext/components/canvas/Camera.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { Inspector } from "./Inspector.ts"
+import { arranged, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
+import type { Layer } from "./Stage.ts"
 
-// A design file's page: its pages and layers at the left, and the canvas. A layer is drawn as
-// the element it is, with the styles it holds, and laid out by the browser: what the canvas
-// shows is the HTML and CSS itself, not a picture of it.
+// A design file's page: its pages and layers at the left, the canvas, and the selected
+// layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
+// what the board answers.
 
-type Layer = CanvasEdited["layers"][number]
 type CanvasPage = CanvasEdited["pages"][number]
+type Change = typeof CanvasChange.Type
 
 const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
@@ -61,73 +65,133 @@ const styles = stylex.create({
 		paddingInline: 8,
 		borderWidth: 0,
 		borderRadius: 6,
-		background: "transparent",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: color.fg,
 		fontSize: text.base,
 		textAlign: "start",
-		cursor: "default",
+		cursor: "pointer",
 	},
-	pick: { cursor: "pointer", ":hover": { backgroundColor: color.hover } },
 	current: { backgroundColor: color.selected },
 	name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	inner: { paddingInlineStart: 14 },
 	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
-	stage: { flex: 1, minWidth: 0, overflow: "auto", backgroundColor: color.app },
-	plane: {
-		display: "flex",
-		flexWrap: "wrap",
-		alignItems: "flex-start",
-		gap: 64,
-		padding: 64,
-		minHeight: "100%",
-		boxSizing: "border-box",
-	},
-	artboard: { display: "flex", flexDirection: "column", gap: 8 },
-	label: { margin: 0, fontSize: text.base, color: color.muted },
+	notice: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12, insetInlineEnd: 12 },
 	empty: {
-		margin: "auto",
+		position: "absolute",
+		inset: 0,
 		display: "flex",
 		flexDirection: "column",
 		alignItems: "center",
+		justifyContent: "center",
 		gap: 12,
 		color: color.muted,
 		fontSize: text.base,
 	},
-	placeholder: {
-		backgroundColor: color.raised,
+	zoom: {
+		position: "absolute",
+		insetBlockEnd: 12,
+		insetInlineEnd: 12,
+		display: "flex",
+		alignItems: "center",
+		gap: 2,
+		padding: 2,
+		borderRadius: 8,
 		borderWidth: 1,
-		borderStyle: "dashed",
-		borderColor: color.lineStrong,
-		minWidth: 24,
-		minHeight: 24,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.panel,
+		fontSize: text.base,
+		color: color.muted,
 	},
+	zoomLabel: { minWidth: 48, textAlign: "center", fontVariantNumeric: "tabular-nums" },
 })
+
+const Kind = Schema.Literals(["frame", "text", "box"])
 
 const DesignPageMessage = UiSchema.TaggedEnum({
+	...stageMessages,
 	PickedPage: { page: Schema.String },
-	ClickedAddFrame: { page: Schema.String, place: Schema.String, name: Schema.String },
-	Added: { reason: Schema.NullOr(Schema.String) },
+	PickedLayer: { layer: Schema.String },
+	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
+	/** add a layer of this kind where the selection says */
+	ClickedAdd: { kind: Kind },
+	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	Named: { name: Schema.String },
+	Wrote: { content: Schema.String },
+	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
+	Edited: { reason: Schema.NullOr(Schema.String) },
 })
-
 type Message = typeof DesignPageMessage.Type
 
-const byPlace = <A extends { readonly place: string; readonly id: string }>(one: A, other: A) =>
+const byPlace = (one: CanvasPage, other: CanvasPage) =>
 	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
 
-/** A new frame: a phone's screen, laid out as a column, so what is put in it stacks. */
-const FRAME_STYLES = {
+/** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
+const SCREEN = {
 	width: "390px",
 	"min-height": "844px",
 	display: "flex",
 	"flex-direction": "column",
 	"background-color": "#ffffff",
 	color: "#111111",
+	"font-family": "Inter, system-ui, sans-serif",
 	"box-sizing": "border-box",
 	"overflow-x": "hidden",
 	"overflow-y": "hidden",
 }
 
+/** What each kind starts as inside a frame. */
+const STARTS = {
+	frame: {
+		kind: "frame",
+		name: "Frame",
+		content: "",
+		styles: {
+			display: "flex",
+			"flex-direction": "column",
+			"row-gap": "8px",
+			"column-gap": "8px",
+			"padding-top": "16px",
+			"padding-right": "16px",
+			"padding-bottom": "16px",
+			"padding-left": "16px",
+			"min-height": "64px",
+			"box-sizing": "border-box",
+			"background-color": "#f4f4f5",
+		},
+	},
+	text: {
+		kind: "text",
+		name: "",
+		content: "Text",
+		styles: { "font-size": "16px", "line-height": "1.4" },
+	},
+	box: {
+		kind: "frame",
+		name: "Rectangle",
+		content: "",
+		styles: {
+			width: "120px",
+			height: "120px",
+			"flex-shrink": "0",
+			"box-sizing": "border-box",
+			"background-color": "#d4d4d8",
+		},
+	},
+} as const
+
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
+
+/** What a refused change says. */
+const REFUSED = new Map([
+	["BadStyle", "That value can't be used there."],
+	["BadValue", "That value can't be used there."],
+	["NotThere", "That layer is gone."],
+	["Changed", "Someone changed that first. Try again."],
+])
+
+const readCanvas = (queries: { readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown> }) =>
+	Option.getOrUndefined(AsyncResult.value(queries.canvas))
 
 export const DesignPage = Html.component({
 	name: "DesignPage",
@@ -136,6 +200,8 @@ export const DesignPage = Html.component({
 	model: Schema.Struct({
 		/** the page shown; null until one is picked: the first */
 		page: Schema.NullOr(Schema.String),
+		selected: Schema.NullOr(Schema.String),
+		camera: Camera,
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -144,76 +210,163 @@ export const DesignPage = Html.component({
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id, since: 0, ops: [] }) },
 	},
 }).make({
-	init: () => ({ page: null, error: null }),
-	update: ($, message) =>
-		DesignPageMessage.match(message, {
-			PickedPage: ({ page }) => $.evolve({ page }),
-			ClickedAddFrame: ({ page, place, name }) =>
-				$.evolve({ error: null }).run(
-					AddLayer.make({
+	init: () => ({ page: null, selected: null, camera: FIRST_VIEW, error: null }),
+	update: ($, message) => {
+		const canvas = readCanvas($.queries)
+		const layers = canvas?.layers ?? []
+		const selected = layers.find((layer) => layer.id === $.model.selected)
+		const edit = (changes: ReadonlyArray<Change>) =>
+			$.evolve({ error: null }).run(
+				EditCanvas.make({ id: $.props.id, changes }).pipe(
+					Command.match({
+						onSuccess: (outcomes) => {
+							const refused = outcomes.find(
+								(outcome) => outcome !== "applied" && outcome !== "nothing",
+							)
+							return DesignPageMessage.Edited({
+								reason:
+									refused === undefined
+										? null
+										: (REFUSED.get(refused) ?? "That could not be done."),
+							})
+						},
+						onFailure: (failure) => DesignPageMessage.Edited({ reason: failureText(failure) }),
+					}),
+				),
+			)
+		return DesignPageMessage.match(message, {
+			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
+			PickedLayer: ({ layer }) => $.evolve({ selected: layer }),
+			PressedLayer: ({ layer }) => $.evolve({ selected: layer }),
+			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
+			ClickedZoom: ({ direction }) =>
+				$.evolve({
+					camera:
+						direction === 0
+							? FIRST_VIEW
+							: zoomAt($.model.camera, { x: 0, y: 0 }, stepZoom($.model.camera.zoom, direction)),
+				}),
+			PressedStageKey: ({ key }) => {
+				if (key === "Escape") {
+					return $.evolve({ selected: null })
+				}
+				if ((key === "Backspace" || key === "Delete") && selected !== undefined) {
+					return edit([
+						{ _tag: "SetLayer", layer: selected.id, slot: "deleted", value: "1" },
+					]).evolve({
+						selected: null,
+					})
+				}
+				return $.model
+			},
+			ClickedAdd: ({ kind }) => {
+				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
+				if (page === undefined) {
+					return $.model
+				}
+				const { tops, inside } = arranged(layers, page.id)
+				// into the selected frame, or beside the selected layer; with none selected, onto the page
+				const frame =
+					selected === undefined
+						? undefined
+						: selected.kind === "frame"
+							? selected.id
+							: selected.parent
+				const added = (layer: Parameters<typeof AddLayer.make>[0]) =>
+					$.evolve({ error: null }).run(
+						AddLayer.make(layer).pipe(
+							Command.match({
+								onSuccess: (done) =>
+									DesignPageMessage.Added(
+										done.outcome === "applied"
+											? { layer: done.layer, reason: null }
+											: { layer: null, reason: "The layer could not be added." },
+									),
+								onFailure: (failure) =>
+									DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
+							}),
+						),
+					)
+				if (frame === undefined || frame === null) {
+					// only a frame sits straight on a page
+					return added({
 						id: $.props.id,
 						kind: "frame",
-						home: { page },
-						place,
-						name,
-						styles: FRAME_STYLES,
-					}).pipe(
-						Command.match({
-							onSuccess: (edited) =>
-								DesignPageMessage.Added({
-									reason: edited.outcomes[0] === "applied" ? null : "The frame could not be added.",
-								}),
-							onFailure: (failure) => DesignPageMessage.Added({ reason: failureText(failure) }),
-						}),
-					),
-				),
-			Added: ({ reason }) => $.evolve({ error: reason }),
-		}),
+						home: { page: page.id },
+						place: placeBetween(tops.at(-1)?.place ?? "", null),
+						name: `Frame ${tops.length + 1}`,
+						styles: SCREEN,
+					})
+				}
+				const start = STARTS[kind]
+				return added({
+					id: $.props.id,
+					kind: start.kind,
+					home: { parent: frame },
+					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+					name: start.name,
+					content: start.content,
+					styles: start.styles,
+				})
+			},
+			Added: ({ layer, reason }) =>
+				$.evolve({ error: reason, selected: layer ?? $.model.selected }),
+			Named: ({ name }) =>
+				selected === undefined || name === selected.name
+					? $.model
+					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "name", value: name }]),
+			Wrote: ({ content }) =>
+				selected === undefined || content === selected.content
+					? $.model
+					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content }]),
+			Styled: ({ props, value }) =>
+				selected === undefined
+					? $.model
+					: edit(
+							props.map((prop) => ({
+								_tag: "SetStyle" as const,
+								layer: selected.id,
+								prop,
+								value: value === "" ? null : value,
+							})),
+						),
+			Edited: ({ reason }) => $.evolve({ error: reason }),
+		})
+	},
 	head: ({ queries }) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.file))?.doc.title ?? "Design"),
 	],
 	view: (h, model) => {
 		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
-		const canvas = Option.getOrUndefined(AsyncResult.value(h.queries.canvas))
-		const pages: ReadonlyArray<CanvasPage> = [...(canvas?.pages ?? [])].sort(byPlace)
+		const canvas = readCanvas(h.queries)
+		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const layers = canvas?.layers ?? []
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
-		const inside = (parent: string) =>
-			layers.filter((layer) => layer.parent === parent).sort(byPlace)
-		const tops =
-			page === undefined
-				? []
-				: layers.filter((layer) => layer.parent === null && layer.page === page.id).sort(byPlace)
-
-		/** A layer as the element it is. Its styles were checked by the board before they were kept. */
-		const draw = (layer: Layer): View.Content<Message> => {
-			const element = h.div.key(layer.id).attrs({ "data-layer": layer.id, "data-kind": layer.kind })
-			switch (layer.kind) {
-				case "frame":
-					return element.style(layer.styles).children(inside(layer.id).map(draw))
-				case "text":
-					return element.style(layer.styles).children(layer.content)
-				case "image":
-				case "vector":
-					// drawn once files and drawings are: until then, the box it takes
-					return element
-						.attrs({ role: "img", "aria-label": layer.name, ...sx(styles.placeholder) })
-						.style(layer.styles)
-						.children()
-			}
-		}
+		const { tops, inside } = arranged(layers, page?.id)
+		const selected = layers.find((layer) => layer.id === model.selected)
+		const locked = file?.archived === true
 
 		const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<Message>> => [
 			h.li.key(layer.id).children(
-				h.div
-					.attrs(sx(styles.row, depth > 0 && styles.inner))
+				h.button
+					.attrs({
+						type: "button",
+						"aria-pressed": layer.id === model.selected ? "true" : "false",
+						...sx(
+							styles.row,
+							depth > 0 && styles.inner,
+							layer.id === model.selected && styles.current,
+						),
+					})
+					.on("click", DesignPageMessage.PickedLayer({ layer: layer.id }))
 					.children(
 						FrameIcon(h, ICON_OF[layer.kind]),
 						h.span
 							.attrs(sx(styles.name))
 							.children(
 								layer.name === ""
-									? layer.kind === "text"
+									? layer.kind === "text" && layer.content !== ""
 										? layer.content
 										: layer.kind
 									: layer.name,
@@ -230,22 +383,19 @@ export const DesignPage = Html.component({
 			),
 		]
 
-		const next = {
-			page: page?.id ?? "",
-			place: placeBetween(tops.at(-1)?.place ?? "", null),
-			name: `Frame ${tops.length + 1}`,
-		}
+		const add = (kind: typeof Kind.Type, label: string) =>
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.on("click", DesignPageMessage.ClickedAdd({ kind }))
+				.children(label)
 
 		return Page(
 			h,
 			{
 				trail: [{ label: "Designs", href: designsHref() }, { label: file?.title ?? "Design" }],
 				actions: [
-					page !== undefined &&
-						file?.archived !== true &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", DesignPageMessage.ClickedAddFrame(next))
-							.children(FrameIcon(h, "plus"), "Add a frame"),
+					page !== undefined && !locked && add("frame", "Frame"),
+					selected !== undefined && !locked && add("text", "Text"),
+					selected !== undefined && !locked && add("box", "Rectangle"),
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(
@@ -259,7 +409,7 @@ export const DesignPage = Html.component({
 										.attrs({
 											type: "button",
 											"aria-current": each.id === page?.id ? "page" : undefined,
-											...sx(styles.row, styles.pick, each.id === page?.id && styles.current),
+											...sx(styles.row, each.id === page?.id && styles.current),
 										})
 										.on("click", DesignPageMessage.PickedPage({ page: each.id }))
 										.children(h.span.attrs(sx(styles.name)).children(each.name)),
@@ -278,36 +428,56 @@ export const DesignPage = Html.component({
 										.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
 						),
 				),
-				h.div.attrs({ role: "region", "aria-label": "Canvas", ...sx(styles.stage) }).children(
-					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-					canvas !== undefined && tops.length === 0
-						? h.div
-								.attrs(sx(styles.plane))
-								.children(
-									h.div
-										.attrs(sx(styles.empty))
-										.children(
-											h.p.children("Nothing on this page yet."),
-											file?.archived !== true &&
-												Button(h, { size: "sm" })
-													.on("click", DesignPageMessage.ClickedAddFrame(next))
-													.children("Add a frame"),
-										),
-								)
-						: h.div.attrs(sx(styles.plane)).children(
-								tops.map((layer) =>
-									h.div
-										.key(layer.id)
-										.attrs(sx(styles.artboard))
-										.children(
-											h.p
-												.attrs(sx(styles.label))
-												.children(layer.name === "" ? "Frame" : layer.name),
-											draw(layer),
-										),
-								),
-							),
+				Stage(
+					h,
+					{
+						camera: model.camera,
+						tops,
+						inside,
+						selected: model.selected,
+						to: (message) => message,
+					},
+					model.error !== null &&
+						h.div
+							.attrs(sx(styles.notice))
+							.children(InlineNotice(h, { tone: "danger", text: model.error })),
+					canvas !== undefined &&
+						tops.length === 0 &&
+						h.div.attrs(sx(styles.empty)).children(
+							h.p.children("Nothing on this page yet."),
+							!locked &&
+								Button(h, { size: "sm" })
+									.on("click", DesignPageMessage.ClickedAdd({ kind: "frame" }))
+									.children("Add a frame"),
+						),
+					h.div.attrs({ role: "group", "aria-label": "Zoom", ...sx(styles.zoom) }).children(
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.attrs({ "aria-label": "Zoom out" })
+							.on("click", DesignPageMessage.ClickedZoom({ direction: -1 }))
+							.children(FrameIcon(h, "minus")),
+						h.button
+							.attrs({
+								type: "button",
+								"aria-label": "Reset the view",
+								...sx(styles.row, styles.zoomLabel),
+							})
+							.on("click", DesignPageMessage.ClickedZoom({ direction: 0 }))
+							.children(zoomLabel(model.camera.zoom)),
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.attrs({ "aria-label": "Zoom in" })
+							.on("click", DesignPageMessage.ClickedZoom({ direction: 1 }))
+							.children(FrameIcon(h, "plus")),
+					),
 				),
+				Inspector(h, {
+					layer: selected,
+					locked,
+					to: {
+						named: (name) => DesignPageMessage.Named({ name }),
+						wrote: (content) => DesignPageMessage.Wrote({ content }),
+						styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
+					},
+				}),
 			),
 		)
 	},
