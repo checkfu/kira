@@ -51,14 +51,31 @@ export interface Layer {
 	readonly styles: ReadonlyMap<string, string>
 }
 
+/**
+ * A value the whole file shares, by name: a color, a size, a font. A layer's style names it as
+ * `var(--name)`, so changing the token changes every layer using it. A deleted one stays,
+ * marked, so every screen is told it went.
+ */
+export interface Token {
+	readonly name: string
+	readonly value: string
+	readonly deleted: boolean
+}
+
 export interface Canvas {
 	readonly pages: ReadonlyMap<string, Page>
 	readonly layers: ReadonlyMap<string, Layer>
+	readonly tokens: ReadonlyMap<string, Token>
 	/** the id of every op applied */
 	readonly seen: ReadonlySet<string>
 }
 
-export const empty: Canvas = { pages: new Map(), layers: new Map(), seen: new Set() }
+export const empty: Canvas = {
+	pages: new Map(),
+	layers: new Map(),
+	tokens: new Map(),
+	seen: new Set(),
+}
 
 /** Where a layer is: on a page as a top layer, or in a frame. */
 export type Home =
@@ -120,6 +137,13 @@ export type Op =
 			readonly layer: string
 			readonly prop: string
 			/** null takes the property off */
+			readonly value: string | null
+	  } & Strict<string | null>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetToken"
+			readonly token: string
+			/** null deletes the token */
 			readonly value: string | null
 	  } & Strict<string | null>)
 
@@ -348,6 +372,24 @@ export const checkStyle = (
 // ---- Applying -------------------------------------------------------------------------------
 
 /** The longest name, and the longest content: a text's words or a drawing. */
+/**
+ * A token's name: lower case words joined by hyphens, as its custom property is written. No
+ * underscore and no capital, so a name never meets a property the canvas itself sets.
+ */
+export const TOKEN_NAME = /^[a-z][a-z0-9-]{0,39}$/u
+
+/**
+ * Whether a token may hold this value: short, plain CSS as a style's value is, that loads
+ * nothing at all, since a token may be used by any property.
+ */
+export const checkTokenValue = (value: string): boolean =>
+	value.length > 0 &&
+	value.length <= STYLE_LIMIT &&
+	PLAIN.test(value) &&
+	balanced(value) &&
+	!FORBIDDEN.test(value) &&
+	!/url\(/iu.test(value)
+
 export const NAME_LIMIT = 256
 export const CONTENT_LIMIT = 200_000
 const PLACE = /^[0-9a-z]{1,64}$/u
@@ -397,14 +439,14 @@ const homeRefused = (
 }
 
 const withLayer = (canvas: Canvas, id: string, layer: Layer): Canvas => ({
-	pages: canvas.pages,
+	...canvas,
 	layers: new Map(canvas.layers).set(layer.id, layer),
 	seen: new Set(canvas.seen).add(id),
 })
 
 const withPage = (canvas: Canvas, id: string, page: Page): Canvas => ({
+	...canvas,
 	pages: new Map(canvas.pages).set(page.id, page),
-	layers: canvas.layers,
 	seen: new Set(canvas.seen).add(id),
 })
 
@@ -415,6 +457,12 @@ const isFlagSlot = (slot: string): slot is FlagSlot =>
 
 const flag = (value: string): boolean | undefined =>
 	value === "1" ? true : value === "" ? false : undefined
+
+const withToken = (canvas: Canvas, id: string, token: Token): Canvas => ({
+	...canvas,
+	tokens: new Map(canvas.tokens).set(token.name, token),
+	seen: new Set(canvas.seen).add(id),
+})
 
 const applied = (canvas: Canvas): Result => ({ canvas, outcome: "applied" })
 
@@ -568,6 +616,24 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			}
 			return applied(withLayer(canvas, op.id, { ...layer, styles }))
 		}
+		case "SetToken": {
+			if (!TOKEN_NAME.test(op.token)) {
+				return refuse("BadValue")
+			}
+			const held = canvas.tokens.get(op.token)
+			const was = held === undefined || held.deleted ? null : held.value
+			if (op.strict === true && was !== (op.before ?? null)) {
+				return refuse("Changed")
+			}
+			if (op.value === null) {
+				return held === undefined || held.deleted
+					? refuse("NotThere")
+					: applied(withToken(canvas, op.id, { ...held, deleted: true }))
+			}
+			return checkTokenValue(op.value)
+				? applied(withToken(canvas, op.id, { name: op.token, value: op.value, deleted: false }))
+				: refuse("BadStyle")
+		}
 	}
 }
 
@@ -594,6 +660,12 @@ const byPlace = <A extends { readonly place: string; readonly id: string }>(
 	other: A,
 ): number =>
 	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
+
+/** The tokens kept, by name. */
+export const tokensOf = (canvas: Canvas): ReadonlyArray<Token> =>
+	[...canvas.tokens.values()]
+		.filter((token) => !token.deleted)
+		.sort((one, other) => (one.name < other.name ? -1 : 1))
 
 /** The pages shown, in order. */
 export const pagesOf = (canvas: Canvas): ReadonlyArray<Page> =>

@@ -694,4 +694,33 @@ describe("a design file's page", () => {
 		// a deleted layer is not among those read
 		assert.ok(!read(board).some((each) => each.id === group?.id && each.deleted !== true))
 	})
+
+	it("makes a color token, and a picker puts it on a layer by its name", async () => {
+		const { board, layer } = seeded()
+		const tokens = () =>
+			board.designs
+				.edit("f", 0, [], person(BEA, 9))
+				.tokens.map((token) => `${token.name}=${token.value}`)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New color token" }))
+			yield* page.change(HtmlLocator.label("Token color-1"), "#ff8800")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(tokens(), ["color-1=#ff8800"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Pick background" }))
+			yield* page.click(HtmlLocator.role("button", { name: "color-1" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "card")?.styles["background-color"],
+			"var(--color-1)",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Delete token color-1" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(tokens(), [])
+	})
 })

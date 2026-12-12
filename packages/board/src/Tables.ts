@@ -1000,5 +1000,25 @@ CREATE TABLE error_samples (
 );
 CREATE INDEX error_samples_group ON error_samples (group_id, release, at);
 CREATE INDEX error_samples_at ON error_samples (at);
+	// A design file's tokens (Canvas.ts): values its layers share by name, as `var(--name)`.
+	// Kept as rows like its pages and layers, each with the edit count it last changed at.
+	`
+CREATE TABLE design_tokens (
+	file TEXT NOT NULL,
+	token TEXT NOT NULL,
+	value TEXT NOT NULL,
+	deleted INTEGER NOT NULL DEFAULT 0,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, token)
+) WITHOUT ROWID;
+DROP TRIGGER docs_removed_canvas;
+CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
+	DELETE FROM design_pages WHERE file = old.id;
+	DELETE FROM design_layers WHERE file = old.id;
+	DELETE FROM design_tokens WHERE file = old.id;
+	DELETE FROM design_ops WHERE file = old.id;
+	DELETE FROM design_heads WHERE file = old.id;
+	DELETE FROM design_versions WHERE file = old.id;
+END;
 `,
 ]

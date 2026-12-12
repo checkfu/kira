@@ -60,6 +60,7 @@ import {
 	grouped,
 	labelOf,
 	layerHtml,
+	nextToken,
 	pageOf,
 	sizedBy,
 	ungrouped,
@@ -245,6 +246,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
+	AddedToken: {},
 	/** the comments column was opened or closed */
 	ClickedComments: {},
 	/** a comment's layer was pressed in the comments: show and select it */
@@ -357,6 +360,12 @@ const shortWhen = (at: number) =>
 		hour: "numeric",
 		minute: "2-digit",
 	})
+
+/** The file's tokens, by name, without the deleted. */
+const tokensOf = (canvas: CanvasEdited | undefined) =>
+	(canvas?.tokens ?? [])
+		.filter((token) => !token.deleted)
+		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
 
 /** What a refused change says. */
 const REFUSED = new Map([
@@ -697,7 +706,7 @@ export const DesignPage = Html.component({
 					: $.evolve({ error: null }).run(
 							ExportLayer.make({
 								name: selected.name === "" ? "layer" : selected.name,
-								html: layerHtml(engineCanvas(canvas), selected.id),
+								html: layerHtml(engineCanvas(canvas), selected.id, true),
 								width: box.width / camera.zoom,
 								height: box.height / camera.zoom,
 								as,
@@ -1039,6 +1048,21 @@ export const DesignPage = Html.component({
 					),
 				)
 			},
+			SetToken: ({ name, value }) =>
+				readFile($.queries)?.archived === true
+					? $.model
+					: edit([{ _tag: "SetToken", token: name, value }]),
+			// a new color, named after those there, to be changed in place
+			AddedToken: () =>
+				readFile($.queries)?.archived === true
+					? $.model
+					: edit([
+							{
+								_tag: "SetToken",
+								token: nextToken(tokensOf(canvas), "color"),
+								value: "#3b82f6",
+							},
+						]),
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1363,7 +1387,10 @@ export const DesignPage = Html.component({
 					selected !== undefined &&
 						CopyButton(h, {
 							key: `copy:${selected.id}`,
-							props: { value: layerHtml(engineCanvas(canvas), selected.id), label: "Copy HTML" },
+							props: {
+								value: layerHtml(engineCanvas(canvas), selected.id, true),
+								label: "Copy HTML",
+							},
 						}),
 				],
 			},
@@ -1465,6 +1492,7 @@ export const DesignPage = Html.component({
 								: model.box,
 						talked,
 						pins: model.pins,
+						tokens: tokensOf(canvas),
 						to: (message) => message,
 					},
 					model.error !== null &&
@@ -1545,7 +1573,10 @@ export const DesignPage = Html.component({
 							spare: pages.length > 1,
 							frames: selected === undefined ? [] : framesFor(selected, layers),
 							colors: colorsIn(layers),
+							tokens: tokensOf(canvas),
 							to: {
+								tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
+								tokenAdded: () => DesignPageMessage.AddedToken(),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),
