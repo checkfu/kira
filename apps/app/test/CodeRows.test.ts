@@ -46,7 +46,7 @@ describe("how a session reads", () => {
 		})
 	})
 
-	it("a row of the reader's own names its tool; one of someone else's names them", () => {
+	it("a row of the reader's own names its tool or model; one of someone else's names them", () => {
 		const session = {
 			id: "code_1",
 			owner: "ada@example.com",
@@ -67,5 +67,15 @@ describe("how a session reads", () => {
 			["Session", "Codex", "/code/code_1", "2m"],
 		)
 		assert.strictEqual(rowOf(session, null, "Ada").branch, "Ada")
+		// on the host it names the model that runs it, not the harness every such session shares
+		const hosted = {
+			...session,
+			harness: "pi",
+			model: "claude-sonnet-5-5",
+			machine: null,
+			life: { _tag: "Hosted", run: "r1", ended: false },
+		} as const
+		assert.strictEqual(rowOf(hosted, 120_000).branch, "Claude Sonnet 5.5")
+		assert.strictEqual(rowOf({ ...hosted, model: null }, 120_000).branch, "Pi")
 	})
 })
