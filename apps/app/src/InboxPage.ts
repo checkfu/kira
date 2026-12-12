@@ -4,7 +4,6 @@ import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { nameOf } from "./ActivityFeed.ts"
 import {
 	actorsOf,
 	Agents,
@@ -14,6 +13,7 @@ import {
 	MarkNotice,
 	People,
 	prefixShown,
+	nameOf,
 } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"

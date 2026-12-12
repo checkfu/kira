@@ -1,5 +1,6 @@
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
-import type { Project as BoardProject, ProjectListed, ProjectStatus } from "@kira/board/Projects"
+import { ProjectStatus } from "@kira/board/Projects"
+import type { Project as BoardProject, ProjectListed } from "@kira/board/Projects"
 import type { Day, Priority } from "@kira/board/Values"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -21,14 +22,7 @@ export interface ProjectChange {
 	readonly target?: Day | null
 }
 
-export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = [
-	"backlog",
-	"planned",
-	"started",
-	"paused",
-	"completed",
-	"canceled",
-]
+export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals
 
 export const projectStatusLabel: Record<ProjectStatus, string> = {
 	backlog: "Backlog",
@@ -105,16 +99,3 @@ export const dayFromIso = (iso: IsoDate | null): Day | null =>
 	iso === null ? null : Number(iso.replaceAll("-", ""))
 
 /** Today in the reader's time zone, as "2026-12-10". */
-export const todayIso = (now = new Date()): IsoDate =>
-	`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-
-/** 20270331 as "Mar 31", with the year when it isn't this one. */
-export const dayLabel = (day: Day | null, now = new Date()) => {
-	if (day === null) {
-		return null
-	}
-	const date = new Date(Math.floor(day / 10_000), Math.floor((day % 10_000) / 100) - 1, day % 100)
-	return date.getFullYear() === now.getFullYear()
-		? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-		: date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-}

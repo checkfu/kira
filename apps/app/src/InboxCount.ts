@@ -5,7 +5,6 @@ import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Approval } from "@kira/board/Approvals"
 import type { Inbox } from "@kira/board/Notices"
-import { nameOf } from "./ActivityFeed.ts"
 import { whatHappened } from "./InboxPage.ts"
 import {
 	ApprovalsOf,
@@ -17,6 +16,7 @@ import {
 	prefixShown,
 	RefreshInbox,
 	ShowBrowserNotice,
+	nameOf,
 } from "./Kira.ts"
 import { noticeHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"

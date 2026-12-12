@@ -1,3 +1,4 @@
+import { ago, DAY } from "./Dates.ts"
 import { ImportData } from "./ImportData.ts"
 import { ImportTracker } from "./ImportTracker.ts"
 import { Command, Component, Query, UiSchema } from "effect/ui"
@@ -11,13 +12,11 @@ import { ChangeScheme, currentScheme, SchemeChoice } from "./ui/uicontext/compon
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { AppRoute, changesSinceHref } from "./routes.ts"
 
-const DAY = 86_400_000
 import { ConfirmDialog, Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
-import { ago } from "./ActivityFeed.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -38,6 +37,7 @@ import {
 	SetNotifySettings,
 	WithdrawInvite,
 	RemovePerson,
+	nameOf,
 } from "./Kira.ts"
 import { taskKey } from "./Task.ts"
 import { text } from "./text.stylex.ts"
@@ -729,8 +729,8 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 			const everyone = peopleOf(data.directory)
 			const members = everyone.filter((person) => person.state === "active")
 			const invited = everyone.filter((person) => person.state === "invited")
-			const nameOf = (email: string | null) =>
-				email === null ? "someone" : (everyone.find((p) => p.email === email)?.name ?? email)
+			const inviterOf = (email: string | null) =>
+				email === null ? "someone" : nameOf(everyone, email)
 			const removing = everyone.find((person) => person.email === data.removing)
 			const personRow = (
 				person: (typeof everyone)[number],
@@ -796,7 +796,7 @@ function pageOf(h: H, section: Section, scheme: SchemeChoice, data: PageData) {
 									Button(h, { size: "sm", emphasis: "outline" })
 										.on("click", SettingsMessage.ClickedWithdraw({ email: person.email }))
 										.children("Withdraw"),
-									`${person.email} · invited by ${nameOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt)}`}`,
+									`${person.email} · invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt)}`}`,
 								),
 							),
 						),

@@ -4,8 +4,8 @@ import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { nameOf } from "./ActivityFeed.ts"
 import {
+	nameOf,
 	actorsOf,
 	Agents,
 	AnswerApproval,

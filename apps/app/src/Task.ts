@@ -1,6 +1,7 @@
 import type { Change, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
-import type { Status, Task as BoardTask, TaskListed } from "@kira/board/Tasks"
+import { Status } from "@kira/board/Tasks"
+import type { Task as BoardTask, TaskListed } from "@kira/board/Tasks"
 
 export { Status } from "@kira/board/Tasks"
 export { Priority } from "@kira/board/Values"
@@ -51,14 +52,9 @@ export type Task = TaskListed
 /** A task with its description. */
 export type DetailedTask = BoardTask
 
+/** The board's statuses in the order pickers offer them: triage last, since little is moved back into it. */
 export const STATUSES: ReadonlyArray<Status> = [
-	"backlog",
-	"todo",
-	"in_progress",
-	"in_review",
-	"done",
-	"canceled",
-	"duplicate",
+	...Status.literals.filter((status) => status !== "triage"),
 	"triage",
 ]
 export const statusLabel: Record<Status, string> = {

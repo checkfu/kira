@@ -1,3 +1,4 @@
+import { dayLabel } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -19,7 +20,7 @@ import type { Person } from "./Task.ts"
 import { Priority } from "./Task.ts"
 import { healthField, priorityField } from "./fields.ts"
 import type { Progress, Project, ProjectChange } from "./Project.ts"
-import { dayLabel, ProjectStatus, projectGroup } from "./Project.ts"
+import { ProjectStatus, projectGroup } from "./Project.ts"
 import {
 	leadField,
 	openProjectPicker,

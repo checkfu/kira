@@ -1,3 +1,4 @@
+import { ago } from "./Dates.ts"
 import { OutsideMark } from "./Outside.ts"
 import type { File as StoredFile } from "@kira/board/Files"
 import type { Message as Stored } from "@kira/board/Messages"
@@ -17,7 +18,6 @@ import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { ago, nameOf } from "./ActivityFeed.ts"
 import { withCodeChips } from "./CodeChips.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
 import { mentionablesOf, mentionRuns, storedMentions, typedMentions } from "./Mentions.ts"
@@ -33,6 +33,7 @@ import {
 	PostMessage,
 	prefixShown,
 	Thread,
+	nameOf,
 } from "./Kira.ts"
 import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"

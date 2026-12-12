@@ -1,3 +1,5 @@
+import { nameOf } from "./Kira.ts"
+import { dayLabel, ago } from "./Dates.ts"
 import { OutsideMark } from "./Outside.ts"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -9,36 +11,13 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Task.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
-import { dayLabel } from "./Project.ts"
 import { text } from "./text.stylex.ts"
-
-export const ago = (at: number, now = Date.now()) => {
-	const seconds = Math.max(0, (now - at) / 1000)
-	const steps: ReadonlyArray<[number, string]> = [
-		[60 * 60 * 24 * 365, "y"],
-		[60 * 60 * 24 * 30, "mo"],
-		[60 * 60 * 24, "d"],
-		[60 * 60, "h"],
-		[60, "m"],
-	]
-	for (const [size, unit] of steps) {
-		if (seconds >= size) {
-			return `${Math.floor(seconds / size)}${unit} ago`
-		}
-	}
-	return "just now"
-}
 
 /** The agent someone did a thing through, if they used one, once both names are open. */
 const viaOf = (people: ReadonlyArray<Actor>, email: string) => {
 	const actor = people.find((p) => p.email === email)
 	return actor?.via === undefined || actor.via === "" || actor.name === "" ? undefined : actor.via
 }
-
-export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
-	email === null
-		? "no one"
-		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
 
 /**
  * A field's value as a sentence names it: its option's label ("In Progress",
