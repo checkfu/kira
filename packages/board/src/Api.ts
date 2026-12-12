@@ -439,6 +439,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		asked: Schema.NullOr(Asked),
 		/** The messages that name it, newest first: where it was talked about. The newest twenty. */
 		discussed: Schema.Array(MessageFound),
+		/** The issue it works on, as it stands; null if none, or once that issue is purged. */
+		issue: Schema.NullOr(IssueRef),
 	}),
 	error: Refused,
 }) {}

@@ -6,7 +6,8 @@ import type { CodeEvent } from "@kira/board/CodeFeed"
 import { CodeFeedItem } from "@kira/board/CodeFeed"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
-import { CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
+import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
+import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
@@ -102,22 +103,40 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		model: Schema.String,
 		/** the message it is started from, when it is: that message then shows the session */
 		askedIn: Schema.NullOr(Schema.String),
+		/** the issue it works on, when it is started from one */
+		issue: Schema.NullOr(Schema.String),
 	},
 	success: CodeStarted,
 	error: Failure,
-	invalidates: () => [CodeSessions, TeamCodeSessions, Thread],
+	// an issue started on moves on, and lists the session
+	invalidates: () => [
+		CodeSessions,
+		TeamCodeSessions,
+		Thread,
+		CodeListed,
+		IssueGet,
+		Issues,
+		IssueCounts,
+	],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, model, askedIn }) =>
+			return ({ prompt, project, model, askedIn, issue }) =>
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					const asked = prompt.trim()
 					yield* client.CodeHost({
-						session: { id, title: titleOf(asked), prompt: asked, project, model },
+						session: {
+							id,
+							title: titleOf(asked),
+							prompt: asked,
+							project,
+							model,
+							...(issue === null ? {} : { issue }),
+						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
 					})

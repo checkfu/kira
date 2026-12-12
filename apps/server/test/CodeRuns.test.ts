@@ -118,6 +118,25 @@ describe("starting a run", () => {
 		}),
 	)
 
+	it.effect("tells a session started from an issue the issue, after its project", () =>
+		Effect.gen(function* () {
+			const { board } = started()
+			const issue = board.issues.list({ project: "p" }, { take: 1 }).entries[0]
+			const session = board.code.host(
+				{ id: "s3", title: "Go", prompt: "Fix it", issue: issue?.id ?? "" },
+				ada,
+				"k6",
+			)
+			const { asked, checkfu } = checkfuAnswering(["cf_3"])
+			yield* startRun(board, checkfu, session, ada)
+			const text = asked[0]?.text ?? ""
+			assert.include(text, 'This session works on the issue KIR-1, "Write the page"')
+			assert.include(text, '"Fixes KIR-1"')
+			assert.isBelow(text.indexOf("Ship it."), text.indexOf("works on the issue"))
+			assert.isTrue(text.endsWith(`${BRIEF_END}Fix it`))
+		}),
+	)
+
 	it.effect(
 		"mounts its project's repository, and tells the agent where it is and which branch is its own",
 		() =>

@@ -125,7 +125,15 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			return
 		}
 		const attempt = attemptOf(board, session.id)
-		const brief = briefOf(board, session.project, session.id)
+		// the project, then the issue it was started from, as the board stands now
+		const brief = [
+			briefOf(board, session.project, session.id),
+			session.issue === null
+				? ""
+				: (board.code.issueBrief(session.issue, session.owner)?.text ?? ""),
+		]
+			.filter((part) => part !== "")
+			.join("\n\n")
 		const project = session.project === null ? undefined : board.projects.get(session.project)
 		const repo = project?.repo ?? null
 		const environment = project?.environment ?? null

@@ -23,6 +23,14 @@ export class CodeGet extends UiRpc.QueryService<CodeGet>()("kira/CodeGet", {
 	staleTime: "30 seconds",
 }) {}
 
+/** A page of sessions, by the board's filter: an issue's, everyone's who started one there. */
+export class CodeListed extends UiRpc.QueryService<CodeListed>()("kira/CodeListed", {
+	group: Api,
+	client: KiraClient,
+	tag: "CodeList",
+	staleTime: "1 minute",
+}) {}
+
 /** Every machine people connected to run Code sessions on: everyone sees them all. */
 export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
 	group: Api,
@@ -99,6 +107,7 @@ export const CodeData = pipe(
 	and(refreshed(Machines)),
 	and(refreshed(CodeSessions)),
 	and(refreshed(TeamCodeSessions)),
+	and(refreshed(CodeListed)),
 	// the rest: commands
 	and(held(EditCode)),
 )

@@ -160,6 +160,7 @@ describe("code sessions", () => {
 					failure: null,
 					said: null,
 					unsent: null,
+					issue: null,
 				}),
 			),
 		)
