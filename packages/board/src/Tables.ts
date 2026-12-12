@@ -1138,4 +1138,10 @@ END;
 -- A thread's replies, found from its top message: a person's threads count them.
 CREATE INDEX messages_parent ON messages (parent, created_at) WHERE parent IS NOT NULL;
 `,
+	`
+-- Components: a frame made to be used again, and instances drawn as one (Canvas.ts,
+-- Instances.ts). An instance's content holds its own words for the component's texts.
+ALTER TABLE design_layers ADD COLUMN component INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE design_layers ADD COLUMN master TEXT;
+`,
 ]

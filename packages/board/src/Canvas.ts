@@ -12,6 +12,11 @@
 // a layer inside something that is not a frame, a top layer that is not a frame, and a style
 // that is not on the list or whose value was not checked (see `checkStyle`).
 //
+// A frame may be a component: a part made once and used again. An instance is a frame whose
+// `master` names a component; it holds no layers of its own and is drawn as the component's,
+// with its own styles over the component's and its own words for the component's texts
+// (Instances.ts draws them). The engine refuses an instance that would draw itself.
+//
 // This file is the engine alone: plain values in, plain values out, no tables. The rules it
 // keeps are tested on generated op sequences in test/Canvas.test.ts.
 
@@ -47,6 +52,10 @@ export interface Layer {
 	readonly hidden: boolean
 	/** a locked layer is not picked or moved on the canvas: only from the list of layers */
 	readonly locked: boolean
+	/** a frame made to be used again: instances of it may be put anywhere */
+	readonly component: boolean
+	/** for an instance, the component it is drawn as; null for every other layer */
+	readonly master: string | null
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
 }
@@ -128,7 +137,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | FlagSlot
+			readonly slot: "name" | "content" | "master" | FlagSlot
 			readonly value: string
 	  } & Strict<string>)
 	| ({
@@ -164,6 +173,10 @@ export type Refusal =
 	| "BadStyle"
 	/** a name, place or content that is too long or not a value of its part */
 	| "BadValue"
+	/** an instance's master is a component frame that is there */
+	| "NotAComponent"
+	/** an instance holds no layers of its own: it is drawn as its component */
+	| "InInstance"
 
 export type Outcome =
 	/** the part changed */
@@ -433,6 +446,9 @@ const homeRefused = (
 	if (parent.kind !== "frame") {
 		return "NotAFrame"
 	}
+	if (parent.master !== null) {
+		return "InInstance"
+	}
 	return moving !== undefined && within(canvas.layers, home.parent, moving)
 		? "InsideItself"
 		: undefined
@@ -451,9 +467,97 @@ const withPage = (canvas: Canvas, id: string, page: Page): Canvas => ({
 })
 
 /** The slots of a layer that are yes or no, written "1" or "". */
-export type FlagSlot = "deleted" | "hidden" | "locked"
+export type FlagSlot = "deleted" | "hidden" | "locked" | "component"
 const isFlagSlot = (slot: string): slot is FlagSlot =>
-	slot === "deleted" || slot === "hidden" || slot === "locked"
+	slot === "deleted" || slot === "hidden" || slot === "locked" || slot === "component"
+
+/** What sets a layer apart in an instance's drawing: no id the engine keeps holds it. */
+export const DRAWN_APART = "~"
+
+/** The layers that are not deleted, by the frame they are in. */
+const insideOf = (canvas: Canvas): ReadonlyMap<string, ReadonlyArray<Layer>> => {
+	const inside = new Map<string, Array<Layer>>()
+	for (const each of canvas.layers.values()) {
+		if (each.parent !== null && !each.deleted) {
+			inside.set(each.parent, [...(inside.get(each.parent) ?? []), each])
+		}
+	}
+	return inside
+}
+
+/** Whether drawing an instance would come back to it or to what holds it: drawing it would never end. */
+const drawsItself = (
+	canvas: Canvas,
+	inside: ReadonlyMap<string, ReadonlyArray<Layer>>,
+	instance: Layer,
+): boolean => {
+	if (instance.master === null || instance.deleted) {
+		return false
+	}
+	const held = new Set<string>()
+	for (let at: string | null = instance.id; at !== null && !held.has(at);) {
+		held.add(at)
+		at = canvas.layers.get(at)?.parent ?? null
+	}
+	const seen = new Set<string>()
+	const next = [instance.master]
+	while (next.length > 0) {
+		const at = next.pop() ?? ""
+		const each = canvas.layers.get(at)
+		if (each === undefined || each.deleted || seen.has(at)) {
+			continue
+		}
+		if (held.has(at)) {
+			return true
+		}
+		seen.add(at)
+		if (each.master !== null) {
+			next.push(each.master)
+		}
+		next.push(...(inside.get(at) ?? []).map((child) => child.id))
+	}
+	return false
+}
+
+/** Whether, on this canvas, an instance in `layer` or `layer` itself would draw itself. */
+const anyDrawsItself = (canvas: Canvas, layer: string): boolean => {
+	const inside = insideOf(canvas)
+	const next = [layer]
+	for (let steps = 0; next.length > 0 && steps <= canvas.layers.size; steps += 1) {
+		const each = canvas.layers.get(next.pop() ?? "")
+		if (each === undefined) {
+			continue
+		}
+		if (drawsItself(canvas, inside, each)) {
+			return true
+		}
+		next.push(...(inside.get(each.id) ?? []).map((child) => child.id))
+	}
+	return false
+}
+
+/**
+ * Why `layer` cannot be an instance of `master`; undefined when it can. The component is a
+ * frame that is there, the instance is a frame with no layers of its own, and drawing the
+ * component never comes back to the instance or to what holds it.
+ */
+const masterRefused = (canvas: Canvas, layer: Layer, master: string): Refusal | undefined => {
+	const component = canvas.layers.get(master)
+	if (layer.kind !== "frame") {
+		return "NotAFrame"
+	}
+	if (component === undefined || component.deleted) {
+		return "NotThere"
+	}
+	if (component.kind !== "frame" || !component.component) {
+		return "NotAComponent"
+	}
+	if ((insideOf(canvas).get(layer.id) ?? []).length > 0) {
+		return "InInstance"
+	}
+	const after = { ...canvas, layers: new Map(canvas.layers).set(layer.id, { ...layer, master }) }
+	return anyDrawsItself(after, layer.id) ? "InsideItself" : undefined
+}
 
 const flag = (value: string): boolean | undefined =>
 	value === "1" ? true : value === "" ? false : undefined
@@ -511,6 +615,10 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (canvas.layers.has(op.layer)) {
 				return refuse("AlreadyThere")
 			}
+			// an instance's drawing names its parts with it; no layer kept may look like one
+			if (op.layer.includes(DRAWN_APART)) {
+				return refuse("BadValue")
+			}
 			if (!isKind(op.kind)) {
 				return refuse("BadKind")
 			}
@@ -539,6 +647,8 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					deleted: false,
 					hidden: false,
 					locked: false,
+					component: false,
+					master: null,
 					styles: new Map(styles),
 				}),
 			)
@@ -563,14 +673,14 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (!PLACE.test(op.place)) {
 				return refuse("BadValue")
 			}
-			return applied(
-				withLayer(canvas, op.id, {
-					...layer,
-					page: op.home.page ?? null,
-					parent: op.home.parent ?? null,
-					place: op.place,
-				}),
-			)
+			const moved = withLayer(canvas, op.id, {
+				...layer,
+				page: op.home.page ?? null,
+				parent: op.home.parent ?? null,
+				place: op.place,
+			})
+			// an instance carried into what its component draws would draw itself
+			return anyDrawsItself(moved, layer.id) ? refuse("InsideItself") : applied(moved)
 		}
 		case "SetLayer": {
 			const layer = canvas.layers.get(op.layer)
@@ -578,20 +688,48 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				return refuse("NotThere")
 			}
 			const slot = op.slot
-			const was = isFlagSlot(slot) ? (layer[slot] ? "1" : "") : layer[slot]
+			const was = isFlagSlot(slot)
+				? layer[slot]
+					? "1"
+					: ""
+				: slot === "master"
+					? (layer.master ?? "")
+					: layer[slot]
 			if (op.strict === true && was !== op.before) {
 				return refuse("Changed")
 			}
 			if (isFlagSlot(slot)) {
 				const value = flag(op.value)
-				return value === undefined
-					? refuse("BadValue")
-					: applied(withLayer(canvas, op.id, { ...layer, [slot]: value }))
+				if (value === undefined) {
+					return refuse("BadValue")
+				}
+				if (slot === "component" && value && layer.kind !== "frame") {
+					return refuse("NotAFrame")
+				}
+				const changed = withLayer(canvas, op.id, { ...layer, [slot]: value })
+				if (slot !== "deleted" || value) {
+					return applied(changed)
+				}
+				// a layer brought back is refused where it could not be put now
+				const parent = layer.parent === null ? undefined : canvas.layers.get(layer.parent)
+				if (parent?.master !== null && parent?.master !== undefined) {
+					return refuse("InInstance")
+				}
+				return anyDrawsItself(changed, layer.id) ? refuse("InsideItself") : applied(changed)
+			}
+			if (slot === "master") {
+				if (op.value === "") {
+					return applied(withLayer(canvas, op.id, { ...layer, master: null }))
+				}
+				const refused = masterRefused(canvas, layer, op.value)
+				return refused === undefined
+					? applied(withLayer(canvas, op.id, { ...layer, master: op.value }))
+					: refuse(refused)
 			}
 			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
 				return refuse("BadValue")
 			}
-			return applied(withLayer(canvas, op.id, { ...layer, [op.slot]: op.value }))
+			return applied(withLayer(canvas, op.id, { ...layer, [slot]: op.value }))
 		}
 		case "SetStyle": {
 			const layer = canvas.layers.get(op.layer)

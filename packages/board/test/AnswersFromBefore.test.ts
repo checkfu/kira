@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { BotListed, CodeGet, CodeReviews, IssueGet } from "../src/Api.ts"
+import { LayerTold } from "../src/Designs.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
@@ -35,5 +36,11 @@ describe("an answer from the version before", () => {
 		const { memory } = BotListed.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ memory }))
 		assert.deepStrictEqual(read({}), { memory: null })
+	})
+
+	it("reads a design's layer from before components", () => {
+		const { component, master } = LayerTold.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ component, master }))
+		assert.deepStrictEqual(read({}), { component: false, master: null })
 	})
 })
