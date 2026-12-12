@@ -6,7 +6,7 @@ import { person } from "./Values.ts"
 import type { Actor, Priority } from "./Values.ts"
 
 // What an import from another tracker brings, once its source has read it: people, teams,
-// projects, issues, comments, relations and updates, each in the plain shape below. The
+// projects, issues, comments, relations, updates and documents, each in the plain shape below. The
 // source (on the server) reads pages; this writes each page through the import door.
 // Every id here is made from the source's own, so a page sent twice, or a second import of
 // the same source, adds nothing.
@@ -101,8 +101,37 @@ export const TrackerUpdate = Schema.Struct({
 })
 export type TrackerUpdate = typeof TrackerUpdate.Type
 
-/** The kinds a source reads in pages, in the order the import runs them. */
-export const PAGED = ["projects", "issues", "comments", "relations", "updates"] as const
+/** A page of writing in the source: a project's, an issue's, or nobody's. */
+export const TrackerDocument = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	/** Its text, as markdown. */
+	content: Schema.String,
+	createdAt: Schema.Int,
+	/** Who started it there: its words are outside unless they are matched to a member. */
+	creatorId: Schema.NullOr(Schema.String),
+	projectId: Schema.NullOr(Schema.String),
+	issueId: Schema.NullOr(Schema.String),
+	/** The team it belongs to there, when it names one: a private team's stays out unless ticked in. */
+	teamId: Schema.NullOr(Schema.String),
+})
+export type TrackerDocument = typeof TrackerDocument.Type
+
+/** The most text a doc holds: a longer document comes in cut off there. */
+const DOC_TEXT = 512_000
+
+/**
+ * The kinds a source reads in pages, in the order the import runs them. Documents come last:
+ * each sits on a project or an issue that the pages before it brought in.
+ */
+export const PAGED = [
+	"projects",
+	"issues",
+	"comments",
+	"relations",
+	"updates",
+	"documents",
+] as const
 export type Paged = (typeof PAGED)[number]
 
 const STATUS_OF: ReadonlyMap<typeof TrackerGroup.Type, Status> = new Map([
@@ -365,6 +394,43 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			).added
 		})
 
+	/**
+	 * A project's document becomes a doc at the top that names the project; an issue's sits
+	 * under its task; any other goes to the top with no project. One whose project or issue did
+	 * not come in (a private team not ticked in) stays out with it, and so does one that names
+	 * such a team itself. A doc that is here already is left as it is: it may have been edited
+	 * here since.
+	 */
+	const documents = (items: ReadonlyArray<TrackerDocument>) =>
+		each(items, (document) => {
+			if (document.teamId !== null && left.has(document.teamId)) {
+				return false
+			}
+			const id = idOf(document.id)
+			if (board.docs.get(id) !== undefined) {
+				return false
+			}
+			const task = document.issueId === null ? null : idOf(document.issueId)
+			const project = document.projectId === null ? null : idOf(document.projectId)
+			if (task !== null && board.tasks.get(task) === undefined) {
+				return false
+			}
+			if (task === null && project !== null && board.projects.get(project) === undefined) {
+				return false
+			}
+			board.docs.create(
+				{
+					id,
+					title: titleOf(document.title),
+					text: document.content.slice(0, DOC_TEXT),
+					...(task !== null ? { home: `task:${task}` } : project !== null ? { project } : {}),
+				},
+				actorAt(document.createdAt, document.creatorId),
+				keyOf("document", document.id),
+			)
+			return true
+		})
+
 	return {
 		/** Offers the source's people and its private teams for the importing person's say. */
 		offer: (people: ReadonlyArray<TrackerPerson>, teams: ReadonlyArray<TrackerTeam>) =>
@@ -387,6 +453,8 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					return relations(Schema.decodeUnknownSync(Schema.Array(TrackerRelation))(items))
 				case "updates":
 					return updates(Schema.decodeUnknownSync(Schema.Array(TrackerUpdate))(items))
+				case "documents":
+					return documents(Schema.decodeUnknownSync(Schema.Array(TrackerDocument))(items))
 			}
 		},
 	}
