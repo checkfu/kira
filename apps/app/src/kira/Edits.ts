@@ -1,0 +1,141 @@
+import { AgentId } from "@kira/board/Agents"
+import type { TaskListed } from "@kira/board/Tasks"
+import { Schema } from "effect"
+import { Command } from "effect/ui"
+import type { DetailedTask, TaskChange } from "../Task.ts"
+import type { DetailedProject, Project as ShownProject, ProjectChange } from "../Project.ts"
+import type { Failure } from "./Client.ts"
+import { EditTask, EditProject } from "./Tasks.ts"
+import { UndoChange, UndoLastChange } from "./Undo.ts"
+import { failureText } from "./Selectors.ts"
+
+export const EditSettled = Schema.TaggedStruct("EditSettled", {
+	request: Schema.String,
+	reason: Schema.NullOr(Schema.String),
+})
+
+export const settled = (request: string) =>
+	Command.match({
+		onSuccess: () => EditSettled.make({ request, reason: null }),
+		onFailure: (failure: typeof Failure.Type) =>
+			EditSettled.make({ request, reason: failureText(failure) }),
+	})
+
+export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
+	reason: Schema.NullOr(Schema.String),
+})
+
+/** Puts back one change from a record's activity; the page says how it went in a toast. */
+export const undoChange = (seq: number) =>
+	UndoChange.make({ seq }).pipe(
+		Command.match({
+			onSuccess: () => UndoSettled.make({ reason: null }),
+			onFailure: (failure: typeof Failure.Type) =>
+				UndoSettled.make({ reason: failureText(failure) }),
+		}),
+	)
+
+/** Ctrl+Z: puts back your own latest change; the page says how it went in a toast. */
+export const undoLast = () =>
+	UndoLastChange.make({}).pipe(
+		Command.match({
+			onSuccess: () => UndoSettled.make({ reason: null }),
+			onFailure: (failure: typeof Failure.Type) =>
+				UndoSettled.make({ reason: failureText(failure) }),
+		}),
+	)
+
+/** The toast after an undo: done, or the board's reason it couldn't be. */
+export const undoToast = (reason: string | null) => ({
+	id: "undo",
+	title: reason === null ? "Undone" : "Couldn't undo",
+	...(reason === null ? {} : { description: reason }),
+	variant: reason === null ? ("success" as const) : ("danger" as const),
+})
+
+export const describeTask = (request: string, shown: DetailedTask, description: string) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "description",
+		was: shown.description,
+		to: description,
+	}).pipe(settled(request))
+
+export const archiveTask = (
+	request: string,
+	shown: { readonly id: string; readonly number: number },
+) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "archived",
+		was: false,
+		to: true,
+	}).pipe(settled(request))
+
+export const restoreTask = (
+	request: string,
+	shown: { readonly id: string; readonly number: number },
+) =>
+	EditTask.make({
+		id: shown.id,
+		number: shown.number,
+		field: "archived",
+		was: true,
+		to: false,
+	}).pipe(settled(request))
+
+export const TASK_FIELDS = [
+	"title",
+	"status",
+	"priority",
+	"project",
+	"original",
+	"parent",
+	"assignee",
+	"delegate",
+] as const
+
+export const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
+
+/** One field of a task, from what the screen showed to what the person chose. */
+export const editTask = (
+	request: string,
+	shown: Omit<TaskListed, "projectTitle" | "subtasks" | "subtasksDone">,
+	change: Omit<TaskChange, "description">,
+) => {
+	// One field at a time: the first the change names. Clearing the assignee names none.
+	const field = TASK_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
+	const to = change[field] ?? null
+	return EditTask.make({ id: shown.id, number: shown.number, field, was: shown[field], to }).pipe(
+		settled(request),
+	)
+}
+
+export const describeProject = (request: string, shown: DetailedProject, description: string) =>
+	EditProject.make({
+		id: shown.id,
+		field: "description",
+		was: shown.description,
+		to: description,
+	}).pipe(settled(request))
+
+export const archiveProject = (request: string, id: string) =>
+	EditProject.make({ id, field: "archived", was: false, to: true }).pipe(settled(request))
+
+export const restoreProject = (request: string, id: string) =>
+	EditProject.make({ id, field: "archived", was: true, to: false }).pipe(settled(request))
+
+/** One field of a project, from what the screen showed to what the person chose. */
+export const editProject = (
+	request: string,
+	shown: Omit<ShownProject, "tasks" | "done" | "health">,
+	change: Omit<ProjectChange, "description">,
+) => {
+	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"
+	const to = change[field] ?? null
+	return EditProject.make({ id: shown.id, field, was: shown[field], to }).pipe(settled(request))
+}
+
+export { AgentId }

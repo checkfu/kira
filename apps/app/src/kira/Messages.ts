@@ -1,0 +1,290 @@
+import { Api } from "@kira/board/Api"
+import { Refused } from "@kira/board/Refused"
+import { AttachmentHome, NewAttachment } from "@kira/board/Attachments"
+import { FileHome } from "@kira/board/Files"
+import { HomeType, Message, MessageField, NewMessage } from "@kira/board/Messages"
+import { Value } from "@kira/board/Sql"
+import { Id } from "@kira/board/Values"
+import { pipe, Effect, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { Command, UiRpc } from "effect/ui"
+import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+
+/** The channels, by name, each with how much is new to the reader. */
+export class Channels extends UiRpc.QueryService<Channels>()("kira/Channels", {
+	group: Api,
+	client: KiraClient,
+	tag: "Channels",
+	staleTime: "1 minute",
+}) {}
+
+export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
+	group: Api,
+	client: KiraClient,
+	tag: "Thread",
+	staleTime: "30 seconds",
+}) {}
+
+/**
+ * Posts a message with the files picked for it: each goes up first, then
+ * one post names them all, so the message and its files arrive together.
+ */
+export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessage", {
+	args: {
+		message: NewMessage,
+		uploads: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+	},
+	success: Message,
+	error: Failure,
+	invalidates: ({ message }) => [Thread.entry({ homeType: message.homeType, home: message.home })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const upload = yield* makeUpload
+			const random = yield* SecureRandom.SecureRandom
+			const client = yield* KiraClient
+			return ({ message, uploads = [] }) =>
+				Effect.gen(function* () {
+					const files = yield* Effect.forEach(uploads, (file) =>
+						Effect.promise(() => file.arrayBuffer()).pipe(
+							Effect.flatMap((bytes) => upload(file.name, file.type, bytes)),
+						),
+					)
+					const key = yield* random.uuidV4()
+					return yield* UiRpc.wrap(
+						client.MessagePost({
+							message: files.length === 0 ? message : { ...message, files },
+							key,
+						}),
+					)
+				})
+		}),
+	)
+}
+
+/** Puts the caller's emoji on a message, or takes it off. Not a change in history: the thread is read again. */
+export class SetEmoji extends Command.Service<SetEmoji>()("kira/SetEmoji", {
+	args: { message: Id, homeType: HomeType, home: Id, emoji: Schema.String, on: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ message, emoji, on }) =>
+					UiRpc.wrap(client.EmojiSet({ message, emoji, on })),
+		),
+	)
+}
+
+export class EditMessage extends Command.Service<EditMessage>()("kira/EditMessage", {
+	args: {
+		id: Id,
+		homeType: HomeType,
+		home: Id,
+		field: MessageField,
+		was: Value,
+		to: Value,
+	},
+	success: Message,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [Thread.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.MessageEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
+/** The files on a task, a project or a message, oldest first. */
+export class FilesOf extends UiRpc.QueryService<FilesOf>()("kira/Files", {
+	group: Api,
+	client: KiraClient,
+	tag: "Files",
+	staleTime: "1 minute",
+}) {}
+
+/** SHA-256 of some bytes, in hex: what the board checks an upload against. */
+export const digestOf = (bytes: ArrayBuffer) =>
+	Effect.promise(() => crypto.subtle.digest("SHA-256", bytes)).pipe(
+		Effect.map((hash) =>
+			[...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join(""),
+		),
+	)
+
+/** Says what an upload the server turned away was refused for, as the board would. */
+export const uploadRefused = (message: string) => new Refused({ tag: "BadInput", message })
+
+/**
+ * Sends bytes up under a new id and answers the id: they wait an hour for
+ * whoever sent them to attach them, or to post a message naming them.
+ */
+export const makeUpload = Effect.gen(function* () {
+	const random = yield* SecureRandom.SecureRandom
+	const http = yield* HttpClient.HttpClient
+	return (name: string, type: string, bytes: ArrayBuffer) =>
+		Effect.gen(function* () {
+			const id = `file_${(yield* random.uuidV4()).replaceAll("-", "")}`
+			const digest = yield* digestOf(bytes)
+			const answer = yield* http
+				.execute(
+					HttpClientRequest.put(`/api/files/${id}`).pipe(
+						HttpClientRequest.setUrlParams({
+							name,
+							kind: type === "" ? "application/octet-stream" : type,
+							digest,
+						}),
+						HttpClientRequest.bodyUint8Array(new Uint8Array(bytes)),
+					),
+				)
+				.pipe(
+					Effect.mapError(() =>
+						uploadRefused(`${name} couldn't be sent. Check your connection and try again.`),
+					),
+				)
+			if (answer.status >= 400) {
+				const said = yield* answer.json.pipe(
+					Effect.map((body) =>
+						typeof body === "object" &&
+						body !== null &&
+						"error" in body &&
+						typeof body.error === "string"
+							? body.error
+							: null,
+					),
+					Effect.orElseSucceed(() => null),
+				)
+				return yield* uploadRefused(`${name}: ${said ?? "it couldn't be uploaded."}`)
+			}
+			return id
+		})
+})
+
+/**
+ * Uploads files and attaches each to a task or a project: the bytes go up
+ * first, under a new id, then the board attaches them. `uri` is where the
+ * browser holds each one now.
+ */
+export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFiles", {
+	args: {
+		homeType: FileHome,
+		home: Schema.String,
+		files: Schema.Array(
+			Schema.Struct({ name: Schema.String, type: Schema.String, uri: Schema.String }),
+		),
+	},
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [FilesOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const random = yield* SecureRandom.SecureRandom
+			const client = yield* KiraClient
+			const http = yield* HttpClient.HttpClient
+			const upload = yield* makeUpload
+			return ({ homeType, home, files }) =>
+				Effect.forEach(
+					files,
+					(file) =>
+						Effect.gen(function* () {
+							// the browser holds the file at its uri until it goes up
+							const bytes = yield* http.get(file.uri).pipe(
+								Effect.flatMap((answer) => answer.arrayBuffer),
+								Effect.mapError(() => uploadRefused(`${file.name} couldn't be read.`)),
+							)
+							const id = yield* upload(file.name, file.type, bytes)
+							const key = yield* random.uuidV4()
+							yield* UiRpc.wrap(client.FileAttach({ id, homeType, home, key }))
+						}),
+					{ discard: true },
+				)
+		}),
+	)
+}
+
+/** Takes a file off what it is on, or puts it back: it stays in history either way. */
+export class ArchiveFile extends Command.Service<ArchiveFile>()("kira/ArchiveFile", {
+	args: { id: Schema.String, homeType: FileHome, home: Schema.String, archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [FilesOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					UiRpc.wrap(
+						keyed((key) => client.FileEdit({ id, was: !archived, to: archived, key })),
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+/** The addresses attached to a task or a project: another app's thing, shown here. */
+export class AttachmentsOf extends UiRpc.QueryService<AttachmentsOf>()("kira/Attachments", {
+	group: Api,
+	client: KiraClient,
+	tag: "Attachments",
+	staleTime: "1 minute",
+}) {}
+
+/** Attaches a web address to a task or a project. */
+export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink", {
+	args: { attachment: NewAttachment },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ attachment }) => [
+		AttachmentsOf.entry({ homeType: attachment.homeType, home: attachment.home }),
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ attachment }) =>
+					UiRpc.wrap(keyed((key) => client.AttachmentAttach({ attachment, key }))).pipe(
+						Effect.asVoid,
+					),
+		),
+	)
+}
+
+/** Detaches an address, or puts it back. */
+export class DetachLink extends Command.Service<DetachLink>()("kira/DetachLink", {
+	args: { id: Id, homeType: AttachmentHome, home: Id, archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ homeType, home }) => [AttachmentsOf.entry({ homeType, home })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					UiRpc.wrap(
+						keyed((key) => client.AttachmentEdit({ id, was: !archived, to: archived, key })),
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
+/** This file's services, threads, channels, files and attachments. */
+export const MessagesData = pipe(
+	// read again by a refresh
+	refreshed(Channels),
+	and(refreshed(Thread)),
+	and(refreshed(FilesOf)),
+	and(refreshed(AttachmentsOf)),
+	// the rest: commands
+	and(held(PostMessage)),
+	and(held(SetEmoji)),
+	and(held(EditMessage)),
+	and(held(AttachFiles)),
+	and(held(ArchiveFile)),
+	and(held(AttachLink)),
+	and(held(DetachLink)),
+)

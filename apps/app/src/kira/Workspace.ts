@@ -1,0 +1,223 @@
+import { Backup } from "@kira/board/Backup"
+import { Api } from "@kira/board/Api"
+import { saveFile } from "../Download.ts"
+import { pipe, DateTime, Effect, Schema } from "effect"
+import { Command, Query, UiRpc } from "effect/ui"
+import {
+	KiraClient,
+	withClient,
+	Failure,
+	Settled,
+	reload,
+	settledBy,
+	refusalWords,
+	and,
+	held,
+	refreshed,
+} from "./Client.ts"
+import { TaskCounts, TaskGet, ProjectGet, Tasks, Projects } from "./Tasks.ts"
+
+export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(
+	"SignedOut",
+	{},
+) {}
+
+/**
+ * The person signed in, and the workspace's prefix, once they have joined.
+ * Someone the gate let in who hasn't joined yet is SignedOut here: the
+ * welcome screen (Welcome.ts) asks them to join, or to restore a backup first.
+ */
+export class GetMe extends Query.Service<GetMe>()("kira/GetMe", {
+	success: Schema.Struct({ email: Schema.String, name: Schema.String, prefix: Schema.String }),
+	error: SignedOut,
+	staleTime: "1 hour",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				client.Me().pipe(
+					Effect.mapError(() => new SignedOut()),
+					Effect.flatMap(({ email, name, prefix }) =>
+						name === null ? Effect.fail(new SignedOut()) : Effect.succeed({ email, name, prefix }),
+					),
+				),
+		),
+	)
+}
+
+/** Who the gate let in, joined or not: what the welcome screen needs. */
+export class Whoami extends UiRpc.QueryService<Whoami>()("kira/Whoami", {
+	group: Api,
+	client: KiraClient,
+	tag: "Me",
+	staleTime: "1 hour",
+}) {}
+
+/** Joins the workspace under a name, then opens it afresh: every screen reads as a member. */
+export class JoinWorkspace extends Command.Service<JoinWorkspace>()("kira/JoinWorkspace", {
+	args: { name: Schema.String, prefix: Schema.optional(Schema.String) },
+	success: Settled,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ name, prefix }) =>
+					settledBy(
+						client
+							.Join(prefix === undefined ? { name } : { name, prefix })
+							.pipe(Effect.andThen(reload)),
+						(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
+					),
+		),
+	)
+}
+
+/**
+ * Puts a backup file into a workspace that holds nothing yet, then opens it
+ * afresh. Refused once anything is here, so it is offered before joining.
+ */
+export class RestoreBackup extends Command.Service<RestoreBackup>()("kira/RestoreBackup", {
+	args: { file: Schema.instanceOf(File) },
+	success: Settled,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ file }) =>
+					settledBy(
+						Effect.tryPromise({
+							try: () => file.text(),
+							catch: () => "Couldn't read the file.",
+						}).pipe(
+							Effect.flatMap((text) =>
+								Effect.mapError(
+									Schema.decodeEffect(Schema.fromJsonString(Backup))(text),
+									() => "This isn't a Kira backup file.",
+								),
+							),
+							Effect.flatMap((backup) => client.BackupRestore({ backup })),
+							Effect.andThen(reload),
+						),
+						(error) =>
+							typeof error === "string"
+								? error
+								: refusalWords(error, "Couldn't reach the workspace. Try again."),
+					),
+		),
+	)
+}
+
+/** Everything the workspace holds, saved as a JSON file. Only a person may take it. */
+export class DownloadBackup extends Command.Service<DownloadBackup>()("kira/DownloadBackup", {
+	args: {},
+	success: Settled,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) => () =>
+				settledBy(
+					Effect.all([client.BackupTake(), DateTime.now]).pipe(
+						Effect.flatMap(([backup, now]) =>
+							saveFile(
+								`kira-backup-${DateTime.formatIsoDateUtc(now)}.json`,
+								"application/json",
+								JSON.stringify(backup),
+							),
+						),
+					),
+					(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
+				),
+		),
+	)
+}
+
+export class People extends UiRpc.QueryService<People>()("kira/People", {
+	group: Api,
+	client: KiraClient,
+	tag: "People",
+	staleTime: "1 minute",
+}) {}
+
+export class Agents extends UiRpc.QueryService<Agents>()("kira/Agents", {
+	group: Api,
+	client: KiraClient,
+	tag: "Agents",
+	staleTime: "1 minute",
+}) {}
+
+/** The newest refused commands: who sent each, which command and why. */
+export class RefusalsOf extends UiRpc.QueryService<RefusalsOf>()("kira/Refusals", {
+	group: Api,
+	client: KiraClient,
+	tag: "Refusals",
+	staleTime: "10 seconds",
+}) {}
+
+export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
+	"kira/DisconnectAgent",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "AgentDisconnect",
+		invalidates: () => [Agents],
+	},
+) {}
+
+/** Invites an address: it may join within 7 days. */
+export class InvitePerson extends UiRpc.CommandService<InvitePerson>()("kira/InvitePerson", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonInvite",
+	invalidates: () => [People],
+}) {}
+
+/** Takes an invitation back before its person signs in. */
+export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira/WithdrawInvite", {
+	group: Api,
+	client: KiraClient,
+	tag: "PersonWithdraw",
+	invalidates: () => [People],
+}) {}
+
+/** Removes a member: their agents disconnect, their tasks are unassigned, their projects left without a lead. */
+export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePerson", {
+	args: { email: Schema.String },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [People, Agents, Tasks, TaskCounts, Projects, TaskGet, ProjectGet],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ email }) =>
+					UiRpc.wrap(keyed((key) => client.PersonRemove({ email, key }))),
+		),
+	)
+}
+
+/** Changes one of a person's choices about their own agent: paused, may write, trusted. */
+export class SetAgent extends UiRpc.CommandService<SetAgent>()("kira/SetAgent", {
+	group: Api,
+	client: KiraClient,
+	tag: "AgentSet",
+	invalidates: () => [Agents],
+}) {}
+
+/** This file's services, who is here: the person signed in, people, agents, backups. */
+export const WorkspaceData = pipe(
+	// read again by a refresh
+	refreshed(People),
+	and(refreshed(Agents)),
+	and(refreshed(RefusalsOf)),
+	// the rest: commands, and GetMe and Whoami, read once a page: who is signed in doesn't change with the board
+	and(held(GetMe)),
+	and(held(Whoami)),
+	and(held(JoinWorkspace)),
+	and(held(RestoreBackup)),
+	and(held(DownloadBackup)),
+	and(held(DisconnectAgent)),
+	and(held(InvitePerson)),
+	and(held(WithdrawInvite)),
+	and(held(RemovePerson)),
+	and(held(SetAgent)),
+)

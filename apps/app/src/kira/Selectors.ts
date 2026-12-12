@@ -1,0 +1,151 @@
+import type { ProjectListed } from "@kira/board/Projects"
+import { Refused } from "@kira/board/Refused"
+import type { TaskListed } from "@kira/board/Tasks"
+import type { Change } from "@kira/board/Values"
+import { Cause, Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import type { Actor, Person } from "../Task.ts"
+import type { Project as ShownProject } from "../Project.ts"
+import type { Failure } from "./Client.ts"
+
+/* What the screens read off their queries. */
+export type Loaded<A> = AsyncResult.AsyncResult<A, unknown>
+
+export const valueOr = <A, B>(result: Loaded<A>, none: B, some: (value: A) => B): B =>
+	Option.match(AsyncResult.value(result), { onNone: () => none, onSome: some })
+
+export type TaskPages = Loaded<{
+	readonly items: ReadonlyArray<TaskListed>
+	readonly more: { readonly _tag: string }
+}>
+
+/** The tasks a list has loaded so far, in the order the list asked for. */
+export const loadedTasks = (pages: TaskPages): ReadonlyArray<TaskListed> =>
+	valueOr(pages, [], ({ items }) => items)
+
+/** Whether a list has more pages to ask for, and isn't asking already. */
+export const hasMoreTasks = (pages: TaskPages): boolean =>
+	valueOr(pages, false, ({ more }) => more._tag === "Available")
+
+export type Counts = Loaded<Readonly<Record<string, number>>>
+
+/** How many tasks a list has in all, by status; undefined until the counts arrive. */
+export const countsOf = (counts: Counts): Readonly<Record<string, number>> | undefined =>
+	valueOr<Readonly<Record<string, number>>, Readonly<Record<string, number>> | undefined>(
+		counts,
+		undefined,
+		(byStatus) => byStatus,
+	)
+
+/** Every task a filter finds, from its counts. */
+export const totalOf = (counts: Counts): number | undefined => {
+	const byStatus = countsOf(counts)
+	return byStatus === undefined
+		? undefined
+		: Object.values(byStatus).reduce((sum, count) => sum + count, 0)
+}
+
+export type ProjectsResult = Loaded<ReadonlyArray<ProjectListed>>
+
+/** Every project, archived ones too. */
+export const projectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
+	valueOr(projects, [], (all) => all)
+
+/** The projects a task can join: the ones that aren't archived. */
+export const liveProjectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
+	projectsOf(projects).filter((project) => !project.archived)
+
+/** Each project's progress, by its id: done tasks out of its live ones. */
+export const progressByProject = (projects: ProjectsResult) =>
+	new Map(
+		projectsOf(projects).map(
+			(project) => [project.id, { done: project.done, total: project.tasks }] as const,
+		),
+	)
+
+export type MeResult = Loaded<{
+	readonly email: string
+	readonly name: string
+	readonly prefix: string
+}>
+
+/** The prefix before every task's number: KIR until the workspace has answered. */
+export const prefixShown = (me: MeResult): string => valueOr(me, "KIR", ({ prefix }) => prefix)
+
+/** The person signed in, once they have joined. */
+export const meOf = (me: MeResult): Person | undefined =>
+	valueOr<{ readonly email: string; readonly name: string }, Person | undefined>(
+		me,
+		undefined,
+		({ email, name }) => ({ email, name }),
+	)
+
+export type PeopleResult = Loaded<ReadonlyArray<Person>>
+
+export const peopleOf = (people: PeopleResult): ReadonlyArray<Person> =>
+	valueOr(people, [], (all) => all.toSorted((a, b) => a.name.localeCompare(b.name)))
+
+/** An agent as screens offer it: its app's name, and whether it can still be given work. */
+export interface AgentChoice {
+	readonly id: string
+	readonly client: string
+	readonly owner: string
+	readonly connected: boolean
+}
+
+export type AgentsResult = Loaded<ReadonlyArray<AgentChoice>>
+
+/** The signed-in person's agents, connected ones first. */
+export const agentsOf = (agents: AgentsResult): ReadonlyArray<AgentChoice> =>
+	valueOr(agents, [], (all) => all.toSorted((a, b) => Number(b.connected) - Number(a.connected)))
+
+/**
+ * Everyone who can appear in a record's history: people, and the agents
+ * connected by the person signed in, as that person via the agent. Someone
+ * else's agent shows as the person it acted for.
+ */
+export const actorsOf = (people: PeopleResult, agents: AgentsResult): ReadonlyArray<Actor> => {
+	const everyone = peopleOf(people)
+	const nameOf = (email: string) => everyone.find((p) => p.email === email)?.name ?? email
+	return [
+		...everyone,
+		...valueOr(agents, [], (all) =>
+			all.map((agent) => ({ email: agent.id, name: nameOf(agent.owner), via: agent.client })),
+		),
+	]
+}
+
+/** Who made a change, as history says it: "Ada", or "Ada via Claude". */
+export const actorName = (actors: ReadonlyArray<Actor>, line: Change): string => {
+	const known = actors.find((actor) => actor.email === line.by)
+	if (known !== undefined) {
+		return known.via === undefined ? known.name : `${known.name} via ${known.via}`
+	}
+	const person = actors.find((actor) => actor.email === line.for)?.name ?? line.for ?? line.by
+	return line.kind === "agent" ? `${person} via an agent` : person
+}
+
+/** What a screen says in place of what it could not read. */
+export const NOT_LOADED = "Try again in a moment. The rest of the page still works."
+
+/**
+ * Whether a read failed. A screen asks before it says "nothing here" or
+ * "loading": a read that failed is neither, and saying either leaves a
+ * person waiting for, or believing in, something that is not so.
+ */
+export const readFailed = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
+	AsyncResult.isFailure(result)
+
+/** Whether a read failed because the board refused it with this tag: NotFound, NotYours. */
+export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag: string) =>
+	AsyncResult.isFailure(result) &&
+	Option.match(Cause.findErrorOption(result.cause), {
+		onNone: () => false,
+		onSome: (error) => Schema.is(Refused)(error) && error.tag === tag,
+	})
+
+/** Why a change failed, in the same words the door gives an agent for the same refusal. */
+export const failureText = (failure: typeof Failure.Type) =>
+	failure._tag === "Refused"
+		? failure.message
+		: "This change couldn't be saved. Check your connection and try again."
