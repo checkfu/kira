@@ -52,6 +52,7 @@ const Credential = Schema.Struct({
 
 const Vault = Schema.Struct({
 	id: Schema.String,
+	display_name: Schema.optional(Schema.String),
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
 })
 
@@ -342,6 +343,23 @@ export const makeCheckfu = (
 				return created.id
 			})
 
+		/**
+		 * The host's environments and vaults, live ones, as a person picks them
+		 * for a project: their ids and names, and nothing of what they hold.
+		 */
+		const environments = () =>
+			Effect.map(all("/v1/environments", Environment), (found) =>
+				found
+					.filter((environment) => !environment.archived_at)
+					.map((environment) => ({ id: environment.id, name: environment.name })),
+			)
+		const vaults = () =>
+			Effect.map(all("/v1/vaults", Vault), (found) =>
+				found
+					.filter((vault) => !vault.archived_at)
+					.map((vault) => ({ id: vault.id, name: vault.display_name ?? vault.id })),
+			)
+
 		/** The models a harness can run here, as Checkfu lists them for the keys it has. */
 		const models = () =>
 			Effect.map(all("/v1/models", ModelEntry, { harness: HOSTED_HARNESS }), (entries) =>
@@ -407,11 +425,18 @@ export const makeCheckfu = (
 			readonly text: string
 			/** The repository it works on, cloned into its workspace; none for an empty one. */
 			readonly repo?: string | undefined
+			/** The host's environment it runs in; none for Kira's own. */
+			readonly environment?: string | undefined
+			/** The host's vaults whose secrets it gets. */
+			readonly vaults?: ReadonlyArray<string> | undefined
 		}) =>
 			Effect.gen(function* () {
 				const agent = yield* agentFor(options.model)
-				const environment_id = yield* environmentId
+				const environment_id = options.environment ?? (yield* environmentId)
 				const access = options.repo === undefined ? undefined : yield* accessTo(options.repo)
+				const vaultIds = [
+					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
+				]
 				const session = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/sessions").pipe(
@@ -424,12 +449,10 @@ export const makeCheckfu = (
 							...(options.repo === undefined
 								? {}
 								: { resources: [{ type: "github_repository", url: options.repo }] }),
+							...(vaultIds.length === 0 ? {} : { vault_ids: vaultIds }),
 							...(access === undefined
 								? {}
-								: {
-										vault_ids: [access.vault],
-										machine_credentials: [{ credential_id: access.credential }],
-									}),
+								: { machine_credentials: [{ credential_id: access.credential }] }),
 							initial_events: [userMessage(options.text)],
 						}),
 					),
@@ -498,6 +521,8 @@ export const makeCheckfu = (
 		return {
 			start,
 			models,
+			environments,
+			vaults,
 			message: (session: string, text: string) => post(session, [userMessage(text)]),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			/**

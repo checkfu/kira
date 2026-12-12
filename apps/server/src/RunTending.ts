@@ -25,7 +25,7 @@ export const STARTS_A_TEND = 5
 export const makeRunTending = (
 	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
-	checkfu: Pick<Checkfu, "start" | "models"> | undefined,
+	checkfu: Pick<Checkfu, "start" | "models" | "environments" | "vaults"> | undefined,
 	later: (start: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,
 ) => {

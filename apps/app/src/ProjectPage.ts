@@ -40,6 +40,8 @@ import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { OPEN } from "@kira/board/Issues"
 import { repoFrom } from "@kira/board/Projects"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { CodeHostSettings } from "./CodeRun.ts"
+import type { HostThing } from "./CodeRun.ts"
 import type { IssueListed } from "@kira/board/Issues"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
@@ -243,6 +245,7 @@ export const ProjectPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
+		host: { query: CodeHostSettings, args: () => ({}) },
 		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
 		open: {
 			query: Issues,
@@ -290,7 +293,11 @@ export const ProjectPage = Html.component({
 				TypedQuery: ({ query }) =>
 					$.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
 				PickedChoice: ({ value }) => {
-					const change = pickedProjectChange($.model.picker?.key ?? null, value)
+					const change = pickedProjectChange(
+						$.model.picker?.key ?? null,
+						value,
+						shown()?.vaults ?? null,
+					)
 					return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
 				},
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
@@ -371,6 +378,7 @@ export const ProjectPage = Html.component({
 							Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
 							loadedIssues(h.queries.open),
 							nowOf(h),
+							Option.getOrUndefined(AsyncResult.value(h.queries.host)),
 						),
 				}),
 			)
@@ -534,6 +542,10 @@ const projectView = (
 	open: ReadonlyArray<IssueListed>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
+	/** what the agents' host has for the project to pick; none where no host is set up */
+	host:
+		| { readonly environments: ReadonlyArray<HostThing>; readonly vaults: ReadonlyArray<HostThing> }
+		| undefined,
 ) =>
 	RecordLayout(h, {
 		id: project.id,
@@ -617,6 +629,17 @@ const projectView = (
 					dated: (key, day) => ProjectPageMessage.PickedDay({ key, day }),
 				},
 				look: "rows",
+				// where its sessions run and the secrets they get: there only with a host to pick from
+				...(host === undefined
+					? {}
+					: {
+							host: {
+								environment: project.environment,
+								vaults: project.vaults,
+								environments: host.environments,
+								vaultsToPick: host.vaults,
+							},
+						}),
 			}),
 			// where its code is kept: coding sessions of the project work on it
 			h.label.attrs(sx(styles.repo)).children(

@@ -51,6 +51,8 @@ export interface PickerRow<K extends string> {
 	readonly field: Property
 	/** the option the trigger shows; "" for none */
 	readonly value: string
+	/** for a field that holds several: the ones it holds. Each pick then adds or takes one away. */
+	readonly values?: ReadonlyArray<string>
 	/** the option the open menu marks as chosen, where that is not `value` (a priority of none) */
 	readonly current?: string | null
 	/** the trigger's words while it has no value */
@@ -144,15 +146,17 @@ export const PropertyPickers = <K extends string, M>(
 				.filter(({ label }) => label.toLowerCase().includes(state.query.trim().toLowerCase()))
 		: picking === undefined
 			? []
-			: choiceItems(
-					picking.field,
-					picking.current === undefined
-						? picking.value === ""
-							? null
-							: picking.value
-						: picking.current,
-					NONE,
-				)
+			: picking.values !== undefined
+				? choiceItems(picking.field, [...picking.values], NONE)
+				: choiceItems(
+						picking.field,
+						picking.current === undefined
+							? picking.value === ""
+								? null
+								: picking.value
+							: picking.current,
+						NONE,
+					)
 	const triggerId = h.id("picker")
 	const open = adding || picking !== undefined
 
@@ -173,7 +177,9 @@ export const PropertyPickers = <K extends string, M>(
 			// decides (a value closes the picker, a pick from "Add" opens the next one), so only the
 			// other closes are followed
 			RequestedClose: ({ reason }) =>
-				look === "rows" && options.add !== undefined && reason === "item-press"
+				// a field of several stays open for the next pick
+				reason === "item-press" &&
+				((look === "rows" && options.add !== undefined) || picking?.values !== undefined)
 					? undefined
 					: messages.closed,
 			RequestedQuery: ({ query }) => {
@@ -189,7 +195,10 @@ export const PropertyPickers = <K extends string, M>(
 		view: (menu) => {
 			const trigger = (row: PickerRow<K>) => {
 				const option = row.field.options?.find((o) => o.value === row.value)
-				const words = option?.label ?? row.empty
+				const several = (row.values ?? []).map(
+					(value) => row.field.options?.find((o) => o.value === value)?.label ?? value,
+				)
+				const words = several.length > 0 ? several.join(", ") : (option?.label ?? row.empty)
 				const button = h.button.attrs({
 					type: "button",
 					"aria-haspopup": "menu",
@@ -215,7 +224,9 @@ export const PropertyPickers = <K extends string, M>(
 											.children(FrameIcon(h, row.unset.name, 14))
 									: h.span.attrs(sx(styles.empty)).children("---")
 						: GlyphView(h, option.glyph, 14),
-					h.span.attrs(sx(option === undefined && styles.empty)).children(words),
+					h.span
+						.attrs(sx(option === undefined && several.length === 0 && styles.empty))
+						.children(words),
 				)
 			}
 			// in rows, what isn't set waits behind "Add": a row shows once it is set, or while it is being picked
@@ -266,6 +277,7 @@ export const PropertyPickers = <K extends string, M>(
 										glyph: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
 									})),
 									none: NONE,
+									multi: picking?.values !== undefined,
 									empty: "No matches",
 								}),
 							),

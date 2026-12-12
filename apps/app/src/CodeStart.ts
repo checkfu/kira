@@ -4,7 +4,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { MachineHarness, pushesTo, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { vaultsOf } from "@kira/board/Projects"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
@@ -372,10 +373,17 @@ export const StartSession = Html.component({
 					onHost
 						? [
 								`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`,
-								// a project with a repository: starting lets the session push a branch there
-								...liveProjectsOf(h.queries.projects)
-									.filter((project) => project.id === h.props.project && project.repo !== null)
-									.map((project) => pushesTo(project.repo ?? "")),
+								// a project with a repository or vaults: starting lets the session push there, with their secrets
+								...liveProjectsOf(h.queries.projects).flatMap((project) =>
+									project.id === h.props.project
+										? [
+												...(project.repo === null ? [] : [pushesTo(project.repo)]),
+												...(project.vaults === null
+													? []
+													: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+											]
+										: [],
+								),
 							].join(" ")
 						: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
 				),

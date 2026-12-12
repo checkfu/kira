@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Issues.ts"
 import { makeBoard } from "../src/Board.ts"
-import { repoFrom, repoName } from "../src/Projects.ts"
+import { MOST_VAULTS, repoFrom, repoName, vaultsOf } from "../src/Projects.ts"
 import { migrate } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { updateType } from "../src/Updates.ts"
@@ -257,6 +257,80 @@ describe("projects", () => {
 		)
 		const { projects } = makeBoard(sql)
 		assert.deepStrictEqual([projects.get("p1")?.title, projects.get("p1")?.repo], ["Launch", null])
+	})
+
+	it("says where its sessions run and the secrets they get: only its lead, or with none whoever made it", () => {
+		const made = board()
+		const { projects, people, history } = made
+		people.invite(BEN, ada(1))
+		people.join(BEN, "Ben", person(BEN, 2))
+		projects.create({ id: "p1", title: "Launch" }, ada(3), "k1")
+		const ben = (at: number) => person(BEN, at)
+		// no lead: the one who made it sets them, nobody else, and never a bot
+		assert.strictEqual(
+			projects.edit("p1", "environment", null, "env_node", ada(4), "k2").environment,
+			"env_node",
+		)
+		refused("NotYours", () => projects.edit("p1", "vaults", null, "vault_gh", ben(5), "k3"))
+		refused("PeopleOnly", () =>
+			projects.edit("p1", "vaults", null, "vault_gh", { ...claude, for: ADA }, "k4"),
+		)
+		// with a lead, the lead and only the lead
+		projects.edit("p1", "lead", null, BEN, ada(6), "k5")
+		refused("NotYours", () => projects.edit("p1", "vaults", null, "vault_gh", ada(7), "k6"))
+		assert.strictEqual(
+			projects.edit("p1", "vaults", null, "vault_gh vault_npm", ben(8), "k7").vaults,
+			"vault_gh vault_npm",
+		)
+		assert.deepStrictEqual(vaultsOf(projects.get("p1")?.vaults ?? null), ["vault_gh", "vault_npm"])
+		// nor can anyone else put a change of them back
+		const [line] = history("project", "p1").filter((each) => each.field === "vaults")
+		refused("NotYours", () => made.undo(line?.seq ?? 0, ada(9), "k8"))
+		// nor make themselves its lead to get at them: once it gives its sessions anything, the lead is the lead's to change
+		refused("NotYours", () => projects.edit("p1", "lead", BEN, ADA, ada(9), "k8b"))
+		assert.strictEqual(projects.get("p1")?.lead, BEN)
+		// every other field stays any member's
+		assert.strictEqual(
+			projects.edit("p1", "priority", "none", "high", ada(10), "k9").priority,
+			"high",
+		)
+		// a project that gives its sessions nothing: its lead stays any member's, as before
+		projects.create({ id: "p2", title: "Billing" }, ada(12), "k10")
+		assert.strictEqual(projects.edit("p2", "lead", null, BEN, ben(13), "k11").lead, BEN)
+		// ids as the host gives them, each once, and not too many
+		for (const [field, not] of [
+			["environment", "env node"],
+			["environment", ""],
+			["vaults", "vault_gh  vault_npm"],
+			["vaults", "vault_gh vault_gh"],
+			["vaults", "vault_gh,vault_npm"],
+			["vaults", Array.from({ length: MOST_VAULTS + 1 }, (_, n) => `v${n}`).join(" ")],
+		] as const) {
+			refused("BadInput", () =>
+				projects.edit("p1", field, null, not, ben(11), `bad:${field}:${not}`),
+			)
+		}
+		// lists carry them, by id, for a screen that edits a project from a list
+		assert.strictEqual(
+			projects.list({}, { take: 10 }).entries.find((each) => each.id === "p1")?.vaults,
+			"vault_gh vault_npm",
+		)
+	})
+
+	it("a workspace from before projects had an environment keeps its projects, with none", () => {
+		const sql = memory()
+		const at = MIGRATIONS.findIndex((migration) =>
+			migration.includes("ALTER TABLE projects ADD COLUMN environment"),
+		)
+		migrate(sql, MIGRATIONS.slice(0, at))
+		sql.run(
+			"INSERT INTO projects (id, title, status, priority, created_at, updated_at) VALUES ('p1', 'Launch', 'started', 'none', 1, 1)",
+		)
+		const { projects } = makeBoard(sql)
+		assert.deepStrictEqual(
+			[projects.get("p1")?.environment, projects.get("p1")?.vaults],
+			[null, null],
+		)
 	})
 
 	it("lists projects with their issues counted, found by name, words and ids", () => {

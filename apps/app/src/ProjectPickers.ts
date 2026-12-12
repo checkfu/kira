@@ -1,3 +1,4 @@
+import type { HostThing } from "./CodeRun.ts"
 import { todayIso, dayLabel } from "./Dates.ts"
 import type { Html } from "effect/ui/html"
 import { Schema } from "effect"
@@ -9,7 +10,7 @@ import { NONE, pickerEmpty, pickerIcon, pickerTrigger, PropertyPickers } from ".
 import type { PickerMessages } from "./PropertyPickers.ts"
 import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
-import { ProjectStatus } from "@kira/board/Projects"
+import { ProjectStatus, vaultsOf } from "@kira/board/Projects"
 import type { ProjectChange } from "./Project.ts"
 import {
 	dayFromIso,
@@ -19,7 +20,13 @@ import {
 	projectStatusLabel,
 } from "./Project.ts"
 
-export const ProjectPickerKey = Schema.Literals(["status", "priority", "lead"])
+export const ProjectPickerKey = Schema.Literals([
+	"status",
+	"priority",
+	"lead",
+	"environment",
+	"vaults",
+])
 export type ProjectPickerKey = typeof ProjectPickerKey.Type
 
 export const ProjectPickerState = Schema.NullOr(
@@ -53,10 +60,41 @@ const decodePriority = Schema.decodeUnknownOption(
 	Schema.Literals(["urgent", "high", "medium", "low", "none"]),
 )
 
+/** The host's environments, as a project's field: none is Kira's own. */
+export const environmentField = (environments: ReadonlyArray<HostThing>): Property => ({
+	key: "environment",
+	label: "Environment",
+	kind: "select",
+	empty: "Kira's default",
+	options: environments.map((environment) => ({ value: environment.id, label: environment.name })),
+})
+
+/** The host's vaults, as a project's field: the secrets its sessions get. */
+export const vaultsField = (vaults: ReadonlyArray<HostThing>): Property => ({
+	key: "vaults",
+	label: "Secrets",
+	kind: "multiSelect",
+	empty: "No secrets",
+	options: vaults.map((vault) => ({ value: vault.id, label: vault.name })),
+})
+
+/**
+ * A pick, as the change it makes. `vaults` is what the project holds now: a
+ * vault picked is added to them, or taken away when it was there.
+ */
 export const pickedProjectChange = (
 	picking: ProjectPickerKey | null,
 	value: string,
+	vaults: string | null = null,
 ): ProjectChange | undefined => {
+	if (picking === "environment") {
+		return { environment: value === NONE ? null : value }
+	}
+	if (picking === "vaults") {
+		const held = vaultsOf(vaults)
+		const next = held.includes(value) ? held.filter((each) => each !== value) : [...held, value]
+		return { vaults: next.length === 0 ? null : next.join(" ") }
+	}
 	if (picking === "status") {
 		const status = decodeStatus(value)
 		return status._tag === "Some" ? { status: status.value } : undefined
@@ -88,9 +126,19 @@ export const ProjectPickers = <M>(
 		readonly state: ProjectPickerState
 		readonly messages: ProjectPickerMessages<M>
 		readonly look: "chips" | "rows"
+		/**
+		 * Where its sessions run on the agents' host and the secrets they get,
+		 * with what the host has to pick from; left out where no host is set up.
+		 */
+		readonly host?: {
+			readonly environment: string | null
+			readonly vaults: string | null
+			readonly environments: ReadonlyArray<HostThing>
+			readonly vaultsToPick: ReadonlyArray<HostThing>
+		}
 	},
 ) => {
-	const { messages, look } = options
+	const { messages, look, host } = options
 	const today = todayIso()
 	const dateButton = (key: "start" | "target", day: Day | null, empty: string) => {
 		const label = key === "start" ? "Start date" : "Target date"
@@ -140,6 +188,25 @@ export const ProjectPickers = <M>(
 				empty: "Lead",
 				unset: { _tag: "Person" },
 			},
+			...(host === undefined
+				? []
+				: [
+						{
+							key: "environment" as const,
+							field: environmentField(host.environments),
+							value: host.environment ?? "",
+							empty: "Kira's default",
+							unset: { _tag: "Icon", name: "terminal" } as const,
+						},
+						{
+							key: "vaults" as const,
+							field: vaultsField(host.vaultsToPick),
+							value: host.vaults ?? "",
+							values: vaultsOf(host.vaults),
+							empty: "No secrets",
+							unset: { _tag: "Icon", name: "lock" } as const,
+						},
+					]),
 		],
 		state: options.state,
 		messages,
