@@ -13,12 +13,15 @@ import {
 	People,
 	peopleOf,
 	prefixShown,
+	Projects,
+	projectsOf,
 	TaskCounts,
 	Tasks,
 	settledAs,
 } from "./Kira.ts"
 import { taskHref } from "./routes.ts"
 import type { Person } from "./Task.ts"
+import type { Project } from "./Project.ts"
 import { Status, statusLabel, taskKey } from "./Task.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
@@ -61,16 +64,18 @@ const column = (status: Column) => ({
 const settled = settledAs((reason) => TaskBoardMessage.Settled({ reason }))
 
 const cardOf =
-	(prefix: string, people: ReadonlyArray<Person>) =>
+	(prefix: string, people: ReadonlyArray<Person>, projects: ReadonlyArray<Project>) =>
 	(task: TaskListed): BoardCard => {
 		const priority = priorityField.options?.find((o) => o.value === task.priority)?.glyph
 		const person = people.find((p) => p.email === task.assignee)
+		const project = projects.find((p) => p.id === task.project)
 		return {
 			id: task.id,
 			href: taskHref(prefix, task),
 			overline: taskKey(prefix, task),
 			title: task.title,
 			...(priority === undefined ? {} : { marks: [priority] }),
+			...(project === undefined ? {} : { note: project.title }),
 			...(person === undefined ? {} : { person: { id: person.email, name: person.name } }),
 		}
 	}
@@ -90,6 +95,7 @@ export const TaskBoard = Html.component({
 		counts: { query: TaskCounts, args: ({ props }) => ({ filter: props.filter }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -121,6 +127,7 @@ export const TaskBoard = Html.component({
 	view: (h, model) => {
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
+		const projects = projectsOf(h.queries.projects)
 		const counts = h.queries.counts
 		const countOf = (status: Column) =>
 			counts._tag === "Success" ? counts.value[status] : undefined
@@ -145,7 +152,7 @@ export const TaskBoard = Html.component({
 								// a card dropped elsewhere leaves at once: its status changed before the read
 								cards: loadedTasks(h.queries[status])
 									.filter((task) => task.status === status)
-									.map(cardOf(prefix, people)),
+									.map(cardOf(prefix, people, projects)),
 								more: hasMoreTasks(h.queries[status]),
 								loading: h.queries[status]._tag === "Initial",
 							},

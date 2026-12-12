@@ -24,6 +24,8 @@ export const BoardCard = /* @__PURE__ */ Schema.Struct({
 	title: Schema.String,
 	/** marks before the overline: a priority */
 	marks: Schema.optional(Schema.Array(Glyph)),
+	/** a quiet line under the title: what the card belongs to, a project's name */
+	note: Schema.optional(Schema.String),
 	/** who the card is with, drawn at its corner */
 	person: Schema.optional(Schema.Struct({ id: Schema.String, name: Schema.String })),
 })
@@ -102,6 +104,9 @@ const styles = stylex.create({
 	top: { display: "flex", alignItems: "center", gap: 6, color: color.muted },
 	spacer: { flexGrow: 1 },
 	title: { overflowWrap: "anywhere" },
+	note: { color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	/** a column's status mark, in one box whatever it draws, so every column's name sits on one line */
+	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 },
 	more: {
 		height: 28,
 		borderWidth: 0,
@@ -144,7 +149,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 						h.h3
 							.attrs(sx(styles.head))
 							.children(
-								column.glyph !== undefined && GlyphView(h, column.glyph),
+								column.glyph !== undefined && h.span.attrs(sx(styles.glyph)).children(GlyphView(h, column.glyph)),
 								column.label,
 								h.span.attrs(sx(styles.count)).children(`${column.count ?? column.cards.length}`),
 							),
@@ -163,6 +168,7 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 												card.person !== undefined && Avatar(h, card.person, 18),
 											),
 										h.span.attrs(sx(styles.title)).children(card.title),
+										card.note !== undefined && h.span.attrs(sx(styles.note)).children(card.note),
 									),
 							),
 							column.cards.length === 0 &&
