@@ -156,26 +156,23 @@ const wouldSend = (node: Node) => {
 }
 
 /**
- * A node as a dry run has it: a request, a loop's request, or a run of another automation answers
- * with what it would have done instead of doing it. Every other node is as it was.
+ * A node as a dry run has it: a request, or a loop's request, answers with what it would have sent
+ * instead of sending it. Every other node is as it was; another automation run as a step is run
+ * dry by Kira.
  */
 const dryOf = (node: Node) => {
 	const then = node["then"] ?? null
 	if (node["type"] === "http") {
 		return { ...wouldSend(node), then } satisfies Node
 	}
-	if (node["type"] === "run") {
-		return {
-			type: "code",
-			script: `return { dry: true, would_run: ${JSON.stringify(node["automation_id"] ?? null)} };`,
-			then,
-		} satisfies Node
-	}
 	if (node["type"] === "each" && isRecord(node["do"]) && node["do"]["type"] === "http") {
 		return { ...node, do: wouldSend(node["do"]) } satisfies Node
 	}
 	return node
 }
+
+/** How long a run waits for another automation it runs as a step: a day, in seconds. */
+export const SUB_WAIT = 24 * 60 * 60
 
 /** Where Kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
 export const GATE = "__gate"
@@ -316,12 +313,18 @@ const nodeOf = (
 					then: { approved: step.yes, declined: step.no, timed_out: step.no },
 				},
 			}
-		case "sub": {
-			const other = checkfuOf(step.automation)
-			return other === undefined
+		case "sub":
+			// Kira runs the other automation itself, through its own admitting, and wakes this run
+			// when that one is done; a run that never wakes is given up after SUB_WAIT
+			return checkfuOf(step.automation) === undefined
 				? { why: `It runs ${step.automation}, which has not been turned on yet.` }
-				: { node: { type: "run", automation_id: other, then: { out: step.next, error: null } } }
-		}
+				: {
+						node: {
+							type: "wait",
+							until: { signal: id, timeout: SUB_WAIT },
+							then: { out: step.next, timed_out: null },
+						},
+					}
 		case "end":
 			return {
 				node: step.result === undefined ? { type: "end" } : { type: "end", result: step.result },

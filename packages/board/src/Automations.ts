@@ -456,6 +456,8 @@ const PAUSED_AT = "automations_paused_at"
 const PAUSED = "Automations are paused in Workspace settings."
 /** After a version's digest: what the dry twin holds is that version's dry graph. */
 const DRY = "|dry"
+/** A child run's trigger key, before its parent run, step and visit. */
+const CHILD = "run:"
 /** A retry's trigger key, before the run it retries: what the runner knows it by. */
 export const RETRY = "retry:"
 
@@ -1278,6 +1280,65 @@ export const makeAutomations = (
 					...(how.version === undefined ? {} : { version: how.version }),
 				},
 				actor.at,
+			)
+		},
+
+		/**
+		 * The run of another automation a run waits for at a step, admitted once for each visit:
+		 * one deeper in the chain, for the same person, with the same delivery, dry when the run is.
+		 * The other automation must be on. What became of it: its run, or why none started.
+		 */
+		child: (parent: string, step: string, visit: number, at: number): Admitted => {
+			const key = `${CHILD}${parent}:${step}:${visit}`
+			const known = runOf(parent)
+			const sub =
+				known === undefined
+					? undefined
+					: version(known.automation, known.version)?.definition.steps[step]
+			if (known === undefined || sub?.kind !== "sub") {
+				return { outcome: "dropped", why: `${step} runs no other automation.` }
+			}
+			const before = rows(
+				sql,
+				Schema.Struct({
+					outcome: Schema.String,
+					run: Schema.NullOr(Schema.String),
+					why: Schema.NullOr(Schema.String),
+				}),
+				"SELECT outcome, run, why FROM automation_triggers WHERE automation = ? AND key = ?",
+				sub.automation,
+				key,
+			)[0]
+			if (before !== undefined) {
+				return before.run !== null
+					? { outcome: "admitted", run: before.run }
+					: { outcome: "dropped", why: before.why ?? "It did not start." }
+			}
+			const other = read(sub.automation)
+			if (other === undefined || !other.on) {
+				return { outcome: "dropped", why: `${other?.title ?? sub.automation} is off.` }
+			}
+			const kept = rows(
+				sql,
+				Schema.Struct({
+					input: Schema.NullOr(Schema.String),
+					before: Schema.fromJsonString(Schema.Array(Schema.String)),
+				}),
+				"SELECT input, before FROM automation_runs WHERE id = ?",
+				parent,
+			)[0]
+			return admit(
+				sub.automation,
+				{
+					key,
+					cause: { kind: "run", run: parent },
+					outside: known.outside,
+					forPerson: known.forPerson,
+					before: [...(kept?.before ?? []), known.automation],
+					dry: known.dry,
+					...(kept?.input === null || kept?.input === undefined ? {} : { input: kept.input }),
+				},
+				at,
 			)
 		},
 
