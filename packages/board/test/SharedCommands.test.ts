@@ -44,6 +44,7 @@ const REACH = {
 	Machines: "read",
 	Channels: "read",
 	ProjectThreads: "read",
+	MessageGet: "read",
 	ChannelGet: "read",
 	Stars: "read",
 	Views: "read",

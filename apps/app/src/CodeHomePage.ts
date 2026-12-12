@@ -1,11 +1,12 @@
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { codeSessionsOf } from "./Code.ts"
 import { DISPLAY, rowOf } from "./CodeRows.ts"
-import { StartSession } from "./CodeStart.ts"
-import { CodeSessions, liveProjectsOf, Projects } from "./Kira.ts"
+import { StartFrom, StartSession } from "./CodeStart.ts"
+import { CodeSessions, GetMessage, liveProjectsOf, Projects } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -17,6 +18,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // under it, your latest sessions.
 
 const styles = stylex.create({
+	gone: { margin: 0, marginBlockEnd: space.sm, fontSize: font.sm, color: color.muted },
 	home: {
 		display: "flex",
 		flexDirection: "column",
@@ -51,7 +53,13 @@ const RECENT = 6
 /** Where a session starts: what to build, and your latest sessions under it. */
 export const CodeHome = Html.component({
 	name: "CodeHome",
-	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		project: Schema.NullOr(Schema.String),
+		/** A message to start from: its words begin the session, and it shows the session after. */
+		from: Schema.NullOr(StartFrom),
+		/** The message it was to start from is gone: said above the field, which starts empty. */
+		gone: Schema.optional(Schema.Boolean),
+	}),
 	reads: { now: nowSource },
 	model: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	message: CodeHomeMessage,
@@ -90,9 +98,13 @@ export const CodeHome = Html.component({
 						: `What should we build in ${project.title}?`,
 				),
 			h.div.attrs(sx(styles.column)).children(
+				h.props.gone === true &&
+					h.p
+						.attrs({ role: "status", ...sx(styles.gone) })
+						.children("That message is gone, so there is nothing to start from."),
 				StartSession(h, {
 					key: "start",
-					props: { project: model.project },
+					props: { project: model.project, from: h.props.from },
 					onEmit: only({
 						PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
 						// its answer takes the person to the session
@@ -127,5 +139,45 @@ export const CodeHome = Html.component({
 					}),
 				),
 		)
+	},
+})
+
+/**
+ * Code's start, from a message: the message is read first, so its words are
+ * in the field when it appears. A message that is gone starts from nothing,
+ * and says so.
+ */
+export const CodeFromMessage = Html.component({
+	name: "CodeFromMessage",
+	props: Schema.Struct({ message: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: {
+		from: { query: GetMessage, args: ({ props }) => ({ id: props.message }) },
+	},
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const read = h.queries.from
+		if (AsyncResult.isFailure(read)) {
+			return CodeHome(h, { key: "home", props: { project: null, from: null, gone: true } })
+		}
+		const found = Option.getOrUndefined(AsyncResult.value(read))
+		// nothing until the message is read: the field takes its first words once, as it appears
+		return found === undefined
+			? h.div
+			: CodeHome(h, {
+					key: "home",
+					props: {
+						project: found.message.homeType === "project" ? found.message.home : null,
+						from: {
+							id: found.message.id,
+							body: found.message.body,
+							words: found.asked?.words ?? "a message",
+							path: found.asked?.path ?? null,
+						},
+					},
+				})
 	},
 })

@@ -519,6 +519,50 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	it.effect("a person starts a session from a standing message, which then shows it", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const ada = person("ada@example.com", 4)
+			const machine = `machine_${"d".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, ada)
+			board.channels.create({ id: "c1", title: "general" }, ada, "c1")
+			for (const id of ["m1", "m2"]) {
+				yield* api.MessagePost(
+					{ message: { id, homeType: "channel", home: "c1", body: "Fix the login bug" }, key: id },
+					ADA,
+				)
+			}
+			// the message as a start reads it: its words, and who wrote it and where
+			const read = yield* api.MessageGet({ id: "m1" }, ADA)
+			assert.deepStrictEqual(
+				[read.message.body, read.asked],
+				["Fix the login bug", { words: "Ada in # general", path: "/chat/c1" }],
+			)
+			const start = (id: string, askedIn: string) =>
+				api.CodeStart(
+					{ session: { id, title: id, machine, harness: "codex" }, key: `s:${id}`, askedIn },
+					ADA,
+				)
+			assert.strictEqual((yield* start("s1", "m1")).askedIn, "m1")
+			assert.deepStrictEqual(
+				(yield* api.Thread({ homeType: "channel", home: "c1" }, ADA)).map(
+					(message) => message.sessions,
+				),
+				[["s1"], []],
+			)
+			// a retracted message, or none, is nothing to start from: no session is made
+			board.messages.edit("m2", "archived", false, true, ada, "r2")
+			assert.strictEqual(yield* refusedTag(start("s2", "m2")), "NotFound")
+			assert.strictEqual(yield* refusedTag(start("s3", "nothing")), "NotFound")
+			assert.strictEqual(yield* refusedTag(api.MessageGet({ id: "m2" }, ADA)), "NotFound")
+			assert.deepStrictEqual(
+				board.code.list("ada@example.com", {}, { take: 10 }).entries.map((each) => each.id),
+				["s1"],
+			)
+		}),
+	)
+
 	it.effect("a thread says, under each message, the Code sessions asked for in it", () =>
 		Effect.gen(function* () {
 			const board = joined()

@@ -35,6 +35,8 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	connect: { display: "flex", flexDirection: "column", gap: space.md },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
+	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
+	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
 /** Where a session starts and what runs it, in a composer's tools: the machine, the project, the tool. */
@@ -107,6 +109,17 @@ const pickers = <M>(
 		}),
 	)
 
+/** A message a session starts from: its words, and who wrote it and where, as a thread says it. */
+export const StartFrom = Schema.Struct({
+	id: Schema.String,
+	body: Schema.String,
+	/** "Bea in # general" */
+	words: Schema.String,
+	/** where the message is, for a link back to it */
+	path: Schema.NullOr(Schema.String),
+})
+export type StartFrom = typeof StartFrom.Type
+
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String },
@@ -147,8 +160,12 @@ const mineOf = (queries: {
 /** The composer a session starts from, or how to connect a machine when none of yours is online. */
 export const StartSession = Html.component({
 	name: "StartSession",
-	/** The project the session is filed under; the page's to hold. */
-	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		/** The project the session is filed under; the page's to hold. */
+		project: Schema.NullOr(Schema.String),
+		/** The message it starts from, when it does: its words are what is asked first. */
+		from: Schema.NullOr(StartFrom),
+	}),
 	// the pickers' words: Kira's, from the shell
 	reads: { locale: localeSource },
 	model: Schema.Struct({
@@ -187,6 +204,7 @@ export const StartSession = Html.component({
 							project: $.props.project,
 							machine: machine.id,
 							harness: $.model.harness,
+							askedIn: $.props.from?.id ?? null,
 						}).pipe(answered),
 					)
 				},
@@ -218,7 +236,19 @@ export const StartSession = Html.component({
 						ConnectMachine(h, { key: "connect", props: {} }),
 					)
 			}
+			const from = h.props.from
 			return h.div.children(
+				// where its first words came from, with the way back
+				from !== null &&
+					h.p
+						.attrs(sx(styles.note, styles.from))
+						.children(
+							"From ",
+							from.path === null
+								? from.words
+								: h.a.attrs({ href: from.path, ...sx(styles.fromLink) }).children(from.words),
+							". The session will show under that message.",
+						),
 				Composer(h, {
 					key: "start",
 					props: {
@@ -227,6 +257,8 @@ export const StartSession = Html.component({
 						placeholder: "Describe an issue, a bug, or a question about the code…",
 						outcome: model.outcome,
 						hints: false,
+						// read once as it mounts: the message's words, for the person to change before sending
+						...(from === null ? {} : { initialDraft: from.body }),
 					},
 					onEmit: (event) =>
 						event._tag === "Sent" && event.text.trim() !== ""

@@ -26,7 +26,7 @@ const machine = (id: string, name: string, owner: string, online = true) => ({
 const answered = Command.match({ onSuccess: () => "started", onFailure: () => "failed" })
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
-const start = () => HtmlScene.make(StartSession, { project: null })
+const start = () => HtmlScene.make(StartSession, { project: null, from: null })
 
 describe("starting a session", () => {
 	it("starts what was typed on the person's own online machine, with the tool picked", () => {
@@ -50,6 +50,7 @@ describe("starting a session", () => {
 						project: null,
 						machine: STUDIO,
 						harness: "claude-code",
+						askedIn: null,
 					}).pipe(answered),
 				)
 				.resolve(StartCode, { id: "code_1" })

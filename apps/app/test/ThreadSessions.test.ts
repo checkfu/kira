@@ -8,6 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
+import { codeFromMessageHref } from "../src/routes.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -91,5 +92,23 @@ describe("a thread", () => {
 			yield* TestClock.adjust("2 seconds")
 			yield* page.expect(Locator.inside(started, Locator.text("working"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("offers to start a session from a message that stands, by its address", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Someone fix the login bug" },
+				bea,
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Start a session" }))
+				.toHaveAttribute("href", codeFromMessageHref("m1"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

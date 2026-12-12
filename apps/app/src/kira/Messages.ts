@@ -27,6 +27,14 @@ export class ProjectThreads extends UiRpc.QueryService<ProjectThreads>()("kira/P
 	staleTime: "1 minute",
 }) {}
 
+/** One standing message, with who wrote it and where: what a session started from it shows. */
+export class GetMessage extends UiRpc.QueryService<GetMessage>()("kira/GetMessage", {
+	group: Api,
+	client: KiraClient,
+	tag: "MessageGet",
+	staleTime: "30 seconds",
+}) {}
+
 export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
 	group: Api,
 	client: KiraClient,
@@ -289,6 +297,7 @@ export const MessagesData = pipe(
 	refreshed(Channels),
 	and(refreshed(ProjectThreads)),
 	and(refreshed(Thread)),
+	and(refreshed(GetMessage)),
 	and(refreshed(FilesOf)),
 	and(refreshed(AttachmentsOf)),
 	// the rest: commands

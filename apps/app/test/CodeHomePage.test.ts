@@ -4,8 +4,9 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { CodeHome } from "../src/CodeHomePage.ts"
+import { CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { codeSessionHref } from "../src/routes.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -38,7 +39,30 @@ const Home = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => CodeHome(h, { key: "page", props: { project: null } }),
+							view: () => CodeHome(h, { key: "page", props: { project: null, from: null } }),
+						}),
+				}),
+		}),
+})
+
+/** Code's start from the message "m1", as the shell draws it. */
+const FromMessage = Html.component({
+	name: "FromMessage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeFromMessage(h, { key: "page", props: { message: "m1" } }),
 						}),
 				}),
 		}),
@@ -68,5 +92,55 @@ describe("Code's home", () => {
 		)
 		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
 		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
+	it("starts from a message: its words are in the field, and the board keeps where the session came from", async () => {
+		const { board, layer } = world(
+			(board) => {
+				const bea = person(BEA, 2)
+				board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
+				board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+				board.messages.post(
+					{ id: "m1", homeType: "channel", home: "c1", body: "Fix the login bug" },
+					bea,
+					"m1",
+				)
+			},
+			[STUDIO],
+		)
+		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(FromMessage, {})
+			// the message's words, there to change before sending, and where they came from
+			yield* page.expect(prompt).toHaveValue("Fix the login bug")
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Bea in # general" }))
+				.toHaveAttribute("href", "/chat/c1")
+			yield* page.keydown(prompt, "Enter")
+			yield* page.expect(prompt).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
+		assert.isDefined(session)
+		assert.strictEqual(session.askedIn, "m1")
+		assert.strictEqual(board.code.get(session.id)?.prompt, "Fix the login bug")
+		assert.deepStrictEqual(board.code.askedInThread("channel", "c1"), [
+			{ message: "m1", session: session.id },
+		])
+	})
+
+	it("says so when the message is gone, and starts from nothing", async () => {
+		const { layer } = world(
+			(board) => {
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			},
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(FromMessage, {})
+			yield* page
+				.expect(Locator.text("That message is gone, so there is nothing to start from."))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 })

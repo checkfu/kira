@@ -15,7 +15,7 @@ import { AppRoute } from "../src/routes.ts"
 
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
-const start = () => HtmlScene.make(CodeHome, { project: null })
+const start = () => HtmlScene.make(CodeHome, { project: null, from: null })
 
 /** A project as the board lists it. */
 const launch = () => {
