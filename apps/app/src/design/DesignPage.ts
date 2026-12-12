@@ -31,6 +31,7 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { personColor } from "../PersonColor.ts"
+import { fontFaces } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
@@ -1689,6 +1690,7 @@ export const DesignPage = Html.component({
 						at: model.presenting ?? 0,
 						count: tops.length,
 						html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
+						faces: fontFaces(engineCanvas(canvas)),
 						to: {
 							stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
 							closed: () => DesignPageMessage.ClosedPresent(),
