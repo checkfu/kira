@@ -45,6 +45,14 @@ const styles = stylex.create({
 export const pullRequestWords = (state: PullRequest["state"]): string =>
 	state === "merged" ? "merged" : state === "closed" ? "closed" : "open"
 
+/** How its checks stand, in words: "checks failing"; nothing before the code host told of one. */
+export const checksWords = (pull: PullRequest): string | undefined =>
+	pull.checks === null ? undefined : `checks ${pull.checks.state}`
+
+/** A pull request and its checks, as a row or a chip says them: "open, checks passing". */
+export const pullStanding = (pull: PullRequest): string =>
+	[pullRequestWords(pull.state), checksWords(pull)].filter((part) => part !== undefined).join(", ")
+
 /** One pull request as a link out to the code host: its number, its title (outside words), how it stands. */
 export const PullRequestRow = <M>(h: Html.H<M>, pull: PullRequest) =>
 	h.a
@@ -60,7 +68,7 @@ export const PullRequestRow = <M>(h: Html.H<M>, pull: PullRequest) =>
 			FrameIcon(h, "branch"),
 			h.span.attrs(sx(styles.number)).children(`#${pull.number}`),
 			h.span.attrs(sx(styles.title)).children(pull.title || "Pull request"),
-			h.span.attrs(sx(styles.state)).children(pullRequestWords(pull.state)),
+			h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
 		)
 
 export const IssuePullRequests = <M>(h: Html.H<M>, pulls: ReadonlyArray<PullRequest>) =>
@@ -74,3 +82,33 @@ export const IssuePullRequests = <M>(h: Html.H<M>, pulls: ReadonlyArray<PullRequ
 						.attrs(sx(styles.list))
 						.children(pulls.map((pull) => h.li.key(pull.id).children(PullRequestRow(h, pull)))),
 				)
+
+/** The checks on a pull request's head, each a link to where the code host shows it. Their names are its words. */
+export const PullRequestChecks = <M>(h: Html.H<M>, pull: PullRequest) =>
+	pull.checks === null
+		? undefined
+		: h.section.attrs({ "aria-label": `Checks on #${pull.number}`, ...sx(styles.root) }).children(
+				h.h3.attrs(sx(styles.heading)).children(`Checks on #${pull.number}, ${pull.checks.state}`),
+				h.ul.attrs(sx(styles.list)).children(
+					pull.checks.runs.map((run) =>
+						h.li.key(run.name).children(
+							h[run.url === null ? "span" : "a"]
+								.attrs({
+									...(run.url === null
+										? {}
+										: { href: run.url, target: "_blank", rel: "noopener noreferrer" }),
+									"data-outside": "",
+									...sx(styles.row),
+								})
+								.children(
+									FrameIcon(
+										h,
+										run.state === "passed" ? "check" : run.state === "failed" ? "alert" : "clock",
+									),
+									h.span.attrs(sx(styles.title)).children(run.name),
+									h.span.attrs(sx(styles.state)).children(run.state),
+								),
+						),
+					),
+				),
+			)

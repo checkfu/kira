@@ -90,6 +90,7 @@ describe("the issue page, under the description", () => {
 			url: "https://github.com/acme/web/pull/7",
 			state: "merged",
 			session: null,
+			checks: { state: "passing", runs: [{ name: "test", state: "passed", url: null }] },
 			outside: true,
 		}
 		scene({ ...detail, pullRequests: [pull] }, (s) => {
@@ -99,7 +100,7 @@ describe("the issue page, under the description", () => {
 				.toHaveCount(1)
 				.expect(Locator.text("#7"))
 				.toHaveCount(1)
-				.expect(Locator.text("merged"))
+				.expect(Locator.text("merged, checks passing"))
 				.toHaveCount(1)
 		})
 	})

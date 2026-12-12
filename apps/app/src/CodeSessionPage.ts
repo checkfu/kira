@@ -40,7 +40,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
-import { pullRequestWords } from "./IssuePullRequests.ts"
+import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -423,15 +423,12 @@ export const CodeSessionPage = Html.component({
 								href: pull.url,
 								target: "_blank",
 								rel: "noopener noreferrer",
-								"aria-label": `Pull request #${pull.number}, ${pullRequestWords(pull.state)}, on GitHub`,
+								"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
 								title: pull.title,
 								"data-outside": "",
 								...sx(styles.chip),
 							})
-							.children(
-								FrameIcon(h, "branch", 12),
-								`#${pull.number} ${pullRequestWords(pull.state)}`,
-							),
+							.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
 					h.span.attrs(sx(styles.grow)),
 					card !== undefined &&
 						h.span
@@ -556,10 +553,11 @@ export const CodeSessionPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"What its agent changed in this session, as it asked for it: not a diff of its branch. Checks show once Kira hears from the code host.",
+								"What its agent changed in this session, as it asked for it: not a diff of its branch.",
 								changes.cut ? " Some long text is cut short." : "",
 								changes.more ? " There are more changes than shown." : "",
 							),
+						pull !== undefined && PullRequestChecks(h, pull),
 						ChangedFiles(h, {
 							key: `changes:${h.props.id}`,
 							props: {

@@ -15,6 +15,7 @@ import { GITHUB_HOOK_PATH, HOOK_BODY_MOST, makeGitHubHook } from "../src/GitHubH
 
 const ADA = "ada@example.com"
 const SECRET = "it is a secret"
+const HEAD = "c".repeat(40)
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -40,9 +41,23 @@ const delivery = (over: { repo?: string; body?: string; merged?: boolean; state?
 			state: over.state ?? "open",
 			merged: over.merged ?? false,
 			body: over.body ?? "Fixes KIR-1",
-			head: { ref: "feature" },
+			head: { ref: "feature", sha: HEAD },
 		},
 		repository: { full_name: over.repo ?? "acme/web" },
+	})
+
+/** A check run's delivery: "test" on the pull request's head, completed as `conclusion`. */
+const checkRun = (conclusion: string) =>
+	JSON.stringify({
+		action: "completed",
+		check_run: {
+			name: "test",
+			head_sha: HEAD,
+			status: "completed",
+			conclusion,
+			html_url: "https://github.com/acme/web/runs/1",
+		},
+		repository: { full_name: "acme/web" },
 	})
 
 const setUp = (secret: string | null = SECRET) => {
@@ -200,5 +215,24 @@ describe("the code host's webhook", () => {
 			const { send } = setUp()
 			assert.strictEqual((yield* send("", {}, "GET")).status, 405)
 		}),
+	)
+
+	it.effect(
+		"keeps a signed check run on the pull request at its head, and reads nothing of an unsigned one",
+		() =>
+			Effect.gen(function* () {
+				const { board, send, pullRequest } = setUp()
+				yield* pullRequest(delivery())
+				const unsigned = yield* send(checkRun("failure"), {
+					"x-github-event": "check_run",
+					"x-github-delivery": "c0",
+				})
+				assert.strictEqual(unsigned.status, 401)
+				assert.isNull(board.pullRequests.fixing("i1")[0]?.checks)
+				assert.strictEqual((yield* pullRequest(checkRun("failure"), "c1", "check_run")).status, 202)
+				assert.strictEqual(board.pullRequests.fixing("i1")[0]?.checks?.state, "failing")
+				// signed, but not a check run
+				assert.strictEqual((yield* pullRequest("{}", "c2", "check_run")).status, 400)
+			}),
 	)
 })
