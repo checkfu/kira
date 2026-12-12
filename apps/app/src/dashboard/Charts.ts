@@ -1,5 +1,5 @@
 import type { Answer, LakeView, Question } from "@kira/board/Questions"
-import { LAKE } from "@kira/board/Questions"
+import { columnsIn } from "@kira/board/Questions"
 
 // What a dashboard's chart draws, worked out from the rows its question answered: small functions,
 // tested beside them, so the numbers on screen are the rows' own. And the words the editor uses for
@@ -13,33 +13,36 @@ export const VIEWS: ReadonlyArray<{ readonly view: LakeView; readonly label: str
 	{ view: "lake_error_counts", label: "Errors" },
 ]
 
+/** The editor's word for each column. */
+const COLUMN_WORDS = new Map<string, string>(
+	Object.entries({
+		status: "Status",
+		priority: "Priority",
+		assignee: "Assignee",
+		project: "Project",
+		owner: "Started by",
+		harness: "Agent",
+		model: "Model",
+		type: "Record",
+		field: "Field",
+		by: "By",
+		kind: "Person or bot",
+		source: "Worker",
+		release: "Release",
+		count: "Count",
+	}),
+)
+
 /** A column's name as the editor shows it. */
-export const COLUMN_WORDS: Readonly<Record<string, string>> = {
-	status: "Status",
-	priority: "Priority",
-	assignee: "Assignee",
-	project: "Project",
-	owner: "Started by",
-	harness: "Agent",
-	model: "Model",
-	type: "Record",
-	field: "Field",
-	by: "By",
-	kind: "Person or bot",
-	source: "Worker",
-	release: "Release",
-	count: "Count",
-}
+export const columnWords = (column: string): string => COLUMN_WORDS.get(column) ?? column
 
 /** A view's columns of a kind: what may split it, or be summed. */
 export const columnsOf = (view: LakeView, kind: "text" | "number"): ReadonlyArray<string> =>
-	Object.entries(LAKE[view] ?? {})
-		.filter(([, each]) => each === kind)
-		.map(([column]) => column)
+	columnsIn(view).flatMap(([column, each]) => (each === kind ? [column] : []))
 
 /** The view's time column, which `since` and a bucket read. */
 export const timeColumnOf = (view: LakeView): string | undefined =>
-	Object.entries(LAKE[view] ?? {}).find(([, each]) => each === "time")?.[0]
+	columnsIn(view).find(([, each]) => each === "time")?.[0]
 
 /** A question with nothing chosen yet, of a view: a count of everything in it. */
 export const blankQuestion = (view: LakeView = "lake_issues"): Question => ({
@@ -119,7 +122,9 @@ export const drawnOf = (
 		xs,
 		series: names.map((name) => {
 			const value = new Map(
-				answers.filter((row) => row.series === name).map((row) => [labelOf(row.label), row.value]),
+				answers.flatMap((row) =>
+					row.series === name ? [[labelOf(row.label), row.value] as const] : [],
+				),
 			)
 			return {
 				id: name ?? "all",
@@ -138,5 +143,5 @@ export const measureWords = (question: Question): string =>
 	"count" in question.measure
 		? "Count"
 		: "sum" in question.measure
-			? `Sum of ${(COLUMN_WORDS[question.measure.sum] ?? question.measure.sum).toLowerCase()}`
-			: `Average ${(COLUMN_WORDS[question.measure.avg] ?? question.measure.avg).toLowerCase()}`
+			? `Sum of ${columnWords(question.measure.sum).toLowerCase()}`
+			: `Average ${columnWords(question.measure.avg).toLowerCase()}`

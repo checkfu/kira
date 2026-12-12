@@ -18,7 +18,10 @@ const DAY = 24 * 60 * 60_000
 type Kind = "text" | "number" | "time"
 
 /** Each view's columns, by kind; the first time column is what a bucket groups by. */
-export const LAKE: Readonly<Record<string, Readonly<Record<string, Kind>>>> = {
+/** The lake's views, each its columns by kind. */
+type Lake = Readonly<Record<string, Readonly<Record<string, Kind>>>>
+
+export const LAKE = {
 	lake_issues: {
 		status: "text",
 		priority: "text",
@@ -47,7 +50,7 @@ export const LAKE: Readonly<Record<string, Readonly<Record<string, Kind>>>> = {
 		count: "number",
 		at: "time",
 	},
-}
+} satisfies Lake
 
 export const LakeView = Schema.Literals([
 	"lake_issues",
@@ -96,11 +99,15 @@ export const Answer = Schema.Struct({
 })
 export type Answer = typeof Answer.Type
 
+/** A view's columns and their kinds, in the order the lake names them. */
+export const columnsIn = (view: LakeView): ReadonlyArray<readonly [string, Kind]> =>
+	Object.entries(LAKE[view])
+
 const OPS = { eq: "=", ne: "!=", lt: "<", gt: ">" } as const
 
 /** The view's column of that name and kind, or a refusal that names it. */
 const columnOf = (view: LakeView, name: string, kinds?: ReadonlyArray<Kind>): string => {
-	const kind = LAKE[view]?.[name]
+	const kind = columnsIn(view).find(([column]) => column === name)?.[1]
 	if (kind === undefined) {
 		throw refusal("BadInput", `${view} has no column ${name}.`)
 	}
@@ -112,18 +119,24 @@ const columnOf = (view: LakeView, name: string, kinds?: ReadonlyArray<Kind>): st
 
 /** The view's time column, which a bucket groups by and `since` filters on. */
 const timeOf = (view: LakeView) => {
-	const found = Object.entries(LAKE[view] ?? {}).find(([, kind]) => kind === "time")?.[0]
+	const found = columnsIn(view).find(([, kind]) => kind === "time")?.[0]
 	if (found === undefined) {
 		throw refusal("BadInput", `${view} has no time to bucket by.`)
 	}
 	return `"${found}"`
 }
 
-/** A question as one SELECT and its bound values: every name checked, every value bound. */
-export const compile = (
-	question: Question,
-	now: number,
-): { readonly query: string; readonly binds: ReadonlyArray<Bind> } => {
+/** A question compiled: one SELECT, and the values it binds in order. */
+export interface Compiled {
+	readonly query: string
+	readonly binds: ReadonlyArray<Bind>
+}
+
+/**
+ * A question as one SELECT and its bound values: every name checked, every value bound. It takes
+ * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
+ */
+export const compile = (question: unknown, now: number): Compiled => {
 	if (!Schema.is(Question)(question)) {
 		throw refusal(
 			"BadInput",

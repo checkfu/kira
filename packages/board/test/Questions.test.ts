@@ -25,7 +25,7 @@ const question = (more: Partial<Question> = {}): Question => ({
 	...more,
 })
 
-const tagOf = (work: () => unknown): string => {
+const tagOf = (work: () => void): string => {
 	try {
 		work()
 		return "ran"
@@ -40,13 +40,20 @@ const board = () => {
 	return made
 }
 
+/** What compiling a value as a question refuses, or "ran". */
+const refusedFor = (given: unknown) =>
+	tagOf(() => {
+		compile(given, NOW)
+	})
+
+const ada = (at: number): Actor => person(ADA, at)
+
 describe("saved questions", () => {
 	it("refuse an unknown view, an unknown column, a bad op and more than a thousand rows", () => {
-		const refusedFor = (given: unknown) => tagOf(() => compile(given as Question, NOW))
-		assert.strictEqual(refusedFor(question({ view: "issues" as Question["view"] })), "BadInput")
+		assert.strictEqual(refusedFor({ ...question(), view: "issues" }), "BadInput")
 		assert.strictEqual(refusedFor(question({ group: "title" })), "BadInput")
 		assert.strictEqual(
-			refusedFor(question({ filters: [{ column: "status", op: "like" as "eq", value: "%" }] })),
+			refusedFor({ ...question(), filters: [{ column: "status", op: "like", value: "%" }] }),
 			"BadInput",
 		)
 		assert.strictEqual(
@@ -79,7 +86,6 @@ describe("saved questions", () => {
 
 	it("answer counts by a group, and by day", () => {
 		const made = board()
-		const ada = (at: number): Actor => person(ADA, at)
 		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - 2 * DAY), "k1")
 		made.issues.file({ id: "b", title: "Two", priority: "high" }, ada(NOW - DAY), "k2")
 		made.issues.file({ id: "c", title: "Three", priority: "low" }, ada(NOW - DAY), "k3")

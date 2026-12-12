@@ -7,7 +7,7 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import {
 	blankQuestion,
-	COLUMN_WORDS,
+	columnWords,
 	columnsOf,
 	drawnOf,
 	EXAMPLES,
@@ -507,11 +507,11 @@ export const DashboardPage = Html.component({
 												...columnsOf(question.view, "number").flatMap((column) => [
 													{
 														value: `sum:${column}`,
-														label: `Sum of ${(COLUMN_WORDS[column] ?? column).toLowerCase()}`,
+														label: `Sum of ${columnWords(column).toLowerCase()}`,
 													},
 													{
 														value: `avg:${column}`,
-														label: `Average ${(COLUMN_WORDS[column] ?? column).toLowerCase()}`,
+														label: `Average ${columnWords(column).toLowerCase()}`,
 													},
 												]),
 											].map((each) =>
@@ -534,7 +534,7 @@ export const DashboardPage = Html.component({
 												{ value: "", label: "Nothing" },
 												...columnsOf(question.view, "text").map((column) => ({
 													value: column,
-													label: COLUMN_WORDS[column] ?? column,
+													label: columnWords(column),
 												})),
 											].map((each) =>
 												h.option
