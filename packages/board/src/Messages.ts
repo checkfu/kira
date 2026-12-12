@@ -14,8 +14,8 @@ export const MessageBody = Schema.String.check(
 	Schema.isMaxLength(100_000),
 )
 
-/** The records a thread hangs on. */
-export const HomeType = Schema.Literals(["task", "project"])
+/** What messages hang on: a task's or a project's thread, or a channel. */
+export const HomeType = Schema.Literals(["task", "project", "channel"])
 export type HomeType = typeof HomeType.Type
 
 /** What may change on a message, one field at a time. */
@@ -71,7 +71,7 @@ export type ImportedMessage = typeof ImportedMessage.Type
 /** A message a search found, with the record its thread hangs on. */
 export const MessageFound = Schema.Struct({
 	...Message.fields,
-	/** The task's or project's title. */
+	/** The task's or project's title, or the channel's name. */
 	homeTitle: Schema.String,
 	/** The task's number, for its key; null for a project. */
 	homeNumber: Schema.NullOr(Schema.Int),
@@ -82,7 +82,9 @@ const MessageRow = Schema.Struct({ ...Message.fields, archived: Flag })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, archived: Flag })
 const COLUMNS =
 	"id, home_type AS homeType, home, parent, author, by, body, archived, created_at AS createdAt, updated_at AS updatedAt"
-const TABLES = { task: "tasks", project: "projects" } as const
+const TABLES = { task: "tasks", project: "projects", channel: "channels" } as const
+const tableOf = (homeType: Value): string =>
+	homeType === "project" ? "projects" : homeType === "channel" ? "channels" : "tasks"
 
 /**
  * Who may take down something written for a person (retract a message,
@@ -113,7 +115,7 @@ export const messageType = (sql: Sql): RecordType => ({
 	mayChange: writtenBy,
 	// a thread on an archived record is as frozen as the record
 	checkChange: (message) => {
-		const table = message["home_type"] === "project" ? "projects" : "tasks"
+		const table = tableOf(message["home_type"] ?? null)
 		if (any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))) {
 			throw refusal(
 				"Archived",
@@ -122,7 +124,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		}
 	},
 	belongingTo: (typeName, id) =>
-		typeName === "task" || typeName === "project"
+		typeName === "task" || typeName === "project" || typeName === "channel"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -306,11 +308,12 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				FoundRow,
 				`SELECT messages.id, home_type AS homeType, home, messages.parent, author, by, body,
 					messages.archived, messages.created_at AS createdAt, messages.updated_at AS updatedAt,
-					COALESCE(tasks.title, projects.title) AS homeTitle, tasks.number AS homeNumber
+					COALESCE(tasks.title, projects.title, channels.title) AS homeTitle, tasks.number AS homeNumber
 				FROM messages
 				LEFT JOIN tasks ON messages.home_type = 'task' AND tasks.id = messages.home
 				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
-				WHERE messages.archived = 0 AND COALESCE(tasks.archived, projects.archived) = 0
+				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
+				WHERE messages.archived = 0 AND COALESCE(tasks.archived, projects.archived, channels.archived) = 0
 					AND ${found.where.join(" AND ")}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				...found.binds,

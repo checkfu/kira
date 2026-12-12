@@ -281,6 +281,23 @@ export const handlers = (
 			read("SessionUndoPlan", headers, (actor) => board.sessions.plan(agent, day, actor)),
 		SessionReview: ({ agent, day, on }, { headers }) =>
 			change("SessionReview", headers, (actor) => board.sessions.review(agent, day, on, actor)),
+		Channels: ({ archived }, { headers }) =>
+			read("Channels", headers, (actor) =>
+				board.channels.list(actor.for ?? actor.by, archived === true),
+			),
+		ChannelGet: ({ id }, { headers }) =>
+			read("ChannelGet", headers, () => ({
+				channel: found(board.channels.get(id)),
+				history: board.history("channel", id),
+			})),
+		ChannelCreate: ({ channel, key }, { headers }) =>
+			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
+		ChannelEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("ChannelEdit", headers, (actor) =>
+				board.channels.edit(id, field, was, to, actor, key),
+			),
+		ChannelPurge: ({ id, key }, { headers }) =>
+			change("ChannelPurge", headers, (actor) => board.channels.purge(id, actor, key)),
 		Stars: (_, { headers }) =>
 			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
 		StarSet: ({ type, id, on }, { headers }) =>
@@ -304,6 +321,8 @@ export const handlers = (
 			read("Following", headers, (actor) =>
 				board.notices.following(actor.for ?? actor.by, type, id),
 			),
+		ThreadSeen: ({ type, id }, { headers }) =>
+			change("ThreadSeen", headers, (actor) => board.notices.seen(type, id, actor)),
 		FollowSet: ({ type, id, on }, { headers }) =>
 			change("FollowSet", headers, (actor) => board.notices.follow(type, id, on, actor)),
 		LinkSet: ({ link, key }, { headers }) =>

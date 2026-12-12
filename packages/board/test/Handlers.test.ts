@@ -365,6 +365,9 @@ describe("the server's answers", () => {
 				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
 				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
 				Machine: refusedTag(api.Machines(undefined, CLAUDE)),
+				Channel: refusedTag(
+					api.ChannelCreate({ channel: { id: "ch", title: "general" }, key: "ch" }, CLAUDE),
+				),
 				Import: refusedTag(api.ImportList(undefined, CLAUDE)),
 				ReviewSession: refusedTag(
 					api.SessionReview({ agent: AGENT, day: "2026-12-11", on: true }, CLAUDE),

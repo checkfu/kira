@@ -20,6 +20,7 @@ const TABLES = [
 	"tasks",
 	"machines",
 	"code_sessions",
+	"channels",
 	"messages",
 	"links",
 	"updates",
