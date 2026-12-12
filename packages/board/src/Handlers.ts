@@ -285,6 +285,10 @@ export const handlers = (
 			ops.length === 0
 				? read("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor))
 				: change("DesignEdit", headers, (actor) => board.designs.edit(id, since, ops, actor)),
+		DesignVersions: ({ id }, { headers }) =>
+			read("DesignVersions", headers, () => board.designs.history(id)),
+		DesignRestore: ({ id, mark, key }, { headers }) =>
+			change("DesignRestore", headers, (actor) => board.designs.restore(id, mark, actor, key)),
 		DocPurge: ({ id, key }, { headers }) =>
 			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
 

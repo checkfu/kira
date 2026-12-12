@@ -335,4 +335,38 @@ describe("a design file", () => {
 		)
 		assert.match(made.designs.html("f")[0]?.html ?? "", /<img [^>]*src="\/api\/files\/mine">/u)
 	})
+
+	it("lists the versions it keeps and shows an earlier one again, as a change that can be undone", () => {
+		const made = board()
+		const shown = () =>
+			made.designs
+				.edit("f", 0, [], ada(99))
+				.layers.map((layer) => layer.id)
+				.toSorted()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], ada(21))
+		const [latest, first] = made.designs.history("f")
+		assert.deepStrictEqual(
+			made.designs.history("f").map((version) => [version.by, version.at, version.shown]),
+			[
+				[ADA, 21, true],
+				[ADA, 20, false],
+			],
+		)
+		made.designs.restore("f", first?.mark ?? 0, ada(30), "back")
+		assert.deepStrictEqual(shown(), ["card"])
+		assert.deepStrictEqual(
+			made.designs.history("f").map((version) => [version.mark, version.shown]),
+			[
+				[first?.mark, true],
+				[latest?.mark, false],
+			],
+		)
+		// going back is a line like any other
+		const line = made.history("doc", "f").at(-1)
+		made.undo(line?.seq ?? 0, ada(31), "undo-back")
+		assert.deepStrictEqual(shown(), ["card", "title"])
+		// a version that was never kept is not one to go back to
+		assert.throws(() => made.designs.restore("f", 9999, ada(32), "nowhere"))
+	})
 })

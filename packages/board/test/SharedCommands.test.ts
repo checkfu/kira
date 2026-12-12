@@ -92,6 +92,11 @@ const REACH = {
 	DocCreate: { act: ["DocCreate", "DesignCreate"] },
 	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
 	DesignEdit: { act: ["DesignDraw", "DesignChange", "DesignRemove"] },
+	DesignVersions: "read",
+	DesignRestore: {
+		notYet:
+			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
+	},
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },
 	// a bot writes the text whole or block by block; the board turns either into ops on the same items

@@ -8,7 +8,7 @@ import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
-import { Canvas } from "./Designs.ts"
+import { Canvas, CanvasVersions } from "./Designs.ts"
 import { DocGet } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
 
@@ -52,6 +52,7 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 		SessionChangesOf,
 		DocGet,
 		Canvas,
+		CanvasVersions,
 	],
 }) {
 	static readonly layer = this.toLayer(
@@ -200,6 +201,7 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 		CodeGet,
 		DocGet,
 		Canvas,
+		CanvasVersions,
 	],
 }) {
 	// Ctrl+Z reaches back no further than when this page opened: the clock is read once, as the
