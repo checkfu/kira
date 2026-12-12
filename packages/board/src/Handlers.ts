@@ -313,6 +313,7 @@ export const handlers = (
 					session,
 					history: board.history("code_session", id),
 					asked: door.asked(session.askedIn),
+					discussed: board.messages.naming(id, 20),
 				}
 			}),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>

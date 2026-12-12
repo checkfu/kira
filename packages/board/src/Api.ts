@@ -388,6 +388,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		history: Schema.Array(Change),
 		/** Who asked its bot for it in a message, and where; null if nobody did. */
 		asked: Schema.NullOr(Asked),
+		/** The messages that name it, newest first: where it was talked about. The newest twenty. */
+		discussed: Schema.Array(MessageFound),
 	}),
 	error: Refused,
 }) {}
