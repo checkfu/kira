@@ -609,23 +609,25 @@ describe("undoing one line of history, block by block", () => {
 	})
 })
 
-describe("edits by block", () => {
-	const doc = (text: string) => applyAll(empty, fromMarkdown(empty, text, ids("d"))).body
-	const idAt = (body: Body, index: number) => shown(body)[index]?.id ?? ""
-	const after = (body: Body, edits: ReadonlyArray<Edit>, prefix = "e") => {
-		const made = editsToOps(body, edits, ids(prefix))
-		const applied = applyAll(body, made.ops)
-		return {
-			...made,
-			body: applied.body,
-			outcomes: applied.outcomes,
-			text: toMarkdown(applied.body),
-		}
+const docOf = (text: string) => applyAll(empty, fromMarkdown(empty, text, ids("d"))).body
+const idAt = (body: Body, index: number) => shown(body)[index]?.id ?? ""
+const afterEdits = (body: Body, edits: ReadonlyArray<Edit>, prefix = "e") => {
+	const made = editsToOps(body, edits, ids(prefix))
+	const applied = applyAll(body, made.ops)
+	return {
+		...made,
+		body: applied.body,
+		outcomes: applied.outcomes,
+		text: toMarkdown(applied.body),
 	}
+}
 
+describe("edits by block", () => {
 	it("replaces one block's words and leaves every other block as it was", () => {
-		const body = doc("One.\n\nTwo.\n\nThree.\n")
-		const done = after(body, [{ _tag: "Replace", block: idAt(body, 1), markdown: "Two, better." }])
+		const body = docOf("One.\n\nTwo.\n\nThree.\n")
+		const done = afterEdits(body, [
+			{ _tag: "Replace", block: idAt(body, 1), markdown: "Two, better." },
+		])
 		assert.strictEqual(done.text, "One.\n\nTwo, better.\n\nThree.\n")
 		assert.deepStrictEqual(
 			done.ops.map((op) => [op.item, op.slot, op.strict]),
@@ -638,8 +640,8 @@ describe("edits by block", () => {
 	})
 
 	it("a block made another kind, or several, is new blocks in its place", () => {
-		const body = doc("One.\n\nTwo.\n\nThree.\n")
-		const done = after(body, [
+		const body = docOf("One.\n\nTwo.\n\nThree.\n")
+		const done = afterEdits(body, [
 			{ _tag: "Replace", block: idAt(body, 1), markdown: "## Two\n\nAnd a half." },
 		])
 		assert.strictEqual(done.text, "One.\n\n## Two\n\nAnd a half.\n\nThree.\n")
@@ -653,8 +655,8 @@ describe("edits by block", () => {
 	})
 
 	it("inserts at the top, under a block, and under the last, several at once", () => {
-		const body = doc("One.\n\nTwo.\n")
-		const done = after(body, [
+		const body = docOf("One.\n\nTwo.\n")
+		const done = afterEdits(body, [
 			{ _tag: "Insert", markdown: "# Title", after: null },
 			{ _tag: "Insert", markdown: "- a\n- b", after: idAt(body, 0) },
 			{ _tag: "Insert", markdown: "Last.", after: idAt(body, 1) },
@@ -664,19 +666,19 @@ describe("edits by block", () => {
 	})
 
 	it("a list item put under another joins its list", () => {
-		const body = doc("- a\n- c\n")
-		const done = after(body, [{ _tag: "Insert", markdown: "- b", after: idAt(body, 0) }])
+		const body = docOf("- a\n- c\n")
+		const done = afterEdits(body, [{ _tag: "Insert", markdown: "- b", after: idAt(body, 0) }])
 		assert.strictEqual(done.text, "- a\n- b\n- c\n")
 	})
 
 	it("deletes and moves, and a move to where the block is does nothing", () => {
-		const body = doc("One.\n\nTwo.\n\nThree.\n")
-		const done = after(body, [
+		const body = docOf("One.\n\nTwo.\n\nThree.\n")
+		const done = afterEdits(body, [
 			{ _tag: "Move", block: idAt(body, 2), after: null },
 			{ _tag: "Delete", block: idAt(body, 0) },
 		])
 		assert.strictEqual(done.text, "Three.\n\nTwo.\n")
-		const still = after(body, [
+		const still = afterEdits(body, [
 			{ _tag: "Move", block: idAt(body, 1), after: idAt(body, 0) },
 			{ _tag: "Move", block: idAt(body, 0), after: null },
 		])
@@ -684,14 +686,14 @@ describe("edits by block", () => {
 	})
 
 	it("an edit sees what the edits before it left: a block made in the batch is edited by its id", () => {
-		const body = doc("One.\n")
+		const body = docOf("One.\n")
 		const first = editsToOps(
 			body,
 			[{ _tag: "Insert", markdown: "Two.", after: idAt(body, 0) }],
 			ids("x"),
 		)
 		const made = first.made[0] ?? ""
-		const done = after(
+		const done = afterEdits(
 			body,
 			[
 				{ _tag: "Insert", markdown: "Two.", after: idAt(body, 0) },
@@ -704,7 +706,7 @@ describe("edits by block", () => {
 	})
 
 	it("refuses the whole batch, naming the edit: a block not there, one that reads otherwise, no words", () => {
-		const body = doc("One.\n\nTwo.\n")
+		const body = docOf("One.\n\nTwo.\n")
 		const good: Edit = { _tag: "Replace", block: idAt(body, 0), markdown: "One, better." }
 		const refusedBy = (edit: Edit) => editsToOps(body, [good, edit], ids("r"))
 		assert.deepStrictEqual(refusedBy({ _tag: "Delete", block: "nope" }), {
@@ -750,7 +752,7 @@ describe("edits by block", () => {
 	})
 
 	it("is strict: on a body where the block was typed in since, its op is Changed and nothing is overwritten", () => {
-		const body = doc("One.\n\nTwo.\n")
+		const body = docOf("One.\n\nTwo.\n")
 		const made = editsToOps(
 			body,
 			[{ _tag: "Replace", block: idAt(body, 1), markdown: "Mine." }],
@@ -771,7 +773,7 @@ describe("edits by block", () => {
 
 	it("on generated texts: replacing every block with the block of another text gives that text's blocks", () => {
 		for (let seed = 1; seed <= 150; seed += 1) {
-			const body = doc(textOf(seed))
+			const body = docOf(textOf(seed))
 			const blocks = shown(body)
 			// each block replaced by itself is no op at all
 			const same = editsToOps(
@@ -786,7 +788,7 @@ describe("edits by block", () => {
 			)
 			assert.deepStrictEqual([same.ops.length, same.refused], [0, undefined], `seed ${seed}`)
 			// every block deleted and the text inserted again at the top reads the same
-			const again = after(
+			const again = afterEdits(
 				body,
 				[
 					...blocks.map((item): Edit => ({ _tag: "Delete", block: item.id })),

@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import { applyAll, revertOps, toMarkdown } from "./Body.ts"
-import type { Body, Op } from "./Body.ts"
+import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
+import type { Body, Edit, Item, Op } from "./Body.ts"
 import { hasVersion, show } from "./CanvasStore.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
@@ -389,6 +389,52 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		)
 	}
 
+	/**
+	 * Changes the body by ops, from a caller that held it at `since`, and answers what that
+	 * caller lacks. The text is rewritten with them, and a person's edits within a sitting are
+	 * one line of history, as a save's are. Each op has its own outcome: one sent again does
+	 * nothing, and one from a sitting that has ended is Changed, for the caller to read again.
+	 * With no ops it only reads.
+	 */
+	const editBody = (
+		id: string,
+		since: number,
+		ops: ReadonlyArray<Op>,
+		actor: Actor,
+		key: string,
+	): BodyEdited =>
+		sql.atomically(() => {
+			const doc = existing(id)
+			if (doc.kind === "design") {
+				throw refusal("NotAllowedHere", "A design file holds no text.")
+			}
+			if (ops.length > 0) {
+				if (doc.archived) {
+					throw refusal("Archived")
+				}
+				docType(sql).mayChange?.({ id }, actor, "body")
+			}
+			const edited = body.apply(id, doc.text, since, ops)
+			const digest = edited.applied === 0 ? doc.body : keep(id, edited.text, actor)
+			if (digest !== doc.body) {
+				// a sitting that was ended, or is full, is not folded into: this edit begins a line
+				const fresh = edited.head.closed === 1 || edited.head.ops > SITTING_OPS
+				const replaced = fresh
+					? null
+					: records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING)
+				if (fresh) {
+					records.edit("doc", id, "body", doc.body, digest, actor, key)
+				}
+				if (replaced === null) {
+					body.began(id, edited.head.seq)
+				} else if (!named(id, doc.body)) {
+					sql.run("DELETE FROM doc_versions WHERE doc = ? AND digest = ?", id, doc.body)
+				}
+			}
+			const now = existing(id)
+			return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
+		})
+
 	return {
 		create: (doc: NewDoc, actor: Actor, key: string): Doc =>
 			existing(
@@ -512,50 +558,57 @@ export const makeDocs = (sql: Sql, records: Records) => {
 				}),
 			),
 
+		editBody,
+
+		/** The doc's blocks in order, each by its id with the markdown it writes. */
+		blocks: (id: string): ReadonlyArray<Item> => {
+			const doc = existing(id)
+			return doc.kind === "design" ? [] : shown(body.read(id, doc.text))
+		},
+
 		/**
-		 * Changes the body by ops, from a caller that held it at `since`, and answers what that
-		 * caller lacks. The text is rewritten with them, and a person's edits within a sitting are
-		 * one line of history, as a save's are. Each op has its own outcome: one sent again does
-		 * nothing, and one from a sitting that has ended is Changed, for the caller to read again.
-		 * With no ops it only reads.
+		 * Changes the body one block at a time, for a writer that holds no screen: each edit
+		 * names its block, and all of them apply or none does. Sent again with the same key
+		 * it does nothing. Answers the items it made, in the order they were asked for.
 		 */
-		editBody: (
-			id: string,
-			since: number,
-			ops: ReadonlyArray<Op>,
-			actor: Actor,
-			key: string,
-		): BodyEdited =>
+		editBlocks: (id: string, edits: ReadonlyArray<Edit>, actor: Actor, key: string) =>
 			sql.atomically(() => {
 				const doc = existing(id)
 				if (doc.kind === "design") {
 					throw refusal("NotAllowedHere", "A design file holds no text.")
 				}
-				if (ops.length > 0) {
-					if (doc.archived) {
-						throw refusal("Archived")
-					}
-					docType(sql).mayChange?.({ id }, actor, "body")
-				}
-				const edited = body.apply(id, doc.text, since, ops)
-				const digest = edited.applied === 0 ? doc.body : keep(id, edited.text, actor)
-				if (digest !== doc.body) {
-					// a sitting that was ended, or is full, is not folded into: this edit begins a line
-					const fresh = edited.head.closed === 1 || edited.head.ops > SITTING_OPS
-					const replaced = fresh
-						? null
-						: records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING)
-					if (fresh) {
-						records.edit("doc", id, "body", doc.body, digest, actor, key)
-					}
-					if (replaced === null) {
-						body.began(id, edited.head.seq)
-					} else if (!named(id, doc.body)) {
-						sql.run("DELETE FROM doc_versions WHERE doc = ? AND digest = ?", id, doc.body)
+				const now = body.read(id, doc.text)
+				const mine = (op: Op) => op.id.startsWith(`${key}:`)
+				const before = now.log.filter(({ op }) => mine(op)).map(({ op }) => op)
+				if (before.length > 0 || records.ran(key) !== undefined) {
+					// a retry: what the first one made, if its sitting still holds it
+					return {
+						doc,
+						made: before.filter((op) => op.action === "add").map((op) => op.item),
 					}
 				}
-				const now = existing(id)
-				return { doc: now, outcomes: edited.outcomes, ...body.since(id, now.text, since) }
+				let count = 0
+				const made = editsToOps(now, edits, () => `${key}:${(count += 1)}`)
+				if (made.refused !== undefined) {
+					const { tag, edit, block } = made.refused
+					const which = `Edit ${edit + 1} of ${edits.length}`
+					throw tag === "NotFound"
+						? refusal(
+								"NotFound",
+								`${which}: there is no block ${block ?? ""} in this doc. Nothing was changed: read the doc again for its blocks.`,
+							)
+						: tag === "Changed"
+							? refusal(
+									"Changed",
+									`${which}: block ${block ?? ""} no longer reads as \`was\` says. Nothing was changed: read the doc again, then edit.`,
+								)
+							: refusal(
+									"BadInput",
+									`${which}: ${block === null ? "an insert" : `block ${block}`} needs words (to remove a block, delete it), and a block is not moved under itself. Nothing was changed.`,
+								)
+				}
+				const edited = editBody(id, body.head(id)?.seq ?? 0, made.ops, actor, key)
+				return { doc: edited.doc, made: made.made }
 			}),
 
 		/**

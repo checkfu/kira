@@ -237,6 +237,12 @@ export const makeDocBody = (sql: Sql) => ({
 
 	head: (doc: string) => headOf(sql, doc),
 
+	/** The doc's body as it stands, its items made from its text if it has none yet. */
+	read: (doc: string, text: string): Body => {
+		opened(sql, doc, text)
+		return bodyOf(sql, doc)
+	},
+
 	/** What a caller holding `since` lacks: the items changed after it, or every item shown when its sitting has ended. */
 	since: (doc: string, text: string, since: number) => {
 		const head = opened(sql, doc, text)

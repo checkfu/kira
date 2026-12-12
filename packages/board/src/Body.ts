@@ -893,17 +893,20 @@ export const editsToOps = (body: Body, edits: ReadonlyArray<Edit>, makeId: () =>
 		add(blocks, item, item.gap)
 		set(item, "deleted", "1")
 	}
-	// the text's first block has no blank line before it, and the block that was first has
-	// one now that something is above it
-	const was = shown(body)[0]
-	const first = shown(now)[0]
-	if (first !== undefined && first.id !== was?.id) {
-		set(first, "gap", "0")
-		const moved = was === undefined ? undefined : live(was.id)
-		const above = moved === undefined ? undefined : shown(now)[shown(now).indexOf(moved) - 1]
-		if (moved !== undefined && above !== undefined && moved.gap === "0") {
-			set(moved, "gap", LISTS.has(moved.kind) && LISTS.has(above.kind) ? "0" : "1")
+	// the blank lines before a block were right for the block that was above it: where another
+	// is above it now, the first block has none, and a block that sat tight under its
+	// neighbour (the next item of a list, the old first block) has one
+	const aboveBefore = new Map(shown(body).map((item, at, all) => [item.id, all[at - 1]?.id]))
+	shown(now).forEach((item, at, all) => {
+		const above = all[at - 1]
+		if (aboveBefore.has(item.id) && aboveBefore.get(item.id) === above?.id) {
+			return
 		}
-	}
+		if (above === undefined) {
+			set(item, "gap", "0")
+		} else if (item.gap === "0" && !(LISTS.has(item.kind) && LISTS.has(above.kind))) {
+			set(item, "gap", "1")
+		}
+	})
 	return { ops, made }
 }
