@@ -1,7 +1,7 @@
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, Router, UiSchema } from "effect/ui"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema, Stream } from "effect"
+import { Option, Schema } from "effect"
 import type { Found } from "@kira/board/Api"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -13,7 +13,6 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
-import { commandKey, presses } from "./Keys.ts"
 import { Everything, GetMe, prefixShown, readFailed } from "./Kira.ts"
 import { projectRing } from "./Project.ts"
 import { AppRoute, issueRoute } from "./routes.ts"
@@ -110,7 +109,8 @@ const groupsOf = (
 						key: "",
 						glyph: undefined,
 						title: doc.title,
-						context: undefined,
+						// a design file and a doc may share a title: the kind tells them apart
+						context: doc.kind === "design" ? "Design" : undefined,
 					})),
 				},
 				{
@@ -231,12 +231,14 @@ export const Search = Html.component({
 	init: () => ({ open: false, query: "" }),
 	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
 	subscriptions: () => [
-		Subscription.make("search-key", "document", () =>
-			presses(
-				(event) =>
-					commandKey(event) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k",
-			).pipe(Stream.map(() => SearchMessage.ChangedOpen({ open: true }))),
-		),
+		HtmlSubscription.shortcuts([
+			{
+				key: "k",
+				mod: true,
+				whileTyping: true,
+				message: SearchMessage.ChangedOpen({ open: true }),
+			},
+		]),
 	],
 	update: ($, message) =>
 		SearchMessage.match(message, {
