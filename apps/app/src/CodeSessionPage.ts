@@ -660,7 +660,9 @@ export const CodeSessionPage = Html.component({
 										: `Start another on ${issueKey(prefix, worksOn)}`,
 								),
 						),
+					// only once the session is read: before, whether it ended or whose it is is unknown
 					!ended &&
+						card !== undefined &&
 						Composer(h, {
 							key: h.props.id,
 							props: {

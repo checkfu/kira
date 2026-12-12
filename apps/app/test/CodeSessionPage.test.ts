@@ -127,6 +127,34 @@ const feeding = (changes: ReadonlyArray<CodeChange>) => {
 
 // The feed asks the server, which is not here: it fails, and the page stands without it.
 
+/** The agent ids of the child components a view places: each composer and panel names itself. */
+const childAgents = (view: unknown): ReadonlyArray<string> => {
+	const found: Array<string> = []
+	const seen = new Set<unknown>()
+	const walk = (node: unknown): void => {
+		if (node === null || typeof node !== "object" || seen.has(node)) {
+			return
+		}
+		seen.add(node)
+		if ("_tag" in node && node._tag === "Child" && "props" in node) {
+			const props = node.props
+			if (
+				props !== null &&
+				typeof props === "object" &&
+				"agentId" in props &&
+				typeof props.agentId === "string"
+			) {
+				found.push(props.agentId)
+			}
+		}
+		for (const value of Object.values(node)) {
+			walk(value)
+		}
+	}
+	walk(view)
+	return found
+}
+
 describe("A session that could not be read", () => {
 	it("says there is no such session, with a way to start one, and offers no field to write in", async () => {
 		await Effect.gen(function* () {
@@ -140,6 +168,25 @@ describe("A session that could not be read", () => {
 			Effect.scoped,
 			Effect.provide([world().layer, FetchHttpClient.layer]),
 			Effect.runPromise,
+		)
+	})
+
+	it("while it is read, offers no field to write in: it may have ended, or be someone else's", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.expectMount(DialogFrame({}))
+						.keepPending("detail")
+						.loaded("projects", [])
+						.loaded("bots", [])
+						.loaded("named", [])
+						.expect(Locator.text("Loading the session…"))
+						.toExist()
+					// the scene draws no child: the composer is looked for among the children it was given
+					assert.notInclude(childAgents(s.view), "code-composer:code_one")
+				}),
+			),
 		)
 	})
 
