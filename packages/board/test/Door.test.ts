@@ -755,6 +755,32 @@ describe("the door", () => {
 		assert.strictEqual(file(41), "NeedsApproval")
 	})
 
+	it("story 56: a question from Ada's agent waits for every member, and Bob's yes settles it for Ada too", () => {
+		const { act, answer, board, call } = door()
+		const BOB = "bob@example.com"
+		board.people.invite(BOB, person(ADA, 3))
+		board.people.join(BOB, "Bob", person(BOB, 4))
+		for (let n = 1; n <= 20; n += 1) {
+			act({ command: "TaskFile", input: { title: `Task ${n}` }, key: `f${n}` }, call)
+		}
+		assert.strictEqual(
+			tagOf(() => act({ command: "TaskFile", input: { title: "Task 21" }, key: "f21" }, call)),
+			"NeedsApproval",
+		)
+		// one list of waiting questions, the same for whoever reads it; the card says whose agent asks
+		const [asked] = board.approvals.open(call.actor.at)
+		assert.deepStrictEqual([asked?.agent, asked?.for], [CLAUDE, ADA])
+		const settled = answer(asked?.id ?? "", true, person(BOB, call.actor.at + 5))
+		assert.deepStrictEqual([settled.state, settled.answeredBy], ["used", BOB])
+		// settled for everyone: nothing waits, and Ada's answer now is refused
+		assert.strictEqual(board.approvals.open(call.actor.at + 6).length, 0)
+		assert.strictEqual(
+			tagOf(() => answer(asked?.id ?? "", false, person(ADA, call.actor.at + 7))),
+			"Changed",
+		)
+		assert.strictEqual(board.tasks.list({ text: "Task 21" }, { take: 5 }).entries.length, 1)
+	})
+
 	it("a no, a day's wait or a disconnect drops a held command, and its words are erased", () => {
 		const { act, answer, board, call } = door()
 		for (let n = 1; n <= 20; n += 1) {
