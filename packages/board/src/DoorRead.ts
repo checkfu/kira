@@ -116,7 +116,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		const fields = board.outside(type, id).filter((field) => field !== "archived")
 		return fields.length === 0 ? {} : { outside: fields }
 	}
-	const threadOf = (type: "task" | "project" | "channel", id: string) => {
+	const threadOf = (type: "task" | "project" | "channel" | "doc", id: string) => {
+		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
+		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
 		const all = board.messages.thread(type, id)
 		return {
@@ -133,6 +135,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					...(board.outside("message", message.id).some((field) => field !== "archived")
 						? { outside: true }
 						: {}),
+					...(message.spot === null
+						? {}
+						: { quote: message.spot.quote, ...(quoteOutside ? { quoteOutside: true } : {}) }),
+					...(message.resolved ? { resolved: true } : {}),
 				}
 			}),
 			moreMessages: all.length > THREAD_SHOWN,
@@ -282,7 +288,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 
 	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
 	const placeOf = (
-		message: { readonly homeType: "task" | "project" | "channel"; readonly home: string },
+		message: { readonly homeType: "task" | "project" | "channel" | "doc"; readonly home: string },
 		call: DoorCall,
 	): { readonly in: string; readonly url: string } | undefined => {
 		if (message.homeType === "channel") {
@@ -290,6 +296,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			return channel === undefined
 				? undefined
 				: { in: `# ${channel.title}`, url: call.link(`/chat/${channel.id}`) }
+		}
+		if (message.homeType === "doc") {
+			const doc = board.docs.get(message.home)
+			return doc === undefined ? undefined : { in: doc.title, url: call.link(`/doc/${doc.id}`) }
 		}
 		if (message.homeType === "task") {
 			const key = keyOfTask(message.home)
@@ -355,7 +365,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		if (given.doc !== undefined) {
 			const doc = findDoc(given.doc)
 			return {
-				doc: { ...docSummaryOf(doc, call), markdown: doc.text, ...outsideOf("doc", doc.id) },
+				doc: {
+					...docSummaryOf(doc, call),
+					markdown: doc.text,
+					...outsideOf("doc", doc.id),
+					...threadOf("doc", doc.id),
+				},
 			}
 		}
 		if (given.key !== undefined) {

@@ -1,0 +1,293 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const ada = (at = 1000): Actor => person(ADA, at)
+const ben = (at = 1000): Actor => person(BEN, at)
+const claude = (at: number): Actor => ({
+	by: "agent_claude",
+	kind: "agent",
+	for: ADA,
+	door: "mcp",
+	at,
+})
+
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BEN, person(ADA, 1))
+	made.people.join(BEN, "Ben", person(BEN, 1))
+	made.docs.create(
+		{ id: "d", title: "Plan", text: "Ship the list first.\n\nThen the board." },
+		ada(),
+		"kd",
+	)
+	made.tasks.file({ id: "t", title: "Fix" }, ada(), "kt")
+	return made
+}
+let keys = 0
+const key = () => `c${++keys}`
+const tagOf = (work: () => void) => {
+	try {
+		work()
+		return "ran"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+const SPOT = { quote: "the board", at: 1 }
+
+describe("comments on a doc", () => {
+	it("are messages in the doc's thread: the first names the words it is about, replies do not", () => {
+		const made = board()
+		const first = made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "Why second?", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		assert.deepStrictEqual([first.spot, first.resolved, first.parent], [SPOT, false, null])
+		const reply = made.messages.post(
+			{ id: "m2", homeType: "doc", home: "d", parent: "m1", body: "It needs the list." },
+			ben(3000),
+			key(),
+		)
+		assert.deepStrictEqual([reply.spot, reply.resolved], [null, false])
+		assert.deepStrictEqual(
+			made.messages.thread("doc", "d").map((message) => [message.id, message.spot?.quote ?? null]),
+			[
+				["m1", "the board"],
+				["m2", null],
+			],
+		)
+		// a comment with no quote is a comment on the doc as a whole
+		assert.strictEqual(
+			made.messages.post({ id: "m3", homeType: "doc", home: "d", body: "Good." }, ben(3500), key())
+				.spot,
+			null,
+		)
+		// an agent comments as it posts anywhere
+		assert.strictEqual(
+			made.messages.post(
+				{ id: "m4", homeType: "doc", home: "d", body: "Noted.", spot: SPOT },
+				claude(3600),
+				key(),
+			).by,
+			"agent_claude",
+		)
+	})
+
+	it("refuses a spot on a reply, anywhere but a doc, with no words or too many, and a doc that is not there", () => {
+		const made = board()
+		made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "One", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		for (const message of [
+			{ id: "x1", homeType: "doc" as const, home: "d", parent: "m1", body: "Reply", spot: SPOT },
+			{ id: "x2", homeType: "task" as const, home: "t", body: "On a task", spot: SPOT },
+			{ id: "x3", homeType: "doc" as const, home: "d", body: "Empty", spot: { quote: "", at: 0 } },
+			{
+				id: "x4",
+				homeType: "doc" as const,
+				home: "d",
+				body: "Long",
+				spot: { quote: "x".repeat(501), at: 0 },
+			},
+		]) {
+			assert.strictEqual(
+				tagOf(() => made.messages.post(message, ada(2100), key())),
+				"BadInput",
+				message.id,
+			)
+		}
+		assert.strictEqual(
+			tagOf(() =>
+				made.messages.post(
+					{ id: "x5", homeType: "doc", home: "nope", body: "Hi" },
+					ada(2100),
+					key(),
+				),
+			),
+			"NotFound",
+		)
+		assert.strictEqual(made.messages.thread("doc", "d").length, 1)
+	})
+
+	it("a thread is resolved and reopened by anyone, on its first message in a doc and nowhere else", () => {
+		const made = board()
+		made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "Why?", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		made.messages.post(
+			{ id: "m2", homeType: "doc", home: "d", parent: "m1", body: "Because." },
+			ben(2100),
+			key(),
+		)
+		made.messages.post(
+			{ id: "tm", homeType: "task", home: "t", body: "On the task" },
+			ada(2200),
+			key(),
+		)
+		// Ben did not write it: he settles it all the same
+		assert.strictEqual(
+			made.messages.edit("m1", "resolved", false, true, ben(3000), key()).resolved,
+			true,
+		)
+		// a reply to a settled thread opens nothing by itself
+		made.messages.post(
+			{ id: "m3", homeType: "doc", home: "d", parent: "m1", body: "Thanks." },
+			ada(3100),
+			key(),
+		)
+		assert.strictEqual(made.messages.get("m1")?.resolved, true)
+		// reopened by an agent
+		assert.strictEqual(
+			made.messages.edit("m1", "resolved", true, false, claude(3200), key()).resolved,
+			false,
+		)
+		// what was seen must still hold
+		assert.strictEqual(
+			tagOf(() => made.messages.edit("m1", "resolved", true, false, ada(3300), key())),
+			"Changed",
+		)
+		// not a reply, and not a task's thread
+		assert.strictEqual(
+			tagOf(() => made.messages.edit("m2", "resolved", false, true, ada(3400), key())),
+			"BadInput",
+		)
+		assert.strictEqual(
+			tagOf(() => made.messages.edit("tm", "resolved", false, true, ada(3500), key())),
+			"BadInput",
+		)
+		assert.strictEqual(made.messages.get("tm")?.resolved, false)
+		// only its writer changes its words still
+		assert.strictEqual(
+			tagOf(() => made.messages.edit("m1", "body", "Why?", "Mine", ben(3600), key())),
+			"NotYours",
+		)
+	})
+
+	it("resolving is a line of history that undo puts back", () => {
+		const made = board()
+		made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "Why?", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		made.messages.edit("m1", "resolved", false, true, ada(3000), key())
+		const line = made.history("message", "m1").find((each) => each.field === "resolved")
+		assert.deepStrictEqual([line?.was, line?.now, line?.by], [false, true, ADA])
+		made.undo(line?.seq ?? 0, ada(4000), key())
+		assert.strictEqual(made.messages.get("m1")?.resolved, false)
+	})
+
+	it("tells who follows the doc's thread and whom it names, as a task's thread does", () => {
+		const made = board()
+		made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "Why second?", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		// nobody followed yet but Ada, who posted: Ben hears nothing
+		assert.strictEqual(made.notices.inbox(BEN).entries.length, 0)
+		made.messages.post(
+			{ id: "m2", homeType: "doc", home: "d", parent: "m1", body: "Ask @Ben" },
+			ada(2100),
+			key(),
+		)
+		const [told] = made.notices.inbox(BEN).entries
+		assert.deepStrictEqual(
+			[told?.subjectType, told?.subject, told?.title, told?.reason],
+			["doc", "d", "Plan", "mention"],
+		)
+		// Ben replies and follows; Ada, who follows, hears his reply
+		made.messages.post(
+			{ id: "m3", homeType: "doc", home: "d", parent: "m1", body: "Here." },
+			ben(2200),
+			key(),
+		)
+		const [heard] = made.notices.inbox(ADA).entries
+		assert.deepStrictEqual(
+			[heard?.subjectType, heard?.subject, heard?.reason],
+			["doc", "d", "reply"],
+		)
+		// settling a thread tells nobody
+		const before = made.notices.inbox(ADA).entries.length
+		made.messages.edit("m1", "resolved", false, true, ben(2300), key())
+		assert.strictEqual(made.notices.inbox(ADA).entries.length, before)
+	})
+
+	it("an archived doc's thread is frozen, and a purged doc takes its comments and notices with it", () => {
+		const made = board()
+		made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "Ask @Ben", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		const doc = made.docs.get("d")
+		made.docs.edit("d", "archived", false, true, ada(3000), key())
+		assert.strictEqual(
+			tagOf(() => made.messages.edit("m1", "resolved", false, true, ada(3100), key())),
+			"Archived",
+		)
+		assert.strictEqual(
+			tagOf(() =>
+				made.messages.post(
+					{ id: "m2", homeType: "doc", home: "d", body: "More" },
+					ada(3200),
+					key(),
+				),
+			),
+			"NotFound",
+		)
+		// its notice is not shown while it is archived
+		assert.strictEqual(made.notices.inbox(BEN).entries.length, 0)
+		assert.isDefined(doc)
+		made.docs.purge("d", ada(4000), key())
+		assert.isUndefined(made.messages.get("m1"))
+		assert.deepStrictEqual(made.messages.thread("doc", "d"), [])
+		assert.strictEqual(made.notices.inbox(BEN).entries.length, 0)
+	})
+
+	it("goes with a backup, and a backup from before comments restores with none settled", () => {
+		const made = board()
+		made.messages.post(
+			{ id: "m1", homeType: "doc", home: "d", body: "Why?", spot: SPOT },
+			ada(2000),
+			key(),
+		)
+		made.messages.edit("m1", "resolved", false, true, ada(3000), key())
+		made.messages.post(
+			{ id: "tm", homeType: "task", home: "t", body: "On the task" },
+			ada(3100),
+			key(),
+		)
+		const taken = made.backup()
+		const copy = makeBoard(memory())
+		copy.restore(taken)
+		assert.deepStrictEqual(
+			[copy.messages.get("m1")?.spot, copy.messages.get("m1")?.resolved],
+			[SPOT, true],
+		)
+		// a backup taken before these columns: its message rows have none of the three
+		const messages = (taken.tables["messages"] ?? []).map((row) =>
+			Object.fromEntries(
+				Object.entries(row).filter(
+					([column]) => !["spot_quote", "spot_at", "resolved"].includes(column),
+				),
+			),
+		)
+		const older = makeBoard(memory())
+		older.restore({ version: 1, tables: { ...taken.tables, messages } })
+		const read = older.messages.get("tm")
+		assert.deepStrictEqual([read?.body, read?.spot, read?.resolved], ["On the task", null, false])
+	})
+})

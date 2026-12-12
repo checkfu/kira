@@ -30,7 +30,7 @@ const startOf = (day: string): number => {
  * an update's or a link's is the record it sits on. Null once it's erased.
  */
 export const Home = Schema.Struct({
-	type: Schema.Literals(["task", "project", "channel"]),
+	type: Schema.Literals(["task", "project", "channel", "doc"]),
 	id: Schema.String,
 	/** the task's number, as in KIR-12; null for a project or a channel */
 	number: Schema.NullOr(Schema.Int),
@@ -175,7 +175,7 @@ const linesWithHomes = (
 		).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
 	)
 	const placeOf = (type: string, id: string) =>
-		type === "task" || type === "project" || type === "channel"
+		type === "task" || type === "project" || type === "channel" || type === "doc"
 			? { type, id }
 			: placed.get(`${type}:${id}`)
 	const places = lines.flatMap((line) => {
@@ -190,10 +190,12 @@ const linesWithHomes = (
 			Home,
 			`SELECT 'task' AS type, id, number, title FROM tasks WHERE id IN (SELECT value FROM json_each(?1))
 			UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))
-			UNION ALL SELECT 'channel', id, NULL, title FROM channels WHERE id IN (SELECT value FROM json_each(?3))`,
+			UNION ALL SELECT 'channel', id, NULL, title FROM channels WHERE id IN (SELECT value FROM json_each(?3))
+			UNION ALL SELECT 'doc', id, NULL, title FROM docs WHERE id IN (SELECT value FROM json_each(?4))`,
 			wanted("task"),
 			wanted("project"),
 			wanted("channel"),
+			wanted("doc"),
 		).map((home) => [`${home.type}:${home.id}`, home] as const),
 	)
 	return lines.map((line) => {

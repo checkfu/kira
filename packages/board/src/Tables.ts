@@ -570,4 +570,18 @@ CREATE TRIGGER agent_mentions_agent_removed AFTER DELETE ON agents BEGIN
 	DELETE FROM agent_mentions WHERE agent = old.id;
 END;
 `,
+	`
+-- A doc's comments are messages whose home is the doc. A thread's first message names the
+-- words it is about (spot_quote, and spot_at: their block's place then, a hint), and holds
+-- whether the thread is settled.
+ALTER TABLE messages ADD COLUMN spot_quote TEXT;
+ALTER TABLE messages ADD COLUMN spot_at INTEGER;
+ALTER TABLE messages ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0;
+-- a purged doc's thread is nobody's to follow or to be told of
+CREATE TRIGGER docs_removed_notices AFTER DELETE ON docs BEGIN
+	DELETE FROM follows WHERE subject_type = 'doc' AND subject = old.id;
+	DELETE FROM read_marks WHERE subject_type = 'doc' AND subject = old.id;
+	DELETE FROM notices WHERE subject_type = 'doc' AND subject = old.id;
+END;
+`,
 ]
