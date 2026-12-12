@@ -1,6 +1,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
+import { WINDOW } from "@kira/board/Errors"
 import type { Seen } from "@kira/board/Errors"
 import {
 	ACTOR_HEADER,
@@ -64,6 +65,9 @@ export const pathOf = (url: string) =>
  * holds reads its lists again. The sockets sleep with the object.
  */
 /** The board would not take a collector's hand-over: nothing of it was kept. */
+/** Just after the ten minutes now in ends, so its counts are whole. */
+const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW + 5000
+
 class ErrorsRefused extends Data.TaggedError("ErrorsRefused")<{ readonly cause: unknown }> {}
 
 export class Workspace extends Cloudflare.DurableObject<Workspace>()(
@@ -207,6 +211,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					tell,
 				)
 				const settle = Effect.andThen(tell, Effect.andThen(tendMachines, tendRuns))
+				/** Errors came in: the clock wakes after this window, unless it is set already. */
+				const wakeForErrors = Effect.gen(function* () {
+					if ((yield* Effect.promise(() => state.raw.storage.getAlarm())) === null) {
+						const now = yield* Clock.currentTimeMillis
+						yield* Effect.promise(() => state.raw.storage.setAlarm(afterWindow(now)))
+					}
+				})
 				// a defect answers its own call only: by default it ends the whole protocol, and
 				// every read in flight on the page fails with it
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
@@ -343,7 +354,23 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Effect.try({
 							try: () => board.errors.seen(batch),
 							catch: (cause) => new ErrorsRefused({ cause }),
-						}).pipe(Effect.andThen(tell)),
+						}).pipe(Effect.andThen(tell), Effect.andThen(wakeForErrors)),
+					/**
+					 * The clock, every ten minutes while any error group stands: spikes are marked
+					 * and filed, and old counts and samples go. Nothing wakes it while none does.
+					 */
+					alarm: () =>
+						Effect.gen(function* () {
+							const now = yield* Clock.currentTimeMillis
+							const tended = board.errors.tend(now)
+							if (tended.failed > 0) {
+								yield* Effect.logError(`errors: ${tended.failed} spiked groups could not be filed`)
+							}
+							yield* tell
+							if (board.errors.any()) {
+								yield* Effect.promise(() => state.raw.storage.setAlarm(afterWindow(now)))
+							}
+						}),
 					/** The server's gates, asked before it hands a line to a machine's object. */
 					reach: (session: string, email: string) =>
 						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),

@@ -136,7 +136,20 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const stars = makeStars(sql)
 	const views = makeViews(sql, records)
 	const tables = makeDataTables(sql, records)
-	const errors = makeErrors(sql, records)
+	const errors = makeErrors(sql, records, {
+		file: issues.file,
+		post: messages.post,
+		isOpen: (id) => {
+			const issue = issues.get(id)
+			return (
+				issue !== undefined &&
+				!issue.archived &&
+				issue.status !== "done" &&
+				issue.status !== "canceled" &&
+				issue.status !== "duplicate"
+			)
+		},
+	})
 	const emoji = makeEmoji(sql)
 	const refusals = makeRefusals(sql)
 	const contacts = makeContacts(sql, records)
