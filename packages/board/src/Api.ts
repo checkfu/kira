@@ -31,6 +31,7 @@ import {
 	MessageField,
 	MessageFound,
 	NewMessage,
+	ProjectThread,
 } from "./Messages.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
@@ -547,6 +548,12 @@ export class Channels extends Rpc.make("Channels", {
 	error: Refused,
 }) {}
 
+/** The projects whose thread holds a message, latest talk first: what Chat lists beside the channels. */
+export class ProjectThreads extends Rpc.make("ProjectThreads", {
+	success: Schema.Array(ProjectThread),
+	error: Refused,
+}) {}
+
 /** A channel, with its history. What is said in it is its `Thread`. */
 export class ChannelGet extends Rpc.make("ChannelGet", {
 	payload: { id: Id },
@@ -854,6 +861,7 @@ export const Api = RpcGroup.make(
 	DocPurge,
 	IssuePurge,
 	Channels,
+	ProjectThreads,
 	ChannelGet,
 	ChannelCreate,
 	ChannelEdit,

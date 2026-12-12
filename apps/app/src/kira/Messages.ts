@@ -19,6 +19,14 @@ export class Channels extends UiRpc.QueryService<Channels>()("kira/Channels", {
 	staleTime: "1 minute",
 }) {}
 
+/** The projects whose thread holds a message, latest talk first. */
+export class ProjectThreads extends UiRpc.QueryService<ProjectThreads>()("kira/ProjectThreads", {
+	group: Api,
+	client: KiraClient,
+	tag: "ProjectThreads",
+	staleTime: "1 minute",
+}) {}
+
 export class Thread extends UiRpc.QueryService<Thread>()("kira/Thread", {
 	group: Api,
 	client: KiraClient,
@@ -37,7 +45,11 @@ export class PostMessage extends Command.Service<PostMessage>()("kira/PostMessag
 	},
 	success: Message,
 	error: Failure,
-	invalidates: ({ message }) => [Thread.entry({ homeType: message.homeType, home: message.home })],
+	invalidates: ({ message }) => [
+		Thread.entry({ homeType: message.homeType, home: message.home }),
+		// a project's first message puts it in Chat's list, and any moves it up
+		...(message.homeType === "project" ? [ProjectThreads] : []),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
@@ -275,6 +287,7 @@ export class DetachLink extends Command.Service<DetachLink>()("kira/DetachLink",
 export const MessagesData = pipe(
 	// read again by a refresh
 	refreshed(Channels),
+	and(refreshed(ProjectThreads)),
 	and(refreshed(Thread)),
 	and(refreshed(FilesOf)),
 	and(refreshed(AttachmentsOf)),
