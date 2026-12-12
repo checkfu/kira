@@ -501,6 +501,15 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				)) {
 					records.edit("issue", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
 				}
+				// nor does it listen anywhere
+				for (const row of rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM channels WHERE listener = ? AND archived = 0",
+					id,
+				)) {
+					records.edit("channel", row.id, "listener", id, null, actor, `${id}:unlisten:${row.id}`)
+				}
 				return bot
 			}),
 
@@ -545,6 +554,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 						bot.id,
 					)) {
 						records.edit("issue", id, "delegate", bot.id, null, actor, `${key}:delegate:${id}`)
+					}
+					for (const id of ids(
+						"SELECT id FROM channels WHERE listener = ? AND archived = 0",
+						bot.id,
+					)) {
+						records.edit("channel", id, "listener", bot.id, null, actor, `${key}:unlisten:${id}`)
 					}
 				}
 				for (const id of ids("SELECT id FROM issues WHERE assignee = ? AND archived = 0", gone)) {

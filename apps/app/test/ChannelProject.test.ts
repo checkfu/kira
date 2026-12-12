@@ -134,6 +134,32 @@ describe("a channel's page", () => {
 	})
 })
 
+describe("a channel's listener", () => {
+	const CLAUDE = `agent_${"c".repeat(32)}`
+	it("is picked from the connected bots, says what it does, and is taken off again", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(CLAUDE, "Claude Code", person(BEA, 2))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(HtmlLocator.role("option", { name: "Nobody" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Claude Code (Bea)" })).toExist()
+			yield* page.change(HtmlLocator.label("Listener"), CLAUDE)
+			yield* page.expect(HtmlLocator.label("Listener")).toHaveValue(CLAUDE)
+			yield* page
+				.expect(Locator.text("It hears every message someone starts here", { exact: false }))
+				.toExist()
+			assert.strictEqual(board.channels.get("c1")?.listener, CLAUDE)
+			yield* page.change(HtmlLocator.label("Listener"), "")
+			yield* page
+				.expect(Locator.text("It hears every message someone starts here", { exact: false }))
+				.toBeAbsent()
+			assert.strictEqual(board.channels.get("c1")?.listener, null)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a project's page", () => {
 	it("lists the channels about it", async () => {
 		const { layer } = world((made) => {

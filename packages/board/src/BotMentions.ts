@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { namesAPerson } from "./Notices.ts"
 import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
-import { rows } from "./Sql.ts"
+import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
@@ -11,6 +12,10 @@ export const MENTIONS_A_READ = 20
 
 /** How long a mention waits to be read. An older one is left out, and deleted by the next read. */
 export const MENTION_KEPT_MS = 30 * 24 * 60 * 60 * 1000
+
+/** How many times a channel's listener is woken there in an hour, at most. */
+export const WAKES_AN_HOUR = 30
+const HOUR_MS = 60 * 60 * 1000
 
 /** A message that names a bot, and when it did. */
 export const BotMention = Schema.Struct({ message: Schema.String, at: Schema.Int })
@@ -23,6 +28,14 @@ const NAMED = /@(agent_[0-9a-f]{32})(?![0-9a-z_])/gu
 export const botsIn = (body: string): ReadonlyArray<string> => [
 	...new Set([...body.matchAll(NAMED)].flatMap((match) => match[1] ?? [])),
 ]
+
+/** A new message: its words, whether it is a reply, and its channel's listener if it has one. */
+const Posted = Schema.Struct({
+	home: Schema.String,
+	body: Schema.String,
+	parent: Schema.NullOr(Schema.String),
+	listener: Schema.NullOr(Schema.String),
+})
 
 /** The bot an actor is. Mentions are a bot's own: a person has notices. */
 const botOf = (actor: Actor): string => {
@@ -58,6 +71,22 @@ export const makeBotMentions = (sql: Sql) => {
 			)
 		}
 	}
+	/**
+	 * Whether a channel's listener is woken now: not while it is paused (nothing piles up for
+	 * it), and at most WAKES_AN_HOUR times an hour in one channel, so a busy channel can't flood it.
+	 */
+	const mayWake = (bot: string, channel: string, at: number): boolean =>
+		any(sql, "SELECT 1 FROM bots WHERE id = ? AND connected = 1 AND paused = 0", bot) &&
+		(rows(
+			sql,
+			Schema.Struct({ count: Schema.Int }),
+			`SELECT COUNT(*) AS count FROM bot_mentions n
+			JOIN messages m ON m.id = n.message AND m.home_type = 'channel' AND m.home = ?
+			WHERE n.bot = ? AND n.at > ?`,
+			channel,
+			bot,
+			at - HOUR_MS,
+		)[0]?.count ?? 0) < WAKES_AN_HOUR
 	/** Unread, still kept, and of a message that stands. */
 	const WAITING = `FROM bot_mentions n JOIN messages m ON m.id = n.message AND m.archived = 0
 		WHERE n.bot = ? AND n.seen_at IS NULL AND n.at > ?`
@@ -69,15 +98,27 @@ export const makeBotMentions = (sql: Sql) => {
 				return
 			}
 			if (line.field === "created") {
-				const body = rows(
+				const [message] = rows(
 					sql,
-					Schema.Struct({ body: Schema.String }),
-					"SELECT body FROM messages WHERE id = ?",
+					Posted,
+					`SELECT m.home, m.body, m.parent, c.listener FROM messages m
+					LEFT JOIN channels c ON m.home_type = 'channel' AND c.id = m.home
+					WHERE m.id = ?`,
 					line.record,
-				)[0]?.body
-				if (body !== undefined) {
-					name(line.record, botsIn(body), line.actor)
+				)
+				if (message === undefined) {
+					return
 				}
+				const named = botsIn(message.body)
+				// a person's top-level message in a channel, naming nobody, is for its listener
+				const heard =
+					named.length === 0 &&
+					message.listener !== null &&
+					message.parent === null &&
+					line.actor.kind === "person" &&
+					!namesAPerson(message.body) &&
+					mayWake(message.listener, message.home, line.actor.at)
+				name(line.record, heard ? [message.listener] : named, line.actor)
 				return
 			}
 			if (line.field === "body" && typeof line.now === "string") {

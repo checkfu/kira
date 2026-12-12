@@ -2236,6 +2236,24 @@ describe("the door: messages that name an agent", () => {
 		)
 	})
 
+	it("as a channel's listener: get on the channel names it, and what it heard says so", () => {
+		const { board, call, get, say } = setup()
+		board.channels.edit("c1", "listener", null, CLAUDE, person(ADA, 7), "listen")
+		assert.strictEqual(get({ channel: "general" }, call).channel?.listener, "Claude")
+		say("m1", "Can someone look at the login bug?")
+		say("m2", `@${CLAUDE} and this one`)
+		assert.deepStrictEqual(
+			get({ mentions: true }, call).mentions?.messages.map(({ id, listening }) => ({
+				id,
+				listening,
+			})),
+			[
+				{ id: "m1", listening: true },
+				{ id: "m2", listening: undefined },
+			],
+		)
+	})
+
 	it("a mention keeps its message's mark: one an untrusted agent wrote is outside text", () => {
 		const { board, call, get, say, marked } = setup()
 		// Bea's agent is not trusted: what it writes is stamped outside

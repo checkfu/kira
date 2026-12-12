@@ -1,3 +1,4 @@
+import { botsIn } from "./BotMentions.ts"
 import type { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
@@ -418,6 +419,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	 * they are handed over. One whose message or place is gone by now is
 	 * skipped, and stays read: it never holds back the ones behind it.
 	 */
+	/** A channel's listener, by the name its app gives itself, while it is one. */
+	const listenerOf = (bot: string | null) => {
+		const name = bot === null ? undefined : board.botName(bot)
+		return name === undefined ? {} : { listener: name }
+	}
+
 	const mentionsOf = (call: DoorCall) => {
 		const { mentions, more } = board.botMentions.read(call.actor)
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
@@ -439,6 +446,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 						said: message.body,
 						at: new Date(message.createdAt).toISOString(),
 						url: place.url,
+						// it named nobody: this agent heard it as its channel's listener
+						...(botsIn(message.body).includes(call.actor.by) ? {} : { listening: true }),
 						// the message's own mark: from outside, or written by an agent its person doesn't trust
 						...(board.outside("message", message.id).some((field) => field !== "archived")
 							? { outside: true }
@@ -561,6 +570,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					name: channel.title,
 					topic: channel.description,
 					...aboutOf(channel.project),
+					...listenerOf(channel.listener),
 					...threadOf("channel", channel.id),
 				},
 			}

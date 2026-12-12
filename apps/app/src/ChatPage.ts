@@ -5,7 +5,16 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { channelName, EditChannel, MuteChannel, SeeReplies, SeeThread } from "./Chat.ts"
-import { Channels, failureText, liveProjectsOf, Projects, ThreadsMine } from "./Kira.ts"
+import {
+	BotNames,
+	Channels,
+	failureText,
+	liveProjectsOf,
+	nameOf,
+	People,
+	Projects,
+	ThreadsMine,
+} from "./Kira.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -78,6 +87,8 @@ const ChatPageMessage = UiSchema.TaggedEnum({
 	ClickedArchive: { archived: Schema.Boolean },
 	ClickedMute: { on: Schema.Boolean },
 	PickedProject: { project: Schema.String },
+	/** the bot that hears what people say here to nobody in particular; "" for none */
+	PickedListener: { listener: Schema.String },
 	Edited: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -90,6 +101,9 @@ export const ChatPage = Html.component({
 		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
 		threads: { query: ThreadsMine, args: () => ({}) },
+		// the bots connected now: any of them may listen
+		bots: { query: BotNames, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 })
 	.make({
@@ -174,6 +188,23 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
+				PickedListener: ({ listener }) =>
+					channel === undefined || (listener === "" ? null : listener) === channel.listener
+						? $.model
+						: $.evolve({ error: null }).run(
+								EditChannel.make({
+									id: channel.id,
+									field: "listener",
+									was: channel.listener,
+									to: listener === "" ? null : listener,
+								}).pipe(
+									Command.match({
+										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatPageMessage.Edited({ error: failureText(failure) }),
+									}),
+								),
+							),
 				Edited: ({ error }) => $.evolve({ error }),
 			})
 		},
@@ -183,6 +214,8 @@ export const ChatPage = Html.component({
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const channel = channels.find((each) => each.id === h.props.id)
 			const projects = liveProjectsOf(h.queries.projects)
+			const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const live = channels.filter((each) => !each.archived)
 			if (h.props.id === null && live.length > 0) {
 				// Chat's own page lists the channels: at phone width there is no sidebar beside it
@@ -276,6 +309,34 @@ export const ChatPage = Html.component({
 								),
 							),
 					),
+					// the bot that hears every top-level message a person posts here naming nobody
+					h.div.attrs(sx(styles.about)).children(
+						h.label.attrs({ for: "channel-listener", ...sx(styles.topic) }).children("Listener"),
+						Select(h, { size: "sm" })
+							.attrs({ id: "channel-listener", disabled: channel.archived ? "" : undefined })
+							.on("change", ({ value }) => ChatPageMessage.PickedListener({ listener: value }))
+							.children(
+								h.option
+									.key("none")
+									.attrs({ value: "", selected: channel.listener === null ? "" : undefined })
+									.children("Nobody"),
+								bots.map((bot) =>
+									h.option
+										.key(bot.id)
+										.attrs({
+											value: bot.id,
+											selected: bot.id === channel.listener ? "" : undefined,
+										})
+										.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+								),
+							),
+					),
+					channel.listener !== null &&
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"It hears every message someone starts here without naming anyone, and may answer in its thread.",
+							),
 					channel.archived &&
 						h.p
 							.attrs(sx(styles.note))
