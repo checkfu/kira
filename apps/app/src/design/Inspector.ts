@@ -122,6 +122,8 @@ export const Inspector = <M>(
 		readonly spare: boolean
 		/** the frames the selected layer could go into: not itself, nor anything in it */
 		readonly frames: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		/** the colors the design already uses, the most used first: offered in every picker */
+		readonly colors: ReadonlyArray<string>
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -196,7 +198,10 @@ export const Inspector = <M>(
 			open &&
 				ColorPicker(h, {
 					key: `pick:${layer.id}:${prop}`,
-					props: { value: value === "" ? "#FFFFFF" : value },
+					props: {
+						value: value === "" ? "#FFFFFF" : value,
+						swatches: options.colors.map((each) => ({ color: each, name: each })),
+					},
 					onEmit: only({
 						RequestedColor: ({ color: picked, live }) =>
 							to.tinted(props, picked.toLowerCase(), live),
