@@ -317,4 +317,25 @@ describe("docs", () => {
 		older.restore({ ...taken, tables })
 		assert.deepStrictEqual(older.docs.list({}), [])
 	})
+
+	it("lists the docs whose text names an issue by its key, and not a longer number's", () => {
+		const b = board()
+		const make = (id: string, text: string) =>
+			b.docs.create({ id, title: id, text }, ada(), `mentions:${id}`)
+		make("card", "[the issue](/issue/KIR-12)\n")
+		make("plain", "See KIR-12, then rest.\n")
+		make("longer", "Only KIR-120 and KIR-121 here.\n")
+		make("other", "SKIR-12 is not ours, and nor is KIR-1.\n")
+		make("gone", "KIR-12 once.\n")
+		b.docs.edit("gone", "archived", false, true, ada(2000), "mentions:archive")
+		assert.deepStrictEqual(
+			b.docs.list({ mentions: 12 }).map((doc) => doc.id),
+			["card", "plain"],
+		)
+		assert.deepStrictEqual(
+			b.docs.list({ mentions: 120 }).map((doc) => doc.id),
+			["longer"],
+		)
+		assert.deepStrictEqual(b.docs.list({ mentions: 7 }), [])
+	})
 })
