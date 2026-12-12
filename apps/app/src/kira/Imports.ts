@@ -1,0 +1,101 @@
+import { Api } from "@kira/board/Api"
+import { PeopleMatches } from "@kira/board/Imports"
+import { Id } from "@kira/board/Values"
+import { pipe, Effect, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { Command, UiRpc } from "effect/ui"
+import { KiraClient, withClient, Failure, Settled, and, held, refreshed } from "./Client.ts"
+
+/** Every import, newest first. People only. */
+export class ImportsOf extends UiRpc.QueryService<ImportsOf>()("kira/Imports", {
+	group: Api,
+	client: KiraClient,
+	tag: "ImportList",
+	staleTime: "0 seconds",
+}) {}
+
+/** Reads the imports again: a running import's progress moves no pulse. */
+export class RefreshImports extends Command.Service<RefreshImports>()("kira/RefreshImports", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(Effect.succeed(() => ImportsOf.invalidate()))
+}
+
+/**
+ * Starts an import from the tracker with the person's key. The key goes in
+ * its own request, never in an RPC, and the board keeps it only while the
+ * import runs. Answers with the board's words when it refuses.
+ */
+export class StartImport extends Command.Service<StartImport>()("kira/StartImport", {
+	args: { key: Schema.String },
+	success: Settled,
+	invalidates: () => [ImportsOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const random = yield* SecureRandom.SecureRandom
+			const http = yield* HttpClient.HttpClient
+			return ({ key }) =>
+				Effect.gen(function* () {
+					const id = (yield* random.uuidV4()).replaceAll("-", "")
+					const answer = yield* http.execute(
+						HttpClientRequest.post("/api/imports/start").pipe(
+							HttpClientRequest.bodyJsonUnsafe({ id, source: "tracker", key: key.trim() }),
+						),
+					)
+					if (answer.status < 300) {
+						return { error: null }
+					}
+					const words = yield* Effect.orElseSucceed(answer.text, () => "")
+					return {
+						error: words.length > 0 && words.length < 200 ? words : "That import couldn't start.",
+					}
+				}).pipe(Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })))
+		}),
+	)
+}
+
+/** Says who is who and which private parts come too: then the import runs. */
+export class ConfirmImport extends Command.Service<ConfirmImport>()("kira/ConfirmImport", {
+	args: { id: Id, people: PeopleMatches, ticked: Schema.Array(Schema.String) },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [ImportsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, people, ticked }) =>
+					UiRpc.wrap(Effect.asVoid(client.ImportConfirm({ id, people, ticked }))),
+		),
+	)
+}
+
+/** Stops an import at its next step; what it brought in stays. */
+export class StopImport extends Command.Service<StopImport>()("kira/StopImport", {
+	args: { id: Id },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [ImportsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id }) =>
+					UiRpc.wrap(Effect.asVoid(client.ImportStop({ id }))),
+		),
+	)
+}
+
+/** This file's services, imports from another tracker. */
+export const ImportsData = pipe(
+	// read again by a refresh
+	refreshed(ImportsOf),
+	// the rest: commands
+	and(held(RefreshImports)),
+	and(held(StartImport)),
+	and(held(ConfirmImport)),
+	and(held(StopImport)),
+)
