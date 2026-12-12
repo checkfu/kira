@@ -3,14 +3,31 @@ import { Schema } from "effect"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 
+/**
+ * An issue list's filter as its address spells it: one optional string a field, which never fails
+ * to decode, so no address is an error page. `chosenOf` (ListAddress.ts) reads what they say.
+ */
+export const ListSearch = {
+	status: Schema.optional(Schema.String),
+	priority: Schema.optional(Schema.String),
+	assignee: Schema.optional(Schema.String),
+	delegate: Schema.optional(Schema.String),
+	project: Schema.optional(Schema.String),
+	archived: Schema.optional(Schema.String),
+	parent: Schema.optional(Schema.String),
+	outside: Schema.optional(Schema.String),
+}
+export type ListSearch = { readonly [K in keyof typeof ListSearch]?: string | undefined }
+
 /** An issue list's layout as its address holds it: the list has none, the board says so. */
 const LayoutInAddress = Schema.optional(Schema.Literals(["board"]))
 
 export const AppRoute = Route.union(
 	{
-		// `?view=board` is the board: a link and a reload keep the layout
-		Issues: Route.make("/", { search: { view: LayoutInAddress } }),
-		MyIssues: Route.make("/my-issues", { search: { view: LayoutInAddress } }),
+		// `?view=board` is the board, and the filter rides along (`?status=todo`): a link and a
+		// reload keep both
+		Issues: Route.make("/", { search: { view: LayoutInAddress, ...ListSearch } }),
+		MyIssues: Route.make("/my-issues", { search: { view: LayoutInAddress, ...ListSearch } }),
 		Inbox: Route.make("/inbox"),
 		InboxFilter: Route.make("/inbox/:filter", {
 			params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
@@ -30,7 +47,7 @@ export const AppRoute = Route.union(
 		Project: Route.make("/project/:id", { params: { id: Schema.String } }),
 		ProjectIssues: Route.make("/project/:id/issues", {
 			params: { id: Schema.String },
-			search: { view: LayoutInAddress },
+			search: { view: LayoutInAddress, ...ListSearch },
 		}),
 		// a saved view of an issue list; `?layout=` is the layout chosen on its page, over the saved one
 		View: Route.make("/view/:id", {

@@ -21,6 +21,7 @@ import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { IssuesPage } from "./IssuesPage.ts"
+import { chosenOf } from "./ListAddress.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { DocPage } from "./DocPage.ts"
@@ -188,7 +189,12 @@ export const app = createApp({
 			case "Issues":
 				return IssuesPage(h, {
 					key: "issues",
-					props: { project: null, list: "all", layout: route.search.view ?? "list" },
+					props: {
+						project: null,
+						list: "all",
+						layout: route.search.view ?? "list",
+						chosen: chosenOf(route.search),
+					},
 				})
 			case "View":
 				return SavedViewPage(h, {
@@ -198,7 +204,12 @@ export const app = createApp({
 			case "MyIssues":
 				return IssuesPage(h, {
 					key: "my-issues",
-					props: { project: null, list: "mine", layout: route.search.view ?? "list" },
+					props: {
+						project: null,
+						list: "mine",
+						layout: route.search.view ?? "list",
+						chosen: chosenOf(route.search),
+					},
 				})
 			case "Inbox":
 				return InboxPage(h, { key: "inbox", props: { shows: "all", open: null } })
@@ -230,6 +241,7 @@ export const app = createApp({
 						project: route.params.id,
 						list: "all",
 						layout: route.search.view ?? "list",
+						chosen: chosenOf(route.search),
 					},
 				})
 			case "Issue":
