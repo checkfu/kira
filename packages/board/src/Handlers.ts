@@ -319,6 +319,14 @@ export const handlers = (
 			change("ChannelPurge", headers, (actor) => board.channels.purge(id, actor, key)),
 		Stars: (_, { headers }) =>
 			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
+		Views: (_, { headers }) =>
+			read("Views", headers, (actor) => board.views.of(actor.for ?? actor.by)),
+		ViewSave: ({ view }, { headers }) =>
+			change("ViewSave", headers, (actor) => board.views.save(view, actor)),
+		ViewRename: ({ id, name }, { headers }) =>
+			change("ViewRename", headers, (actor) => board.views.rename(id, name, actor)),
+		ViewDelete: ({ id }, { headers }) =>
+			change("ViewDelete", headers, (actor) => board.views.remove(id, actor)),
 		StarSet: ({ type, id, on }, { headers }) =>
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),

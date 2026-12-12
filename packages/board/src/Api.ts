@@ -21,6 +21,7 @@ import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
+import { NewView, View } from "./Views.ts"
 import { Channel, ChannelField, ChannelListed, NewChannel } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
@@ -48,7 +49,7 @@ import {
 	TaskListed,
 	TaskRef,
 } from "./Tasks.ts"
-import { Change, Id } from "./Values.ts"
+import { Change, Id, Title } from "./Values.ts"
 import { Backup } from "./Backup.ts"
 
 /**
@@ -584,6 +585,33 @@ export class StarSet extends Rpc.make("StarSet", {
 	error: Refused,
 }) {}
 
+/** The caller's saved views, oldest first. Nobody else's. */
+export class Views extends Rpc.make("Views", {
+	success: Schema.Array(View),
+	error: Refused,
+}) {}
+
+/** Saves a view for the caller. Personal state: no history. Sent again, it changes nothing. */
+export class ViewSave extends Rpc.make("ViewSave", {
+	payload: { view: NewView },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's views. Someone else's answers NotFound. */
+export class ViewRename extends Rpc.make("ViewRename", {
+	payload: { id: Id, name: Title },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
+/** Deletes one of the caller's views. Someone else's answers NotFound. */
+export class ViewDelete extends Rpc.make("ViewDelete", {
+	payload: { id: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** The caller's inbox: their notices, newest first, and how many are unread. */
 /** How the caller hears of things. */
 export class NotificationsGet extends Rpc.make("NotificationsGet", {
@@ -852,6 +880,10 @@ export const Api = RpcGroup.make(
 	SessionReview,
 	Stars,
 	StarSet,
+	Views,
+	ViewSave,
+	ViewRename,
+	ViewDelete,
 	Machines,
 	MachineRename,
 	MachineRevoke,
