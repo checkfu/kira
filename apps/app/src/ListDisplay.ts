@@ -1,0 +1,89 @@
+import type { IssueGroup, IssueOrder } from "@kira/board/Issues"
+import type { ViewGrouping, ViewOrdering } from "@kira/board/Views"
+import type { Html } from "effect/ui/html"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
+
+// How a list shows its rows: what keeps them together (grouping) and their order. Null is the
+// list's own: grouped by status, by priority then number. The board reads in the same order, so
+// a group's rows come in together as the reader scrolls.
+
+const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly label: string }> = [
+	{ value: "none", label: "No grouping" },
+	{ value: "status", label: "Status" },
+	{ value: "project", label: "Project" },
+	{ value: "assignee", label: "Assignee" },
+	{ value: "priority", label: "Priority" },
+]
+const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> = [
+	{ value: "priority", label: "Priority" },
+	{ value: "newest", label: "Newest" },
+	{ value: "oldest", label: "Oldest" },
+]
+
+export const groupingOf = (value: string): ViewGrouping | undefined =>
+	GROUPINGS.find((each) => each.value === value)?.value
+export const orderingOf = (value: string): ViewOrdering | undefined =>
+	ORDERINGS.find((each) => each.value === value)?.value
+
+/** What the board is asked for: the order its pages come in, and the group kept together. */
+export interface ListRead {
+	readonly order: IssueOrder
+	readonly group?: IssueGroup
+}
+
+export const readOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | null): ListRead => {
+	const by = grouping ?? "status"
+	const order = ordering ?? "priority"
+	// the list's own: the board's order, status then priority
+	if (by === "status" && order === "priority") {
+		return { order: "board" }
+	}
+	return by === "none" ? { order } : { order, group: by }
+}
+
+/** How the list draws what it holds: the field its groups are by, and the sort within them. */
+export const shownOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | null) => ({
+	groupBy: grouping === "none" ? null : (grouping ?? "status"),
+	// newest and oldest are the board's order as it came; priority is sorted again as rows move
+	sort:
+		(ordering ?? "priority") === "priority" ? [{ key: "priority", direction: "asc" as const }] : [],
+})
+
+/** The list toolbar's Display menu: Grouping and Ordering, each one choice among a few. */
+export const DisplayMenu = <M>(
+	h: Html.H<M>,
+	shown: { readonly grouping: ViewGrouping | null; readonly ordering: ViewOrdering | null },
+	picked: { readonly grouping: (value: string) => M; readonly ordering: (value: string) => M },
+) =>
+	Menu(h, {
+		key: "display",
+		props: {
+			label: "Display",
+			emphasis: "ghost",
+			size: "sm",
+			icon: "sliders",
+			iconOnly: false,
+			entries: [
+				{
+					_tag: "Radio" as const,
+					group: "grouping",
+					label: "Grouping",
+					value: shown.grouping ?? "status",
+					options: GROUPINGS,
+				},
+				{ _tag: "Separator" as const },
+				{
+					_tag: "Radio" as const,
+					group: "ordering",
+					label: "Ordering",
+					value: shown.ordering ?? "priority",
+					options: ORDERINGS,
+				},
+			],
+		},
+		onEmit: only({
+			RequestedPickRadio: ({ group, value }) =>
+				group === "grouping" ? picked.grouping(value) : picked.ordering(value),
+		}),
+	})
