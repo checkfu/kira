@@ -201,6 +201,51 @@ const levelOf = (sql: Sql, home: string | null): number => {
 	return level
 }
 
+/** What a bot refused a direct write is told to do instead. */
+const ONLY_SUGGESTS =
+	"A bot writes a doc's text directly only in a doc it made that no person has edited, and never once its session is marked. Suggest the change with DocSuggest: a person takes it or leaves it."
+
+/** Who made a doc, as its first line says: a bot by its own id, not its person's. */
+const madeBy = (sql: Sql, id: string): string | undefined =>
+	rows(
+		sql,
+		Schema.Struct({ by: Schema.String }),
+		"SELECT by FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' ORDER BY seq LIMIT 1",
+		id,
+	)[0]?.by
+
+/**
+ * Whether this writer changes a doc's text directly. A person always does. A bot does only in
+ * a doc of text it made itself, while no person has changed that text, and never once its session
+ * is marked (its person doesn't trust it, or it has read outside words): there it suggests.
+ * A design's canvas is drawn by its own rules. The board refuses by this, and the door answers
+ * `writable` by it, so the two never disagree.
+ */
+export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
+	if (actor.kind !== "agent") {
+		return true
+	}
+	const kind = rows(
+		sql,
+		Schema.Struct({ kind: Schema.String }),
+		"SELECT kind FROM docs WHERE id = ?",
+		id,
+	)[0]?.kind
+	if (kind !== "doc") {
+		return kind === "design"
+	}
+	return (
+		actor.outside !== true &&
+		madeBy(sql, id) === actor.by &&
+		// one indexed look: the person-made lines of a doc's text (changes_person_body)
+		!any(
+			sql,
+			"SELECT 1 FROM changes WHERE type = 'doc' AND record = ? AND field = 'body' AND kind = 'person' LIMIT 1",
+			id,
+		)
+	)
+}
+
 /** A doc and every doc under it, as a recursive read names them. */
 const WITHIN = `WITH RECURSIVE within(id, level) AS (
 	SELECT id, 1 FROM docs WHERE id = ?
@@ -263,19 +308,14 @@ export const docType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
-	// a bot its person doesn't trust changes only the docs it made: a body is saved whole,
-	// so one such save would turn a person's whole doc into outside words
-	mayChange: (record, actor) => {
-		if (actor.untrusted !== true) {
-			return
+	// a bot writes a doc's text directly only where it may (see `writesDirectly`); elsewhere it
+	// suggests. And a bot its person doesn't trust changes nothing else of a doc it didn't make.
+	mayChange: (record, actor, field) => {
+		const id = String(record["id"])
+		if (field === "body" && !writesDirectly(sql, id, actor)) {
+			throw refusal("NotAllowedHere", ONLY_SUGGESTS)
 		}
-		const [made] = rows(
-			sql,
-			Schema.Struct({ by: Schema.String }),
-			"SELECT by FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' LIMIT 1",
-			String(record["id"]),
-		)
-		if (made?.by !== actor.by) {
+		if (actor.untrusted === true && madeBy(sql, id) !== actor.by) {
 			throw refusal(
 				"NotYours",
 				"A bot its person doesn't trust changes only the docs it made. Its person can trust it in Bots, Connected, or make this change themselves.",
@@ -467,6 +507,12 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						throw refusal("IdTaken")
 					}
 					const kind = doc.kind ?? "doc"
+					if (actor.kind === "agent" && actor.outside === true && (doc.text ?? "") !== "") {
+						throw refusal(
+							"BadInput",
+							"A marked session starts a doc empty: start it without text, then suggest its text with DocSuggest.",
+						)
+					}
 					if (kind === "design" && (doc.text ?? "") !== "") {
 						throw refusal("BadInput", "A design file holds no text.")
 					}
@@ -698,6 +744,9 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		},
 
 		get: (id: string) => read(id),
+
+		/** Whether this writer changes the doc's text directly; see `writesDirectly`. */
+		writable: (id: string, actor: Actor): boolean => writesDirectly(sql, id, actor),
 
 		/** The versions of a doc's text that are kept, newest first. */
 		versions: (id: string) =>
