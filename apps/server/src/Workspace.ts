@@ -72,7 +72,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			Effect.gen(function* () {
 				const board = makeBoard(sqlOf(state.raw.storage))
 				const code = makeCodeRoutes(board, checkfu)
-				const files = makeFileRoutes(board, bucket)
+				const files = makeFileRoutes(board, {
+					put: (key, bytes, how) => bucket.put(key, bytes, how),
+					get: (key) => bucket.get(key),
+					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
+				})
 				const gate = makeMachineRoutes(board)
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
