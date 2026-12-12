@@ -127,6 +127,7 @@ export {
 export {
 	InboxOf,
 	MarkNotice,
+	MarkAutomationNotice,
 	NotifySettingsOf,
 	SetNotifySettings,
 	notifyPermission,

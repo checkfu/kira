@@ -65,8 +65,30 @@ export type NotifySettings = typeof NotifySettings.Type
 
 const SettingsRow = Schema.Struct({ browser: Schema.Int })
 
+/**
+ * What an automation tells the person who turned it on. Kept apart from `entries`, so a page from
+ * before reads its inbox as it did.
+ */
+export const AutomationNoticeReason = Schema.Literals(["automation_off", "triggers_dropped"])
+export const AutomationNotice = Schema.Struct({
+	id: Schema.Int,
+	automation: Schema.String,
+	/** The automation's title. */
+	title: Schema.String,
+	reason: AutomationNoticeReason,
+	/** Why, in a sentence. */
+	why: Schema.String,
+	state: NoticeState,
+	at: Schema.Int,
+})
+export type AutomationNotice = typeof AutomationNotice.Type
+
 export const Inbox = Schema.Struct({
 	entries: Schema.Array(InboxNotice),
+	/** What automations told this person, newest first. */
+	automations: Schema.Array(AutomationNotice).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
 	/** Unread rows, for the rail's dot and the sidebar's filters. */
 	unread: Schema.Struct({ all: Schema.Int, mention: Schema.Int, assigned: Schema.Int }),
 })
@@ -675,11 +697,24 @@ export const makeNotices = (sql: Sql) => {
 				LIMIT ${INBOX_TAKE}`,
 				person,
 			).map((row) => ({ ...row, kind: "notice" as const, reason: RANK[row.reason] ?? "reply" }))
+			const automations = rows(
+				sql,
+				AutomationNotice,
+				`SELECT n.id, n.automation, COALESCE(automations.title, n.automation) AS title, n.reason, n.why,
+					n.state, n.at
+				FROM automation_notices AS n
+				LEFT JOIN automations ON automations.id = n.automation
+				WHERE n.person = ? AND n.state != 'done'
+				ORDER BY n.at DESC, n.id DESC
+				LIMIT ${INBOX_TAKE}`,
+				person,
+			)
 			const unread = entries.filter((entry) => entry.state === "unread")
 			return {
 				entries,
+				automations,
 				unread: {
-					all: unread.length,
+					all: unread.length + automations.filter((each) => each.state === "unread").length,
 					mention: unread.filter((entry) => entry.reason === "mention").length,
 					assigned: unread.filter((entry) => entry.reason === "assigned").length,
 				},
@@ -704,6 +739,47 @@ export const makeNotices = (sql: Sql) => {
 					)
 				}
 			})
+		},
+
+		/**
+		 * An automation tells a person something. The key makes it once: told again with the same key,
+		 * nothing new is noticed.
+		 */
+		fromAutomation: (
+			notice: {
+				readonly person: string
+				readonly automation: string
+				readonly reason: typeof AutomationNoticeReason.Type
+				readonly why: string
+				readonly key: string
+			},
+			at: number,
+		) =>
+			sql.run(
+				`INSERT OR IGNORE INTO automation_notices (person, automation, reason, why, key, at)
+				VALUES (?, ?, ?, ?, ?, ?)`,
+				notice.person,
+				notice.automation,
+				notice.reason,
+				notice.why,
+				notice.key,
+				at,
+			),
+
+		/** Marks what an automation told this person read, unread or done; only theirs. */
+		markFromAutomation: (id: number, state: NoticeState, actor: Actor) => {
+			personOnly("Notice", actor)
+			if (
+				!any(
+					sql,
+					"SELECT 1 FROM automation_notices WHERE id = ? AND person = ?",
+					id,
+					personOf(actor),
+				)
+			) {
+				throw refusal("NotFound")
+			}
+			sql.run("UPDATE automation_notices SET state = ? WHERE id = ?", state, id)
 		},
 
 		/** Follows an issue's or project's thread, or stops: an unfollow stands until the person posts there. */

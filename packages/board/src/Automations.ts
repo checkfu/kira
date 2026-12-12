@@ -4,7 +4,7 @@ import type { Translated } from "./AutomationGraph.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { personOnly } from "./People.ts"
-import type { Line } from "./Notices.ts"
+import type { Line, Notices } from "./Notices.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -416,6 +416,9 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
  */
 const SENT = "(automations.live_digest || '|' || automations.policies)"
 
+/** The UTC day a moment falls on. */
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
+
 /** What an approval holds when a run's step waits for it: the yes or no goes to the run. */
 export const STEP_HELD = "automation_step"
 
@@ -592,6 +595,7 @@ export const makeAutomations = (
 	sql: Sql,
 	records: Records,
 	approvals: Approvals,
+	notices: Pick<Notices, "fromAutomation">,
 	botReady: (bot: string) => boolean,
 ) => {
 	const read = (id: string): Automation | undefined =>
@@ -731,7 +735,15 @@ export const makeAutomations = (
 				return drop("Its own automation is among the runs before it.")
 			}
 			if ((state?.waiting ?? 0) >= WAITING_MOST) {
-				return drop(`${WAITING_MOST} triggers wait already.`)
+				const why = `${WAITING_MOST} triggers wait already.`
+				told(
+					id,
+					"triggers_dropped",
+					`It is dropping triggers: ${why}`,
+					`dropped:${id}:${dayOf(at)}`,
+					at,
+				)
+				return drop(why)
 			}
 			const number = automation.runs + 1
 			const run = `${id}.${number}`
@@ -778,6 +790,20 @@ export const makeAutomations = (
 	const runOf = (run: string): AutomationRun | undefined => {
 		const row = rows(sql, RunRow, `${RUN} WHERE id = ?`, run)[0]
 		return row === undefined ? undefined : { ...row, outside: row.outside === 1 }
+	}
+	/** Tells the person who turned it on, once for each key. */
+	const told = (
+		id: string,
+		reason: "automation_off" | "triggers_dropped",
+		why: string,
+		key: string,
+		at: number,
+	) => {
+		const automation = existing(id)
+		notices.fromAutomation(
+			{ person: automation.turnedOnBy ?? automation.createdBy, automation: id, reason, why, key },
+			at,
+		)
 	}
 	/** A queued run ends unstarted, saying why in the trigger kept. */
 	const stopRun = (id: string, run: string, why: string, at: number) => {
@@ -1420,11 +1446,9 @@ export const makeAutomations = (
 					automationsActor(at),
 					`unsendable:${id}:${at}`,
 				)
-				stopQueued(
-					id,
-					`Checkfu cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`,
-					at,
-				)
+				const why = `Checkfu cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`
+				stopQueued(id, why, at)
+				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
 			}),
 
 		/** Checkfu took the run: it is the one in flight now. */
@@ -1537,7 +1561,15 @@ export const makeAutomations = (
 				)[0]
 				if (failed && count !== undefined && count.on === 1 && count.errors >= count.limit) {
 					records.set("automation", known.automation, "turned_on", false, actor, `end:${run}:off`)
-					stopQueued(known.automation, `${count.errors} runs in a row failed.`, at)
+					const why = `${count.errors} runs in a row failed.`
+					stopQueued(known.automation, why, at)
+					told(
+						known.automation,
+						"automation_off",
+						`It turned itself off: ${why}`,
+						`off:${known.automation}:${at}`,
+						at,
+					)
 				}
 			}),
 

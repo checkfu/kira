@@ -611,3 +611,39 @@ describe("the yes a run's step waits for", () => {
 		)
 	})
 })
+
+describe("what an automation tells the person who turned it on", () => {
+	it("says once a day that it is dropping triggers, kept by automation and day", () => {
+		const made = on()
+		for (let n = 0; n <= WAITING_MOST + 2; n += 1) {
+			manual(made, `k${n}`, 20 + n)
+		}
+		const day = 24 * 60 * 60 * 1000
+		manual(made, "late", day + 50)
+		const told = made.notices.inbox(ADA).automations
+		assert.deepStrictEqual(
+			told.map((each) => [each.reason, each.title]),
+			[
+				["triggers_dropped", "Triage new issues"],
+				["triggers_dropped", "Triage new issues"],
+			],
+		)
+		assert.strictEqual(made.notices.inbox(ADA).unread.all, 2)
+		made.notices.markFromAutomation(told[0]?.id ?? 0, "done", ada(day + 60))
+		assert.strictEqual(made.notices.inbox(ADA).automations.length, 1)
+	})
+
+	it("says when it turned itself off after failures in a row", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		for (const n of [1, 2, 3]) {
+			manual(made, `k${n}`, 20 + n)
+			made.automations.started(`a1.${n}`, `run_${n}`, 30 + n)
+			made.automations.ended(`a1.${n}`, "failed", 0, 40 + n)
+		}
+		assert.deepStrictEqual(
+			made.notices.inbox(ADA).automations.map((each) => [each.reason, each.why]),
+			[["automation_off", "It turned itself off: 3 runs in a row failed."]],
+		)
+	})
+})

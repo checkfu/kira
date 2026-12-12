@@ -1272,4 +1272,22 @@ ALTER TABLE automation_runs ADD COLUMN input TEXT;
 ALTER TABLE automation_runs ADD COLUMN approval TEXT;
 ALTER TABLE automation_runs ADD COLUMN approval_for TEXT;
 `,
+	`
+-- What an automation tells the person who turned it on: it turned itself off, or it began dropping
+-- triggers. The key makes each once: dropping is told once a day per automation.
+CREATE TABLE automation_notices (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	person TEXT NOT NULL,
+	automation TEXT NOT NULL,
+	reason TEXT NOT NULL,
+	why TEXT NOT NULL,
+	key TEXT NOT NULL UNIQUE,
+	state TEXT NOT NULL DEFAULT 'unread',
+	at INTEGER NOT NULL
+);
+CREATE INDEX automation_notices_person ON automation_notices (person, state, at);
+CREATE TRIGGER automation_notices_purged AFTER DELETE ON automations BEGIN
+	DELETE FROM automation_notices WHERE automation = old.id;
+END;
+`,
 ]
