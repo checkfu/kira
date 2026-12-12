@@ -61,6 +61,19 @@ const ChangeRow = Schema.Struct({
 const CHANGE =
 	"seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside FROM changes"
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
+/** A field's latest line, as `amend` weighs it. */
+const Amendable = Schema.Struct({
+	seq: Schema.Int,
+	key: Schema.String,
+	was: Schema.NullOr(Schema.String),
+	by: Schema.String,
+	for: Schema.NullOr(Schema.String),
+	door: Schema.String,
+	at: Schema.Int,
+	outside: Schema.Int,
+	/** it is an undo, or something has undone it */
+	settled: Schema.Int,
+})
 
 export const makeRecords = (
 	sql: Sql,
@@ -151,14 +164,111 @@ export const makeRecords = (
 	/** Deletes a record's row and what its history lines held. */
 	const erase = (from: RecordType, id: string) => {
 		sql.run(`DELETE FROM ${from.table} WHERE id = ?`, id)
+		sql.run("DELETE FROM amended WHERE type = ? AND record = ?", from.name, id)
 		sql.run(
 			"UPDATE changes SET was = NULL, now = NULL WHERE type = ? AND record = ?",
 			from.name,
 			id,
 		)
 	}
+	/** The record a key touched: by its line, or by a line a later amend replaced. */
 	const ranBefore = (key: string) =>
-		rows(sql, Touched, "SELECT type, record FROM changes WHERE key = ?", key)[0]
+		rows(sql, Touched, "SELECT type, record FROM changes WHERE key = ?", key)[0] ??
+		rows(sql, Touched, "SELECT type, record FROM amended WHERE key = ?", key)[0]
+
+	/**
+	 * Changes a field as `change` does, but folds the change into the field's
+	 * latest line when that line is the same caller's and at most `window`
+	 * old: the line is replaced by one from what the field was before it to
+	 * `to`, so a run of saves is one line of history and one undo.
+	 *
+	 * This is the only place a line of history is deleted. What it keeps:
+	 * - only the field's latest line is replaced, and only the same caller's:
+	 *   same actor, same person behind it, same door, same outside mark;
+	 * - never an undo, and never a line something has undone;
+	 * - the replaced line's key still answers when sent again (`ranBefore`),
+	 *   until the field's next line that is not an amend;
+	 * - a run that ends where it began leaves no line, and its key answers too.
+	 *
+	 * Answers with the key of the line it replaced, if it replaced one.
+	 */
+	const amend = (
+		type: RecordType,
+		id: string,
+		field: string,
+		was: Value,
+		to: Value,
+		actor: Actor,
+		key: string,
+		window: number,
+	): string | null => {
+		const [last] = rows(
+			sql,
+			Amendable,
+			`SELECT c.seq, c.key, c.was, c.by, c.on_behalf AS "for", c.door, c.at, c.outside,
+				c.undoes IS NOT NULL OR EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS settled
+			FROM changes AS c WHERE c.type = ? AND c.record = ? AND c.field = ? ORDER BY c.seq DESC LIMIT 1`,
+			type.name,
+			id,
+			field,
+		)
+		const began =
+			last === undefined || last.was === null
+				? undefined
+				: Schema.decodeOption(Schema.fromJsonString(Value))(last.was)
+		if (
+			last === undefined ||
+			began === undefined ||
+			began._tag !== "Some" ||
+			last.settled === 1 ||
+			last.by !== actor.by ||
+			last.for !== actor.for ||
+			last.door !== actor.door ||
+			last.outside !== (actor.outside === true ? 1 : 0) ||
+			actor.at < last.at ||
+			actor.at - last.at > window
+		) {
+			// a new run: the keys of the last one need answering no longer
+			sql.run(
+				"DELETE FROM amended WHERE type = ? AND record = ? AND field = ?",
+				type.name,
+				id,
+				field,
+			)
+			change(type, id, field, was, to, actor, key, null)
+			return null
+		}
+		accepted(type, field, to)
+		const before = existing(type, id)
+		type.mayChange?.(before, actor, field)
+		if (before["archived"] === 1 && field !== "archived") {
+			throw refusal("Archived")
+		}
+		if (before[field] !== stored(was)) {
+			throw refusal("Changed")
+		}
+		const remember = (replaced: string) =>
+			sql.run(
+				"INSERT OR IGNORE INTO amended (key, type, record, field) VALUES (?, ?, ?, ?)",
+				replaced,
+				type.name,
+				id,
+				field,
+			)
+		remember(last.key)
+		sql.run("DELETE FROM changes WHERE seq = ?", last.seq)
+		sql.run(`UPDATE ${type.table} SET "${field}" = ? WHERE id = ?`, stored(began.value), id)
+		if (stored(began.value) === stored(to)) {
+			// back where the run began: nothing changed after all, and no line says it did
+			type.checkChange?.(before, field, to)
+			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE id = ?`, actor.at, id)
+			type.follow?.(before, field, to)
+			remember(key)
+		} else {
+			change(type, id, field, began.value, to, actor, key, null)
+		}
+		return last.key
+	}
 
 	/**
 	 * Puts back what one change changed, as a new change, so an undo can be
@@ -225,6 +335,18 @@ export const makeRecords = (
 			actor: Actor,
 			key: string,
 		) => change(typeOf(typeName), id, field, was, to, actor, key, null),
+
+		/** Changes one field, folding it into the caller's own latest line of it; see `amend` above. */
+		amend: (
+			typeName: string,
+			id: string,
+			field: string,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+			window: number,
+		) => amend(typeOf(typeName), id, field, was, to, actor, key, window),
 
 		/** Puts back one change; see `undo` above. */
 		undo,
