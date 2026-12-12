@@ -1267,4 +1267,9 @@ ALTER TABLE automations ADD COLUMN hook_made_at INTEGER;
 -- what a webhook delivered, for the run it started to read
 ALTER TABLE automation_runs ADD COLUMN input TEXT;
 `,
+	`
+-- the yes a run waits for at a step: the approval asked, and which step and visit it is for
+ALTER TABLE automation_runs ADD COLUMN approval TEXT;
+ALTER TABLE automation_runs ADD COLUMN approval_for TEXT;
+`,
 ]

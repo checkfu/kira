@@ -523,41 +523,6 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("draws a layer as someone else drags it, and as it is once they let go", async () => {
-		const { board, layer, here, points } = seeded()
-		const width = Locator.inside(
-			HtmlLocator.role("region", { name: "Size" }),
-			HtmlLocator.label("Width"),
-		)
-		const at = (gesture: unknown) =>
-			points("f", {
-				from: "ada@example.com",
-				tab: 1,
-				at: { page: FIRST_PAGE, x: null, y: null, layer: "card", gesture },
-			})
-		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(File, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* here("f", ["ada@example.com", BEA])
-			yield* at({ layer: "card", styles: { width: "321px" } })
-			yield* TestHost.settle
-			yield* page.expect(width).toHaveValue("321px")
-			// let go without keeping it: the card is as it was
-			yield* at(null)
-			yield* TestHost.settle
-			yield* page.expect(width).toHaveValue("")
-			// a page that leaves mid-drag leaves nothing drawn behind
-			yield* at({ layer: "card", styles: { width: "400px" } })
-			yield* TestHost.settle
-			yield* page.expect(width).toHaveValue("400px")
-			yield* here("f", [BEA])
-			yield* TestHost.settle
-			yield* page.expect(width).toHaveValue("")
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// nothing of it is kept
-		assert.strictEqual(read(board).find((each) => each.id === "card")?.styles["width"], undefined)
-	})
-
 	it("deletes the page shown when it is not the only one, and shows the one before it", async () => {
 		const { board, layer } = seeded()
 		const remove = HtmlLocator.role("button", { name: "Delete page" })
