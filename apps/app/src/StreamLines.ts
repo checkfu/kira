@@ -45,7 +45,7 @@ const styles = stylex.create({
 	line: {
 		position: "relative",
 		display: "flex",
-		alignItems: "center",
+		alignItems: "flex-start",
 		gap: 12,
 		minHeight: 32,
 		paddingInlineStart: 8,
@@ -59,18 +59,30 @@ const styles = stylex.create({
 		position: "absolute",
 		insetInlineStart: 15,
 		insetBlockStart: 24,
-		height: 16,
+		// to the next line's mark, however many lines this one's words take
+		insetBlockEnd: -8,
 		width: 1,
 		backgroundColor: color.line,
 	},
-	mark: { display: "grid", placeItems: "center", width: 16, height: 16, flexShrink: 0 },
-	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	mark: {
+		display: "grid",
+		placeItems: "center",
+		width: 16,
+		height: 16,
+		marginBlockStart: 8,
+		flexShrink: 0,
+	},
+	// the time stays with the last words
+	when: { whiteSpace: "nowrap" },
+	// a long line goes on to a second one rather than being cut
+	words: { minWidth: 0, paddingBlock: 6, lineHeight: "20px", overflowWrap: "anywhere" },
 	actor: { color: color.fg, fontWeight: 500 },
 	via: { color: color.muted },
 	actions: {
 		display: "flex",
 		gap: 2,
 		marginInlineStart: "auto",
+		alignSelf: "center",
 		flexShrink: 0,
 		opacity: {
 			default: 0,
@@ -116,13 +128,16 @@ export const streamLine = <M>(
 			h.span.attrs(sx(styles.words)).children(
 				h.span.attrs(sx(styles.actor)).children(nameOf(actors, line.by)),
 				via !== undefined && h.span.attrs(sx(styles.via)).children(` via ${via}`),
-				` ${line.said} · `,
-				h.time
-					.attrs({
-						datetime: new Date(line.at).toISOString(),
-						title: new Date(line.at).toLocaleString(),
-					})
-					.children(ago(line.at, options.now)),
+				` ${line.said} `,
+				h.span.attrs(sx(styles.when)).children(
+					"· ",
+					h.time
+						.attrs({
+							datetime: new Date(line.at).toISOString(),
+							title: new Date(line.at).toLocaleString(),
+						})
+						.children(ago(line.at, options.now)),
+				),
 				line.outside === true && " ",
 				line.outside === true && OutsideMark(h),
 			),
