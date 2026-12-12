@@ -1,0 +1,192 @@
+import { Schema } from "effect"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
+
+// Saved questions: what a dashboard's chart asks of the lake. The lake is a few fixed, read-only
+// views over the board's own tables, with columns only: no message, no description, no sample.
+// A question is never SQL. It names a view, filters on that view's columns, a group or a time
+// bucket, and a measure; the board checks every name against the view's own list and compiles it
+// to one SELECT whose values are all bound. Nothing a person writes reaches SQL, and what a
+// question can cost is bounded by its view's size and its limit.
+
+/** The most rows a question answers. */
+export const MOST_ROWS = 1000
+
+const DAY = 24 * 60 * 60_000
+
+type Kind = "text" | "number" | "time"
+
+/** Each view's columns, by kind; the first time column is what a bucket groups by. */
+export const LAKE: Readonly<Record<string, Readonly<Record<string, Kind>>>> = {
+	lake_issues: {
+		status: "text",
+		priority: "text",
+		assignee: "text",
+		project: "text",
+		created_at: "time",
+		updated_at: "time",
+	},
+	lake_sessions: {
+		owner: "text",
+		project: "text",
+		harness: "text",
+		model: "text",
+		created_at: "time",
+	},
+	lake_changes: {
+		type: "text",
+		field: "text",
+		by: "text",
+		kind: "text",
+		at: "time",
+	},
+	lake_error_counts: {
+		source: "text",
+		release: "text",
+		count: "number",
+		at: "time",
+	},
+}
+
+export const LakeView = Schema.Literals(["lake_issues", "lake_sessions", "lake_changes", "lake_error_counts"])
+export type LakeView = typeof LakeView.Type
+
+const Column = Schema.String.check(Schema.isMaxLength(64))
+const Scalar = Schema.Union([Schema.String.check(Schema.isMaxLength(200)), Schema.Finite])
+
+export const Filter = Schema.Struct({
+	column: Column,
+	/** since: the time column is within that many days of now */
+	op: Schema.Literals(["eq", "ne", "lt", "gt", "in", "since"]),
+	value: Schema.Union([Scalar, Schema.Array(Scalar).check(Schema.isMaxLength(50))]),
+})
+export type Filter = typeof Filter.Type
+
+export const Measure = Schema.Union([
+	Schema.Struct({ count: Schema.Literal(true) }),
+	Schema.Struct({ sum: Column }),
+	Schema.Struct({ avg: Column }),
+])
+
+export const Question = Schema.Struct({
+	view: LakeView,
+	filters: Schema.Array(Filter).check(Schema.isMaxLength(10)),
+	/** a column to split the answer by */
+	group: Schema.optional(Column),
+	/** a time bucket to split it by, on the view's time column */
+	bucket: Schema.optional(Schema.Literals(["day", "week"])),
+	measure: Measure,
+	order: Schema.Literals(["value_desc", "value_asc", "label"]),
+	limit: Schema.Int.check(Schema.isGreaterThan(0)),
+	shape: Schema.Literals(["table", "number", "bar", "line"]),
+})
+export type Question = typeof Question.Type
+
+/** One row of an answer: its bucket or group, the group within a bucket, and the measure. */
+export const Answer = Schema.Struct({
+	label: Schema.NullOr(Schema.String),
+	series: Schema.NullOr(Schema.String),
+	value: Schema.Finite,
+})
+export type Answer = typeof Answer.Type
+
+const OPS = { eq: "=", ne: "!=", lt: "<", gt: ">" } as const
+
+/** The view's column of that name and kind, or a refusal that names it. */
+const columnOf = (view: LakeView, name: string, kinds?: ReadonlyArray<Kind>): string => {
+	const kind = LAKE[view]?.[name]
+	if (kind === undefined) {
+		throw refusal("BadInput", `${view} has no column ${name}.`)
+	}
+	if (kinds !== undefined && !kinds.includes(kind)) {
+		throw refusal("BadInput", `${name} is a ${kind} column: it can't be used so.`)
+	}
+	return `"${name}"`
+}
+
+/** The view's time column, which a bucket groups by and `since` filters on. */
+const timeOf = (view: LakeView) => {
+	const found = Object.entries(LAKE[view] ?? {}).find(([, kind]) => kind === "time")?.[0]
+	if (found === undefined) {
+		throw refusal("BadInput", `${view} has no time to bucket by.`)
+	}
+	return `"${found}"`
+}
+
+/** A question as one SELECT and its bound values: every name checked, every value bound. */
+export const compile = (question: Question, now: number): { readonly query: string; readonly binds: ReadonlyArray<Value> } => {
+	if (!Schema.is(Question)(question)) {
+		throw refusal("BadInput", "That isn't a question: a view, filters, a measure, an order, a limit and a shape.")
+	}
+	if (question.limit > MOST_ROWS) {
+		throw refusal("BadInput", `A question answers at most ${MOST_ROWS} rows.`)
+	}
+	const { view } = question
+	const binds: Array<Value> = []
+	const where = question.filters.map((filter) => {
+		if (filter.op === "since") {
+			if (typeof filter.value !== "number") {
+				throw refusal("BadInput", "since takes a number of days.")
+			}
+			binds.push(now - filter.value * DAY)
+			return `${columnOf(view, filter.column, ["time"])} >= ?`
+		}
+		const column = columnOf(view, filter.column)
+		if (filter.op === "in") {
+			const values = Array.isArray(filter.value) ? filter.value : [filter.value]
+			if (values.length === 0) {
+				throw refusal("BadInput", "in takes at least one value.")
+			}
+			binds.push(...values)
+			return `${column} IN (${values.map(() => "?").join(", ")})`
+		}
+		if (Array.isArray(filter.value)) {
+			throw refusal("BadInput", `${filter.op} takes one value.`)
+		}
+		binds.push(filter.value)
+		return `${column} ${OPS[filter.op]} ?`
+	})
+	const measure =
+		"count" in question.measure
+			? "COUNT(*)"
+			: "sum" in question.measure
+				? `COALESCE(SUM(${columnOf(view, question.measure.sum, ["number"])}), 0)`
+				: `COALESCE(AVG(${columnOf(view, question.measure.avg, ["number"])}), 0)`
+	const bucket =
+		question.bucket === undefined
+			? null
+			: question.bucket === "day"
+				? `date(${timeOf(view)} / 1000, 'unixepoch')`
+				: `strftime('%Y-W%W', ${timeOf(view)} / 1000, 'unixepoch')`
+	const group = question.group === undefined ? null : columnOf(view, question.group, ["text"])
+	const label = bucket ?? group
+	const series = bucket !== null && group !== null ? group : null
+	const by = [label, series].filter((each) => each !== null)
+	const query = [
+		`SELECT ${label ?? "NULL"} AS label, ${series ?? "NULL"} AS series, ${measure} AS value FROM ${view}`,
+		where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`,
+		by.length === 0 ? "" : `GROUP BY ${by.join(", ")}`,
+		by.length === 0
+			? ""
+			: question.order === "label"
+				? `ORDER BY ${by.join(", ")}`
+				: `ORDER BY value ${question.order === "value_desc" ? "DESC" : "ASC"}, label`,
+		"LIMIT ?",
+	]
+		.filter((part) => part !== "")
+		.join(" ")
+	binds.push(question.limit)
+	return { query, binds }
+}
+
+/** Asks a question of the lake. */
+export const ask = (sql: Sql, question: Question, now: number): ReadonlyArray<Answer> => {
+	const { query, binds } = compile(question, now)
+	return rows(
+		sql,
+		Schema.Struct({ label: Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])), series: Schema.NullOr(Schema.String), value: Schema.Finite }),
+		query,
+		...binds,
+	).map((row) => ({ ...row, label: row.label === null ? null : String(row.label) }))
+}
