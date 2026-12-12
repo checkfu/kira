@@ -514,4 +514,15 @@ describe("a design file's page", () => {
 		const card = read(board).find((each) => each.id === "card")
 		assert.deepStrictEqual([card?.hidden, card?.locked], [false, true])
 	})
+
+	it("renames a layer in its row", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.keydown(HtmlLocator.role("button", { name: "Card" }), "F2")
+			yield* page.change(HtmlLocator.label("Layer name"), "Sign in card")
+			yield* page.expect(HtmlLocator.role("button", { name: "Sign in card" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "card")?.name, "Sign in card")
+	})
 })
