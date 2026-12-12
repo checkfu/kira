@@ -2,6 +2,7 @@ import { Backup } from "@kira/board/Backup"
 import { Api } from "@kira/board/Api"
 import { AgentId } from "@kira/board/Agents"
 import { CodeSession, CodeSessionField, CodeSessionListed } from "@kira/board/CodeSessions"
+import { saveFile } from "./Download.ts"
 import { NewProject, Project, ProjectField, ProjectListed } from "@kira/board/Projects"
 import { BodyDigest, Doc, DocField, NewDoc } from "@kira/board/Docs"
 import { Refused } from "@kira/board/Refused"
@@ -186,16 +187,11 @@ export class DownloadBackup extends Command.Service<DownloadBackup>()("kira/Down
 				settledBy(
 					Effect.all([client.BackupTake(), DateTime.now]).pipe(
 						Effect.flatMap(([backup, now]) =>
-							Effect.sync(() => {
-								const url = URL.createObjectURL(
-									new Blob([JSON.stringify(backup)], { type: "application/json" }),
-								)
-								const link = document.createElement("a")
-								link.href = url
-								link.download = `kira-backup-${DateTime.formatIsoDateUtc(now)}.json`
-								link.click()
-								URL.revokeObjectURL(url)
-							}),
+							saveFile(
+								`kira-backup-${DateTime.formatIsoDateUtc(now)}.json`,
+								"application/json",
+								JSON.stringify(backup),
+							),
 						),
 					),
 					(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
