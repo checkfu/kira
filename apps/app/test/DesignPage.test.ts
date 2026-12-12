@@ -240,4 +240,39 @@ describe("a design file's page", () => {
 			["2px", "2px", "2px", "2px"],
 		)
 	})
+
+	it("draws an image layer from the design's own file, and offers to add a picture", async () => {
+		const { board, layer } = seeded()
+		board.files.begin(
+			{ id: "pic", name: "pic.png", kind: "image/png", size: 100, digest: "a".repeat(64) },
+			"blob-pic",
+			person(BEA, 10),
+		)
+		board.files.attach("pic", "doc", "f", person(BEA, 11), "a1")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "photo",
+					kind: "image",
+					home: { parent: "card" },
+					place: "p",
+					name: "Team photo",
+					content: "/api/files/pic",
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page
+				.expect(HtmlLocator.role("img", { name: "Team photo" }))
+				.toHaveAttribute("src", "/api/files/pic")
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.label("Add a picture")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

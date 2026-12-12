@@ -9,16 +9,16 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AddLayer, AddPage, Canvas, DocGet, EditCanvas, failureText } from "../Kira.ts"
+import { AddLayer, AddPage, AttachFiles, Canvas, DocGet, EditCanvas, failureText } from "../Kira.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { Camera, stepZoom, zoomAt, zoomLabel } from "../ui/uicontext/components/canvas/Camera.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
-import { sx } from "../ui/uicontext/components/Sx.ts"
+import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { arranged, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
@@ -45,6 +45,7 @@ const styles = stylex.create({
 		borderInlineEndStyle: "solid",
 		borderInlineEndColor: color.line,
 	},
+	picker: { cursor: "pointer" },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	heading: {
 		margin: 0,
@@ -121,6 +122,13 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** a picture was chosen to put in the selected frame */
+	PickedImage: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	StoredImage: {
+		name: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
 	ClickedAddPage: {},
 	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** move the selected layer among the layers beside it: -1 back, 1 forward */
@@ -310,7 +318,70 @@ export const DesignPage = Html.component({
 				selected.parent === null ? { page: selected.page ?? "" } : { parent: selected.parent }
 			return edit([{ _tag: "MoveLayer", layer: selected.id, home, place }])
 		}
+		// the frame a new layer goes in: the selected frame, or the one the selected layer is in
+		const frameOf = () =>
+			selected === undefined
+				? undefined
+				: selected.kind === "frame"
+					? selected.id
+					: (selected.parent ?? undefined)
+		const added = (layer: Parameters<typeof AddLayer.make>[0]) =>
+			$.evolve({ error: null }).run(
+				AddLayer.make(layer).pipe(
+					Command.match({
+						onSuccess: (done) =>
+							DesignPageMessage.Added(
+								done.outcome === "applied"
+									? { layer: done.layer, reason: null }
+									: { layer: null, reason: "The layer could not be added." },
+							),
+						onFailure: (failure) =>
+							DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
+					}),
+				),
+			)
 		return DesignPageMessage.match(message, {
+			PickedImage: ({ name, type, uri }) =>
+				type.startsWith("image/")
+					? $.evolve({ error: null }).run(
+							AttachFiles.make({
+								homeType: "doc",
+								home: $.props.id,
+								files: [{ name, type, uri }],
+							}).pipe(
+								Command.match({
+									onSuccess: (stored) =>
+										DesignPageMessage.StoredImage({
+											name,
+											file: stored[0]?.id ?? null,
+											reason: null,
+										}),
+									onFailure: (failure) =>
+										DesignPageMessage.StoredImage({
+											name,
+											file: null,
+											reason: failureText(failure),
+										}),
+								}),
+							),
+						)
+					: $.evolve({ error: "Only a picture can be put on a canvas." }),
+			StoredImage: ({ name, file, reason }) => {
+				const frame = frameOf()
+				if (file === null || frame === undefined) {
+					return $.evolve({ error: reason ?? "Select a frame to put the picture in." })
+				}
+				const { inside } = arranged(layers, selected?.page ?? undefined)
+				return added({
+					id: $.props.id,
+					kind: "image",
+					home: { parent: frame },
+					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+					name: name.slice(0, 80),
+					content: `/api/files/${file}`,
+					styles: { "max-width": "100%" },
+				})
+			},
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
 			PressedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
@@ -402,28 +473,8 @@ export const DesignPage = Html.component({
 				}
 				const { tops, inside } = arranged(layers, page.id)
 				// into the selected frame, or beside the selected layer; with none selected, onto the page
-				const frame =
-					selected === undefined
-						? undefined
-						: selected.kind === "frame"
-							? selected.id
-							: selected.parent
-				const added = (layer: Parameters<typeof AddLayer.make>[0]) =>
-					$.evolve({ error: null }).run(
-						AddLayer.make(layer).pipe(
-							Command.match({
-								onSuccess: (done) =>
-									DesignPageMessage.Added(
-										done.outcome === "applied"
-											? { layer: done.layer, reason: null }
-											: { layer: null, reason: "The layer could not be added." },
-									),
-								onFailure: (failure) =>
-									DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
-							}),
-						),
-					)
-				if (frame === undefined || frame === null) {
+				const frame = frameOf()
+				if (frame === undefined) {
 					// only a frame sits straight on a page
 					return added({
 						id: $.props.id,
@@ -545,6 +596,32 @@ export const DesignPage = Html.component({
 					page !== undefined && !locked && add("frame", "Frame"),
 					selected !== undefined && !locked && add("text", "Text"),
 					selected !== undefined && !locked && add("box", "Rectangle"),
+					selected !== undefined &&
+						!locked &&
+						h.label
+							.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker))
+							.children(
+								h.input
+									.key("image")
+									.attrs({
+										type: "file",
+										accept: "image/*",
+										"aria-label": "Add a picture",
+										...sx(visuallyHidden),
+									})
+									.value("")
+									.on("change", ({ files }) => {
+										const [file] = files
+										return file === undefined
+											? undefined
+											: DesignPageMessage.PickedImage({
+													name: file.name,
+													type: file.type,
+													uri: URL.createObjectURL(file),
+												})
+									}),
+								"Image",
+							),
 					selected !== undefined &&
 						!locked &&
 						Button(h, { size: "sm", emphasis: "ghost" })
