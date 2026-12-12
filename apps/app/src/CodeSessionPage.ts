@@ -28,6 +28,7 @@ import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Prose } from "./ui/uicontext/components/Prose.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
@@ -164,7 +165,6 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	RequestedStop: {},
 	CodeSent: { error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
-	Ticked: { now: Schema.Finite },
 	CodeRetried: { error: Schema.NullOr(Schema.String) },
 })
 
@@ -178,7 +178,7 @@ const sent = Command.match({
 export const CodeSession = Html.component({
 	name: "CodeSession",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		events: Schema.Array(CodeEvent),
@@ -189,7 +189,6 @@ export const CodeSession = Html.component({
 		/** a retry is on its way; the failure stays on the card until a run attaches */
 		retrying: Schema.Boolean,
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
-		now: Schema.Finite,
 	}),
 	message: CodeSessionMessage,
 	queries: {
@@ -206,14 +205,8 @@ export const CodeSession = Html.component({
 			error: null,
 			latest: "",
 			retrying: false,
-			now: Date.now(),
 		}),
 		subscriptions: ($) => [
-			Subscription.make("code-clock", $.props.id, () =>
-				Stream.tick("15 seconds").pipe(
-					Stream.map(() => CodeSessionMessage.Ticked({ now: Date.now() })),
-				),
-			),
 			// a session on a machine has no feed: its terminal is its own line. Until the session
 			// is read nobody knows which it is, so the feed waits for it.
 			Subscription.make("code-feed", feedOf($.props.id, sessionOf($.queries.detail)), (follow) =>
@@ -249,14 +242,15 @@ export const CodeSession = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
 				SentMessage: ({ text }) =>
-					$.evolve({ error: null, latest: crypto.randomUUID() }).run(
+					// a new value for each send: the transcript scrolls to the newest when it changes
+					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
 						SendCode.make({ id: $.props.id, text }).pipe(sent),
 					),
 				RequestedStop: () =>
 					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
 				CodeSent: ({ error }) => $.evolve({ error }),
 				ClickedRetry: () =>
-					$.evolve({ error: null, retrying: true, now: Date.now() }).run(
+					$.evolve({ error: null, retrying: true }).run(
 						RetryCode.make({ id: $.props.id }).pipe(
 							Command.match({
 								onSuccess: () => CodeSessionMessage.CodeRetried({ error: null }),
@@ -265,8 +259,7 @@ export const CodeSession = Html.component({
 							}),
 						),
 					),
-				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null, now: Date.now() }),
-				Ticked: ({ now }) => $.evolve({ now }),
+				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null }),
 			}),
 		head: ($) => {
 			const card = sessionOf($.queries.detail)
@@ -286,13 +279,15 @@ export const CodeSession = Html.component({
 					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 			const turns = turnsOf(model.events, model.preview)
 			const run = card === undefined ? "running" : runStateOf(card)
+			const now = nowOf(h)
 			const starting = run === "starting" || (run === "failed" && model.retrying)
 			// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
 			const stalled =
 				!model.retrying &&
 				run === "starting" &&
 				card !== undefined &&
-				model.now - card.updatedAt > STALLED_AFTER
+				now !== null &&
+				now - card.updatedAt > STALLED_AFTER
 			const working = isWorking(turns) || starting
 			const prompt = card?.prompt ?? ""
 			const label = card === undefined ? "" : runnerLabel(card)
