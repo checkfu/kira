@@ -500,6 +500,12 @@ export const makeCheckfu = (
 			models,
 			message: (session: string, text: string) => post(session, [userMessage(text)]),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
+			/**
+			 * Ends a session's run for good: the host stops any turn and discards
+			 * its workspace and machine. Its events stay readable.
+			 */
+			end: (session: string) =>
+				send(HttpClientRequest.post(`/v1/sessions/${session}/archive`)).pipe(Effect.asVoid),
 			follow,
 		}
 	}).pipe(Effect.provide(client))

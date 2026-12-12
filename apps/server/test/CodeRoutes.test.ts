@@ -43,6 +43,12 @@ const setUp = () => {
 		follow: () => Stream.empty,
 		message: (run, text) => Effect.sync(() => void sent.push(`${run}: ${text}`)),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
+		end: (run) =>
+			run === "cf_gone"
+				? Effect.fail(new CheckfuError({ status: 404, message: "gone" }))
+				: run === "cf_down"
+					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+					: Effect.sync(() => void sent.push(`${run}: end`)),
 	})
 	/** The status a route answers a caller with. */
 	const ask = (who: string | null, method: string, path: string, body?: unknown) =>
@@ -102,6 +108,39 @@ describe("Code's routes", () => {
 				[401, 403, 200, 200, 200, 404],
 			)
 		}),
+	)
+
+	it.effect(
+		"end a run for its owner alone, once it has one; asked again it answers the same, and lists then say it ended",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, ask } = setUp()
+				const path = `/api/code/sessions/${SESSION}/end`
+				const ended = (id: string) => {
+					const life = board.code.get(id)?.life
+					return life?._tag === "Hosted" && life.ended
+				}
+				// still starting: nothing to end yet
+				assert.strictEqual(yield* ask(ADA, "POST", path), 409)
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				// another member may read it, not end it; nobody signed out may
+				assert.strictEqual(yield* ask(BEN, "POST", path), 404)
+				assert.strictEqual(yield* ask(null, "POST", path), 401)
+				assert.isFalse(ended(SESSION))
+				assert.strictEqual(yield* ask(ADA, "POST", path), 204)
+				assert.isTrue(ended(SESSION))
+				assert.strictEqual(yield* ask(ADA, "POST", path), 204)
+				assert.deepStrictEqual(sent, ["cf_1: end"])
+				// a run the host no longer has is ended all the same; a host that is down ends nothing
+				board.code.host({ id: "code_b", title: "Go", prompt: "Hi" }, person(ADA, 4), "k3")
+				board.code.attach("code_b", "cf_gone", person(ADA, 5), "k4")
+				assert.strictEqual(yield* ask(ADA, "POST", "/api/code/sessions/code_b/end"), 204)
+				assert.isTrue(ended("code_b"))
+				board.code.host({ id: "code_c", title: "Go", prompt: "Hi" }, person(ADA, 6), "k5")
+				board.code.attach("code_c", "cf_down", person(ADA, 7), "k6")
+				assert.strictEqual(yield* ask(ADA, "POST", "/api/code/sessions/code_c/end"), 502)
+				assert.isFalse(ended("code_c"))
+			}),
 	)
 
 	it.effect("send to a run only once it has started", () =>

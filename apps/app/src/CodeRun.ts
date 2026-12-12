@@ -137,6 +137,30 @@ export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
 	)
 }
 
+/** End a session's run on the host, for good. */
+export class EndCode extends Command.Service<EndCode>()("kira/EndCode", {
+	args: { id: Schema.String },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: () => [CodeSessions, TeamCodeSessions],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(http, HttpClientRequest.post(`/api/code/sessions/${id}/end`), Schema.Unknown).pipe(
+						Effect.asVoid,
+					),
+		),
+	)
+}
+
+/** What ending a session costs, said before it is done. */
+export const END_WORDS =
+	"Its agent stops for good, and its workspace on the host is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
+
 /** Start a session's run again after a failed start. */
 export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 	args: { id: Schema.String },
