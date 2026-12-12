@@ -1,13 +1,84 @@
 import { Api } from "@kira/board/Api"
 import { Refused } from "@kira/board/Refused"
 import type { Value } from "@kira/board/Sql"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Duration, Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
-import type { RpcClientError } from "effect/rpc"
+import type { RpcClientError, RpcMessage } from "effect/rpc"
 import { UiRpc } from "effect/ui"
 import type { Query } from "effect/ui"
+
+/** What a server on the version before says of a call it does not have. */
+const UNKNOWN_CALL = "Unknown request tag"
+
+/** Whether an answer is the old server not knowing the call: it died saying so. */
+export const unknownCall = (exit: RpcMessage.ExitEncoded<unknown, unknown>): boolean =>
+	exit._tag === "Failure" &&
+	exit.cause.some(
+		(reason) =>
+			reason._tag === "Die" &&
+			(typeof reason.defect === "string"
+				? reason.defect
+				: (JSON.stringify(reason.defect) ?? "")
+			).includes(UNKNOWN_CALL),
+	)
+
+/** How long to wait before asking again, the nth time: growing, over about twenty seconds in all. */
+export const waitBefore = (tries: number) => Duration.millis(Math.min(4000, 250 * 1.6 ** tries))
+
+/** How many times a call is asked again before its answer is taken as it is. */
+const TRIES = 10
+
+/**
+ * The transport, asking again while the server is still on the version before. For a while
+ * after a deploy, a page already on the new version meets a Durable Object still running its
+ * old code, which does not know a call this version added; asked again once the object is
+ * replaced, the call is answered. Each call is sent again as it was, under its key, so a
+ * command still runs at most once. A field an answer gained reads as its default instead
+ * (see the Api group), so only this needs waiting out.
+ */
+export const patient = <E, R>(http: Layer.Layer<RpcClient.Protocol, E, R>) =>
+	Layer.effect(
+		RpcClient.Protocol,
+		Effect.gen(function* () {
+			const inner = yield* Layer.build(http).pipe(Effect.map(Context.get(RpcClient.Protocol)))
+			const sent = new Map<
+				string | number,
+				{ readonly client: number; readonly request: RpcMessage.RequestEncoded; tries: number }
+			>()
+			return RpcClient.Protocol.of({
+				...inner,
+				send: (client, request, transferables) => {
+					if (request._tag === "Request") {
+						sent.set(request.id, { client, request, tries: 0 })
+					} else if (request._tag === "Interrupt") {
+						sent.delete(request.requestId)
+					}
+					return inner.send(client, request, transferables)
+				},
+				run: (client, take) =>
+					inner.run(client, (message) => {
+						if (message._tag !== "Exit") {
+							return take(message)
+						}
+						const held = sent.get(message.requestId)
+						if (held !== undefined && held.tries < TRIES && unknownCall(message.exit)) {
+							held.tries += 1
+							// asked again later, without holding up the answers to other calls
+							return Effect.sleep(waitBefore(held.tries)).pipe(
+								Effect.andThen(inner.send(held.client, held.request)),
+								Effect.catchCause(() => take(message)),
+								Effect.forkDetach,
+								Effect.asVoid,
+							)
+						}
+						sent.delete(message.requestId)
+						return take(message)
+					}),
+			})
+		}),
+	)
 
 /** The one client of the board's contract. */
 export class KiraClient extends Context.Service<
@@ -15,7 +86,7 @@ export class KiraClient extends Context.Service<
 	RpcClient.FromGroup<typeof Api, RpcClientError.RpcClientError>
 >()("kira/Client") {
 	static readonly layer = Layer.effect(KiraClient, RpcClient.make(Api)).pipe(
-		Layer.provide(RpcClient.layerProtocolHttp({ url: "/api/rpc" })),
+		Layer.provide(patient(RpcClient.layerProtocolHttp({ url: "/api/rpc" }))),
 		Layer.provide(RpcSerialization.layerNdjson),
 	)
 }
