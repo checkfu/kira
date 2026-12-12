@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -7,6 +8,8 @@ import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { chosenOf } from "../src/ListAddress.ts"
+import { AppRoute } from "../src/routes.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -39,6 +42,41 @@ const AllIssues = Html.component({
 									IssuesPage(h, {
 										key: "page",
 										props: { project: null, list: "all", layout: "list" },
+									}),
+								),
+						}),
+				}),
+		}),
+})
+
+/** The list opened from an address that filters it: `/?status=todo,flying&priority=urgent,soonish`. */
+const TodoIssues = Html.component({
+	name: "TodoIssues",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									IssuesPage(h, {
+										key: "page",
+										props: {
+											project: null,
+											list: "all",
+											layout: "list",
+											chosen: chosenOf({ status: "todo,flying", priority: "urgent,soonish" }),
+										},
 									}),
 								),
 						}),
@@ -105,5 +143,36 @@ describe("the issue list", () => {
 				.sort(),
 			["Being done: in_progress", "Beside it: in_progress"],
 		)
+	})
+
+	it("opens with the filter its address names, and puts what is chosen back in its address", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Still to do", status: "todo", priority: "urgent" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.issues.file(
+				{ id: "issue_b", title: "Done and gone", status: "done" },
+				person(BEA, 2),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TodoIssues, {})
+			// a status no list has is dropped, not an error
+			yield* page.expect(Locator.text("Still to do")).toExist()
+			yield* page.expect(Locator.text("Done and gone")).toBeAbsent()
+			// taking a filter off puts what is left in the address, in place of what was there
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the status filter" }))
+			yield* TestHost.settle
+			const left = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual([left._tag, left.search], ["Issues", { priority: "urgent" }])
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the priority filter" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Done and gone")).toExist()
+			const cleared = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual([cleared._tag, cleared.search], ["Issues", {}])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

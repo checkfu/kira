@@ -348,4 +348,40 @@ describe("a doc's page", () => {
 			])
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	it("draws a line that links a filtered list as that list, live, and says when nothing matches", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the list", status: "todo" }, person(BEA, 2), "k0")
+			board.issues.file({ id: "i2", title: "Ship the board", status: "done" }, person(BEA, 2), "k1")
+			board.docs.create(
+				{
+					id: "doc_a",
+					title: "Plan",
+					text: "Before.\n\n[Still to do](/?status=todo)\n\n[Dropped](/?status=canceled)\n",
+				},
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
+			// the lists are drawn over the live editor
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			const todo = HtmlLocator.role("region", { name: "Still to do" })
+			yield* page
+				.expect(Locator.inside(todo, HtmlLocator.role("link", { name: /Fix the list/u })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(todo, HtmlLocator.role("link", { name: /Ship the board/u })))
+				.toBeAbsent()
+			const dropped = HtmlLocator.role("region", { name: "Dropped" })
+			yield* page
+				.expect(Locator.inside(dropped, Locator.text("No issues match this list.")))
+				.toExist()
+			// the doc keeps the lines, never a row
+			assert.include(board.docs.get("doc_a")?.text, "[Still to do](/?status=todo)")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })

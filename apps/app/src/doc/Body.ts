@@ -46,6 +46,8 @@ import {
 import { Spot } from "@kira/board/Messages"
 import { byPlace, foundOf, spotOf } from "../DocComments.ts"
 import { cardActionOf, cardIssueOf, cardNumbers, withCards, withoutCards } from "../DocCards.ts"
+import { DocView } from "../DocView.ts"
+import { viewsIn, withViews } from "../DocViews.ts"
 import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
@@ -705,13 +707,16 @@ export const DocBody = Html.component({
 					label: "Doc text",
 					blocks: namedMentions(
 						withLinks(
-							withCards(
-								model.blocks,
+							withViews(
+								withCards(
+									model.blocks,
+									props.site,
+									{ issues: cards, docs: docCards },
+									(number) => `${prefix}-${number}`,
+									// an archived doc is read, not acted from
+									props.archived ? undefined : model.card,
+								),
 								props.site,
-								{ issues: cards, docs: docCards },
-								(number) => `${prefix}-${number}`,
-								// an archived doc is read, not acted from
-								props.archived ? undefined : model.card,
 							),
 							pictures,
 						),
@@ -740,6 +745,22 @@ export const DocBody = Html.component({
 					carets: drawnCarets(
 						model.carets,
 						(email) => people.find((person) => person.email === email)?.name ?? email,
+					),
+				},
+				// each line that is a filtered list's link, drawn live over its block, read as the reader
+				slots: {
+					databases: viewsIn(model.blocks, props.site).map((view) =>
+						DocView(h, {
+							key: `view:${view.block}:${view.href}`,
+							props: {
+								block: view.block,
+								label: view.label,
+								href: view.href,
+								list: view.list,
+								project: view.project,
+								chosen: view.chosen,
+							},
+						}),
 					),
 				},
 				onEmit: only({
