@@ -1,10 +1,6 @@
-import { Backup } from "@kira/board/Backup"
-import { asking, REFUSAL_STATUS } from "@kira/board/Refused"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Api } from "@kira/board/Api"
-import { actorOf } from "@kira/board/Agents"
 import { makeBoard } from "@kira/board/Board"
-import { answering } from "@kira/board/Door"
 import {
 	ACTOR_HEADER,
 	AGENT_HEADER,
@@ -12,21 +8,23 @@ import {
 	callerHeaders,
 	handlers,
 } from "@kira/board/Handlers"
-import type { Bind, Sql } from "@kira/board/Sql"
 import * as Alchemy from "alchemy"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as HttpRouter from "effect/http/HttpRouter"
-import * as Schema from "effect/Schema"
 import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
+import { sqlOf } from "./BoardSql.ts"
 import { makeCheckfu } from "./Checkfu.ts"
+import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { makeMachineTending } from "./MachineTending.ts"
+import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
 import { startRun } from "./CodeRuns.ts"
 import { doorMcp } from "./DoorTools.ts"
@@ -43,61 +41,12 @@ export const Files = Cloudflare.R2.Bucket("Files")
 
 export const RPC_PATH = "/api/rpc"
 export const MCP_PATH = "/mcp"
-export const CONNECT_PATH = "/door/connect"
 export const LIVE_PATH = "/api/live"
-/**
- * Asks an empty workspace to take the backup its deployer left in its bucket.
- * Anyone may ask; it does something only when the board holds nothing and the
- * bucket, which only the deployment's owner can write to, holds a backup under
- * this key. The backup is deleted once taken.
- */
-export const SEED_PATH = "/api/seed"
-export const SEED_KEY = "seed/backup.json"
-
-const ConnectRequest = Schema.Struct({
-	agent: Schema.String,
-	client: Schema.String,
-	/** The person's choices on the consent page; left out, it may write and isn't trusted. */
-	mayWrite: Schema.optional(Schema.Boolean),
-	trusted: Schema.optional(Schema.Boolean),
-})
-
+export { CONNECT_PATH } from "./ConnectRoute.ts"
+export { SEED_KEY, SEED_PATH } from "./SeedRoute.ts"
 /** A request's path. The RPC client asks for its address with a slash on the end. */
 export const pathOf = (url: string) =>
 	new URL(url, "http://localhost").pathname.replace(/(?<=.)\/$/u, "")
-
-/** What the board needs of a Durable Object's storage. */
-interface Storage {
-	readonly sql: {
-		readonly exec: (
-			query: string,
-			...binds: Array<Bind>
-		) => { readonly toArray: () => ReadonlyArray<unknown> }
-	}
-	readonly transactionSync: <A>(work: () => A) => A
-}
-
-/** The board's database: the object's own SQLite. */
-const sqlOf = (storage: Storage): Sql => {
-	let depth = 0
-	return {
-		all: (query, ...binds) => storage.sql.exec(query, ...binds).toArray(),
-		run: (query, ...binds) => {
-			storage.sql.exec(query, ...binds)
-		},
-		atomically: (work) => {
-			if (depth > 0) {
-				return work()
-			}
-			depth += 1
-			try {
-				return storage.transactionSync(work)
-			} finally {
-				depth -= 1
-			}
-		},
-	}
-}
 
 /**
  * The workspace: one Durable Object that holds the board in its own SQLite
@@ -211,57 +160,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.pipe(Effect.ignore, Effect.provideContext(runtime)),
 					),
 				)
-				/** Who is a member, and which sessions stand on which machines, as last looked. */
-				const standing = () => ({
-					members: new Set(
-						board.people
-							.list()
-							.filter((each) => each.state === "active")
-							.map((each) => each.email),
-					),
-					sessions: board.code.live(),
-				})
-				let stood = standing()
-				/** The sessions whose machine has been told they wait for a terminal. */
-				let poked = new Set<string>()
-				/**
-				 * Keeps the machines in step with the board, read after every change
-				 * so it holds however the change was made.
-				 *
-				 * A new session that waits for its terminal: its machine is told. A
-				 * machine that is away reads its sessions when it is back.
-				 *
-				 * A session archived, a machine revoked, a member removed: lines opened
-				 * before may no longer be allowed, so the machines they touch drop
-				 * theirs, and whoever still may comes back through the gate.
-				 */
-				const tendMachines = Effect.suspend(() => {
-					const now = standing()
-					const lostMember = [...stood.members].some((member) => !now.members.has(member))
-					const still = new Set(now.sessions.map(({ session }) => session))
-					const drops = new Set(
-						stood.sessions
-							.filter(({ session }) => lostMember || !still.has(session))
-							.map(({ machine }) => machine),
-					)
-					const owed = now.sessions.filter(({ terminal }) => terminal === null)
-					const fresh = new Set(
-						owed.filter(({ session }) => !poked.has(session)).map(({ machine }) => machine),
-					)
-					stood = now
-					poked = new Set(owed.map(({ session }) => session))
-					return Effect.andThen(
-						Effect.forEach(
-							drops,
-							(machine) =>
-								Effect.ignore(machines.getByName(machine).drop("Access to this changed")),
-							{ discard: true },
-						),
-						Effect.forEach(fresh, (machine) => Effect.ignore(machines.getByName(machine).poke()), {
-							discard: true,
-						}),
-					)
-				})
+				const tendMachines = makeMachineTending(board, machines)
 				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
 				const settle = Effect.andThen(tell, tendMachines)
 				// a defect answers its own call only: by default it ends the whole protocol, and
@@ -288,53 +187,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					]),
 				)
 				const door = yield* HttpRouter.toHttpEffect(doorMcp(board, names)).pipe(Effect.orDie)
-				/**
-				 * The person allowed an app on the consent page, so connect a new agent
-				 * for them. From the door's worker only, which names the person.
-				 */
-				const connect = Effect.gen(function* () {
-					const request = yield* HttpServerRequest
-					const person = yield* Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER))
-					const body = yield* Effect.flatMap(
-						request.json,
-						Schema.decodeUnknownEffect(ConnectRequest),
-					)
-					const at = yield* Clock.currentTimeMillis
-					const connected = yield* Effect.fromResult(
-						answering(() =>
-							board.agents.connect(body.agent, body.client, actorOf(person, null, "screen", at), {
-								...(body.mayWrite === undefined ? {} : { mayWrite: body.mayWrite }),
-								...(body.trusted === undefined ? {} : { trusted: body.trusted }),
-							}),
-						),
-					)
-					return HttpServerResponse.jsonUnsafe({ agent: connected.id })
-				}).pipe(Effect.orElseSucceed(() => HttpServerResponse.text("Refused", { status: 403 })))
-				/** Takes the backup left in the bucket, if the board is empty and one is there. */
-				const seed = Effect.gen(function* () {
-					const left = yield* bucket.get(SEED_KEY)
-					if (left === null) {
-						return HttpServerResponse.text("Nothing to restore", { status: 404 })
-					}
-					const backup = Option.getOrUndefined(
-						Schema.decodeOption(Schema.fromJsonString(Backup))(yield* left.text()),
-					)
-					if (backup === undefined) {
-						return HttpServerResponse.text("That is not a backup", { status: 400 })
-					}
-					yield* asking(() => board.restore(backup))
-					yield* bucket.delete([SEED_KEY])
-					return HttpServerResponse.text("Restored", { status: 200 })
-				}).pipe(
-					Effect.catchTag("Refused", (refused) =>
-						Effect.succeed(
-							HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] }),
-						),
-					),
-					Effect.orElseSucceed(() =>
-						HttpServerResponse.text("The backup couldn't be read", { status: 502 }),
-					),
-				)
+				const connect = makeConnectRoute(board)
+				const seed = makeSeedRoute(board, bucket)
 				return {
 					fetch: Effect.gen(function* () {
 						const request = yield* HttpServerRequest
