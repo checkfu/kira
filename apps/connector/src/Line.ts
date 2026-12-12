@@ -27,6 +27,7 @@ const Sessions = Schema.Struct({
 			title: Schema.String,
 			harness: Schema.String,
 			terminal: Schema.NullOr(Schema.String),
+			state: Schema.optionalKey(Schema.NullOr(Schema.String)),
 			prompt: Schema.optionalKey(Schema.NullOr(Schema.String)),
 		}),
 	),
@@ -54,6 +55,14 @@ export const kiraOf = (kept: Kept): Kira => {
 				kiraError("Kira's sessions were not understood"),
 			),
 		).pipe(Effect.map(({ sessions }): ReadonlyArray<MachineSession> => sessions)),
+		told: (session, state) =>
+			Effect.asVoid(
+				call(
+					HttpClientRequest.post(`${kept.door}/machine/told`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({ session, state }),
+					),
+				),
+			),
 		placed: (session, terminal) =>
 			Effect.asVoid(
 				call(

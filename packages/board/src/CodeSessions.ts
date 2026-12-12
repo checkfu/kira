@@ -53,6 +53,14 @@ export type CodeSessionField = typeof CodeSessionField.Type
  * Checkfu, or in a terminal on its owner's machine: then `machine` is set,
  * and there is no model or Checkfu run. Its prompt, if it has one, is what its agent is asked first.
  */
+/**
+ * How a session's coding agent stands in its terminal, as its machine last
+ * said: at work, waiting on its person (a question, a permission), idle at
+ * its prompt, or ended with its terminal.
+ */
+export const CodeState = Schema.Literals(["working", "waiting", "idle", "ended"])
+export type CodeState = typeof CodeState.Type
+
 export const CodeSession = Schema.Struct({
 	id: Id,
 	owner: Email,
@@ -68,6 +76,8 @@ export const CodeSession = Schema.Struct({
 	machine: Schema.NullOr(MachineId),
 	/** Its terminal there; null until the machine has started it. */
 	terminal: Schema.NullOr(TerminalAddress),
+	/** How it stands on its machine; null on Checkfu, and until its machine has said. */
+	state: Schema.NullOr(CodeState),
 	/** Why its run did not start; null once it has, or while it is starting. */
 	failure: Schema.NullOr(CodeStartFailure),
 	archived: Schema.Boolean,
@@ -122,7 +132,7 @@ export type CodeSessionFilter = typeof CodeSessionFilter.Type
 const Row = Schema.Struct({ ...CodeSession.fields, archived: Flag })
 const ListedRow = Schema.Struct({ ...CodeSessionListed.fields, archived: Flag })
 const COLUMNS =
-	"id, owner, title, project, harness, model, checkfu, machine, terminal, failure, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, model, checkfu, machine, terminal, state, failure, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
@@ -303,6 +313,23 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 					return id
 				}),
 			),
+
+		/**
+		 * Its machine says how its coding agent stands. A reading, not a change
+		 * anyone made: it is kept on the session and writes no history. Once a
+		 * session has ended it stays ended.
+		 */
+		told: (id: string, state: CodeState, actor: Actor, at: number): CodeSession => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.machine === null || session.terminal === null || !Schema.is(CodeState)(state)) {
+				throw refusal("BadInput")
+			}
+			if (session.state !== state && session.state !== "ended") {
+				sql.run("UPDATE code_sessions SET state = ?, updated_at = ? WHERE id = ?", state, at, id)
+			}
+			return existing(id)
+		},
 
 		/**
 		 * The one way to a terminal: through its session. Anyone in the

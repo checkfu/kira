@@ -1,8 +1,8 @@
 import type { Board } from "@kira/board/Board"
-import { TerminalAddress } from "@kira/board/CodeSessions"
+import { CodeState, TerminalAddress } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
-import { isRefused } from "@kira/board/Refused"
+import { isRefused, refusal } from "@kira/board/Refused"
 import type { RefusalTag } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
@@ -29,13 +29,14 @@ import * as Schema from "effect/Schema"
  *
  *   GET  /machine/sessions   the live sessions on this machine → { sessions }
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
+ *   POST /machine/told       { session, state }: how the session's coding agent stands
  *
  * A machine is connected in Kira the first time its sign-in is used: the
  * door names it, its owner and what it called itself, and the board makes
  * its row then. A sign-in that is never used leaves nothing behind.
  *
  * A machine acts as nobody but its owner, and only to say where a session's
- * terminal is. It reads no task, message or file, and nothing of a terminal
+ * terminal is and how it stands. It reads no task, message or file, and nothing of a terminal
  * passes through here.
  */
 
@@ -89,6 +90,7 @@ export const nameIn = (headers: Headers.Headers) => {
 }
 
 const Placed = Schema.Struct({ session: Schema.String, terminal: TerminalAddress })
+const Told = Schema.Struct({ session: Schema.String, state: CodeState })
 
 export const makeMachineRoutes = (board: Board) => {
 	/**
@@ -129,6 +131,7 @@ export const makeMachineRoutes = (board: Board) => {
 				title: session.title,
 				harness: session.harness,
 				terminal: session.terminal,
+				state: session.state,
 				// what to ask first, only until its terminal has started
 				prompt: session.terminal === null ? session.prompt : null,
 			})),
@@ -154,7 +157,7 @@ export const makeMachineRoutes = (board: Board) => {
 			gated(() => {
 				// its own machine's word only: a session on another machine is not this one's to place
 				if (board.code.get(session)?.machine !== caller.machine.id) {
-					throw new Error("Not this machine's session")
+					throw refusal("NotYours", "That session is not on this machine.")
 				}
 				return {
 					terminal: board.code.placed(session, terminal, caller.owner, `placed:${session}`)
@@ -162,6 +165,34 @@ export const makeMachineRoutes = (board: Board) => {
 				}
 			}),
 			(done) => ({ terminal: done.terminal }),
+		)
+	})
+	const told = Effect.gen(function* () {
+		const caller = yield* calling
+		if (!caller.ok) {
+			return answer(caller, () => null)
+		}
+		const request = yield* HttpServerRequest
+		const at = yield* Clock.currentTimeMillis
+		const body = yield* Effect.option(
+			Effect.flatMap(request.json, Schema.decodeUnknownEffect(Told)),
+		)
+		if (Option.isNone(body)) {
+			return HttpServerResponse.jsonUnsafe(
+				{ error: "Name a session and how it stands" },
+				{ status: 400 },
+			)
+		}
+		const { session, state } = body.value
+		return answer(
+			gated(() => {
+				// its own machine's word only
+				if (board.code.get(session)?.machine !== caller.machine.id) {
+					throw refusal("NotYours", "That session is not on this machine.")
+				}
+				return { state: board.code.told(session, state, caller.owner, at).state }
+			}),
+			(done) => ({ state: done.state }),
 		)
 	})
 	return {
@@ -192,6 +223,9 @@ export const makeMachineRoutes = (board: Board) => {
 			}
 			if (path === "/machine/placed" && method === "POST") {
 				return Option.some(placed)
+			}
+			if (path === "/machine/told" && method === "POST") {
+				return Option.some(told)
 			}
 			return Option.none()
 		},

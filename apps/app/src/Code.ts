@@ -209,6 +209,25 @@ export class OpenCode extends Command.Service<OpenCode>()("kira/OpenCode", {
 	)
 }
 
+/**
+ * Reads the sessions again. How a session stands on its machine is a reading
+ * the machine sends, not a change, so no pulse tells a page of it: the screens
+ * that show it ask again while a session may still move.
+ */
+export class RefreshCode extends Command.Service<RefreshCode>()("kira/RefreshCode", {
+	args: {},
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(() =>
+			Effect.asVoid(Effect.all([TeamCodeSessions.invalidate(), CodeSessions.invalidate()])),
+		),
+	)
+}
+
+/** How often a screen asks how the sessions on machines stand. */
+export const CODE_WATCH = "5 seconds"
+
 export const MachineRevoked = Schema.TaggedStruct("MachineRevoked", {
 	error: Schema.NullOr(Schema.String),
 })

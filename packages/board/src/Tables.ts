@@ -425,4 +425,9 @@ CREATE TABLE imports (
 	ended_at INTEGER
 );
 `,
+	`
+-- How a session's coding agent stands on its machine, as the machine last said:
+-- working, waiting (it asks its person something), idle, or ended. Null until said.
+ALTER TABLE code_sessions ADD COLUMN state TEXT;
+`,
 ]
