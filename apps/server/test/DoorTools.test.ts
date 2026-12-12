@@ -109,6 +109,10 @@ describe("the door's tools", () => {
 				assert.include(yield* said(tools.handle("search", {})), sentence)
 				assert.include(yield* said(tools.handle("whoami", {})), '"mentions":1')
 				// reading them is the answer that no longer says so
+				// the reviews say the pull requests waiting, from outside, and leave the mentions unread
+				const reviews = yield* said(tools.handle("get", { reviews: true }))
+				assert.include(reviews, '"reviews":{"pullRequests":[],"more":false,"outside":true}')
+				assert.include(reviews, sentence)
 				const read = yield* said(tools.handle("get", { mentions: true }))
 				assert.include(read, '"id":"m1"')
 				assert.notInclude(read, '"waiting"')

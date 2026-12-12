@@ -12,6 +12,7 @@ import {
 	DocSummary,
 	CodeInFull,
 	MentionsRead,
+	ReviewsRead,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -129,12 +130,18 @@ const Search = Tool.make("search", {
 
 const Get = Tool.make("get", {
 	description:
-		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you. A doc (by its id): its text as markdown, and the base DocWrite takes. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, issues, activity, links, newest updates and thread.",
+		"Read one issue in full by its key, one project by its name, one channel by its name, or one doc by its id; or, with mentions: true, the messages that name you; or, with reviews: true, the open pull requests waiting on a person. A doc (by its id): its text as markdown, and the base DocWrite takes. A channel: its topic and what was said in it. An issue: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, issues, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
 		mentions: Schema.optional(
 			Schema.Boolean.annotate({
 				description:
 					"true reads the messages that name you and you have not read, oldest first, 20 at most, and marks them read",
+			}),
+		),
+		reviews: Schema.optional(
+			Schema.Boolean.annotate({
+				description:
+					"true reads the open pull requests waiting on a person, newest first, with their checks and the issues each fixes",
 			}),
 		),
 		key: Schema.optional(
@@ -164,6 +171,7 @@ const Get = Tool.make("get", {
 		doc: Schema.optional(DocInFull),
 		code: Schema.optional(CodeInFull),
 		mentions: Schema.optional(MentionsRead),
+		reviews: Schema.optional(ReviewsRead),
 		waiting: Waiting,
 	}),
 	failure: DoorRefused,
