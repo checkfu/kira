@@ -240,6 +240,38 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("makes a layer fill its frame, then hug its words", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			const width = HtmlLocator.role("radiogroup", { name: "Width sizing" })
+			yield* page.click(Locator.inside(width, HtmlLocator.role("radio", { name: "Fill" })))
+			yield* page
+				.expect(Locator.inside(width, HtmlLocator.role("radio", { name: "Fill" })))
+				.toHaveAttribute("aria-checked", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the card lays out in a row: filling its width is growing into the space left
+		assert.deepStrictEqual(title()?.styles, {
+			color: "red",
+			"font-size": "20px",
+			"flex-grow": "1",
+			"flex-basis": "0",
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			const width = HtmlLocator.role("radiogroup", { name: "Width sizing" })
+			yield* page.click(Locator.inside(width, HtmlLocator.role("radio", { name: "Hug" })))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(title()?.styles, {
+			color: "red",
+			"font-size": "20px",
+			width: "fit-content",
+		})
+	})
+
 	it("adds a text into the selected frame, selects it, and deletes it with the key", async () => {
 		const { board, layer } = seeded()
 		const inCard = () =>
