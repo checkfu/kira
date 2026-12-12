@@ -1363,6 +1363,9 @@ export const makeDoor = (board: Board) => {
 			const started = board.sessions.codeStarted(actor.by, day)
 			if (
 				board.agents.get(actor.by)?.mayStartCode === true &&
+				// asked of the agent's own row too: this guard does not lean on how it was admitted
+				board.agents.get(actor.by)?.trusted === true &&
+				actor.untrusted !== true &&
 				actor.outside !== true &&
 				started < CODE_STARTS
 			) {

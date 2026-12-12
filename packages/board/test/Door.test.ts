@@ -1181,6 +1181,16 @@ describe("the door", () => {
 				tagOf(() => answer(id, false, person(BEA, 20))),
 				"NotYours",
 			)
+			// an agent never answers, not even one acting for the machine's owner
+			assert.strictEqual(
+				tagOf(() => answer(id, true, call.actor)),
+				"PeopleOnly",
+			)
+			assert.strictEqual(
+				tagOf(() => answer(id, false, call.actor)),
+				"PeopleOnly",
+			)
+			assert.strictEqual(sessions().length, 0)
 			assert.strictEqual(answer(id, true, person(ADA, 21)).state, "used")
 			const [session] = sessions()
 			assert.deepStrictEqual(
@@ -1232,6 +1242,17 @@ describe("the door", () => {
 				"PeopleOnly",
 			)
 			board.agents.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+			// an agent its person doesn't trust is held even so, however it was admitted
+			approvalIn(() => act({ command: "CodeStart", input: start, key: "u" }, call))
+			assert.strictEqual(sessions().length, 0)
+			board.agents.set(CLAUDE, "trusted", true, person(ADA, 5))
+			approvalIn(() =>
+				act(
+					{ command: "CodeStart", input: start, key: "u2" },
+					{ ...call, actor: { ...call.actor, untrusted: true } },
+				),
+			)
+			assert.strictEqual(sessions().length, 0)
 			const done = act(
 				{ command: "CodeStart", input: { ...start, machine: "studio" }, key: "a" },
 				call,
