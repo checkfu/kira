@@ -15,6 +15,8 @@ import {
 	StopImport,
 } from "./Kira.ts"
 import { importChangesHref } from "./routes.ts"
+import { githubKey } from "@kira/board/GitHubKey"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -23,9 +25,10 @@ import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// Import from another tracker: paste its key, say who is who, and watch it come in. The key
-// goes to the workspace in a request of its own and is kept only while the import runs. An
-// import can be stopped at any point; what came in can be undone as one.
+// Import from another tracker, or from GitHub's issues: paste its key (for GitHub, name the
+// repositories, and give a token only for a private one), say who is who, and watch it come in.
+// The key goes to the workspace in a request of its own and is kept only while the import runs.
+// An import can be stopped at any point; what came in can be undone as one.
 
 /** While this section is open, how often it reads the imports again. */
 const WATCH = "3 seconds"
@@ -33,7 +36,11 @@ const WATCH = "3 seconds"
 /** A person there, as a member here or kept as a contact (""). */
 const CONTACT = ""
 
+const Source = Schema.Literals(["tracker", "github"])
+
 const ImportTrackerMessage = UiSchema.TaggedEnum({
+	ChoseSource: { source: Source },
+	TypedRepos: { repos: Schema.String },
 	TypedKey: { key: Schema.String },
 	ClickedStart: {},
 	Started: { error: Schema.NullOr(Schema.String) },
@@ -94,11 +101,24 @@ const endedText = (each: Import) =>
 			? `Stopped after ${each.done} records`
 			: `Failed: ${each.why ?? "it stopped answering"}`
 
-/** The Import section's part for another tracker. */
+/** The repositories typed for a GitHub import. */
+const reposIn = (typed: string) => typed.split(/[\s,]+/u).filter((repo) => repo !== "")
+
+/** Whether the form holds enough to start: a key, or for GitHub at least one repository. */
+const startable = (model: {
+	readonly source: string
+	readonly repos: string
+	readonly key: string
+}) => (model.source === "github" ? reposIn(model.repos).length > 0 : model.key.trim() !== "")
+
+/** The Import section's part for another tracker, or GitHub's issues. */
 export const ImportTracker = Html.component({
 	name: "ImportTracker",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
+		source: Source,
+		/** for GitHub: the repositories, owner/name, one or more */
+		repos: Schema.String,
 		key: Schema.String,
 		busy: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -112,7 +132,15 @@ export const ImportTracker = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ key: "", busy: false, error: null, picks: {}, ticked: [] }),
+	init: () => ({
+		source: "tracker" as const,
+		repos: "",
+		key: "",
+		busy: false,
+		error: null,
+		picks: {},
+		ticked: [],
+	}),
 	subscriptions: () => [
 		Subscription.make("watch", "imports", () =>
 			Stream.tick(WATCH).pipe(Stream.map(() => ImportTrackerMessage.Watched())),
@@ -125,19 +153,26 @@ export const ImportTracker = Html.component({
 				ImportTrackerMessage.Settled({ error: failureText(failure) }),
 		})
 		return ImportTrackerMessage.match(message, {
+			ChoseSource: ({ source }) => $.evolve({ source, key: "", error: null }),
+			TypedRepos: ({ repos }) => $.evolve({ repos, error: null }),
 			TypedKey: ({ key }) => $.evolve({ key, error: null }),
-			ClickedStart: () =>
-				$.model.busy || $.model.key.trim().length === 0
-					? $.model
-					: $.evolve({ busy: true, error: null }).run(
-							StartImport.make({ key: $.model.key }).pipe(
-								Command.map(({ error }) => ImportTrackerMessage.Started({ error })),
-							),
-						),
+			ClickedStart: () => {
+				const github = $.model.source === "github"
+				if ($.model.busy || !startable($.model)) {
+					return $.model
+				}
+				return $.evolve({ busy: true, error: null }).run(
+					StartImport.make(
+						github
+							? { source: "github", key: githubKey(reposIn($.model.repos), $.model.key) }
+							: { key: $.model.key },
+					).pipe(Command.map(({ error }) => ImportTrackerMessage.Started({ error }))),
+				)
+			},
 			// the key leaves the page as soon as the workspace answers, whatever it says
 			Started: ({ error }) =>
 				error === null
-					? $.evolve({ busy: false, key: "", error: null, picks: {}, ticked: [] })
+					? $.evolve({ busy: false, key: "", repos: "", error: null, picks: {}, ticked: [] })
 					: $.evolve({ busy: false, key: "", error }),
 			PickedPerson: ({ id, email }) => $.evolve({ picks: { ...$.model.picks, [id]: email } }),
 			ToggledPrivate: ({ id, on }) =>
@@ -188,24 +223,53 @@ export const ImportTracker = Html.component({
 				.attrs({ disabled: model.busy ? "" : undefined })
 				.on("click", ImportTrackerMessage.ClickedStop({ id }))
 				.children("Stop")
+		const github = model.source === "github"
 		const openView = () => {
 			if (open === undefined) {
 				return [
+					SegmentedControl(h, {
+						key: "source",
+						label: "Import from",
+						size: "sm",
+						value: model.source,
+						options: [
+							{ value: "tracker", label: "Another tracker" },
+							{ value: "github", label: "GitHub issues" },
+						],
+						onChange: (value) =>
+							ImportTrackerMessage.ChoseSource({
+								source: value === "github" ? "github" : "tracker",
+							}),
+					}),
 					h.p
 						.attrs(sx(styles.hint))
 						.children(
-							"Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
+							github
+								? "Name the repositories, owner/name. A public one needs nothing more. For a private one, paste a token that can read its issues: Kira keeps it only while the import runs, then forgets it. Pull requests, labels and milestones stay behind."
+								: "Paste an API key from the tracker you're leaving. Kira keeps it only while the import runs, then forgets it.",
 						),
 					h.form
 						.attrs(sx(styles.row))
 						.on("submit", () => ImportTrackerMessage.ClickedStart())
 						.children(
+							github &&
+								Input(h, { style: styles.grow })
+									.attrs({
+										name: "github-repos",
+										"aria-label": "Repositories",
+										placeholder: "owner/name, owner/other",
+										autocomplete: "off",
+										spellcheck: "false",
+										readonly: model.busy ? "" : undefined,
+									})
+									.value(model.repos)
+									.on("input", ({ value }) => ImportTrackerMessage.TypedRepos({ repos: value })),
 							Input(h, { style: styles.grow })
 								.attrs({
 									type: "password",
-									name: "tracker-key",
-									"aria-label": "API key",
-									placeholder: "API key",
+									name: github ? "github-token" : "tracker-key",
+									"aria-label": github ? "Token, for a private repository" : "API key",
+									placeholder: github ? "Token (private only)" : "API key",
 									autocomplete: "off",
 									spellcheck: "false",
 									readonly: model.busy ? "" : undefined,
@@ -213,7 +277,7 @@ export const ImportTracker = Html.component({
 								.value(model.key)
 								.on("input", ({ value }) => ImportTrackerMessage.TypedKey({ key: value })),
 							Button(h, { size: "sm", emphasis: "outline", type: "submit" })
-								.attrs({ disabled: model.busy || model.key.trim() === "" ? "" : undefined })
+								.attrs({ disabled: model.busy || !startable(model) ? "" : undefined })
 								.children(model.busy ? "Starting…" : "Start"),
 						),
 				]

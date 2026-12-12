@@ -29,7 +29,11 @@ export class RefreshImports extends Command.Service<RefreshImports>()("kira/Refr
  * import runs. Answers with the board's words when it refuses.
  */
 export class StartImport extends Command.Service<StartImport>()("kira/StartImport", {
-	args: { key: Schema.String },
+	args: {
+		key: Schema.String,
+		/** where it reads from: another tracker (the default), or GitHub's issues */
+		source: Schema.optional(Schema.Literals(["tracker", "github"])),
+	},
 	success: Settled,
 	invalidates: () => [ImportsOf],
 }) {
@@ -37,12 +41,16 @@ export class StartImport extends Command.Service<StartImport>()("kira/StartImpor
 		Effect.gen(function* () {
 			const random = yield* SecureRandom.SecureRandom
 			const http = yield* HttpClient.HttpClient
-			return ({ key }) =>
+			return ({ key, source }) =>
 				Effect.gen(function* () {
 					const id = (yield* random.uuidV4()).replaceAll("-", "")
 					const answer = yield* http.execute(
 						HttpClientRequest.post("/api/imports/start").pipe(
-							HttpClientRequest.bodyJsonUnsafe({ id, source: "tracker", key: key.trim() }),
+							HttpClientRequest.bodyJsonUnsafe({
+								id,
+								source: source ?? "tracker",
+								key: key.trim(),
+							}),
 						),
 					)
 					if (answer.status < 300) {
