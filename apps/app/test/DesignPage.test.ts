@@ -579,4 +579,21 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(widened("a", ["b", "c"], "a"), { selected: "b", also: ["c"] })
 		assert.deepStrictEqual(widened("a", [], "a"), { selected: null, also: [] })
 	})
+
+	it("copies a layer's look and puts it on another, by the keys", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.keydown(canvas, "ç", { meta: true, alt: true, code: "KeyC" })
+			yield* page.click(HtmlLocator.role("button", { name: /^Hello there/ }))
+			yield* page.keydown(canvas, "√", { meta: true, alt: true, code: "KeyV" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the title now looks as the card did: its own color and size gone, the card's taken
+		assert.deepStrictEqual(read(board).find((each) => each.id === "title")?.styles, {
+			display: "flex",
+			"background-color": "#ffffff",
+		})
+	})
 })
