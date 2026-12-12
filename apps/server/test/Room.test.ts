@@ -295,9 +295,6 @@ describe("who is here", () => {
 		removed.add(BEN)
 		room.checked()
 		assert.deepStrictEqual(closed, [ben.seat.tab, benElsewhere.seat.tab])
-		assert.deepStrictEqual(ada.heard.map((text) => JSON.parse(text)).at(-1), {
-			here: DOC,
-			people: [ADA],
-		})
+		assert.deepStrictEqual(ada.heard.at(-1), toldOf(DOC, [ADA]))
 	})
 })
