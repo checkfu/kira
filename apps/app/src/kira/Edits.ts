@@ -102,7 +102,15 @@ export const ISSUE_FIELDS = [
 	"delegate",
 ] as const
 
-export const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
+export const PROJECT_FIELDS = [
+	"title",
+	"status",
+	"priority",
+	"start",
+	"target",
+	"repo",
+	"lead",
+] as const
 
 /** One field of an issue, from what the screen showed to what the person chose. */
 export const editIssue = (

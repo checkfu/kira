@@ -2,6 +2,9 @@ import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Issues.ts"
 import { makeBoard } from "../src/Board.ts"
+import { repoFrom, repoName } from "../src/Projects.ts"
+import { migrate } from "../src/Sql.ts"
+import { MIGRATIONS } from "../src/Tables.ts"
 import { updateType } from "../src/Updates.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -203,6 +206,60 @@ describe("issues", () => {
 })
 
 describe("projects", () => {
+	it("keeps where its code is: a repository's whole address, set and taken away, told in its history", () => {
+		const { projects, history } = board()
+		projects.create({ id: "p1", title: "Launch" }, ada(1), "k1")
+		assert.strictEqual(projects.get("p1")?.repo, null)
+		const REPO = "https://github.com/acme/api"
+		assert.strictEqual(projects.edit("p1", "repo", null, REPO, ada(2), "k2").repo, REPO)
+		// lists carry it, for a screen that starts a session in the project
+		assert.strictEqual(projects.list({}, { take: 10 }).entries[0]?.repo, REPO)
+		// nothing but a repository's address: not a part of one, another site, or one with more on it
+		for (const not of [
+			"acme/api",
+			"https://github.com/acme",
+			"https://github.com/acme/api/tree/main",
+			"https://github.com/acme/api.git",
+			"https://github.com/acme/..",
+			"http://github.com/acme/api",
+			"https://github.com.evil.example/acme/api",
+			"https://token@github.com/acme/api",
+			"https://github.com/acme/api?x=1",
+			"https://github.com/acme/api ",
+		]) {
+			refused("BadInput", () => projects.edit("p1", "repo", REPO, not, ada(3), `bad:${not}`))
+		}
+		assert.strictEqual(projects.get("p1")?.repo, REPO)
+		assert.strictEqual(projects.edit("p1", "repo", REPO, null, ada(4), "k4").repo, null)
+		assert.deepStrictEqual(
+			history("project", "p1")
+				.filter((line) => line.field === "repo")
+				.map((line) => [line.was, line.now]),
+			[
+				[null, REPO],
+				[REPO, null],
+			],
+		)
+		// what a person pastes is tidied to it; what is not one stays not one
+		assert.strictEqual(repoFrom(" https://github.com/acme/api.git/ "), REPO)
+		assert.strictEqual(repoFrom("github.com/acme/api"), undefined)
+		assert.strictEqual(repoName(REPO), "acme/api")
+	})
+
+	it("a workspace from before projects had a repository keeps its projects, with none", () => {
+		const sql = memory()
+		const at = MIGRATIONS.findIndex((migration) =>
+			migration.includes("ALTER TABLE projects ADD COLUMN repo"),
+		)
+		assert.strictEqual(at, MIGRATIONS.length - 1)
+		migrate(sql, MIGRATIONS.slice(0, at))
+		sql.run(
+			"INSERT INTO projects (id, title, status, priority, created_at, updated_at) VALUES ('p1', 'Launch', 'started', 'none', 1, 1)",
+		)
+		const { projects } = makeBoard(sql)
+		assert.deepStrictEqual([projects.get("p1")?.title, projects.get("p1")?.repo], ["Launch", null])
+	})
+
 	it("lists projects with their issues counted, found by name, words and ids", () => {
 		const { issues, projects } = board()
 		projects.create({ id: "p1", title: "Launch Site" }, ada(1), "k1")

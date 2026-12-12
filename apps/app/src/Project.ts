@@ -20,6 +20,7 @@ export interface ProjectChange {
 	readonly lead?: string | null
 	readonly start?: Day | null
 	readonly target?: Day | null
+	readonly repo?: string | null
 }
 
 export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals

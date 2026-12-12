@@ -5,7 +5,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
 import { CheckfuError } from "../src/Checkfu.ts"
-import { attemptOf, BRIEF_END, startRun } from "../src/CodeRuns.ts"
+import { attemptOf, BRIEF_END, briefOf, startRun } from "../src/CodeRuns.ts"
 
 const ADA = "ada@example.com"
 const ada = person(ADA, 1)
@@ -23,10 +23,18 @@ const memory = (): Sql => {
 
 /** A Checkfu that answers each start with the next of `answers`, and keeps what it was asked. */
 const checkfuAnswering = (answers: ReadonlyArray<string | number>) => {
-	const asked: Array<{ readonly attempt: string; readonly text: string }> = []
-	const start = (options: { readonly attempt: string; readonly text: string }) => {
+	const asked: Array<{
+		readonly attempt: string
+		readonly text: string
+		readonly repo?: string | undefined
+	}> = []
+	const start = (options: {
+		readonly attempt: string
+		readonly text: string
+		readonly repo?: string | undefined
+	}) => {
 		const answer = answers[asked.length]
-		asked.push({ attempt: options.attempt, text: options.text })
+		asked.push({ attempt: options.attempt, text: options.text, repo: options.repo })
 		return typeof answer === "string"
 			? Effect.succeed(answer)
 			: Effect.fail(new CheckfuError({ status: answer ?? 500, message: "no" }))
@@ -90,6 +98,29 @@ describe("starting a run", () => {
 			assert.include(asked[0]?.text ?? "", "KIR-1 Write the page (backlog)")
 			assert.isTrue(asked[0]?.text.endsWith(`${BRIEF_END}Build it`))
 		}),
+	)
+
+	it.effect(
+		"mounts its project's repository, and tells the agent where it is and which branch is its own",
+		() =>
+			Effect.gen(function* () {
+				const { board, session } = started()
+				const first = checkfuAnswering(["cf_1"])
+				// a project with no repository: an empty workspace, and no word of one
+				assert.notInclude(briefOf(board, "p", "s1"), "repository")
+				board.projects.edit("p", "repo", null, "https://github.com/acme/api", ada, "k4")
+				yield* startRun(board, first.checkfu, session, ada)
+				assert.strictEqual(first.asked[0]?.repo, "https://github.com/acme/api")
+				const text = first.asked[0]?.text ?? ""
+				assert.include(text, "acme/api, is cloned at /workspace/api.")
+				assert.include(text, "a branch named kira/s1")
+				assert.include(text, "Never push to the repository's default branch")
+				// a session with no project has none
+				const bare = board.code.host({ id: "s2", title: "Go", prompt: "Hi" }, ada, "k5")
+				const second = checkfuAnswering(["cf_2"])
+				yield* startRun(board, second.checkfu, bare, ada)
+				assert.strictEqual(second.asked[0]?.repo, undefined)
+			}),
 	)
 
 	it.effect(

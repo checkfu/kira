@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { MachineHarness, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { MachineHarness, pushesTo, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { harnessLabel, HARNESSES, StartCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeModels, HostCode, modelLabel } from "./CodeRun.ts"
@@ -368,13 +368,17 @@ export const StartSession = Html.component({
 					},
 				}),
 				// said before the first word is typed: a session is the team's to read
-				h.p
-					.attrs({ role: "note", ...sx(styles.note, styles.shared) })
-					.children(
-						onHost
-							? `Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`
-							: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
-					),
+				h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
+					onHost
+						? [
+								`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`,
+								// a project with a repository: starting lets the session push a branch there
+								...liveProjectsOf(h.queries.projects)
+									.filter((project) => project.id === h.props.project && project.repo !== null)
+									.map((project) => pushesTo(project.repo ?? "")),
+							].join(" ")
+						: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
+				),
 			)
 		},
 	})

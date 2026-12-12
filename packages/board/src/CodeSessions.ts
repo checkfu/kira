@@ -45,6 +45,16 @@ export const NO_HOST = "Coding sessions are not set up on this workspace."
 export const SENT_TO_HOST =
 	"What is asked is sent to the agents' host, and with a project its description and the titles of up to 200 of its issues."
 
+/**
+ * What a session with a repository may do there, said wherever one is started
+ * or agreed to: a yes allows it.
+ */
+export const pushesTo = (repo: string): string =>
+	`It works on ${repo.slice("https://github.com/".length)} and can push a branch to it.`
+
+/** The branch a session pushes its work to: its own, never the repository's default. */
+export const branchOf = (session: string): string => `kira/${session}`
+
 /** The model a hosted session runs on, as the host names it. */
 export const CodeModel = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 

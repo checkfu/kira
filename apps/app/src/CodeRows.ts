@@ -25,7 +25,7 @@ export const readingOf = (
 ): Pick<WorkspaceRow, "status" | "activity"> => {
 	switch (life._tag) {
 		case "Starting": {
-			return { status: "setup", activity: "Starting on its machine" }
+			return { status: "setup", activity: "Starting" }
 		}
 		case "NotStarted": {
 			return { status: "stopped", activity: "Didn't start" }

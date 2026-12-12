@@ -884,4 +884,6 @@ CREATE TRIGGER messages_removed_asked_in AFTER DELETE ON messages BEGIN
 	UPDATE approvals SET asked_in = NULL WHERE asked_in = old.id;
 END;
 `,
+	// a project's repository, which its coding sessions work on
+	"ALTER TABLE projects ADD COLUMN repo TEXT;",
 ]

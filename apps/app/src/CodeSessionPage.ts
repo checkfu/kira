@@ -1,3 +1,5 @@
+import { branchOf } from "@kira/board/CodeSessions"
+import { repoName } from "@kira/board/Projects"
 import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -301,24 +303,36 @@ export const CodeSessionPage = Html.component({
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
 			const state = working ? "working" : run === "failed" ? "didn't start" : "ready for you"
 			return h.div.attrs(sx(styles.session)).children(
-				h.header
-					.attrs(sx(styles.header))
-					.children(
-						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+				h.header.attrs(sx(styles.header)).children(
+					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+					project !== undefined &&
+						h.a
+							.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
+							.children(FrameIcon(h, "target", 12), project.title),
+					// its own branch on the project's repository: there once the agent has pushed
+					card !== undefined &&
 						project !== undefined &&
-							h.a
-								.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
-								.children(FrameIcon(h, "target", 12), project.title),
-						h.span.attrs(sx(styles.grow)),
-						card !== undefined &&
-							h.span
-								.attrs(sx(styles.byline))
-								.children(
-									h.span.attrs(sx(styles.person)).children(person),
-									` via ${harnessLabel(card.harness)}, ${state}`,
-								),
-						label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
-					),
+						project.repo !== null &&
+						run === "running" &&
+						h.a
+							.attrs({
+								href: `${project.repo}/tree/${branchOf(card.id)}`,
+								target: "_blank",
+								rel: "noreferrer",
+								"aria-label": `Its branch on ${repoName(project.repo)}`,
+								...sx(styles.chip),
+							})
+							.children(FrameIcon(h, "branch", 12), repoName(project.repo)),
+					h.span.attrs(sx(styles.grow)),
+					card !== undefined &&
+						h.span
+							.attrs(sx(styles.byline))
+							.children(
+								h.span.attrs(sx(styles.person)).children(person),
+								` via ${harnessLabel(card.harness)}, ${state}`,
+							),
+					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
+				),
 				h.div.attrs(sx(styles.viewport)).children(
 					ConversationViewport(h, {
 						key: h.props.id,

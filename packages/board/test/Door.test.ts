@@ -1552,6 +1552,8 @@ describe("the door", () => {
 			]) {
 				assert.include(card?.shown ?? "", line)
 			}
+			// no repository on the project: nothing is said of pushing
+			assert.notInclude(card?.shown ?? "", "push")
 			assert.include(card?.why ?? "", "on Kira's host")
 			// the yes is its person's alone, as for a machine
 			assert.strictEqual(
@@ -1568,6 +1570,19 @@ describe("the door", () => {
 			assert.deepStrictEqual(
 				board.code.unstarted(10).map((each) => each.id),
 				[session?.id],
+			)
+		})
+
+		it("says on the card that a session in a project with a repository can push a branch to it", () => {
+			const { act, board, call } = door(true)
+			board.projects.create({ id: "p", title: "Launch" }, person(ADA, 2), "p")
+			board.projects.edit("p", "repo", null, "https://github.com/acme/api", person(ADA, 3), "r")
+			const id = approvalIn(() =>
+				act({ command: "CodeStart", input: { ...start, project: "Launch" }, key: "s" }, call),
+			)
+			assert.include(
+				board.approvals.get(id)?.shown ?? "",
+				"It works on acme/api and can push a branch to it.",
 			)
 		})
 
