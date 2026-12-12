@@ -168,6 +168,16 @@ describe("comments on a doc", () => {
 			"BadInput",
 		)
 		assert.strictEqual(made.messages.get("tm")?.resolved, false)
+		// settling and reopening are not edits: the words are as posted
+		assert.isNull(made.messages.get("m1")?.editedAt)
+		made.messages.edit("tm", "archived", false, true, ada(3510), key())
+		made.messages.edit("tm", "archived", true, false, ada(3520), key())
+		assert.isNull(made.messages.get("tm")?.editedAt)
+		made.messages.edit("tm", "body", "On the task", "On the task, again", ada(3530), key())
+		assert.deepStrictEqual(
+			made.messages.thread("task", "t").map((message) => message.editedAt),
+			[3530],
+		)
 		// only its writer changes its words still
 		assert.strictEqual(
 			tagOf(() => made.messages.edit("m1", "body", "Why?", "Mine", ben(3600), key())),

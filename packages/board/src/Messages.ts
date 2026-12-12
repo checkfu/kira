@@ -54,7 +54,10 @@ export const Message = Schema.Struct({
 	/** A doc's comment thread is settled: set on its first message, and only there. */
 	resolved: Schema.Boolean,
 	createdAt: Schema.Int,
+	/** When anything of it last changed: its words, or that it was retracted, restored or settled. */
 	updatedAt: Schema.Int,
+	/** When its words were last changed after it was posted; null while they are as posted. */
+	editedAt: Schema.NullOr(Schema.Int),
 })
 export type Message = typeof Message.Type
 
@@ -105,7 +108,8 @@ const AS_STORED = {
 const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED })
 const COLUMNS =
-	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, created_at AS createdAt, updated_at AS updatedAt"
+	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, created_at AS createdAt, updated_at AS updatedAt, " +
+	"(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt"
 /** A row as the message it is. */
 const shaped = <R extends typeof MessageRow.Type>({ spotAt, ...row }: R) => ({
 	...row,
@@ -366,6 +370,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					messages.author, messages.by, messages.body,
 					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
+					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
 					COALESCE(tasks.title, projects.title, channels.title, docs.title) AS homeTitle, tasks.number AS homeNumber
 				FROM messages
 				LEFT JOIN tasks ON messages.home_type = 'task' AND tasks.id = messages.home
