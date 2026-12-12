@@ -1,5 +1,6 @@
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { DocKind } from "@kira/board/Docs"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText } from "./Kira.ts"
@@ -16,20 +17,45 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	Went: {},
 })
 
-/** Docs with none open: where to start. With no docs yet it says so, and starts the first. */
+/** What differs between docs and design files: the words, the picture, and where a new one opens. */
+const KINDS = {
+	doc: {
+		heading: "Docs",
+		create: "New doc",
+		none: "No docs yet",
+		pick: "Pick a doc",
+		noneHint:
+			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue.",
+		pickHint: "Docs are in the sidebar. Start one there with New doc.",
+		route: (id: string) => AppRoute.Doc({ params: { id } }),
+	},
+	design: {
+		heading: "Designs",
+		create: "New design",
+		none: "No designs yet",
+		pick: "Pick a design",
+		noneHint:
+			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue.",
+		pickHint: "Designs are in the sidebar. Start one there with New design.",
+		route: (id: string) => AppRoute.Design({ params: { id } }),
+	},
+} as const
+
+/** Docs (or design files) with none open: where to start. With none yet it says so, and starts the first. */
 export const DocsPage = Html.component({
 	name: "DocsPage",
 	reads: { locale: localeSource },
+	props: Schema.Struct({ kind: DocKind }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DocsPageMessage,
-	queries: { docs: { query: Docs, args: () => ({ filter: {} }) } },
+	queries: { docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) } },
 }).make({
 	init: () => ({ error: null }),
 	update: ($, message) =>
 		DocsPageMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { title: "Untitled" } }).pipe(
+					CreateDoc.make({ doc: { kind: $.props.kind, title: "Untitled" } }).pipe(
 						Command.match({
 							onSuccess: (doc) => DocsPageMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>
@@ -41,30 +67,29 @@ export const DocsPage = Html.component({
 				id === null
 					? $.evolve({ error: reason })
 					: $.run(
-							Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
+							Router.push(AppRoute, KINDS[$.props.kind].route(id)).pipe(
 								Command.as(DocsPageMessage.Went()),
 							),
 						),
 			Went: () => $.model,
 		}),
-	head: () => [Head.title("Docs")],
+	head: ({ props }) => [Head.title(KINDS[props.kind].heading)],
 	view: (h, model) => {
+		const kind = KINDS[h.props.kind]
 		const docs = Option.getOrUndefined(AsyncResult.value(h.queries.docs))
 		// archived docs are not in the sidebar: with only those, there is still none to pick
 		const none = docs !== undefined && !docs.some((doc) => !doc.archived)
 		return Page(
 			h,
-			{ trail: [{ label: "Docs" }] },
+			{ trail: [{ label: kind.heading }] },
 			PageColumn(
 				h,
 				{ width: "reading" },
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				docs !== undefined &&
 					EmptyState(h, {
-						title: none ? "No docs yet" : "Pick a doc",
-						hint: none
-							? "Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue."
-							: "Docs are in the sidebar. Start one there with New doc.",
+						title: none ? kind.none : kind.pick,
+						hint: none ? kind.noneHint : kind.pickHint,
 						art: "docs",
 						density: "comfortable",
 						placement: "page",
@@ -72,7 +97,7 @@ export const DocsPage = Html.component({
 							? {
 									actions: Button(h, { size: "sm" })
 										.on("click", DocsPageMessage.ClickedNew())
-										.children("New doc"),
+										.children(kind.create),
 								}
 							: {}),
 					}),

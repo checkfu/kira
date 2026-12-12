@@ -1,0 +1,133 @@
+import { FIRST_PAGE } from "@kira/board/Designs"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { DesignPage } from "../src/design/DesignPage.ts"
+import { DocsSidebar } from "../src/DocsSidebar.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A design file's page and its sidebar on a real board: the canvas is the board's layers drawn
+// as elements, and a frame added on the page is in the board after.
+
+/** The page as the shell draws it: inside the words, the clock and the toasts. */
+const File = Html.component({
+	name: "File",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									DocsSidebar(h, { key: "designs", props: { kind: "design", current: "f" } }),
+									DocsSidebar(h, { key: "docs", props: { kind: "doc", current: null } }),
+									DesignPage(h, { key: "page", props: { id: "f" } }),
+								),
+						}),
+				}),
+		}),
+})
+
+const seeded = () =>
+	world((board) => {
+		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		board.docs.create({ id: "d", title: "Launch plan" }, person(BEA, 3), "k2")
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o1",
+					_tag: "AddLayer",
+					layer: "card",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+					name: "Card",
+					styles: { display: "flex", "background-color": "#ffffff" },
+				},
+				{
+					id: "o2",
+					_tag: "AddLayer",
+					layer: "title",
+					kind: "text",
+					home: { parent: "card" },
+					place: "i",
+					content: "Hello there",
+					styles: { color: "red", "font-size": "20px" },
+				},
+			],
+			person(BEA, 4),
+		)
+	})
+
+const topFrames = (board: ReturnType<typeof world>["board"]) =>
+	board.designs
+		.edit("f", 0, [], person(BEA, 9))
+		.layers.filter((layer) => layer.parent === null)
+		.map((layer) => layer.name)
+
+describe("a design file's page", () => {
+	it("lists design files apart from docs, and draws the file's layers", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// each sidebar lists its own kind
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("navigation", { name: "Designs" }),
+						Locator.text("Home screen"),
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("navigation", { name: "Docs" }),
+						Locator.text("Launch plan"),
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("navigation", { name: "Docs" }),
+						Locator.text("Home screen"),
+					),
+				)
+				.toBeAbsent()
+			// the canvas: the page, the frame by its name, and the words in it
+			yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(Locator.text("Card")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("adds a frame to the page, and the board holds it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a frame" }))
+			yield* page.expect(Locator.text("Frame 2")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(topFrames(board), ["Card", "Frame 2"])
+	})
+})
