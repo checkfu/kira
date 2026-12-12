@@ -772,7 +772,7 @@ const drawBlock = (
 			node.append(card)
 			if (e.uploading === true) node.append(uploadRow(words))
 			if (e.actions !== undefined && e.actions.length > 0) {
-				const row = el("div", classOf(blockStyles.uploadRow))
+				const row = el("div", classOf(blockStyles.embedActions))
 				row.setAttribute("role", "group")
 				row.setAttribute("aria-label", e.title)
 				for (const action of e.actions) {

@@ -378,6 +378,33 @@ export const blockStyles = stylex.create({
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
 	},
+	// a card with actions: they hang under it, so the block is what they are placed against
+	embedActing: { position: "relative" },
+	// a card's actions: over the line below, shown while the card is under the pointer or holds focus
+	// (always where there is no pointer to hover with), so they take no room and move nothing
+	embedActions: {
+		position: "absolute",
+		insetInlineStart: 0,
+		insetBlockStart: "100%",
+		zIndex: 1,
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
+		marginBlockStart: `calc(-1 * ${space.xs})`,
+		padding: space.xs,
+		borderRadius: corner.control,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.panel,
+		boxShadow: elevation.card,
+		userSelect: "none",
+		opacity: { default: 1, "@media (hover: hover) and (pointer: fine)": { default: 0, [stylex.when.ancestor(":hover")]: 1, ":focus-within": 1 } },
+		pointerEvents: { default: null, "@media (hover: hover) and (pointer: fine)": { default: "none", [stylex.when.ancestor(":hover")]: "auto", ":focus-within": "auto" } },
+		transitionProperty: "opacity",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.ease,
+	},
 	embedKind: {
 		flexShrink: 0,
 		display: "inline-flex",
@@ -739,6 +766,9 @@ export const blockStyle = (block: Block, first: boolean, hidden: boolean): Reado
 		block.type === "table" && blockStyles.tableBlock,
 		// its + show while the table is under the pointer
 		block.type === "table" && stylex.defaultMarker(),
+		// a card's actions show while the card is under the pointer
+		block.type === "embed" && (block.embed?.actions?.length ?? 0) > 0 && blockStyles.embedActing,
+		block.type === "embed" && (block.embed?.actions?.length ?? 0) > 0 && stylex.defaultMarker(),
 		colorStyle(block),
 		block.synced !== undefined && blockStyles.synced,
 		first && blockStyles.first,
@@ -1130,7 +1160,7 @@ export const BlocksView = <M>(
 						e.actions !== undefined &&
 							e.actions.length > 0 &&
 							h.div
-								.attrs({ role: "group", "aria-label": e.title, ...sx(blockStyles.uploadRow) })
+								.attrs({ role: "group", "aria-label": e.title, ...sx(blockStyles.embedActions) })
 								.children(...e.actions.map((action) => h.button.attrs({ type: "button", "data-action": "embed-action", "data-id": action.id, ...sx(blockStyles.uploadButton) }).children(action.label))),
 					)
 			}
