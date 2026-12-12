@@ -36,6 +36,16 @@ const tagOf = (work: () => void) => {
 	return Result.isFailure(result) ? result.failure.refused : "answered"
 }
 
+/** The id of the approval a held command asks for. */
+const approvalIn = (work: () => void): string => {
+	const result = answering(work)
+	assert.strictEqual(
+		Result.isFailure(result) ? result.failure.refused : "answered",
+		"NeedsApproval",
+	)
+	return /approval (\S+),/u.exec(Result.isFailure(result) ? result.failure.reason : "")?.[1] ?? ""
+}
+
 /** A batch of new tasks, every other one with a key of its own. */
 const batch = (from: number, count: number) => ({
 	commands: Array.from({ length: count }, (_, i) => ({
@@ -410,7 +420,7 @@ describe("the door", () => {
 			door: "mcp",
 			marked: false,
 		})
-		assert.strictEqual(describe().commands.length, 41)
+		assert.strictEqual(describe().commands.length, 42)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1128,6 +1138,137 @@ describe("the door", () => {
 			[undefined, true],
 		)
 		assert.strictEqual(board.agents.marked(CLAUDE, at + 3), "# general")
+	})
+
+	describe("CodeStart: an agent starts a coding session on its person's machine", () => {
+		const BEA = "bea@example.com"
+		const MAC = `machine_${"a".repeat(32)}`
+		const HERS = `machine_${"b".repeat(32)}`
+		const start = { prompt: "Fix the flaky test", harness: "claude-code" }
+		const setup = () => {
+			const made = door()
+			const { board } = made
+			board.people.invite(BEA, person(ADA, 2))
+			board.people.join(BEA, "Bea", person(BEA, 3))
+			board.machines.connect({ id: MAC, name: "Studio" }, person(ADA, 4))
+			board.machines.connect({ id: HERS, name: "Laptop" }, person(BEA, 4))
+			const sessions = () => board.code.list(null, {}, { take: 50 }).entries
+			return { ...made, sessions, approvalIn }
+		}
+
+		it("waits for its person's yes, and runs exactly what they read", () => {
+			const { act, answer, board, call, sessions, approvalIn } = setup()
+			const id = approvalIn(() => act({ command: "CodeStart", input: start, key: "s" }, call))
+			assert.strictEqual(sessions().length, 0)
+			const card = board.approvals.get(id)
+			assert.include(card?.shown ?? "", "Machine: Studio")
+			assert.include(card?.shown ?? "", "Tool: claude-code")
+			assert.include(card?.shown ?? "", "Fix the flaky test")
+			// the same key with other words is another question: nothing of it runs
+			approvalIn(() =>
+				act(
+					{ command: "CodeStart", input: { ...start, prompt: "Delete everything" }, key: "s" },
+					call,
+				),
+			)
+			assert.strictEqual(sessions().length, 0)
+			// someone else may not answer, yes or no: it is her machine and her tool
+			assert.strictEqual(
+				tagOf(() => answer(id, true, person(BEA, 20))),
+				"NotYours",
+			)
+			assert.strictEqual(
+				tagOf(() => answer(id, false, person(BEA, 20))),
+				"NotYours",
+			)
+			assert.strictEqual(answer(id, true, person(ADA, 21)).state, "used")
+			const [session] = sessions()
+			assert.deepStrictEqual(
+				[session?.owner, session?.machine, session?.harness, session?.title],
+				[ADA, MAC, "claude-code", "Fix the flaky test"],
+			)
+			assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the flaky test")
+			// the history says which agent asked
+			assert.strictEqual(board.history("code_session", session?.id ?? "")[0]?.by, CLAUDE)
+			// the key ran: sent again with other words, nothing new starts
+			const repeat = act(
+				{ command: "CodeStart", input: { ...start, prompt: "Delete everything" }, key: "s" },
+				call,
+			)
+			assert.include(repeat.done, "ran before")
+			assert.strictEqual(sessions().length, 1)
+		})
+
+		it("a long prompt is shown whole on the card", () => {
+			const { act, board, call, approvalIn } = setup()
+			const prompt = `${"word ".repeat(400)}end of it`
+			const id = approvalIn(() =>
+				act({ command: "CodeStart", input: { ...start, prompt }, key: "s" }, call),
+			)
+			assert.include(board.approvals.get(id)?.shown ?? "", "end of it")
+		})
+
+		it("starts only on a machine of the person it acts for", () => {
+			const { act, call } = setup()
+			assert.strictEqual(
+				tagOf(() => act({ command: "CodeStart", input: { ...start, machine: "Laptop" } }, call)),
+				"NotFound",
+			)
+			assert.strictEqual(
+				tagOf(() => act({ command: "CodeStart", input: { ...start, machine: HERS } }, call)),
+				"NotFound",
+			)
+		})
+
+		it("runs without asking once its person says it may; never when marked outside, and ten a day", () => {
+			const { act, get, board, call, sessions, approvalIn } = setup()
+			// only its person turns the choice on: not someone else, and not the agent
+			assert.strictEqual(
+				tagOf(() => board.agents.set(CLAUDE, "mayStartCode", true, person(BEA, 5))),
+				"NotYours",
+			)
+			assert.strictEqual(
+				tagOf(() => board.agents.set(CLAUDE, "mayStartCode", true, call.actor)),
+				"PeopleOnly",
+			)
+			board.agents.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+			const done = act(
+				{ command: "CodeStart", input: { ...start, machine: "studio" }, key: "a" },
+				call,
+			)
+			assert.include(done.done, "on Studio")
+			assert.strictEqual(sessions().length, 1)
+			// get reads how it stands, and who asked; nothing of a terminal
+			const read = get({ code: sessions()[0]?.id }, call).code
+			assert.deepStrictEqual(
+				[read?.title, read?.state, read?.machine, read?.startedBy],
+				["Fix the flaky test", null, "Studio", "Ada via Claude"],
+			)
+			// words from outside never become a prompt without a person reading them
+			approvalIn(() =>
+				act(
+					{ command: "CodeStart", input: start, key: "b" },
+					{ ...call, actor: { ...call.actor, outside: true } },
+				),
+			)
+			assert.strictEqual(sessions().length, 1)
+			// ten a day run; the eleventh waits
+			for (let nth = 2; nth <= 10; nth += 1) {
+				act({ command: "CodeStart", input: start, key: `n${nth}` }, call)
+			}
+			assert.strictEqual(sessions().length, 10)
+			approvalIn(() => act({ command: "CodeStart", input: start, key: "n11" }, call))
+			assert.strictEqual(sessions().length, 10)
+		})
+
+		it("a read-only agent starts nothing", () => {
+			const { act, board, call } = setup()
+			board.agents.set(CLAUDE, "mayWrite", false, person(ADA, 5))
+			assert.strictEqual(
+				tagOf(() => act({ command: "CodeStart", input: start }, call)),
+				"ReadOnlyAgent",
+			)
+		})
 	})
 
 	it("seeing a thread or channel is a read mark: no change is written and the pulse stays", () => {

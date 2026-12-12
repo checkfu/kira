@@ -69,6 +69,7 @@ describe("agents", () => {
 			paused: false,
 			mayWrite: true,
 			trusted: false,
+			mayStartCode: false,
 		})
 		assert.deepStrictEqual(agents.connect(CLAUDE, "Claude", person(ADA, 11)), connected)
 		assert.deepStrictEqual(agents.admit(ADA, CLAUDE, "mcp", 12), {
