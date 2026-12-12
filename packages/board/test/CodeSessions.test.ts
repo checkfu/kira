@@ -206,6 +206,7 @@ describe("code sessions", () => {
 			assert.deepStrictEqual(code.attach("h1", "run_1", ada(2), "k2").life, {
 				_tag: "Hosted",
 				run: "run_1",
+				ended: false,
 			})
 			assert.deepStrictEqual(code.attach("h1", "run_1", ada(3), "k3").life._tag, "Hosted")
 			refused("IdTaken", () => code.attach("h1", "run_2", ada(4), "k4"))
@@ -235,6 +236,29 @@ describe("code sessions", () => {
 			code.edit("h2", "archived", false, true, ada(7), "k7")
 			code.start(NEW, claude, "k8")
 			assert.deepStrictEqual(waiting(), [])
+		})
+
+		it("is said to have ended once the host says so, and stays so; only one with a run", () => {
+			const { code } = board()
+			code.host(HOSTED, ada(1), "k1")
+			// no run yet: nothing to have ended, said in words
+			refused("BadInput", () => code.finished("h1", 2))
+			code.start(NEW, claude, "k8")
+			refused("BadInput", () => code.finished(NEW.id, 2))
+			refused("NotFound", () => code.finished("nope", 2))
+			code.attach("h1", "run_1", ada(3), "k3")
+			assert.deepStrictEqual(code.finished("h1", 9).life, {
+				_tag: "Hosted",
+				run: "run_1",
+				ended: true,
+			})
+			// said again it changes nothing, not even when it was said
+			const again = code.finished("h1", 20)
+			assert.deepStrictEqual([again.life._tag, again.updatedAt], ["Hosted", 9])
+			assert.deepStrictEqual(
+				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.life,
+				{ _tag: "Hosted", run: "run_1", ended: true },
+			)
 		})
 
 		it("has no terminal, and no machine may speak for it", () => {

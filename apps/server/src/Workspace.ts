@@ -86,7 +86,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
 				const gate = makeMachineRoutes(board)
-				const code = checkfu === undefined ? undefined : makeCodeRoutes(board, checkfu)
+				const code =
+					checkfu === undefined
+						? undefined
+						: makeCodeRoutes(
+								board,
+								checkfu,
+								Effect.suspend(() => tell),
+							)
 				const context = yield* Effect.context<never>()
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
