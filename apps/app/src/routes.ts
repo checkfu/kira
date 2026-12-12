@@ -8,7 +8,7 @@ export const AppRoute = Route.union({
 	MyTasks: Route.make("/my-tasks"),
 	Inbox: Route.make("/inbox"),
 	InboxFilter: Route.make("/inbox/:filter", {
-		params: { filter: Schema.Literals(["mentions", "assigned"]) },
+		params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
 	}),
 	InboxNotice: Route.make("/inbox/:filter/:notice", {
 		params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
@@ -80,9 +80,11 @@ export const codeInProjectHref = (project: string) =>
 
 /** Which rows the inbox shows: all of them, or one reason's. */
 export type InboxShows = "all" | "mentions" | "assigned"
+/** The inbox's lists: those rows, or the held commands waiting for a person's yes. */
+export type InboxList = InboxShows | "approvals"
 
 /** The inbox showing these rows. */
-export const inboxHref = (shows: InboxShows) =>
+export const inboxHref = (shows: InboxList) =>
 	AppRoute.print(
 		shows === "all" ? AppRoute.Inbox() : AppRoute.InboxFilter({ params: { filter: shows } }),
 	)

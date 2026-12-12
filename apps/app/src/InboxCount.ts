@@ -47,7 +47,7 @@ const waitingOf = (approvals: ReadonlyArray<Approval> | undefined) =>
 /** How many notices are unread, beside an inbox link; nothing when none are. */
 export const InboxCount = Html.component({
 	name: "InboxCount",
-	props: Schema.Struct({ which: Schema.Literals(["all", "mention", "assigned"]) }),
+	props: Schema.Struct({ which: Schema.Literals(["all", "mention", "assigned", "approvals"]) }),
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
 	queries: {
@@ -58,15 +58,19 @@ export const InboxCount = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
+		const waiting = waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals)))
 		const unread =
-			unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox)), h.props.which) +
-			(h.props.which === "all"
-				? waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals)))
-				: 0)
+			h.props.which === "approvals"
+				? waiting
+				: unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox)), h.props.which) +
+					(h.props.which === "all" ? waiting : 0)
 		return unread === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span
-					.attrs({ "aria-label": `${unread} unread`, ...sx(styles.count) })
+					.attrs({
+						"aria-label": h.props.which === "approvals" ? `${unread} waiting` : `${unread} unread`,
+						...sx(styles.count),
+					})
 					.children(String(unread))
 	},
 })
