@@ -45,8 +45,17 @@ const DocFields = {
 
 export const DocField = Schema.Literals(["title", "home", "project", "archived"])
 
+/**
+ * What a row of docs is: a doc, whose body is text, or a design file, whose body is a canvas
+ * (Canvas.ts). Set when it is made and never changed. A design file is placed, moved, put away
+ * and found exactly as a doc is; it holds no text and nothing sits under it.
+ */
+export const DocKind = Schema.Literals(["doc", "design"])
+export type DocKind = typeof DocKind.Type
+
 export const Doc = Schema.Struct({
 	id: Id,
+	kind: DocKind,
 	title: Title,
 	/** The digest of `text`: a save sends it back as what it saw. */
 	body: BodyDigest,
@@ -78,11 +87,15 @@ export const DocFilter = Schema.Struct({
 	issue: Schema.optional(Id),
 	/** Words of the title or the text. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
+	/** Docs unless it says design files: a list is of one kind. */
+	kind: Schema.optional(DocKind),
 })
 export type DocFilter = typeof DocFilter.Type
 
 export const NewDoc = Schema.Struct({
 	id: Id,
+	/** A doc unless it says a design file. */
+	kind: Schema.optional(DocKind),
 	title: Title,
 	text: Schema.optional(Schema.String),
 	home: Schema.optional(Schema.NullOr(DocHome)),
@@ -220,6 +233,9 @@ export const docType = (sql: Sql): RecordType => ({
 			if (!any(sql, "SELECT 1 FROM docs WHERE id = ? AND archived = 0", target)) {
 				throw refusal("NotFound", "There's no such doc.")
 			}
+			if (any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'design'", target)) {
+				throw refusal("NotAllowedHere", "Nothing goes under a design file.")
+			}
 			if (any(sql, `${WITHIN} SELECT 1 FROM within WHERE id = ?`, id, target)) {
 				throw refusal("BadInput", "A doc can't go under itself.")
 			}
@@ -311,7 +327,7 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			DocRow,
-			`${TREE} SELECT docs.id, docs.title, docs.body, docs.text, docs.home, top.project,
+			`${TREE} SELECT docs.id, docs.kind, docs.title, docs.body, docs.text, docs.home, top.project,
 				docs.created_by AS createdBy, docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
 			FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top WHERE docs.id = ?`,
 			id,
@@ -370,6 +386,10 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					if (any(sql, "SELECT 1 FROM docs WHERE id = ?", doc.id)) {
 						throw refusal("IdTaken")
 					}
+					const kind = doc.kind ?? "doc"
+					if (kind === "design" && (doc.text ?? "") !== "") {
+						throw refusal("BadInput", "A design file holds no text.")
+					}
 					const type = docType(sql)
 					const home = doc.home ?? null
 					const project = doc.project ?? null
@@ -377,9 +397,10 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					const fields = { title: doc.title, body, home, project }
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO docs (id, title, body, text, home, project, created_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
+						`INSERT INTO docs (id, kind, title, body, text, home, project, created_by, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
 						doc.id,
+						kind,
 						doc.title,
 						body,
 						doc.text ?? "",
@@ -449,6 +470,9 @@ export const makeDocs = (sql: Sql, records: Records) => {
 			existing(
 				records.once(key, () => {
 					const doc = existing(id)
+					if (doc.kind === "design") {
+						throw refusal("NotAllowedHere", "A design file holds no text.")
+					}
 					if (doc.archived) {
 						throw refusal("Archived")
 					}
@@ -491,6 +515,9 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		): BodyEdited =>
 			sql.atomically(() => {
 				const doc = existing(id)
+				if (doc.kind === "design") {
+					throw refusal("NotAllowedHere", "A design file holds no text.")
+				}
 				if (ops.length > 0) {
 					if (doc.archived) {
 						throw refusal("Archived")
@@ -563,13 +590,15 @@ export const makeDocs = (sql: Sql, records: Records) => {
 				where.push("top.home = ?")
 				binds.push(`issue:${filter.issue}`)
 			}
+			where.push("docs.kind = ?")
+			binds.push(filter.kind ?? "doc")
 			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
 			where.push(...found.where)
 			binds.push(...found.binds)
 			return rows(
 				sql,
 				ListedRow,
-				`${TREE} SELECT docs.id, docs.title, docs.home, top.project, docs.created_by AS createdBy,
+				`${TREE} SELECT docs.id, docs.kind, docs.title, docs.home, top.project, docs.created_by AS createdBy,
 					docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}

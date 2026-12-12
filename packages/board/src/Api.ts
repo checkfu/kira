@@ -33,6 +33,7 @@ import {
 	NewMessage,
 	ProjectThread,
 } from "./Messages.ts"
+import { CANVAS_OPS, CanvasEdited, CanvasOp } from "./Designs.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import {
@@ -298,6 +299,20 @@ export class DocBodyEdit extends Rpc.make("DocBodyEdit", {
 		key: Key,
 	},
 	success: BodyEdited,
+	error: Refused,
+}) {}
+
+/**
+ * Changes a design file's canvas by ops and answers the pages and layers the caller lacks,
+ * counting from the edit count it held (0: nothing); with no ops it only reads.
+ */
+export class DesignEdit extends Rpc.make("DesignEdit", {
+	payload: {
+		id: Id,
+		since: Schema.Int,
+		ops: Schema.Array(CanvasOp).check(Schema.isMaxLength(CANVAS_OPS)),
+	},
+	success: CanvasEdited,
 	error: Refused,
 }) {}
 
@@ -894,6 +909,7 @@ export const Api = RpcGroup.make(
 	DocEdit,
 	DocSave,
 	DocBodyEdit,
+	DesignEdit,
 	DocPurge,
 	IssuePurge,
 	Channels,

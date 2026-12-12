@@ -148,6 +148,9 @@ const REACH = {
 	FollowSet: { person: "Follow" },
 
 	CodeEdit: { notYet: "a coding session is its person's own; agents start none in phase 1" },
+	DesignEdit: {
+		notYet: "agents see and draw a canvas through the door once it shows them one (WriteHtml)",
+	},
 	FileAttach: { notYet: "the door takes no bytes yet, so an agent has no upload to attach" },
 	FileEdit: { notYet: "comes with files through the door" },
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no agent use yet" },
