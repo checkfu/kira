@@ -7,6 +7,7 @@ import * as Option from "effect/Option"
 import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
 import { makeImportRoutes } from "./ImportRoutes.ts"
+import { githubApi } from "./GitHubApi.ts"
 import { trackerApi } from "./TrackerApi.ts"
 
 /** The import step's callback, once it is made: the callback schedules its own next step. */
@@ -30,10 +31,13 @@ export const makeImportScheduling = (
 		const tracker = Option.flatMap(trackerUrl, (url) =>
 			URL.canParse(url) ? Option.some(trackerApi(new URL(url))) : Option.none(),
 		)
+		// GitHub's issues: public repositories with no token, a private one with the person's own
 		const sourceFor: SourceFor = (source, key) =>
 			source === "tracker"
 				? Option.flatMap(tracker, (api) => Option.fromNullishOr(api(key)))
-				: Option.none()
+				: source === "github"
+					? Option.fromNullishOr(githubApi(key))
+					: Option.none()
 		const job = makeImportJob(board, store, sourceFor)
 		const made: StepHolder = {}
 		const again = (id: string, after: number, at: number) =>

@@ -1911,6 +1911,30 @@ const issue = (id: string, more: Partial<TrackerIssue>): TrackerIssue => ({
 })
 
 describe("a tracker import's pages", () => {
+	it("names a writer the source did not list by the name its comment gives", () => {
+		const made = started()
+		made.imports.confirm("i1", { u1: BEN, u2: null }, [], ada(12))
+		const run = makeTrackerImport(made, "i1")
+		run.page("issues", [issue("1", { projectId: null })])
+		run.page("comments", [
+			{
+				id: "c1",
+				issueId: "1",
+				body: "Seen it",
+				authorId: "passer",
+				authorName: "passer",
+				createdAt: 30,
+				parentId: null,
+			},
+			{ id: "c2", issueId: "1", body: "Me too", authorId: "ghost", createdAt: 31, parentId: null },
+		])
+		const [first, second] = made.messages.thread("issue", "tracker:1")
+		assert.deepStrictEqual(
+			[made.contacts.get(first?.author ?? "")?.name, made.contacts.get(second?.author ?? "")?.name],
+			["passer", "Someone"],
+		)
+	})
+
 	it("maps the source's records, leaves an unticked private team out, and marks outside words", () => {
 		const made = started()
 		made.imports.confirm("i1", { u1: BEN, u2: null }, [], ada(12))

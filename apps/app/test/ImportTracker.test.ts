@@ -1,0 +1,60 @@
+import { readKey } from "@kira/board/GitHubKey"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ImportTracker } from "../src/ImportTracker.ts"
+import { StartImport } from "../src/Kira.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, world } from "./world.ts"
+
+// The Import section's start, for GitHub's issues: what the screen sends to start one.
+
+const TheImport = Html.component({
+	name: "TheImport",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () => ImportTracker(h, { key: "import" }),
+		}),
+})
+
+describe("starting an import from GitHub", () => {
+	it("sends the repositories, and the token only when one is given; the token leaves the page", async () => {
+		const { layer } = world()
+		const started: Array<{ readonly key: string; readonly source?: string | undefined }> = []
+		const starts = StartImport.toLayer(
+			Effect.succeed((args) =>
+				Effect.sync(() => {
+					started.push(args)
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "GitHub issues" }))
+			const start = HtmlLocator.role("button", { name: "Start" })
+			// nothing named yet: nothing to start
+			yield* page.expect(start).toHaveAttribute("disabled", "")
+			yield* page.type(HtmlLocator.label("Repositories"), "acme/app, acme/site")
+			yield* page.type(HtmlLocator.label("Token, for a private repository"), "fake-token-1")
+			yield* page.click(start)
+			yield* TestHost.settle
+			assert.strictEqual(started.length, 1)
+			assert.strictEqual(started[0]?.source, "github")
+			assert.deepStrictEqual(readKey(started[0]?.key ?? ""), {
+				repos: ["acme/app", "acme/site"],
+				token: "fake-token-1",
+			})
+			yield* page.expect(HtmlLocator.label("Token, for a private repository")).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, starts)), Effect.runPromise)
+	})
+})
