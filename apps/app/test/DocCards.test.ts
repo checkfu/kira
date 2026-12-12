@@ -22,7 +22,9 @@ describe("an issue's card in a doc", () => {
 		for (const [href, number] of [
 			["/issue/KIR-12", 12],
 			["/issue/KIR-12/fix-the-list", 12],
-			["/issue/KIR-3/old-address", 3],
+			// the address an issue had before: links written then still draw
+			["/task/KIR-3/old-address", 3],
+			["/task/KIR-3", 3],
 			["https://kira.example/issue/KIR-12", 12],
 		] as const) {
 			assert.strictEqual(issueNumberOf(href, ORIGIN), number, href)

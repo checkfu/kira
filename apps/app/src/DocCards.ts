@@ -6,7 +6,7 @@ import type { Block } from "./ui/uicontext/components/Blocks.ts"
 // never a copy of the record.
 
 /** An issue's address in this app: its page, by key, with or without the words after it. */
-const ISSUE_PATH = /^\/(?:issue|issue)\/[A-Za-z][A-Za-z0-9]*-([1-9][0-9]{0,8})(?:\/[^/?#]*)?$/u
+const ISSUE_PATH = /^\/(?:issue|task)\/[A-Za-z][A-Za-z0-9]*-([1-9][0-9]{0,8})(?:\/[^/?#]*)?$/u
 
 /**
  * The number of the issue an address is the page of, when it is this workspace's own: a path of
