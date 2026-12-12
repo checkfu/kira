@@ -165,32 +165,53 @@ export const Welcome = Html.component({
 							model.busy ? "Joining…" : "Join",
 						),
 					),
-					h.div.attrs(sx(styles.section)).children(
-						h.h2.attrs(sx(styles.subheading)).children("Restore from a backup"),
-						h.p
-							.attrs(sx(styles.hint))
-							.children(
-								"Moving a workspace? Bring its backup in before anyone joins: everything comes back as it was, and you join as yourself.",
-							),
-						FileField(h, {
-							key: "backup",
-							props: {
-								label: "Backup file",
-								accept: { types: [".json", "application/json"], typeLabel: "JSON" },
-								value: [],
-								placeholder: model.busy ? "Restoring…" : "Drop a Kira backup, or pick one",
-								disabled: model.busy,
-							},
-							onEmit: only({
-								RequestedPick: ({ files }) => {
-									const [file] = files
-									return file === undefined ? undefined : WelcomeMessage.PickedBackup({ file })
+					// only whoever starts the workspace: a backup is refused once anyone has joined
+					me.claiming &&
+						h.div.attrs(sx(styles.section)).children(
+							h.h2.attrs(sx(styles.subheading)).children("Restore from a backup"),
+							h.p
+								.attrs(sx(styles.hint))
+								.children(
+									"Moving a workspace? Bring its backup in before anyone joins: everything comes back as it was, and you join as yourself.",
+								),
+							FileField(h, {
+								key: "backup",
+								props: {
+									label: "Backup file",
+									accept: { types: [".json", "application/json"], typeLabel: "JSON" },
+									value: [],
+									placeholder: model.busy ? "Restoring…" : "Drop a Kira backup, or pick one",
+									disabled: model.busy,
 								},
+								onEmit: only({
+									RequestedPick: ({ files }) => {
+										const [file] = files
+										return file === undefined ? undefined : WelcomeMessage.PickedBackup({ file })
+									},
+								}),
 							}),
-						}),
-					),
+						),
 					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				),
 		)
+	},
+})
+
+/**
+ * What only a member may read: the sidebar and the page. Someone who has not joined yet sees
+ * none of it, so nothing behind the welcome asks the board for what it would refuse them.
+ */
+export const ForMembers = Html.component({
+	name: "ForMembers",
+	model: Schema.Struct({}),
+	message: UiSchema.TaggedEnum({ Noop: {} }),
+	slots: ["content"],
+	queries: { whoami: { query: Whoami, args: () => ({}) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
+		return me !== undefined && me.name === null ? h.span.attrs({ hidden: "" }) : h.slots.content
 	},
 })

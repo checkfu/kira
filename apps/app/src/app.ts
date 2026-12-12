@@ -30,7 +30,7 @@ import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings } from "./Settings.ts"
-import { Welcome } from "./Welcome.ts"
+import { ForMembers, Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
@@ -46,6 +46,8 @@ import type { InboxList } from "./routes.ts"
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
 const styles = stylex.create({
+	// a box that draws as if it were not there: its children lay out in its parent
+	through: { display: "contents" },
 	// a column at the start; a bar along the bottom when the shell is narrow, as the shell's rail region is
 	rail: {
 		display: "flex",
@@ -454,8 +456,19 @@ export const app = createApp({
 										},
 									}),
 								),
-								sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
-								main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
+								sidebar: h.div.attrs(sx(sidebar.frame)).children(
+									ForMembers(h, {
+										key: "members-sidebar",
+										slots: { content: h.div.attrs(sx(styles.through)).children(sidebarOf()) },
+									}),
+								),
+								main: h.div.attrs(sx(styles.main)).children(
+									ForMembers(h, {
+										key: "members-page",
+										slots: { content: h.div.attrs(sx(styles.through)).children(page) },
+									}),
+									Welcome(h, { key: "welcome" }),
+								),
 								panel:
 									notice === null
 										? null
