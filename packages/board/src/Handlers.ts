@@ -347,6 +347,11 @@ export const handlers = (
 					pullRequests: board.pullRequests.ofSession(id),
 				}
 			}),
+		CodeReviews: (_, { headers }) =>
+			read("CodeReviews", headers, () => ({
+				open: board.pullRequests.open(),
+				seen: board.pullRequests.told(),
+			})),
 		CodeStart: ({ session, key, askedIn }, { headers }) =>
 			change("CodeStart", headers, (actor) => {
 				// started from a message: one that still stands, as the board has it, not as the caller says

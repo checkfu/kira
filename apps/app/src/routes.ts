@@ -76,6 +76,8 @@ export const AppRoute = Route.union(
 		Chat: Route.make("/chat"),
 		Channel: Route.make("/chat/:id", { params: { id: Schema.String } }),
 		CodeMachines: Route.make("/code/machines"),
+		/** The open pull requests waiting on a person. */
+		CodeReviews: Route.make("/code/reviews"),
 		// errors from the team's own Workers, and one kind of them
 		Errors: Route.make("/errors"),
 		Deploys: Route.make("/deploys"),
@@ -155,6 +157,7 @@ export const chatHref = () => AppRoute.print(AppRoute.Chat())
 export const channelHref = (id: string) => AppRoute.print(AppRoute.Channel({ params: { id } }))
 
 export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
+export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())
 export const errorsHref = () => AppRoute.print(AppRoute.Errors())
 export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
