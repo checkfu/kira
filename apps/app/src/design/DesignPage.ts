@@ -1,4 +1,6 @@
 import { placeBetween } from "@kira/board/Body"
+import { ownerOf } from "@kira/board/Instances"
+import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { actionOf } from "./Keys.ts"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
@@ -29,6 +31,8 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { personColor } from "../PersonColor.ts"
+import { SAID_LIMIT } from "@kira/board/LiveLine"
+import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
@@ -65,6 +69,7 @@ import {
 	nextToken,
 	pageOf,
 	sizedBy,
+	gesturedBy,
 	topOf,
 	ungrouped,
 	widened,
@@ -212,12 +217,21 @@ const styles = stylex.create({
 
 const Kind = Schema.Literals(["frame", "text", "box"])
 
-/** Where a page points on a canvas: a place on one of its pages, and the layer selected there. */
+/** What a person drags a layer to, for now: see `Gesture`. */
+const GestureSchema = Schema.Struct({
+	layer: Schema.String,
+	styles: Schema.Record(Schema.String, Schema.String),
+})
+/**
+ * Where a page points on a canvas: a place on one of its pages (none while the pointer is off
+ * the stage), the layer selected there, and what it is dragging that layer to, if anything.
+ */
 const CanvasPoint = Schema.Struct({
 	page: Schema.String,
-	x: Schema.Finite,
-	y: Schema.Finite,
+	x: Schema.NullOr(Schema.Finite),
+	y: Schema.NullOr(Schema.Finite),
 	layer: Schema.NullOr(Schema.String),
+	gesture: Schema.optionalKey(Schema.NullOr(GestureSchema)),
 })
 const TabPoint = Schema.Struct({ from: Schema.String, tab: Schema.Finite, ...CanvasPoint.fields })
 
@@ -281,6 +295,11 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	Wrote: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
 	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+	ToggledComponent: {},
+	AddedInstance: {},
+	WentToComponent: {},
+	Detached: {},
+	Worded: { text: Schema.String, words: Schema.String },
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
@@ -457,6 +476,10 @@ export const DesignPage = Html.component({
 		drop: Schema.NullOr(Box),
 		/** where each of the others' tabs points on this design */
 		points: Schema.Array(TabPoint),
+		/** where this page last said it points on the canvas, to say it again with a gesture */
+		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+		/** what this page last told the others it is dragging a layer to; null when nothing */
+		gesture: Schema.NullOr(GestureSchema),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -501,6 +524,8 @@ export const DesignPage = Html.component({
 		view: null,
 		drop: null,
 		points: [],
+		aim: null,
+		gesture: null,
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -508,6 +533,36 @@ export const DesignPage = Html.component({
 		const canvas = readCanvas($.queries)
 		const layers = canvas?.layers ?? []
 		const selected = layers.find((layer) => layer.id === $.model.selected)
+		/**
+		 * Tells the others where this page points and what it is dragging a layer to. Off the stage
+		 * and dragging nothing, it points nowhere. A gesture too long for the room goes unsaid; the
+		 * point still goes.
+		 */
+		const tell = (
+			gesture: Gesture | null,
+			aim: { readonly x: number; readonly y: number } | null,
+		) => {
+			const page = shownPage()
+			const point =
+				page === undefined || (aim === null && gesture === null)
+					? null
+					: {
+							page: page.id,
+							x: aim?.x ?? null,
+							y: aim?.y ?? null,
+							layer: $.model.selected,
+							gesture,
+						}
+			return PointAt.make({
+				id: $.props.id,
+				at:
+					point !== null && JSON.stringify({ at: point }).length > SAID_LIMIT
+						? { ...point, gesture: null }
+						: point,
+			}).pipe(Command.as(DesignPageMessage.Pointed()))
+		}
+		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
+		const untold = () => ($.model.gesture === null ? [] : [tell(null, $.model.aim)])
 		const edit = (changes: ReadonlyArray<Change>) =>
 			$.evolve({ error: null }).run(
 				EditCanvas.make({ id: $.props.id, changes }).pipe(
@@ -634,6 +689,11 @@ export const DesignPage = Html.component({
 				return $.model
 			}
 			const picked = new Set([selected.id, ...alsoOf($.model)])
+			// an instance duplicated is another instance, with its own look and words
+			if (picked.size === 1 && selected.master !== null) {
+				const fresh = `${selected.id}-i${canvas?.seq ?? 0}`
+				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh })
+			}
 			const engine = engineCanvas(canvas)
 			const beside = layers
 				.filter(
@@ -685,7 +745,14 @@ export const DesignPage = Html.component({
 						),
 					)
 		}
-		// a comment opened: its layer selected and its page shown; opened again, it is let go
+		// a text the canvas draws may be typed in: one kept, or one of the texts an instance gives words
+		const typable = (id: string) => {
+			const instance = layers.find((each) => each.id === ownerOf(id))
+			return (
+				id === ownerOf(id) ||
+				textsOf(layers, instance?.master ?? "").some((text) => text.id === keptPart(id))
+			)
+		}
 		// the copied look on every layer picked, as one edit: what it did not have goes
 		const pasteStyles = () => {
 			const copied = $.model.copiedStyles
@@ -725,6 +792,7 @@ export const DesignPage = Html.component({
 						})),
 					).evolve({ selected: null })
 		}
+		// a comment opened: its layer selected and its page shown; opened again, it is let go
 		const opened = (id: string) => {
 			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 			const item = thread.find((message) => message.id === id)?.spot?.item
@@ -800,8 +868,9 @@ export const DesignPage = Html.component({
 					: edit([{ _tag: "SetLayer", layer, slot, value: held[slot] ? "" : "1" }])
 			},
 			DraggedOver: ({ mark }) => $.evolve({ drop: mark }),
-			DroppedLayer: ({ layer, over, where }) => {
-				const move = dropped(layers, layer, over, where)
+			DroppedLayer: (drop) => {
+				const layer = ownerOf(drop.layer)
+				const move = dropped(layers, layer, ownerOf(drop.over), drop.where)
 				// a locked layer stays where it is
 				return move === undefined ||
 					layers.find((each) => each.id === layer)?.locked === true ||
@@ -873,7 +942,8 @@ export const DesignPage = Html.component({
 			},
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer, shift }) => pick(layer, shift),
-			PressedLayer: ({ layer, shift }) => pick(layer, shift),
+			// a press on a part drawn inside an instance picks the instance
+			PressedLayer: ({ layer, shift }) => pick(layer === null ? null : ownerOf(layer), shift),
 			Measured: ({ box }) => $.evolve({ box }),
 			// someone who left takes their pointers with them
 			Here: ({ people }) =>
@@ -884,21 +954,14 @@ export const DesignPage = Html.component({
 			// Said in the canvas's own measure, so it lands on the same spot whatever each one's view.
 			MovedPointer: ({ at }) => {
 				const { camera } = $.model
-				const page = shownPage()
-				return $.run(
-					PointAt.make({
-						id: $.props.id,
-						at:
-							at === null || page === undefined
-								? null
-								: {
-										page: page.id,
-										x: Math.round(at.x / camera.zoom + camera.x),
-										y: Math.round(at.y / camera.zoom + camera.y),
-										layer: $.model.selected,
-									},
-					}).pipe(Command.as(DesignPageMessage.Pointed())),
-				)
+				const aim =
+					at === null
+						? null
+						: {
+								x: Math.round(at.x / camera.zoom + camera.x),
+								y: Math.round(at.y / camera.zoom + camera.y),
+							}
+				return $.evolve({ aim }).run(tell($.model.gesture, aim))
 			},
 			Pointed: () => $.model,
 			PointedBy: ({ from, tab, at }) => {
@@ -929,47 +992,78 @@ export const DesignPage = Html.component({
 				const height = edge === "right" ? null : Math.max(1, Math.round(from.height + dy / zoom))
 				const sizing = { layer: selected.id, width, height, from, was }
 				if (phase !== "end") {
-					return $.evolve({ sizing })
+					const gesture = {
+						layer: selected.id,
+						styles: {
+							...(width === null ? {} : { width: `${width}px` }),
+							...(height === null ? {} : { height: `${height}px` }),
+						},
+					}
+					return $.evolve({ sizing, gesture }).run(tell(gesture, $.model.aim))
 				}
 				const sized = [
 					...(width === null || `${width}px` === was.width ? [] : [["width", width] as const]),
 					...(height === null || `${height}px` === was.height ? [] : [["height", height] as const]),
 				]
 				// a press that moved nothing changes nothing
-				return sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
-					? $.evolve({ sizing: null })
-					: edit(
-							sized.map(([prop, value]) => ({
-								_tag: "SetStyle" as const,
-								layer: selected.id,
-								prop,
-								value: `${value}px`,
-							})),
-						).evolve({ sizing })
+				return (
+					sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
+						? $.evolve({ sizing: null })
+						: edit(
+								sized.map(([prop, value]) => ({
+									_tag: "SetStyle" as const,
+									layer: selected.id,
+									prop,
+									value: `${value}px`,
+								})),
+							).evolve({ sizing })
+				)
+					.evolve({ gesture: null })
+					.run(...untold())
 			},
-			TogglePicker: ({ prop }) => $.evolve({ picking: prop, tint: null }),
+			TogglePicker: ({ prop }) =>
+				$.evolve({ picking: prop, tint: null, gesture: null }).run(...untold()),
 			Tinted: ({ props, value, live }) => {
 				if (selected === undefined) {
 					return $.model
 				}
 				const was = shared(selected, props)
 				const tint = { layer: selected.id, props, value, was }
-				return live || value === was
-					? $.evolve({ tint })
-					: edit(
-							props.map((prop) => ({
-								_tag: "SetStyle" as const,
-								layer: selected.id,
-								prop,
-								value,
-							})),
-						).evolve({ tint })
+				if (live && value !== was) {
+					const gesture = {
+						layer: selected.id,
+						styles: Object.fromEntries(props.map((prop) => [prop, value])),
+					}
+					return $.evolve({ tint, gesture }).run(tell(gesture, $.model.aim))
+				}
+				return (
+					value === was
+						? $.evolve({ tint })
+						: edit(
+								props.map((prop) => ({
+									_tag: "SetStyle" as const,
+									layer: selected.id,
+									prop,
+									value,
+								})),
+							).evolve({ tint })
+				)
+					.evolve({ gesture: null })
+					.run(...untold())
 			},
+			// a text drawn straight in an instance's component is typed as the instance's own words
 			OpenedText: ({ layer }) =>
-				readFile($.queries)?.archived === true
-					? $.evolve({ selected: layer })
-					: $.evolve({ selected: layer, typing: layer }),
+				readFile($.queries)?.archived === true || !typable(layer)
+					? $.evolve({ selected: ownerOf(layer) })
+					: $.evolve({ selected: ownerOf(layer), typing: layer }),
 			ClosedText: ({ layer, content }) => {
+				if (layer !== ownerOf(layer)) {
+					const instance = layers.find((each) => each.id === ownerOf(layer))
+					const text = layers.find((each) => each.id === keptPart(layer))
+					return content === null || instance === undefined || text === undefined
+						? $.evolve({ typing: null })
+						: edit(worded(instance, text, content)).evolve({ typing: null })
+				}
 				const text = layers.find((each) => each.id === layer)
 				return content === null || text === undefined || content === text.content
 					? $.evolve({ typing: null })
@@ -1195,6 +1289,43 @@ export const DesignPage = Html.component({
 								})),
 							),
 						),
+			ToggledComponent: () =>
+				selected === undefined || selected.kind !== "frame"
+					? $.model
+					: edit([
+							{
+								_tag: "SetLayer",
+								layer: selected.id,
+								slot: "component",
+								value: selected.component ? "" : "1",
+							},
+						]),
+			AddedInstance: () => {
+				if (selected === undefined || (!selected.component && selected.master === null)) {
+					return $.model
+				}
+				const fresh = `${selected.id}-i${canvas?.seq ?? 0}`
+				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh })
+			},
+			WentToComponent: () => {
+				const component = layers.find((each) => each.id === selected?.master && !each.deleted)
+				return component === undefined
+					? $.model
+					: $.evolve({
+							selected: component.id,
+							page: pageOf(layers, component) ?? $.model.page,
+						})
+			},
+			Detached: () =>
+				selected === undefined || selected.master === null
+					? $.model
+					: edit(detached(layers, selected, `${selected.id}-d${canvas?.seq ?? 0}-`)),
+			Worded: ({ text, words }) => {
+				const layer = layers.find((each) => each.id === text)
+				return selected === undefined || layer === undefined
+					? $.model
+					: edit(worded(selected, layer, words))
+			},
 			Restyled: ({ styles }) =>
 				selected === undefined || styles.length === 0
 					? $.model
@@ -1221,19 +1352,29 @@ export const DesignPage = Html.component({
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
 		const sizing = model.sizing
-		const layers = (canvas?.layers ?? []).map(sizedBy(sizing)).map((layer) =>
-			tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
-				? {
-						...layer,
-						styles: {
-							...layer.styles,
-							...Object.fromEntries(tint.props.map((prop) => [prop, tint.value])),
-						},
-					}
-				: layer,
+		// what the others are dragging is drawn as they drag it, under this page's own drag
+		const theirs = model.points.flatMap((point) =>
+			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
 		)
+		const layers = (canvas?.layers ?? [])
+			.map(gesturedBy(theirs))
+			.map(sizedBy(sizing))
+			.map((layer) =>
+				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
+					? {
+							...layer,
+							styles: {
+								...layer.styles,
+								...Object.fromEntries(tint.props.map((prop) => [prop, tint.value])),
+							},
+						}
+					: layer,
+			)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops, inside } = arranged(layers, page?.id)
+		// what the canvas draws: each instance filled with its component's layers
+		const drawnAll = drawn(layers)
+		const stage = arranged(drawnAll, page?.id)
 		const presentingFrame = model.presenting === null ? undefined : tops[model.presenting]
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
@@ -1527,14 +1668,14 @@ export const DesignPage = Html.component({
 					h,
 					{
 						camera: model.camera,
-						tops,
-						inside,
+						tops: stage.tops,
+						inside: stage.inside,
 						selected: model.selected,
 						typing: model.typing,
 						drop: model.drop,
 						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>
-							point.page === page?.id
+							point.page === page?.id && point.x !== null && point.y !== null
 								? [
 										{
 											key: `${point.from}:${point.tab}`,
@@ -1632,7 +1773,8 @@ export const DesignPage = Html.component({
 							}),
 						)
 					: Inspector(h, {
-							layer: selected,
+							// an instance shows the styles it is drawn with: its component's under its own
+							layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
 							locked,
 							picking: model.picking,
 							page,
@@ -1644,6 +1786,8 @@ export const DesignPage = Html.component({
 								selected?.parent === null || selected === undefined
 									? undefined
 									: layers.find((each) => each.id === selected.parent),
+							component: layers.find((each) => each.id === selected?.master && !each.deleted),
+							texts: textsOf(layers, selected?.master ?? ""),
 							drawn:
 								model.box === null
 									? null
@@ -1654,6 +1798,11 @@ export const DesignPage = Html.component({
 							to: {
 								tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
 								tokenAdded: () => DesignPageMessage.AddedToken(),
+								componentToggled: () => DesignPageMessage.ToggledComponent(),
+								instanceAdded: () => DesignPageMessage.AddedInstance(),
+								wentToComponent: () => DesignPageMessage.WentToComponent(),
+								detached: () => DesignPageMessage.Detached(),
+								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),

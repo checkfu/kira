@@ -1,9 +1,10 @@
 import { Api } from "@kira/board/Api"
-import { Effect, Exit, Layer } from "effect"
+import { Cause, Effect, Exit, Layer } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcMessage } from "effect/rpc"
 import { assert, describe, it } from "vitest"
-import { patient, unknownCall } from "../src/kira/Client.ts"
+import { isRefused } from "@kira/board/Refused"
+import { patient, SERVER_FAILED, unknownCall } from "../src/kira/Client.ts"
 
 // For a while after a deploy, a page meets a Durable Object still on the version before: a call
 // that object does not have is asked again until the new one answers, and nothing else is.
@@ -82,9 +83,14 @@ describe("a call the server on the version before does not have", () => {
 		assert.strictEqual(asked.count, 3)
 	})
 
-	it("is answered at once when it fails some other way", async () => {
+	it("is answered at once when it fails some other way, as a refusal and not a defect", async () => {
 		const { asked, call } = server(0, died("Something broke"))
-		assert.isTrue(Exit.isFailure(await Effect.runPromiseExit(call)))
+		const exit = await Effect.runPromiseExit(call)
 		assert.strictEqual(asked.count, 1)
+		// a screen is ready for a refusal; a defect would take the whole page down
+		assert.isTrue(Exit.isFailure(exit) && !Cause.hasDies(exit.cause))
+		const error = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : undefined
+		const refused = error?._tag === "Some" && isRefused(error.value) ? error.value : undefined
+		assert.strictEqual(refused?.message, SERVER_FAILED)
 	})
 })

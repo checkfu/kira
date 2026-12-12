@@ -1,3 +1,4 @@
+import { POINTS_A_SECOND, SAID_LIMIT } from "@kira/board/LiveLine"
 // Who is here. A page says, on the socket it already holds, which record it has open; the
 // others with the same record open are told who is there with them. Nothing here is kept: a
 // seat lives on its socket and goes with it. It is never a row, a line of history or a part of
@@ -24,10 +25,6 @@ export interface Sitter {
 	readonly close: () => void
 }
 
-/** The longest message a page may send here; a longer one is dropped unread. */
-export const SAID_LIMIT = 300
-/** How many points a socket may send in a second; the rest are dropped. */
-export const POINTS_A_SECOND = 30
 /** A record's id: its kind, then 32 hex digits. The room knows no more of what it names. */
 const ID = /^[a-z]+_[0-9a-f]{32}$/u
 
