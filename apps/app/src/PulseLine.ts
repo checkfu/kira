@@ -1,5 +1,5 @@
 import type { Cause } from "effect"
-import { Effect, Queue, Ref, Stream } from "effect"
+import { Context, Effect, Layer, Queue, Ref, Stream } from "effect"
 import { KiraClient } from "./Kira.ts"
 
 /** Where open pages hold their WebSocket: it sends the last change's number as text when it moves. */
@@ -51,7 +51,7 @@ const connection = (url: string, opened: Effect.Effect<void>) =>
  * call to /api; while the socket is down the page asks for it now and then,
  * so a list is never stale for long. A number may come more than once.
  */
-export const pulses = Effect.gen(function* () {
+const pulses = Effect.gen(function* () {
 	const client = yield* KiraClient
 	const url = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${LIVE_PATH}`
 	return Stream.callback<number>((queue) =>
@@ -81,3 +81,11 @@ export const pulses = Effect.gen(function* () {
 		}),
 	).pipe(Stream.changes)
 })
+
+/**
+ * The workspace's pulse, as the screens ask for it. A service so that what carries it can
+ * differ: the browser's socket here, and in a test whatever the test's world sends.
+ */
+export class Pulses extends Context.Service<Pulses, Stream.Stream<number>>()("kira/Pulses") {
+	static readonly layer = Layer.effect(Pulses, pulses)
+}
