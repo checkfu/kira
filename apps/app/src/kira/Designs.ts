@@ -12,7 +12,7 @@ import { pipe, Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { pictureOf, storedIn } from "../design/Export.ts"
+import { fontsIn, pictureOf, storedIn } from "../design/Export.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
@@ -304,52 +304,56 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 		width: Schema.Finite,
 		height: Schema.Finite,
 		as: Schema.Literals(["png", "svg"]),
+		/** the fonts the design carries: those the HTML names are read and put in the picture */
+		fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
 	},
 	success: Schema.Boolean,
 	error: Schema.Never,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(
-			HttpClient.HttpClient,
-			(http) =>
-				({ name, html, width, height, as }) =>
-					Effect.gen(function* () {
-						// a stored picture that cannot be read is left out of the picture
-						const read = yield* Effect.forEach(storedIn(html), (src) =>
-							http.get(src).pipe(
-								Effect.flatMap(HttpClientResponse.filterStatusOk),
-								Effect.flatMap((got) =>
-									Effect.map(got.arrayBuffer, (bytes): ReadonlyArray<readonly [string, string]> => [
-										[
-											src,
-											asDataUrl(
-												got.headers["content-type"] ?? "application/octet-stream",
-												new Uint8Array(bytes),
-											),
-										],
-									]),
-								),
-								Effect.orElseSucceed((): ReadonlyArray<readonly [string, string]> => []),
+		Effect.map(HttpClient.HttpClient, (http) => {
+			// a stored file that cannot be read is left out of the picture
+			const dataOf = (src: string) =>
+				http.get(src).pipe(
+					Effect.flatMap(HttpClientResponse.filterStatusOk),
+					Effect.flatMap((got) =>
+						Effect.map(got.arrayBuffer, (bytes): ReadonlyArray<string> => [
+							asDataUrl(
+								got.headers["content-type"] ?? "application/octet-stream",
+								new Uint8Array(bytes),
 							),
-						)
-						const picture = pictureOf(html, { width, height }, new Map(read.flat()))
-						const file =
-							as === "svg"
-								? new File([picture], `${name}.svg`, { type: "image/svg+xml" })
-								: new File(
-										[
-											yield* Effect.tryPromise({
-												try: () => asPng(picture, width, height),
-												catch: () => "undrawn" as const,
-											}),
-										],
-										`${name}.png`,
-										{ type: "image/png" },
-									)
-						yield* HtmlFiles.download(file)
-						return true
-					}).pipe(Effect.orElseSucceed(() => false)),
-		),
+						]),
+					),
+					Effect.orElseSucceed((): ReadonlyArray<string> => []),
+				)
+			return ({ name, html, width, height, as, fonts }) =>
+				Effect.gen(function* () {
+					const read = yield* Effect.forEach(storedIn(html), (src) =>
+						Effect.map(dataOf(src), (data) => data.map((each) => [src, each] as const)),
+					)
+					const held = yield* Effect.forEach(fontsIn(html, fonts), (font) =>
+						Effect.map(dataOf(font.file), (data) =>
+							data.map((each) => ({ family: font.family, data: each })),
+						),
+					)
+					const picture = pictureOf(html, { width, height }, new Map(read.flat()), held.flat())
+					const file =
+						as === "svg"
+							? new File([picture], `${name}.svg`, { type: "image/svg+xml" })
+							: new File(
+									[
+										yield* Effect.tryPromise({
+											try: () => asPng(picture, width, height),
+											catch: () => "undrawn" as const,
+										}),
+									],
+									`${name}.png`,
+									{ type: "image/png" },
+								)
+					yield* HtmlFiles.download(file)
+					return true
+				}).pipe(Effect.orElseSucceed(() => false))
+		}),
 	)
 }
 
