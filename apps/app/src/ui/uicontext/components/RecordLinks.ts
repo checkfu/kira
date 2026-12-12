@@ -88,6 +88,10 @@ const GlobeIcon = <M>(h: Html.H<M>) =>
 	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", ...sx(styles.icon) })
 		.children(h.path.attrs({ d: iconPaths.globe }))
 
+const LinkIcon = <M>(h: Html.H<M>) =>
+	h.svg.attrs({ width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.65", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
+		.children(h.path.attrs({ d: iconPaths.link }))
+
 export const RecordLinks = /* @__PURE__ */ Html.component(RecordLinksLogic).make({
 	subscriptions: ($) => [LinksAgent($)],
 	view: (h, model) => {
@@ -96,9 +100,11 @@ export const RecordLinks = /* @__PURE__ */ Html.component(RecordLinksLogic).make
 		const busy = inFlight(props, model) !== null
 		const refused = refusal(props, model)
 		const form = `record-links-${props.id.replaceAll(/[^\w-]/gu, "-")}`
+		// quiet with nothing attached: the one control that starts a link, and no words
+		const small = props.quiet === true && links.length === 0
 		return h.div.attrs(sx(styles.section)).children(
 			links.length === 0
-				? h.p.attrs(sx(styles.empty)).children(t(h, "recordLinks.none"))
+				? small ? null : h.p.attrs(sx(styles.empty)).children(t(h, "recordLinks.none"))
 				: h.ul.attrs({ "aria-label": t(h, "recordLinks.links"), ...sx(styles.list) }).children(
 					...links.map((link) =>
 						h.li.key(link.id).attrs({ "aria-busy": link.pending === true ? "true" : undefined, ...sx(styles.row, link.pending === true && styles.pending) }).children(
@@ -145,7 +151,9 @@ export const RecordLinks = /* @__PURE__ */ Html.component(RecordLinksLogic).make
 					),
 				)
 				: h.div.attrs(sx(styles.actions)).children(
-					Button(h, { size: "sm", emphasis: "ghost" }).disabled(busy).on("click", RecordLinksMessage.ClickedAdd()).children(t(h, "recordLinks.add")),
+					small
+						? Button(h, { size: "sm", emphasis: "ghost" }).attrs({ "aria-label": t(h, "recordLinks.add"), title: t(h, "recordLinks.add") }).disabled(busy).on("click", RecordLinksMessage.ClickedAdd()).children(LinkIcon(h))
+						: Button(h, { size: "sm", emphasis: "ghost" }).disabled(busy).on("click", RecordLinksMessage.ClickedAdd()).children(t(h, "recordLinks.add")),
 				)),
 		)
 	},

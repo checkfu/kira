@@ -86,6 +86,8 @@ export const RecordFiles = /* @__PURE__ */ Html.component(RecordFilesLogic).make
 		const busy = inFlight(props, model) !== null
 		const refused = refusal(props, model)
 		const adds = props.can.includes("add")
+		// quiet with no files: the one control that chooses some, and no words
+		const small = props.quiet === true && files.length === 0
 		const problems = [...model.refused.map((r) => r.message), ...(refused === null ? [] : [refused]), ...(model.pickFailed ? [t(h, "recordFiles.pickFailed")] : [])]
 		return h.div.attrs({ "data-over": model.over ? "" : undefined, "aria-busy": busy ? "true" : undefined, ...sx(styles.root, model.over && styles.over) })
 			.onMount(ReceiveFiles({ page: adds, disabled: !adds || busy }).pipe(Mount.map(received)))
@@ -101,16 +103,16 @@ export const RecordFiles = /* @__PURE__ */ Html.component(RecordFilesLogic).make
 								.on("click", RecordFilesMessage.ClickedRemove({ file: file.id })).children(glyph(h, iconPaths.close, 14)),
 					))),
 				h.div.attrs(sx(styles.bar)).children(
-					adds && h.label.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker, busy && styles.off)).children(
+					adds && h.label.attrs({ title: small ? t(h, "recordFiles.add") : undefined, ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker, busy && styles.off) }).children(
 						h.input.key("input")
-							.attrs({ type: "file", multiple: "", ...sx(visuallyHidden) })
+							.attrs({ type: "file", multiple: "", "aria-label": small ? t(h, "recordFiles.add") : undefined, ...sx(visuallyHidden) })
 							.disabled(busy)
 							.value("")
 							.on("change", ({ files: picked }) => RecordFilesMessage.Received({ files: picked.map(fileOf) })),
 						glyph(h, iconPaths.attach),
-						t(h, busy ? "recordFiles.adding" : "recordFiles.add"),
+						!small && t(h, busy ? "recordFiles.adding" : "recordFiles.add"),
 					),
-					files.length === 0 && h.p.attrs(sx(styles.hint)).children(adds ? `${t(h, "recordFiles.none")} ${t(h, "recordFiles.dropHint")}` : t(h, "recordFiles.none")),
+					files.length === 0 && !small && h.p.attrs(sx(styles.hint)).children(adds ? `${t(h, "recordFiles.none")} ${t(h, "recordFiles.dropHint")}` : t(h, "recordFiles.none")),
 				),
 				h.div.attrs({ role: "status", ...sx(liveRegion.quiet) }).children(problems.length > 0 && h.p.attrs(sx(styles.problem)).children(
 					problems.join(" "),

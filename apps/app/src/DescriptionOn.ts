@@ -11,7 +11,12 @@ import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { text } from "./text.stylex.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { quiet } from "./QuietRow.ts"
+import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+
+// a description reads at the size it is typed at, not a document's
+const readType = stylex.createTheme(editor, { body: "15px" })
 
 const styles = stylex.create({
 	field: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
@@ -50,6 +55,8 @@ export const DescriptionOn = Html.component({
 		homeType: Schema.Literals(["issue", "project"]),
 		home: Schema.String,
 		text: Schema.String,
+		/** in a row of small controls: the text is a line of its own, the files one control until there are some */
+		quiet: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		editing: Schema.Boolean,
@@ -113,7 +120,12 @@ export const DescriptionOn = Html.component({
 						.attrs({
 							"aria-label": "Description",
 							placeholder: "Add description…",
-							...sx(record.field, styles.field),
+							...sx(
+								record.field,
+								styles.field,
+								h.props.quiet === true && quiet.full,
+								h.props.quiet === true && quiet.text,
+							),
 						})
 						.value(shown)
 						.on("focus", DescriptionMessage.Began())
@@ -126,7 +138,16 @@ export const DescriptionOn = Html.component({
 						.on("blur", DescriptionMessage.Left())
 				: h.div
 						.key("read")
-						.attrs({ tabindex: "0", title: "Edit description", ...sx(styles.read) })
+						.attrs({
+							tabindex: "0",
+							title: "Edit description",
+							...sx(
+								readType,
+								styles.read,
+								h.props.quiet === true && quiet.full,
+								h.props.quiet === true && quiet.text,
+							),
+						})
 						.on("focus", DescriptionMessage.Began())
 						.on("click", DescriptionMessage.Began())
 						.children(
@@ -139,7 +160,11 @@ export const DescriptionOn = Html.component({
 						),
 			FilesOn(h, {
 				key: `files:${h.props.home}`,
-				props: { homeType: h.props.homeType, home: h.props.home },
+				props: {
+					homeType: h.props.homeType,
+					home: h.props.home,
+					...(h.props.quiet === true ? { quiet: true } : {}),
+				},
 				onEmit: only({
 					Attached: ({ files: stored }) => DescriptionMessage.Attached({ files: stored }),
 				}),

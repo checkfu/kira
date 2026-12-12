@@ -1,23 +1,15 @@
 import { nameOf } from "./Kira.ts"
-import { dayLabel, ago } from "./Dates.ts"
-import { OutsideMark } from "./Outside.ts"
+import { dayLabel } from "./Dates.ts"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Button } from "./ui/uicontext/components/Button.ts"
-import { Avatar, GlyphView } from "./ui/uicontext/components/Glyph.ts"
-import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
+import { streamLine } from "./StreamLines.ts"
+import type { StreamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { text } from "./text.stylex.ts"
-
-/** The agent someone did a thing through, if they used one, once both names are open. */
-const viaOf = (people: ReadonlyArray<Actor>, email: string) => {
-	const actor = people.find((p) => p.email === email)
-	return actor?.via === undefined || actor.via === "" || actor.name === "" ? undefined : actor.via
-}
 
 /**
  * A field's value as a sentence names it: its option's label ("In Progress",
@@ -143,42 +135,7 @@ const styles = stylex.create({
 	},
 	heading: { margin: 0, fontSize: text.body, fontWeight: 600, color: color.fg },
 	list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
-	item: {
-		position: "relative",
-		display: "flex",
-		alignItems: "center",
-		gap: 12,
-		minHeight: 32,
-		paddingInlineStart: 8,
-		color: color.muted,
-		fontSize: text.base,
-	},
-	thread: {
-		position: "absolute",
-		insetInlineStart: 15,
-		insetBlockStart: 24,
-		height: 16,
-		width: 1,
-		backgroundColor: color.line,
-	},
-	mark: { display: "grid", placeItems: "center", width: 16, height: 16, flexShrink: 0 },
-	undo: { marginInlineStart: "auto", flexShrink: 0, color: color.muted },
-	actor: { color: color.fg, fontWeight: 500 },
-	via: { color: color.muted },
 })
-
-/** One thing that happened, in words: who did it, what they did, and a mark that shows it. */
-export interface Happened {
-	readonly seq: number
-	/** whether Undo can put it back: a field's change, a creation or an archive */
-	readonly undoable?: boolean
-	readonly by: string
-	readonly at: number
-	readonly said: string
-	readonly glyph?: Glyph | undefined
-	/** an agent that isn't trusted wrote it */
-	readonly outside?: boolean | undefined
-}
 
 /** The mark a line shows: the glyph of the option the field now holds, such as a status ring. */
 const glyphOf = (line: ActivityLine, record: Described) =>
@@ -193,107 +150,99 @@ const glyphOf = (line: ActivityLine, record: Described) =>
 const byOf = (event: ActivityLine, people: ReadonlyArray<Actor>) =>
 	people.some((p) => p.email === event.by) ? event.by : (event.for ?? event.by)
 
+interface Told {
+	readonly activity: ReadonlyArray<ActivityLine>
+	readonly actors: ReadonlyArray<Actor>
+	readonly record: Described
+	/** The links the record is an end of, which name the other end of a link's line. */
+	readonly links?: ReadonlyArray<LinkShown> | undefined
+	readonly prefix?: string | undefined
+	/** each line can be put back */
+	readonly undo: boolean
+	/** the record can be set back to how it was just after a line: every line but the newest */
+	readonly goBack: boolean
+}
+
 /**
- * A record's history in words, for any record: its own changes and its
- * links', each with Undo. Nothing in it is about one type: the record's
- * field descriptions word every line.
+ * A record's history as lines, oldest first, for any record: its own changes
+ * and its links'. Nothing in it is about one type: the record's field
+ * descriptions word every line.
  */
+export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
+	options.activity.map((line, index) => {
+		const words =
+			line.type === "link"
+				? linkSaid(line, options.links ?? [], options.prefix ?? "")
+				: saidOf(line, options.record, options.actors)
+		const said = line.undoes === null ? words : `${words}, undoing an earlier change`
+		const glyph = line.type === "link" ? undefined : glyphOf(line, options.record)
+		const undoable = line.field !== "purged"
+		return {
+			id: String(line.seq),
+			at: line.at,
+			by: byOf(line, options.actors),
+			said,
+			...(glyph === undefined ? {} : { glyph }),
+			...(line.outside === undefined ? {} : { outside: line.outside }),
+			actions: [
+				...(options.undo && undoable
+					? [{ key: "undo", label: "Undo", name: `Undo: ${said}`, title: "Undo this change" }]
+					: []),
+				...(options.goBack && undoable && index < options.activity.length - 1
+					? [
+							{
+								key: "go-back",
+								label: "Go back here",
+								name: `Go back to just after: ${said}`,
+								title: "Set it back to how it was just after this change",
+							},
+						]
+					: []),
+			],
+		}
+	})
+
+/** What a line's action asks of the page: Undo, or going back to just after it. */
+const pressOf = <M>(
+	seq: number,
+	undo: ((seq: number) => M) | undefined,
+	goBack: ((seq: number) => M) | undefined,
+) => {
+	const first = undo ?? goBack
+	return first === undefined
+		? undefined
+		: (action: string) => ((action === "undo" ? undo : goBack) ?? first)(seq)
+}
+
+/** A record's history under its own heading, oldest first. With `undo`, each line can be put back. */
 export const ActivityFeed = <M>(
 	h: Html.H<M>,
-	options: {
-		readonly activity: ReadonlyArray<ActivityLine>
-		readonly actors: ReadonlyArray<Actor>
-		readonly record: Described
-		/** The links the record is an end of, which name the other end of a link's line. */
-		readonly links?: ReadonlyArray<LinkShown> | undefined
-		readonly prefix?: string | undefined
+	options: Omit<Told, "undo" | "goBack"> & {
 		readonly undo?: ((seq: number) => M) | undefined
 		/** Sets the record back to how it was just after a line; offered on every line but the newest. */
 		readonly goBack?: ((seq: number) => M) | undefined
 		/** the shell's shared time, which the lines' "5m ago" count from */
 		readonly now: number | null
 	},
-) =>
-	Feed(
-		h,
-		options.activity.map((line) => {
-			const said =
-				line.type === "link"
-					? linkSaid(line, options.links ?? [], options.prefix ?? "")
-					: saidOf(line, options.record, options.actors)
-			return {
-				seq: line.seq,
-				undoable: line.field !== "purged",
-				by: byOf(line, options.actors),
-				at: line.at,
-				said: line.undoes === null ? said : `${said}, undoing an earlier change`,
-				glyph: line.type === "link" ? undefined : glyphOf(line, options.record),
-				outside: line.outside,
-			}
-		}),
-		options.actors,
-		options.now,
-		options.undo,
-		options.goBack,
-	)
-
-/** A list of what happened to a record, oldest first. With `undo`, each line can be put back. */
-export const Feed = <M>(
-	h: Html.H<M>,
-	activity: ReadonlyArray<Happened>,
-	people: ReadonlyArray<Actor>,
-	now: number | null,
-	undo?: (seq: number) => M,
-	goBack?: (seq: number) => M,
-) =>
-	h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
+) => {
+	const { undo, goBack } = options
+	const lines = activityLines({
+		...options,
+		undo: undo !== undefined,
+		goBack: goBack !== undefined,
+	})
+	return h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
 		h.h2.attrs({ id: "activity-heading", ...sx(styles.heading) }).children("Activity"),
 		h.ol.attrs(sx(styles.list)).children(
-			activity.map((event, index) =>
-				h.li
-					.key(String(event.seq))
-					.attrs(sx(styles.item))
-					.children(
-						index < activity.length - 1 &&
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.thread) }),
-						h.span
-							.attrs(sx(styles.mark))
-							.children(
-								event.glyph === undefined
-									? Avatar(h, { id: event.by, name: nameOf(people, event.by) }, 16)
-									: GlyphView(h, event.glyph, 14),
-							),
-						h.span.children(
-							h.span.attrs(sx(styles.actor)).children(nameOf(people, event.by)),
-							viaOf(people, event.by) !== undefined &&
-								h.span.attrs(sx(styles.via)).children(` via ${viaOf(people, event.by)}`),
-							` ${event.said} · `,
-							h.time
-								.attrs({
-									datetime: new Date(event.at).toISOString(),
-									title: new Date(event.at).toLocaleString(),
-								})
-								.children(ago(event.at, now)),
-							event.outside === true && " ",
-							event.outside === true && OutsideMark(h),
-						),
-						undo !== undefined &&
-							event.undoable === true &&
-							Button(h, { size: "sm", emphasis: "ghost", style: styles.undo })
-								.attrs({ "aria-label": `Undo: ${event.said}`, title: "Undo this change" })
-								.on("click", undo(event.seq))
-								.children("Undo"),
-						goBack !== undefined &&
-							index < activity.length - 1 &&
-							event.undoable === true &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({
-									"aria-label": `Go back to just after: ${event.said}`,
-									title: "Set it back to how it was just after this change",
-								})
-								.on("click", goBack(event.seq))
-								.children("Go back here"),
-					),
+			lines.map((line, index) =>
+				streamLine(h, {
+					line,
+					actors: options.actors,
+					now: options.now,
+					joined: index < lines.length - 1,
+					press: pressOf(Number(line.id), undo, goBack),
+				}),
 			),
 		),
 	)
+}

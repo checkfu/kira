@@ -6,6 +6,7 @@ import type { IssueRef } from "@kira/board/Issues"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { QuietAction, quiet } from "./QuietRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
@@ -98,15 +99,25 @@ export const LinksPanel = <M>(
 		readonly state: PickerState
 		readonly messages: PickerMessages<M>
 		readonly unlink: (link: LinkShown) => M
+		/** in a row of small controls until it holds a link: one control, and a menu of the ways */
+		readonly quiet?: boolean
 	},
 ) => {
 	const { prefix, issue, state, messages } = options
 	const on = options.links.filter((link) => link.on)
 	const adding = WAYS.find((each) => each.way === state?.key)
+	// the menu of ways, before one is chosen
+	const choosing = state?.key === "link"
+	const small = options.quiet === true && on.length === 0
 	const query = (state?.query ?? "").trim().toLowerCase()
 	const linked = new Set(on.map((link) => `${link.other.type}:${link.other.id}`))
-	const items =
-		adding === undefined
+	const items = choosing
+		? WAYS.flatMap((each) =>
+				each.label.toLowerCase().includes(query)
+					? [{ value: each.way, label: `${each.label}…` }]
+					: [],
+			)
+		: adding === undefined
 			? []
 			: [
 					...options.candidates.map((other) => ({
@@ -139,8 +150,8 @@ export const LinksPanel = <M>(
 	return Menu(h, {
 		key: "links-menu",
 		props: {
-			open: adding !== undefined,
-			triggerId: adding === undefined ? null : triggerId,
+			open: adding !== undefined || choosing,
+			triggerId: adding === undefined && !choosing ? null : triggerId,
 			items,
 			query: state?.query ?? "",
 			autoHighlight: "always",
@@ -154,65 +165,85 @@ export const LinksPanel = <M>(
 			Picked: ({ value }) => messages.picked(value),
 		}),
 		view: (menu) =>
-			h.section.attrs({ "aria-label": "Links", ...sx(styles.section) }).children(
-				h.h2.attrs(sx(styles.head)).children("Links"),
-				...WAYS.flatMap(({ way, label }) => {
-					const these = on.filter((link) => wayOf(link) === way)
-					return these.length === 0
-						? []
-						: [
-								h.div.attrs(sx(styles.group)).children(
-									h.span.attrs(sx(styles.way)).children(label),
-									...these.map((link) =>
-										h.span
-											.key(link.id)
-											.attrs(sx(styles.row))
-											.children(
-												otherView(link),
-												!issue.archived &&
-													Button(h, { size: "sm", emphasis: "ghost" })
-														.attrs({
-															"aria-label": `Take off: ${label.toLowerCase()} ${link.other.title}`,
-														})
-														.on("click", options.unlink(link))
-														.children("×"),
-											),
+			h.section
+				.attrs({
+					"aria-label": "Links",
+					...sx(styles.section, options.quiet === true && (small ? quiet.small : quiet.full)),
+				})
+				.children(
+					!small && h.h2.attrs(sx(styles.head)).children("Links"),
+					...WAYS.flatMap(({ way, label }) => {
+						const these = on.filter((link) => wayOf(link) === way)
+						return these.length === 0
+							? []
+							: [
+									h.div.attrs(sx(styles.group)).children(
+										h.span.attrs(sx(styles.way)).children(label),
+										...these.map((link) =>
+											h.span
+												.key(link.id)
+												.attrs(sx(styles.row))
+												.children(
+													otherView(link),
+													!issue.archived &&
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({
+																"aria-label": `Take off: ${label.toLowerCase()} ${link.other.title}`,
+															})
+															.on("click", options.unlink(link))
+															.children("×"),
+												),
+										),
 									),
+								]
+					}),
+					!issue.archived &&
+						small &&
+						(() => {
+							const button = QuietAction(h, {
+								label: "Add a link to another issue",
+								icon: "flow",
+							}).attrs({ "aria-haspopup": "menu", id: triggerId })
+							return adding !== undefined || choosing
+								? menu.trigger({ element: button })
+								: button.on("click", messages.opened("link"))
+						})(),
+					!issue.archived &&
+						!small &&
+						h.div.attrs(sx(styles.add)).children(
+							...WAYS.map(({ way, label }) => {
+								const button = Button(h, { size: "sm", emphasis: "ghost" }).attrs({
+									"aria-haspopup": "menu",
+									id: state?.key === way ? triggerId : undefined,
+								})
+								return (
+									state?.key === way
+										? menu.trigger({ element: button })
+										: button.on("click", messages.opened(way))
+								).children(`${label}…`)
+							}),
+						),
+					menu
+						.positioner(h.div)
+						.attrs(sx(styles.positioner))
+						.children(
+							menu
+								.popup(h.div)
+								.attrs(sx(choicePickerStyle.popup))
+								.children(
+									...ChoicePicker(h, menu, {
+										label: adding?.label ?? "Link to another issue",
+										placeholder: choosing
+											? "Blocked by, blocks or related…"
+											: adding?.way === "relates"
+												? "Find an issue or project…"
+												: "Find an issue…",
+										items,
+										none: ":none",
+										empty: "No matches",
+									}),
 								),
-							]
-				}),
-				!issue.archived &&
-					h.div.attrs(sx(styles.add)).children(
-						...WAYS.map(({ way, label }) => {
-							const button = Button(h, { size: "sm", emphasis: "ghost" }).attrs({
-								"aria-haspopup": "menu",
-								id: state?.key === way ? triggerId : undefined,
-							})
-							return (
-								state?.key === way
-									? menu.trigger({ element: button })
-									: button.on("click", messages.opened(way))
-							).children(`${label}…`)
-						}),
-					),
-				menu
-					.positioner(h.div)
-					.attrs(sx(styles.positioner))
-					.children(
-						menu
-							.popup(h.div)
-							.attrs(sx(choicePickerStyle.popup))
-							.children(
-								...ChoicePicker(h, menu, {
-									label: adding?.label ?? "",
-									placeholder:
-										adding?.way === "relates" ? "Find an issue or project…" : "Find an issue…",
-									items,
-									none: ":none",
-									empty: "No matches",
-								}),
-							),
-					),
-			),
+						),
+				),
 	})
 }
