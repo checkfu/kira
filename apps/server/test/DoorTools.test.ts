@@ -134,7 +134,7 @@ describe("the door's tools", () => {
 					latest: (run: string) =>
 						Effect.sync(() => {
 							reads += 1
-							return { turn: "ready" as const, said: `${run} is done (${reads})` }
+							return { turn: "ready" as const, said: `${run} is done (${reads})`, asks: false }
 						}),
 				}
 				const tools = yield* DoorTools.pipe(
@@ -154,6 +154,13 @@ describe("the door's tools", () => {
 				assert.include(first, '"turn":"ready"')
 				assert.include(first, '"said":"run_s is done (1)"')
 				assert.include(first, '"outside":true')
+				// what the host said is kept as how it stands, so rows say it too
+				assert.deepStrictEqual(board.code.get("code_s")?.life, {
+					_tag: "Hosted",
+					run: "run_s",
+					ended: false,
+					standing: "idle",
+				})
 				// within ten seconds: the same reading, the host not asked again
 				yield* TestClock.adjust("5 seconds")
 				assert.include(yield* read, "(1)")

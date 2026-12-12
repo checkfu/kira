@@ -22,7 +22,8 @@ import {
 import type { DoorCall } from "@kira/board/Door"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
-import { refusal } from "@kira/board/Refused"
+import { stand } from "./CodeRuns.ts"
+import { isRefused, refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
 import type { CallerHeaders } from "@kira/board/Handlers"
@@ -299,6 +300,16 @@ export const doorHandlers = (
 	host?: Pick<Checkfu, "latest">,
 ) => {
 	const door = makeDoor(board, hosted)
+	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
+	const ended = (id: string, at: number) => {
+		try {
+			board.code.finished(id, at)
+		} catch (error) {
+			if (!isRefused(error)) {
+				throw error
+			}
+		}
+	}
 	/** The last reading of each session's turn: one ask of the host per session every few seconds. */
 	const readings = new Map<string, HostReading>()
 	/**
@@ -321,8 +332,19 @@ export const doorHandlers = (
 			if (Option.isNone(read)) {
 				return undefined
 			}
-			const reading = { ...read.value, at: now }
+			const reading = { turn: read.value.turn, said: read.value.said, at: now }
 			readings.set(session.id, reading)
+			// what the host said is how it stands: kept, so rows say it too
+			if (read.value.turn === "ended") {
+				ended(session.id, now)
+			} else {
+				stand(
+					board,
+					session.id,
+					read.value.turn === "working" ? "working" : read.value.asks ? "waiting" : "idle",
+					now,
+				)
+			}
 			return reading
 		})
 	/** The agent calling, admitted by the board on every call, with how its links and ids are made. */

@@ -223,6 +223,8 @@ const failed = (response: HttpClientResponse.HttpClientResponse) =>
 export interface HostTurn {
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
+	/** a ready turn that waits on its person: a question, or a yes */
+	readonly asks: boolean
 }
 
 const userMessage = (text: string) => ({
@@ -503,6 +505,9 @@ export const makeCheckfu = (
 									? "ready"
 									: "working",
 						said: said === undefined ? null : textOf(said.content),
+						asks:
+							status?.type === "session.status_idle" &&
+							status.stop_reason?.type === "requires_action",
 					}
 				},
 			)

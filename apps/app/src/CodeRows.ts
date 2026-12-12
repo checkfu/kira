@@ -1,4 +1,4 @@
-import type { CodeLife, CodeSessionListed } from "@kira/board/CodeSessions"
+import type { CodeLife, CodeSessionListed, CodeStanding } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
 import { defaultWorkspaceDisplay } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -33,22 +33,34 @@ export const readingOf = (
 		case "Ended": {
 			return { status: "stopped", activity: "Ended" }
 		}
-		// its run is the host's to tell of: the session's page follows it, a list says only that it is over
+		// how its agent stood when the server last saw, as a machine's says how its agent stands
 		case "Hosted": {
-			return life.ended ? { status: "stopped", activity: "Ended" } : { status: "idle" }
+			return life.ended
+				? { status: "stopped", activity: "Ended" }
+				: standingReading(life.standing, theirs)
 		}
 		case "Running": {
-			return life.standing === "working"
-				? { status: "running" }
-				: life.standing === "waiting"
-					? theirs === undefined
-						? { status: "waiting" }
-						: { status: "idle", activity: `Waiting on ${theirs}` }
-					: // idle at its prompt, or its machine has not said yet
-						{ status: "idle" }
+			return standingReading(life.standing, theirs)
 		}
 	}
 }
+
+/** A session that will do nothing more: its terminal or its run is over. It leaves the live lists. */
+export const isOver = (life: CodeLife): boolean =>
+	life._tag === "Ended" || (life._tag === "Hosted" && life.ended)
+
+const standingReading = (
+	standing: CodeStanding | null,
+	theirs: string | undefined,
+): Pick<WorkspaceRow, "status" | "activity"> =>
+	standing === "working"
+		? { status: "running" }
+		: standing === "waiting"
+			? theirs === undefined
+				? { status: "waiting" }
+				: { status: "idle", activity: `Waiting on ${theirs}` }
+			: // idle at its prompt, or nothing has said yet
+				{ status: "idle" }
 
 /**
  * A session as a row. One of the reader's own says which tool or model runs it; one of
@@ -82,7 +94,7 @@ export const lifeWords = (life: CodeLife): string | null => {
 			return "ended"
 		}
 		case "Hosted": {
-			return life.ended ? "ended" : null
+			return life.ended ? "ended" : life.standing === "waiting" ? "needs its person" : life.standing
 		}
 		case "Running": {
 			return life.standing === "waiting" ? "needs its person" : life.standing

@@ -95,6 +95,7 @@ describe("starting a run", () => {
 					_tag: "Hosted",
 					run: "cf_1",
 					ended: false,
+					standing: "working",
 				})
 			}),
 	)
@@ -108,6 +109,7 @@ describe("starting a run", () => {
 				_tag: "Hosted",
 				run: "cf_1",
 				ended: false,
+				standing: "working",
 			})
 			assert.strictEqual(asked[0]?.attempt, "s1")
 			assert.include(asked[0]?.text ?? "", "Ship it.")
@@ -196,6 +198,7 @@ describe("starting a run", () => {
 					_tag: "Hosted",
 					run: "cf_9",
 					ended: false,
+					standing: "working",
 				})
 				assert.strictEqual(attemptOf(board, "s1"), "s1:2")
 			}),
