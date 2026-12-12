@@ -198,11 +198,13 @@ const REACH = {
 	DashboardEdit: { person: "Dashboard" },
 	AutomationList: "read",
 	AutomationGet: "read",
+	AutomationsPaused: "read",
 	AutomationCreate: { act: ["AutomationCreate"] },
 	AutomationEdit: { notYet: "renaming or archiving an automation is on its page for now" },
 	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
 	AutomationTurnOn: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },
+	AutomationsPause: { person: "PauseAutomations" },
 	AutomationTurnOff: { act: ["AutomationTurnOff"] },
 	AutomationRunNow: { act: ["AutomationRun"] },
 	ErrorEdit: {

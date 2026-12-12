@@ -526,6 +526,12 @@ export const handlers = (
 			),
 		AutomationTurnOff: ({ id, key }, { headers }) =>
 			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
+		AutomationsPaused: (_, { headers }) =>
+			Effect.map(member(headers), () => board.automations.pausing()),
+		AutomationsPause: ({ paused, key }, { headers }) =>
+			change("AutomationsPause", headers, (actor) => ({
+				paused: board.automations.pause(paused, actor, key),
+			})),
 		AutomationHookMake: ({ id, key }, { headers }) =>
 			Effect.flatMap(newHookSecret, ({ secret, digest }) =>
 				change("AutomationHookMake", headers, (actor) => ({
