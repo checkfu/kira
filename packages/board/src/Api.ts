@@ -34,7 +34,15 @@ import {
 	NewMessage,
 	ProjectThread,
 } from "./Messages.ts"
-import { CANVAS_OPS, CanvasEdited, CanvasOp, CanvasVersion } from "./Designs.ts"
+import {
+	CANVAS_OPS,
+	CanvasEdited,
+	CanvasHome,
+	CanvasOp,
+	CanvasPasted,
+	CanvasVersion,
+	HTML_LIMIT,
+} from "./Designs.ts"
 import { Person } from "./People.ts"
 import { NewProject, Project, ProjectField, ProjectFilter, ProjectListed } from "./Projects.ts"
 import {
@@ -366,6 +374,18 @@ export class DesignEdit extends Rpc.make("DesignEdit", {
 		ops: Schema.Array(CanvasOp).check(Schema.isMaxLength(CANVAS_OPS)),
 	},
 	success: CanvasEdited,
+	error: Refused,
+}) {}
+
+/** Draws HTML with inline styles onto a design's canvas, at the end of a page or a frame: a paste. */
+export class DesignPaste extends Rpc.make("DesignPaste", {
+	payload: {
+		id: Id,
+		home: CanvasHome,
+		html: Schema.String.check(Schema.isMaxLength(HTML_LIMIT)),
+		key: Key,
+	},
+	success: CanvasPasted,
 	error: Refused,
 }) {}
 
@@ -1031,6 +1051,7 @@ export const Api = RpcGroup.make(
 	HunkAccept,
 	HunkReject,
 	DesignEdit,
+	DesignPaste,
 	DesignVersions,
 	DesignRestore,
 	DocPurge,

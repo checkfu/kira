@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import { apply, layersIn, pagesOf as pagesIn } from "./Canvas.ts"
 import type { Home, Op } from "./Canvas.ts"
-import { pageHtml } from "./CanvasHtml.ts"
+import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import type { Drawn } from "./CanvasHtml.ts"
 import {
 	canvasOf,
@@ -153,6 +153,23 @@ export type CanvasEdited = typeof CanvasEdited.Type
 
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
 export const CANVAS_OPS = 500
+
+/** Why HTML could not be read, in words for whoever wrote it. */
+const UNREAD = {
+	TooMany: "That is too much to draw at once: 2000 elements at most. Draw it in parts.",
+	TooDeep: "That is nested too deep: 40 levels at most.",
+	Unclosed: "The HTML ends inside a tag: close it and send it again.",
+} as const
+
+/** The most HTML one drawing takes. */
+export const HTML_LIMIT = 400_000
+
+/** What drawing HTML answers: the layers added straight in the home, and the styles left out. */
+export const CanvasPasted = Schema.Struct({
+	layers: Schema.Array(Schema.String),
+	left: Schema.Array(Schema.String),
+})
+export type CanvasPasted = typeof CanvasPasted.Type
 
 /** A version of a canvas that can be shown again. */
 export const CanvasVersion = Schema.Struct({
@@ -382,6 +399,22 @@ export const makeDesigns = (
 				designs.change(id, ops, actor, key)
 				return tops
 			}),
+
+		/**
+		 * Draws HTML with inline styles at the end of a home, as one edit: what the door's
+		 * DesignDraw and a person's paste both do. Refused in words when the HTML cannot be
+		 * read or holds nothing; answers the layers added and the styles left out.
+		 */
+		paste: (id: string, home: Home, html: string, actor: Actor, key: string): CanvasPasted => {
+			const read = fromHtml(html)
+			if (typeof read === "string") {
+				throw refusal("BadInput", UNREAD[read])
+			}
+			if (read.layers.length === 0) {
+				throw refusal("BadInput", "There is nothing to draw in that HTML.")
+			}
+			return { layers: designs.draw(id, home, read.layers, actor, key), left: read.left }
+		},
 
 		/** Changes a canvas by ops as one edit: all of them or none, refused in words when one is not taken. */
 		change: (id: string, ops: ReadonlyArray<Op>, actor: Actor, key: string): void =>

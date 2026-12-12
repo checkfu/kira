@@ -17,6 +17,7 @@ import {
 	CanvasVersions,
 	GetMe,
 	meOf,
+	PasteCanvas,
 	People,
 	peopleOf,
 	RestoreCanvas,
@@ -159,6 +160,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	},
 	Here: { people: Schema.Array(Schema.String) },
 	ClickedAddPage: {},
+	/** a copy of the selected layer, beside it */
+	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
 	/** show an earlier version of the canvas again */
@@ -463,7 +466,39 @@ export const DesignPage = Html.component({
 					}),
 				),
 			)
+		// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
+		const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
+			$.evolve({ error: null }).run(
+				PasteCanvas.make({ id: $.props.id, home, html }).pipe(
+					Command.match({
+						onSuccess: (done) =>
+							DesignPageMessage.Added({ layer: done.layers[0] ?? null, reason: null }),
+						onFailure: (failure) =>
+							DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
+					}),
+				),
+			)
+		const shownPage = () => {
+			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
+			return pages.find((each) => each.id === $.model.page) ?? pages[0]
+		}
 		return DesignPageMessage.match(message, {
+			Pasted: ({ html }) => {
+				const frame = frameOf()
+				const page = shownPage()
+				return readFile($.queries)?.archived === true || (frame === undefined && page === undefined)
+					? $.model
+					: paste(frame === undefined ? { page: page?.id ?? "" } : { parent: frame }, html)
+			},
+			ClickedDuplicate: () =>
+				selected === undefined
+					? $.model
+					: paste(
+							selected.parent === null
+								? { page: selected.page ?? "" }
+								: { parent: selected.parent },
+							layerHtml(engineCanvas(canvas), selected.id),
+						),
 			PickedImage: ({ name, type, uri }) =>
 				type.startsWith("image/")
 					? $.evolve({ error: null }).run(
@@ -838,6 +873,11 @@ export const DesignPage = Html.component({
 									}),
 								"Image",
 							),
+					selected !== undefined &&
+						!locked &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", DesignPageMessage.ClickedDuplicate())
+							.children("Duplicate"),
 					selected !== undefined &&
 						!locked &&
 						Button(h, { size: "sm", emphasis: "ghost" })
