@@ -146,6 +146,7 @@ export {
 	ImportsOf,
 	RefreshImports,
 	StartImport,
+	StartExportImport,
 	ConfirmImport,
 	StopImport,
 	ImportsData,
