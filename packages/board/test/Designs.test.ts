@@ -50,6 +50,30 @@ const title: Op = {
 	styles: { color: "red" },
 }
 
+const png = (id: string) => ({
+	id,
+	name: `${id}.png`,
+	kind: "image/png",
+	size: 100,
+	digest: "a".repeat(64),
+})
+const image = (id: string, content: string) => ({
+	id: `add-${id}`,
+	_tag: "AddLayer" as const,
+	layer: id,
+	kind: "image",
+	home: { parent: "card" },
+	place: "a5",
+	content,
+})
+const behind = (id: string, value: string) => ({
+	id,
+	_tag: "SetStyle" as const,
+	layer: "card",
+	prop: "background-image",
+	value,
+})
+
 describe("a design file", () => {
 	it("is a row of docs of its own kind: listed apart from docs, and found by its id", () => {
 		const made = board()
@@ -286,5 +310,29 @@ describe("a design file", () => {
 			refusedAs(() => made.designs.edit("nope", 0, [], ada(20))),
 			"NotFound",
 		)
+	})
+
+	it("shows only the files attached to it, in an image or behind a layer", () => {
+		const made = board()
+		made.files.begin(png("mine"), "blob-mine", ada(20))
+		made.files.attach("mine", "doc", "f", ada(21), "a1")
+		made.files.begin(png("loose"), "blob-loose", ada(22))
+		assert.deepStrictEqual(
+			made.designs.edit(
+				"f",
+				0,
+				[
+					frame,
+					image("photo", "/api/files/mine"),
+					image("other", "/api/files/loose"),
+					image("far", "https://example.com/a.png"),
+					behind("b1", 'url("/api/files/mine")'),
+					behind("b2", 'url("https://example.com/a.png")'),
+				],
+				ada(23),
+			).outcomes,
+			["applied", "applied", "BadImage", "BadImage", "applied", "BadStyle"],
+		)
+		assert.match(made.designs.html("f")[0]?.html ?? "", /<img [^>]*src="\/api\/files\/mine">/u)
 	})
 })

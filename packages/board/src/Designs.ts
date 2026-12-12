@@ -118,6 +118,7 @@ export const CanvasOutcome = Schema.Literals([
 	"TopNotAFrame",
 	"BadStyle",
 	"BadValue",
+	"BadImage",
 ])
 
 export const PageTold = Schema.Struct({
@@ -168,6 +169,7 @@ const WHY = new Map([
 	["TopNotAFrame", "Only a frame sits straight on a page: wrap it in a div, or draw into a frame."],
 	["BadStyle", "A style is not allowed there."],
 	["BadValue", "A name or a text is too long."],
+	["BadImage", "An image shows a file attached to this design: /api/files/ and the file's id."],
 	["InsideItself", "A layer cannot go inside itself."],
 ])
 
@@ -183,7 +185,16 @@ export const stemOf = (key: string): string => {
 	return `l${one.toString(36)}${other.toString(36)}-`
 }
 
-export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
+/** The address of a stored file, as an image layer or a style names it. */
+const STORED = /^\/api\/files\/([\w-]{1,80})$/u
+
+export const makeDesigns = (
+	sql: Sql,
+	records: Records,
+	docs: Docs,
+	/** whether a file is attached to a design file: the only images it may show */
+	attached: (design: string, file: string) => boolean,
+) => {
 	const told = (file: string, since: number, seq: number) => ({
 		seq,
 		pages: pagesOf(sql, file, since)
@@ -227,13 +238,30 @@ export const makeDesigns = (sql: Sql, records: Records, docs: Docs) => {
 				docType(sql).mayChange?.({ id }, actor, "body")
 				const before = canvasOf(sql, id)
 				let canvas = before
+				// an image, in a layer or behind one, is a file attached to this design
+				const mayLoad = (address: string) => {
+					const file = STORED.exec(address)?.[1]
+					return file !== undefined && attached(id, file)
+				}
+				const shows = (op: Op): string | undefined =>
+					op._tag === "AddLayer" && op.kind === "image"
+						? op.content
+						: op._tag === "SetLayer" &&
+							  op.slot === "content" &&
+							  canvas.layers.get(op.layer)?.kind === "image"
+							? op.value
+							: undefined
 				const done: Array<string> = []
 				const outcomes = ops.map((op) => {
 					// its id would be known if it had been applied since: older than that, nobody can say
 					if (since < head.kept && !canvas.seen.has(op.id)) {
 						return "Changed" as const
 					}
-					const result = apply(canvas, op)
+					const shown = shows(op)
+					if (shown !== undefined && shown !== "" && !mayLoad(shown)) {
+						return "BadImage" as const
+					}
+					const result = apply(canvas, op, mayLoad)
 					canvas = result.canvas
 					if (result.outcome === "applied") {
 						done.push(op.id)
