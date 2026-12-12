@@ -7,9 +7,8 @@ import { ageOf, harnessLabel, MachinesOnline, RevokeMachine } from "./Code.ts"
 import { failureText, GetMe, Machines, People, TeamCodeSessions } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
-import { GetDoor } from "./Settings.ts"
+import { ConnectMachine } from "./CodeConnect.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -118,9 +117,6 @@ const MachinesMessage = UiSchema.TaggedEnum({
 	Disconnected: { error: Schema.NullOr(Schema.String) },
 })
 
-/** Where herdr-core, which keeps the terminals on a machine, is installed from. */
-const INSTALL_CORE = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
-
 export const CodeMachinesPage = Html.component({
 	name: "CodeMachinesPage",
 	props: Schema.Struct({}),
@@ -133,7 +129,6 @@ export const CodeMachinesPage = Html.component({
 		online: { query: MachinesOnline, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
-		door: { query: GetDoor, args: () => ({}) },
 	},
 })
 	.make({
@@ -162,9 +157,6 @@ export const CodeMachinesPage = Html.component({
 			)
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
-			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))?.url ?? null
-			// run from a checkout of Kira until the connector has a release of its own
-			const connect = `bun apps/connector/src/main.ts connect ${door ?? "<the door address in Settings>"}`
 			const now = nowOf(h)
 			return h.div.attrs(sx(styles.page)).children(
 				h.header
@@ -230,28 +222,7 @@ export const CodeMachinesPage = Html.component({
 											),
 							)
 					}),
-					h.section.attrs({ "aria-label": "Connect a machine", ...sx(styles.card) }).children(
-						h.h2.attrs(sx(styles.name)).children("Connect a machine"),
-						h.p
-							.attrs(sx(styles.note))
-							.children(
-								"On the computer that should run your sessions, install herdr-core, which keeps the terminals, then run the Kira connector from a checkout of Kira and say yes in the browser. Your coding tools stay signed in there; Kira is given none of those sign-ins. Everyone in this workspace can watch the sessions on a connected machine; only you can type in yours.",
-							),
-						h.div.attrs(sx(styles.command)).children(
-							h.span.attrs(sx(styles.grow)).children(INSTALL_CORE),
-							CopyButton(h, {
-								key: "copy-core",
-								props: { value: INSTALL_CORE, label: "Copy", iconOnly: true },
-							}),
-						),
-						h.div.attrs(sx(styles.command)).children(
-							h.span.attrs(sx(styles.grow)).children(connect),
-							CopyButton(h, {
-								key: "copy-connect",
-								props: { value: connect, label: "Copy", iconOnly: true },
-							}),
-						),
-					),
+					ConnectMachine(h, { key: "connect", props: {} }),
 				),
 			)
 		},
