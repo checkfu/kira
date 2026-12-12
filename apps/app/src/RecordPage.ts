@@ -7,7 +7,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 
 // A record's page, shared by every record that has one (a task, a project): what it holds in
-// a reading column, its properties in a panel beside it, and its actions in the corner. The
+// a reading column, its properties in a panel beside it, and its actions in the page's bar. The
 // page is a container named "page" (Page's `contained`); narrow, the properties go under the
 // content.
 
@@ -22,13 +22,8 @@ const styles = stylex.create({
 		minHeight: 0,
 		overflow: "auto",
 	},
-	toolbar: {
-		position: "absolute",
-		insetBlockStart: 12,
-		insetInlineEnd: 16,
-		display: "flex",
-		gap: 6,
-	},
+	// in the page's bar, at its end
+	toolbar: { display: "flex", alignItems: "center", gap: 6 },
 	iconButton: {
 		display: "grid",
 		placeItems: "center",
@@ -46,12 +41,12 @@ const styles = stylex.create({
 	},
 	main: { paddingInline: { default: 56, [NARROW_PAGE]: 16 } },
 	// a task's title sits lower than a project's, under its key
-	mainTask: { paddingBlock: { default: "76px 64px", [NARROW_PAGE]: "64px 24px" } },
-	mainProject: { paddingBlock: { default: "56px 64px", [NARROW_PAGE]: "64px 24px" } },
+	mainTask: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
+	mainProject: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
 	side: { paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 } },
-	sideTask: { paddingBlock: { default: "80px 0", [NARROW_PAGE]: "0 32px" } },
-	sideProject: { paddingBlock: { default: "56px 0", [NARROW_PAGE]: "0 32px" } },
+	sideTask: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
+	sideProject: { paddingBlock: { default: "40px 0", [NARROW_PAGE]: "0 32px" } },
 })
 
 /** The words a record's page is written in: its fields, title and notes. */
@@ -94,19 +89,22 @@ export const recordButton = <M>(
 		.on("click", message)
 		.children(FrameIcon(h, icon, 15))
 
-/**
- * A record's page under its bar: its actions in the corner, its content in a reading
- * column, and its properties beside it.
- */
+/** A record's actions, for the end of its page's bar: star, follow, copy its link, archive. */
+export const recordActions = <M>(
+	h: Html.H<M>,
+	/** what the record is, named for the toolbar: "Task" */
+	what: string,
+	actions: ReadonlyArray<View.Input<M, unknown>>,
+) =>
+	h.div.attrs({ role: "toolbar", "aria-label": what, ...sx(styles.toolbar) }).children(...actions)
+
+/** A record's page under its bar: its content in a reading column, and its properties beside it. */
 export const RecordLayout = <M>(
 	h: Html.H<M>,
 	options: {
 		/** the record's id: another record's page is another element */
 		readonly id: string
-		/** what the record is, named for its toolbar: "Task" */
-		readonly what: string
 		readonly kind: "task" | "project"
-		readonly actions: ReadonlyArray<View.Input<M, unknown>>
 		readonly main: ReadonlyArray<View.Input<M, unknown>>
 		/** under the "Properties" heading */
 		readonly side: ReadonlyArray<View.Input<M, unknown>>
@@ -116,9 +114,6 @@ export const RecordLayout = <M>(
 		.key(options.id)
 		.attrs(sx(styles.layout))
 		.children(
-			h.div
-				.attrs({ role: "toolbar", "aria-label": options.what, ...sx(styles.toolbar) })
-				.children(...options.actions),
 			h.div
 				.attrs(sx(styles.main, options.kind === "task" ? styles.mainTask : styles.mainProject))
 				.children(h.div.attrs(sx(styles.column)).children(...options.main)),
