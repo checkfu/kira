@@ -484,8 +484,8 @@ const styles = stylex.create({
 		columnGap: 2,
 		rowGap: space.xxs,
 		// the hover band stops 2px short above and below, so it never meets the group's header; a
-		// clear border keeps the row 44px tall for the list's measuring
-		minHeight: 44,
+		// clear border keeps the row its full height (the theme's listRow) for the list's measuring
+		minHeight: density.listRow,
 		borderBlockWidth: 2,
 		borderBlockStyle: "solid",
 		borderBlockColor: "transparent",
@@ -718,7 +718,7 @@ const styles = stylex.create({
 		lineHeight: { default: null, [NARROW]: 1.3 },
 	},
 	// the id as its own column (prefixAt): the same size as the title, never under it
-	prefixColumn: { order: 0, minWidth: 0, fontSize: font.sm, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3 },
+	prefixColumn: { order: 0, minWidth: 0, fontSize: font.meta, fontFamily: font.mono, paddingInline: 0, marginInlineStart: -1, marginInlineEnd: -3 },
 	// the id and the title: side by side in a row, stacked on a phone
 	titleStack: {
 		display: { default: "contents", [NARROW]: "flex" },
@@ -732,6 +732,7 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		overflowWrap: "anywhere",
+		fontSize: font.sm,
 		fontWeight: weight.medium,
 		color: "inherit",
 		textDecoration: "none",

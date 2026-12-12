@@ -1,3 +1,4 @@
+import { LIST_ROW } from "./Density.ts"
 import * as stylex from "@stylexjs/stylex"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -161,6 +162,8 @@ export const app = createApp({
 		accent: "light-dark(#2563eb, #4f8ff7)",
 		accentFg: "#ffffff",
 		color: { line: "light-dark(#ececef, #1c1c1f)" },
+		// lists are dense: a row is as tall as a control and a half, not a touch target, on a pointer
+		density: { listRow: `${LIST_ROW}px` },
 	}),
 	page: (h, { route }): View.Input<AppMessage<typeof AppRoute.Type>, PageNeeds> => {
 		switch (route._tag) {
