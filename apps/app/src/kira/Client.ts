@@ -3,6 +3,7 @@ import { Refused } from "@kira/board/Refused"
 import type { Value } from "@kira/board/Sql"
 import { Context, Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
+import { HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import type { RpcClientError } from "effect/rpc"
 import { UiRpc } from "effect/ui"
@@ -130,3 +131,12 @@ export const and =
 		layer: Layer.merge(before.layer, next.layer),
 		refresh: Effect.all([before.refresh, next.refresh], { discard: true }),
 	})
+
+const Problem = Schema.Struct({ error: Schema.String })
+
+/** The server's own words for an answer it refused with, or null where it gave none. */
+export const problemOf = (response: HttpClientResponse.HttpClientResponse) =>
+	HttpClientResponse.schemaBodyJson(Problem)(response).pipe(
+		Effect.map((problem): string | null => problem.error),
+		Effect.orElseSucceed(() => null),
+	)
