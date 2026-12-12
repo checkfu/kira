@@ -179,6 +179,24 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("retries a failed run from the page, and says which run the retry is of", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Retry run 1" }))
+			yield* page.expect(Locator.text("Queued run 2, from the step that failed.")).toExist()
+			yield* page.expect(Locator.text("Retry of #1", { exact: false })).toExist()
+			assert.strictEqual(board.automations.run("a1.2")?.triggerKey, "retry:a1.1")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes a webhook address and shows it once", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

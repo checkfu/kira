@@ -255,6 +255,7 @@ export {
 	MakeAutomationHook,
 	AutomationsPausedOf,
 	PauseAutomations,
+	RetryAutomationRun,
 	AutomationsData,
 } from "./kira/Automations.ts"
 

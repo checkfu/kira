@@ -1019,6 +1019,16 @@ export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
 	error: Refused,
 }) {}
 
+/**
+ * Runs a failed run again from the step that failed, by a person: the new run's id. Refused while the
+ * automation is off, has a run going, or automations are paused.
+ */
+export class AutomationRunRetry extends Rpc.make("AutomationRunRetry", {
+	payload: { was: Schema.String, key: Key },
+	success: Schema.Struct({ run: Schema.String }),
+	error: Refused,
+}) {}
+
 /** Makes an automation, off and with no draft. A person or a bot. */
 export class AutomationCreate extends Rpc.make("AutomationCreate", {
 	payload: { automation: NewAutomation, key: Key },
@@ -1528,6 +1538,7 @@ export const Api = RpcGroup.make(
 	AutomationHookMake,
 	AutomationsPaused,
 	AutomationsPause,
+	AutomationRunRetry,
 	QuestionAsk,
 	TableList,
 	TableGet,

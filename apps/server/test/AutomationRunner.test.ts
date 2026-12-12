@@ -69,6 +69,12 @@ const setUp = () => {
 						runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
 						return `cr_${run}`
 					}),
+		rerun: (checkfuRun: string, run: string, start: string | undefined) =>
+			Effect.sync(() => {
+				asked.push(`rerun ${checkfuRun} ${run} from ${start ?? "start"}`)
+				runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
+				return `cr_${run}`
+			}),
 		automationRun: (checkfuRun: string) =>
 			Effect.sync(() => runs.get(checkfuRun) ?? { id: checkfuRun, status: "running", steps: [] }),
 		cancelRun: (checkfuRun: string) =>
@@ -271,6 +277,25 @@ describe("running automations on Checkfu", () => {
 			// history says who it was stopped for, and the switch how many it stopped
 			assert.strictEqual(board.automations.pausing().stopped, 1)
 			assert.strictEqual(board.records.history("automation_run", "a1.1").at(-1)?.for, ADA)
+		}),
+	)
+
+	it.effect("retries a failed run from the step that failed, on Checkfu's run of it", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, runs } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			runs.set("cr_a1.1", {
+				id: "cr_a1.1",
+				status: "failed",
+				steps: [{ node: "summarize", error: { message: "the model was down" } }],
+			})
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "failed")
+			const retry = board.automations.retry("a1.1", person(ADA, 20), "r1")
+			yield* runner.pass
+			assert.deepStrictEqual(asked.at(-1), `rerun cr_a1.1 ${retry} from summarize`)
+			assert.strictEqual(board.automations.run(retry)?.state, "running")
 		}),
 	)
 })

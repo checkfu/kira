@@ -540,6 +540,10 @@ export const handlers = (
 						: null,
 				})),
 			),
+		AutomationRunRetry: ({ was, key }, { headers }) =>
+			change("AutomationRunRetry", headers, (actor) => ({
+				run: board.automations.retry(was, actor, key),
+			})),
 		AutomationRunNow: ({ id, key }, { headers }) =>
 			change("AutomationRunNow", headers, (actor) => board.automations.runNow(id, actor, key)),
 		QuestionAsk: ({ question }, { headers }) =>

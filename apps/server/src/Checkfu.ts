@@ -98,6 +98,8 @@ export const CheckfuRun = Schema.Struct({
 			node: Schema.String,
 			input_tokens: Schema.optional(Schema.Finite),
 			guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
+			/** what went wrong at this step, if it failed */
+			error: Schema.optional(Schema.Struct({ message: Schema.String })),
 		}),
 	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
@@ -747,6 +749,22 @@ export const makeCheckfu = (
 				(queued) => queued.id,
 			)
 
+		/**
+		 * Queues a failed run again with the delivery it had, from the step that failed (or from its
+		 * start, when none did); the Kira run's id is the idempotency key, so a retry is one run.
+		 */
+		const rerun = (checkfuRun: string, run: string, start: string | undefined) =>
+			Effect.map(
+				json(
+					Created,
+					HttpClientRequest.post(`/v1/automation_runs/${checkfuRun}/rerun`).pipe(
+						HttpClientRequest.setUrlParams(start === undefined ? {} : { start }),
+						HttpClientRequest.setHeader("idempotency-key", `kira-run-${run}`),
+					),
+				),
+				(queued) => queued.id,
+			)
+
 		/** How a run stands on Checkfu: read when asked, never kept. */
 		const automationRun = (checkfuRun: string) =>
 			json(CheckfuRun, HttpClientRequest.get(`/v1/automation_runs/${checkfuRun}`))
@@ -776,6 +794,7 @@ export const makeCheckfu = (
 		return {
 			twin,
 			runAutomation,
+			rerun,
 			automationRun,
 			cancelRun,
 			resolveApproval,
