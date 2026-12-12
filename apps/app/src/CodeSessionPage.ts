@@ -356,7 +356,9 @@ export const CodeSessionPage = Html.component({
 				card?.project === null || card === undefined
 					? undefined
 					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
-			const turns = turnsOf(model.events, model.preview)
+			const root =
+				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
+			const turns = turnsOf(model.events, model.preview, root)
 			const history = Option.getOrElse(
 				Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
 				() => [],
@@ -404,10 +406,7 @@ export const CodeSessionPage = Html.component({
 							? (lifeWords(card.life) ?? "ready for you")
 							: "ready for you"
 			// what its agent changed, folded from the feed: only once there is something
-			const changes = changesOf(
-				model.events,
-				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo),
-			)
+			const changes = changesOf(model.events, root)
 			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changesOpen = model.changesOpen && changes.files.length > 0
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
