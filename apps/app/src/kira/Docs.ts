@@ -1,6 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { BodyDigest, BodyEdited, BodyOp, Doc, DocField, NewDoc } from "@kira/board/Docs"
 import { Value } from "@kira/board/Sql"
+import { Suggestion } from "@kira/board/Suggestions"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
@@ -165,11 +166,58 @@ export class ReadDocVersion extends Command.Service<ReadDocVersion>()("kira/Read
 	)
 }
 
+/** What was suggested for a doc, with each hunk and how it was decided. */
+export class DocSuggestions extends UiRpc.QueryService<DocSuggestions>()("kira/DocSuggestions", {
+	group: Api,
+	client: KiraClient,
+	tag: "DocSuggestions",
+	staleTime: "30 seconds",
+}) {}
+
+/** Takes one hunk of a suggestion into the doc, as the person's own edit. */
+export class AcceptHunk extends Command.Service<AcceptHunk>()("kira/AcceptHunk", {
+	args: {
+		doc: Id,
+		suggestion: Schema.String,
+		i: Schema.Int,
+		/** over a block that no longer reads as it did when suggested */
+		force: Schema.Boolean,
+	},
+	success: Suggestion,
+	error: Failure,
+	invalidates: ({ doc }) => [DocSuggestions.entry({ doc }), DocGet.entry({ id: doc })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ suggestion, i, force }) =>
+					UiRpc.wrap(keyed((key) => client.HunkAccept({ suggestion, i, force, key }))),
+		),
+	)
+}
+
+/** Turns one hunk of a suggestion down. */
+export class RejectHunk extends Command.Service<RejectHunk>()("kira/RejectHunk", {
+	args: { doc: Id, suggestion: Schema.String, i: Schema.Int },
+	success: Suggestion,
+	error: Failure,
+	invalidates: ({ doc }) => [DocSuggestions.entry({ doc })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ suggestion, i }) =>
+					UiRpc.wrap(client.HunkReject({ suggestion, i })),
+		),
+	)
+}
+
 /** This file's services, docs. */
 export const DocsData = pipe(
 	// read again by a refresh
 	refreshed(Docs),
 	and(refreshed(DocGet)),
+	and(refreshed(DocSuggestions)),
 	// the rest: commands
 	and(held(CreateDoc)),
 	and(held(EditDoc)),
@@ -178,4 +226,6 @@ export const DocsData = pipe(
 	and(held(ReadDoc)),
 	and(held(DownloadDoc)),
 	and(held(ReadDocVersion)),
+	and(held(AcceptHunk)),
+	and(held(RejectHunk)),
 )
