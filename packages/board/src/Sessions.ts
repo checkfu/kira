@@ -74,6 +74,11 @@ export const Session = Schema.Struct({
 	last: Schema.Int,
 	/** A person has looked it over, and it has changed nothing since. */
 	reviewed: Schema.Boolean,
+	/**
+	 * What it was handed from outside the team that day, by the record's name, or
+	 * null. After that, what it wrote is stamped outside.
+	 */
+	readOutside: Schema.NullOr(Schema.String),
 })
 export type Session = typeof Session.Type
 
@@ -243,7 +248,9 @@ export const makeSessions = (sql: Sql, records: Records) => {
 					AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)) AS standing,
 				MIN(c.at) AS first, MAX(c.at) AS last,
 				COALESCE((SELECT r.through FROM session_reviews AS r
-					WHERE r.agent = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed
+					WHERE r.agent = c.by AND r.day = c.at / ${DAY}), -1) >= MAX(c.at) AS reviewed,
+				(SELECT m.why FROM session_marks AS m WHERE m.agent = c.by
+					AND m.day = strftime('%Y-%m-%d', (c.at / ${DAY}) * 86400, 'unixepoch')) AS readOutside
 			FROM changes AS c WHERE c.kind = 'agent'
 			GROUP BY c.by, c.at / ${DAY} ORDER BY day DESC, last DESC LIMIT ?`,
 				take,

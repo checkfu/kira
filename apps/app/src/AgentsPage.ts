@@ -692,20 +692,23 @@ export const AgentsPage = Html.component({
 														title: "Not reviewed",
 														...sx(styles.unreviewed),
 													}),
-												h.div
-													.attrs(sx(styles.rowText))
-													.children(
-														h.span
-															.attrs(sx(styles.label))
-															.children(`${sessionName(session, actors)} · ${session.day}`),
-														h.span
-															.attrs(sx(styles.hint))
-															.children(
-																session.reviewed
-																	? `${countsOf(session)} · reviewed`
-																	: countsOf(session),
-															),
+												h.div.attrs(sx(styles.rowText)).children(
+													h.span
+														.attrs(sx(styles.label))
+														.children(`${sessionName(session, actors)} · ${session.day}`),
+													h.span.attrs(sx(styles.hint)).children(
+														[
+															countsOf(session),
+															session.reviewed ? "reviewed" : null,
+															// after this, what it wrote is marked as from outside
+															session.readOutside === null
+																? null
+																: `read outside text (${session.readOutside})`,
+														]
+															.filter((part) => part !== null)
+															.join(" · "),
 													),
+												),
 											),
 									),
 								),

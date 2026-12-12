@@ -1467,7 +1467,8 @@ describe("an agent's session", () => {
 	})
 
 	it("is what one agent changed in one day: a call after midnight is in the next", () => {
-		const { tasks, sessions } = board()
+		const made = board()
+		const { tasks, sessions } = made
 		tasks.file({ id: "a", title: "First" }, agent(D1 + 10), "k1")
 		tasks.edit("a", "title", "First", "First!", agent(D1 + DAY - 1), "k2")
 		tasks.file({ id: "b", title: "Second" }, agent(D1 + DAY), "k3")
@@ -1487,6 +1488,16 @@ describe("an agent's session", () => {
 			],
 		)
 		refused("BadInput", () => sessions.changes(CLAUDE_ID, "yesterday"))
+		// a day on which it was handed outside text says so, by the record's name
+		assert.deepStrictEqual(
+			sessions.list(10).map((s) => s.readOutside),
+			[null, null],
+		)
+		made.agents.mark(CLAUDE_ID, D1 + 30, "KIR-3")
+		assert.deepStrictEqual(
+			sessions.list(10).map((s) => s.readOutside),
+			[null, "KIR-3"],
+		)
 	})
 
 	it("says what task or project each line is on: a message's is the task it sits on", () => {
