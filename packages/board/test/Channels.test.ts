@@ -168,4 +168,39 @@ describe("channels", () => {
 		assert.deepStrictEqual(made.emoji.inThread("channel", "c1"), [])
 		assert.isFalse(JSON.stringify(made.backup()).includes("Hello"))
 	})
+
+	it("lists the projects whose thread has talk in it, latest first, and no others", () => {
+		const made = board()
+		for (const [id, title] of [
+			["p1", "Launch"],
+			["p2", "Billing"],
+			["p3", "Quiet"],
+			["p4", "Put away"],
+		] as const) {
+			made.projects.create({ id, title }, ada(), `make-${id}`)
+		}
+		const say = (id: string, home: string, at: number) =>
+			made.messages.post({ id, homeType: "project", home, body: "Hello" }, ada(at), `say-${id}`)
+		say("m1", "p1", 20)
+		say("m2", "p2", 30)
+		say("m3", "p4", 40)
+		// talk elsewhere is not a project's
+		made.channels.create({ id: "c9", title: "elsewhere" }, ada(), "c")
+		made.messages.post({ id: "m4", homeType: "channel", home: "c9", body: "Hi" }, ada(50), "k4")
+		made.projects.edit("p4", "archived", false, true, ada(), "away")
+		assert.deepStrictEqual(
+			made.messages.projectThreads().map((each) => [each.title, each.lastAt]),
+			[
+				["Billing", 30],
+				["Launch", 20],
+			],
+		)
+		// the latest talk moves a project up; a thread whose only message is retracted has none
+		say("m5", "p1", 60)
+		made.messages.edit("m2", "archived", false, true, ada(70), "retract")
+		assert.deepStrictEqual(
+			made.messages.projectThreads().map((each) => each.title),
+			["Launch"],
+		)
+	})
 })

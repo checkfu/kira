@@ -310,6 +310,8 @@ export const handlers = (
 			read("Channels", headers, (actor) =>
 				board.channels.list(actor.for ?? actor.by, archived === true),
 			),
+		ProjectThreads: (_, { headers }) =>
+			read("ProjectThreads", headers, () => board.messages.projectThreads()),
 		ChannelGet: ({ id }, { headers }) =>
 			read("ChannelGet", headers, () => ({
 				channel: found(board.channels.get(id)),

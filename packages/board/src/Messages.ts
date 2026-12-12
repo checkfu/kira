@@ -186,6 +186,15 @@ export const messageType = (sql: Sql): RecordType => ({
 			: [],
 })
 
+/** A project whose thread has talk in it, as Chat lists it. */
+export const ProjectThread = Schema.Struct({
+	id: Id,
+	title: Schema.String,
+	/** When the latest message that stands was posted there. */
+	lastAt: Schema.Int,
+})
+export type ProjectThread = typeof ProjectThread.Type
+
 export const makeMessages = (sql: Sql, records: Records) => {
 	const read = (id: string): Message | undefined => {
 		const [row] = rows(sql, MessageRow, `SELECT ${COLUMNS} FROM messages WHERE id = ?`, id)
@@ -384,6 +393,20 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				take,
 			).map(shaped)
 		},
+
+		/**
+		 * The live projects whose thread holds a message that stands, the one
+		 * talked in latest first. A project nobody has said anything in is not here.
+		 */
+		projectThreads: (): ReadonlyArray<ProjectThread> =>
+			rows(
+				sql,
+				ProjectThread,
+				`SELECT projects.id, projects.title, MAX(messages.created_at) AS lastAt
+				FROM messages JOIN projects ON projects.id = messages.home AND projects.archived = 0
+				WHERE messages.home_type = 'project' AND messages.archived = 0
+				GROUP BY projects.id ORDER BY lastAt DESC, projects.id`,
+			),
 
 		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
 		thread: (homeType: HomeType, home: string): ReadonlyArray<Message> =>
