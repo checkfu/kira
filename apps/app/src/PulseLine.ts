@@ -107,9 +107,18 @@ const connection = (url: string, opened: Effect.Effect<void>, line: Line) =>
 					}
 					Queue.endUnsafe(queue)
 				})
-				return socket
+				// A page on its way out (closed, loaded anew, or kept for the back button) says so
+				// with a close of its own: the workspace then tells the others at once, rather
+				// than when it notices the line is dead. A page brought back connects again.
+				const leave = () => socket.close()
+				window.addEventListener("pagehide", leave)
+				return { socket, leave }
 			}),
-			(socket) => Effect.sync(() => socket.close()),
+			({ socket, leave }) =>
+				Effect.sync(() => {
+					window.removeEventListener("pagehide", leave)
+					socket.close()
+				}),
 		),
 	)
 
