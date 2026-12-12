@@ -6,16 +6,28 @@ import { AsyncResult } from "effect/reactivity"
 import { Chosen, filterOf } from "./FilterBar.ts"
 import { issueFields } from "./fields.ts"
 import { issueHref } from "./routes.ts"
-import { GetMe, hasMoreIssues, Issues, loadedIssues, prefixShown, readFailed } from "./Kira.ts"
+import {
+	GetMe,
+	hasMoreIssues,
+	Issues,
+	loadedIssues,
+	prefixShown,
+	readFailed,
+	ViewsOf,
+} from "./Kira.ts"
+import { readOf } from "./ListDisplay.ts"
+import type { View as SavedView } from "@kira/board/Views"
+import { viewsOf } from "./SavedViews.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A live list in a doc, drawn over its block: the issues a list's address asks for, as they are
-// now and as the reader may see them. It reads one page, the size the list page reads, and shows
-// the first rows of it; the heading and the last line open the list itself.
+// A live list in a doc, drawn over its block: the issues a list's address asks for, or a saved
+// view, as they are now and as the reader may see them. It reads one page, the size the list page
+// reads, and shows the first rows of it, in the view's ordering; the heading and the last line
+// open the list itself. A view the reader can't see (someone's own, not shared) says so.
 
 /** How many rows a doc shows: the rest are a click away, on the list. */
 export const ROWS_SHOWN = 10
@@ -73,6 +85,19 @@ const statusGlyph = (status: string) =>
 		.find((field) => field.key === "status")
 		?.options?.find((option) => option.value === status)?.glyph
 
+/** The saved view a block names, once the views are read. */
+const savedOf = (
+	views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>, unknown>,
+	id: string,
+): SavedView | undefined => viewsOf(views).find((each) => each.id === id)
+
+/** What a saved view asks for, as a list's address would. */
+const askedOf = (view: SavedView) => ({
+	list: view.home === "mine" ? ("mine" as const) : ("all" as const),
+	project: view.home === "all" || view.home === "mine" ? null : view.home,
+	chosen: view.chosen,
+})
+
 /** The board's filter for what a list's address asks: the reader's own issues, for "mine". */
 const askedFilter = (
 	asked: {
@@ -101,17 +126,30 @@ export const DocView = Html.component({
 		list: Schema.Literals(["all", "mine"]),
 		project: Schema.NullOr(Schema.String),
 		chosen: Chosen,
+		/** a saved view's id, whose own filter and ordering it reads */
+		saved: Schema.NullOr(Schema.String),
 	}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
+		views: {
+			query: ViewsOf,
+			args: ({ props }) => (props.saved === null ? undefined : {}),
+		},
 		issues: {
 			query: Issues,
 			args: ({ props, queries }) => {
 				const me = AsyncResult.isSuccess(queries.me) ? queries.me.value.email : undefined
-				const filter = askedFilter(props, me)
-				return filter === undefined ? undefined : { filter, order: "board" as const }
+				if (props.saved === null) {
+					const filter = askedFilter(props, me)
+					return filter === undefined ? undefined : { filter, order: "board" as const }
+				}
+				const view = savedOf(queries.views, props.saved)
+				const filter = view === undefined ? undefined : askedFilter(askedOf(view), me)
+				return view === undefined || filter === undefined
+					? undefined
+					: { filter, ...readOf(view.grouping ?? null, view.ordering ?? null) }
 			},
 		},
 	},
@@ -119,6 +157,10 @@ export const DocView = Html.component({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
+		const missing =
+			h.props.saved !== null &&
+			AsyncResult.isSuccess(h.queries.views) &&
+			savedOf(h.queries.views, h.props.saved) === undefined
 		const prefix = prefixShown(h.queries.me)
 		const issues = loadedIssues(h.queries.issues)
 		const waiting =
@@ -135,30 +177,32 @@ export const DocView = Html.component({
 				h.a
 					.attrs({ href: h.props.href, ...sx(styles.heading) })
 					.children(FrameIcon(h, "board", 14), h.props.label),
-				readFailed(h.queries.issues)
-					? h.p
-							.attrs({ role: "alert", ...sx(styles.note) })
-							.children("This list could not be read.")
-					: issues.length === 0
-						? waiting
-							? null
-							: h.p.attrs(sx(styles.note)).children("No issues match this list.")
-						: h.ul.attrs(sx(styles.list)).children(
-								shown.map((issue) => {
-									const glyph = statusGlyph(issue.status)
-									return h.li
-										.key(issue.id)
-										.children(
-											h.a
-												.attrs({ href: issueHref(prefix, issue), ...sx(styles.row) })
-												.children(
-													glyph === undefined ? null : GlyphView(h, glyph, 14),
-													h.span.attrs(sx(styles.key)).children(`${prefix}-${issue.number}`),
-													h.span.attrs(sx(styles.title)).children(issue.title),
-												),
-										)
-								}),
-							),
+				missing
+					? h.p.attrs(sx(styles.note)).children("This view is gone, or not shared with you.")
+					: readFailed(h.queries.issues)
+						? h.p
+								.attrs({ role: "alert", ...sx(styles.note) })
+								.children("This list could not be read.")
+						: issues.length === 0
+							? waiting
+								? null
+								: h.p.attrs(sx(styles.note)).children("No issues match this list.")
+							: h.ul.attrs(sx(styles.list)).children(
+									shown.map((issue) => {
+										const glyph = statusGlyph(issue.status)
+										return h.li
+											.key(issue.id)
+											.children(
+												h.a
+													.attrs({ href: issueHref(prefix, issue), ...sx(styles.row) })
+													.children(
+														glyph === undefined ? null : GlyphView(h, glyph, 14),
+														h.span.attrs(sx(styles.key)).children(`${prefix}-${issue.number}`),
+														h.span.attrs(sx(styles.title)).children(issue.title),
+													),
+											)
+									}),
+								),
 				more > 0 &&
 					h.a
 						.attrs({ href: h.props.href, ...sx(styles.more) })

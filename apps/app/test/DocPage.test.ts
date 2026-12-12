@@ -1,4 +1,5 @@
 import { person } from "@kira/board/Values"
+import type { NewView } from "@kira/board/Views"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -12,6 +13,8 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
+
+const CY = "cy@example.com"
 
 // A doc's page on a real board in memory. A doc is a page: its comments are there once it
 // has some, or when asked for.
@@ -384,4 +387,61 @@ describe("a doc's page", () => {
 			assert.include(board.docs.get("doc_a")?.text, "[Still to do](/?status=todo)")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	it("draws a line that links a saved view as the view's list, or says it can't be seen", async () => {
+		const { layer } = world((board) => {
+			board.people.invite(CY, person(BEA, 2))
+			board.people.join(CY, "Cy", person(CY, 3))
+			board.issues.file({ id: "i1", title: "Fix the list", status: "todo" }, person(BEA, 4), "k0")
+			board.issues.file({ id: "i2", title: "Ship the board", status: "done" }, person(BEA, 4), "k1")
+			board.views.save(viewOf("v1", "Team's open work", "todo"), person(CY, 5))
+			board.views.share("v1", true, person(CY, 6))
+			// Cy's own, not shared: Bea reads the doc and may not see it
+			board.views.save(viewOf("v2", "Cy's corner", "done"), person(CY, 7))
+			board.docs.create(
+				{
+					id: "doc_a",
+					title: "Plan",
+					text: "Before.\n\n[Open work](/view/v1)\n\n[Corner](/view/v2)\n",
+				},
+				person(BEA, 8),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* TestHost.settle
+			const open = HtmlLocator.role("region", { name: "Open work" })
+			yield* page
+				.expect(Locator.inside(open, HtmlLocator.role("link", { name: /Fix the list/u })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(open, HtmlLocator.role("link", { name: /Ship the board/u })))
+				.toBeAbsent()
+			const corner = HtmlLocator.role("region", { name: "Corner" })
+			yield* page
+				.expect(Locator.inside(corner, Locator.text("This view is gone, or not shared with you.")))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+/** A saved view of the issues in one status. */
+const viewOf = (id: string, name: string, status: string): NewView => ({
+	id,
+	name,
+	home: "all",
+	tab: "all",
+	chosen: {
+		status: [status],
+		priority: [],
+		assignee: [],
+		delegate: [],
+		project: [],
+		archived: [],
+		parent: [],
+		outside: [],
+	},
+	layout: "list",
 })
