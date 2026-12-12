@@ -111,8 +111,14 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 	{ ...healthField, required: false, empty: "No updates", readOnly: "From its latest update" },
 	{ key: "target", label: "Target date", kind: "text", empty: "No target" },
 	{
+		key: "issues",
+		label: "Issues",
+		kind: "number",
+		readOnly: "How many issues the project holds",
+	},
+	{
 		key: "progress",
-		label: "Progress",
+		label: "Status",
 		kind: "number",
 		format: { style: "percent", decimals: 0, ring: true },
 		readOnly: "Worked out from the project's issues",
@@ -129,6 +135,7 @@ const toProjectItem = (project: Project, progress: Progress): Item => ({
 		lead: project.lead,
 		health: project.health,
 		target: dayLabel(project.target),
+		issues: progress.total,
 		progress: progress.total === 0 ? 0 : progress.done / progress.total,
 	},
 })
@@ -314,6 +321,7 @@ export const ProjectsPage = Html.component({
 						pageKeys: true,
 						rowHeight: LIST_ROW,
 						label: "Projects",
+						heads: "Name",
 						records: projects.map((project) =>
 							toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
 						),
@@ -324,8 +332,9 @@ export const ProjectsPage = Html.component({
 							{ key: "priority", at: "start", iconOnly: true },
 							{ key: "status", at: "start", iconOnly: true },
 							{ key: "health" },
-							{ key: "progress" },
 							{ key: "target" },
+							{ key: "issues" },
+							{ key: "progress" },
 							{ key: "lead", iconOnly: true },
 						],
 						shortcuts: [

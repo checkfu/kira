@@ -51,6 +51,8 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	actions: Schema.optional(Schema.Array(ItemAction)),
 	/** rows can be moved with Alt+Arrow keys or dragged, for a manually ordered list */
 	reorderable: Schema.optional(Schema.Boolean),
+	/** draws a quiet row of column names above the rows, as a table has; this names the title's column ("Name") */
+	heads: Schema.optional(Schema.String),
 	/** names a group header's + button ("New issue"), which emits `RequestedCreate` with the group; absent hides it */
 	create: Schema.optional(Schema.String),
 	/** what the rows are, for "Priority for 3 issues…"; records when not given */

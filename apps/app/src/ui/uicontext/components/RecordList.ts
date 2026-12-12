@@ -623,6 +623,11 @@ const styles = stylex.create({
 		transitionProperty: "border-color, background-color",
 		transitionDuration: { default: motion.fast, "@media (prefers-reduced-motion: reduce)": "0s" },
 	},
+	// the row of column names: quiet, shorter than a row, and not there on a phone, where a row is two lines
+	heads: { display: { default: "flex", [NARROW]: "none" }, minHeight: 28, flexShrink: 0, userSelect: "none" },
+	head: { color: color.faint, fontSize: font.xs, fontWeight: weight.medium, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+	// over a chip's words, which sit inside its padding
+	headOverChip: { paddingInlineStart: 2 },
 	// a chip that shows its border always, as wide as its own words
 	chipOwn: { borderColor: color.line },
 	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
@@ -936,10 +941,11 @@ const widestChip = (records: ReadonlyArray<Item>, property: Property, locale: st
  * every record leaves empty keeps a 28px target to set it, and a label fits its longest value, up to
  * the kind's usual width or 200px for a label.
  */
-const contentWidth = (column: RecordListColumn, property: Property, records: ReadonlyArray<Item>, locale: string | undefined) => {
+const contentWidth = (column: RecordListColumn, property: Property, records: ReadonlyArray<Item>, locale: string | undefined, headed = false) => {
 	if (iconOnly(column) || property.kind === "checkbox") return null
 	const chars = LABELLED.has(property.kind) ? widestChip(records, property, locale) : records.some((item) => !isEmpty(item.values[property.key])) ? -1 : 0
-	if (chars === 0) return styles.sized("28px")
+	// under a row of column names, an empty column is still as wide as its name
+	if (chars === 0) return styles.sized(headed ? `calc(${property.label.length} * .8ch + 12px)` : "28px")
 	if (chars < 0) return null
 	// a proportional letter is about .85 of a digit; then the chip's padding, border, and a tone's
 	// dot, or an option's glyph and its gap where the field's options carry one
@@ -1775,7 +1781,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 												? null
 												: column.own === true ? styles.own
 												: (numericWidth(column, property, props.records, localeOf(h, props.locale)) ??
-													contentWidth(column, property, props.records, localeOf(h, props.locale)) ??
+													contentWidth(column, property, props.records, localeOf(h, props.locale), props.heads !== undefined) ??
 													chipWidth(property.kind, compact)),
 											column.wide && styles.wideOnly,
 											// a blank cell on a phone would leave its second line empty
@@ -1970,6 +1976,24 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							)
 					}
 
+					// a table's row of column names: each over its column, in the row's own layout. Cells say
+					// their field's name themselves, so this is for the eye alone
+					const headRow = props.heads === undefined ? null : h.div.key("heads").attrs({ "aria-hidden": "true", ...sx(styles.row, styles.heads) }).children(
+						...layout.columns.filter((c) => c.column.at === "start").map((c) => h.span.key(c.column.key).attrs(sx(styles.cell, styles.cellCompact))),
+						props.prefixAt !== undefined && h.span.key("prefix").attrs(sx(styles.prefix, styles.prefixColumn, prefixWidth(longestPrefix))),
+						h.div.key(TITLE).attrs(sx(styles.cell, styles.title, styles.head)).children(props.heads),
+						...layout.columns.filter((c) => c.column.at !== "start").map((c) =>
+							h.div.key(c.column.key).attrs(sx(
+								styles.slot,
+								c.column.own === true ? styles.own
+									: (numericWidth(c.column, c.property, props.records, localeOf(h, props.locale)) ??
+										contentWidth(c.column, c.property, props.records, localeOf(h, props.locale), true) ??
+										chipWidth(c.property.kind, iconOnly(c.column))),
+								c.column.wide && styles.wideOnly,
+								styles.head,
+								!iconOnly(c.column) && styles.headOverChip,
+							)).children(iconOnly(c.column) ? null : c.property.label)),
+					)
 					const rowElement = (key: string) => h.div.key(key)
 					const sized = { keys: layout.keys, itemSize: props.rowHeight ?? 40, initialCount: 40, overscan: 6 }
 					const virtualProps = model.scroll === null ? sized : { ...sized, scrollTo: model.scroll }
@@ -2037,14 +2061,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					const list = props.reorderable === true ? body.onMount(RowDrag({})) : body
 					// with the app's `menu`, a right click (a long press by touch) on a row opens it; without, the browser's own
 					return props.menu === undefined
-						? list.children(rows(undefined))
+						? list.children(headRow, rows(undefined))
 						: ContextMenu(h, {
 								key: "row-menu",
 								state: model.rowMenu,
 								onStateChange: (menu) => RecordListMessage.ChangedRowMenu({ menu }),
 								entries: rowMenuEntries,
 								onSelect: (event) => (rowMenuItem === null ? undefined : RecordListMessage.PickedRowMenu({ item: rowMenuItem, event })),
-								view: (area) => list.children(rows(area)),
+								view: (area) => list.children(headRow, rows(area)),
 							})
 				},
 			}),
