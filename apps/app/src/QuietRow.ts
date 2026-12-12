@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 
@@ -24,6 +25,36 @@ export const quiet = stylex.create({
 	control: { color: color.muted },
 	/** a description in the row: as tall as its words, not a block held open */
 	text: { minHeight: 48 },
+})
+
+/** A part that holds a list of links: its heading, the list, and each row's title and how it stands. */
+export const quietList = stylex.create({
+	root: { display: "flex", flexDirection: "column", gap: 2 },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: text.base, fontWeight: 500, color: color.fg },
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		height: 28,
+		marginInline: -8,
+		paddingInline: 8,
+		borderRadius: 6,
+		color: color.fg,
+		fontSize: text.base,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	state: { marginInlineStart: "auto", flexShrink: 0, color: color.muted },
 })
 
 /** One small control of the row: an icon, named for readers and on hover. */

@@ -1,8 +1,7 @@
 import type { PullRequest } from "@kira/board/PullRequests"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { quiet } from "./QuietRow.ts"
-import { text } from "./text.stylex.ts"
+import { quiet, quietList } from "./QuietRow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -12,33 +11,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 // and say so. With none it is not there.
 
 const styles = stylex.create({
-	root: { display: "flex", flexDirection: "column", gap: 2 },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: text.base, fontWeight: 500, color: color.fg },
-	list: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 2,
-		margin: 0,
-		padding: 0,
-		listStyle: "none",
-	},
-	row: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		height: 28,
-		marginInline: -8,
-		paddingInline: 8,
-		borderRadius: 6,
-		color: color.fg,
-		fontSize: text.base,
-		textDecoration: "none",
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
 	number: { flexShrink: 0, color: color.muted, fontVariantNumeric: "tabular-nums" },
-	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	state: { marginInlineStart: "auto", flexShrink: 0, color: color.muted },
 })
 
 /** How a pull request stands, in a word. */
@@ -62,24 +35,24 @@ export const PullRequestRow = <M>(h: Html.H<M>, pull: PullRequest) =>
 			rel: "noopener noreferrer",
 			title: `${pull.repo}#${pull.number}, on GitHub. Its title is GitHub's words.`,
 			"data-outside": "",
-			...sx(styles.row),
+			...sx(quietList.row),
 		})
 		.children(
 			FrameIcon(h, "branch"),
 			h.span.attrs(sx(styles.number)).children(`#${pull.number}`),
-			h.span.attrs(sx(styles.title)).children(pull.title || "Pull request"),
-			h.span.attrs(sx(styles.state)).children(pullStanding(pull)),
+			h.span.attrs(sx(quietList.title)).children(pull.title || "Pull request"),
+			h.span.attrs(sx(quietList.state)).children(pullStanding(pull)),
 		)
 
 export const IssuePullRequests = <M>(h: Html.H<M>, pulls: ReadonlyArray<PullRequest>) =>
 	pulls.length === 0
 		? h.span.attrs({ hidden: "" })
 		: h.section
-				.attrs({ "aria-label": "Pull requests", ...sx(styles.root, quiet.full) })
+				.attrs({ "aria-label": "Pull requests", ...sx(quietList.root, quiet.full) })
 				.children(
-					h.h3.attrs(sx(styles.heading)).children("Pull requests"),
+					h.h3.attrs(sx(quietList.heading)).children("Pull requests"),
 					h.ul
-						.attrs(sx(styles.list))
+						.attrs(sx(quietList.list))
 						.children(pulls.map((pull) => h.li.key(pull.id).children(PullRequestRow(h, pull)))),
 				)
 
@@ -87,28 +60,32 @@ export const IssuePullRequests = <M>(h: Html.H<M>, pulls: ReadonlyArray<PullRequ
 export const PullRequestChecks = <M>(h: Html.H<M>, pull: PullRequest) =>
 	pull.checks === null
 		? undefined
-		: h.section.attrs({ "aria-label": `Checks on #${pull.number}`, ...sx(styles.root) }).children(
-				h.h3.attrs(sx(styles.heading)).children(`Checks on #${pull.number}, ${pull.checks.state}`),
-				h.ul.attrs(sx(styles.list)).children(
-					pull.checks.runs.map((run) =>
-						h.li.key(run.name).children(
-							h[run.url === null ? "span" : "a"]
-								.attrs({
-									...(run.url === null
-										? {}
-										: { href: run.url, target: "_blank", rel: "noopener noreferrer" }),
-									"data-outside": "",
-									...sx(styles.row),
-								})
-								.children(
-									FrameIcon(
-										h,
-										run.state === "passed" ? "check" : run.state === "failed" ? "alert" : "clock",
+		: h.section
+				.attrs({ "aria-label": `Checks on #${pull.number}`, ...sx(quietList.root) })
+				.children(
+					h.h3
+						.attrs(sx(quietList.heading))
+						.children(`Checks on #${pull.number}, ${pull.checks.state}`),
+					h.ul.attrs(sx(quietList.list)).children(
+						pull.checks.runs.map((run) =>
+							h.li.key(run.name).children(
+								h[run.url === null ? "span" : "a"]
+									.attrs({
+										...(run.url === null
+											? {}
+											: { href: run.url, target: "_blank", rel: "noopener noreferrer" }),
+										"data-outside": "",
+										...sx(quietList.row),
+									})
+									.children(
+										FrameIcon(
+											h,
+											run.state === "passed" ? "check" : run.state === "failed" ? "alert" : "clock",
+										),
+										h.span.attrs(sx(quietList.title)).children(run.name),
+										h.span.attrs(sx(quietList.state)).children(run.state),
 									),
-									h.span.attrs(sx(styles.title)).children(run.name),
-									h.span.attrs(sx(styles.state)).children(run.state),
-								),
+							),
 						),
 					),
-				),
-			)
+				)
