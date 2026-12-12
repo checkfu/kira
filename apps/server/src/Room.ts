@@ -108,7 +108,10 @@ export const makeRoom = (io: {
 	}
 	/** Tells everyone on a record who is on it now, leaving out a socket that is closing. */
 	const announce = (here: string, leaving?: Sitter) => {
-		const there = io.sitters().filter((each) => each !== leaving && each.seat.here === here)
+		// by its tab: a sitter is made anew each time the sockets are read, so it is never the same object
+		const there = io
+			.sitters()
+			.filter((each) => each.seat.tab !== leaving?.seat.tab && each.seat.here === here)
 		const told = toldOf(
 			here,
 			there.map((each) => each.seat.person),
