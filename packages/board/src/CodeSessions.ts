@@ -260,7 +260,12 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 					if (!Schema.is(NewMachineSession)(session)) {
 						throw refusal("BadInput")
 					}
-					if (!machines.open(session.machine, actor).steer) {
+					// a person's own machine; or, for an agent, a standing machine of the person it acts for
+					const mine =
+						actor.kind === "agent"
+							? machines.of(personOf(actor)).some((machine) => machine.id === session.machine)
+							: machines.open(session.machine, actor).steer
+					if (!mine) {
 						throw refusal("NotYours", "A session runs on your own machine, not someone else's.")
 					}
 					const before = read(session.id)
@@ -275,7 +280,8 @@ export const makeCodeSessions = (sql: Sql, records: Records, machines: Machines)
 						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, created_at, updated_at)
 						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
-						actor.by,
+						// an agent's session is its person's: it runs on their machine, with their tools
+						personOf(actor),
 						session.title,
 						prompt,
 						project,

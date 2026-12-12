@@ -127,7 +127,7 @@ const REACH = {
 	ApprovalAnswer: { person: "AnswerApproval" },
 	MachineRename: { person: "Machine" },
 	MachineRevoke: { person: "Machine" },
-	CodeOpen: { person: "Machine" },
+	CodeOpen: { act: ["CodeStart"] },
 	CodeTerminal: { person: "Machine" },
 	ChannelCreate: { person: "Channel" },
 	ChannelEdit: { person: "Channel" },

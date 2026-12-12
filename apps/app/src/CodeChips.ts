@@ -48,7 +48,7 @@ export type CodeRun =
 
 // with or without the site before it, and never in the middle of a longer address
 const ADDRESS =
-	/(?<![\w/#-])(?:https?:\/\/[\w.:-]+)?\/code\/(?:(code_[0-9a-f]{32})|machines#(machine_[0-9a-f]{32}))(?![\w-])/gu
+	/(?<![\w/#-])(?:https?:\/\/[\w.:-]+)?\/code\/(?:(code_[0-9a-z_]{1,190})|machines#(machine_[0-9a-f]{32}))(?![\w-])/gu
 
 /** The text split into plain runs and the Code addresses in it, in order. */
 export const codeRuns = (text: string): ReadonlyArray<CodeRun> => {
