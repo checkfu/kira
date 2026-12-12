@@ -387,7 +387,9 @@ const FocusHere = Mount.make("DesignPage.FocusHere", {}, (node: HTMLElement) =>
 const presented = (html: string) =>
 	`<!doctype html><html><head><meta charset="utf-8"><style>` +
 	`html,body{margin:0}body{background:#0b0b0c;display:flex;justify-content:center;` +
-	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box}` +
+	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
+	// what the canvas draws on: words with no font of their own read as they do there
+	`font-family:Inter,system-ui,sans-serif;color:#111111}` +
 	`[hidden]{display:none!important}</style></head><body>${html}</body></html>`
 
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
