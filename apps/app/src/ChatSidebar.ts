@@ -9,56 +9,15 @@ import { Channels, failureText, liveProjectsOf, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { AppRoute, channelHref, projectHref } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { sidebar, sidebarHeading } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import {
-	color,
-	corner,
-	density,
-	font,
-	space,
-	weight,
-} from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
 // one, and the projects, whose own talk is their thread.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
-	heading: {
-		margin: 0,
-		display: "flex",
-		alignItems: "center",
-		minBlockSize: density.header,
-		paddingInline: space.sm,
-		fontSize: font.sm,
-		fontWeight: weight.semibold,
-		color: color.fg,
-	},
-	group: {
-		margin: 0,
-		marginBlockStart: space.md,
-		paddingInline: space.sm,
-		minBlockSize: density.navRow,
-		display: "flex",
-		alignItems: "center",
-		fontSize: font.meta,
-		fontWeight: weight.medium,
-		color: color.muted,
-	},
-	row: {
-		display: "flex",
-		alignItems: "center",
-		gap: space.sm,
-		minBlockSize: density.navRow,
-		paddingInline: space.sm,
-		borderRadius: corner.control,
-		color: color.muted,
-		fontSize: font.sm,
-		textDecoration: "none",
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	current: { backgroundColor: color.hover, color: color.fg },
 	unread: { color: color.fg, fontWeight: weight.semibold },
 	name: {
 		flexGrow: 1,
@@ -137,7 +96,7 @@ export const ChatSidebar = Html.component({
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const projects = liveProjectsOf(h.queries.projects)
 			return h.div.attrs(sx(styles.root)).children(
-				h.h2.attrs(sx(styles.heading)).children("Chat"),
+				sidebarHeading(h, "Chat"),
 				h.nav.attrs({ "aria-label": "Channels", ...sx(styles.root) }).children(
 					channels.map((channel) =>
 						h.a
@@ -146,8 +105,8 @@ export const ChatSidebar = Html.component({
 								href: channelHref(channel.id),
 								"aria-current": h.props.current === channel.id ? "page" : undefined,
 								...sx(
-									styles.row,
-									h.props.current === channel.id && styles.current,
+									sidebar.link,
+									h.props.current === channel.id && sidebar.current,
 									channel.unread > 0 && styles.unread,
 								),
 							})
@@ -183,15 +142,16 @@ export const ChatSidebar = Html.component({
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 				// a project's own talk is its thread, on its page
-				projects.length > 0 && h.h3.attrs(sx(styles.group)).children("Projects"),
-				h.nav.attrs({ "aria-label": "Project threads", ...sx(styles.root) }).children(
-					projects.map((project) =>
-						h.a
-							.key(project.id)
-							.attrs({ href: `${projectHref(project.id)}#thread`, ...sx(styles.row) })
-							.children(h.span.attrs(sx(styles.name)).children(project.title)),
+				projects.length > 0 &&
+					h.nav.attrs({ "aria-label": "Project threads", ...sx(sidebar.group) }).children(
+						h.h3.attrs(sx(sidebar.groupName)).children("Projects"),
+						projects.map((project) =>
+							h.a
+								.key(project.id)
+								.attrs({ href: `${projectHref(project.id)}#thread`, ...sx(sidebar.link) })
+								.children(h.span.attrs(sx(styles.name)).children(project.title)),
+						),
 					),
-				),
 			)
 		},
 	})
