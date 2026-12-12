@@ -1,27 +1,164 @@
 import type { ShellShortcut } from "../ui/uicontext/components/AppShell.ts"
 
-/** What the keys do on a design, as ⌘/ lists them under the frame's own. */
-export const DESIGN_KEYS: ReadonlyArray<ShellShortcut> = [
+/** A key pressed on the canvas, as the stage tells of it. */
+export interface Pressed {
+	readonly key: string
+	/** the key's place on the keyboard, the same whatever the layout or the modifiers */
+	readonly code: string
+	/** ⌘ on a Mac, Ctrl elsewhere */
+	readonly mod: boolean
+	readonly shift: boolean
+	readonly alt: boolean
+}
+
+/** What a key on the canvas asks the page to do. */
+export type DesignAction =
+	| "group"
+	| "ungroup"
+	| "copyStyles"
+	| "pasteStyles"
+	| "toggleHidden"
+	| "toggleLocked"
+	| "forward"
+	| "back"
+	| "delete"
+	| "deselect"
+	| "zoomIn"
+	| "zoomOut"
+	| "zoomReset"
+	| "fitAll"
+	| "fitSelected"
+
+/** The modifiers exactly: those named held, the rest not. */
+const held =
+	(mod: boolean, shift: boolean, alt: boolean) =>
+	(pressed: Pressed): boolean =>
+		pressed.mod === mod && pressed.shift === shift && pressed.alt === alt
+
+const plain = held(false, false, false)
+
+interface Binding {
+	/** as the shortcuts list spells them: "mod+alt+g" */
+	readonly keys: string
+	readonly label: string
+	/** what the canvas does for it; none for keys said elsewhere (the browser's copy, the rows' F2) */
+	readonly action?: DesignAction
+	readonly matches?: (pressed: Pressed) => boolean
+}
+
+/**
+ * Every key on a design, once: what the shortcuts list says of it and, for those the canvas
+ * hears, how it is matched and what it asks. The list and the canvas read the same table, so
+ * neither says a key the other doesn't do.
+ */
+const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "mod+z", label: "Undo the last change" },
 	{ keys: "mod+shift+z", label: "Redo" },
 	{ keys: "mod+d", label: "Duplicate the selected layer" },
 	{ keys: "mod+c", label: "Copy the selected layer as HTML" },
 	{ keys: "mod+x", label: "Cut the selected layer" },
 	{ keys: "mod+v", label: "Paste HTML, a picture or words" },
-	{ keys: "mod+alt+c", label: "Copy the selected layer's styles" },
-	{ keys: "mod+alt+v", label: "Paste styles onto the selected layers" },
-	{ keys: "mod+alt+g", label: "Group the selected layers in a frame" },
-	{ keys: "mod+shift+g", label: "Ungroup the selected frame" },
-	{ keys: "mod+shift+h", label: "Hide or show the selected layer" },
-	{ keys: "mod+shift+l", label: "Lock or unlock the selected layer" },
-	{ keys: "]", label: "Move the selected layer forward among the layers beside it" },
-	{ keys: "[", label: "Move the selected layer back among the layers beside it" },
-	{ keys: "backspace", label: "Delete the selected layers" },
-	{ keys: "escape", label: "Select nothing" },
-	{ keys: "mod+=", label: "Zoom in" },
-	{ keys: "mod+-", label: "Zoom out" },
-	{ keys: "mod+0", label: "Zoom to 100%" },
-	{ keys: "shift+1", label: "Fit every frame" },
-	{ keys: "shift+2", label: "Fit the selected layer" },
+	{
+		keys: "mod+alt+c",
+		label: "Copy the selected layer's styles",
+		action: "copyStyles",
+		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyC",
+	},
+	{
+		keys: "mod+alt+v",
+		label: "Paste styles onto the selected layers",
+		action: "pasteStyles",
+		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyV",
+	},
+	{
+		keys: "mod+alt+g",
+		label: "Group the selected layers in a frame",
+		action: "group",
+		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyG",
+	},
+	{
+		keys: "mod+shift+g",
+		label: "Ungroup the selected frame",
+		action: "ungroup",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyG",
+	},
+	{
+		keys: "mod+shift+h",
+		label: "Hide or show the selected layer",
+		action: "toggleHidden",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyH",
+	},
+	{
+		keys: "mod+shift+l",
+		label: "Lock or unlock the selected layer",
+		action: "toggleLocked",
+		matches: (pressed) => held(true, true, false)(pressed) && pressed.code === "KeyL",
+	},
+	{
+		keys: "]",
+		label: "Move the selected layer forward among the layers beside it",
+		action: "forward",
+		matches: (pressed) => !pressed.mod && pressed.key === "]",
+	},
+	{
+		keys: "[",
+		label: "Move the selected layer back among the layers beside it",
+		action: "back",
+		matches: (pressed) => !pressed.mod && pressed.key === "[",
+	},
+	{
+		keys: "backspace",
+		label: "Delete the selected layers",
+		action: "delete",
+		matches: (pressed) =>
+			plain(pressed) && (pressed.key === "Backspace" || pressed.key === "Delete"),
+	},
+	{
+		keys: "escape",
+		label: "Select nothing",
+		action: "deselect",
+		matches: (pressed) => plain(pressed) && pressed.key === "Escape",
+	},
+	{
+		keys: "mod+=",
+		label: "Zoom in",
+		action: "zoomIn",
+		matches: (pressed) =>
+			pressed.mod && !pressed.alt && (pressed.key === "=" || pressed.key === "+"),
+	},
+	{
+		keys: "mod+-",
+		label: "Zoom out",
+		action: "zoomOut",
+		matches: (pressed) => pressed.mod && !pressed.alt && pressed.key === "-",
+	},
+	{
+		keys: "mod+0",
+		label: "Zoom to 100%",
+		action: "zoomReset",
+		matches: (pressed) => pressed.mod && !pressed.alt && pressed.key === "0",
+	},
+	{
+		keys: "shift+1",
+		label: "Fit every frame",
+		action: "fitAll",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit1",
+	},
+	{
+		keys: "shift+2",
+		label: "Fit the selected layer",
+		action: "fitSelected",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit2",
+	},
 	{ keys: "f2", label: "Rename the layer whose row has focus" },
 ]
+
+/** What the keys do on a design, as ⌘/ lists them under the frame's own. */
+export const DESIGN_KEYS: ReadonlyArray<ShellShortcut> = BINDINGS.map(({ keys, label }) => ({
+	keys,
+	label,
+}))
+
+/** What a key pressed on the canvas asks for, if anything. */
+export const actionOf = (pressed: Pressed): DesignAction | undefined =>
+	BINDINGS.find((binding) => binding.matches?.(pressed) === true)?.action
