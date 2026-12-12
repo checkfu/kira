@@ -90,7 +90,22 @@ export interface InspectorTo<M> {
 	readonly pageNamed: (name: string) => M
 	/** the page shown is deleted, with what is on it */
 	readonly pageRemoved: () => M
+	/** the frame takes a screen's size: its width, and the least it is tall */
+	readonly screened: (width: string, height: string) => M
 }
+
+/** The screens a frame on the page is commonly sized as. */
+export const SCREENS = [
+	{ name: "Phone", width: "390px", height: "844px" },
+	{ name: "Tablet", width: "834px", height: "1194px" },
+	{ name: "Laptop", width: "1280px", height: "832px" },
+	{ name: "Desktop", width: "1440px", height: "1024px" },
+] as const
+
+const screenOf = (layer: Layer) =>
+	SCREENS.find(
+		(each) => each.width === layer.styles["width"] && each.height === layer.styles["min-height"],
+	)
 
 export const Inspector = <M>(
 	h: Html.H<M>,
@@ -257,6 +272,40 @@ export const Inspector = <M>(
 		),
 		group(
 			"Size",
+			// a frame that stands on the page is a screen: the common ones by name
+			layer.kind === "frame" &&
+				layer.parent === null &&
+				h.div.attrs(sx(styles.field, styles.wide)).children(
+					h.span.children("Screen"),
+					Select(h, { style: styles.control })
+						.key(
+							`${layer.id}:screen:${layer.styles["width"] ?? ""}:${layer.styles["min-height"] ?? ""}`,
+						)
+						.attrs({ "aria-label": "Screen", disabled: locked ? "" : undefined })
+						.on("change", ({ value }) => {
+							const screen = SCREENS.find((each) => each.name === value)
+							return screen === undefined
+								? to.screened("", "")
+								: to.screened(screen.width, screen.height)
+						})
+						.children(
+							h.option
+								.key("custom")
+								.attrs({ value: "", selected: screenOf(layer) === undefined ? "" : undefined })
+								.children("Custom"),
+							SCREENS.map((screen) =>
+								h.option
+									.key(screen.name)
+									.attrs({
+										value: screen.name,
+										selected: screenOf(layer)?.name === screen.name ? "" : undefined,
+									})
+									.children(
+										`${screen.name}  ${Number.parseInt(screen.width, 10)} × ${Number.parseInt(screen.height, 10)}`,
+									),
+							),
+						),
+				),
 			field("Width", ["width"]),
 			field("Height", ["height"]),
 			field("Min height", ["min-height"]),

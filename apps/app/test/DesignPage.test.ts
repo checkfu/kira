@@ -455,4 +455,22 @@ describe("a design file's page", () => {
 		assert.isUndefined(dropped(layers, "a", "a", "before"))
 		assert.isUndefined(dropped(layers, "two", "one", "inside"))
 	})
+
+	it("sizes a frame on the page as a named screen", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Screen"), "Desktop")
+			yield* page
+				.expect(
+					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
+				)
+				.toHaveValue("1440px")
+			yield* page.expect(HtmlLocator.label("Min height")).toHaveValue("1024px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")
+		assert.strictEqual(card?.styles["width"], "1440px")
+		assert.strictEqual(card?.styles["min-height"], "1024px")
+	})
 })

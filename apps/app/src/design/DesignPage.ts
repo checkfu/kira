@@ -34,7 +34,13 @@ import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { Camera, stepZoom, zoomAt, zoomLabel } from "../ui/uicontext/components/canvas/Camera.ts"
+import {
+	Camera,
+	fitBounds,
+	stepZoom,
+	zoomAt,
+	zoomLabel,
+} from "../ui/uicontext/components/canvas/Camera.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
@@ -182,6 +188,9 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	/** bring the selected layer, or everything on the page, to fill the stage */
+	ClickedFit: {},
+	Screened: { width: Schema.String, height: Schema.String },
 	/** delete the page shown, with what is on it */
 	RemovedPage: {},
 	/** show an earlier version of the canvas again */
@@ -437,6 +446,10 @@ export const DesignPage = Html.component({
 		camera: Camera,
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
+		/** how large the stage is and where everything drawn is, as the stage measured it */
+		view: Schema.NullOr(
+			Schema.Struct({ width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) }),
+		),
 		/** where a layer being dragged would go, as the stage marked it */
 		drop: Schema.NullOr(Box),
 		/** where each of the others' tabs points on this design */
@@ -474,6 +487,7 @@ export const DesignPage = Html.component({
 		box: null,
 		sizing: null,
 		here: [],
+		view: null,
 		drop: null,
 		points: [],
 		camera: FIRST_VIEW,
@@ -593,6 +607,35 @@ export const DesignPage = Html.component({
 			},
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
+			Viewed: (view) => $.evolve({ view }),
+			// The selected layer, or with none everything on the page, brought to fill the stage.
+			ClickedFit: () => {
+				const { view, camera, box } = $.model
+				const fitted = selected === undefined ? view?.all : box
+				if (view === null || fitted === null || fitted === undefined) {
+					return $.model
+				}
+				return $.evolve({
+					camera: fitBounds(
+						{
+							x: fitted.x / camera.zoom + camera.x,
+							y: fitted.y / camera.zoom + camera.y,
+							w: fitted.width / camera.zoom,
+							h: fitted.height / camera.zoom,
+						},
+						{ w: view.width, h: view.height },
+						{ padding: 48, maxZoom: selected === undefined ? 1 : 2 },
+					),
+				})
+			},
+			// "Custom" changes nothing: the sizes stay as they are, to be typed over
+			Screened: ({ width, height }) =>
+				selected === undefined || width === ""
+					? $.model
+					: edit([
+							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
+							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
+						]),
 			DraggedOver: ({ mark }) => $.evolve({ drop: mark }),
 			DroppedLayer: ({ layer, over, where }) => {
 				const move = dropped(layers, layer, over, where)
@@ -1197,6 +1240,15 @@ export const DesignPage = Html.component({
 							.attrs({ "aria-label": "Zoom in" })
 							.on("click", DesignPageMessage.ClickedZoom({ direction: 1 }))
 							.children(FrameIcon(h, "plus")),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({
+								title:
+									selected === undefined
+										? "Show everything on this page"
+										: "Show the selected layer",
+							})
+							.on("click", DesignPageMessage.ClickedFit())
+							.children("Fit"),
 					),
 				),
 				Inspector(h, {
@@ -1210,6 +1262,7 @@ export const DesignPage = Html.component({
 						moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 						pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 						pageRemoved: () => DesignPageMessage.RemovedPage(),
+						screened: (width, height) => DesignPageMessage.Screened({ width, height }),
 						picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
 						tinted: (props, value, live) =>
 							DesignPageMessage.Tinted({ props: [...props], value, live }),
