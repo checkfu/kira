@@ -654,8 +654,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 								turn: host.turn,
 								said: host.said === null ? null : saidOf(host.said),
 								read: new Date(host.at).toISOString(),
-								// its agent's words may carry what it read anywhere: reading them is reading outside text
-								...(host.said === null ? {} : { outside: true }),
+								...(host.changed === undefined
+									? {}
+									: {
+											changed: host.changed.files,
+											...(host.changed.more ? { changedMore: true as const } : {}),
+										}),
+								// its agent's words, and the paths it wrote to, may carry what it read anywhere:
+								// reading them is reading outside text
+								...(host.said === null && (host.changed?.files.length ?? 0) === 0
+									? {}
+									: { outside: true }),
 							},
 						},
 			)

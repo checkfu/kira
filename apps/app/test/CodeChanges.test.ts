@@ -1,6 +1,7 @@
 import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { assert, describe, it } from "vitest"
-import { CHANGED_FILES_MOST, changesOf, pathIn, UNPLACED } from "../src/CodeChanges.ts"
+import { pathIn } from "@kira/board/CodeFeed"
+import { CHANGED_FILES_MOST, changesOf, UNPLACED } from "../src/CodeChanges.ts"
 import { diffLines } from "../src/ui/uicontext/components/Diff.ts"
 
 // What a session's agent did to its files, folded from its feed.

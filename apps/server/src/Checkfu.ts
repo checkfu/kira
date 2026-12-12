@@ -290,6 +290,9 @@ const failed = (response: HttpClientResponse.HttpClientResponse) =>
 			Effect.fail(new CheckfuError({ status: response.status, message: text.slice(0, 500) })),
 	)
 
+/** The most tool calls and results read for a session's changes, in one page. */
+export const CHANGE_EVENTS_READ = 500
+
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
 export interface HostTurn {
 	readonly turn: "working" | "ready" | "ended"
@@ -583,6 +586,32 @@ export const makeCheckfu = (
 				},
 			)
 
+		/**
+		 * A session's tool calls and their results, oldest first, as Kira's feed
+		 * events: what its changes are read from. At most CHANGE_EVENTS_READ, a
+		 * page of 100 at a time; `more` says the session had others after them.
+		 */
+		const calls = (session: string) =>
+			Effect.gen(function* () {
+				const events: Array<CodeEvent> = []
+				let page: string | null = null
+				do {
+					const request = HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+						HttpClientRequest.setUrlParams({ order: "asc", limit: "100" }),
+						HttpClientRequest.appendUrlParam("types[]", "agent.tool_use"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.tool_result"),
+						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
+					)
+					const result: {
+						readonly data: ReadonlyArray<typeof StoredEvent.Type>
+						readonly next_page: string | null
+					} = yield* json(Page(StoredEvent), request)
+					events.push(...result.data.map(codeEventOf))
+					page = result.next_page
+				} while (page !== null && events.length < CHANGE_EVENTS_READ)
+				return { events, more: page !== null }
+			})
+
 		const post = (session: string, events: ReadonlyArray<unknown>) =>
 			send(
 				HttpClientRequest.post(`/v1/sessions/${session}/events`).pipe(
@@ -639,6 +668,7 @@ export const makeCheckfu = (
 			environments,
 			vaults,
 			latest,
+			calls,
 			message: (session: string, text: string) => post(session, [userMessage(text)]),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			/**

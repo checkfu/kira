@@ -9,6 +9,7 @@ import * as Logger from "effect/Logger"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
+import type { CodeEvent } from "@kira/board/CodeFeed"
 import { DoorTools, doorHandlers } from "../src/DoorTools.ts"
 
 const ADA = "ada@example.com"
@@ -136,6 +137,7 @@ describe("the door's tools", () => {
 							reads += 1
 							return { turn: "ready" as const, said: `${run} is done (${reads})`, asks: false }
 						}),
+					calls: () => Effect.succeed({ events: [], more: false }),
 				}
 				const tools = yield* DoorTools.pipe(
 					Effect.provide(doorHandlers(board, PLAIN_HEADERS, true, host)),
@@ -167,6 +169,92 @@ describe("the door's tools", () => {
 				yield* TestClock.adjust("6 seconds")
 				assert.include(yield* read, "(2)")
 				assert.strictEqual(reads, 2)
+			}),
+	)
+
+	it.effect(
+		"get says which files a hosted session's agent changed, from the repository's top, leaving out a call that failed",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				board.projects.create({ id: "p1", title: "Web" }, person(ADA, 2), "p1")
+				board.projects.edit(
+					"p1",
+					"repo",
+					null,
+					"https://github.com/acme/web",
+					person(ADA, 2),
+					"p1r",
+				)
+				board.code.host(
+					{ id: "code_s", title: "Fix it", project: "p1", prompt: "Fix it" },
+					person(ADA, 3),
+					"h",
+					null,
+				)
+				board.code.attach("code_s", "run_s", person(ADA, 4), "a")
+				let seq = 0
+				const call = (path: string, id: string): CodeEvent => ({
+					seq: (seq += 1),
+					id,
+					type: "agent.tool_use",
+					at: "",
+					text: path,
+					tool: "edit",
+					toolId: null,
+					kind: "write",
+					isError: false,
+					tokens: 0,
+					change: { path, edits: [{ before: "a", after: "b" }], whole: false, cut: false },
+				})
+				const failed = (of: string): CodeEvent => ({
+					seq: (seq += 1),
+					id: `r${seq}`,
+					type: "agent.tool_result",
+					at: "",
+					text: "",
+					tool: null,
+					toolId: of,
+					kind: null,
+					isError: true,
+					tokens: 0,
+				})
+				const host = {
+					latest: () => Effect.succeed({ turn: "working" as const, said: null, asks: false }),
+					calls: () =>
+						Effect.succeed({
+							events: [
+								call("/workspace/web/README.md", "e1"),
+								call("/workspace/web/src/a.ts", "e2"),
+								call("/workspace/web/README.md", "e3"),
+								call("/workspace/web/src/b.ts", "e4"),
+								failed("e4"),
+							],
+							more: false,
+						}),
+				}
+				const tools = yield* DoorTools.pipe(
+					Effect.provide(doorHandlers(board, PLAIN_HEADERS, true, host)),
+				)
+				const request = HttpServerRequest.fromWeb(
+					new Request("http://kira/mcp", {
+						headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+					}),
+				)
+				const answer = yield* tools.handle("get", { code: "code_s" }).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.map((results) => JSON.stringify([...results].at(-1)?.result)),
+					Effect.provideService(HttpServerRequest.HttpServerRequest, request),
+				)
+				assert.include(
+					answer,
+					'"changed":[{"path":"README.md","edits":2},{"path":"src/a.ts","edits":1}]',
+				)
+				assert.notInclude(answer, "changedMore")
+				// paths an agent wrote to are data from outside, even with nothing said
+				assert.include(answer, '"outside":true')
 			}),
 	)
 })
