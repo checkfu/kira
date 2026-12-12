@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { signInRules } from "@kira/board/ScreensDoor"
+import KiraCollector from "@kira/server/KiraCollector"
 import KiraServer from "@kira/server/KiraServer"
 import * as Alchemy from "alchemy"
 import * as Output from "alchemy/Output"
@@ -23,6 +24,9 @@ export default Alchemy.Stack(
 		// Who else sign-in lets through to the screens; the board still decides who is in.
 		const allow = yield* Config.String("KIRA_ALLOW").pipe(Config.withDefault(""))
 		const server = yield* KiraServer
+		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, Kira's
+		// own included, grouped on the board. A team's Worker names it in its own config.
+		const collector = yield* KiraCollector
 		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
 		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
 		// Sign-in in front of the screens: its own application, so the screens' worker can be
@@ -50,6 +54,7 @@ export default Alchemy.Stack(
 			dev: { access: { identity: { email: owner } } },
 			// every answer passes the worker, which marks it never to be framed
 			assets: { runWorkerFirst: true },
+			tailConsumers: [collector],
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
 		// Named after the app, so the app's settings can show where the door is.
@@ -58,6 +63,7 @@ export default Alchemy.Stack(
 			main: "apps/door/src/Door.worker.ts",
 			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
 			compatibility: { flags: ["global_fetch_strictly_public"] },
+			tailConsumers: [collector],
 		})
 		return { app: app.url.as<string>(), door: door.url.as<string>() }
 	}),
