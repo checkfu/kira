@@ -1,5 +1,6 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
+import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { AutomationNotice, InboxNotice } from "@kira/board/Notices"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -61,8 +62,9 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 				? `${who}${via} removed its assignee from the workspace`
 				: `${who}${via} removed its lead from the workspace`,
 		reply: `${who}${via} replied`,
-	}[notice.reason]
-	return `${said}${more}`
+	}
+	// a reason added since this page was loaded: said in general words
+	return `${isNoticeReason(notice.reason) ? said[notice.reason] : `${who}${via} did something there`}${more}`
 }
 
 /** A notice as an inbox row: its subject, what happened, and a link to it. */
@@ -80,8 +82,12 @@ const rowOf = (
 		summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
 		...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
-		// it opens beside the inbox, at the message behind it; the panel links to its own page
-		href: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
+		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
+		// of subject added since this page was loaded opens where the server says.
+		href:
+			!isSubjectType(notice.subjectType) && notice.path !== null
+				? notice.path
+				: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
 		at: new Date(notice.at).toISOString(),
 		read: notice.state !== "unread",
 	}

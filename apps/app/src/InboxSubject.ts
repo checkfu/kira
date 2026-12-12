@@ -115,7 +115,9 @@ export const InboxSubject = Html.component({
 								? rowHref(notice.subject)
 								: notice.subjectType === "error"
 									? errorHref(notice.subject)
-									: projectHref(notice.subject)
+									: notice.subjectType === "project"
+										? projectHref(notice.subject)
+										: (notice.path ?? undefined)
 		// on its own page too, it opens at the message behind it
 		const href =
 			page === undefined || notice === undefined ? undefined : `${page}${atMessage(notice.message)}`
@@ -168,15 +170,17 @@ export const InboxSubject = Html.component({
 										key: `inbox-doc:${notice.subject}`,
 										props: { id: notice.subject, site: h.props.site },
 									})
-								: notice.subjectType === "channel" || notice.subjectType === "row"
-									? // a channel or a row is a place of its own: it opens there, not beside the inbox
+								: notice.subjectType !== "project"
+									? // a channel, a row, or a kind added since this page loaded: it opens on its own page
 										h.p.attrs(sx(styles.gone)).children(
-											h.a
-												.attrs({
-													href,
-													...sx(styles.link),
-												})
-												.children(`Open ${notice.title}`),
+											href === undefined
+												? "Reload Kira to open this: it is newer than this page."
+												: h.a
+														.attrs({
+															href,
+															...sx(styles.link),
+														})
+														.children(`Open ${notice.title}`),
 										)
 									: ProjectPage(h, {
 											key: `inbox-project:${notice.subject}`,

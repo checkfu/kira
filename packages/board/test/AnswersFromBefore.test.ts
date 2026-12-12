@@ -62,4 +62,27 @@ describe("an answer from the version before", () => {
 		const read = Schema.decodeUnknownSync(Schema.Struct({ automations }))
 		assert.deepStrictEqual(read({}), { automations: [] })
 	})
+
+	it("reads a notice of a reason and a kind of subject added since, and one from before its path", () => {
+		const read = Schema.decodeUnknownSync(InboxNotice)
+		const notice = read({
+			kind: "notice",
+			id: 1,
+			subjectType: "automation",
+			subject: "a1",
+			title: "Morning summary",
+			number: null,
+			state: "unread",
+			reason: "automation_off",
+			count: 1,
+			by: "kira",
+			via: null,
+			at: 1,
+			excerpt: null,
+		})
+		assert.deepStrictEqual(
+			[notice.subjectType, notice.reason, notice.message, notice.path],
+			["automation", "automation_off", null, null],
+		)
+	})
 })
