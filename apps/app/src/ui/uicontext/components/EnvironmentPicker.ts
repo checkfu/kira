@@ -4,7 +4,7 @@ import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { labels } from "./Locale.ts"
 import { environmentPickerLabels } from "./locale/en/environmentPicker.ts"
-import { environmentEntries, environmentLabel, environmentPicked, NEW_ENVIRONMENT } from "./EnvironmentPicker.core.ts"
+import { environmentEntries, environmentLabel, environmentPicked, NEW_ENVIRONMENT, FIND_FROM } from "./EnvironmentPicker.core.ts"
 
 const { t } = labels(environmentPickerLabels)
 
@@ -29,6 +29,8 @@ export interface EnvironmentPickerOptions<M> {
 	readonly allowNone?: boolean
 	/** offers "New environment…" */
 	readonly onCreate?: M
+	/** says where each one runs ("Cloud", "On Studio Mac mini"); off when all run in the same place */
+	readonly showWhere?: boolean
 	/** "sm" in a composer, "md" beside a title */
 	readonly size?: "sm" | "md"
 	readonly disabled?: boolean
@@ -44,7 +46,11 @@ export const EnvironmentPicker = <M>(h: Html.H<M>, o: EnvironmentPickerOptions<M
 			emphasis: "ghost",
 			size: o.size ?? "sm",
 			...(o.disabled === true ? { disabled: true } : {}),
-			entries: environmentEntries({ environments: o.environments, devices: o.devices, value: o.value, allowNone: o.allowNone, canCreate: o.onCreate !== undefined }, say),
+			entries: environmentEntries({ environments: o.environments, devices: o.devices, value: o.value, allowNone: o.allowNone, canCreate: o.onCreate !== undefined, showWhere: o.showWhere }, say),
+			// a long list is found by typing
+			...(o.environments.length >= FIND_FROM
+				? { search: { placeholder: t(h, "environmentPicker.find"), empty: t(h, "environmentPicker.noMatch") } }
+				: {}),
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ value }) => {

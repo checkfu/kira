@@ -10,4 +10,6 @@ export const KIRA_WORDS = {
 	"environmentPicker.environment": "Project",
 	"environmentPicker.none": "No project",
 	"environmentPicker.noneHint": "A session on its own",
+	"environmentPicker.find": "Find a project…",
+	"environmentPicker.noMatch": "No project matches",
 } satisfies Readonly<Record<string, string>>
