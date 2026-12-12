@@ -69,6 +69,7 @@ export {
 	CreateDoc,
 	EditDoc,
 	SaveDoc,
+	EditDocBody,
 	ReadDoc,
 	DownloadDoc,
 	ReadDocVersion,

@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { BodyDigest, Doc, DocField, NewDoc } from "@kira/board/Docs"
+import { BodyDigest, BodyEdited, BodyOp, Doc, DocField, NewDoc } from "@kira/board/Docs"
 import { Value } from "@kira/board/Sql"
 import { Id } from "@kira/board/Values"
 import { pipe, Effect, Schema } from "effect"
@@ -68,6 +68,25 @@ export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
 			(client, keyed) =>
 				({ id, was, text }) =>
 					UiRpc.wrap(keyed((key) => client.DocSave({ id, was, text, key }))),
+		),
+	)
+}
+
+/**
+ * Changes a doc's body by ops, from the edit count the page holds, and answers what the page
+ * lacks; with no ops it only reads what others changed.
+ */
+export class EditDocBody extends Command.Service<EditDocBody>()("kira/EditDocBody", {
+	args: { id: Id, since: Schema.Int, ops: Schema.Array(BodyOp) },
+	success: BodyEdited,
+	error: Failure,
+	invalidates: ({ id, ops }) => (ops.length === 0 ? [] : [DocGet.entry({ id })]),
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, since, ops }) =>
+					UiRpc.wrap(keyed((key) => client.DocBodyEdit({ id, since, ops, key }))),
 		),
 	)
 }
@@ -145,6 +164,7 @@ export const DocsData = pipe(
 	and(held(CreateDoc)),
 	and(held(EditDoc)),
 	and(held(SaveDoc)),
+	and(held(EditDocBody)),
 	and(held(ReadDoc)),
 	and(held(DownloadDoc)),
 	and(held(ReadDocVersion)),
