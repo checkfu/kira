@@ -857,12 +857,16 @@ export class ErrorGet extends Rpc.make("ErrorGet", {
 		samples: Schema.Array(ErrorSample),
 		/** each with the deploy its release was, by number, when Kira saw it serve */
 		counts: Schema.Array(
-			Schema.Struct({ ...ReleaseCount.fields, deploy: Schema.NullOr(Schema.Int) }),
+			Schema.Struct({
+				...ReleaseCount.fields,
+				// an answer from a server not yet on this version has none
+				deploy: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+			}),
 		),
-		/** the issue the board filed for it, while it stands */
+		/** the issue the board filed for it, while it stands; none from a server before it */
 		issue: Schema.NullOr(
 			Schema.Struct({ number: Schema.Int, title: Schema.String, status: Schema.String }),
-		),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	error: Refused,
 }) {}

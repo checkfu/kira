@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { fingerprintOf, scrubbed, titleOf } from "./ErrorPrints.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -79,8 +79,8 @@ export const ErrorGroup = Schema.Struct({
 	lastRelease: Schema.String,
 	resolvedRelease: Schema.NullOr(Schema.String),
 	spikeWindow: Schema.NullOr(Schema.Int),
-	/** the issue the board filed for it when it spiked: null before */
-	issue: Schema.NullOr(Id),
+	/** the issue the board filed for it when it spiked: null before (and from a server before it) */
+	issue: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** how many times it has opened: 1 when first seen */
 	opened: Schema.Int,
 	project: Schema.NullOr(Id),
@@ -95,7 +95,11 @@ export const ErrorGroup = Schema.Struct({
 export type ErrorGroup = typeof ErrorGroup.Type
 
 /** A group as the list shows it: with how many times it was seen in the last day. */
-export const ErrorListed = Schema.Struct({ ...ErrorGroup.fields, lastDay: Schema.Int })
+export const ErrorListed = Schema.Struct({
+	...ErrorGroup.fields,
+	// a list from a server before this field reads as none
+	lastDay: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+})
 export type ErrorListed = typeof ErrorListed.Type
 
 /** A sample: outside text, scrubbed before it was kept. */

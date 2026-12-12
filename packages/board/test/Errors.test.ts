@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import {
+	ErrorListed,
 	FILED_A_DAY,
 	groupIdOf,
 	issueIdOf,
@@ -14,6 +15,8 @@ import { fingerprintOf } from "../src/ErrorPrints.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
+import { Schema } from "effect"
+import { ErrorGet } from "../src/Api.ts"
 
 const ADA = "ada@example.com"
 const T0 = 1_800_000_000_000
@@ -413,5 +416,22 @@ describe("errors from the team's own Worker", () => {
 			made.errors.seen([seen({ release: "v2", at: T0 + 10 })])
 			assert.strictEqual(made.errors.tend(T0 + 8 * DAY).quieted, 0)
 		})
+	})
+})
+
+// A page on the new version may meet a Durable Object still on the one before, for a while
+// after a deploy: what an error's answers gained reads as its default when it is missing.
+describe("an error answer from the version before", () => {
+	it("reads a group without its issue, a list row without its day's count, and counts without deploys", () => {
+		const { issue, counts } = ErrorGet.successSchema.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ issue, counts }))
+		assert.deepStrictEqual(read({ counts: [{ release: "v1", count: 2, lastDay: 1 }] }), {
+			issue: null,
+			counts: [{ release: "v1", count: 2, lastDay: 1, deploy: null }],
+		})
+		const listed = Schema.decodeUnknownSync(
+			Schema.Struct({ issue: ErrorListed.fields.issue, lastDay: ErrorListed.fields.lastDay }),
+		)
+		assert.deepStrictEqual(listed({}), { issue: null, lastDay: 0 })
 	})
 })
