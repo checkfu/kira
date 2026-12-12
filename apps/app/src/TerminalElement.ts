@@ -1,9 +1,10 @@
-import { readToPage } from "@kira/wire/Machine"
 import { FitAddon } from "@xterm/addon-fit"
 import { Schema } from "effect"
 import { Terminal } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
 import { terminal as surface } from "./terminal.stylex.ts"
+import type { LineState } from "./TerminalLine.ts"
+import { closed, fitsToPage, heard, keysToSend, UNHEARD } from "./TerminalLine.ts"
 
 /**
  * <kira-terminal>: a Code session's terminal, as it is on its owner's
@@ -21,20 +22,12 @@ import { terminal as surface } from "./terminal.stylex.ts"
 
 export const TERMINAL_TAG = "kira-terminal"
 
-export interface LineState {
-	/** Whether the session's machine is reachable. */
-	readonly online: boolean
-	/** Whether this person may type. */
-	readonly steer: boolean
-	/** Why the terminal ended, once it has. */
-	readonly ended: string | null
-}
+export type { LineState }
 
 const RETRY_AFTER = 2000
 const FONT_SIZE = 13
 /** The smallest a watcher's view of a terminal is drawn, as a share of its full size. */
 const SMALLEST_ZOOM = 0.6
-const MAX_REFUSALS = 3
 const utf8 = new TextEncoder()
 const isBuffer = Schema.is(Schema.instanceOf(ArrayBuffer))
 
@@ -63,7 +56,7 @@ const define = () => {
 		#socket: WebSocket | undefined
 		#sizes: ResizeObserver | undefined
 		#retry: ReturnType<typeof setTimeout> | undefined
-		#state: LineState = { online: false, steer: false, ended: null }
+		#state: LineState = UNHEARD
 		/** How many times running the line was refused before it opened. */
 		#refusals = 0
 
@@ -119,7 +112,7 @@ const define = () => {
 
 		/** A watcher draws the terminal at its own size; only the person steering fits it to the page. */
 		#fitted() {
-			if (this.#state.steer || !this.#state.online) {
+			if (fitsToPage(this.#state)) {
 				this.#fit?.fit()
 			}
 		}
@@ -136,7 +129,7 @@ const define = () => {
 				return
 			}
 			box.style.zoom = ""
-			if (this.#state.steer || !this.#state.online) {
+			if (fitsToPage(this.#state)) {
 				return
 			}
 			// measured at full size, once the new size has been drawn
@@ -150,8 +143,10 @@ const define = () => {
 		}
 
 		#send(bytes: Uint8Array<ArrayBuffer>) {
-			if (this.#state.steer && this.#socket?.readyState === WebSocket.OPEN) {
-				this.#socket.send(bytes)
+			if (this.#socket?.readyState === WebSocket.OPEN) {
+				for (const piece of keysToSend(this.#state, bytes)) {
+					this.#socket.send(piece)
+				}
 			}
 		}
 
@@ -183,7 +178,8 @@ const define = () => {
 				return
 			}
 			terminal.reset()
-			this.#tell({ online: false, ended: null })
+			// a new line: nobody types into it until Kira says who may
+			this.#tell(UNHEARD)
 			const scheme = location.protocol === "https:" ? "wss:" : "ws:"
 			const socket = new WebSocket(
 				`${scheme}//${location.host}/api/code/sessions/${encodeURIComponent(this.#session)}/terminal`,
@@ -206,21 +202,17 @@ const define = () => {
 					}
 					return
 				}
-				const words = readToPage(data)
-				if (words?._tag === "state") {
-					// the machine came back: what it sends next is the whole screen again
-					if (words.online && !this.#state.online) {
-						terminal.reset()
-					}
-					this.#tell({ online: words.online, steer: words.steer })
+				const { state, reset, drawAt } = heard(this.#state, data)
+				if (reset) {
+					terminal.reset()
+				}
+				if (state !== this.#state) {
+					this.#tell(state)
 					this.#fitted()
-				} else if (words?._tag === "sized") {
-					if (!this.#state.steer) {
-						terminal.resize(words.cols, words.rows)
-						this.#shrunk()
-					}
-				} else if (words?._tag === "ended") {
-					this.#tell({ ended: words.reason })
+				}
+				if (drawAt !== null) {
+					terminal.resize(drawAt.cols, drawAt.rows)
+					this.#shrunk()
 				}
 			})
 			socket.addEventListener("close", () => {
@@ -228,17 +220,14 @@ const define = () => {
 					return
 				}
 				this.#socket = undefined
-				if (this.#state.ended !== null) {
-					return
+				const { state, refusals, again } = closed(this.#state, this.#refusals)
+				this.#refusals = refusals
+				if (state !== this.#state) {
+					this.#tell(state)
 				}
-				// a line Kira keeps refusing is one this person may no longer open: stop asking
-				this.#refusals += 1
-				if (this.#refusals > MAX_REFUSALS) {
-					this.#tell({ online: false, ended: "This session's terminal can't be opened any more." })
-					return
+				if (again) {
+					this.#retry = setTimeout(() => this.#dial(), RETRY_AFTER)
 				}
-				this.#tell({ online: false })
-				this.#retry = setTimeout(() => this.#dial(), RETRY_AFTER)
 			})
 		}
 	}
