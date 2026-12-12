@@ -7,7 +7,7 @@ import { Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** What an attachment may be on. */
-export const AttachmentHome = Schema.Literals(["task", "project"])
+export const AttachmentHome = Schema.Literals(["issue", "project"])
 export type AttachmentHome = typeof AttachmentHome.Type
 
 const Title = Schema.String.check(
@@ -18,7 +18,7 @@ const Title = Schema.String.check(
 const Address = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
 
 /**
- * A thing in another app shown on a task or a project: a design frame, a
+ * A thing in another app shown on an issue or a project: a design frame, a
  * page, a support ticket. It is an address and a title, both plain text
  * from outside. Its app is the address's host, and it links out only
  * there. One address is attached to a record once. It moves nothing.
@@ -59,7 +59,7 @@ const hostOf = (address: string): string | undefined => {
 const AttachmentRow = Schema.Struct({ ...Attachment.fields, archived: Flag })
 const COLUMNS =
 	"id, home_type AS homeType, home, address, app, title, archived, created_at AS createdAt, updated_at AS updatedAt"
-const HOME_TABLE = { task: "tasks", project: "projects" } as const
+const HOME_TABLE = { issue: "issues", project: "projects" } as const
 
 export const attachmentType = (sql: Sql): RecordType => ({
 	name: "attachment",
@@ -68,7 +68,7 @@ export const attachmentType = (sql: Sql): RecordType => ({
 	fields: {},
 	// what it is on is archived: it is as frozen as that
 	checkChange: (attachment) => {
-		const table = attachment["home_type"] === "project" ? "projects" : "tasks"
+		const table = attachment["home_type"] === "project" ? "projects" : "issues"
 		if (
 			any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(attachment["home"]))
 		) {
@@ -76,7 +76,7 @@ export const attachmentType = (sql: Sql): RecordType => ({
 		}
 	},
 	belongingTo: (typeName, id) =>
-		typeName === "task" || typeName === "project"
+		typeName === "issue" || typeName === "project"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -107,7 +107,7 @@ export const makeAttachments = (sql: Sql, records: Records) => {
 		get: read,
 
 		/**
-		 * Attaches an address to a task or a project that is there and not
+		 * Attaches an address to an issue or a project that is there and not
 		 * archived. The same address on the same record is one attachment:
 		 * attached again while detached, it is the old one that comes back.
 		 */
@@ -180,7 +180,7 @@ export const makeAttachments = (sql: Sql, records: Records) => {
 				}),
 			),
 
-		/** What is attached to a task or a project, oldest first; detached ones left out. */
+		/** What is attached to an issue or a project, oldest first; detached ones left out. */
 		of: (homeType: AttachmentHome, home: string): ReadonlyArray<Attachment> =>
 			rows(
 				sql,

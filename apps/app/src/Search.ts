@@ -10,13 +10,13 @@ import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { taskFields } from "./fields.ts"
-import type { Task } from "./Task.ts"
-import { taskKey } from "./Task.ts"
+import { issueFields } from "./fields.ts"
+import type { Issue } from "./Issue.ts"
+import { issueKey } from "./Issue.ts"
 import { commandKey, presses } from "./Keys.ts"
 import { Everything, GetMe, prefixShown, readFailed } from "./Kira.ts"
 import { projectRing } from "./Project.ts"
-import { AppRoute, taskRoute } from "./routes.ts"
+import { AppRoute, issueRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -34,8 +34,8 @@ const EACH = 6
 /** One line of the palette: where it opens, and what it shows. */
 interface Hit {
 	readonly id: string
-	readonly route: ReturnType<typeof taskRoute> | ReturnType<typeof AppRoute.Project>
-	/** A task's key; empty for the rest. */
+	readonly route: ReturnType<typeof issueRoute> | ReturnType<typeof AppRoute.Project>
+	/** An issue's key; empty for the rest. */
 	readonly key: string
 	readonly glyph: Glyph | undefined
 	readonly title: string
@@ -73,14 +73,14 @@ const groupsOf = (
 		? []
 		: [
 				{
-					name: "Tasks",
-					hits: found.tasks.map((task) => ({
-						id: task.id,
-						route: taskRoute(prefix, task),
-						key: taskKey(prefix, task),
-						glyph: statusGlyph(task),
-						title: task.title,
-						context: task.projectTitle ?? undefined,
+					name: "Issues",
+					hits: found.issues.map((issue) => ({
+						id: issue.id,
+						route: issueRoute(prefix, issue),
+						key: issueKey(prefix, issue),
+						glyph: statusGlyph(issue),
+						title: issue.title,
+						context: issue.projectTitle ?? undefined,
 					})),
 				},
 				{
@@ -101,7 +101,7 @@ const groupsOf = (
 						route:
 							message.homeNumber === null
 								? AppRoute.Project({ params: { id: message.home } })
-								: taskRoute(prefix, { number: message.homeNumber, title: message.homeTitle }),
+								: issueRoute(prefix, { number: message.homeNumber, title: message.homeTitle }),
 						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
 						glyph: undefined,
 						title: excerpt(message.body, query),
@@ -184,8 +184,8 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: text.base },
 })
 
-const statusGlyph = (task: Task) =>
-	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === task.status)?.glyph
+const statusGlyph = (issue: Issue) =>
+	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === issue.status)?.glyph
 
 export const Search = Html.component({
 	name: "Search",
@@ -282,7 +282,7 @@ export const Search = Html.component({
 					.attrs({
 						type: "search",
 						name: "query",
-						placeholder: "Search tasks, projects and messages…",
+						placeholder: "Search issues, projects and messages…",
 						"aria-label": "Search",
 						autocomplete: "off",
 						autofocus: "",
@@ -299,7 +299,7 @@ export const Search = Html.component({
 									: AsyncResult.isInitial(h.queries.found)
 										? "Searching…"
 										: model.query.trim() === ""
-											? "No tasks yet."
+											? "No issues yet."
 											: "Nothing matches.",
 							)
 					: h.div.attrs(sx(styles.groups)).children(

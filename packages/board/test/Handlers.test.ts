@@ -79,22 +79,22 @@ describe("the server's answers", () => {
 			const sql = memory()
 			const board = makeBoard(sql)
 			board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
-			// the task row goes in, then its change line can't be written
+			// the issue row goes in, then its change line can't be written
 			sql.run(
-				"CREATE TRIGGER broken AFTER INSERT ON changes WHEN NEW.type = 'task' BEGIN SELECT RAISE(ABORT, 'disk gone'); END",
+				"CREATE TRIGGER broken AFTER INSERT ON changes WHEN NEW.type = 'issue' BEGIN SELECT RAISE(ABORT, 'disk gone'); END",
 			)
 			const api = yield* clientOf(board)
 			const [filed, people] = yield* Effect.all(
 				[
-					Effect.exit(api.TaskFile({ task: { id: "a", title: "Fix it" }, key: "k1" }, ADA)),
+					Effect.exit(api.IssueFile({ issue: { id: "a", title: "Fix it" }, key: "k1" }, ADA)),
 					refusedTag(api.People(undefined, ADA)),
 				],
 				{ concurrency: "unbounded" },
 			)
 			assert.isTrue(Exit.isFailure(filed) && Cause.hasDies(filed.cause))
 			assert.strictEqual(people, "ran")
-			assert.isUndefined(board.tasks.get("a"))
-			assert.deepStrictEqual(board.history("task", "a"), [])
+			assert.isUndefined(board.issues.get("a"))
+			assert.deepStrictEqual(board.history("issue", "a"), [])
 		}),
 	)
 
@@ -106,7 +106,7 @@ describe("the server's answers", () => {
 				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
 				const [list, agents, code, stars, me] = yield* Effect.all(
 					[
-						Effect.flip(api.TaskList({ filter: {}, order: "board", take: 10 }, stranger)),
+						Effect.flip(api.IssueList({ filter: {}, order: "board", take: 10 }, stranger)),
 						Effect.flip(api.Agents(undefined, stranger)),
 						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
 						Effect.flip(api.Stars(undefined, stranger)),
@@ -155,7 +155,7 @@ describe("the server's answers", () => {
 		}),
 	)
 
-	it.effect("a person joins, files a task, an agent edits it, and history says who", () =>
+	it.effect("a person joins, files an issue, an agent edits it, and history says who", () =>
 		Effect.gen(function* () {
 			const api = yield* clientOf(joined())
 			assert.deepStrictEqual(yield* api.Me(undefined, ADA), {
@@ -165,14 +165,14 @@ describe("the server's answers", () => {
 				mayJoin: true,
 				claiming: false,
 			})
-			const filed = yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
+			const filed = yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
 			assert.strictEqual(filed.number, 1)
-			const edited = yield* api.TaskEdit(
+			const edited = yield* api.IssueEdit(
 				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" },
 				CLAUDE,
 			)
 			assert.strictEqual(edited.status, "todo")
-			const { history } = yield* api.TaskGet({ number: 1 }, ADA)
+			const { history } = yield* api.IssueGet({ number: 1 }, ADA)
 			assert.deepStrictEqual(
 				history.map((line) => [line.field, line.by, line.kind, line.for]),
 				[
@@ -180,9 +180,9 @@ describe("the server's answers", () => {
 					["status", AGENT, "agent", "ada@example.com"],
 				],
 			)
-			const page = yield* api.TaskList({ filter: {}, order: "board", take: 10 }, ADA)
+			const page = yield* api.IssueList({ filter: {}, order: "board", take: 10 }, ADA)
 			assert.deepStrictEqual(
-				page.entries.map((task) => task.id),
+				page.entries.map((issue) => issue.id),
 				["a"],
 			)
 			assert.strictEqual(yield* api.Pulse(undefined, ADA), 2)
@@ -194,32 +194,32 @@ describe("the server's answers", () => {
 			const board = makeBoard(memory())
 			const api = yield* clientOf(board)
 			const stranger = yield* Effect.flip(
-				api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA),
+				api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA),
 			)
 			assert.strictEqual(stranger.tag, "NotAMember")
 			yield* api.Join({ name: "Ada" }, ADA)
 			board.agents.connect(AGENT, "Claude", person("ada@example.com", 2))
-			yield* api.TaskFile({ task: { id: "a", title: "First" }, key: "k1" }, ADA)
-			yield* api.TaskEdit({ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" }, ADA)
+			yield* api.IssueFile({ issue: { id: "a", title: "First" }, key: "k1" }, ADA)
+			yield* api.IssueEdit({ id: "a", field: "status", was: "backlog", to: "todo", key: "k2" }, ADA)
 			const stale = yield* Effect.flip(
-				api.TaskEdit({ id: "a", field: "status", was: "backlog", to: "done", key: "k3" }, ADA),
+				api.IssueEdit({ id: "a", field: "status", was: "backlog", to: "done", key: "k3" }, ADA),
 			)
 			assert.strictEqual(stale.tag, "Changed")
 			yield* api.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k4" }, ADA)
 			yield* api.ProjectEdit({ id: "p", field: "archived", was: false, to: true, key: "k5" }, ADA)
 			const signedOut = yield* Effect.flip(
-				api.TaskFile({ task: { id: "b", title: "B" }, key: "k7" }),
+				api.IssueFile({ issue: { id: "b", title: "B" }, key: "k7" }),
 			)
 			assert.strictEqual(signedOut.tag, "SignedOut")
 			const taken = yield* api.BackupTake(undefined, ADA)
-			assert.strictEqual(taken.tables["tasks"]?.length, 1)
+			assert.strictEqual(taken.tables["issues"]?.length, 1)
 			assert.strictEqual((yield* Effect.flip(api.BackupTake(undefined, CLAUDE))).tag, "PeopleOnly")
 			assert.strictEqual(
 				(yield* Effect.flip(api.BackupRestore({ backup: taken }, ADA))).tag,
 				"IdTaken",
 			)
 			const undone = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
-			assert.deepStrictEqual(undone, { type: "task", record: "a" })
+			assert.deepStrictEqual(undone, { type: "issue", record: "a" })
 		}),
 	)
 
@@ -227,11 +227,11 @@ describe("the server's answers", () => {
 		Effect.gen(function* () {
 			const old = yield* clientOf(joined())
 			yield* old.ProjectCreate({ project: { id: "p", title: "Plan" }, key: "k1" }, ADA)
-			yield* old.TaskFile(
-				{ task: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
+			yield* old.IssueFile(
+				{ issue: { id: "a", title: "Fix the login page", project: "p" }, key: "k2" },
 				ADA,
 			)
-			yield* old.TaskEdit(
+			yield* old.IssueEdit(
 				{ id: "a", field: "status", was: "backlog", to: "todo", key: "k3" },
 				CLAUDE,
 			)
@@ -245,8 +245,8 @@ describe("the server's answers", () => {
 			yield* fresh.BackupRestore({ backup: read }, ADA)
 			assert.deepStrictEqual(yield* fresh.BackupTake(undefined, ADA), taken)
 			assert.deepStrictEqual(
-				yield* fresh.TaskGet({ number: 1 }, ADA),
-				yield* old.TaskGet({ number: 1 }, ADA),
+				yield* fresh.IssueGet({ number: 1 }, ADA),
+				yield* old.IssueGet({ number: 1 }, ADA),
 			)
 			assert.deepStrictEqual(
 				yield* fresh.ProjectList({ filter: {}, take: 10 }, ADA),
@@ -283,7 +283,7 @@ describe("the server's answers", () => {
 			assert.strictEqual(itself.tag, "PeopleOnly")
 			assert.isFalse((yield* api.AgentDisconnect({ id: AGENT }, ADA)).connected)
 			const after = yield* Effect.flip(
-				api.TaskFile({ task: { id: "a", title: "First" }, key: "k4" }, CLAUDE),
+				api.IssueFile({ issue: { id: "a", title: "First" }, key: "k4" }, CLAUDE),
 			)
 			assert.strictEqual(after.tag, "SignedOut")
 		}),
@@ -346,19 +346,19 @@ describe("the server's answers", () => {
 				),
 				DisconnectAgent: refusedTag(api.AgentDisconnect({ id: AGENT }, CLAUDE)),
 				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
-				ImportTask: refusedTag(
-					api.TaskImport(
-						{ task: { id: "i", title: "Old", number: 9, filedAt: 1 }, key: "i" },
+				ImportIssue: refusedTag(
+					api.IssueImport(
+						{ issue: { id: "i", title: "Old", number: 9, filedAt: 1 }, key: "i" },
 						CLAUDE,
 					),
 				),
 				TakeBackup: refusedTag(api.BackupTake(undefined, CLAUDE)),
 				PurgeProject: refusedTag(api.ProjectPurge({ id: "p", key: "x" }, CLAUDE)),
-				PurgeTask: refusedTag(api.TaskPurge({ id: "t", key: "y" }, CLAUDE)),
+				PurgeIssue: refusedTag(api.IssuePurge({ id: "t", key: "y" }, CLAUDE)),
 				PurgeDoc: refusedTag(api.DocPurge({ id: "d", key: "y2" }, CLAUDE)),
 				PurgeContact: refusedTag(api.ContactPurge({ id: "c", key: "z" }, CLAUDE)),
 				Emoji: refusedTag(api.EmojiSet({ message: "m", emoji: "👍", on: true }, CLAUDE)),
-				Star: refusedTag(api.StarSet({ type: "task", id: "t", on: true }, CLAUDE)),
+				Star: refusedTag(api.StarSet({ type: "issue", id: "t", on: true }, CLAUDE)),
 				View: refusedTag(api.ViewDelete({ id: "v" }, CLAUDE)),
 				Notice: refusedTag(api.NoticeMark({ id: 1, state: "read" }, CLAUDE)),
 				Follow: refusedTag(api.FollowSet({ type: "project", id: "p", on: true }, CLAUDE)),
@@ -374,7 +374,7 @@ describe("the server's answers", () => {
 				ReviewSession: refusedTag(
 					api.SessionReview({ agent: AGENT, day: "2026-12-11", on: true }, CLAUDE),
 				),
-				GoBack: refusedTag(api.GoBack({ type: "task", id: "t", seq: 1, key: "g" }, CLAUDE)),
+				GoBack: refusedTag(api.GoBack({ type: "issue", id: "t", seq: 1, key: "g" }, CLAUDE)),
 				UndoGroup: refusedTag(api.GroupUndo({ group: { from: 0, until: 1 }, key: "gu" }, CLAUDE)),
 				UndoSession: refusedTag(
 					api.SessionUndo({ agent: AGENT, day: "2026-12-11", key: "s" }, CLAUDE),
@@ -394,13 +394,13 @@ describe("the server's answers", () => {
 				const api = yield* clientOf(board)
 				const secret = "hunter2 is the password"
 				const edit = { id: "missing", field: "title", was: "", to: secret, key: "k1" } as const
-				assert.strictEqual(yield* refusedTag(api.TaskEdit(edit, ADA)), "NotFound")
+				assert.strictEqual(yield* refusedTag(api.IssueEdit(edit, ADA)), "NotFound")
 				assert.strictEqual(
-					yield* refusedTag(api.TaskEdit({ ...edit, key: "k2" }, CLAUDE)),
+					yield* refusedTag(api.IssueEdit({ ...edit, key: "k2" }, CLAUDE)),
 					"NotFound",
 				)
 				// a command that runs leaves nothing
-				yield* api.TaskFile({ task: { id: "t", title: "Ship" }, key: "k3" }, ADA)
+				yield* api.IssueFile({ issue: { id: "t", title: "Ship" }, key: "k3" }, ADA)
 				const noted = yield* api.Refusals({ take: 10 }, ADA)
 				assert.deepStrictEqual(
 					noted.map((line) => [
@@ -412,8 +412,8 @@ describe("the server's answers", () => {
 						line.door,
 					]),
 					[
-						["TaskEdit", "NotFound", AGENT, "agent", "ada@example.com", "mcp"],
-						["TaskEdit", "NotFound", "ada@example.com", "person", "ada@example.com", "screen"],
+						["IssueEdit", "NotFound", AGENT, "agent", "ada@example.com", "mcp"],
+						["IssueEdit", "NotFound", "ada@example.com", "person", "ada@example.com", "screen"],
 					],
 				)
 				assert.isFalse(JSON.stringify(noted).includes("hunter2"))
@@ -426,18 +426,20 @@ describe("the server's answers", () => {
 			const board = joined()
 			const api = yield* clientOf(board)
 			// Claude isn't trusted: what it files and says is marked
-			yield* api.TaskFile({ task: { id: "t", title: "From the agent" }, key: "k1" }, CLAUDE)
+			yield* api.IssueFile({ issue: { id: "t", title: "From the agent" }, key: "k1" }, CLAUDE)
 			yield* api.MessagePost(
-				{ message: { id: "m1", homeType: "task", home: "t", body: "Agent's words" }, key: "k2" },
+				{ message: { id: "m1", homeType: "issue", home: "t", body: "Agent's words" }, key: "k2" },
 				CLAUDE,
 			)
 			yield* api.MessagePost(
-				{ message: { id: "m2", homeType: "task", home: "t", body: "Ada's words" }, key: "k3" },
+				{ message: { id: "m2", homeType: "issue", home: "t", body: "Ada's words" }, key: "k3" },
 				ADA,
 			)
-			assert.deepStrictEqual((yield* api.TaskGet({ number: 1 }, ADA)).outside, ["created"])
+			assert.deepStrictEqual((yield* api.IssueGet({ number: 1 }, ADA)).outside, ["created"])
 			assert.deepStrictEqual(
-				(yield* api.Thread({ homeType: "task", home: "t" }, ADA)).map((message) => message.outside),
+				(yield* api.Thread({ homeType: "issue", home: "t" }, ADA)).map(
+					(message) => message.outside,
+				),
 				[true, false],
 			)
 		}),

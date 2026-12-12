@@ -37,7 +37,7 @@ export const ViewLayout = Schema.Literals(["list", "board"])
 export const View = Schema.Struct({
 	id: Id,
 	name: Title,
-	/** The list it is a view of: "all", "mine", or a project's id for that project's tasks. */
+	/** The list it is a view of: "all", "mine", or a project's id for that project's issues. */
 	home: Id,
 	tab: ViewTab,
 	chosen: ViewChosen,
@@ -133,7 +133,7 @@ export const makeViews = (sql: Sql) => {
 			sql.run("DELETE FROM views WHERE id = ? AND owner = ?", id, person)
 		},
 		/**
-		 * The person's views, oldest first; nobody else's. A view of an archived project's tasks
+		 * The person's views, oldest first; nobody else's. A view of an archived project's issues
 		 * is left out until the project is restored, and a row that can't be read is left out.
 		 */
 		of: (person: string): ReadonlyArray<View> =>

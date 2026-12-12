@@ -19,7 +19,7 @@ import { Answered, askBoard } from "./Answered.ts"
  * The board decides everything: whether the upload is allowed, under which
  * key the bytes are kept, and who may read them. The bucket has no public
  * address; a key is random, belongs to one file, and never leaves the server.
- * An upload is attached to a task, a project or a message by a command on
+ * An upload is attached to an issue, a project or a message by a command on
  * the board; one nobody attaches within the hour is deleted.
  */
 

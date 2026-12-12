@@ -75,7 +75,7 @@ const styles = stylex.create({
 /** Whether an import can still move: started, and not yet ended. */
 const isOpen = (each: Import) => each.state === "uploaded" || each.state === "running"
 
-/** What came in, said: "12 tasks, 3 projects". */
+/** What came in, said: "12 issues, 3 projects". */
 const countsText = (counts: Import["counts"]) => {
 	const said = Object.entries(counts)
 		.filter(([, count]) => count > 0)

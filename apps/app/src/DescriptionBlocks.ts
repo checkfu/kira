@@ -1,7 +1,7 @@
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 import { fromMarkdown } from "./ui/uicontext/components/Blocks.ts"
 
-// A task's description is kept as the text its writer typed: people and agents write markdown
+// An issue's description is kept as the text its writer typed: people and agents write markdown
 // into it, agents read it raw, and search matches it. So it is never run through the editor and
 // written back. It is edited as plain text, and drawn as blocks only to be read.
 
@@ -17,8 +17,8 @@ export const pictureMarkdown = (file: { readonly id: string; readonly name: stri
 
 /**
  * A description's text as blocks to read. A picture is drawn only when its address is a stored
- * file in `pictures` (the pictures attached to this task); any other picture in the text, a web
- * address or another record's file, becomes a link with its words, so reading a task fetches
+ * file in `pictures` (the pictures attached to this issue); any other picture in the text, a web
+ * address or another record's file, becomes a link with its words, so reading an issue fetches
  * nothing from elsewhere.
  */
 export const descriptionBlocks = (

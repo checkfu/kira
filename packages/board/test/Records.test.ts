@@ -23,12 +23,12 @@ const board = () => {
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.people.invite(BEN, person(ADA, 1))
 	made.people.join(BEN, "Ben", person(BEN, 1))
-	made.tasks.file({ id: "t", title: "Fix", description: "Start." }, person(ADA, 2), "file")
+	made.issues.file({ id: "t", title: "Fix", description: "Start." }, person(ADA, 2), "file")
 	return made
 }
 const lines = (made: ReturnType<typeof board>) =>
-	made.history("task", "t").filter((line) => line.field === "description")
-const now = (made: ReturnType<typeof board>) => made.tasks.get("t")?.description
+	made.history("issue", "t").filter((line) => line.field === "description")
+const now = (made: ReturnType<typeof board>) => made.issues.get("t")?.description
 const tagOf = (work: () => void) => {
 	try {
 		work()
@@ -43,11 +43,20 @@ describe("Records.amend", () => {
 		const made = board()
 		const { records } = made
 		assert.isNull(
-			records.amend("task", "t", "description", "Start.", "One.", person(ADA, MINUTE), "a", WINDOW),
+			records.amend(
+				"issue",
+				"t",
+				"description",
+				"Start.",
+				"One.",
+				person(ADA, MINUTE),
+				"a",
+				WINDOW,
+			),
 		)
 		assert.strictEqual(
 			records.amend(
-				"task",
+				"issue",
 				"t",
 				"description",
 				"One.",
@@ -60,7 +69,7 @@ describe("Records.amend", () => {
 		)
 		assert.strictEqual(
 			records.amend(
-				"task",
+				"issue",
 				"t",
 				"description",
 				"Two.",
@@ -83,10 +92,10 @@ describe("Records.amend", () => {
 	it("a replaced line's key still answers, until the field's next run begins", () => {
 		const made = board()
 		const { records } = made
-		records.amend("task", "t", "description", "Start.", "One.", person(ADA, MINUTE), "a", WINDOW)
-		records.amend("task", "t", "description", "One.", "Two.", person(ADA, 2 * MINUTE), "b", WINDOW)
-		assert.deepStrictEqual(records.ran("a"), { type: "task", record: "t" })
-		assert.deepStrictEqual(records.ran("b"), { type: "task", record: "t" })
+		records.amend("issue", "t", "description", "Start.", "One.", person(ADA, MINUTE), "a", WINDOW)
+		records.amend("issue", "t", "description", "One.", "Two.", person(ADA, 2 * MINUTE), "b", WINDOW)
+		assert.deepStrictEqual(records.ran("a"), { type: "issue", record: "t" })
+		assert.deepStrictEqual(records.ran("b"), { type: "issue", record: "t" })
 		// `once` runs nothing for either
 		assert.strictEqual(
 			records.once("a", () => {
@@ -96,7 +105,7 @@ describe("Records.amend", () => {
 		)
 		// a new run, past the window: the old run's replaced keys are let go
 		records.amend(
-			"task",
+			"issue",
 			"t",
 			"description",
 			"Two.",
@@ -113,7 +122,7 @@ describe("Records.amend", () => {
 		const made = board()
 		const { records } = made
 		const amend = (was: string, to: string, actor: Actor, key: string) =>
-			records.amend("task", "t", "description", was, to, actor, key, WINDOW)
+			records.amend("issue", "t", "description", was, to, actor, key, WINDOW)
 		amend("Start.", "A.", person(ADA, MINUTE), "1")
 		// someone else
 		assert.isNull(amend("A.", "B.", person(BEN, 2 * MINUTE), "2"))
@@ -141,10 +150,10 @@ describe("Records.amend", () => {
 	it("a run that ends where it began leaves no line, and its key still answers", () => {
 		const made = board()
 		const { records } = made
-		records.amend("task", "t", "description", "Start.", "Other.", person(ADA, MINUTE), "a", WINDOW)
+		records.amend("issue", "t", "description", "Start.", "Other.", person(ADA, MINUTE), "a", WINDOW)
 		assert.strictEqual(
 			records.amend(
-				"task",
+				"issue",
 				"t",
 				"description",
 				"Other.",
@@ -157,16 +166,16 @@ describe("Records.amend", () => {
 		)
 		assert.strictEqual(lines(made).length, 0)
 		assert.strictEqual(now(made), "Start.")
-		assert.deepStrictEqual(records.ran("b"), { type: "task", record: "t" })
+		assert.deepStrictEqual(records.ran("b"), { type: "issue", record: "t" })
 	})
 
 	it("erasing the record forgets its replaced keys", () => {
 		const made = board()
 		const { records } = made
-		records.amend("task", "t", "description", "Start.", "One.", person(ADA, MINUTE), "a", WINDOW)
-		records.amend("task", "t", "description", "One.", "Two.", person(ADA, 2 * MINUTE), "b", WINDOW)
-		made.tasks.edit("t", "archived", false, true, person(ADA, 3 * MINUTE), "ar")
-		made.tasks.purge("t", person(ADA, 4 * MINUTE), "p")
+		records.amend("issue", "t", "description", "Start.", "One.", person(ADA, MINUTE), "a", WINDOW)
+		records.amend("issue", "t", "description", "One.", "Two.", person(ADA, 2 * MINUTE), "b", WINDOW)
+		made.issues.edit("t", "archived", false, true, person(ADA, 3 * MINUTE), "ar")
+		made.issues.purge("t", person(ADA, 4 * MINUTE), "p")
 		assert.isUndefined(records.ran("a"))
 	})
 })

@@ -1,21 +1,21 @@
 import type { Block } from "./ui/uicontext/components/Blocks.ts"
 
-// A record's card in a doc: a task's, or another doc's. A doc is kept as markdown, and a card is
-// not a kind of block there: a line that is nothing but a link to one of this workspace's tasks
+// A record's card in a doc: an issue's, or another doc's. A doc is kept as markdown, and a card is
+// not a kind of block there: a line that is nothing but a link to one of this workspace's issues
 // or docs is drawn as that record's card, with the record as it is now. The doc keeps the line,
 // never a copy of the record.
 
-/** A task's address in this app: its page, by key, with or without the words after it. */
-const TASK_PATH = /^\/(?:task|issue)\/[A-Za-z][A-Za-z0-9]*-([1-9][0-9]{0,8})(?:\/[^/?#]*)?$/u
+/** An issue's address in this app: its page, by key, with or without the words after it. */
+const ISSUE_PATH = /^\/(?:issue|issue)\/[A-Za-z][A-Za-z0-9]*-([1-9][0-9]{0,8})(?:\/[^/?#]*)?$/u
 
 /**
- * The number of the task an address is the page of, when it is this workspace's own: a path of
+ * The number of the issue an address is the page of, when it is this workspace's own: a path of
  * this app, or a whole address on `origin`. Any other address is only a link.
  */
-export const taskNumberOf = (href: string, origin: string): number | undefined => {
+export const issueNumberOf = (href: string, origin: string): number | undefined => {
 	const trimmed = href.trim()
 	const path = trimmed.startsWith(`${origin}/`) ? trimmed.slice(origin.length) : trimmed
-	const found = TASK_PATH.exec(path)
+	const found = ISSUE_PATH.exec(path)
 	return found?.[1] === undefined ? undefined : Number(found[1])
 }
 
@@ -38,9 +38,9 @@ const linked = (block: Block, origin: string) => {
 	if (only.href === undefined || only.mention !== undefined || (only.marks ?? []).length > 0) {
 		return undefined
 	}
-	const number = taskNumberOf(only.href, origin)
+	const number = issueNumberOf(only.href, origin)
 	if (number !== undefined) {
-		return { kind: "task" as const, number, href: only.href, label: only.text }
+		return { kind: "issue" as const, number, href: only.href, label: only.text }
 	}
 	const doc = docIdOf(only.href, origin)
 	return doc === undefined
@@ -48,7 +48,7 @@ const linked = (block: Block, origin: string) => {
 		: { kind: "doc" as const, doc, href: only.href, label: only.text }
 }
 
-/** The tasks a doc's lines name as cards, each once: what one read fetches. */
+/** The issues a doc's lines name as cards, each once: what one read fetches. */
 export const cardNumbers = (
 	blocks: ReadonlyArray<Block>,
 	origin: string,
@@ -56,13 +56,13 @@ export const cardNumbers = (
 	...new Set(
 		blocks.flatMap((block) => {
 			const found = linked(block, origin)
-			return found?.kind === "task" ? [found.number] : []
+			return found?.kind === "issue" ? [found.number] : []
 		}),
 	),
 ]
 
-/** A task as its card shows it. */
-export interface CardTask {
+/** An issue as its card shows it. */
+export interface CardIssue {
 	readonly number: number
 	readonly key: string
 	readonly title: string
@@ -80,16 +80,16 @@ export interface CardDoc {
 const CARD = "card:"
 
 /**
- * The blocks to draw: each line that is only a task's or a doc's link becomes that record's
- * card. `tasks` and `docs` are undefined until their reads answer, and those lines stay links
- * till then; a task the read did not find is drawn as purged, a doc as archived or gone. The
+ * The blocks to draw: each line that is only an issue's or a doc's link becomes that record's
+ * card. `issues` and `docs` are undefined until their reads answer, and those lines stay links
+ * till then; an issue the read did not find is drawn as purged, a doc as archived or gone. The
  * card keeps the line's own words, to write them back unchanged.
  */
 export const withCards = (
 	blocks: ReadonlyArray<Block>,
 	origin: string,
 	known: {
-		readonly tasks: ReadonlyMap<number, CardTask> | undefined
+		readonly issues: ReadonlyMap<number, CardIssue> | undefined
 		readonly docs: ReadonlyMap<string, CardDoc> | undefined
 	},
 	keyOf: (number: number) => string,
@@ -116,15 +116,15 @@ export const withCards = (
 				href: found.href,
 			},
 		})
-		if (found.kind === "task") {
-			if (known.tasks === undefined) {
+		if (found.kind === "issue") {
+			if (known.issues === undefined) {
 				return block
 			}
-			const task = known.tasks.get(found.number)
+			const issue = known.issues.get(found.number)
 			return card({
-				kind: task?.key ?? keyOf(found.number),
-				title: task?.title ?? "This task was purged",
-				detail: task?.detail,
+				kind: issue?.key ?? keyOf(found.number),
+				title: issue?.title ?? "This issue was purged",
+				detail: issue?.detail,
 			})
 		}
 		if (known.docs === undefined) {

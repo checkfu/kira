@@ -23,7 +23,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
-import type { Actor } from "./Task.ts"
+import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
@@ -49,11 +49,11 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 	const said = {
 		mention: `${who}${via} mentioned you`,
 		assigned: `${who}${via} assigned it to you`,
-		lead: `${who}${via} finished the last open task`,
+		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
 		status: `${who}${via} changed its status`,
 		unassigned:
-			notice.subjectType === "task"
+			notice.subjectType === "issue"
 				? `${who}${via} removed its assignee from the workspace`
 				: `${who}${via} removed its lead from the workspace`,
 		reply: `${who}${via} replied`,
@@ -68,14 +68,14 @@ const rowOf = (
 	actors: ReadonlyArray<Actor>,
 	shows: InboxShows,
 ): InboxItem => {
-	const task = notice.subjectType === "task" && notice.number !== null
+	const issue = notice.subjectType === "issue" && notice.number !== null
 	const via = notice.via === null ? null : nameOf(actors, notice.via)
 	return {
 		id: String(notice.id),
 		title: notice.title,
 		summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
 		...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
-		...(task ? { prefix: `${prefix}-${notice.number}` } : {}),
+		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
 		// it opens beside the inbox; the panel links to its own page
 		href: noticeHref(shows, String(notice.id)),
 		at: new Date(notice.at).toISOString(),
@@ -92,7 +92,7 @@ const InboxPageMessage = UiSchema.TaggedEnum({
 
 /**
  * The signed-in person's inbox: what needs them, newest first. Opening a row
- * goes to its task or project and marks it read; done takes it out until
+ * goes to its issue or project and marks it read; done takes it out until
  * something new happens there.
  */
 export const InboxPage = Html.component({

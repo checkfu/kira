@@ -7,14 +7,14 @@ import { Id } from "./Values.ts"
 import type { Actor, Change } from "./Values.ts"
 
 /**
- * What a link says. `blocks`: a task that must be done before another.
+ * What a link says. `blocks`: an issue that must be done before another.
  * `refs`: a loose pointer between two records, the same read from either end.
  */
 export const LinkKind = Schema.Literals(["blocks", "refs"])
 export type LinkKind = typeof LinkKind.Type
 
 /** The records a link may join. */
-export const LinkEndType = Schema.Literals(["task", "project"])
+export const LinkEndType = Schema.Literals(["issue", "project"])
 export type LinkEndType = typeof LinkEndType.Type
 
 export const NewLink = Schema.Struct({
@@ -38,7 +38,7 @@ export const LinkShown = Schema.Struct({
 		type: LinkEndType,
 		id: Schema.String,
 		title: Schema.String,
-		/** A task's number, for its key; null for a project. */
+		/** An issue's number, for its key; null for a project. */
 		number: Schema.NullOr(Schema.Int),
 		status: Schema.String,
 		archived: Schema.Boolean,
@@ -46,10 +46,10 @@ export const LinkShown = Schema.Struct({
 })
 export type LinkShown = typeof LinkShown.Type
 
-const TABLES = { task: "tasks", project: "projects" } as const
+const TABLES = { issue: "issues", project: "projects" } as const
 /** Which ends each kind may join. */
 const ALLOWED: Record<LinkKind, (source: LinkEndType, target: LinkEndType) => boolean> = {
-	blocks: (source, target) => source === "task" && target === "task",
+	blocks: (source, target) => source === "issue" && target === "issue",
 	refs: () => true,
 }
 
@@ -66,7 +66,7 @@ const normal = (link: NewLink): NewLink =>
 		: link
 
 /**
- * A link's id says what it joins, ends' types and all (a task and a project
+ * A link's id says what it joins, ends' types and all (an issue and a project
  * may share an id), so linking the same two records the same way again finds
  * the one row and turns it back on.
  */
@@ -119,7 +119,7 @@ const checkOn = (sql: Sql, link: NewLink) => {
 			throw refusal("Archived", `That ${type} is archived. Restore it to link it.`)
 		}
 	}
-	// only the two tasks at hand: a longer loop is not looked for
+	// only the two issues at hand: a longer loop is not looked for
 	if (
 		link.kind === "blocks" &&
 		any(
@@ -144,7 +144,7 @@ export const linkType = (sql: Sql): RecordType => ({
 	},
 	// purging either end erases its links
 	belongingTo: (typeName, id) =>
-		typeName === "task" || typeName === "project"
+		typeName === "issue" || typeName === "project"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -185,14 +185,14 @@ export const makeLinks = (sql: Sql, records: Records) => {
 					FROM links WHERE target_type = ? AND target = ?
 			)
 			SELECT ends.id, ends.kind, ends.direction, ends.archived, ends.otherType, ends.otherId,
-				COALESCE(tasks.title, projects.title) AS title, tasks.number AS number,
-				COALESCE(tasks.status, projects.status) AS status,
-				COALESCE(tasks.archived, projects.archived) AS otherArchived
+				COALESCE(issues.title, projects.title) AS title, issues.number AS number,
+				COALESCE(issues.status, projects.status) AS status,
+				COALESCE(issues.archived, projects.archived) AS otherArchived
 			FROM ends
-			LEFT JOIN tasks ON ends.otherType = 'task' AND tasks.id = ends.otherId
+			LEFT JOIN issues ON ends.otherType = 'issue' AND issues.id = ends.otherId
 			LEFT JOIN projects ON ends.otherType = 'project' AND projects.id = ends.otherId
 			-- a link whose other end isn't there (a restored backup can carry one) is left out
-			WHERE COALESCE(tasks.id, projects.id) IS NOT NULL
+			WHERE COALESCE(issues.id, projects.id) IS NOT NULL
 			ORDER BY ends.made`,
 			type,
 			id,

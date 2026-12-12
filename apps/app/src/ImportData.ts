@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect"
 import type { RpcClientError } from "effect/rpc"
 import { NewProject } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
-import { ImportedTask } from "@kira/board/Tasks"
+import { ImportedIssue } from "@kira/board/Issues"
 import { KiraClient } from "./Kira.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -14,13 +14,13 @@ import { FileField } from "./ui/uicontext/components/upload/FileField.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
-// Import: bring another Kira's projects and tasks into this one, from its export file. Each
-// project and task goes over the RPC on its own, oldest task first, so each keeps its number.
-// Sending the same file again adds nothing: a project or task already here is skipped.
+// Import: bring another Kira's projects and issues into this one, from its export file. Each
+// project and issue goes over the RPC on its own, oldest issue first, so each keeps its number.
+// Sending the same file again adds nothing: a project or issue already here is skipped.
 
 const Export = Schema.Struct({
 	projects: Schema.Array(NewProject),
-	tasks: Schema.Array(ImportedTask),
+	issues: Schema.Array(ImportedIssue),
 })
 
 export const Imported = Schema.TaggedStruct("Imported", {
@@ -30,7 +30,7 @@ export const Imported = Schema.TaggedStruct("Imported", {
 	error: Schema.NullOr(Schema.String),
 })
 
-const NOT_AN_EXPORT = "This isn't a Kira export: it needs projects and tasks."
+const NOT_AN_EXPORT = "This isn't a Kira export: it needs projects and issues."
 const UNREACHABLE = "Couldn't reach the workspace. Try again."
 
 /** What became of one row: added, already here, or refused with the board's reason. */
@@ -56,7 +56,7 @@ const outcomeOf = <A>(
 		),
 	)
 
-/** Sends an export file's projects, then its tasks, one at a time. */
+/** Sends an export file's projects, then its issues, one at a time. */
 export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile", {
 	args: { file: Schema.instanceOf(File) },
 	success: Imported,
@@ -76,7 +76,7 @@ export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile",
 							() => NOT_AN_EXPORT,
 						)
 						const outcomes: Array<Outcome> = []
-						// projects first, so every task finds its project
+						// projects first, so every issue finds its project
 						for (const project of parsed.projects) {
 							outcomes.push(
 								yield* outcomeOf(
@@ -87,14 +87,14 @@ export class ImportFile extends Command.Service<ImportFile>()("kira/ImportFile",
 								),
 							)
 						}
-						for (const task of parsed.tasks.toSorted(
+						for (const issue of parsed.issues.toSorted(
 							(a, b) => (a.number ?? 0) - (b.number ?? 0) || a.filedAt - b.filedAt,
 						)) {
 							outcomes.push(
 								yield* outcomeOf(
-									client.TaskImport({ task, key: `import:${task.id}` }),
+									client.IssueImport({ issue, key: `import:${issue.id}` }),
 									({ added }) => added,
-									`task ${task.number}`,
+									`issue ${issue.number}`,
 									false,
 								),
 							)
@@ -177,7 +177,7 @@ export const ImportData = Html.component({
 				h.p
 					.attrs(sx(styles.hint))
 					.children(
-						"Projects keep their ids and tasks keep their numbers, authors and dates. Sending the same file again adds nothing.",
+						"Projects keep their ids and issues keep their numbers, authors and dates. Sending the same file again adds nothing.",
 					),
 				FileField(h, {
 					key: "export",

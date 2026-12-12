@@ -46,7 +46,7 @@ describe("the door's tools", () => {
 				const board = makeBoard(sql)
 				board.people.join(ADA, "Ada", person(ADA, 1))
 				board.agents.connect(AGENT, "Claude", person(ADA, 2))
-				sql.run("DROP TABLE task_words")
+				sql.run("DROP TABLE issue_words")
 				const logged: Array<unknown> = []
 				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
 				const results = yield* tools.handle("search", { text: "login" }).pipe(

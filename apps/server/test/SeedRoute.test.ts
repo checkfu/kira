@@ -34,11 +34,11 @@ const bucketOf = (held: Map<string, string>) => ({
 		}),
 })
 
-/** A backup of a board with one member and one task. */
+/** A backup of a board with one member and one issue. */
 const backupText = () => {
 	const from = makeBoard(memory())
 	from.people.join(ADA, "Ada", person(ADA, 1))
-	from.tasks.file({ id: "task_1", title: "Carried over" }, person(ADA, 2), "k1")
+	from.issues.file({ id: "issue_1", title: "Carried over" }, person(ADA, 2), "k1")
 	return JSON.stringify(from.backup())
 }
 
@@ -50,7 +50,7 @@ describe("seeding an empty workspace from its bucket", () => {
 			const seed = makeSeedRoute(board, bucketOf(held))
 
 			assert.strictEqual((yield* seed).status, 200)
-			assert.strictEqual(board.tasks.list({}, { take: 10 }).entries[0]?.title, "Carried over")
+			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
 			assert.isFalse(held.has(SEED_KEY))
 			// nothing is left to take
 			assert.strictEqual((yield* seed).status, 404)
@@ -61,11 +61,11 @@ describe("seeding an empty workspace from its bucket", () => {
 		Effect.gen(function* () {
 			const board = makeBoard(memory())
 			board.people.join(ADA, "Ada", person(ADA, 1))
-			board.tasks.file({ id: "task_9", title: "Already here" }, person(ADA, 2), "k9")
+			board.issues.file({ id: "issue_9", title: "Already here" }, person(ADA, 2), "k9")
 			const held = new Map([[SEED_KEY, backupText()]])
 
 			assert.strictEqual((yield* makeSeedRoute(board, bucketOf(held))).status, 409)
-			const titles = board.tasks.list({}, { take: 10 }).entries.map((task) => task.title)
+			const titles = board.issues.list({}, { take: 10 }).entries.map((issue) => issue.title)
 			assert.deepStrictEqual(titles, ["Already here"])
 		}),
 	)

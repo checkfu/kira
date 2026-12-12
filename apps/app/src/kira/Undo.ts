@@ -6,7 +6,7 @@ import { Id } from "@kira/board/Values"
 import { Clock, pipe, Effect, Layer, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
-import { TaskCounts, TaskGet, ProjectGet, Tasks, Projects } from "./Tasks.ts"
+import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
 import { ImportsOf } from "./Imports.ts"
 
@@ -20,10 +20,10 @@ export class GoBackPlanOf extends UiRpc.QueryService<GoBackPlanOf>()("kira/GoBac
 
 /** Sets a record back to how it was just after one of its changes: each field its own undoable change. */
 export class GoBackTo extends Command.Service<GoBackTo>()("kira/GoBackTo", {
-	args: { type: Schema.Literals(["task", "project"]), id: Id, seq: Schema.Int },
+	args: { type: Schema.Literals(["issue", "project"]), id: Id, seq: Schema.Int },
 	success: Schema.Array(GoBackLine),
 	error: Failure,
-	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, GoBackPlanOf],
+	invalidates: () => [Issues, IssueCounts, Projects, IssueGet, ProjectGet, GoBackPlanOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -39,10 +39,10 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
 	error: Failure,
 	invalidates: () => [
-		Tasks,
-		TaskCounts,
+		Issues,
+		IssueCounts,
 		Projects,
-		TaskGet,
+		IssueGet,
 		ProjectGet,
 		CodeSessions,
 		CodeGet,
@@ -75,7 +75,7 @@ export class ReviewSession extends UiRpc.CommandService<ReviewSession>()("kira/R
 	invalidates: () => [SessionsOf],
 }) {}
 
-/** What one agent's session changed, in order, each line with the task or project it is on. */
+/** What one agent's session changed, in order, each line with the issue or project it is on. */
 export class SessionChangesOf extends UiRpc.QueryService<SessionChangesOf>()(
 	"kira/SessionChanges",
 	{
@@ -109,10 +109,10 @@ export class UndoSession extends Command.Service<UndoSession>()("kira/UndoSessio
 	invalidates: () => [
 		SessionsOf,
 		SessionChangesOf,
-		Tasks,
-		TaskCounts,
+		Issues,
+		IssueCounts,
 		Projects,
-		TaskGet,
+		IssueGet,
 		ProjectGet,
 		CodeSessions,
 		CodeGet,
@@ -161,10 +161,10 @@ export class UndoGroupRun extends Command.Service<UndoGroupRun>()("kira/UndoGrou
 	invalidates: () => [
 		GroupChangesOf,
 		SessionsOf,
-		Tasks,
-		TaskCounts,
+		Issues,
+		IssueCounts,
 		Projects,
-		TaskGet,
+		IssueGet,
 		ProjectGet,
 		ImportsOf,
 	],
@@ -186,7 +186,7 @@ export class UndoLastChange extends Command.Service<UndoLastChange>()("kira/Undo
 	args: {},
 	success: Schema.Struct({ type: Schema.String, record: Schema.String }),
 	error: Failure,
-	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet, ProjectGet, CodeSessions, CodeGet],
+	invalidates: () => [Issues, IssueCounts, Projects, IssueGet, ProjectGet, CodeSessions, CodeGet],
 }) {
 	// Ctrl+Z reaches back no further than when this page opened: the clock is read once, as the
 	// layer is built, which is as the app starts.

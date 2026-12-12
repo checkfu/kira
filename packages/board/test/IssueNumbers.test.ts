@@ -5,16 +5,16 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 
-describe("tasks by their numbers", () => {
-	it("reads the named tasks in one read: archived ones when asked, and none for a number that is not there", () => {
+describe("issues by their numbers", () => {
+	it("reads the named issues in one read: archived ones when asked, and none for a number that is not there", () => {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
 		for (const n of [1, 2, 3, 4]) {
-			board.tasks.file({ id: `t${n}`, title: `Task ${n}` }, person(ADA, 10 + n), `k${n}`)
+			board.issues.file({ id: `t${n}`, title: `Issue ${n}` }, person(ADA, 10 + n), `k${n}`)
 		}
-		board.tasks.edit("t3", "archived", false, true, person(ADA, 20), "a3")
-		const numbers = (filter: Parameters<typeof board.tasks.list>[0]) =>
-			board.tasks.list(filter, { take: 100 }).entries.map((task) => task.number)
+		board.issues.edit("t3", "archived", false, true, person(ADA, 20), "a3")
+		const numbers = (filter: Parameters<typeof board.issues.list>[0]) =>
+			board.issues.list(filter, { take: 100 }).entries.map((issue) => issue.number)
 		assert.deepStrictEqual(numbers({ numbers: [2, 4, 99] }), [4, 2])
 		assert.deepStrictEqual(numbers({ numbers: [3] }), [])
 		assert.deepStrictEqual(numbers({ numbers: [3, 1], archived: true }), [3, 1])

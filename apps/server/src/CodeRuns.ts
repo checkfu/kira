@@ -8,8 +8,8 @@ import type { makeCheckfu } from "./Checkfu.ts"
 export const BRIEF_END = "\n\n---\n\n"
 /** How long Checkfu has to start a run before the session says it could not be reached. */
 const START_TIMEOUT = "45 seconds"
-/** The project's first tasks the agent is told about. */
-const BRIEF_TASKS = 200
+/** The project's first issues the agent is told about. */
+const BRIEF_ISSUES = 200
 
 type Checkfu = Pick<Effect.Success<typeof makeCheckfu>, "start">
 
@@ -19,21 +19,21 @@ const titleOf = (prompt: string) => {
 	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
 }
 
-/** What the agent should know about the project it works for: its description and its tasks. */
+/** What the agent should know about the project it works for: its description and its issues. */
 export const briefOf = (board: Board, project: string | null): string => {
 	const found = project === null ? undefined : board.projects.get(project)
 	if (project === null || found === undefined) {
 		return ""
 	}
 	const prefix = board.settings.prefix()
-	const tasks = board.tasks
-		.list({ project }, { take: BRIEF_TASKS })
+	const issues = board.issues
+		.list({ project }, { take: BRIEF_ISSUES })
 		.entries.toSorted((a, b) => a.number - b.number)
-		.map((task) => `- ${prefix}-${task.number} ${task.title} (${task.status})`)
+		.map((issue) => `- ${prefix}-${issue.number} ${issue.title} (${issue.status})`)
 	return [
 		`This session is for the project "${found.title}" in Kira, the team's tracker.`,
 		found.description === "" ? "" : `Project description:\n${found.description}`,
-		tasks.length === 0 ? "" : `Its tasks:\n${tasks.join("\n")}`,
+		issues.length === 0 ? "" : `Its issues:\n${issues.join("\n")}`,
 	]
 		.filter((part) => part !== "")
 		.join("\n\n")

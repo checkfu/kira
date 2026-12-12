@@ -40,15 +40,15 @@ import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
 import { Value } from "./Sql.ts"
 import {
-	ImportedTask,
-	NewTask,
-	Task,
-	TaskField,
-	TaskFilter,
-	Subtask,
-	TaskListed,
-	TaskRef,
-} from "./Tasks.ts"
+	ImportedIssue,
+	NewIssue,
+	Issue,
+	IssueField,
+	IssueFilter,
+	SubIssue,
+	IssueListed,
+	IssueRef,
+} from "./Issues.ts"
 import { Change, Id, Title } from "./Values.ts"
 import { Backup } from "./Backup.ts"
 
@@ -69,7 +69,7 @@ export class Me extends Rpc.make("Me", {
 		email: Schema.String,
 		/** Null for someone signed in who has not joined yet. */
 		name: Schema.NullOr(Schema.String),
-		/** The letters before a task's number. */
+		/** The letters before an issue's number. */
 		prefix: Schema.String,
 		/** Whether they may join: false for someone signed in who hasn't been invited. */
 		mayJoin: Schema.Boolean,
@@ -83,7 +83,7 @@ export class Me extends Rpc.make("Me", {
 export class Join extends Rpc.make("Join", {
 	payload: {
 		name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-		/** The task prefix, chosen once by whoever claims the workspace: one to five capitals. */
+		/** The issue prefix, chosen once by whoever claims the workspace: one to five capitals. */
 		prefix: Schema.optional(Schema.String),
 	},
 	error: Refused,
@@ -110,58 +110,58 @@ export class AgentDisconnect extends Rpc.make("AgentDisconnect", {
 /** The last change's number. A screen holding an older one reads its lists again. */
 export class Pulse extends Rpc.make("Pulse", { success: Schema.Int, error: Refused }) {}
 
-export class TaskList extends Rpc.make("TaskList", {
+export class IssueList extends Rpc.make("IssueList", {
 	payload: {
-		filter: TaskFilter,
+		filter: IssueFilter,
 		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
 		after: Schema.optional(Schema.String),
 		take: Take,
 	},
-	success: page(TaskListed),
+	success: page(IssueListed),
 	error: Refused,
 }) {}
 
-export class TaskCounts extends Rpc.make("TaskCounts", {
-	payload: { filter: TaskFilter },
+export class IssueCounts extends Rpc.make("IssueCounts", {
+	payload: { filter: IssueFilter },
 	success: Schema.Record(Schema.String, Schema.Int),
 	error: Refused,
 }) {}
 
-export class TaskGet extends Rpc.make("TaskGet", {
+export class IssueGet extends Rpc.make("IssueGet", {
 	payload: { number: Schema.Int },
 	success: Schema.Struct({
-		task: Task,
+		issue: Issue,
 		history: Schema.Array(Change),
 		/** The fields whose current words an untrusted agent wrote; "created" is what it was filed with. */
 		outside: Schema.Array(Schema.String),
-		/** what this task duplicates, and what duplicates it */
-		original: Schema.NullOr(TaskRef),
-		duplicates: Schema.Array(TaskRef),
-		/** what this task is a subtask of, and its own subtasks */
-		parent: Schema.NullOr(TaskRef),
-		subtasks: Schema.Array(Subtask),
+		/** what this issue duplicates, and what duplicates it */
+		original: Schema.NullOr(IssueRef),
+		duplicates: Schema.Array(IssueRef),
+		/** what this issue is a sub-issue of, and its own sub-issues */
+		parent: Schema.NullOr(IssueRef),
+		subIssues: Schema.Array(SubIssue),
 		/** the links it is an end of, on and off: history names the other end through them */
 		links: Schema.Array(LinkShown),
 	}),
 	error: Refused,
 }) {}
 
-export class TaskFile extends Rpc.make("TaskFile", {
-	payload: { task: NewTask, key: Key },
-	success: Task,
+export class IssueFile extends Rpc.make("IssueFile", {
+	payload: { issue: NewIssue, key: Key },
+	success: Issue,
 	error: Refused,
 }) {}
 
-export class TaskImport extends Rpc.make("TaskImport", {
-	payload: { task: ImportedTask, key: Key },
-	success: Schema.Struct({ task: Task, added: Schema.Boolean }),
+export class IssueImport extends Rpc.make("IssueImport", {
+	payload: { issue: ImportedIssue, key: Key },
+	success: Schema.Struct({ issue: Issue, added: Schema.Boolean }),
 	error: Refused,
 }) {}
 
 /** Changes one field. `was` is what the screen showed: refused as Changed if it has moved on. */
-export class TaskEdit extends Rpc.make("TaskEdit", {
-	payload: { id: Id, field: TaskField, was: Value, to: Value, key: Key },
-	success: Task,
+export class IssueEdit extends Rpc.make("IssueEdit", {
+	payload: { id: Id, field: IssueField, was: Value, to: Value, key: Key },
+	success: Issue,
 	error: Refused,
 }) {}
 
@@ -195,7 +195,7 @@ export class ProjectEdit extends Rpc.make("ProjectEdit", {
 	error: Refused,
 }) {}
 
-export class TaskPurge extends Rpc.make("TaskPurge", {
+export class IssuePurge extends Rpc.make("IssuePurge", {
 	payload: { id: Id, key: Key },
 	error: Refused,
 }) {}
@@ -205,7 +205,7 @@ export class ProjectPurge extends Rpc.make("ProjectPurge", {
 	error: Refused,
 }) {}
 
-/** Docs, oldest first: the whole tree, or one project's or one task's. */
+/** Docs, oldest first: the whole tree, or one project's or one issue's. */
 export class DocList extends Rpc.make("DocList", {
 	payload: { filter: DocFilter },
 	success: Schema.Array(DocListed),
@@ -364,9 +364,9 @@ export class GroupUndoPlan extends Rpc.make("GroupUndoPlan", {
 	error: Refused,
 }) {}
 
-const RecordType = Schema.Literals(["task", "project"])
+const RecordType = Schema.Literals(["issue", "project"])
 
-/** Sets a task or a project back to how it was just after one of its changes. People only. */
+/** Sets an issue or a project back to how it was just after one of its changes. People only. */
 export class GoBack extends Rpc.make("GoBack", {
 	payload: { type: RecordType, id: Id, seq: Schema.Int, key: Key },
 	success: Schema.Array(GoBackLine),
@@ -409,12 +409,12 @@ export class BackupRestore extends Rpc.make("BackupRestore", {
 }) {}
 
 /**
- * One search over tasks, projects and messages, at most `take` of each. A
- * task's number ("KIR-12") finds that task only.
+ * One search over issues, projects and messages, at most `take` of each. A
+ * issue's number ("KIR-12") finds that issue only.
  */
 /** What one search found: at most `take` of each kind. */
 export const Found = Schema.Struct({
-	tasks: Schema.Array(TaskListed),
+	issues: Schema.Array(IssueListed),
 	projects: Schema.Array(ProjectListed),
 	messages: Schema.Array(MessageFound),
 })
@@ -638,7 +638,7 @@ export class NoticeMark extends Rpc.make("NoticeMark", {
 	error: Refused,
 }) {}
 
-/** Whether the caller follows a task's or project's thread. */
+/** Whether the caller follows an issue's or project's thread. */
 export class Following extends Rpc.make("Following", {
 	payload: { type: SubjectType, id: Id },
 	success: Schema.Boolean,
@@ -676,7 +676,7 @@ export class Unlink extends Rpc.make("Unlink", {
 	error: Refused,
 }) {}
 
-/** A task's or project's thread, oldest first. */
+/** An issue's or project's thread, oldest first. */
 export class Thread extends Rpc.make("Thread", {
 	payload: { homeType: HomeType, home: Id },
 	success: Schema.Array(
@@ -735,14 +735,14 @@ export class MessageEdit extends Rpc.make("MessageEdit", {
 	error: Refused,
 }) {}
 
-/** What is attached to a task or a project from other apps, oldest first. */
+/** What is attached to an issue or a project from other apps, oldest first. */
 export class Attachments extends Rpc.make("Attachments", {
 	payload: { homeType: AttachmentHome, home: Id },
 	success: Schema.Array(Attachment),
 	error: Refused,
 }) {}
 
-/** Attaches a web address to a task or a project: once per address. */
+/** Attaches a web address to an issue or a project: once per address. */
 export class AttachmentAttach extends Rpc.make("AttachmentAttach", {
 	payload: { attachment: NewAttachment, key: Key },
 	success: Attachment,
@@ -783,14 +783,14 @@ export class ContactPurge extends Rpc.make("ContactPurge", {
 	error: Refused,
 }) {}
 
-/** The files on a task, a project or a message, oldest first. Their bytes are at /api/files/:id. */
+/** The files on an issue, a project or a message, oldest first. Their bytes are at /api/files/:id. */
 export class Files extends Rpc.make("Files", {
 	payload: { homeType: FileHome, home: Id },
 	success: Schema.Array(File),
 	error: Refused,
 }) {}
 
-/** Attaches bytes the caller uploaded within the hour to a task, a project or a message. */
+/** Attaches bytes the caller uploaded within the hour to an issue, a project or a message. */
 export class FileAttach extends Rpc.make("FileAttach", {
 	payload: { id: Id, homeType: FileHome, home: Id, key: Key },
 	success: File,
@@ -831,12 +831,12 @@ export const Api = RpcGroup.make(
 	Agents,
 	AgentDisconnect,
 	Pulse,
-	TaskList,
-	TaskCounts,
-	TaskGet,
-	TaskFile,
-	TaskImport,
-	TaskEdit,
+	IssueList,
+	IssueCounts,
+	IssueGet,
+	IssueFile,
+	IssueImport,
+	IssueEdit,
 	ProjectList,
 	ProjectGet,
 	ProjectCreate,
@@ -849,7 +849,7 @@ export const Api = RpcGroup.make(
 	DocEdit,
 	DocSave,
 	DocPurge,
-	TaskPurge,
+	IssuePurge,
 	Channels,
 	ChannelGet,
 	ChannelCreate,

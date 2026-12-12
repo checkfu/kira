@@ -44,7 +44,7 @@ export const Actor = Schema.Struct({
 	/**
 	 * Set for an agent its person doesn't trust. Narrower than `outside`, which a
 	 * trusted agent also carries once it has read outside text: only an untrusted
-	 * agent's new tasks wait in triage.
+	 * agent's new issues wait in triage.
 	 */
 	untrusted: Schema.optionalKey(Schema.Boolean),
 })
@@ -85,5 +85,5 @@ export interface Page<A> {
 	readonly cursor: string | null
 }
 
-/** The letters before a task's number until the workspace picks its own. */
+/** The letters before an issue's number until the workspace picks its own. */
 export const FIRST_PREFIX = "KIR"

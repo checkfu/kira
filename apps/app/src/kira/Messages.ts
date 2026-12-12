@@ -103,7 +103,7 @@ export class EditMessage extends Command.Service<EditMessage>()("kira/EditMessag
 	)
 }
 
-/** The files on a task, a project or a message, oldest first. */
+/** The files on an issue, a project or a message, oldest first. */
 export class FilesOf extends UiRpc.QueryService<FilesOf>()("kira/Files", {
 	group: Api,
 	client: KiraClient,
@@ -162,7 +162,7 @@ export const makeUpload = Effect.gen(function* () {
 })
 
 /**
- * Uploads files and attaches each to a task or a project: the bytes go up
+ * Uploads files and attaches each to an issue or a project: the bytes go up
  * first, under a new id, then the board attaches them. `uri` is where the
  * browser holds each one now.
  */
@@ -223,7 +223,7 @@ export class ArchiveFile extends Command.Service<ArchiveFile>()("kira/ArchiveFil
 	)
 }
 
-/** The addresses attached to a task or a project: another app's thing, shown here. */
+/** The addresses attached to an issue or a project: another app's thing, shown here. */
 export class AttachmentsOf extends UiRpc.QueryService<AttachmentsOf>()("kira/Attachments", {
 	group: Api,
 	client: KiraClient,
@@ -231,7 +231,7 @@ export class AttachmentsOf extends UiRpc.QueryService<AttachmentsOf>()("kira/Att
 	staleTime: "1 minute",
 }) {}
 
-/** Attaches a web address to a task or a project. */
+/** Attaches a web address to an issue or a project. */
 export class AttachLink extends Command.Service<AttachLink>()("kira/AttachLink", {
 	args: { attachment: NewAttachment.mapFields(({ id: _, ...fields }) => fields) },
 	success: Schema.Void,

@@ -14,7 +14,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Chosen } from "./FilterBar.ts"
 import { DeleteView, failureText, RenameView, SaveView, ViewsOf } from "./Kira.ts"
-import { AppRoute, projectTasksHref } from "./routes.ts"
+import { AppRoute, projectIssuesHref } from "./routes.ts"
 import { sidebar, sidebarLink } from "./Sidebar.ts"
 
 // Saved views: a list as its reader left it (the tab, the filters, the layout), kept under a
@@ -43,10 +43,10 @@ const styles = stylex.create({
 /** The list a view is of: "all", "mine", or a project's id. */
 export const homeHref = (home: string) =>
 	home === "all"
-		? AppRoute.print(AppRoute.Tasks())
+		? AppRoute.print(AppRoute.Issues())
 		: home === "mine"
-			? AppRoute.print(AppRoute.MyTasks())
-			: projectTasksHref(home)
+			? AppRoute.print(AppRoute.MyIssues())
+			: projectIssuesHref(home)
 
 export const viewsOf = (views: AsyncResult.AsyncResult<ReadonlyArray<SavedView>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(views), (): ReadonlyArray<SavedView> => [])
@@ -99,10 +99,10 @@ export const SavedViews = Html.component({
 			Router.push(AppRoute, href).pipe(Command.as(SavedViewsMessage.Went()))
 		const home = () =>
 			$.props.home === "all"
-				? AppRoute.Tasks()
+				? AppRoute.Issues()
 				: $.props.home === "mine"
-					? AppRoute.MyTasks()
-					: AppRoute.ProjectTasks({ params: { id: $.props.home } })
+					? AppRoute.MyIssues()
+					: AppRoute.ProjectIssues({ params: { id: $.props.home } })
 		const current = () => viewsOf($.queries.views).find((view) => view.id === $.props.current)
 		const failed = (reason: string) =>
 			$.evolve({ busy: false }).send(

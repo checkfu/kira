@@ -17,7 +17,7 @@ const NotLoadedMessage = UiSchema.TaggedEnum({
 export const NotLoaded = Html.component({
 	name: "NotLoaded",
 	props: Schema.Struct({
-		/** what could not be read: "the tasks" */
+		/** what could not be read: "the issues" */
 		what: Schema.String,
 		/** a whole page's own words; in a list or a panel, compact */
 		page: Schema.optional(Schema.Boolean),

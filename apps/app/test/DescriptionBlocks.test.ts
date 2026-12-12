@@ -11,7 +11,7 @@ const A = `file_${"a".repeat(32)}`
 const B = `file_${"b".repeat(32)}`
 
 describe("a description's pictures", () => {
-	it("draws a picture only when it is one of this task's stored files", () => {
+	it("draws a picture only when it is one of this issue's stored files", () => {
 		const text = `Before\n\n![shot](/api/files/${A})\n\n![other](/api/files/${B})\n\n![web](https://example.com/x.png)`
 		const blocks = descriptionBlocks(text, new Set([A]))
 		assert.deepStrictEqual(
@@ -19,7 +19,7 @@ describe("a description's pictures", () => {
 			["paragraph", "image", "paragraph", "paragraph"],
 		)
 		assert.strictEqual(blocks[1]?.image?.src, `/api/files/${A}`)
-		// the others are links with their words: nothing is fetched to read the task
+		// the others are links with their words: nothing is fetched to read the issue
 		assert.deepStrictEqual(blocks[2]?.content, [{ text: "other", href: `/api/files/${B}` }])
 		assert.deepStrictEqual(blocks[3]?.content, [{ text: "web", href: "https://example.com/x.png" }])
 		assert.isUndefined(blocks[2]?.image)

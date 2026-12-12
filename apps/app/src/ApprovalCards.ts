@@ -15,7 +15,7 @@ import {
 	People,
 	RefreshAll,
 } from "./Kira.ts"
-import type { Actor } from "./Task.ts"
+import type { Actor } from "./Issue.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
