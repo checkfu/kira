@@ -31,6 +31,15 @@ import {
 	ReleaseCount,
 } from "./Errors.ts"
 import { Deploy } from "./Deploys.ts"
+import {
+	Automation,
+	AutomationField,
+	AutomationVersion,
+	Definition,
+	DraftSaved,
+	NewAutomation,
+	Policies,
+} from "./Automations.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
 import {
@@ -968,6 +977,69 @@ export class DashboardEdit extends Rpc.make("DashboardEdit", {
 	error: Refused,
 }) {}
 
+/** The workspace's automations, newest first; archived ones when asked for. */
+export class AutomationList extends Rpc.make("AutomationList", {
+	payload: { archived: Schema.optional(Schema.Boolean) },
+	success: Schema.Array(Automation),
+	error: Refused,
+}) {}
+
+/** One outward step of a version: what the turn-on screen shows, and its policy now. */
+export const OutwardStep = Schema.Struct({
+	step: Schema.String,
+	kind: Schema.String,
+	/** every input fixed: turning it on is the yes for every run */
+	fixed: Schema.Boolean,
+})
+
+/** One automation: its newest versions, the newest's outward steps, its policies, its history. */
+export class AutomationGet extends Rpc.make("AutomationGet", {
+	payload: { id: Id },
+	success: Schema.Struct({
+		automation: Automation,
+		versions: Schema.Array(AutomationVersion),
+		outward: Schema.Array(OutwardStep),
+		policies: Policies,
+		history: Schema.Array(Change),
+	}),
+	error: Refused,
+}) {}
+
+/** Makes an automation, off and with no draft. A person or a bot. */
+export class AutomationCreate extends Rpc.make("AutomationCreate", {
+	payload: { automation: NewAutomation, key: Key },
+	success: Automation,
+	error: Refused,
+}) {}
+
+/** Renames an automation, describes it, names its project, or archives it (which turns it off). */
+export class AutomationEdit extends Rpc.make("AutomationEdit", {
+	payload: { id: Id, field: AutomationField, was: Value, to: Value, key: Key },
+	success: Automation,
+	error: Refused,
+}) {}
+
+/** Saves a new draft from the version the writer read. A bot may; nothing live changes. */
+export class AutomationSaveDraft extends Rpc.make("AutomationSaveDraft", {
+	payload: { id: Id, was: Schema.Int, definition: Definition, key: Key },
+	success: DraftSaved,
+	error: Refused,
+}) {}
+
+/** Turns on the newest version as the person was shown it, with a policy per outward step. People only. */
+export class AutomationTurnOn extends Rpc.make("AutomationTurnOn", {
+	payload: { id: Id, was: Schema.Int, digest: Schema.String, policies: Policies, key: Key },
+	success: Automation,
+	error: Refused,
+}) {}
+
+/** Turns an automation off: nothing new runs. */
+export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
+	payload: { id: Id, key: Key },
+	success: Automation,
+	error: Refused,
+}) {}
+
 /** What a question answers of the lake now: a chart's rows, before it is saved. */
 export class QuestionAsk extends Rpc.make("QuestionAsk", {
 	payload: { question: Question },
@@ -1386,6 +1458,13 @@ export const Api = RpcGroup.make(
 	DashboardGet,
 	DashboardCreate,
 	DashboardEdit,
+	AutomationList,
+	AutomationGet,
+	AutomationCreate,
+	AutomationEdit,
+	AutomationSaveDraft,
+	AutomationTurnOn,
+	AutomationTurnOff,
 	QuestionAsk,
 	TableList,
 	TableGet,

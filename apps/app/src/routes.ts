@@ -65,6 +65,8 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { layout: Schema.optional(Schema.Literals(["grid", "board"])) },
 		}),
+		Automations: Route.make("/automations"),
+		Automation: Route.make("/automation/:id", { params: { id: Schema.String } }),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 		Code: Route.make("/code"),
@@ -168,6 +170,9 @@ export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())
 export const errorsHref = () => AppRoute.print(AppRoute.Errors())
 export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
 export const dashboardsHref = () => AppRoute.print(AppRoute.Dashboards())
+export const automationsHref = () => AppRoute.print(AppRoute.Automations())
+export const automationHref = (id: string) =>
+	AppRoute.print(AppRoute.Automation({ params: { id } }))
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
 
 /** A machine on the machines page: an address to link and to talk about. */
