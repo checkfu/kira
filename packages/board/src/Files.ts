@@ -69,7 +69,12 @@ const FileRow = Schema.Struct({ ...File.fields, archived: Flag, blob: Schema.Str
 const COLUMNS =
 	"id, name, kind, size, digest, uploader, uploaded_at AS uploadedAt, home_type AS homeType, home, archived, blob"
 // a doc is a page or a design file: both carry files, a page its pictures and a design its images
-const HOME_TABLE = { issue: "issues", project: "projects", message: "messages", doc: "docs" } as const
+const HOME_TABLE = {
+	issue: "issues",
+	project: "projects",
+	message: "messages",
+	doc: "docs",
+} as const
 const Blob = Schema.Struct({ blob: Schema.String })
 
 export const fileType = (sql: Sql): RecordType => ({

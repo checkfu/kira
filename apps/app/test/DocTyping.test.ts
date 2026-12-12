@@ -78,6 +78,7 @@ const typing = (
 				spot: null,
 				comment: null,
 				commenting: false,
+				stored: [],
 			},
 		},
 	}).typed
