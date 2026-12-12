@@ -41,6 +41,9 @@ export const AppRoute = Route.union({
 	AgentsImport: Route.make("/agents/import/:id", { params: { id: Schema.String } }),
 	AgentsRefused: Route.make("/agents/refused"),
 	AgentsConnected: Route.make("/agents/connected"),
+	// Settings is a dialog over the home list; these give it an address to link to and reload
+	Settings: Route.make("/settings"),
+	SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
 	NotFound: Route.make("/*"),
 })
 
