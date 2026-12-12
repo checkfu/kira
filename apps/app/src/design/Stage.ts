@@ -718,7 +718,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			layer.id === selected
 				? undefined
 				: options.also.has(layer.id)
-					? "var(--drop)"
+					? String(color.accent)
 					: options.theirs.get(layer.id),
 		)
 	const draw = (layer: Layer): View.Content<M> => {
