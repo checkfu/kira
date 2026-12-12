@@ -58,7 +58,11 @@ export const AppRoute = Route.union(
 		ProjectDocs: Route.make("/project/:id/docs", { params: { id: Schema.String } }),
 		Docs: Route.make("/docs"),
 		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
-		Table: Route.make("/table/:id", { params: { id: Schema.String } }),
+		// a table's page; `?layout=board` draws a table with a status field as a board
+		Table: Route.make("/table/:id", {
+			params: { id: Schema.String },
+			search: { layout: Schema.optional(Schema.Literals(["grid", "board"])) },
+		}),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 		Code: Route.make("/code"),

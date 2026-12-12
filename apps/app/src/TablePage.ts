@@ -1,4 +1,4 @@
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -20,7 +20,10 @@ import {
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record } from "./RecordPage.ts"
-import { docsHref } from "./routes.ts"
+import { AppRoute, docsHref } from "./routes.ts"
+import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
+import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
+import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
@@ -60,6 +63,47 @@ const STATUS_CHOICES: ReadonlyArray<Choice> = [
 	{ name: "Done", group: "done" },
 ]
 
+const Layout = Schema.Literals(["grid", "board"])
+
+/** The board's column for rows with no status yet. */
+const NO_STATUS = ""
+
+/** A status field's board: a column for each of its choices, after one for rows with none. */
+const boardColumns = (
+	status: TableField,
+	rows: ReadonlyArray<DataRow>,
+	title: TableField | undefined,
+	person: TableField | undefined,
+	people: ReadonlyArray<{ email: string; name: string }>,
+): ReadonlyArray<BoardColumn> => {
+	const names = new Map(people.map((each) => [each.email, each.name]))
+	const cardOf = (row: DataRow): BoardCard => {
+		const who = person === undefined ? undefined : row.cells[person.id]
+		const name = typeof who === "string" ? names.get(who) : undefined
+		return {
+			id: row.id,
+			href: `#${row.id}`,
+			title:
+				title === undefined ? "Untitled" : String(shown(row.cells[title.id]) ?? "") || "Untitled",
+			...(typeof who === "string" && name !== undefined ? { person: { id: who, name } } : {}),
+		}
+	}
+	const known = new Set(status.choices.map((choice) => choice.name))
+	const valueOf = (row: DataRow) => {
+		const value = row.cells[status.id]
+		return typeof value === "string" && known.has(value) ? value : NO_STATUS
+	}
+	return [
+		{ name: NO_STATUS, label: `No ${status.name.toLowerCase()}` },
+		...status.choices.map((choice) => ({ name: choice.name, label: choice.name })),
+	].map((column) => ({
+		value: column.name,
+		label: column.label,
+		cards: rows.flatMap((row) => (valueOf(row) === column.name ? [cardOf(row)] : [])),
+		more: false,
+	}))
+}
+
 const COLUMN_ACTIONS = [
 	{ id: "rename", label: "Rename field" },
 	{ id: "retire", label: "Retire field" },
@@ -97,6 +141,9 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Restored: { field: Schema.String },
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
 	ChangedView: { view: View },
+	ChoseLayout: { layout: Layout },
+	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
+	Went: {},
 	AskedMore: {},
 })
 
@@ -206,7 +253,11 @@ const choicesOf = (text: string): ReadonlyArray<Choice> => [
 export const TablePage = Html.component({
 	name: "TablePage",
 	reads: { locale: localeSource },
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		/** the layout in the address (`?layout=`); a grid when absent */
+		layout: Schema.NullOr(Layout),
+	}),
 	model: Schema.Struct({
 		view: Schema.NullOr(View),
 		outcomes: Schema.Array(Outcome),
@@ -357,6 +408,32 @@ export const TablePage = Html.component({
 			FieldDone: ({ reason }) =>
 				$.evolve(reason === null ? { form: null, error: null } : { error: reason }),
 			ChangedView: ({ view }) => $.evolve({ view }),
+			ChoseLayout: ({ layout }) =>
+				$.run(
+					Router.replace(
+						AppRoute,
+						AppRoute.Table({
+							params: { id: $.props.id },
+							search: layout === "board" ? { layout } : {},
+						}),
+					).pipe(Command.as(TablePageMessage.Went())),
+				),
+			Went: () => $.model,
+			MovedCard: ({ item, field, to }) => {
+				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
+					(each) => each.id === item,
+				)
+				return row === undefined
+					? $.model
+					: $.evolve({ error: null }).run(
+							SetCells.make({
+								table: $.props.id,
+								id: item,
+								was: { [field]: row.cells[field] ?? null },
+								now: { [field]: to === NO_STATUS ? null : to },
+							}).pipe(fieldDone),
+						)
+			},
 			AskedMore: () =>
 				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
 					? $.set($.model).loadMore("rows")
@@ -393,43 +470,76 @@ export const TablePage = Html.component({
 		const rows = loaded?.items ?? []
 		const form = model.form
 		const retired = table.fields.filter((field) => field.retired)
+		// a table with a status field may be drawn as a board, a column for each of its choices
+		const status = live.find((field) => field.kind === "status")
+		const person = live.find((field) => field.kind === "person")
+		const layout = h.props.layout ?? "grid"
 		return Page(
 			h,
-			{ trail: [{ label: "Docs", href: docsHref() }, { label: table.title }] },
+			{
+				trail: [{ label: "Docs", href: docsHref() }, { label: table.title }],
+				...(status === undefined
+					? {}
+					: {
+							actions: SegmentedControl(h, {
+								key: "layout",
+								label: "Layout",
+								size: "sm",
+								value: layout,
+								options: [
+									{ value: "grid", label: "Grid" },
+									{ value: "board", label: "Board" },
+								],
+								onChange: (value) =>
+									TablePageMessage.ChoseLayout({ layout: value === "board" ? "board" : "grid" }),
+							}),
+						}),
+			},
 			h.div.attrs(sx(styles.body)).children(
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-				h.div.attrs(sx(styles.grid)).children(
-					DataGrid(h, {
-						key: "grid",
-						props: {
-							label: table.title,
-							records: rows.map((row) => itemOf(row, columns, title)),
-							fields: columns.map((field) => propertyOf(field, people)),
-							...(model.view === null ? {} : { view: model.view }),
-							title: { label: title?.name ?? "Row", editable: title !== undefined },
-							selectable: false,
-							create: "New row",
-							addColumn: "Add a field",
-							columnActions: COLUMN_ACTIONS,
-							...(model.focus === null ? {} : { focusRecord: model.focus }),
-							peek: "sheet",
-							resizable: true,
-							loading: loaded === undefined && !readFailed(h.queries.rows),
-							empty: { title: "No rows yet", hint: "Add one with New row." },
-							outcomes: model.outcomes,
-						},
-						onEmit: only({
-							RequestedEdit: ({ request, item, key, value }) =>
-								TablePageMessage.Edited({ request, item, key, value }),
-							RequestedCreate: ({ title: typed }) =>
-								TablePageMessage.AskedRow(typed === undefined ? {} : { title: typed }),
-							RequestedAddColumn: () => TablePageMessage.AskedField(),
-							RequestedColumnAction: ({ key, action }) =>
-								TablePageMessage.ColumnAction({ key, action }),
-							RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
-						}),
-					}),
-				),
+				status !== undefined && layout === "board"
+					? RecordBoard(h, {
+							props: {
+								label: table.title,
+								columns: boardColumns(status, rows, title, person, people),
+							},
+							onEmit: (event) =>
+								event._tag === "Moved"
+									? TablePageMessage.MovedCard({ item: event.item, field: status.id, to: event.to })
+									: TablePageMessage.AskedMore(),
+						})
+					: h.div.attrs(sx(styles.grid)).children(
+							DataGrid(h, {
+								key: "grid",
+								props: {
+									label: table.title,
+									records: rows.map((row) => itemOf(row, columns, title)),
+									fields: columns.map((field) => propertyOf(field, people)),
+									...(model.view === null ? {} : { view: model.view }),
+									title: { label: title?.name ?? "Row", editable: title !== undefined },
+									selectable: false,
+									create: "New row",
+									addColumn: "Add a field",
+									columnActions: COLUMN_ACTIONS,
+									...(model.focus === null ? {} : { focusRecord: model.focus }),
+									peek: "sheet",
+									resizable: true,
+									loading: loaded === undefined && !readFailed(h.queries.rows),
+									empty: { title: "No rows yet", hint: "Add one with New row." },
+									outcomes: model.outcomes,
+								},
+								onEmit: only({
+									RequestedEdit: ({ request, item, key, value }) =>
+										TablePageMessage.Edited({ request, item, key, value }),
+									RequestedCreate: ({ title: typed }) =>
+										TablePageMessage.AskedRow(typed === undefined ? {} : { title: typed }),
+									RequestedAddColumn: () => TablePageMessage.AskedField(),
+									RequestedColumnAction: ({ key, action }) =>
+										TablePageMessage.ColumnAction({ key, action }),
+									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
+								}),
+							}),
+						),
 				(loaded?.more._tag === "Available" || retired.length > 0) &&
 					h.div.attrs(sx(styles.foot)).children(
 						loaded?.more._tag === "Available" &&

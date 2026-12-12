@@ -14,28 +14,30 @@ import { BEA, StageMessage, world } from "./world.ts"
 // A table's page on a real board in memory: its rows in a grid, a cell written in place as one
 // write of that cell, a row and a field added, and a field retired and restored.
 
-/** Table t1's page, as the shell draws it. */
-const TheTable = Html.component({
-	name: "TheTable",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => TablePage(h, { key: "page", props: { id: "t1" } }),
-						}),
-				}),
-		}),
-})
+/** Table t1's page, as the shell draws it, in a layout. */
+const tableIn = (layout: "grid" | "board" | null) =>
+	Html.component({
+		name: "TheTable",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () => TablePage(h, { key: "page", props: { id: "t1", layout } }),
+							}),
+					}),
+			}),
+	})
+const TheTable = tableIn(null)
 
 const launch = () =>
 	world((board) => {
@@ -116,6 +118,51 @@ describe("a table's page", () => {
 			assert.isFalse(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
 			// its value kept all along
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("draws a table with a status field as a board, a column for each choice", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			board.tables.addField(
+				"t1",
+				{
+					id: "f_stage",
+					name: "Stage",
+					kind: "status",
+					choices: [
+						{ name: "Not started", group: "todo" },
+						{ name: "Done", group: "done" },
+					],
+				},
+				person(BEA, 4),
+				"k-f2",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_stage: "Done" } },
+				person(BEA, 5),
+				"k-r1",
+			)
+			board.tables.addRow(
+				{ id: "r2", table: "t1", cells: { f_name: "Plan the launch" } },
+				person(BEA, 6),
+				"k-r2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(tableIn("board"), {})
+			yield* page.expect(HtmlLocator.role("radio", { name: "Board" })).toBeChecked()
+			const done = HtmlLocator.role("region", { name: /^Done/u })
+			yield* page.expect(Locator.inside(done, Locator.text("Write the post"))).toExist()
+			const none = HtmlLocator.role("region", { name: /^No stage/u })
+			yield* page.expect(Locator.inside(none, Locator.text("Plan the launch"))).toExist()
+			yield* page.expect(HtmlLocator.role("region", { name: /^Not started/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
