@@ -32,6 +32,10 @@ export const stageMessages = {
 		zoom: Schema.Boolean,
 	},
 	PressedStageKey: { key: Schema.String },
+	/** a text was pressed twice: its words are now typed in place */
+	OpenedText: { layer: Schema.String },
+	/** typing in place ended: the words as they were left, or null when it was given up */
+	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
 } as const
 
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
@@ -99,7 +103,12 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 						return
 					}
 					const layer = under.closest("[data-layer]")
-					offer(StageMessage.PressedLayer({ layer: layer?.getAttribute("data-layer") ?? null }))
+					const id = layer?.getAttribute("data-layer") ?? null
+					offer(
+						event.detail >= 2 && id !== null && layer?.getAttribute("data-kind") === "text"
+							? StageMessage.OpenedText({ layer: id })
+							: StageMessage.PressedLayer({ layer: id }),
+					)
 				}
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("pointerdown", onDown)
@@ -116,7 +125,48 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	}),
 )
 
+/**
+ * Typing a text's words in place: the element takes the caret with its words selected, and
+ * says what it holds when the caret leaves. Escape gives the typing up; Enter with the
+ * command key ends it. Its keys stay its own: the canvas does not hear them.
+ */
+const TypeWords = Mount.makeStream(
+	"DesignStage.TypeWords",
+	{ args: { layer: Schema.String } },
+	(node: HTMLElement, { layer }) =>
+		Stream.callback<StageMessage>((queue) => {
+			const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
+			return Effect.acquireRelease(
+				Effect.sync(() => {
+					let given = false
+					const onKey = (event: KeyboardEvent) => {
+						event.stopPropagation()
+						if (event.key === "Escape") {
+							given = true
+							node.blur()
+						} else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+							event.preventDefault()
+							node.blur()
+						}
+					}
+					const onBlur = () =>
+						offer(StageMessage.ClosedText({ layer, content: given ? null : node.innerText }))
+					node.addEventListener("keydown", onKey)
+					node.addEventListener("blur", onBlur)
+					node.focus()
+					globalThis.getSelection()?.selectAllChildren(node)
+					return () => {
+						node.removeEventListener("keydown", onKey)
+						node.removeEventListener("blur", onBlur)
+					}
+				}),
+				(stop) => Effect.sync(stop),
+			).pipe(Effect.andThen(Effect.never))
+		}),
+)
+
 const styles = stylex.create({
+	typing: { userSelect: "text", cursor: "text", outlineStyle: "none" },
 	stage: {
 		position: "relative",
 		flex: 1,
@@ -200,6 +250,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly tops: ReadonlyArray<Layer>
 		readonly inside: (frame: string) => ReadonlyArray<Layer>
 		readonly selected: string | null
+		/** the text whose words are being typed in place */
+		readonly typing: string | null
 		readonly to: (message: StageMessage) => M
 	},
 	...overlay: C
@@ -219,7 +271,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			case "frame":
 				return element.style(layer.styles).children(options.inside(layer.id).map(draw))
 			case "text":
-				return element.style(layer.styles).children(layer.content)
+				return layer.id === options.typing
+					? element
+							.attrs({ contenteditable: "plaintext-only", ...sx(styles.picked, styles.typing) })
+							.onMount(TypeWords({ layer: layer.id }).pipe(Mount.map(options.to)))
+							.style(layer.styles)
+							.children(layer.content)
+					: element.style(layer.styles).children(layer.content)
 			case "image":
 			case "vector":
 				// drawn once files and drawings are: until then, the box it takes
