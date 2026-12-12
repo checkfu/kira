@@ -119,7 +119,7 @@ export const handlers = (
 		)
 	return Api.of({
 		Me: (_, { headers }) =>
-			Effect.map(Effect.orDie(signedIn(headers)), (email) => ({
+			Effect.map(signedIn(headers), (email) => ({
 				email,
 				name: board.people.get(email)?.name ?? null,
 				prefix: board.settings.prefix(),

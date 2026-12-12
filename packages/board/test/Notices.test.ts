@@ -268,6 +268,34 @@ describe("notices", () => {
 		assert.deepStrictEqual(inboxOf(made, BEN).entries, [])
 	})
 
+	it("a removed member's work tells who follows it, once, and not the remover or a stranger to it", () => {
+		const made = board()
+		// Cy filed it, so Cy follows it; Ben is assigned; Ada removes Ben
+		made.tasks.file({ id: "t", title: "Fix", assignee: BEN }, cy(), key())
+		made.tasks.file({ id: "u", title: "Other", assignee: BEN }, ada(5), key())
+		made.projects.create({ id: "p", title: "Launch", lead: BEN }, cy(6), key())
+		made.removePerson(BEN, ada(10), key())
+		const told = inboxOf(made, CY).entries.map((entry) => [entry.subject, entry.reason, entry.by])
+		assert.deepStrictEqual(
+			told.toSorted(([one], [other]) => String(one).localeCompare(String(other))),
+			[
+				["p", "unassigned", ADA],
+				["t", "unassigned", ADA],
+			],
+		)
+		// Ada did it herself: she hears nothing, though she follows the task she filed
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
+		// once someone has the task again, the word that it had nobody is withdrawn
+		made.tasks.edit("t", "assignee", null, ADA, ada(11), key())
+		assert.deepStrictEqual(
+			inboxOf(made, CY).entries.map((entry) => entry.subject),
+			["p"],
+		)
+		// an ordinary unassignment tells nobody
+		made.tasks.edit("t", "assignee", ADA, null, ada(12), key())
+		assert.strictEqual(inboxOf(made, CY).entries.length, 1)
+	})
+
 	it("an assignment changed away withdraws; its undo notifies like any change", () => {
 		const made = board()
 		made.tasks.file({ id: "t", title: "Fix" }, ada(), key())

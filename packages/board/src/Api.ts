@@ -73,6 +73,8 @@ export class Me extends Rpc.make("Me", {
 		/** Nobody has joined yet: whoever joins first claims the workspace and picks its prefix. */
 		claiming: Schema.Boolean,
 	}),
+	/** SignedOut when the request names nobody: a refusal like any other, not a broken call. */
+	error: Refused,
 }) {}
 
 export class Join extends Rpc.make("Join", {
