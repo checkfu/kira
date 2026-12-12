@@ -21,7 +21,13 @@ import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { withCodeChips } from "./CodeChips.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
-import { mentionablesOf, mentionRuns, storedMentions, typedMentions } from "./Mentions.ts"
+import {
+	mentionablesOf,
+	mentionedAgentsOf,
+	mentionRuns,
+	storedMentions,
+	typedMentions,
+} from "./Mentions.ts"
 import {
 	actorsOf,
 	Agents,
@@ -201,7 +207,7 @@ export const ThreadPanel = Html.component({
 				// names typed back as the emails they mention, as the composer sends them
 				const to = storedMentions(
 					$.model.editing?.body.trim() ?? "",
-					mentionablesOf(peopleOf($.queries.people)),
+					mentionablesOf(namedIn($.queries)),
 				)
 				return to === "" || to === was
 					? $.evolve({ editing: null })
@@ -252,7 +258,7 @@ export const ThreadPanel = Html.component({
 		const shown: Shown = {
 			now: nowOf(h),
 			actors,
-			people: peopleOf(h.queries.people),
+			people: namedIn(h.queries),
 			me: me?.email,
 			editing: model.editing,
 			prefix: prefixShown(h.queries.me),
@@ -305,7 +311,7 @@ export const ThreadPanel = Html.component({
 									: "Leave a comment…",
 						outcome: model.outcome,
 						hints: false,
-						mentionables: mentionablesOf(peopleOf(h.queries.people)),
+						mentionables: mentionablesOf(namedIn(h.queries)),
 						attachments: true,
 					},
 					onEmit: (event) =>
@@ -327,11 +333,26 @@ export const ThreadPanel = Html.component({
 	},
 })
 
+/** Who a message here can name: the members, then the connected agents. */
+const namedIn = (queries: {
+	readonly people: Parameters<typeof peopleOf>[0]
+	readonly agents: Parameters<typeof actorsOf>[1]
+}) => {
+	const people = peopleOf(queries.people)
+	return [
+		...people,
+		...mentionedAgentsOf(
+			people,
+			Option.getOrElse(AsyncResult.value(queries.agents), () => []),
+		),
+	]
+}
+
 /** What every message in a thread is shown with. */
 interface Shown {
 	readonly actors: ReadonlyArray<Actor>
-	/** the members, for showing a mention by name */
-	readonly people: ReturnType<typeof peopleOf>
+	/** the members and connected agents, for showing a mention by name */
+	readonly people: ReturnType<typeof namedIn>
 	readonly me: string | undefined
 	readonly editing: { readonly id: string; readonly body: string } | null
 	/** the workspace's key prefix, for links to tasks named in a message */
