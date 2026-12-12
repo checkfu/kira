@@ -1,0 +1,92 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { ToastProvider } from "effect/ui/kit"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { NowProvider } from "../src/Now.ts"
+import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// What a reader may do with a message sits in one toolbar: where a pointer hovers it floats over
+// the message's top edge until wanted, so a thread reads as words. With no emoji yet the picker is
+// in that toolbar too; once there are some, it follows their chips.
+
+const General = Html.component({
+	name: "General",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								ThreadPanel(h, {
+									key: "thread",
+									props: { homeType: "channel", home: "c1", archived: false },
+								}),
+						}),
+				}),
+		}),
+})
+
+const message = (author: string) => HtmlLocator.role("article", { name: `${author}'s message` })
+const toolbar = (author: string) =>
+	Locator.inside(message(author), HtmlLocator.role("toolbar", { name: "Message actions" }))
+
+describe("a message's actions", () => {
+	it("sit in one toolbar, the picker with them until the message has emoji, then after the chips", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			yield* page.expect(toolbar("Bea")).toHaveCount(1)
+			for (const name of ["Reply", "Edit", "Retract"]) {
+				yield* page
+					.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name })))
+					.toExist()
+			}
+			yield* page
+				.expect(
+					Locator.inside(toolbar("Bea"), HtmlLocator.role("link", { name: "Start a session" })),
+				)
+				.toExist()
+			// no emoji yet: the picker is an action like the others, with no row of its own
+			yield* page
+				.expect(
+					Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Reactions" })).toBeAbsent()
+			yield* page.click(
+				Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "React with 👍" }))
+			// with one, the chips show and the picker follows them, out of the toolbar
+			const reactions = HtmlLocator.role("group", { name: "Reactions" })
+			yield* page
+				.expect(Locator.inside(reactions, HtmlLocator.role("button", { name: "Add a reaction" })))
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
+				)
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

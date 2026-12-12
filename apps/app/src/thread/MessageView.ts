@@ -15,9 +15,9 @@ import { codeFromMessageHref, messageAnchor } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { FileList } from "../ui/uicontext/components/FileList.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { Reactions } from "../ui/uicontext/components/Reactions.ts"
+import { ReactionPicker, Reactions } from "../ui/uicontext/components/Reactions.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, elevation, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadMessage } from "./Messages.ts"
 import type { Message } from "./Messages.ts"
 
@@ -25,7 +25,8 @@ import type { Message } from "./Messages.ts"
 // and code as links, its files, its emoji, and what its reader may do with it.
 
 const styles = stylex.create({
-	message: { display: "flex", gap: 8, alignItems: "flex-start" },
+	// the toolbar floats over its top edge where a pointer can hover
+	message: { position: "relative", display: "flex", gap: 8, alignItems: "flex-start" },
 	reply: { marginInlineStart: 24 },
 	content: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
 	meta: { display: "flex", gap: 8, alignItems: "baseline" },
@@ -40,6 +41,43 @@ const styles = stylex.create({
 		fontWeight: 500,
 	},
 	actions: { display: "flex", gap: 4 },
+	/**
+	 * What its reader may do with a message. With a pointer that hovers it floats at the message's
+	 * top end, shown while the message is hovered or holds the focus, so a thread reads as words;
+	 * on a touch screen it is a row under the message, always there.
+	 */
+	toolbar: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.xxs,
+		position: { default: "static", "@media (hover: hover) and (pointer: fine)": "absolute" },
+		insetBlockStart: -14,
+		insetInlineEnd: 0,
+		zIndex: 1,
+		padding: { default: 0, "@media (hover: hover) and (pointer: fine)": space.xxs },
+		borderWidth: { default: 0, "@media (hover: hover) and (pointer: fine)": 1 },
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.control,
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": color.panel,
+		},
+		boxShadow: { default: "none", "@media (hover: hover) and (pointer: fine)": elevation.raised },
+		opacity: {
+			default: 1,
+			"@media (hover: hover) and (pointer: fine)": 0,
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
+			[stylex.when.ancestor(":focus-within")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
+		},
+	},
 	edit: {
 		font: "inherit",
 		color: "inherit",
@@ -163,7 +201,7 @@ export const messageView = (
 			// a link to a thread lands on it
 			id: messageAnchor(message.id),
 			"aria-label": `${author}'s message`,
-			...sx(styles.message, isReply && styles.reply),
+			...sx(stylex.defaultMarker(), styles.message, isReply && styles.reply),
 		})
 		.children(
 			Avatar(h, { id: message.author, name: author }, 20),
@@ -232,7 +270,9 @@ export const messageView = (
 								SessionPullChip(h, { key: `pull:${message.id}:${id}`, props: { id } }),
 							]),
 						),
+				// the chips, with the picker after them; with none yet the picker sits in the toolbar
 				!message.archived &&
+					(message.emoji ?? []).length > 0 &&
 					Reactions(h, {
 						reactions: (message.emoji ?? []).map(({ emoji, members }) => ({
 							emoji,
@@ -248,39 +288,52 @@ export const messageView = (
 						},
 					}),
 				editing?.id !== message.id &&
-					h.div.attrs(sx(styles.actions)).children(
-						canReply &&
+					h.div
+						.attrs({ role: "toolbar", "aria-label": "Message actions", ...sx(styles.toolbar) })
+						.children(
 							!message.archived &&
-							Button(h, ghost)
-								.on("click", ThreadMessage.ClickedReply({ id: message.id }))
-								.children("Reply"),
-						resolved !== undefined &&
-							Button(h, ghost)
-								.on("click", ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }))
-								.children(resolved ? "Reopen" : "Resolve"),
-						// a message's words as a Code session's first: it starts on the reader's own machine
-						!message.archived &&
-							message.body.trim() !== "" &&
-							ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),
-						mine &&
+								(message.emoji ?? []).length === 0 &&
+								ReactionPicker(h, {
+									id: `emoji-${message.id}`,
+									open: picking === message.id,
+									onToggle: (open) => ThreadMessage.ToggledPicker({ id: message.id, open }),
+									onPick: (emoji, on) => ThreadMessage.PickedEmoji({ id: message.id, emoji, on }),
+								}),
+							canReply &&
+								!message.archived &&
+								Button(h, ghost)
+									.on("click", ThreadMessage.ClickedReply({ id: message.id }))
+									.children("Reply"),
+							resolved !== undefined &&
+								Button(h, ghost)
+									.on(
+										"click",
+										ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }),
+									)
+									.children(resolved ? "Reopen" : "Resolve"),
+							// a message's words as a Code session's first: it starts on the reader's own machine
 							!message.archived &&
-							Button(h, ghost)
-								.on(
-									"click",
-									ThreadMessage.ClickedEdit({
-										id: message.id,
-										body: typedMentions(message.body, people),
-									}),
-								)
-								.children("Edit"),
-						mine &&
-							Button(h, ghost)
-								.on(
-									"click",
-									ThreadMessage.ClickedRetract({ id: message.id, archived: message.archived }),
-								)
-								.children(message.archived ? "Restore" : "Retract"),
-					),
+								message.body.trim() !== "" &&
+								ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),
+							mine &&
+								!message.archived &&
+								Button(h, ghost)
+									.on(
+										"click",
+										ThreadMessage.ClickedEdit({
+											id: message.id,
+											body: typedMentions(message.body, people),
+										}),
+									)
+									.children("Edit"),
+							mine &&
+								Button(h, ghost)
+									.on(
+										"click",
+										ThreadMessage.ClickedRetract({ id: message.id, archived: message.archived }),
+									)
+									.children(message.archived ? "Restore" : "Retract"),
+						),
 			),
 		)
 }

@@ -39,7 +39,17 @@ const styles = stylex.create({
 		gap: space.lg,
 	},
 	topic: { margin: 0, fontSize: font.sm, color: color.muted },
-	about: { display: "flex", alignItems: "center", gap: space.sm },
+	// the channel's settings: one quiet row of small fields above what was said, wrapping when narrow
+	settings: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.xl,
+		rowGap: space.sm,
+	},
+	about: { display: "flex", alignItems: "center", gap: space.sm, minInlineSize: 0 },
+	// a setting's select is as wide as what it says, never the whole column
+	fit: { inlineSize: "auto", maxInlineSize: "16rem" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	list: { display: "flex", flexDirection: "column", gap: 2 },
@@ -287,50 +297,56 @@ export const ChatPage = Html.component({
 					h,
 					{ width: "reading", style: styles.column },
 					channel.description !== "" && h.p.attrs(sx(styles.topic)).children(channel.description),
-					// the project it is about: it shows on that project's page
-					h.div.attrs(sx(styles.about)).children(
-						h.label.attrs({ for: "channel-project", ...sx(styles.topic) }).children("About"),
-						Select(h, { size: "sm" })
-							.attrs({ id: "channel-project", disabled: channel.archived ? "" : undefined })
-							.on("change", ({ value }) => ChatPageMessage.PickedProject({ project: value }))
-							.children(
-								h.option
-									.key("none")
-									.attrs({ value: "", selected: channel.project === null ? "" : undefined })
-									.children("No project"),
-								projects.map((project) =>
-									h.option
-										.key(project.id)
-										.attrs({
-											value: project.id,
-											selected: project.id === channel.project ? "" : undefined,
-										})
-										.children(project.title),
-								),
+					h.div
+						.attrs({ role: "group", "aria-label": "Channel settings", ...sx(styles.settings) })
+						.children(
+							// the project it is about: it shows on that project's page
+							h.div.attrs(sx(styles.about)).children(
+								h.label.attrs({ for: "channel-project", ...sx(styles.topic) }).children("About"),
+								Select(h, { size: "sm", style: styles.fit })
+									.attrs({ id: "channel-project", disabled: channel.archived ? "" : undefined })
+									.on("change", ({ value }) => ChatPageMessage.PickedProject({ project: value }))
+									.children(
+										h.option
+											.key("none")
+											.attrs({ value: "", selected: channel.project === null ? "" : undefined })
+											.children("No project"),
+										projects.map((project) =>
+											h.option
+												.key(project.id)
+												.attrs({
+													value: project.id,
+													selected: project.id === channel.project ? "" : undefined,
+												})
+												.children(project.title),
+										),
+									),
 							),
-					),
-					// the bot that hears every top-level message a person posts here naming nobody
-					h.div.attrs(sx(styles.about)).children(
-						h.label.attrs({ for: "channel-listener", ...sx(styles.topic) }).children("Listener"),
-						Select(h, { size: "sm" })
-							.attrs({ id: "channel-listener", disabled: channel.archived ? "" : undefined })
-							.on("change", ({ value }) => ChatPageMessage.PickedListener({ listener: value }))
-							.children(
-								h.option
-									.key("none")
-									.attrs({ value: "", selected: channel.listener === null ? "" : undefined })
-									.children("Nobody"),
-								bots.map((bot) =>
-									h.option
-										.key(bot.id)
-										.attrs({
-											value: bot.id,
-											selected: bot.id === channel.listener ? "" : undefined,
-										})
-										.children(`${bot.client} (${nameOf(people, bot.owner)})`),
-								),
+							// the bot that hears every top-level message a person posts here naming nobody
+							h.div.attrs(sx(styles.about)).children(
+								h.label
+									.attrs({ for: "channel-listener", ...sx(styles.topic) })
+									.children("Listener"),
+								Select(h, { size: "sm", style: styles.fit })
+									.attrs({ id: "channel-listener", disabled: channel.archived ? "" : undefined })
+									.on("change", ({ value }) => ChatPageMessage.PickedListener({ listener: value }))
+									.children(
+										h.option
+											.key("none")
+											.attrs({ value: "", selected: channel.listener === null ? "" : undefined })
+											.children("Nobody"),
+										bots.map((bot) =>
+											h.option
+												.key(bot.id)
+												.attrs({
+													value: bot.id,
+													selected: bot.id === channel.listener ? "" : undefined,
+												})
+												.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+										),
+									),
 							),
-					),
+						),
 					channel.listener !== null &&
 						h.p
 							.attrs(sx(styles.note))
