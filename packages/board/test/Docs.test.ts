@@ -97,8 +97,14 @@ describe("docs", () => {
 		const made = board()
 		const { docs } = made
 		const start = docs.create({ id: "d", title: "Notes", text: "Before." }, ada(), key())
-		const one = docs.save("d", start.body, "Draft one.", ada(10 * MINUTE), key())
+		const firstKey = key()
+		const one = docs.save("d", start.body, "Draft one.", ada(10 * MINUTE), firstKey)
 		const two = docs.save("d", one.body, "Draft two.", ada(15 * MINUTE), key())
+		// the first save sent again, after a later one rewrote its line: it answers, and changes nothing
+		assert.strictEqual(
+			docs.save("d", start.body, "Draft one.", ada(16 * MINUTE), firstKey).text,
+			"Draft two.",
+		)
 		const three = docs.save("d", two.body, "Draft three.", ada(24 * MINUTE), key())
 		assert.strictEqual(bodyLines(made, "d").length, 1)
 		assert.deepStrictEqual(
@@ -120,6 +126,11 @@ describe("docs", () => {
 		const undone = bodyLines(made, "d").at(-1)?.seq ?? 0
 		made.undo(undone, ada(26 * MINUTE), key())
 		assert.strictEqual(docs.get("d")?.text, "Draft three.")
+		// both ends of every line still standing are kept: an undo always finds its text
+		assert.includeMembers(
+			docs.versions("d").map((version) => version.digest),
+			[start.body, three.body],
+		)
 		// a save after an undo, by someone else, or after ten quiet minutes is a new line
 		const later = docs.save("d", three.body, "Much later.", ada(40 * MINUTE), key())
 		const bens = docs.save("d", later.body, "Ben adds.", ben(41 * MINUTE), key())

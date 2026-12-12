@@ -496,4 +496,16 @@ CREATE TRIGGER docs_removed AFTER DELETE ON docs BEGIN
 	DELETE FROM doc_versions WHERE doc = old.id;
 END;
 `,
+	`
+-- The keys of a sitting's earlier saves, whose line the latest save rewrote: sent again, they
+-- still answer. Cleared when the doc's next sitting begins.
+CREATE TABLE doc_saves (
+	key TEXT PRIMARY KEY,
+	doc TEXT NOT NULL
+);
+CREATE INDEX doc_saves_doc ON doc_saves (doc);
+CREATE TRIGGER doc_saves_removed AFTER DELETE ON docs BEGIN
+	DELETE FROM doc_saves WHERE doc = old.id;
+END;
+`,
 ]
