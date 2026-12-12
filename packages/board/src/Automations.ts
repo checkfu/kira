@@ -416,6 +416,21 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
  */
 const SENT = "(automations.live_digest || '|' || automations.policies)"
 
+/** The pause as Workspace settings shows it. */
+export interface Pause {
+	readonly paused: boolean
+	readonly by: string | null
+	readonly at: number | null
+	readonly stopped: number
+}
+
+/** Where the pause switch is kept, and what a run by hand is told while it is on. */
+const PAUSED_SETTING = "automations_paused"
+/** Who last paused or let them go again, and when. */
+const PAUSED_BY = "automations_paused_by"
+const PAUSED_AT = "automations_paused_at"
+const PAUSED = "Automations are paused in Workspace settings."
+
 /** The UTC day a moment falls on. */
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 
@@ -443,6 +458,10 @@ export interface Work {
 		/** what a webhook delivered, as JSON */
 		readonly input: string | null
 	}>
+	/** Automations are paused: runs going are stopped, and none starts. */
+	readonly paused: boolean
+	/** Who paused them: each run stopped by the pause is recorded as stopped for them. */
+	readonly pausedBy: string | null
 	readonly follow: ReadonlyArray<{
 		readonly run: string
 		readonly checkfuRun: string
@@ -671,6 +690,10 @@ export const makeAutomations = (
 	 */
 	const admit = (id: string, trigger: Trigger_, at: number): Admitted =>
 		sql.atomically((): Admitted => {
+			// paused, nothing is admitted, and nothing is kept of it
+			if (paused()) {
+				return { outcome: "off" }
+			}
 			const automation = existing(id)
 			const live = automation.live === null ? undefined : version(id, automation.live)
 			if (!automation.on || automation.archived || live === undefined) {
@@ -805,6 +828,14 @@ export const makeAutomations = (
 			at,
 		)
 	}
+	const settingOf = (name: string): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ value: Schema.String }),
+			"SELECT value FROM settings WHERE name = ?",
+			name,
+		)[0]?.value
+	const paused = (): boolean => settingOf(PAUSED_SETTING) === "1"
 	/** A queued run ends unstarted, saying why in the trigger kept. */
 	const stopRun = (id: string, run: string, why: string, at: number) => {
 		const actor = automationsActor(at)
@@ -1162,6 +1193,9 @@ export const makeAutomations = (
 		 * retry starts one run. The run is for whoever asked.
 		 */
 		runNow: (id: string, actor: Actor, key: string): Admitted => {
+			if (paused()) {
+				throw refusal("NotAllowedHere", PAUSED)
+			}
 			const forPerson = actor.kind === "agent" ? (actor.for ?? actor.by) : actor.by
 			return admit(
 				id,
@@ -1267,9 +1301,13 @@ export const makeAutomations = (
 				WHERE run.state IN ('running', 'waiting') AND run.checkfu_run IS NOT NULL
 				ORDER BY run.started_at, run.id`,
 			)
+			const stopped = paused()
 			return {
+				paused: stopped,
+				pausedBy: stopped ? (settingOf(PAUSED_BY) ?? null) : null,
 				send,
-				start: start.map(({ checkfuId, input, ...run }) => ({
+				// while automations are paused, queued runs wait
+				start: (stopped ? [] : start).map(({ checkfuId, input, ...run }) => ({
 					run: { ...run, outside: run.outside === 1 },
 					checkfuId,
 					input,
@@ -1420,6 +1458,55 @@ export const makeAutomations = (
 				run,
 			),
 
+		/** Whether automations are paused in Workspace settings. */
+		paused,
+
+		/**
+		 * The pause as history tells it: who paused and when, and how many runs going it stopped for
+		 * them since. While not paused, who last let them go again, if anyone.
+		 */
+		pausing: (): Pause => {
+			const by = settingOf(PAUSED_BY)
+			const at = Number(settingOf(PAUSED_AT) ?? 0)
+			const stopped =
+				by === undefined || !paused()
+					? 0
+					: (rows(
+							sql,
+							Schema.Struct({ count: Schema.Int }),
+							`SELECT COUNT(*) AS count FROM changes
+							WHERE type = 'automation_run' AND field = 'ended_how' AND by = ? AND on_behalf = ? AND at >= ?`,
+							AUTOMATIONS,
+							by,
+							at,
+						)[0]?.count ?? 0)
+			return { paused: paused(), by: by ?? null, at: by === undefined ? null : at, stopped }
+		},
+
+		/**
+		 * Pauses every automation, or lets them go again, by a person. It turns none on or off. While
+		 * paused nothing is admitted, runs going are stopped, uncounted, and queued ones wait.
+		 */
+		pause: (on: boolean, actor: Actor, key: string): boolean => {
+			records.once(key, () => {
+				personOnly("PauseAutomations", actor)
+				const kept: ReadonlyArray<readonly [string, string]> = [
+					[PAUSED_SETTING, on ? "1" : "0"],
+					[PAUSED_BY, actor.by],
+					[PAUSED_AT, String(actor.at)],
+				]
+				for (const [name, value] of kept) {
+					sql.run(
+						"INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+						name,
+						value,
+					)
+				}
+				return on ? "paused" : "going"
+			})
+			return paused()
+		},
+
 		/** Checkfu holds this digest of it now, under this id. */
 		sent: (id: string, checkfuId: string, digest: string) =>
 			sql.run(
@@ -1521,13 +1608,14 @@ export const makeAutomations = (
 		 * at its limit the automation turns itself off, saying so in its history; anything else starts
 		 * the count again. A queued run Checkfu refused ends here too. Told twice, it ends once.
 		 */
-		ended: (run: string, how: EndedHow, spent: number, at: number) =>
+		ended: (run: string, how: EndedHow, spent: number, at: number, forPerson?: string) =>
 			sql.atomically(() => {
 				const known = runOf(run)
 				if (known === undefined || known.state === "ended") {
 					return
 				}
-				const actor = automationsActor(at)
+				// a run stopped by a pause is recorded as stopped for the person who paused
+				const actor = { ...automationsActor(at), for: forPerson ?? null }
 				if (known.state === "queued") {
 					sql.run(
 						"UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?",

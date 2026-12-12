@@ -256,4 +256,21 @@ describe("running automations on Checkfu", () => {
 				)
 			}),
 	)
+
+	it.effect("stops runs going when automations are paused, without counting them as failures", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			board.automations.pause(true, person(ADA, 11), "pause")
+			assert.strictEqual(runner.nextDue(50), 50)
+			yield* runner.pass
+			assert.deepStrictEqual(asked.at(-1), "cancel cr_a1.1")
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "stopped")
+			assert.strictEqual(board.automations.get("a1")?.on, true)
+			// history says who it was stopped for, and the switch how many it stopped
+			assert.strictEqual(board.automations.pausing().stopped, 1)
+			assert.strictEqual(board.records.history("automation_run", "a1.1").at(-1)?.for, ADA)
+		}),
+	)
 })

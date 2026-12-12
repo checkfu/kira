@@ -647,3 +647,33 @@ describe("what an automation tells the person who turned it on", () => {
 		)
 	})
 })
+
+describe("pausing every automation", () => {
+	it("admits nothing, refuses a run by hand, holds queued runs, and turns none off", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		manual(made, "k1", 20)
+		assert.strictEqual(made.automations.pause(true, ada(21), "p1"), true)
+		assert.deepStrictEqual(made.automations.pausing(), {
+			paused: true,
+			by: ADA,
+			at: 21,
+			stopped: 0,
+		})
+		assert.strictEqual(made.automations.work().paused, true)
+		assert.deepStrictEqual(made.automations.work().start, [])
+		refused("NotAllowedHere", () => manual(made, "k2", 22))
+		assert.strictEqual(made.automations.delivered("a1", "body:1", "{}", 23).outcome, "off")
+		assert.deepStrictEqual(
+			made.automations.runs("a1").map((run) => run.state),
+			["queued"],
+		)
+		assert.strictEqual(made.automations.get("a1")?.on, true)
+		refused("PeopleOnly", () => made.automations.pause(false, claude(24), "p2"))
+		assert.strictEqual(made.automations.pause(false, ada(25), "p3"), false)
+		assert.deepStrictEqual(
+			made.automations.work().start.map((each) => each.run.id),
+			["a1.1"],
+		)
+	})
+})

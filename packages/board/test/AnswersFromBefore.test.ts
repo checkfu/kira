@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet } from "../src/Api.ts"
+import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
@@ -90,5 +90,14 @@ describe("an answer from the version before", () => {
 			[notice.subjectType, notice.reason, notice.message, notice.path],
 			["automation", "automation_off", null, null],
 		)
+	})
+
+	it("reads whether automations are paused from before it said who paused them", () => {
+		assert.deepStrictEqual(Schema.decodeSync(PauseShown)({ paused: true }), {
+			paused: true,
+			by: null,
+			at: null,
+			stopped: 0,
+		})
 	})
 })

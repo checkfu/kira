@@ -1058,6 +1058,33 @@ export class AutomationHookMake extends Rpc.make("AutomationHookMake", {
 	error: Refused,
 }) {}
 
+/**
+ * Whether automations are paused in Workspace settings: who paused them and when, and how many runs
+ * going it stopped.
+ */
+export const PauseShown = Schema.Struct({
+	paused: Schema.Boolean,
+	by: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	at: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	stopped: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+})
+
+/** Whether automations are paused in Workspace settings. */
+export class AutomationsPaused extends Rpc.make("AutomationsPaused", {
+	success: PauseShown,
+	error: Refused,
+}) {}
+
+/**
+ * Pauses every automation, or lets them go again, by a person. While paused nothing is admitted,
+ * runs going are stopped, and queued ones wait; no automation is turned on or off.
+ */
+export class AutomationsPause extends Rpc.make("AutomationsPause", {
+	payload: { paused: Schema.Boolean, key: Key },
+	success: Schema.Struct({ paused: Schema.Boolean }),
+	error: Refused,
+}) {}
+
 /** Turns an automation off: nothing new runs. */
 export class AutomationTurnOff extends Rpc.make("AutomationTurnOff", {
 	payload: { id: Id, key: Key },
@@ -1499,6 +1526,8 @@ export const Api = RpcGroup.make(
 	AutomationTurnOff,
 	AutomationRunNow,
 	AutomationHookMake,
+	AutomationsPaused,
+	AutomationsPause,
 	QuestionAsk,
 	TableList,
 	TableGet,

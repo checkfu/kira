@@ -25,6 +25,28 @@ export class AutomationsOf extends UiRpc.QueryService<AutomationsOf>()("kira/Aut
 	staleTime: "1 minute",
 }) {}
 
+/** Whether automations are paused in Workspace settings. */
+export class AutomationsPausedOf extends UiRpc.QueryService<AutomationsPausedOf>()(
+	"kira/AutomationsPaused",
+	{ group: Api, client: KiraClient, tag: "AutomationsPaused", staleTime: "1 minute" },
+) {}
+
+/** Pauses every automation, or lets them go again. */
+export class PauseAutomations extends Command.Service<PauseAutomations>()("kira/PauseAutomations", {
+	args: { paused: Schema.Boolean },
+	success: Schema.Struct({ paused: Schema.Boolean }),
+	error: Failure,
+	invalidates: () => [AutomationsPausedOf, AutomationsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ paused }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationsPause({ paused, key }))),
+		),
+	)
+}
+
 /** One automation: its newest versions, the newest's outward steps, its policies, its history. */
 export class AutomationOf extends UiRpc.QueryService<AutomationOf>()("kira/Automation", {
 	group: Api,
@@ -171,6 +193,7 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 export const AutomationsData = pipe(
 	refreshed(AutomationsOf),
 	and(refreshed(AutomationOf)),
+	and(refreshed(AutomationsPausedOf)),
 	and(held(CreateAutomation)),
 	and(held(EditAutomation)),
 	and(held(SaveAutomationDraft)),
@@ -178,4 +201,5 @@ export const AutomationsData = pipe(
 	and(held(TurnOffAutomation)),
 	and(held(RunAutomationNow)),
 	and(held(MakeAutomationHook)),
+	and(held(PauseAutomations)),
 )
