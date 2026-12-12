@@ -63,6 +63,7 @@ import {
 	nextToken,
 	pageOf,
 	sizedBy,
+	topOf,
 	ungrouped,
 	widened,
 } from "./Layers.ts"
@@ -75,6 +76,28 @@ type Change = typeof CanvasChange.Type
 
 const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
+	// the presentation covers the whole window, its bar above the frame shown
+	present: {
+		position: "fixed",
+		inset: 0,
+		zIndex: 50,
+		display: "flex",
+		flexDirection: "column",
+		backgroundColor: "#0b0b0c",
+		outline: "none",
+	},
+	presentBar: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		paddingBlock: 8,
+		paddingInline: 16,
+		color: "#e4e4e7",
+		fontSize: 13,
+		borderBottom: "1px solid rgb(255 255 255 / 0.08)",
+	},
+	presentName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+	presentFrame: { flex: 1, width: "100%", borderWidth: 0, backgroundColor: "#0b0b0c" },
 	side: {
 		width: 232,
 		flexShrink: 0,
@@ -246,6 +269,10 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
 	NamedPage: { name: Schema.String },
+	ClickedPresent: {},
+	SteppedPresent: { by: Schema.Int },
+	ClosedPresent: {},
+	PressedPresentKey: { key: Schema.String },
 	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 	AddedToken: {},
 	/** the comments column was opened or closed */
@@ -347,6 +374,22 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 	}).pipe(Effect.as(Component.noop)),
 )
 
+/** What takes the keys as it opens: the presentation, so its arrows and Escape are heard. */
+const FocusHere = Mount.make("DesignPage.FocusHere", {}, (node: HTMLElement) =>
+	Effect.sync(() => node.focus({ preventScroll: true })).pipe(Effect.as(Component.noop)),
+)
+
+/**
+ * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
+ * tokens, on a dark ground. Shown in a frame that may load this file's pictures but runs no
+ * script, so what is drawn is only ever looked at.
+ */
+const presented = (html: string) =>
+	`<!doctype html><html><head><meta charset="utf-8"><style>` +
+	`html,body{margin:0}body{background:#0b0b0c;display:flex;justify-content:center;` +
+	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box}` +
+	`[hidden]{display:none!important}</style></head><body>${html}</body></html>`
+
 const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
 
 /** How many versions the side lists: the newest. */
@@ -433,6 +476,8 @@ export const DesignPage = Html.component({
 		commenting: Schema.Boolean,
 		/** the comment whose layer was last opened from the comments */
 		comment: Schema.NullOr(Schema.String),
+		/** the frame of the page shown being presented, by its place among them; null when not */
+		presenting: Schema.NullOr(Schema.Int),
 		/** where the layers with open comments were last measured on the stage */
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
 		/** a layer's styles, copied to be put on others */
@@ -483,6 +528,7 @@ export const DesignPage = Html.component({
 		sizing: null,
 		here: [],
 		pins: [],
+		presenting: null,
 		renaming: null,
 		copiedStyles: null,
 		commenting: false,
@@ -1063,6 +1109,45 @@ export const DesignPage = Html.component({
 								value: "#3b82f6",
 							},
 						]),
+			// the frames of the page shown, one at a time, from the selected one's or the first
+			ClickedPresent: () => {
+				const shown = shownPage()
+				const { tops } = arranged(layers, shown?.id)
+				if (tops.length === 0) {
+					return $.model
+				}
+				const top = selected === undefined ? undefined : topOf(layers, selected)
+				const at = tops.findIndex((each) => each.id === top?.id)
+				return $.evolve({ presenting: Math.max(0, at) })
+			},
+			SteppedPresent: ({ by }) => {
+				const { tops } = arranged(layers, shownPage()?.id)
+				return $.model.presenting === null
+					? $.model
+					: $.evolve({
+							presenting: Math.min(tops.length - 1, Math.max(0, $.model.presenting + by)),
+						})
+			},
+			ClosedPresent: () => $.evolve({ presenting: null }),
+			PressedPresentKey: ({ key }) => {
+				const { tops } = arranged(layers, shownPage()?.id)
+				const at = $.model.presenting
+				if (at === null) {
+					return $.model
+				}
+				if (key === "Escape") {
+					return $.evolve({ presenting: null })
+				}
+				const by =
+					key === "ArrowRight" || key === "ArrowDown" || key === " " || key === "PageDown"
+						? 1
+						: key === "ArrowLeft" || key === "ArrowUp" || key === "PageUp"
+							? -1
+							: 0
+				return by === 0
+					? $.model
+					: $.evolve({ presenting: Math.min(tops.length - 1, Math.max(0, at + by)) })
+			},
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1187,6 +1272,7 @@ export const DesignPage = Html.component({
 		)
 		const page = pages.find((each) => each.id === model.page) ?? pages[0]
 		const { tops, inside } = arranged(layers, page?.id)
+		const presentingFrame = model.presenting === null ? undefined : tops[model.presenting]
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
 		const also = new Set(alsoOf(model))
@@ -1380,6 +1466,11 @@ export const DesignPage = Html.component({
 							.attrs({ title: "Save this layer as an SVG picture" })
 							.on("click", DesignPageMessage.ClickedExport({ as: "svg" }))
 							.children("SVG"),
+					tops.length > 0 &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ title: "Show the frames of this page one at a time" })
+							.on("click", DesignPageMessage.ClickedPresent())
+							.children("Present"),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.commenting ? "true" : "false" })
 						.on("click", DesignPageMessage.ClickedComments())
@@ -1395,6 +1486,47 @@ export const DesignPage = Html.component({
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(
+				presentingFrame !== undefined &&
+					h.div
+						.key("present")
+						.attrs({
+							role: "dialog",
+							"aria-modal": "true",
+							"aria-label": `Presenting ${file?.title ?? "the design"}`,
+							tabindex: "-1",
+							...sx(styles.present),
+						})
+						.onMount(FocusHere())
+						.on("keydown", ({ key }) => DesignPageMessage.PressedPresentKey({ key }))
+						.children(
+							h.div.attrs(sx(styles.presentBar)).children(
+								h.span.attrs(sx(styles.presentName)).children(labelOf(presentingFrame)),
+								h.span.children(`${(model.presenting ?? 0) + 1} / ${tops.length}`),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({
+										"aria-label": "Previous frame",
+										disabled: model.presenting === 0 ? "" : undefined,
+									})
+									.on("click", DesignPageMessage.SteppedPresent({ by: -1 }))
+									.children("←"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({
+										"aria-label": "Next frame",
+										disabled: model.presenting === tops.length - 1 ? "" : undefined,
+									})
+									.on("click", DesignPageMessage.SteppedPresent({ by: 1 }))
+									.children("→"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", DesignPageMessage.ClosedPresent())
+									.children("Done"),
+							),
+							h.iframe.key(presentingFrame.id).attrs({
+								title: labelOf(presentingFrame),
+								sandbox: "allow-same-origin",
+								srcdoc: presented(layerHtml(engineCanvas(canvas), presentingFrame.id, true)),
+								...sx(styles.presentFrame),
+							}),
+						),
 				h.aside.attrs({ "aria-label": "Pages and layers", ...sx(styles.side) }).children(
 					h.section.attrs({ "aria-label": "Pages" }).children(
 						h.div

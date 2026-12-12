@@ -723,4 +723,21 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(tokens(), [])
 	})
+
+	it("presents the page's frames one at a time, and Escape ends it", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
+			const shown = HtmlLocator.role("dialog", { name: "Presenting Home screen" })
+			yield* page.expect(shown).toExist()
+			yield* page.expect(Locator.text("1 / 1")).toExist()
+			// the frame is drawn from its HTML, defining the tokens, and runs no script
+			yield* page
+				.expect(Locator.tag("iframe").pipe(Locator.and(Locator.attr("title", "Card"))))
+				.toHaveAttribute("sandbox", "allow-same-origin")
+			yield* page.keydown(shown, "Escape")
+			yield* page.expect(shown).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
