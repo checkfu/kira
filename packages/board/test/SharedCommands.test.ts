@@ -43,6 +43,7 @@ const REACH = {
 	ApprovalsPast: "read",
 	Machines: "read",
 	Channels: "read",
+	ProjectThreads: "read",
 	ChannelGet: "read",
 	Stars: "read",
 	Views: "read",
