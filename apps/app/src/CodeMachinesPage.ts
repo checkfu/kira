@@ -10,6 +10,7 @@ import { codeSessionHref } from "./routes.ts"
 import { GetDoor } from "./Settings.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -125,6 +126,7 @@ export const CodeMachinesPage = Html.component({
 	props: Schema.Struct({}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: MachinesMessage,
+	reads: { now: nowSource },
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		machines: { query: Machines, args: () => ({}) },
@@ -163,7 +165,7 @@ export const CodeMachinesPage = Html.component({
 			const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))?.url ?? null
 			// run from a checkout of Kira until the connector has a release of its own
 			const connect = `bun apps/connector/src/main.ts connect ${door ?? "<the door address in Settings>"}`
-			const now = Date.now()
+			const now = nowOf(h)
 			return h.div.attrs(sx(styles.page)).children(
 				h.header
 					.attrs(sx(styles.header))
@@ -196,7 +198,7 @@ export const CodeMachinesPage = Html.component({
 									h.span
 										.attrs(sx(styles.meta))
 										.children(
-											`${owner?.name ?? machine.owner} · ${up ? "online" : machine.lastSeenAt === null ? "never seen" : `seen ${ageOf(machine.lastSeenAt, now)} ago`}`,
+											`${owner?.name ?? machine.owner} · ${up ? "online" : machine.lastSeenAt === null ? "never seen" : now === null ? "offline" : `seen ${ageOf(machine.lastSeenAt, now)} ago`}`,
 										),
 									h.span.attrs(sx(styles.grow)),
 									machine.owner === me?.email &&

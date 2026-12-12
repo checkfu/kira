@@ -30,6 +30,7 @@ import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.t
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -194,7 +195,7 @@ export const CodeHome = Html.component({
 	name: "CodeHome",
 	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
 	// the pickers' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	model: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
 		harness: CodeHarness,
@@ -299,7 +300,7 @@ export const CodeHome = Html.component({
 		view: (h, model) => {
 			const projects = liveProjectsOf(h.queries.projects)
 			const project = projects.find((p) => p.id === model.project)
-			const now = Date.now()
+			const now = nowOf(h)
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 			const online = Option.getOrElse(
 				AsyncResult.value(h.queries.online),
@@ -347,7 +348,8 @@ export const CodeHome = Html.component({
 							event._tag === "Sent" && event.text.trim() !== ""
 								? CodeHomeMessage.Sent({
 										text: event.text,
-										request: event.request ?? crypto.randomUUID(),
+										// one start is in flight at a time, so one name tells it from none
+										request: event.request ?? "start",
 									})
 								: undefined,
 						slots: {
