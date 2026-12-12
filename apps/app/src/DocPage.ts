@@ -50,6 +50,20 @@ const styles = stylex.create({
 	},
 	head: { display: "flex", alignItems: "flex-start", gap: 12 },
 	title: { flexGrow: 1 },
+	download: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 28,
+		height: 28,
+		borderRadius: 999,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: { default: color.muted, ":hover": color.fg },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 	meta: { margin: 0, marginBlockStart: -8, fontSize: text.base, color: color.muted },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 	welcome: {
@@ -75,6 +89,7 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	ClickedArchive: {},
+	ClickedRestore: {},
 	ClickedNewInside: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Went: {},
@@ -95,6 +110,8 @@ const DocBody = Html.component({
 		/** the digest of `text`, as the board has it */
 		body: Schema.String,
 		archived: Schema.Boolean,
+		/** archived itself, not put away with a doc above it: it can be restored here */
+		restorable: Schema.Boolean,
 		/** who started it, by name */
 		by: Schema.String,
 		/** its project's name: its own at the top, its top's under a doc */
@@ -245,6 +262,10 @@ const DocBody = Html.component({
 								Command.as(DocBodyMessage.Settled({ reason: null })),
 							),
 						),
+			ClickedRestore: () =>
+				$.evolve({ error: null }).run(
+					EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(settled),
+				),
 			Went: () =>
 				$.run(
 					Router.push(AppRoute, AppRoute.Docs()).pipe(
@@ -272,16 +293,37 @@ const DocBody = Html.component({
 					.value(model.title ?? props.title)
 					.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
 					.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.on("click", DocBodyMessage.ClickedNewInside())
-					.children(FrameIcon(h, "plus"), "New doc inside"),
+				!props.archived &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", DocBodyMessage.ClickedNewInside())
+						.children(FrameIcon(h, "plus"), "New doc inside"),
+				h.a
+					.attrs({
+						href: `data:text/markdown;charset=utf-8,${encodeURIComponent(toMarkdown(model.blocks))}`,
+						download: `${props.title}.md`,
+						"aria-label": "Download as markdown",
+						title: "Download as markdown",
+						...sx(styles.download),
+					})
+					.children(FrameIcon(h, "download", 15)),
 				!props.archived &&
 					recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
 			),
 			h.p
 				.attrs(sx(styles.meta))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
-			props.archived && h.p.attrs(sx(record.archived)).children("This doc is archived."),
+			props.archived &&
+				h.p
+					.attrs({ role: "status", ...sx(record.archived) })
+					.children(
+						props.restorable
+							? "This doc is archived. "
+							: "This doc is put away with an archived doc above it. Restore that one to bring it back.",
+						props.restorable &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", DocBodyMessage.ClickedRestore())
+								.children("Restore"),
+					),
 			model.theirs &&
 				InlineNotice(h, {
 					tone: "warning",
@@ -362,6 +404,7 @@ export const DocPage = Html.component({
 								text: doc.text,
 								body: doc.body,
 								archived: doc.archived || doc.hidden,
+								restorable: doc.archived,
 								by:
 									peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
 									doc.createdBy,
