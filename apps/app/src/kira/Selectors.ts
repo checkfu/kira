@@ -99,19 +99,40 @@ export type AgentsResult = Loaded<ReadonlyArray<AgentChoice>>
 export const agentsOf = (agents: AgentsResult): ReadonlyArray<AgentChoice> =>
 	valueOr(agents, [], (all) => all.toSorted((a, b) => Number(b.connected) - Number(a.connected)))
 
+/** An agent as a page names it: whose it is and what its app is called. */
+interface NamedAgent {
+	readonly id: string
+	readonly client: string
+	readonly owner: string
+}
+
 /**
- * Everyone who can appear in a record's history: people, and the agents
- * connected by the person signed in, as that person via the agent. Someone
- * else's agent shows as the person it acted for.
+ * Everyone who can appear in a record's history: people, and agents, each as
+ * its person via the agent ("Ada via Claude"). `agents` is the reader's own,
+ * disconnected ones too; `named` is every member's connected agents, so
+ * someone else's agent reads the same for everyone.
  */
-export const actorsOf = (people: PeopleResult, agents: AgentsResult): ReadonlyArray<Actor> => {
+export const actorsOf = (
+	people: PeopleResult,
+	agents: Loaded<ReadonlyArray<NamedAgent>>,
+	named?: Loaded<ReadonlyArray<NamedAgent>>,
+): ReadonlyArray<Actor> => {
 	const everyone = peopleOf(people)
 	const nameOf = (email: string) => everyone.find((p) => p.email === email)?.name ?? email
+	const own = valueOr(agents, [], (all) => all)
+	const others =
+		named === undefined
+			? []
+			: valueOr(named, [], (all) =>
+					all.filter((agent) => !own.some((mine) => mine.id === agent.id)),
+				)
 	return [
 		...everyone,
-		...valueOr(agents, [], (all) =>
-			all.map((agent) => ({ email: agent.id, name: nameOf(agent.owner), via: agent.client })),
-		),
+		...[...own, ...others].map((agent) => ({
+			email: agent.id,
+			name: nameOf(agent.owner),
+			via: agent.client,
+		})),
 	]
 }
 
