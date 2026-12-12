@@ -3,6 +3,7 @@ import {
 	Admitted,
 	Automation,
 	AutomationField,
+	Backlog,
 	Definition,
 	DraftSaved,
 	NewAutomation,
@@ -112,7 +113,14 @@ export class SaveAutomationDraft extends Command.Service<SaveAutomationDraft>()(
 
 /** Turns on the newest version, as the person was shown it, with a policy per outward step. */
 export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/TurnOnAutomation", {
-	args: { id: Id, was: Schema.Int, digest: Schema.String, policies: Policies },
+	args: {
+		id: Id,
+		was: Schema.Int,
+		digest: Schema.String,
+		policies: Policies,
+		/** a queue: work what it matches already too, or only new matches */
+		backlog: Schema.optional(Backlog),
+	},
 	success: Automation,
 	error: Failure,
 	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
@@ -120,8 +128,19 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id, was, digest, policies }) =>
-					UiRpc.wrap(keyed((key) => client.AutomationTurnOn({ id, was, digest, policies, key }))),
+				({ id, was, digest, policies, backlog }) =>
+					UiRpc.wrap(
+						keyed((key) =>
+							client.AutomationTurnOn({
+								id,
+								was,
+								digest,
+								policies,
+								key,
+								...(backlog === undefined ? {} : { backlog }),
+							}),
+						),
+					),
 		),
 	)
 }

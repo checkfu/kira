@@ -495,7 +495,7 @@ export const handlers = (
 		AutomationList: ({ archived }, { headers }) =>
 			read("AutomationList", headers, () => board.automations.list(archived === true)),
 		AutomationGet: ({ id }, { headers }) =>
-			read("AutomationGet", headers, () => {
+			read("AutomationGet", headers, (actor) => {
 				const automation = found(board.automations.get(id))
 				const latest = board.automations.version(id, automation.latest)
 				return {
@@ -506,6 +506,7 @@ export const handlers = (
 					history: board.history("automation", id),
 					runs: board.automations.runs(id, 20),
 					triggers: board.automations.triggers(id).slice(0, 20),
+					queueMatching: board.automations.queueMatching(id, automation.latest, actor.at),
 				}
 			}),
 		AutomationCreate: ({ automation, key }, { headers }) =>
@@ -520,9 +521,9 @@ export const handlers = (
 			change("AutomationSaveDraft", headers, (actor) =>
 				board.automations.saveDraft(id, was, definition, actor, key),
 			),
-		AutomationTurnOn: ({ id, was, digest, policies, key }, { headers }) =>
+		AutomationTurnOn: ({ id, was, digest, policies, key, backlog }, { headers }) =>
 			change("AutomationTurnOn", headers, (actor) =>
-				board.automations.turnOn(id, was, digest, policies, actor, key),
+				board.automations.turnOn(id, was, digest, policies, actor, key, backlog),
 			),
 		AutomationTurnOff: ({ id, key }, { headers }) =>
 			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),

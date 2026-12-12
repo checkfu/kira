@@ -1,6 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
 import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
-import { Definition as DefinitionSchema, RETRY } from "@kira/board/Automations"
+import {
+	Backlog,
+	Definition as DefinitionSchema,
+	RETRY,
+	WAITING_MOST,
+} from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -100,6 +105,12 @@ const triggerWords = (trigger: Trigger): string => {
 			return "When its webhook is called"
 		case "email":
 			return "When its address gets an email"
+		case "queue":
+			return `For each ${trigger.view === "lake_issues" ? "issue" : "coding session"} that ${
+				trigger.filters.length === 0
+					? "there is"
+					: `matches ${trigger.filters.length} ${trigger.filters.length === 1 ? "filter" : "filters"}`
+			}, once; asked again after a ${trigger.on.join(" or ")} changes`
 	}
 }
 
@@ -174,7 +185,7 @@ const Policy = Schema.Literals(["always", "ask"])
 
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
-	ClickedTurnOn: {},
+	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
 	ClickedTurnOff: {},
 	ClickedRun: {},
 	ClickedTry: { version: Schema.NullOr(Schema.Int) },
@@ -249,7 +260,7 @@ export const AutomationPage = Html.component({
 		return AutomationPageMessage.match(message, {
 			PickedPolicy: ({ step, policy }) =>
 				$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
-			ClickedTurnOn: () => {
+			ClickedTurnOn: ({ backlog }) => {
 				const latest = detail?.automation
 				if (latest === undefined || latest.latestDigest === null) {
 					return $.model
@@ -260,6 +271,7 @@ export const AutomationPage = Html.component({
 						was: latest.latest,
 						digest: latest.latestDigest,
 						policies: $.model.picked,
+						...(backlog === null ? {} : { backlog }),
 					}).pipe(finished((error) => AutomationPageMessage.Done({ error }))),
 				)
 			},
@@ -400,7 +412,7 @@ export const AutomationPage = Html.component({
 				),
 			)
 		}
-		const { automation, versions, outward, policies, runs } = detail
+		const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const latest: AutomationVersion | undefined = versions.find(
@@ -613,12 +625,37 @@ export const AutomationPage = Html.component({
 														),
 												),
 										),
-										h.div.attrs(sx(styles.actions)).children(
-											Button(h, { size: "sm" })
-												.attrs({ disabled: model.busy ? "" : undefined })
-												.on("click", AutomationPageMessage.ClickedTurnOn())
-												.children(`Turn on version ${latest.number}`),
-										),
+										matching !== null && matching > 0
+											? h.div.attrs(sx(styles.actions)).children(
+													h.p
+														.attrs(sx(styles.state))
+														.children(
+															`${matching} ${matching === 1 ? "record matches" : "records match"} its queue now.${matching > WAITING_MOST ? ` That is more than ${WAITING_MOST}, so only new ones are worked unless you say so.` : ""}`,
+														),
+													Button(h, {
+														size: "sm",
+														emphasis: matching > WAITING_MOST ? "ghost" : "solid",
+													})
+														.attrs({ disabled: model.busy ? "" : undefined })
+														.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: "work" }))
+														.children(`Turn on and work these ${matching} too`),
+													Button(h, {
+														size: "sm",
+														emphasis: matching > WAITING_MOST ? "solid" : "ghost",
+													})
+														.attrs({ disabled: model.busy ? "" : undefined })
+														.on(
+															"click",
+															AutomationPageMessage.ClickedTurnOn({ backlog: "only_new" }),
+														)
+														.children("Turn on for only new ones from now"),
+												)
+											: h.div.attrs(sx(styles.actions)).children(
+													Button(h, { size: "sm" })
+														.attrs({ disabled: model.busy ? "" : undefined })
+														.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
+														.children(`Turn on version ${latest.number}`),
+												),
 									),
 								live?.definition.trigger.kind === "webhook" &&
 									h.section.attrs(sx(styles.section)).children(

@@ -126,29 +126,14 @@ const timeOf = (view: LakeView) => {
 	return `"${found}"`
 }
 
-/** A question compiled: one SELECT, and the values it binds in order. */
-export interface Compiled {
-	readonly query: string
-	readonly binds: ReadonlyArray<Bind>
-}
-
-/**
- * A question as one SELECT and its bound values: every name checked, every value bound. It takes
- * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
- */
-export const compile = (question: unknown, now: number): Compiled => {
-	if (!Schema.is(Question)(question)) {
-		throw refusal(
-			"BadInput",
-			"That isn't a question: a view, filters, a measure, an order, a limit and a shape.",
-		)
-	}
-	if (question.limit > MOST_ROWS) {
-		throw refusal("BadInput", `A question answers at most ${MOST_ROWS} rows.`)
-	}
-	const { view } = question
-	const binds: Array<Bind> = []
-	const where = question.filters.map((filter) => {
+/** Each filter as a condition on the view's checked columns, its values pushed to `binds`. */
+const whereOf = (
+	view: LakeView,
+	filters: ReadonlyArray<Filter>,
+	now: number,
+	binds: Array<Bind>,
+): ReadonlyArray<string> =>
+	filters.map((filter) => {
 		if (filter.op === "since") {
 			if (typeof filter.value !== "number") {
 				throw refusal("BadInput", "since takes a number of days.")
@@ -173,6 +158,30 @@ export const compile = (question: unknown, now: number): Compiled => {
 		binds.push(one)
 		return `${column} ${OPS[filter.op]} ?`
 	})
+
+/** A question compiled: one SELECT, and the values it binds in order. */
+export interface Compiled {
+	readonly query: string
+	readonly binds: ReadonlyArray<Bind>
+}
+
+/**
+ * A question as one SELECT and its bound values: every name checked, every value bound. It takes
+ * whatever it is sent and checks it is a question first: a saved chart may be from an older build.
+ */
+export const compile = (question: unknown, now: number): Compiled => {
+	if (!Schema.is(Question)(question)) {
+		throw refusal(
+			"BadInput",
+			"That isn't a question: a view, filters, a measure, an order, a limit and a shape.",
+		)
+	}
+	if (question.limit > MOST_ROWS) {
+		throw refusal("BadInput", `A question answers at most ${MOST_ROWS} rows.`)
+	}
+	const { view } = question
+	const binds: Array<Bind> = []
+	const where = whereOf(view, question.filters, now, binds)
 	const measure =
 		"count" in question.measure
 			? "COUNT(*)"
@@ -219,4 +228,33 @@ export const ask = (sql: Sql, question: Question, now: number): ReadonlyArray<An
 		query,
 		...binds,
 	).map((row) => ({ ...row, label: row.label === null ? null : String(row.label) }))
+}
+
+/** The lake's views whose rows are records, each with the type of record it holds. */
+export const RECORD_VIEWS = { lake_issues: "issue", lake_sessions: "code_session" } as const
+export const RecordView = Schema.Literals(["lake_issues", "lake_sessions"])
+export type RecordView = typeof RecordView.Type
+
+/**
+ * The records a queue's filters match, as one SELECT of their ids: the same checked columns and
+ * bound values as a question, and at most MOST_ROWS of them, oldest first so a long queue drains in
+ * order.
+ */
+export const compileIds = (
+	view: RecordView,
+	filters: ReadonlyArray<Filter>,
+	now: number,
+): Compiled => {
+	const binds: Array<Bind> = []
+	const where = whereOf(view, filters, now, binds)
+	return {
+		query: [
+			`SELECT id FROM ${view}`,
+			where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`,
+			`ORDER BY created_at, id LIMIT ${MOST_ROWS}`,
+		]
+			.filter((part) => part !== "")
+			.join(" "),
+		binds,
+	}
 }
