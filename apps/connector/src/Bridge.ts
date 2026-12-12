@@ -79,6 +79,8 @@ const SETTLE = "1 second"
 export interface KiraError {
 	readonly _tag: "KiraError"
 	readonly message: string
+	/** The HTTP status Kira answered with, when it answered. */
+	readonly status?: number
 }
 
 /** The machine's line to Kira. */
