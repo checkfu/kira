@@ -334,6 +334,35 @@ const alsoOf = (model: {
 	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
 }): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
 
+/** How many colors a picker offers from the design itself. */
+const COLORS_OFFERED = 24
+
+/**
+ * The colors a design uses for fills, words and borders, the most used first: what its pickers
+ * offer, so the same color is used again and not one near it.
+ */
+export const colorsIn = (layers: ReadonlyArray<Layer>): ReadonlyArray<string> => {
+	const counts = new Map<string, number>()
+	for (const layer of layers) {
+		if (layer.deleted) {
+			continue
+		}
+		for (const [prop, value] of Object.entries(layer.styles)) {
+			if (
+				(prop === "color" || prop.endsWith("-color")) &&
+				/^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(value)
+			) {
+				const color = value.toLowerCase()
+				counts.set(color, (counts.get(color) ?? 0) + 1)
+			}
+		}
+	}
+	return [...counts]
+		.toSorted(([a, one], [b, other]) => other - one || (a < b ? -1 : 1))
+		.slice(0, COLORS_OFFERED)
+		.map(([color]) => color)
+}
+
 /** The page a layer is on: its own, or the page of the top layer holding it. */
 const pageOf = (layers: ReadonlyArray<Layer>, layer: Layer): string | undefined => {
 	let at: Layer | undefined = layer
@@ -1606,6 +1635,7 @@ export const DesignPage = Html.component({
 							page,
 							spare: pages.length > 1,
 							frames: selected === undefined ? [] : framesFor(selected, layers),
+							colors: colorsIn(layers),
 							to: {
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
