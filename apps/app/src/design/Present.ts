@@ -39,16 +39,17 @@ const FocusHere = Mount.make("Present.FocusHere", {}, (node: HTMLElement) =>
 
 /**
  * A frame as a page of its own, to present: the engine's HTML of it, defining the file's
- * tokens, on a dark ground. Shown in a frame that may load this file's pictures but runs no
- * script, so what is drawn is only ever looked at.
+ * tokens, on a dark ground, with the rules that load the fonts the file carries (`faces`, as
+ * the engine writes them). Shown in a frame that may load this file's pictures and fonts but
+ * runs no script, so what is drawn is only ever looked at.
  */
-export const presented = (html: string) =>
+export const presented = (html: string, faces = "") =>
 	`<!doctype html><html><head><meta charset="utf-8"><style>` +
 	`html,body{margin:0}body{background:#0b0b0c;display:flex;justify-content:center;` +
 	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
 	// what the canvas draws on: words with no font of their own read as they do there
 	`font-family:Inter,system-ui,sans-serif;color:#111111}` +
-	`[hidden]{display:none!important}</style></head><body>${html}</body></html>`
+	`[hidden]{display:none!important}${faces}</style></head><body>${html}</body></html>`
 
 /** The frame shown after stepping by `by` from `at`, kept among the `count` there are. */
 export const stepped = (at: number, by: number, count: number) =>
@@ -80,6 +81,8 @@ export const Present = <M>(
 		readonly count: number
 		/** the frame's HTML, with the file's tokens defined */
 		readonly html: string
+		/** the rules that load the file's fonts */
+		readonly faces: string
 		readonly to: {
 			readonly stepped: (by: number) => M
 			readonly closed: () => M
@@ -120,7 +123,7 @@ export const Present = <M>(
 			h.iframe.key(options.frame.id).attrs({
 				title: options.frame.label,
 				sandbox: "allow-same-origin",
-				srcdoc: presented(options.html),
+				srcdoc: presented(options.html, options.faces),
 				...sx(styles.frame),
 			}),
 		)

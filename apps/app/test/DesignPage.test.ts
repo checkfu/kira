@@ -957,6 +957,33 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(tokens(), [])
 	})
 
+	it("presents a frame in the fonts the design carries", async () => {
+		const { board, layer } = seeded()
+		board.files.begin(
+			{ id: "fnt", name: "Brand.woff2", kind: "font/woff2", size: 100, digest: "b".repeat(64) },
+			"blob-fnt",
+			person(BEA, 30),
+		)
+		board.files.attach("fnt", "doc", "f", person(BEA, 31), "a-fnt")
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "sf", _tag: "SetFont", family: "Brand", file: "/api/files/fnt" }],
+			person(BEA, 32),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
+			// the frame's own document has its own fonts: the design's are loaded into it
+			yield* page
+				.expect(Locator.tag("iframe").pipe(Locator.and(Locator.attr("title", "Card"))))
+				.toHaveAttribute(
+					"srcdoc",
+					/@font-face \{ font-family: "Brand"; src: url\("\/api\/files\/fnt"\); \}/u,
+				)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("presents the page's frames one at a time, and Escape ends it", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
