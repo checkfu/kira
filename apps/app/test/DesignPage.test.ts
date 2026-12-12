@@ -372,4 +372,28 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(topFrames(board), ["Card", "Card"])
 		assert.strictEqual(read(board).filter((each) => each.content === "Hello there").length, 2)
 	})
+
+	it("shows where someone else points on the canvas, until they leave", async () => {
+		const { layer, here, points } = seeded()
+		const pointer = HtmlLocator.role("img", { name: "ada@example.com's pointer" })
+		const at = (place: unknown) => points("f", { from: "ada@example.com", tab: 1, at: place })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* here("f", ["ada@example.com", BEA])
+			yield* at({ page: FIRST_PAGE, x: 40, y: 30, layer: "card" })
+			yield* TestHost.settle
+			yield* page.expect(pointer).toExist()
+			// a value that is not a canvas's point is no pointer
+			yield* at({ anchor: 3 })
+			yield* TestHost.settle
+			yield* page.expect(pointer).toBeAbsent()
+			yield* at({ page: FIRST_PAGE, x: 40, y: 30, layer: null })
+			yield* TestHost.settle
+			yield* page.expect(pointer).toExist()
+			yield* here("f", [BEA])
+			yield* TestHost.settle
+			yield* page.expect(pointer).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

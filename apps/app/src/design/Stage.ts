@@ -45,6 +45,8 @@ export const stageMessages = {
 	PressedStageKey: { key: Schema.String },
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
+	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
+	MovedPointer: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
 	/** HTML was pasted onto the canvas */
 	Pasted: { html: Schema.String },
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
@@ -86,6 +88,9 @@ export const scrolled = (
  * Follows presses and the wheel on the stage. Wheel moves are added up and sent once a frame,
  * so the page changes at most once a frame however fast they arrive.
  */
+/** The least time between two reports of where the pointer is: under what the workspace passes on. */
+const POINT_GAP = 60
+
 const escaped = (text: string) =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 
@@ -215,6 +220,28 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				})
 				const sized = new ResizeObserver(soon)
 				sized.observe(node)
+				// Where the pointer is, said at most every POINT_GAP: the last place always gets said.
+				let at: { readonly x: number; readonly y: number } | null = null
+				let saying = 0
+				const say = () => {
+					saying = 0
+					offer(StageMessage.MovedPointer({ at }))
+				}
+				const onMove = (event: PointerEvent) => {
+					const rect = node.getBoundingClientRect()
+					at = { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) }
+					if (saying === 0) {
+						saying = window.setTimeout(say, POINT_GAP)
+					}
+				}
+				const onLeave = () => {
+					at = null
+					if (saying === 0) {
+						saying = window.setTimeout(say, POINT_GAP)
+					}
+				}
+				node.addEventListener("pointermove", onMove)
+				node.addEventListener("pointerleave", onLeave)
 				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("paste", onPaste)
@@ -226,6 +253,9 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					cancelAnimationFrame(measuring)
 					drawn.disconnect()
 					sized.disconnect()
+					window.clearTimeout(saying)
+					node.removeEventListener("pointermove", onMove)
+					node.removeEventListener("pointerleave", onLeave)
 					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("paste", onPaste)
@@ -293,6 +323,26 @@ export const drawingSrc = (markup: string): string => {
 
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
+	// someone else's pointer: its tip is the place, its flag says whose
+	pointer: {
+		position: "absolute",
+		pointerEvents: "none",
+		display: "flex",
+		alignItems: "flex-start",
+		transitionProperty: "left, top",
+		transitionDuration: "80ms",
+		transitionTimingFunction: "linear",
+	},
+	arrow: { width: 12, height: 16, clipPath: "polygon(0 0, 0 100%, 32% 74%, 100% 74%)" },
+	flag: {
+		marginBlockStart: 12,
+		paddingInline: 4,
+		borderRadius: 3,
+		fontSize: 10,
+		lineHeight: "14px",
+		color: "#fff",
+		whiteSpace: "nowrap",
+	},
 	handle: {
 		position: "absolute",
 		pointerEvents: "auto",
@@ -390,6 +440,25 @@ export const arranged = (layers: ReadonlyArray<Layer>, page: string | undefined)
 	return { tops, inside: (frame: string): ReadonlyArray<Layer> => inside.get(frame) ?? [] }
 }
 
+/** Someone else's pointer over the stage. */
+export interface Pointer {
+	readonly key: string
+	readonly name: string
+	readonly color: string
+	readonly x: number
+	readonly y: number
+}
+
+/** A layer's own styles, with the outline of whoever else has it selected. */
+const outlined = (held: Layer["styles"], color: string | undefined): Layer["styles"] =>
+	color === undefined
+		? held
+		: {
+				...held,
+				outline: `calc(2px / var(--zoom)) solid ${color}`,
+				"outline-offset": "calc(-1px / var(--zoom))",
+			}
+
 export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	h: Html.H<M>,
 	options: {
@@ -399,6 +468,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly selected: string | null
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
+		/** the others' pointers on this page, in the stage's own pixels */
+		readonly pointers: ReadonlyArray<Pointer>
+		/** the layers the others have selected, each with that person's color */
+		readonly theirs: ReadonlyMap<string, string>
 		/** where the selected layer is, when it can be resized: its handles are drawn there */
 		readonly handles: Box | null
 		readonly to: (message: StageMessage) => M
@@ -407,6 +480,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 ) => {
 	const { camera, selected } = options
 	/** A layer as the element it is. Its styles were checked by the board before they were kept. */
+	const styled = (layer: Layer) =>
+		outlined(layer.styles, layer.id === selected ? undefined : options.theirs.get(layer.id))
 	const draw = (layer: Layer): View.Content<M> => {
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
@@ -418,7 +493,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		})
 		switch (layer.kind) {
 			case "frame":
-				return element.style(layer.styles).children(options.inside(layer.id).map(draw))
+				return element.style(styled(layer)).children(options.inside(layer.id).map(draw))
 			case "text":
 				return layer.id === options.typing
 					? // an element of its own while it is typed in, so the caret is given on its making
@@ -431,9 +506,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								...sx(styles.picked, styles.typing),
 							})
 							.onMount(TypeWords({ layer: layer.id }).pipe(Mount.map(options.to)))
-							.style(layer.styles)
+							.style(styled(layer))
 							.children(layer.content)
-					: element.style(layer.styles).children(layer.content)
+					: element.style(styled(layer)).children(layer.content)
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
 				return STORED.test(layer.content)
@@ -447,8 +522,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								draggable: "false",
 								...sx(layer.id === selected && styles.picked),
 							})
-							.style(layer.styles)
-					: element.attrs({ role: "img", "aria-label": layer.name }).style(layer.styles).children()
+							.style(styled(layer))
+					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
 			case "vector":
 				// A drawing is shown as a picture of its markup, never as markup in the page: a
 				// picture runs no script and fetches nothing, whatever the drawing holds.
@@ -463,8 +538,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								draggable: "false",
 								...sx(layer.id === selected && styles.picked),
 							})
-							.style(layer.styles)
-					: element.attrs({ role: "img", "aria-label": layer.name }).style(layer.styles).children()
+							.style(styled(layer))
+					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
 		}
 	}
 	return h.div
@@ -522,6 +597,19 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
 					),
+			options.pointers.map((pointer) =>
+				h.div
+					.key(`pointer:${pointer.key}`)
+					.attrs({ role: "img", "aria-label": `${pointer.name}'s pointer`, ...sx(styles.pointer) })
+					.style({ left: `${pointer.x}px`, top: `${pointer.y}px` })
+					.children(
+						h.span.attrs(sx(styles.arrow)).style({ backgroundColor: pointer.color }),
+						h.span
+							.attrs(sx(styles.flag))
+							.style({ backgroundColor: pointer.color })
+							.children(pointer.name),
+					),
+			),
 			...overlay,
 		)
 }
