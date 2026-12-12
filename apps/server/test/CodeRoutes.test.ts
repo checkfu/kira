@@ -8,7 +8,8 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
-import { makeCodeRoutes } from "../src/CodeRoutes.ts"
+import { CheckfuError } from "../src/Checkfu.ts"
+import { keepingEnd, makeCodeRoutes } from "../src/CodeRoutes.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -66,6 +67,24 @@ const setUp = () => {
 	return { board, sent, ask }
 }
 
+/** One thing the host says happened in a run, as the feed carries it. */
+const event = (seq: number, type: string) =>
+	({
+		_tag: "Event",
+		event: {
+			seq,
+			id: `e${seq}`,
+			type,
+			at: "2026-01-01T00:00:00Z",
+			text: "",
+			tool: null,
+			toolId: null,
+			kind: null,
+			isError: false,
+			tokens: 0,
+		},
+	}) as const
+
 describe("Code's routes", () => {
 	it.effect("are for members: any member reads a session, only its owner speaks to it", () =>
 		Effect.gen(function* () {
@@ -102,5 +121,43 @@ describe("Code's routes", () => {
 			)
 			assert.deepStrictEqual(sent, ["cf_1: hello", "cf_1: stop"])
 		}),
+	)
+
+	it.effect(
+		"keeps that a run has ended when the host says so, whoever reads: by its event, or the run gone",
+		() =>
+			Effect.gen(function* () {
+				const { board } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				let told = 0
+				const kept = keepingEnd(
+					board,
+					Effect.sync(() => void told++),
+				)
+				const ended = () => {
+					const life = board.code.get(SESSION)?.life
+					return life?._tag === "Hosted" && life.ended
+				}
+				// a turn that ends is not the run ending
+				yield* Stream.runDrain(kept(SESSION, Stream.make(event(1, "session.status_idle"))))
+				assert.deepStrictEqual([ended(), told], [false, 0])
+				yield* Stream.runDrain(kept(SESSION, Stream.make(event(2, "session.status_terminated"))))
+				assert.deepStrictEqual([ended(), told], [true, 1])
+				// another session, whose run the host no longer has; a host that is only down says nothing
+				board.code.host({ id: "code_b", title: "Go", prompt: "Build it" }, person(ADA, 4), "k3")
+				board.code.attach("code_b", "cf_2", person(ADA, 5), "k4")
+				const other = () => {
+					const life = board.code.get("code_b")?.life
+					return life?._tag === "Hosted" && life.ended
+				}
+				const failing = (status: number) =>
+					Stream.runDrain(
+						kept("code_b", Stream.fail(new CheckfuError({ status, message: "no" }))),
+					).pipe(Effect.ignore)
+				yield* failing(503)
+				assert.strictEqual(other(), false)
+				yield* failing(404)
+				assert.strictEqual(other(), true)
+			}),
 	)
 })

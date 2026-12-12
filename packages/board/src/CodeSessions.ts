@@ -95,7 +95,8 @@ export type CodeStanding = typeof CodeStanding.Type
 export const CodeLife = Schema.Union([
 	Schema.TaggedStruct("Starting", {}),
 	Schema.TaggedStruct("NotStarted", { why: Schema.Union([CodeStartFailed, HostedStartFailed]) }),
-	Schema.TaggedStruct("Hosted", { run: HostedRun }),
+	/** `ended`: the host said its run is over. Until then the host alone knows how it stands. */
+	Schema.TaggedStruct("Hosted", { run: HostedRun, ended: Schema.Boolean }),
 	Schema.TaggedStruct("Running", {
 		terminal: TerminalAddress,
 		standing: Schema.NullOr(CodeStanding),
@@ -110,11 +111,15 @@ export const terminalIn = (life: CodeLife): string | null =>
 
 /** A life in the word a machine would say for it; null before a machine has said any. */
 export const stateIn = (life: CodeLife): CodeState | null =>
-	life._tag === "Starting" || life._tag === "Hosted"
+	life._tag === "Starting"
 		? null
-		: life._tag === "Running"
-			? life.standing
-			: "ended"
+		: life._tag === "Hosted"
+			? life.ended
+				? "ended"
+				: null
+			: life._tag === "Running"
+				? life.standing
+				: "ended"
 
 /**
  * The life three columns hold: `terminal` and `state` as the machine's two
@@ -131,7 +136,7 @@ const lifeOf = (stored: {
 }): CodeLife | undefined => {
 	if (stored.machine === null) {
 		return stored.checkfu !== null
-			? { _tag: "Hosted", run: stored.checkfu }
+			? { _tag: "Hosted", run: stored.checkfu, ended: stored.state === "ended" }
 			: stored.failure !== null
 				? { _tag: "NotStarted", why: stored.failure }
 				: { _tag: "Starting" }
@@ -451,6 +456,26 @@ export const makeCodeSessions = (
 		/** Its run did not start. Each failed attempt is a line of history; the session may be started again. */
 		fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
 			learned(id, "failure", failure, actor, key),
+
+		/**
+		 * The host said a session's run is over. A reading, as a machine's word
+		 * on its terminal is: kept on the session, no line of history. Said
+		 * again it changes nothing. Only of a hosted session that has its run.
+		 */
+		finished: (id: string, at: number): CodeSession => {
+			const session = existing(id)
+			if (session.life._tag !== "Hosted") {
+				throw refusal(
+					"BadInput",
+					"Only a session with a run on the host can be said to have ended.",
+				)
+			}
+			if (!session.life.ended) {
+				records.beat()
+				sql.run("UPDATE code_sessions SET state = 'ended', updated_at = ? WHERE id = ?", at, id)
+			}
+			return existing(id)
+		},
 
 		/**
 		 * The hosted sessions that wait for a run: started, with no run and no

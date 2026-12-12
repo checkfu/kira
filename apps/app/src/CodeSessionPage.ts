@@ -400,11 +400,13 @@ export const CodeSessionPage = Html.component({
 							disabledReason:
 								card?.archived === true
 									? "This session is archived."
-									: card !== undefined && card.owner !== me?.email
-										? `Only ${person} can message this session.`
-										: run !== "running"
-											? "Wait for the agent to start."
-											: null,
+									: card?.life._tag === "Hosted" && card.life.ended
+										? "This session has ended."
+										: card !== undefined && card.owner !== me?.email
+											? `Only ${person} can message this session.`
+											: run !== "running"
+												? "Wait for the agent to start."
+												: null,
 							hints: false,
 						},
 						onEmit: (event) =>

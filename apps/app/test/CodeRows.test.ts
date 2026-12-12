@@ -25,6 +25,14 @@ const lives: ReadonlyArray<
 	[{ ...RUNNING, standing: "waiting" }, { status: "waiting" }, "needs its person", true],
 	[{ ...RUNNING, standing: "idle" }, { status: "idle" }, "idle", true],
 	[{ _tag: "Ended", terminal: "t7" }, { status: "stopped", activity: "Ended" }, "ended", false],
+	// on the host a list says nothing of how a run stands, only that it is over
+	[{ _tag: "Hosted", run: "r1", ended: false }, { status: "idle" }, null, true],
+	[
+		{ _tag: "Hosted", run: "r1", ended: true },
+		{ status: "stopped", activity: "Ended" },
+		"ended",
+		false,
+	],
 ]
 
 describe("how a session reads", () => {
