@@ -6,7 +6,7 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
-export const SubjectType = Schema.Literals(["task", "project", "channel"])
+export const SubjectType = Schema.Literals(["task", "project", "channel", "doc"])
 export type SubjectType = typeof SubjectType.Type
 
 /**
@@ -502,7 +502,7 @@ export const makeNotices = (sql: Sql) => {
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(tasks.title, projects.title, channels.title) AS title, tasks.number AS number, n.state,
+					COALESCE(tasks.title, projects.title, channels.title, docs.title) AS title, tasks.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
 					substr(COALESCE(messages.body, updates.description), 1, ${EXCERPT}) AS excerpt
@@ -511,11 +511,12 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN tasks ON n.subject_type = 'task' AND tasks.id = n.subject
 				LEFT JOIN projects ON n.subject_type = 'project' AND projects.id = n.subject
 				LEFT JOIN channels ON n.subject_type = 'channel' AND channels.id = n.subject
+				LEFT JOIN docs ON n.subject_type = 'doc' AND docs.id = n.subject
 				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
 				JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
-				WHERE n.person = ? AND n.state != 'done' AND COALESCE(tasks.archived, projects.archived, channels.archived) = 0
+				WHERE n.person = ? AND n.state != 'done' AND COALESCE(tasks.archived, projects.archived, channels.archived, docs.archived) = 0
 				GROUP BY n.id
 				ORDER BY latest.seq DESC
 				LIMIT ${INBOX_TAKE}`,
@@ -559,7 +560,7 @@ export const makeNotices = (sql: Sql) => {
 			if (type === "channel") {
 				throw refusal("BadInput", "A channel's threads are followed by replying in them.")
 			}
-			const table = type === "task" ? "tasks" : "projects"
+			const table = type === "task" ? "tasks" : type === "doc" ? "docs" : "projects"
 			if (!any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {
 				throw refusal("NotFound")
 			}

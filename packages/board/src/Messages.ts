@@ -14,15 +14,26 @@ export const MessageBody = Schema.String.check(
 	Schema.isMaxLength(100_000),
 )
 
-/** What messages hang on: a task's or a project's thread, or a channel. */
-export const HomeType = Schema.Literals(["task", "project", "channel"])
+/** What messages hang on: a task's or a project's thread, a channel, or a doc (its comments). */
+export const HomeType = Schema.Literals(["task", "project", "channel", "doc"])
 export type HomeType = typeof HomeType.Type
 
 /** What may change on a message, one field at a time. */
 /** A message's words as stored: empty only when it was posted with a file. */
 const MessageWords = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(100_000))
-export const MessageFields = { body: MessageBody }
-export const MessageField = Schema.Literals(["body", "archived"])
+export const MessageFields = { body: MessageBody, resolved: Schema.Boolean }
+export const MessageField = Schema.Literals(["body", "archived", "resolved"])
+
+/**
+ * What a comment in a doc is about: the words it quotes, and the place of their block when it
+ * was made. A doc's body is text, so a block has no name that lasts: the words are found again
+ * in the text, and the place only chooses between two blocks that say the same.
+ */
+export const Spot = Schema.Struct({
+	quote: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+	at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+})
+export type Spot = typeof Spot.Type
 export type MessageField = typeof MessageField.Type
 
 export const Message = Schema.Struct({
@@ -38,6 +49,10 @@ export const Message = Schema.Struct({
 	body: MessageWords,
 	/** Retracted: the thread keeps its place, and restoring it brings it back. */
 	archived: Schema.Boolean,
+	/** What a doc's comment is about; null on a reply and anywhere but a doc. */
+	spot: Schema.NullOr(Spot),
+	/** A doc's comment thread is settled: set on its first message, and only there. */
+	resolved: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
@@ -52,6 +67,8 @@ export const NewMessage = Schema.Struct({
 	body: MessageWords,
 	/** Files the caller uploaded, to attach to it: ten at most. */
 	files: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(10))),
+	/** The words a doc's comment is about: only on a doc, and only on a thread's first message. */
+	spot: Schema.optional(Spot),
 })
 export type NewMessage = typeof NewMessage.Type
 
@@ -78,13 +95,33 @@ export const MessageFound = Schema.Struct({
 })
 export type MessageFound = typeof MessageFound.Type
 
-const MessageRow = Schema.Struct({ ...Message.fields, archived: Flag })
-const FoundRow = Schema.Struct({ ...MessageFound.fields, archived: Flag })
+/** A message as its row holds it: flags as numbers, the spot as two columns. */
+const AS_STORED = {
+	archived: Flag,
+	resolved: Flag,
+	spot: Schema.NullOr(Schema.String),
+	spotAt: Schema.NullOr(Schema.Int),
+}
+const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
+const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED })
 const COLUMNS =
-	"id, home_type AS homeType, home, parent, author, by, body, archived, created_at AS createdAt, updated_at AS updatedAt"
-const TABLES = { task: "tasks", project: "projects", channel: "channels" } as const
+	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, created_at AS createdAt, updated_at AS updatedAt"
+/** A row as the message it is. */
+const shaped = <R extends typeof MessageRow.Type>({ spotAt, ...row }: R) => ({
+	...row,
+	archived: row.archived === 1,
+	resolved: row.resolved === 1,
+	spot: row.spot === null ? null : { quote: row.spot, at: spotAt ?? 0 },
+})
+const TABLES = { task: "tasks", project: "projects", channel: "channels", doc: "docs" } as const
 const tableOf = (homeType: Value): string =>
-	homeType === "project" ? "projects" : homeType === "channel" ? "channels" : "tasks"
+	homeType === "project"
+		? "projects"
+		: homeType === "channel"
+			? "channels"
+			: homeType === "doc"
+				? "docs"
+				: "tasks"
 
 /**
  * Who may take down something written for a person (retract a message,
@@ -102,6 +139,10 @@ export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => 
 
 /** A message's words change only by who wrote them; taking it down, also by its person. */
 const writtenBy = (record: Row, actor: Actor, field: string) => {
+	// settling a doc's comment thread, or opening it again, is anyone's
+	if (field === "resolved") {
+		return
+	}
 	if (field === "body" && record["by"] !== actor.by) {
 		throw refusal("NotYours", "Only who wrote a message can change it.")
 	}
@@ -114,7 +155,13 @@ export const messageType = (sql: Sql): RecordType => ({
 	fields: MessageFields,
 	mayChange: writtenBy,
 	// a thread on an archived record is as frozen as the record
-	checkChange: (message) => {
+	checkChange: (message, field) => {
+		if (field === "resolved" && (message["home_type"] !== "doc" || message["parent"] !== null)) {
+			throw refusal(
+				"BadInput",
+				"Only a comment thread in a doc is resolved, on the thread's first message.",
+			)
+		}
 		const table = tableOf(message["home_type"] ?? null)
 		if (any(sql, `SELECT 1 FROM ${table} WHERE id = ? AND archived = 1`, String(message["home"]))) {
 			throw refusal(
@@ -124,7 +171,7 @@ export const messageType = (sql: Sql): RecordType => ({
 		}
 	},
 	belongingTo: (typeName, id) =>
-		typeName === "task" || typeName === "project" || typeName === "channel"
+		typeName === "task" || typeName === "project" || typeName === "channel" || typeName === "doc"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -138,7 +185,7 @@ export const messageType = (sql: Sql): RecordType => ({
 export const makeMessages = (sql: Sql, records: Records) => {
 	const read = (id: string): Message | undefined => {
 		const [row] = rows(sql, MessageRow, `SELECT ${COLUMNS} FROM messages WHERE id = ?`, id)
-		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
+		return row === undefined ? undefined : shaped(row)
 	}
 	const existing = (id: string): Message => {
 		const message = read(id)
@@ -176,6 +223,13 @@ export const makeMessages = (sql: Sql, records: Records) => {
 						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
 					}
 					const parent = message.parent ?? null
+					const spot = message.spot ?? null
+					if (spot !== null && (message.homeType !== "doc" || parent !== null)) {
+						throw refusal(
+							"BadInput",
+							"Only a doc's comment names the words it is about, and only a thread's first message.",
+						)
+					}
 					if (parent !== null) {
 						const above = read(parent)
 						if (
@@ -195,8 +249,8 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					}
 					const author = actor.for ?? actor.by
 					sql.run(
-						`INSERT INTO messages (id, home_type, home, parent, author, by, body, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						message.id,
 						message.homeType,
 						message.home,
@@ -204,6 +258,8 @@ export const makeMessages = (sql: Sql, records: Records) => {
 						author,
 						actor.by,
 						message.body,
+						spot?.quote ?? null,
+						spot?.at ?? null,
 						actor.at,
 						actor.at,
 					)
@@ -306,19 +362,22 @@ export const makeMessages = (sql: Sql, records: Records) => {
 			return rows(
 				sql,
 				FoundRow,
-				`SELECT messages.id, home_type AS homeType, home, messages.parent, author, by, body,
-					messages.archived, messages.created_at AS createdAt, messages.updated_at AS updatedAt,
-					COALESCE(tasks.title, projects.title, channels.title) AS homeTitle, tasks.number AS homeNumber
+				`SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
+					messages.author, messages.by, messages.body,
+					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt,
+					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
+					COALESCE(tasks.title, projects.title, channels.title, docs.title) AS homeTitle, tasks.number AS homeNumber
 				FROM messages
 				LEFT JOIN tasks ON messages.home_type = 'task' AND tasks.id = messages.home
 				LEFT JOIN projects ON messages.home_type = 'project' AND projects.id = messages.home
 				LEFT JOIN channels ON messages.home_type = 'channel' AND channels.id = messages.home
-				WHERE messages.archived = 0 AND COALESCE(tasks.archived, projects.archived, channels.archived) = 0
+				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
+				WHERE messages.archived = 0 AND COALESCE(tasks.archived, projects.archived, channels.archived, docs.archived) = 0
 					AND ${found.where.join(" AND ")}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				...found.binds,
 				take,
-			).map((row) => ({ ...row, archived: false }))
+			).map(shaped)
 		},
 
 		/** A record's thread, oldest first: retracted messages too, so the thread keeps their place. */
@@ -329,6 +388,6 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				`SELECT ${COLUMNS} FROM messages WHERE home_type = ? AND home = ? ORDER BY created_at, id`,
 				homeType,
 				home,
-			).map((row) => ({ ...row, archived: row.archived === 1 })),
+			).map(shaped),
 	}
 }

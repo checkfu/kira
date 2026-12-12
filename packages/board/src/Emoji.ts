@@ -1,3 +1,4 @@
+import type { HomeType } from "./Messages.ts"
 import { Schema } from "effect"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -70,7 +71,7 @@ export const makeEmoji = (sql: Sql) => ({
 	},
 
 	/** The emoji on the messages of a task's or project's thread, in one read. */
-	inThread: (homeType: "task" | "project" | "channel", home: string): ReadonlyArray<EmojiOn> => {
+	inThread: (homeType: HomeType, home: string): ReadonlyArray<EmojiOn> => {
 		const found = new Map<string, { message: string; emoji: string; members: Array<string> }>()
 		for (const row of rows(
 			sql,
