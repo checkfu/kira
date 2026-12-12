@@ -192,6 +192,25 @@ export const docType = (sql: Sql): RecordType => ({
 			}
 		}
 	},
+	// an agent its person doesn't trust changes only the docs it made: a body is saved whole,
+	// so one such save would turn a person's whole doc into outside words
+	mayChange: (record, actor) => {
+		if (actor.untrusted !== true) {
+			return
+		}
+		const [made] = rows(
+			sql,
+			Schema.Struct({ by: Schema.String }),
+			"SELECT by FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' LIMIT 1",
+			String(record["id"]),
+		)
+		if (made?.by !== actor.by) {
+			throw refusal(
+				"NotYours",
+				"An agent its person doesn't trust changes only the docs it made. Its person can trust it in Agents, Connected, or make this change themselves.",
+			)
+		}
+	},
 	// the text follows the digest: a save, and the undo of one
 	follow: (record, field, to) => {
 		if (field === "body") {
