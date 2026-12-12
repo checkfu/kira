@@ -603,10 +603,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					.attrs({ role: "img", "aria-label": `${pointer.name}'s pointer`, ...sx(styles.pointer) })
 					.style({ left: `${pointer.x}px`, top: `${pointer.y}px` })
 					.children(
-						h.span.attrs(sx(styles.arrow)).style({ "background-color": pointer.color }),
+						h.span.attrs(sx(styles.arrow)).style({ backgroundColor: pointer.color }),
 						h.span
 							.attrs(sx(styles.flag))
-							.style({ "background-color": pointer.color })
+							.style({ backgroundColor: pointer.color })
 							.children(pointer.name),
 					),
 			),
