@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { Email, Priority } from "./Task.ts"
+import { Email, Priority } from "./Issue.ts"
 import { Day } from "@kira/board/Values"
 import { ProjectStatus } from "@kira/board/Projects"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -10,7 +10,7 @@ import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Person } from "./Task.ts"
+import type { Person } from "./Issue.ts"
 import type { ProjectPickerKey } from "./ProjectPickers.ts"
 import {
 	closedProjectPicker,

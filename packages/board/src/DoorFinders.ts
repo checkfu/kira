@@ -4,31 +4,31 @@ import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import { refusal } from "./Refused.ts"
-import type { TaskListed } from "./Tasks.ts"
+import type { IssueListed } from "./Issues.ts"
 import type { DoorCall } from "./DoorSchemas.ts"
 
-/** How the door finds what an agent names: a task by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
+/** How the door finds what an agent names: an issue by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
 export const makeDoorFinders = (board: Board) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
-	/** A task's key from its id: how agents name tasks. */
-	const keyOfTask = (id: string | null) => {
-		const number = id === null ? undefined : board.tasks.get(id)?.number
+	/** An issue's key from its id: how agents name issues. */
+	const keyOfIssue = (id: string | null) => {
+		const number = id === null ? undefined : board.issues.get(id)?.number
 		return number === undefined ? null : keyOf(number)
 	}
 
-	const findTask = (key: string): TaskListed => {
+	const findIssue = (key: string): IssueListed => {
 		const number = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
-		const [task] =
+		const [issue] =
 			number === undefined
 				? []
-				: board.tasks.list({ text: number, archived: true }, { take: 1 }).entries
-		if (task === undefined) {
+				: board.issues.list({ text: number, archived: true }, { take: 1 }).entries
+		if (issue === undefined) {
 			throw refusal(
 				"NotFound",
-				`That isn't here. Task keys look like ${keyOf(12)}: search lists them.`,
+				`That isn't here. Issue keys look like ${keyOf(12)}: search lists them.`,
 			)
 		}
-		return task
+		return issue
 	}
 	/** A project by its name (any case) or its id. Two projects with the name is a question back. */
 	const findProject = (name: string): ProjectListed => {
@@ -156,20 +156,20 @@ export const makeDoorFinders = (board: Board) => {
 		}
 		return doc
 	}
-	/** Where a command puts a doc: on a task, under a doc, or at the top. */
+	/** Where a command puts a doc: on an issue, under a doc, or at the top. */
 	const homeOfDoc = (given: {
-		readonly task?: string | undefined
+		readonly issue?: string | undefined
 		readonly under?: string | undefined
 	}) =>
-		given.task !== undefined
-			? `task:${findTask(given.task).id}`
+		given.issue !== undefined
+			? `issue:${findIssue(given.issue).id}`
 			: given.under === undefined
 				? null
 				: `doc:${findDoc(given.under).id}`
 	return {
 		keyOf,
-		keyOfTask,
-		findTask,
+		keyOfIssue,
+		findIssue,
 		findProject,
 		findChannel,
 		machineFor,

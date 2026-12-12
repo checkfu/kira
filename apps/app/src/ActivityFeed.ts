@@ -9,7 +9,7 @@ import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { LinkShown } from "@kira/board/Links"
-import type { ActivityLine, Actor } from "./Task.ts"
+import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { text } from "./text.stylex.ts"
 
@@ -48,7 +48,7 @@ const valueText = (
 
 /**
  * What a line says, worded from the record's own field descriptions: the
- * same for a task, a project or any record that describes its fields.
+ * same for an issue, a project or any record that describes its fields.
  */
 export const saidOf = (
 	line: ActivityLine,
@@ -99,7 +99,7 @@ export const saidOf = (
 
 /** A record as its activity needs it: what to call it, and its fields. */
 export interface Described {
-	/** "task", "project" */
+	/** "issue", "project" */
 	readonly what: string
 	readonly fields: ReadonlyArray<Property>
 }

@@ -12,8 +12,8 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { GetMe, prefixShown, SetStar, StarsOf, settledAs } from "./Kira.ts"
 import { projectStatusField } from "./ProjectPickers.ts"
-import { projectHref, taskHref } from "./routes.ts"
-import { taskKey } from "./Task.ts"
+import { projectHref, issueHref } from "./routes.ts"
+import { issueKey } from "./Issue.ts"
 import { statusField } from "./fields.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -122,7 +122,7 @@ export const StarredLinks = Html.component({
 		const linkOf = (star: Starred) => {
 			const { number } = star
 			const href =
-				number === null ? projectHref(star.id) : taskHref(prefix, { number, title: star.title })
+				number === null ? projectHref(star.id) : issueHref(prefix, { number, title: star.title })
 			// a status mark from the record's own status field, a ring for either type
 			const glyph = (star.type === "project" ? projectStatusField : statusField).options?.find(
 				(option) => option.value === star.status,
@@ -133,7 +133,7 @@ export const StarredLinks = Html.component({
 				.attrs({
 					href,
 					"aria-current": current ? "page" : undefined,
-					title: number === null ? star.title : `${taskKey(prefix, { number })} ${star.title}`,
+					title: number === null ? star.title : `${issueKey(prefix, { number })} ${star.title}`,
 					...sx(styles.link, current && styles.current),
 				})
 				.children(

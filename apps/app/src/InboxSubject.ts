@@ -5,8 +5,8 @@ import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
 import { GetMe, InboxOf, prefixShown } from "./Kira.ts"
 import { ProjectPage } from "./ProjectPage.ts"
-import { AppRoute, inboxHref, projectHref, taskHref } from "./routes.ts"
-import { TaskPage } from "./TaskPage.ts"
+import { AppRoute, inboxHref, projectHref, issueHref } from "./routes.ts"
+import { IssuePage } from "./IssuePage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -52,7 +52,7 @@ const styles = stylex.create({
 const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {}, Closed: {} })
 
 /**
- * The task or project an inbox row is about, beside the inbox: the page
+ * The issue or project an inbox row is about, beside the inbox: the page
  * itself, with a link to open it on its own and a way back. Escape closes it.
  */
 export const InboxSubject = Html.component({
@@ -90,8 +90,8 @@ export const InboxSubject = Html.component({
 		const href =
 			notice === undefined
 				? undefined
-				: notice.subjectType === "task"
-					? taskHref(prefix, { number: notice.number ?? 0, title: notice.title })
+				: notice.subjectType === "issue"
+					? issueHref(prefix, { number: notice.number ?? 0, title: notice.title })
 					: projectHref(notice.subject)
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
@@ -100,7 +100,7 @@ export const InboxSubject = Html.component({
 					.children(
 						notice === undefined
 							? "Notice"
-							: notice.subjectType === "task"
+							: notice.subjectType === "issue"
 								? `${prefix}-${notice.number} ${notice.title}`
 								: notice.title,
 					),
@@ -127,9 +127,9 @@ export const InboxSubject = Html.component({
 					? inbox === undefined
 						? null
 						: h.p.attrs(sx(styles.gone)).children("This notice is no longer in your inbox.")
-					: notice.subjectType === "task"
-						? TaskPage(h, {
-								key: `inbox-task:${notice.subject}`,
+					: notice.subjectType === "issue"
+						? IssuePage(h, {
+								key: `inbox-issue:${notice.subject}`,
 								props: { number: notice.number },
 							})
 						: ProjectPage(h, {

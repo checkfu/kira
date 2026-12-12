@@ -6,7 +6,7 @@ import { color, status as statusColor } from "./ui/uicontext/components/tokens.s
 
 export { ProjectStatus } from "@kira/board/Projects"
 
-/** A project as lists show it, with how far along its tasks are. */
+/** A project as lists show it, with how far along its issues are. */
 export type Project = ProjectListed
 
 /** A project with its description. */
@@ -77,8 +77,8 @@ export interface Progress {
 }
 
 /**
- * How far along a project is, worked out from how many of its tasks have each status: done
- * tasks out of every live one, leaving out canceled tasks and duplicates.
+ * How far along a project is, worked out from how many of its issues have each status: done
+ * issues out of every live one, leaving out canceled issues and duplicates.
  */
 export const progressOf = (byStatus: Readonly<Record<string, number>>): Progress => ({
 	done: byStatus["done"] ?? 0,

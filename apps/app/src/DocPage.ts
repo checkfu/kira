@@ -20,9 +20,9 @@ import {
 	refusedAs,
 	SaveDoc,
 	GetMe,
-	loadedTasks,
+	loadedIssues,
 	prefixShown,
-	Tasks,
+	Issues,
 	Thread,
 	settledAs,
 } from "./Kira.ts"
@@ -38,7 +38,7 @@ import { Block, fromMarkdown, Range, toMarkdown } from "./ui/uicontext/component
 import { Spot } from "@kira/board/Messages"
 import { placeOf, spotOf } from "./DocComments.ts"
 import { cardNumbers, withCards, withoutCards } from "./DocCards.ts"
-import { statusLabel, taskKey } from "./Task.ts"
+import { statusLabel, issueKey } from "./Issue.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Editor } from "./ui/uicontext/components/Editor.ts"
@@ -188,9 +188,9 @@ const DocBody = Html.component({
 		people: { query: People, args: () => ({}) },
 		docs: { query: Docs, args: () => ({ filter: {} }) },
 		projects: { query: Projects, args: () => ({}) },
-		// the tasks the text names as cards, all in one read; none named, nothing read
+		// the issues the text names as cards, all in one read; none named, nothing read
 		cards: {
-			query: Tasks,
+			query: Issues,
 			args: ({ model }) => {
 				const numbers = cardNumbers(model.blocks, location.origin).toSorted((a, b) => a - b)
 				return numbers.length === 0
@@ -399,7 +399,7 @@ const DocBody = Html.component({
 		const takeTheirs = Button(h, { size: "sm", emphasis: "ghost" })
 			.on("click", DocBodyMessage.ClickedTakeTheirs())
 			.children("Show their text")
-		// its actions sit at the end of the page's bar, as a task's and a project's do
+		// its actions sit at the end of the page's bar, as an issue's and a project's do
 		const actions = recordActions(h, "Doc", [
 			!props.archived &&
 				Button(h, { size: "sm", emphasis: "ghost" })
@@ -410,19 +410,19 @@ const DocBody = Html.component({
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
-		// the named tasks as they are now; undefined until the read answers, and with no card to draw
+		// the named issues as they are now; undefined until the read answers, and with no card to draw
 		const cards =
 			h.queries.cards._tag === "Success"
 				? new Map(
-						loadedTasks(h.queries.cards).map((task) => [
-							task.number,
+						loadedIssues(h.queries.cards).map((issue) => [
+							issue.number,
 							{
-								number: task.number,
-								key: taskKey(prefix, task),
-								title: task.title,
+								number: issue.number,
+								key: issueKey(prefix, issue),
+								title: issue.title,
 								detail: [
-									task.archived ? "Archived" : statusLabel[task.status],
-									people.find((person) => person.email === task.assignee)?.name,
+									issue.archived ? "Archived" : statusLabel[issue.status],
+									people.find((person) => person.email === issue.assignee)?.name,
 								]
 									.filter((part) => part !== undefined)
 									.join(" · "),
@@ -497,7 +497,7 @@ const DocBody = Html.component({
 					blocks: withCards(
 						model.blocks,
 						location.origin,
-						{ tasks: cards, docs: docCards },
+						{ issues: cards, docs: docCards },
 						(number) => `${prefix}-${number}`,
 					),
 					readOnly: props.archived,
@@ -706,7 +706,7 @@ export const DocsPage = Html.component({
 					EmptyState(h, {
 						title: none ? "No docs yet" : "Pick a doc",
 						hint: none
-							? "Write a spec, a plan or notes. A doc can sit on its own, in a project or on a task."
+							? "Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue."
 							: "Docs are in the sidebar. Start one there with New doc.",
 						art: "docs",
 						density: "comfortable",

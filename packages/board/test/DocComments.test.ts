@@ -27,7 +27,7 @@ const board = () => {
 		ada(),
 		"kd",
 	)
-	made.tasks.file({ id: "t", title: "Fix" }, ada(), "kt")
+	made.issues.file({ id: "t", title: "Fix" }, ada(), "kt")
 	return made
 }
 let keys = 0
@@ -90,7 +90,7 @@ describe("comments on a doc", () => {
 		)
 		for (const message of [
 			{ id: "x1", homeType: "doc" as const, home: "d", parent: "m1", body: "Reply", spot: SPOT },
-			{ id: "x2", homeType: "task" as const, home: "t", body: "On a task", spot: SPOT },
+			{ id: "x2", homeType: "issue" as const, home: "t", body: "On an issue", spot: SPOT },
 			{ id: "x3", homeType: "doc" as const, home: "d", body: "Empty", spot: { quote: "", at: 0 } },
 			{
 				id: "x4",
@@ -132,7 +132,7 @@ describe("comments on a doc", () => {
 			key(),
 		)
 		made.messages.post(
-			{ id: "tm", homeType: "task", home: "t", body: "On the task" },
+			{ id: "tm", homeType: "issue", home: "t", body: "On the issue" },
 			ada(2200),
 			key(),
 		)
@@ -158,7 +158,7 @@ describe("comments on a doc", () => {
 			tagOf(() => made.messages.edit("m1", "resolved", true, false, ada(3300), key())),
 			"Changed",
 		)
-		// not a reply, and not a task's thread
+		// not a reply, and not an issue's thread
 		assert.strictEqual(
 			tagOf(() => made.messages.edit("m2", "resolved", false, true, ada(3400), key())),
 			"BadInput",
@@ -173,9 +173,9 @@ describe("comments on a doc", () => {
 		made.messages.edit("tm", "archived", false, true, ada(3510), key())
 		made.messages.edit("tm", "archived", true, false, ada(3520), key())
 		assert.isNull(made.messages.get("tm")?.editedAt)
-		made.messages.edit("tm", "body", "On the task", "On the task, again", ada(3530), key())
+		made.messages.edit("tm", "body", "On the issue", "On the issue, again", ada(3530), key())
 		assert.deepStrictEqual(
-			made.messages.thread("task", "t").map((message) => message.editedAt),
+			made.messages.thread("issue", "t").map((message) => message.editedAt),
 			[3530],
 		)
 		// only its writer changes its words still
@@ -199,7 +199,7 @@ describe("comments on a doc", () => {
 		assert.strictEqual(made.messages.get("m1")?.resolved, false)
 	})
 
-	it("tells who follows the doc's thread and whom it names, as a task's thread does", () => {
+	it("tells who follows the doc's thread and whom it names, as an issue's thread does", () => {
 		const made = board()
 		made.messages.post(
 			{ id: "m1", homeType: "doc", home: "d", body: "Why second?", spot: SPOT },
@@ -276,7 +276,7 @@ describe("comments on a doc", () => {
 		)
 		made.messages.edit("m1", "resolved", false, true, ada(3000), key())
 		made.messages.post(
-			{ id: "tm", homeType: "task", home: "t", body: "On the task" },
+			{ id: "tm", homeType: "issue", home: "t", body: "On the issue" },
 			ada(3100),
 			key(),
 		)
@@ -298,6 +298,6 @@ describe("comments on a doc", () => {
 		const older = makeBoard(memory())
 		older.restore({ version: 1, tables: { ...taken.tables, messages } })
 		const read = older.messages.get("tm")
-		assert.deepStrictEqual([read?.body, read?.spot, read?.resolved], ["On the task", null, false])
+		assert.deepStrictEqual([read?.body, read?.spot, read?.resolved], ["On the issue", null, false])
 	})
 })

@@ -1,11 +1,11 @@
 import { AgentId } from "@kira/board/Agents"
-import type { TaskListed } from "@kira/board/Tasks"
+import type { IssueListed } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { Command } from "effect/ui"
-import type { DetailedTask, TaskChange } from "../Task.ts"
+import type { DetailedIssue, IssueChange } from "../Issue.ts"
 import type { DetailedProject, Project as ShownProject, ProjectChange } from "../Project.ts"
 import type { Failure } from "./Client.ts"
-import { EditTask, EditProject } from "./Tasks.ts"
+import { EditIssue, EditProject } from "./Issues.ts"
 import { UndoChange, UndoLastChange } from "./Undo.ts"
 import { failureText } from "./Selectors.ts"
 
@@ -53,8 +53,8 @@ export const undoToast = (reason: string | null) => ({
 	variant: reason === null ? ("success" as const) : ("danger" as const),
 })
 
-export const describeTask = (request: string, shown: DetailedTask, description: string) =>
-	EditTask.make({
+export const describeIssue = (request: string, shown: DetailedIssue, description: string) =>
+	EditIssue.make({
 		id: shown.id,
 		number: shown.number,
 		field: "description",
@@ -62,11 +62,11 @@ export const describeTask = (request: string, shown: DetailedTask, description: 
 		to: description,
 	}).pipe(settled(request))
 
-export const archiveTask = (
+export const archiveIssue = (
 	request: string,
 	shown: { readonly id: string; readonly number: number },
 ) =>
-	EditTask.make({
+	EditIssue.make({
 		id: shown.id,
 		number: shown.number,
 		field: "archived",
@@ -74,11 +74,11 @@ export const archiveTask = (
 		to: true,
 	}).pipe(settled(request))
 
-export const restoreTask = (
+export const restoreIssue = (
 	request: string,
 	shown: { readonly id: string; readonly number: number },
 ) =>
-	EditTask.make({
+	EditIssue.make({
 		id: shown.id,
 		number: shown.number,
 		field: "archived",
@@ -86,7 +86,7 @@ export const restoreTask = (
 		to: false,
 	}).pipe(settled(request))
 
-export const TASK_FIELDS = [
+export const ISSUE_FIELDS = [
 	"title",
 	"status",
 	"priority",
@@ -99,16 +99,16 @@ export const TASK_FIELDS = [
 
 export const PROJECT_FIELDS = ["title", "status", "priority", "start", "target", "lead"] as const
 
-/** One field of a task, from what the screen showed to what the person chose. */
-export const editTask = (
+/** One field of an issue, from what the screen showed to what the person chose. */
+export const editIssue = (
 	request: string,
-	shown: Omit<TaskListed, "projectTitle" | "subtasks" | "subtasksDone">,
-	change: Omit<TaskChange, "description">,
+	shown: Omit<IssueListed, "projectTitle" | "subIssues" | "subIssuesDone">,
+	change: Omit<IssueChange, "description">,
 ) => {
 	// One field at a time: the first the change names. Clearing the assignee names none.
-	const field = TASK_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
+	const field = ISSUE_FIELDS.find((name) => change[name] !== undefined) ?? "assignee"
 	const to = change[field] ?? null
-	return EditTask.make({ id: shown.id, number: shown.number, field, was: shown[field], to }).pipe(
+	return EditIssue.make({ id: shown.id, number: shown.number, field, was: shown[field], to }).pipe(
 		settled(request),
 	)
 }
@@ -130,7 +130,7 @@ export const restoreProject = (request: string, id: string) =>
 /** One field of a project, from what the screen showed to what the person chose. */
 export const editProject = (
 	request: string,
-	shown: Omit<ShownProject, "tasks" | "done" | "health">,
+	shown: Omit<ShownProject, "issues" | "done" | "health">,
 	change: Omit<ProjectChange, "description">,
 ) => {
 	const field = PROJECT_FIELDS.find((name) => change[name] !== undefined) ?? "lead"

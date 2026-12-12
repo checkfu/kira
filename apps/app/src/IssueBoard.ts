@@ -1,41 +1,41 @@
-import { TaskFilter } from "@kira/board/Tasks"
-import type { TaskListed } from "@kira/board/Tasks"
+import { IssueFilter } from "@kira/board/Issues"
+import type { IssueListed } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { priorityField, statusField } from "./fields.ts"
 import {
-	EditTask,
+	EditIssue,
 	GetMe,
-	hasMoreTasks,
-	loadedTasks,
+	hasMoreIssues,
+	loadedIssues,
 	People,
 	peopleOf,
 	prefixShown,
 	Projects,
 	projectsOf,
-	TaskCounts,
-	Tasks,
+	IssueCounts,
+	Issues,
 	settledAs,
 } from "./Kira.ts"
-import { taskHref } from "./routes.ts"
-import type { Person } from "./Task.ts"
+import { issueHref } from "./routes.ts"
+import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
-import { Status, statusLabel, taskKey } from "./Task.ts"
+import { Status, statusLabel, issueKey } from "./Issue.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The tasks as a board: a column per status, each read a page at a time in board order (priority,
+// The issues as a board: a column per status, each read a page at a time in board order (priority,
 // then number) like a list's group, so a big column pages on its own. Dropping a card on another
 // column changes its status, as the list's status picker would.
 
 const COLUMNS = ["backlog", "todo", "in_progress", "in_review", "done", "canceled"] as const
 type Column = (typeof COLUMNS)[number]
 
-const TaskBoardMessage = UiSchema.TaggedEnum({
+const IssueBoardMessage = UiSchema.TaggedEnum({
 	Moved: { item: Schema.String, to: Schema.String },
 	RequestedMore: { column: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -50,41 +50,41 @@ const decodeStatus = Schema.decodeUnknownOption(Status)
 
 /** One column's read: the board's filter, held to the column's status. */
 const column = (status: Column) => ({
-	query: Tasks,
+	query: Issues,
 	args: ({
 		props,
 	}: {
-		readonly props: { readonly filter: TaskFilter; readonly statuses: ReadonlyArray<string> }
+		readonly props: { readonly filter: IssueFilter; readonly statuses: ReadonlyArray<string> }
 	}) =>
 		props.statuses.includes(status)
 			? { order: "board" as const, filter: { ...props.filter, statuses: [status] } }
 			: undefined,
 })
 
-const settled = settledAs((reason) => TaskBoardMessage.Settled({ reason }))
+const settled = settledAs((reason) => IssueBoardMessage.Settled({ reason }))
 
 const cardOf =
 	(prefix: string, people: ReadonlyArray<Person>, projects: ReadonlyArray<Project>) =>
-	(task: TaskListed): BoardCard => {
-		const priority = priorityField.options?.find((o) => o.value === task.priority)?.glyph
-		const person = people.find((p) => p.email === task.assignee)
-		const project = projects.find((p) => p.id === task.project)
+	(issue: IssueListed): BoardCard => {
+		const priority = priorityField.options?.find((o) => o.value === issue.priority)?.glyph
+		const person = people.find((p) => p.email === issue.assignee)
+		const project = projects.find((p) => p.id === issue.project)
 		return {
-			id: task.id,
-			href: taskHref(prefix, task),
-			overline: taskKey(prefix, task),
-			title: task.title,
+			id: issue.id,
+			href: issueHref(prefix, issue),
+			overline: issueKey(prefix, issue),
+			title: issue.title,
 			...(priority === undefined ? {} : { marks: [priority] }),
 			...(project === undefined ? {} : { note: project.title }),
 			...(person === undefined ? {} : { person: { id: person.email, name: person.name } }),
 		}
 	}
 
-export const TaskBoard = Html.component({
-	name: "TaskBoard",
-	props: Schema.Struct({ filter: TaskFilter, statuses: Schema.Array(Status) }),
+export const IssueBoard = Html.component({
+	name: "IssueBoard",
+	props: Schema.Struct({ filter: IssueFilter, statuses: Schema.Array(Status) }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
-	message: TaskBoardMessage,
+	message: IssueBoardMessage,
 	queries: {
 		backlog: column("backlog"),
 		todo: column("todo"),
@@ -92,7 +92,7 @@ export const TaskBoard = Html.component({
 		in_review: column("in_review"),
 		done: column("done"),
 		canceled: column("canceled"),
-		counts: { query: TaskCounts, args: ({ props }) => ({ filter: props.filter }) },
+		counts: { query: IssueCounts, args: ({ props }) => ({ filter: props.filter }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
@@ -100,25 +100,25 @@ export const TaskBoard = Html.component({
 }).make({
 	init: () => ({ error: null }),
 	update: ($, message) =>
-		TaskBoardMessage.match(message, {
+		IssueBoardMessage.match(message, {
 			Moved: ({ item, to }) => {
 				const status = decodeStatus(to)
-				const task = COLUMNS.flatMap((c) => loadedTasks($.queries[c])).find((t) => t.id === item)
-				return status._tag === "None" || task === undefined || task.status === status.value
+				const issue = COLUMNS.flatMap((c) => loadedIssues($.queries[c])).find((t) => t.id === item)
+				return status._tag === "None" || issue === undefined || issue.status === status.value
 					? $.model
 					: $.evolve({ error: null }).run(
-							EditTask.make({
-								id: task.id,
-								number: task.number,
+							EditIssue.make({
+								id: issue.id,
+								number: issue.number,
 								field: "status",
-								was: task.status,
+								was: issue.status,
 								to: status.value,
 							}).pipe(settled),
 						)
 			},
 			RequestedMore: ({ column: which }) => {
 				const at = COLUMNS.find((c) => c === which)
-				return at !== undefined && hasMoreTasks($.queries[at])
+				return at !== undefined && hasMoreIssues($.queries[at])
 					? $.set($.model).loadMore(at)
 					: $.model
 			},
@@ -150,10 +150,10 @@ export const TaskBoard = Html.component({
 								...(glyph === undefined ? {} : { glyph }),
 								...(count === undefined ? {} : { count }),
 								// a card dropped elsewhere leaves at once: its status changed before the read
-								cards: loadedTasks(h.queries[status])
-									.filter((task) => task.status === status)
+								cards: loadedIssues(h.queries[status])
+									.filter((issue) => issue.status === status)
 									.map(cardOf(prefix, people, projects)),
-								more: hasMoreTasks(h.queries[status]),
+								more: hasMoreIssues(h.queries[status]),
 								loading: h.queries[status]._tag === "Initial",
 							},
 						]
@@ -161,8 +161,8 @@ export const TaskBoard = Html.component({
 				},
 				onEmit: (event) =>
 					event._tag === "Moved"
-						? TaskBoardMessage.Moved(event)
-						: TaskBoardMessage.RequestedMore({ column: event.column }),
+						? IssueBoardMessage.Moved(event)
+						: IssueBoardMessage.RequestedMore({ column: event.column }),
 			}),
 		)
 	},

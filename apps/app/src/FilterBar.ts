@@ -10,10 +10,10 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { assigneeField, delegateField, projectField, taskFields } from "./fields.ts"
+import { assigneeField, delegateField, projectField, issueFields } from "./fields.ts"
 import type { AgentChoice } from "./Kira.ts"
-import { Status } from "@kira/board/Tasks"
-import type { Person, Priority } from "./Task.ts"
+import { Status } from "@kira/board/Issues"
+import type { Person, Priority } from "./Issue.ts"
 import type { Project } from "./Project.ts"
 
 // A list's filter: the fields picked one by one from a menu, each shown as a chip that says what
@@ -41,10 +41,10 @@ export const Chosen = Schema.Struct({
 	assignee: Schema.Array(Schema.String),
 	delegate: Schema.Array(Schema.String),
 	project: Schema.Array(Schema.String),
-	/** "shown" to list archived tasks too */
+	/** "shown" to list archived issues too */
 	archived: Schema.Array(Schema.String),
 	parent: Schema.Array(Schema.String),
-	/** "yes" for tasks holding words from outside, "no" for those holding none */
+	/** "yes" for issues holding words from outside, "no" for those holding none */
 	outside: Schema.Array(Schema.String),
 })
 export type Chosen = typeof Chosen.Type
@@ -215,7 +215,7 @@ const outsideField: Property = {
 	],
 }
 
-/** Archived tasks are left out unless the filter shows them too. */
+/** Archived issues are left out unless the filter shows them too. */
 const archivedField: Property = {
 	key: "archived",
 	label: "Archived",
@@ -231,7 +231,7 @@ export const FilterBar = <M>(
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
 		readonly agents: ReadonlyArray<AgentChoice>
-		/** tasks with subtasks, for the parent filter: "KIR-3 Draft the notes" */
+		/** issues with sub-issues, for the parent filter: "KIR-3 Draft the notes" */
 		readonly parents: ReadonlyArray<{ readonly value: string; readonly label: string }>
 		readonly menu: FilterMenu
 		readonly messages: FilterMessages<M>
@@ -242,7 +242,7 @@ export const FilterBar = <M>(
 	const { chosen, menu, messages } = options
 	const fixed = new Set(options.fixed ?? [])
 	const fields: ReadonlyArray<Property> = [
-		...taskFields,
+		...issueFields,
 		assigneeField(options.people),
 		delegateField(options.agents, "all"),
 		projectField(options.projects),

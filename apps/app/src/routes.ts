@@ -1,15 +1,15 @@
 import { Route } from "effect/ui"
 import { Schema } from "effect"
-import type { Task } from "./Task.ts"
-import { taskKey } from "./Task.ts"
+import type { Issue } from "./Issue.ts"
+import { issueKey } from "./Issue.ts"
 
-/** A task list's layout as its address holds it: the list has none, the board says so. */
+/** An issue list's layout as its address holds it: the list has none, the board says so. */
 const LayoutInAddress = Schema.optional(Schema.Literals(["board"]))
 
 export const AppRoute = Route.union({
 	// `?view=board` is the board: a link and a reload keep the layout
-	Tasks: Route.make("/", { search: { view: LayoutInAddress } }),
-	MyTasks: Route.make("/my-tasks", { search: { view: LayoutInAddress } }),
+	Issues: Route.make("/", { search: { view: LayoutInAddress } }),
+	MyIssues: Route.make("/my-issues", { search: { view: LayoutInAddress } }),
 	Inbox: Route.make("/inbox"),
 	InboxFilter: Route.make("/inbox/:filter", {
 		params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },
@@ -18,18 +18,18 @@ export const AppRoute = Route.union({
 		params: { filter: Schema.Literals(["all", "mentions", "assigned"]), notice: Schema.String },
 	}),
 	Triage: Route.make("/triage"),
-	Task: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	TaskByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
-	// links from before tasks had their name, with and without the title after the key
-	OldTask: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
-	OldTaskByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
+	Issue: Route.make("/issue/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
+	IssueByKey: Route.make("/issue/:key", { params: { key: Schema.String } }),
+	// links from when an issue was called a task, with and without the title after the key
+	OldIssue: Route.make("/task/:key/:slug", { params: { key: Schema.String, slug: Schema.String } }),
+	OldIssueByKey: Route.make("/task/:key", { params: { key: Schema.String } }),
 	Projects: Route.make("/projects"),
 	Project: Route.make("/project/:id", { params: { id: Schema.String } }),
-	ProjectTasks: Route.make("/project/:id/tasks", {
+	ProjectIssues: Route.make("/project/:id/issues", {
 		params: { id: Schema.String },
 		search: { view: LayoutInAddress },
 	}),
-	// a saved view of a task list; `?layout=` is the layout chosen on its page, over the saved one
+	// a saved view of an issue list; `?layout=` is the layout chosen on its page, over the saved one
 	View: Route.make("/view/:id", {
 		params: { id: Schema.String },
 		search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
@@ -67,19 +67,19 @@ const slugOf = (title: string) =>
 		.slice(0, 60)
 		.replace(/-+$/u, "")
 
-/** Where a task opens: its key, then its title, so a link reads as what it names. */
-export const taskRoute = (prefix: string, task: Pick<Task, "number" | "title">) =>
-	AppRoute.Task({ params: { key: taskKey(prefix, task), slug: slugOf(task.title) || "task" } })
+/** Where an issue opens: its key, then its title, so a link reads as what it names. */
+export const issueRoute = (prefix: string, issue: Pick<Issue, "number" | "title">) =>
+	AppRoute.Issue({ params: { key: issueKey(prefix, issue), slug: slugOf(issue.title) || "issue" } })
 
-export const taskHref = (prefix: string, task: Pick<Task, "number" | "title">) =>
-	AppRoute.print(taskRoute(prefix, task))
+export const issueHref = (prefix: string, issue: Pick<Issue, "number" | "title">) =>
+	AppRoute.print(issueRoute(prefix, issue))
 
-export { numberOfKey } from "./Task.ts"
+export { numberOfKey } from "./Issue.ts"
 
 export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))
 
-export const projectTasksHref = (id: string) =>
-	AppRoute.print(AppRoute.ProjectTasks({ params: { id } }))
+export const projectIssuesHref = (id: string) =>
+	AppRoute.print(AppRoute.ProjectIssues({ params: { id } }))
 
 export const projectUpdatesHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectUpdates({ params: { id } }))

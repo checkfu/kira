@@ -253,7 +253,7 @@ describe("an import's job", () => {
 				const done = board.imports.get("i1")
 				assert.strictEqual(done?.state, "done")
 				assert.deepStrictEqual([done?.done, done?.total], [4, 4])
-				assert.strictEqual(board.tasks.get("tracker:2")?.parent, "tracker:1")
+				assert.strictEqual(board.issues.get("tracker:2")?.parent, "tracker:1")
 				// documents are the last kind read: the project theirs names is there by then
 				assert.deepStrictEqual(
 					[board.docs.get("tracker:d")?.title, board.docs.get("tracker:d")?.project],

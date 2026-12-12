@@ -153,47 +153,47 @@ export const handlers = (
 			change("AgentDisconnect", headers, (actor) => board.disconnectAgent(id, actor)),
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
 
-		TaskList: ({ filter, order, after, take }, { headers }) =>
-			read("TaskList", headers, () =>
-				board.tasks.list(filter, {
+		IssueList: ({ filter, order, after, take }, { headers }) =>
+			read("IssueList", headers, () =>
+				board.issues.list(filter, {
 					take,
 					...(order === undefined ? {} : { order }),
 					...(after === undefined ? {} : { after }),
 				}),
 			),
-		TaskCounts: ({ filter }, { headers }) =>
-			read("TaskCounts", headers, () => board.tasks.counts(filter)),
-		TaskGet: ({ number }, { headers }) =>
-			read("TaskGet", headers, () => {
-				const task = found(board.tasks.byNumber(number))
-				const original = task.original === null ? undefined : board.tasks.get(task.original)
-				const parent = task.parent === null ? undefined : board.tasks.get(task.parent)
+		IssueCounts: ({ filter }, { headers }) =>
+			read("IssueCounts", headers, () => board.issues.counts(filter)),
+		IssueGet: ({ number }, { headers }) =>
+			read("IssueGet", headers, () => {
+				const issue = found(board.issues.byNumber(number))
+				const original = issue.original === null ? undefined : board.issues.get(issue.original)
+				const parent = issue.parent === null ? undefined : board.issues.get(issue.parent)
 				return {
-					task,
-					history: board.activity("task", task.id),
-					outside: board.outside("task", task.id).filter((field) => field !== "archived"),
+					issue,
+					history: board.activity("issue", issue.id),
+					outside: board.outside("issue", issue.id).filter((field) => field !== "archived"),
 					original:
 						original === undefined
 							? null
 							: { id: original.id, number: original.number, title: original.title },
-					duplicates: board.tasks.duplicatesOf(task.id),
+					duplicates: board.issues.duplicatesOf(issue.id),
 					parent:
 						parent === undefined
 							? null
 							: { id: parent.id, number: parent.number, title: parent.title },
-					subtasks: board.tasks.subtasksOf(task.id),
-					links: board.links.of("task", task.id),
+					subIssues: board.issues.subIssuesOf(issue.id),
+					links: board.links.of("issue", issue.id),
 				}
 			}),
-		TaskFile: ({ task, key }, { headers }) =>
-			change("TaskFile", headers, (actor) => board.tasks.file(task, actor, key)),
-		TaskImport: ({ task, key }, { headers }) =>
-			change("TaskImport", headers, (actor) => {
-				personOnly("ImportTask", actor)
-				return board.tasks.import(task, { ...actor, door: "import" }, key)
+		IssueFile: ({ issue, key }, { headers }) =>
+			change("IssueFile", headers, (actor) => board.issues.file(issue, actor, key)),
+		IssueImport: ({ issue, key }, { headers }) =>
+			change("IssueImport", headers, (actor) => {
+				personOnly("ImportIssue", actor)
+				return board.issues.import(issue, { ...actor, door: "import" }, key)
 			}),
-		TaskEdit: ({ id, field, was, to, key }, { headers }) =>
-			change("TaskEdit", headers, (actor) => board.tasks.edit(id, field, was, to, actor, key)),
+		IssueEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("IssueEdit", headers, (actor) => board.issues.edit(id, field, was, to, actor, key)),
 
 		ProjectList: ({ filter, after, take }, { headers }) =>
 			read("ProjectList", headers, () =>
@@ -212,8 +212,8 @@ export const handlers = (
 			change("ProjectEdit", headers, (actor) =>
 				board.projects.edit(id, field, was, to, actor, key),
 			),
-		TaskPurge: ({ id, key }, { headers }) =>
-			change("TaskPurge", headers, (actor) => board.tasks.purge(id, actor, key)),
+		IssuePurge: ({ id, key }, { headers }) =>
+			change("IssuePurge", headers, (actor) => board.issues.purge(id, actor, key)),
 		ProjectPurge: ({ id, key }, { headers }) =>
 			change("ProjectPurge", headers, (actor) => board.projects.purge(id, actor, key)),
 
@@ -403,12 +403,12 @@ export const handlers = (
 			}),
 		UpdateImport: ({ update, key }, { headers }) =>
 			change("UpdateImport", headers, (actor) => {
-				personOnly("ImportTask", actor)
+				personOnly("ImportIssue", actor)
 				return board.updates.import(update, { ...actor, door: "import" }, key)
 			}),
 		MessageImport: ({ message, key }, { headers }) =>
 			change("MessageImport", headers, (actor) => {
-				personOnly("ImportTask", actor)
+				personOnly("ImportIssue", actor)
 				return board.messages.import(message, { ...actor, door: "import" }, key)
 			}),
 		EmojiSet: ({ message, emoji, on }, { headers }) =>

@@ -8,9 +8,9 @@ import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { isMember } from "./Members.ts"
-import type { Task, TaskChange, Person } from "./Task.ts"
-import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Task.ts"
-import { taskFields, personGlyph, taskKeyFor } from "./fields.ts"
+import type { Issue, IssueChange, Person } from "./Issue.ts"
+import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
+import { issueFields, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 import { text } from "./text.stylex.ts"
@@ -46,30 +46,30 @@ export interface PaletteEntry {
 	readonly key: string | undefined
 	readonly does:
 		| { readonly step: Exclude<PaletteStep, "commands"> }
-		| { readonly change: TaskChange }
+		| { readonly change: IssueChange }
 }
 
 const glyphOf = (key: "status" | "priority", value: string) =>
-	taskFields.find((f) => f.key === key)?.options?.find((o) => o.value === value)?.glyph
+	issueFields.find((f) => f.key === key)?.options?.find((o) => o.value === value)?.glyph
 
 const digit = (index: number) => (index < 9 ? String(index + 1) : undefined)
 
 export const paletteEntries = (
 	state: PaletteState,
-	selected: ReadonlyArray<Task>,
+	selected: ReadonlyArray<Issue>,
 	people: ReadonlyArray<Person>,
 	me: Person | undefined,
 	projects: ReadonlyArray<Project>,
 ): ReadonlyArray<PaletteEntry> => {
 	switch (state.step) {
 		case "commands": {
-			const allMine = me !== undefined && selected.every((task) => task.assignee === me.email)
+			const allMine = me !== undefined && selected.every((issue) => issue.assignee === me.email)
 			return [
 				{
 					id: "assign",
 					label: "Assign to…",
 					glyph: "none",
-					key: taskKeyFor("assignee"),
+					key: issueKeyFor("assignee"),
 					does: { step: "assignee" },
 				},
 				...(me === undefined
@@ -87,27 +87,27 @@ export const paletteEntries = (
 					id: "status",
 					label: "Change status…",
 					glyph: glyphOf("status", "in_progress"),
-					key: taskKeyFor("status"),
+					key: issueKeyFor("status"),
 					does: { step: "status" },
 				},
 				{
 					id: "priority",
 					label: "Set priority…",
 					glyph: glyphOf("priority", "high"),
-					key: taskKeyFor("priority"),
+					key: issueKeyFor("priority"),
 					does: { step: "priority" },
 				},
 				{
 					id: "project",
 					label: "Move to project…",
 					glyph: projectRing("started"),
-					key: taskKeyFor("project"),
+					key: issueKeyFor("project"),
 					does: { step: "project" },
 				},
 			]
 		}
 		// Projects and people have no key: their names are typed to find them, and a name
-		// may start with a digit. A key there would move every selected task on the first letter.
+		// may start with a digit. A key there would move every selected issue on the first letter.
 		case "project":
 			return [
 				{
@@ -269,7 +269,7 @@ export const ActionsPalette = <M>(
 ) => {
 	const shown = shownEntries(entries, state.query)
 	const highlight = Math.min(state.highlight, Math.max(0, shown.length - 1))
-	const count = `${state.items.length} ${state.items.length === 1 ? "task" : "tasks"}`
+	const count = `${state.items.length} ${state.items.length === 1 ? "issue" : "issues"}`
 	const listId = h.id("palette")
 	const keys = ({ key }: { readonly key: string }) => {
 		if (key === "ArrowDown") {

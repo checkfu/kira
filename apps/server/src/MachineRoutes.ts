@@ -38,7 +38,7 @@ import * as Schema from "effect/Schema"
  * its row then. A sign-in that is never used leaves nothing behind.
  *
  * A machine acts as nobody but its owner, and only to say where a session's
- * terminal is and how it stands. It reads no task, message or file, and nothing of a terminal
+ * terminal is and how it stands. It reads no issue, message or file, and nothing of a terminal
  * passes through here. Of projects it learns an id and a name: the ones its sessions are filed
  * under, and one its person names to it, so it can keep a folder of its own for each.
  */

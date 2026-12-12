@@ -3,8 +3,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { TaskCounts } from "./Kira.ts"
-import type { Status } from "./Task.ts"
+import { IssueCounts } from "./Kira.ts"
+import type { Status } from "./Issue.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
@@ -15,13 +15,13 @@ const styles = stylex.create({
 
 const TRIAGE: Status = "triage"
 
-/** How many tasks wait in triage, beside its link; nothing when none do. */
+/** How many issues wait in triage, beside its link; nothing when none do. */
 export const TriageCount = Html.component({
 	name: "TriageCount",
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
 	queries: {
-		counts: { query: TaskCounts, args: () => ({ filter: { statuses: [TRIAGE] } }) },
+		counts: { query: IssueCounts, args: () => ({ filter: { statuses: [TRIAGE] } }) },
 	},
 }).make({
 	init: () => ({}),

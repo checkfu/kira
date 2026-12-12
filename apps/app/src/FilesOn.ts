@@ -49,14 +49,14 @@ const shownOf = (file: File) => ({
 })
 
 /**
- * The files on a task, a project or a message: each opens, a picture shows
+ * The files on an issue, a project or a message: each opens, a picture shows
  * its thumbnail, and Remove takes one off. Add, a drop anywhere on the page
  * or a pasted screenshot uploads more.
  */
 export const FilesOn = Html.component({
 	name: "FilesOn",
 	props: Schema.Struct({
-		homeType: Schema.Literals(["task", "project", "message"]),
+		homeType: Schema.Literals(["issue", "project", "message"]),
 		home: Schema.String,
 	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),

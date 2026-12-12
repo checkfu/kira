@@ -7,11 +7,11 @@ import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import type { Person } from "./Task.ts"
-import { Priority, Status, Email, ProjectId } from "./Task.ts"
+import type { Person } from "./Issue.ts"
+import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Project } from "./Project.ts"
-import type { PickerKey } from "./TaskPickers.ts"
-import { closedPicker, TaskPickers, PickerState, pickedChange } from "./TaskPickers.ts"
+import type { PickerKey } from "./IssuePickers.ts"
+import { closedPicker, IssuePickers, PickerState, pickedChange } from "./IssuePickers.ts"
 
 const Form = {
 	title: Schema.String,
@@ -109,7 +109,7 @@ const styles = stylex.create({
 	},
 })
 
-export const NewTaskDialog = <M>(
+export const NewIssueDialog = <M>(
 	h: Html.H<M>,
 	draft: Draft,
 	people: ReadonlyArray<Person>,
@@ -120,10 +120,10 @@ export const NewTaskDialog = <M>(
 	const form = draft._tag === "Closed" ? writing() : draft
 	const saving = draft._tag === "Saving"
 	return Dialog(h, {
-		key: "new-task",
+		key: "new-issue",
 		open: draft._tag !== "Closed",
 		onOpenChange: messages.opened,
-		title: "New task",
+		title: "New issue",
 		hideTitle: true,
 		size: "lg",
 		style: styles.dialog,
@@ -133,8 +133,8 @@ export const NewTaskDialog = <M>(
 			h.input
 				.attrs({
 					name: "title",
-					placeholder: "Task title",
-					"aria-label": "Task title",
+					placeholder: "Issue title",
+					"aria-label": "Issue title",
 					autofocus: "",
 					...sx(styles.title),
 				})
@@ -152,7 +152,7 @@ export const NewTaskDialog = <M>(
 				.value(form.description)
 				.on("input", ({ value }) => messages.typedDescription(value)),
 			h.div.attrs(sx(styles.footer)).children(
-				TaskPickers(h, {
+				IssuePickers(h, {
 					status: form.status,
 					priority: form.priority,
 					assignee: form.assignee,
@@ -170,7 +170,7 @@ export const NewTaskDialog = <M>(
 				}),
 				Button(h, { tone: "primary", type: "submit", style: styles.create })
 					.disabled(saving || form.title.trim() === "")
-					.children(saving ? "Creating…" : "Create task"),
+					.children(saving ? "Creating…" : "Create issue"),
 			),
 			form._tag === "Writing" &&
 				form.error !== null &&

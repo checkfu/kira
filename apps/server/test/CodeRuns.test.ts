@@ -38,7 +38,7 @@ const started = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", ada)
 	board.projects.create({ id: "p", title: "Launch", description: "Ship it." }, ada, "k1")
-	board.tasks.file({ id: "t", title: "Write the page", project: "p" }, ada, "k2")
+	board.issues.file({ id: "t", title: "Write the page", project: "p" }, ada, "k2")
 	const session = board.code.start(
 		{ id: "s1", title: "Go", prompt: "Build it", project: "p", harness: "pi", model: "m" },
 		ada,

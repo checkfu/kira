@@ -150,15 +150,15 @@ describe("docs", () => {
 		assert.strictEqual(docs.get("e")?.text, "Same.")
 	})
 
-	it("sits at the top, on a task or under a doc, five levels at most and never under itself", () => {
+	it("sits at the top, on an issue or under a doc, five levels at most and never under itself", () => {
 		const made = board()
-		const { docs, tasks, projects } = made
+		const { docs, issues, projects } = made
 		projects.create({ id: "p", title: "Launch" }, ada(), key())
-		tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		issues.file({ id: "t", title: "Fix" }, ada(), key())
 		docs.create({ id: "top", title: "Top", project: "p" }, ada(), key())
 		docs.create({ id: "a", title: "A", home: "doc:top" }, ada(2000), key())
-		docs.create({ id: "on", title: "On a task", home: "task:t" }, ada(), key())
-		// a doc under another shows its top's project; one on a task has none
+		docs.create({ id: "on", title: "On an issue", home: "issue:t" }, ada(), key())
+		// a doc under another shows its top's project; one on an issue has none
 		assert.strictEqual(docs.get("a")?.project, "p")
 		assert.strictEqual(docs.get("on")?.project, null)
 		assert.deepStrictEqual(
@@ -166,7 +166,7 @@ describe("docs", () => {
 			["top", "a"],
 		)
 		assert.deepStrictEqual(
-			docs.list({ task: "t" }).map((doc) => doc.id),
+			docs.list({ issue: "t" }).map((doc) => doc.id),
 			["on"],
 		)
 		// only the top names a project; nothing sits under what isn't there, or under itself
@@ -254,11 +254,11 @@ describe("docs", () => {
 		)
 	})
 
-	it("erasing a doc takes its text, its versions and its words; a task's docs go with the task", () => {
+	it("erasing a doc takes its text, its versions and its words; an issue's docs go with the issue", () => {
 		const sql = memory()
 		const made = makeBoard(sql)
 		made.people.join(ADA, "Ada", person(ADA, 1))
-		const { docs, tasks } = made
+		const { docs, issues } = made
 		const start = docs.create(
 			{ id: "d", title: "Secret plan", text: "The first secret." },
 			ada(),
@@ -283,13 +283,13 @@ describe("docs", () => {
 		assert.notInclude(left, "secret")
 		assert.notInclude(left, "Secret")
 		assert.deepStrictEqual(docs.list({ text: "secret", archived: true }), [])
-		// a task's docs, and the docs under them, are erased with the task
-		tasks.file({ id: "t", title: "Fix" }, ada(), key())
+		// an issue's docs, and the docs under them, are erased with the issue
+		issues.file({ id: "t", title: "Fix" }, ada(), key())
 		docs.create({ id: "on", title: "On it", text: "Hidden words." }, ada(), key())
-		docs.edit("on", "home", null, "task:t", ada(), key())
+		docs.edit("on", "home", null, "issue:t", ada(), key())
 		docs.create({ id: "deeper", title: "Deeper", home: "doc:on" }, ada(), key())
-		tasks.edit("t", "archived", false, true, ada(40 * MINUTE), key())
-		tasks.purge("t", ada(41 * MINUTE), key())
+		issues.edit("t", "archived", false, true, ada(40 * MINUTE), key())
+		issues.purge("t", ada(41 * MINUTE), key())
 		assert.isUndefined(docs.get("on"))
 		assert.isUndefined(docs.get("deeper"))
 		assert.notInclude(JSON.stringify(sql.all("SELECT * FROM doc_versions")), "Hidden")

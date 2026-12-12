@@ -20,8 +20,8 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
-import type { Actor, Person } from "./Task.ts"
-import { taskKey } from "./Task.ts"
+import type { Actor, Person } from "./Issue.ts"
+import { issueKey } from "./Issue.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
 import { percentOf, progressOf, projectStatusLabel } from "./Project.ts"
 import {
@@ -37,12 +37,18 @@ import {
 import { ActivityFeed } from "./ActivityFeed.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
-import { OPEN } from "@kira/board/Tasks"
-import type { TaskListed } from "@kira/board/Tasks"
+import { OPEN } from "@kira/board/Issues"
+import type { IssueListed } from "@kira/board/Issues"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
-import { AppRoute, projectHref, projectTasksHref, projectUpdatesHref, taskHref } from "./routes.ts"
+import {
+	AppRoute,
+	projectHref,
+	projectIssuesHref,
+	projectUpdatesHref,
+	issueHref,
+} from "./routes.ts"
 
 /** What still needs doing: the statuses Overview lists. */
 const OPEN_SHOWN = 8
@@ -64,11 +70,11 @@ import {
 	People,
 	ProjectGet,
 	UpdatesOf,
-	Tasks,
-	loadedTasks,
+	Issues,
+	loadedIssues,
 	Projects,
 	refusedAs,
-	TaskCounts,
+	IssueCounts,
 	GetMe,
 	prefixShown,
 	ON_ITS_PAGE,
@@ -137,7 +143,7 @@ const styles = stylex.create({
 		padding: 0,
 		listStyle: "none",
 	},
-	openTask: {
+	openIssue: {
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
@@ -235,14 +241,14 @@ export const ProjectPage = Html.component({
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
 		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
 		open: {
-			query: Tasks,
+			query: Issues,
 			args: ({ props }) => ({
 				filter: { project: props.id, statuses: OPEN },
 				order: "board" as const,
 			}),
 		},
-		// How many of the project's tasks have each status: its progress, without its tasks.
-		counts: { query: TaskCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
+		// How many of the project's issues have each status: its progress, without its issues.
+		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
 	},
@@ -357,7 +363,7 @@ export const ProjectPage = Html.component({
 							prefixShown(h.queries.me),
 							byStatus,
 							Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
-							loadedTasks(h.queries.open),
+							loadedIssues(h.queries.open),
 							nowOf(h),
 						),
 				}),
@@ -395,36 +401,38 @@ const latestView = (
 					),
 		)
 
-/** The tasks still to do in the project, the first few, each linked. */
+/** The issues still to do in the project, the first few, each linked. */
 const openView = (
 	h: Html.H<ProjectPageMessage>,
 	projectId: string,
-	open: ReadonlyArray<TaskListed>,
+	open: ReadonlyArray<IssueListed>,
 	prefix: string,
 ) =>
 	h.section.attrs({ "aria-labelledby": "open-heading", ...sx(styles.progress) }).children(
 		h.div
 			.attrs(sx(styles.progressHead))
 			.children(
-				h.h2.attrs({ id: "open-heading", ...sx(styles.progressTitle) }).children("Open tasks"),
+				h.h2.attrs({ id: "open-heading", ...sx(styles.progressTitle) }).children("Open issues"),
 				h.a
-					.attrs({ href: projectTasksHref(projectId), ...sx(styles.progressLink) })
-					.children("All tasks →"),
+					.attrs({ href: projectIssuesHref(projectId), ...sx(styles.progressLink) })
+					.children("All issues →"),
 			),
 		open.length === 0
 			? h.p.attrs(sx(styles.latestEmpty)).children("Nothing open.")
 			: h.ul.attrs(sx(styles.openList)).children(
-					...open.slice(0, OPEN_SHOWN).map((task) => {
-						const glyph = statusField.options?.find((option) => option.value === task.status)?.glyph
+					...open.slice(0, OPEN_SHOWN).map((issue) => {
+						const glyph = statusField.options?.find(
+							(option) => option.value === issue.status,
+						)?.glyph
 						return h.li
-							.key(task.id)
+							.key(issue.id)
 							.children(
 								h.a
-									.attrs({ href: taskHref(prefix, task), ...sx(styles.openTask) })
+									.attrs({ href: issueHref(prefix, issue), ...sx(styles.openIssue) })
 									.children(
 										glyph === undefined ? null : GlyphView(h, glyph, 14),
-										h.span.attrs(sx(styles.openKey)).children(taskKey(prefix, task)),
-										h.span.attrs(sx(styles.openTitle)).children(task.title),
+										h.span.attrs(sx(styles.openKey)).children(issueKey(prefix, issue)),
+										h.span.attrs(sx(styles.openTitle)).children(issue.title),
 									),
 							)
 					}),
@@ -447,8 +455,8 @@ const progressView = (
 				.children(
 					h.h2.attrs({ id: "progress-heading", ...sx(styles.progressTitle) }).children("Progress"),
 					h.a
-						.attrs({ href: projectTasksHref(project.id), ...sx(styles.progressLink) })
-						.children(`View tasks →`),
+						.attrs({ href: projectIssuesHref(project.id), ...sx(styles.progressLink) })
+						.children(`View issues →`),
 				),
 			h.div
 				.attrs({
@@ -518,7 +526,7 @@ const projectView = (
 	prefix: string,
 	byStatus: Readonly<Record<string, number>>,
 	latest: Update | undefined,
-	open: ReadonlyArray<TaskListed>,
+	open: ReadonlyArray<IssueListed>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>

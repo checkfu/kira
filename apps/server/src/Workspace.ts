@@ -240,5 +240,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 	),
 ) {}
 
+/**
+ * The name of the one workspace's object. A new name is a new, empty database: this one
+ * began when tasks became issues, and was filled from a backup of the one before.
+ */
+const WORKSPACE = "kira"
+
 /** The one workspace this server holds. */
-export const workspace = Effect.map(Workspace, (objects) => () => objects.getByName("workspace"))
+export const workspace = Effect.map(Workspace, (objects) => () => objects.getByName(WORKSPACE))

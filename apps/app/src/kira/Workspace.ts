@@ -15,7 +15,7 @@ import {
 	held,
 	refreshed,
 } from "./Client.ts"
-import { TaskCounts, TaskGet, ProjectGet, Tasks, Projects } from "./Tasks.ts"
+import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 
 export class SignedOut extends Schema.TaggedError<SignedOut, { readonly brand: unique symbol }>()(
 	"SignedOut",
@@ -179,12 +179,12 @@ export class WithdrawInvite extends UiRpc.CommandService<WithdrawInvite>()("kira
 	invalidates: () => [People],
 }) {}
 
-/** Removes a member: their agents disconnect, their tasks are unassigned, their projects left without a lead. */
+/** Removes a member: their agents disconnect, their issues are unassigned, their projects left without a lead. */
 export class RemovePerson extends Command.Service<RemovePerson>()("kira/RemovePerson", {
 	args: { email: Schema.String },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: () => [People, Agents, Tasks, TaskCounts, Projects, TaskGet, ProjectGet],
+	invalidates: () => [People, Agents, Issues, IssueCounts, Projects, IssueGet, ProjectGet],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(

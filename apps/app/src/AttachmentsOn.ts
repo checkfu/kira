@@ -30,13 +30,13 @@ export const titleOfAddress = (address: string) => {
 }
 
 /**
- * Another app's things on a task or a project: each opens its address in a
+ * Another app's things on an issue or a project: each opens its address in a
  * new tab, with its app's host beside it. "Add link" attaches one; Remove
  * detaches it, which history can put back.
  */
 export const AttachmentsOn = Html.component({
 	name: "AttachmentsOn",
-	props: Schema.Struct({ homeType: Schema.Literals(["task", "project"]), home: Schema.String }),
+	props: Schema.Struct({ homeType: Schema.Literals(["issue", "project"]), home: Schema.String }),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: AttachmentsMessage,
 	queries: {

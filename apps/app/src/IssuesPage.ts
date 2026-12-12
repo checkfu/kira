@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { TaskFilter } from "@kira/board/Tasks"
+import type { IssueFilter } from "@kira/board/Issues"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -26,13 +26,13 @@ import {
 	nothingChosen,
 	picked,
 } from "./FilterBar.ts"
-import { BOARD_COLUMNS, TaskBoard } from "./TaskBoard.ts"
-import { changeOf, listFields, TASK_KEYS, toItem } from "./fields.ts"
-import type { Status as StatusType } from "./Task.ts"
-import { Status, taskKey } from "./Task.ts"
-import type { Writing } from "./NewTask.ts"
-import { closedDraft, DraftSchema, NewTaskDialog, pick, writing } from "./NewTask.ts"
-import { closedPicker, openPicker, PickerKey } from "./TaskPickers.ts"
+import { BOARD_COLUMNS, IssueBoard } from "./IssueBoard.ts"
+import { changeOf, listFields, ISSUE_KEYS, toItem } from "./fields.ts"
+import type { Status as StatusType } from "./Issue.ts"
+import { Status, issueKey } from "./Issue.ts"
+import type { Writing } from "./NewIssue.ts"
+import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
 import { AppRoute, projectHref } from "./routes.ts"
@@ -40,20 +40,20 @@ import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
 	countsOf,
-	editTask,
-	hasMoreTasks,
-	loadedTasks,
+	editIssue,
+	hasMoreIssues,
+	loadedIssues,
 	totalOf,
 	liveProjectsOf,
 	projectsOf,
 	failureText,
-	FileTask,
+	FileIssue,
 	GetMe,
 	People,
 	peopleOf,
 	Projects,
-	TaskCounts,
-	Tasks,
+	IssueCounts,
+	Issues,
 	NOT_LOADED,
 	readFailed,
 	prefixShown,
@@ -64,7 +64,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 
-export const TasksPageMessage = UiSchema.TaggedEnum({
+export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
 	ChangedComposer: { open: Schema.Boolean },
 	ComposedInGroup: { group: Schema.String },
@@ -74,10 +74,10 @@ export const TasksPageMessage = UiSchema.TaggedEnum({
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
-	SubmittedNewTask: {},
-	CreatedTask: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	SubmittedNewIssue: {},
+	CreatedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
 	FreshFaded: { id: Schema.String },
-	FailedCreateTask: { reason: Schema.String },
+	FailedCreateIssue: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
 	ClosedPalette: {},
@@ -100,12 +100,12 @@ const FRESH_FOR = "2 seconds"
 
 /** Lets go of a just-added row after a moment, so only the newest stands out. */
 const FadeFresh = Command.make("FadeFresh", { args: { id: Schema.String } }, ({ id }) =>
-	Effect.sleep(FRESH_FOR).pipe(Effect.as(TasksPageMessage.FreshFaded({ id }))),
+	Effect.sleep(FRESH_FOR).pipe(Effect.as(IssuesPageMessage.FreshFaded({ id }))),
 )
 
-const fileTask = (draft: Writing) => {
-	return FileTask.make({
-		task: {
+const fileIssue = (draft: Writing) => {
+	return FileIssue.make({
+		issue: {
 			title: draft.title.trim(),
 			description: draft.description,
 			status: draft.status,
@@ -115,9 +115,9 @@ const fileTask = (draft: Writing) => {
 		},
 	}).pipe(
 		Command.match({
-			onSuccess: (task) =>
-				TasksPageMessage.CreatedTask({ id: task.id, number: task.number, title: task.title }),
-			onFailure: (failure) => TasksPageMessage.FailedCreateTask({ reason: failureText(failure) }),
+			onSuccess: (issue) =>
+				IssuesPageMessage.CreatedIssue({ id: issue.id, number: issue.number, title: issue.title }),
+			onFailure: (failure) => IssuesPageMessage.FailedCreateIssue({ reason: failureText(failure) }),
 		}),
 	)
 }
@@ -125,7 +125,7 @@ const fileTask = (draft: Writing) => {
 type Tab = "all" | "active" | "backlog"
 
 const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
-	{ tab: "all", label: "All tasks" },
+	{ tab: "all", label: "All issues" },
 	{ tab: "active", label: "Active" },
 	{ tab: "backlog", label: "Backlog" },
 ]
@@ -135,27 +135,27 @@ const statusesOf = (tab: Tab): ReadonlyArray<StatusType> | undefined =>
 	tab === "all" ? undefined : tab === "backlog" ? ["backlog"] : ["todo", "in_progress", "in_review"]
 
 /** Whether the page shows a board: Triage is always a list. */
-const onBoard = (list: TaskList, layout: "list" | "board") =>
+const onBoard = (list: IssueList, layout: "list" | "board") =>
 	layout === "board" && list !== "triage"
 
-/** Which tasks the page lists: a project's, or every one. */
+/** Which issues the page lists: a project's, or every one. */
 const within = (project: string | null) => (project === null ? {} : { project })
 
-/** The lists the page shows: every task, the ones assigned to me, or triage. */
-const TaskList = Schema.Literals(["all", "mine", "triage"])
-type TaskList = typeof TaskList.Type
+/** The lists the page shows: every issue, the ones assigned to me, or triage. */
+const IssueList = Schema.Literals(["all", "mine", "triage"])
+type IssueList = typeof IssueList.Type
 
-const TITLES: Record<TaskList, string> = { all: "Tasks", mine: "My tasks", triage: "Triage" }
+const TITLES: Record<IssueList, string> = { all: "Issues", mine: "My issues", triage: "Triage" }
 
 /**
  * The filter a list reads with, before its tab: undefined while "mine" waits
  * to know who I am.
  */
 const listFilter = (
-	props: { readonly project: string | null; readonly list: TaskList },
+	props: { readonly project: string | null; readonly list: IssueList },
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 	chosen: Chosen,
-): TaskFilter | undefined => {
+): IssueFilter | undefined => {
 	// what the reader chose narrows the list; what the list itself is (a project, mine, triage) holds
 	const base = { ...filterOf(chosen), ...within(props.project) }
 	switch (props.list) {
@@ -169,7 +169,7 @@ const listFilter = (
 }
 
 const styles = stylex.create({
-	newTask: {
+	newIssue: {
 		color: { default: color.muted, ":hover": color.fg },
 		fontSize: text.base,
 		fontWeight: 500,
@@ -186,14 +186,14 @@ const styles = stylex.create({
 
 const projectOf = (id: string | null) => (id === null ? null : id)
 
-export const TasksPage = Html.component({
-	name: "TasksPage",
+export const IssuesPage = Html.component({
+	name: "IssuesPage",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
-	/** The project whose tasks to list, or null for every task. */
+	/** The project whose issues to list, or null for every issue. */
 	props: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
-		list: TaskList,
+		list: IssueList,
 		/** from the address (`?view=board`), so a link and a reload keep it */
 		layout: Schema.Literals(["list", "board"]),
 		/** the saved view this page shows: the list starts as it was saved */
@@ -214,12 +214,12 @@ export const TasksPage = Html.component({
 		chosen: Chosen,
 		filterMenu: FilterMenu,
 	}),
-	message: TasksPageMessage,
+	message: IssuesPageMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
-		tasks: {
-			query: Tasks,
+		issues: {
+			query: Issues,
 			args: ({ props, model, queries }) => {
 				const filter = listFilter(props, queries.me, model.chosen)
 				// triage is one status, oldest first; the other lists take the tab's statuses
@@ -241,7 +241,7 @@ export const TasksPage = Html.component({
 		},
 		// What each group's header says: the list holds only its first pages.
 		counts: {
-			query: TaskCounts,
+			query: IssueCounts,
 			args: ({ props, model, queries }) => {
 				const filter = listFilter(props, queries.me, model.chosen)
 				return filter === undefined ? undefined : { filter }
@@ -263,16 +263,16 @@ export const TasksPage = Html.component({
 	}),
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
-		const loaded = () => loadedTasks($.queries.tasks)
+		const loaded = () => loadedIssues($.queries.issues)
 		const people = () => peopleOf($.queries.people)
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
-		const selectedTasks = (items: ReadonlyArray<string>) =>
-			loaded().filter((task) => items.includes(task.id))
+		const selectedIssues = (items: ReadonlyArray<string>) =>
+			loaded().filter((issue) => items.includes(issue.id))
 		const palette = (part: Partial<PaletteStateType>) =>
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
 		const draft = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
-		return TasksPageMessage.match(message, {
+		return IssuesPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
 			// the layout lives in the address: choosing one replaces it, and the page follows
 			ChoseLayout: ({ layout }) => {
@@ -285,11 +285,11 @@ export const TasksPage = Html.component({
 						view !== undefined
 							? AppRoute.View({ params: { id: view.id }, search: { layout } })
 							: project !== null
-								? AppRoute.ProjectTasks({ params: { id: project }, search })
+								? AppRoute.ProjectIssues({ params: { id: project }, search })
 								: list === "mine"
-									? AppRoute.MyTasks({ search })
-									: AppRoute.Tasks({ search }),
-					).pipe(Command.as(TasksPageMessage.Went())),
+									? AppRoute.MyIssues({ search })
+									: AppRoute.Issues({ search }),
+					).pipe(Command.as(IssuesPageMessage.Went())),
 				)
 			},
 			Went: () => $.model,
@@ -329,28 +329,28 @@ export const TasksPage = Html.component({
 			TypedQuery: ({ query }) =>
 				draft((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
 			PickedChoice: ({ value }) => draft((d) => pick(d, value)),
-			SubmittedNewTask: () => {
+			SubmittedNewIssue: () => {
 				const d = $.model.draft
 				if (d._tag !== "Writing" || d.title.trim() === "") {
 					return $.model
 				}
 				const { picker: _, error: __, ...form } = d
-				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileTask(d))
+				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileIssue(d))
 			},
-			CreatedTask: ({ id, number, title }) =>
+			CreatedIssue: ({ id, number, title }) =>
 				$.evolve({ draft: closedDraft, fresh: (fresh) => [...fresh, id] })
 					.send(
 						ToastProvider,
 						showToast({
 							id: `filed:${id}`,
-							title: `Filed ${taskKey(prefixShown($.queries.me), { number })}`,
+							title: `Filed ${issueKey(prefixShown($.queries.me), { number })}`,
 							description: title,
 							variant: "success",
 						}),
 					)
 					.run(FadeFresh.make({ id })),
 			FreshFaded: ({ id }) => $.evolve({ fresh: (fresh) => fresh.filter((f) => f !== id) }),
-			FailedCreateTask: ({ reason }) =>
+			FailedCreateIssue: ({ reason }) =>
 				$.evolve({
 					draft: (d) =>
 						d._tag === "Saving"
@@ -369,7 +369,7 @@ export const TasksPage = Html.component({
 				}
 				const entry = paletteEntries(
 					open,
-					selectedTasks(open.items),
+					selectedIssues(open.items),
 					people(),
 					me(),
 					liveProjectsOf($.queries.projects),
@@ -382,13 +382,13 @@ export const TasksPage = Html.component({
 				}
 				const change = entry.does.change
 				const requests = loaded()
-					.filter((task) => open.items.includes(task.id))
+					.filter((issue) => open.items.includes(issue.id))
 					// named by the row and by how many edits this page has made: the list of outcomes only grows
 					.map((shown) => ({ shown, request: `bulk:${shown.id}:${$.model.outcomes.length}` }))
 				return $.evolve({
 					palette: null,
 					outcomes: (o) => [...o, ...requests.map(({ request }) => pending(request))],
-				}).run(...requests.map(({ shown, request }) => editTask(request, shown, change)))
+				}).run(...requests.map(({ shown, request }) => editIssue(request, shown, change)))
 			},
 			RequestedEdit: ({ request, item, key, value }) => {
 				const change = changeOf(key, value)
@@ -397,18 +397,18 @@ export const TasksPage = Html.component({
 						outcomes: (o) => [...o, refused(request, "That value can't be set here.")],
 					})
 				}
-				const shown = loaded().find((task) => task.id === item)
+				const shown = loaded().find((issue) => issue.id === item)
 				if (shown === undefined) {
 					return $.evolve({
 						outcomes: (o) => [...o, refused(request, REFUSALS.NotFound)],
 					})
 				}
 				return $.evolve({ outcomes: (o) => [...o, pending(request)] }).run(
-					editTask(request, shown, change),
+					editIssue(request, shown, change),
 				)
 			},
 			RequestedMore: () =>
-				hasMoreTasks($.queries.tasks) ? $.set($.model).loadMore("tasks") : $.model,
+				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,
 			EditSettled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: (o) =>
@@ -426,7 +426,7 @@ export const TasksPage = Html.component({
 		Head.title(
 			props.project === null
 				? TITLES[props.list]
-				: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Tasks`,
+				: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
 		),
 	],
 	view: (h, model) => {
@@ -437,7 +437,7 @@ export const TasksPage = Html.component({
 				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects)
 		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
-		const tasks = loadedTasks(h.queries.tasks)
+		const issues = loadedIssues(h.queries.issues)
 		return Page(
 			h,
 			{
@@ -447,31 +447,32 @@ export const TasksPage = Html.component({
 						: [
 								{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 								{ label: project?.title ?? "Project", href: projectHref(inProject) },
-								{ label: "Tasks" },
+								{ label: "Issues" },
 							],
-				actions: NewTaskDialog(
+				actions: NewIssueDialog(
 					h,
 					model.draft,
 					peopleOf(h.queries.people),
 					projects,
 					{
-						opened: (open) => TasksPageMessage.ChangedComposer({ open }),
-						typedTitle: (title) => TasksPageMessage.UpdatedTitle({ title }),
-						typedDescription: (description) => TasksPageMessage.UpdatedDescription({ description }),
-						openedPicker: (key) => TasksPageMessage.OpenedPicker({ key }),
-						closedPicker: TasksPageMessage.ClosedPicker(),
-						typedQuery: (query) => TasksPageMessage.TypedQuery({ query }),
-						picked: (value) => TasksPageMessage.PickedChoice({ value }),
-						submitted: TasksPageMessage.SubmittedNewTask(),
+						opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
+						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
+						typedDescription: (description) =>
+							IssuesPageMessage.UpdatedDescription({ description }),
+						openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
+						closedPicker: IssuesPageMessage.ClosedPicker(),
+						typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
+						picked: (value) => IssuesPageMessage.PickedChoice({ value }),
+						submitted: IssuesPageMessage.SubmittedNewIssue(),
 					},
 					(dialog) =>
 						dialog
-							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newTask }))
-							.children(FrameIcon(h, "plus"), "New task"),
+							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newIssue }))
+							.children(FrameIcon(h, "plus"), "New issue"),
 				),
 			},
 			inProject !== null &&
-				ProjectTabs(h, inProject, "tasks", totalOf(h.queries.counts) ?? tasks.length),
+				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),
 			// one row under the title: the views at the start; the filter and the layout at the end
 			h.div.attrs(sx(listToolbar.bar)).children(
 				h.props.list !== "triage" &&
@@ -484,7 +485,7 @@ export const TasksPage = Html.component({
 							value: model.tab,
 							options: TABS.map(({ tab, label }) => ({ value: tab, label })),
 							onChange: (value) =>
-								TasksPageMessage.ChoseTab({
+								IssuesPageMessage.ChoseTab({
 									tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
 								}),
 						}),
@@ -506,11 +507,11 @@ export const TasksPage = Html.component({
 						people: peopleOf(h.queries.people),
 						projects: projectsOf(h.queries.projects),
 						agents: agentsOf(h.queries.agents),
-						parents: tasks
-							.filter((task) => task.subtasks > 0)
-							.map((task) => ({
-								value: task.id,
-								label: `${taskKey(prefixShown(h.queries.me), task)} ${task.title}`,
+						parents: issues
+							.filter((issue) => issue.subIssues > 0)
+							.map((issue) => ({
+								value: issue.id,
+								label: `${issueKey(prefixShown(h.queries.me), issue)} ${issue.title}`,
 							})),
 						fixed: [
 							...(h.props.list === "triage" ? (["status"] as const) : []),
@@ -518,11 +519,11 @@ export const TasksPage = Html.component({
 							...(h.props.project === null ? [] : (["project"] as const)),
 						],
 						messages: {
-							opened: TasksPageMessage.OpenedFilter(),
-							closed: TasksPageMessage.ClosedFilter(),
-							typed: (query) => TasksPageMessage.TypedFilter({ query }),
-							picked: (value) => TasksPageMessage.PickedFilter({ value }),
-							removed: (field) => TasksPageMessage.RemovedFilter({ field }),
+							opened: IssuesPageMessage.OpenedFilter(),
+							closed: IssuesPageMessage.ClosedFilter(),
+							typed: (query) => IssuesPageMessage.TypedFilter({ query }),
+							picked: (value) => IssuesPageMessage.PickedFilter({ value }),
+							removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 						},
 					}),
 					h.props.list !== "triage" &&
@@ -536,14 +537,14 @@ export const TasksPage = Html.component({
 								{ value: "board", label: "Board" },
 							],
 							onChange: (value) =>
-								TasksPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" }),
+								IssuesPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" }),
 						}),
 				),
 			),
 			onBoard(h.props.list, h.props.layout)
 				? boardFilter === undefined
 					? null
-					: TaskBoard(h, {
+					: IssueBoard(h, {
 							props: {
 								filter: boardFilter,
 								statuses: BOARD_COLUMNS.filter(
@@ -558,13 +559,13 @@ export const TasksPage = Html.component({
 							props: {
 								pageKeys: true,
 								rowHeight: LIST_ROW,
-								label: "Tasks",
-								records: tasks.map(toItem(prefixShown(h.queries.me))),
-								more: hasMoreTasks(h.queries.tasks),
+								label: "Issues",
+								records: issues.map(toItem(prefixShown(h.queries.me))),
+								more: hasMoreIssues(h.queries.issues),
 								...(countsOf(h.queries.counts) === undefined
 									? {}
 									: { totals: countsOf(h.queries.counts) }),
-								loading: AsyncResult.isInitial(h.queries.tasks),
+								loading: AsyncResult.isInitial(h.queries.issues),
 								fields: listFields(
 									peopleOf(h.queries.people),
 									projectsOf(h.queries.projects),
@@ -575,22 +576,22 @@ export const TasksPage = Html.component({
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },
 									...(inProject === null ? [{ key: "project" }] : []),
-									{ key: "subtasks" },
+									{ key: "subIssues" },
 									{ key: "created" },
 									{ key: "delegate", iconOnly: true },
 									{ key: "assignee", iconOnly: true },
 								],
-								shortcuts: TASK_KEYS,
+								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],
 								barFields: false,
 								prefixAt: 1,
 								noPeekButton: true,
-								create: "New task",
-								noun: { one: "task", other: "tasks" },
-								empty: readFailed(h.queries.tasks)
-									? { title: "Couldn't load the tasks", hint: NOT_LOADED, art: "statuses" }
+								create: "New issue",
+								noun: { one: "issue", other: "issues" },
+								empty: readFailed(h.queries.issues)
+									? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
 									: {
-											title: inProject === null ? "No tasks yet" : "No tasks in this project yet",
+											title: inProject === null ? "No issues yet" : "No issues in this project yet",
 											hint: "File the first one above.",
 											art: "statuses",
 										},
@@ -598,17 +599,17 @@ export const TasksPage = Html.component({
 								outcomes: model.outcomes,
 							},
 							slots: {
-								empty: readFailed(h.queries.tasks)
-									? NotLoaded(h, { key: "not-loaded", props: { what: "the tasks" } })
+								empty: readFailed(h.queries.issues)
+									? NotLoaded(h, { key: "not-loaded", props: { what: "the issues" } })
 									: null,
 							},
 							onEmit: only({
-								RequestedEdit: (edit) => TasksPageMessage.RequestedEdit(edit),
+								RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
 								RequestedAction: ({ action, items }) =>
-									TasksPageMessage.RequestedAction({ action, items }),
-								RequestedMore: () => TasksPageMessage.RequestedMore(),
+									IssuesPageMessage.RequestedAction({ action, items }),
+								RequestedMore: () => IssuesPageMessage.RequestedMore(),
 								RequestedCreate: ({ group }) =>
-									TasksPageMessage.ComposedInGroup({ group: group ?? "" }),
+									IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
 							}),
 						}),
 					),
@@ -619,16 +620,16 @@ export const TasksPage = Html.component({
 						model.palette,
 						paletteEntries(
 							model.palette,
-							tasks.filter((task) => model.palette?.items.includes(task.id)),
+							issues.filter((issue) => model.palette?.items.includes(issue.id)),
 							peopleOf(h.queries.people),
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
 							projects,
 						),
 						{
-							closed: TasksPageMessage.ClosedPalette(),
-							typed: (query) => TasksPageMessage.TypedPalette({ query }),
-							moved: (highlight) => TasksPageMessage.MovedPalette({ highlight }),
-							chose: (id) => TasksPageMessage.ChosePalette({ id }),
+							closed: IssuesPageMessage.ClosedPalette(),
+							typed: (query) => IssuesPageMessage.TypedPalette({ query }),
+							moved: (highlight) => IssuesPageMessage.MovedPalette({ highlight }),
+							chose: (id) => IssuesPageMessage.ChosePalette({ id }),
 						},
 					),
 		)

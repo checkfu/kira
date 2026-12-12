@@ -4,7 +4,7 @@ import { AppRoute } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// Words that name a task by its key, such as KIR-12, become links to it. Only the workspace's own
+// Words that name an issue by its key, such as KIR-12, become links to it. Only the workspace's own
 // prefix counts, so "COVID-19" or "ISO-8601" stay text.
 
 const styles = stylex.create({
@@ -17,7 +17,7 @@ const styles = stylex.create({
 
 const escaped = (prefix: string) => prefix.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
-/** The text split into plain runs and the task keys in it, in order. */
+/** The text split into plain runs and the issue keys in it, in order. */
 export const keyRuns = (
 	text: string,
 	prefix: string,
@@ -38,13 +38,13 @@ export const keyRuns = (
 	return runs
 }
 
-/** The text, with each task key in it a link to that task. */
+/** The text, with each issue key in it a link to that issue. */
 export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
 	keyRuns(text, prefix).map((run) =>
 		run.key
 			? h.a
 					.attrs({
-						href: AppRoute.print(AppRoute.TaskByKey({ params: { key: run.text } })),
+						href: AppRoute.print(AppRoute.IssueByKey({ params: { key: run.text } })),
 						...sx(styles.key),
 					})
 					.children(run.text)

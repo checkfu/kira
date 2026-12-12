@@ -78,7 +78,7 @@ describe("agents", () => {
 			for: ADA,
 			door: "mcp",
 			at: 12,
-			// not trusted yet: what it writes is marked as from outside, and its new tasks wait in triage
+			// not trusted yet: what it writes is marked as from outside, and its new issues wait in triage
 			outside: true,
 			untrusted: true,
 		})
@@ -176,16 +176,16 @@ describe("agents", () => {
 })
 
 describe("members", () => {
-	it("a disconnected agent is left no work: its delegated tasks lose it, in history", () => {
+	it("a disconnected agent is left no work: its delegated issues lose it, in history", () => {
 		const made = board()
-		const { agents, tasks } = made
+		const { agents, issues } = made
 		agents.connect(CODEX, "Codex", person(ADA, 2))
-		tasks.file({ id: "t", title: "Hand off" }, person(ADA, 3), "k1")
-		tasks.edit("t", "delegate", null, CODEX, person(ADA, 4), "k2")
+		issues.file({ id: "t", title: "Hand off" }, person(ADA, 3), "k1")
+		issues.edit("t", "delegate", null, CODEX, person(ADA, 4), "k2")
 		assert.isFalse(made.disconnectAgent(CODEX, person(ADA, 5)).connected)
-		assert.strictEqual(tasks.get("t")?.delegate, null)
+		assert.strictEqual(issues.get("t")?.delegate, null)
 		assert.deepStrictEqual(
-			[made.activity("task", "t").at(-1)?.field, made.activity("task", "t").at(-1)?.by],
+			[made.activity("issue", "t").at(-1)?.field, made.activity("issue", "t").at(-1)?.by],
 			["delegate", ADA],
 		)
 	})
@@ -220,13 +220,13 @@ describe("members", () => {
 
 	it("removing a member disconnects their agents and unassigns their work, and each can be put back", () => {
 		const made = board()
-		const { people, agents, tasks, projects } = made
+		const { people, agents, issues, projects } = made
 		refused("LastPerson", () => made.removePerson(ADA, person(ADA, 2), "r0"))
 		people.invite(BOB, person(ADA, 2))
 		people.join(BOB, "Bob", person(BOB, 3))
 		agents.connect(CODEX, "Codex", person(BOB, 4))
-		tasks.file({ id: "t", title: "Bob's", assignee: BOB }, person(ADA, 5), "k1")
-		tasks.edit("t", "delegate", null, CODEX, person(BOB, 6), "k2")
+		issues.file({ id: "t", title: "Bob's", assignee: BOB }, person(ADA, 5), "k1")
+		issues.edit("t", "delegate", null, CODEX, person(BOB, 6), "k2")
 		projects.create({ id: "p", title: "Bob leads", lead: BOB }, person(ADA, 7), "k3")
 		refused("PeopleOnly", () => made.removePerson(BOB, agents.admit(BOB, CODEX, "mcp", 8), "r1"))
 		people.invite("cy@example.com", person(BOB, 8))
@@ -236,13 +236,13 @@ describe("members", () => {
 		assert.isFalse(people.has(BOB))
 		refused("NotAMember", () => agents.admit(BOB, null, "screen", 10))
 		assert.isFalse(agents.get(CODEX)?.connected)
-		assert.deepStrictEqual([tasks.get("t")?.assignee, tasks.get("t")?.delegate], [null, null])
+		assert.deepStrictEqual([issues.get("t")?.assignee, issues.get("t")?.delegate], [null, null])
 		assert.strictEqual(projects.get("p")?.lead, null)
 		// history still names them, and says who unassigned the work
 		assert.strictEqual(people.everyone(11).find((each) => each.email === BOB)?.name, "Bob")
-		assert.strictEqual(made.activity("task", "t").at(-1)?.by, ADA)
+		assert.strictEqual(made.activity("issue", "t").at(-1)?.by, ADA)
 		// nothing new is assigned to someone removed; invited again, they come back as themselves
-		refused("NotFound", () => tasks.edit("t", "assignee", null, BOB, person(ADA, 12), "k4"))
+		refused("NotFound", () => issues.edit("t", "assignee", null, BOB, person(ADA, 12), "k4"))
 		people.invite(BOB, person(ADA, 13))
 		assert.strictEqual(people.join(BOB, "Bob", person(BOB, 14)).state, "active")
 	})
@@ -278,12 +278,12 @@ describe("contacts", () => {
 
 	it("an import brings in a message as its author wrote it: a contact's, once, and nobody is told", () => {
 		const made = board()
-		const { contacts, messages, tasks } = made
+		const { contacts, messages, issues } = made
 		const importing = { ...person(ADA, 50), door: "import" as const }
-		tasks.file({ id: "t", title: "Brought over" }, person(ADA, 2), "k")
+		issues.file({ id: "t", title: "Brought over" }, person(ADA, 2), "k")
 		const said = {
 			id: "tracker:c_9",
-			homeType: "task" as const,
+			homeType: "issue" as const,
 			home: "t",
 			body: "Seen on staging too.",
 			author: "tracker:u_17",
@@ -298,7 +298,7 @@ describe("contacts", () => {
 		)
 		// a second run, with another key: the same message, nothing added
 		assert.isFalse(messages.import(said, importing, "i2").added)
-		assert.strictEqual(messages.thread("task", "t").length, 1)
+		assert.strictEqual(messages.thread("issue", "t").length, 1)
 		assert.deepStrictEqual(made.notices.inbox(ADA).entries, [])
 		// it is the contact's, not the importer's: Ada doesn't edit its words
 		refused("NotYours", () =>

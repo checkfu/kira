@@ -1,19 +1,19 @@
 import { filedOn } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
-import type { Task, TaskChange, Person } from "./Task.ts"
+import type { Issue, IssueChange, Person } from "./Issue.ts"
 import {
-	taskKey,
+	issueKey,
 	Priority,
 	PRIORITIES,
 	priorityLabel,
 	Status,
 	STATUSES,
 	statusLabel,
-} from "./Task.ts"
+} from "./Issue.ts"
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
-import { taskHref } from "./routes.ts"
+import { issueHref } from "./routes.ts"
 import type { AgentChoice } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
@@ -98,7 +98,7 @@ export const priorityField: Property = {
 	})),
 }
 
-export const taskFields: ReadonlyArray<Property> = [statusField, priorityField]
+export const issueFields: ReadonlyArray<Property> = [statusField, priorityField]
 
 const HEALTHS = [
 	{ value: "on_track", label: "On track", color: color.success },
@@ -125,26 +125,26 @@ export const healthOption = (health: string | null) =>
 
 export const toItem =
 	(prefix: string) =>
-	(task: Task): Item => ({
-		id: task.id,
-		title: task.title,
-		href: taskHref(prefix, task),
-		prefix: taskKey(prefix, task),
+	(issue: Issue): Item => ({
+		id: issue.id,
+		title: issue.title,
+		href: issueHref(prefix, issue),
+		prefix: issueKey(prefix, issue),
 		values: {
-			status: task.status,
-			priority: task.priority === "none" ? null : task.priority,
-			created: filedOn(task.createdAt),
-			assignee: task.assignee,
-			delegate: task.delegate,
-			project: task.project,
-			subtasks: task.subtasks === 0 ? null : task.subtasksDone / task.subtasks,
+			status: issue.status,
+			priority: issue.priority === "none" ? null : issue.priority,
+			created: filedOn(issue.createdAt),
+			assignee: issue.assignee,
+			delegate: issue.delegate,
+			project: issue.project,
+			subIssues: issue.subIssues === 0 ? null : issue.subIssuesDone / issue.subIssues,
 		},
 	})
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
 
-export const changeOf = (key: string, value: Value): TaskChange | undefined => {
+export const changeOf = (key: string, value: Value): IssueChange | undefined => {
 	if (key === "title" && typeof value === "string" && value.trim() !== "") {
 		return { title: value.trim() }
 	}
@@ -168,7 +168,7 @@ export const changeOf = (key: string, value: Value): TaskChange | undefined => {
 	return undefined
 }
 
-/** The project field: the projects a task can join, each with its status ring. */
+/** The project field: the projects an issue can join, each with its status ring. */
 export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 	key: "project",
 	label: "Project",
@@ -181,21 +181,21 @@ export const projectField = (projects: ReadonlyArray<Project>): Property => ({
 	})),
 })
 
-/** A field that names another task, picked from the tasks a search finds. */
-const taskField =
+/** A field that names another issue, picked from the issues a search finds. */
+const issueField =
 	(key: string, label: string, empty: string) =>
 	(candidates: ReadonlyArray<{ readonly id: string; readonly label: string }>): Property => ({
 		key,
 		label,
 		kind: "select",
 		empty,
-		options: candidates.map((task) => ({ value: task.id, label: task.label })),
+		options: candidates.map((issue) => ({ value: issue.id, label: issue.label })),
 	})
 
-/** The task a duplicate points at. */
-export const originalField = taskField("original", "Duplicate of", "Not a duplicate")
-/** The task a subtask is under. */
-export const parentField = taskField("parent", "Parent", "No parent")
+/** The issue a duplicate points at. */
+export const originalField = issueField("original", "Duplicate of", "Not a duplicate")
+/** The issue a sub-issue is under. */
+export const parentField = issueField("parent", "Parent", "No parent")
 
 export const personGlyph = (person: Person) => ({
 	_tag: "Person" as const,
@@ -210,7 +210,7 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 	kind: "person",
 	empty: "No assignee",
 	emptyAs: "ring",
-	// someone invited or removed still names the tasks they hold; no picker offers them
+	// someone invited or removed still names the issues they hold; no picker offers them
 	options: people.map((person) => ({
 		value: person.email,
 		label: person.name,
@@ -251,33 +251,33 @@ export const listFields = (
 	projects: ReadonlyArray<Project>,
 	agents: ReadonlyArray<AgentChoice> = [],
 ): ReadonlyArray<Property> => [
-	...taskFields,
+	...issueFields,
 	assigneeField(people),
-	// in a list a task with no agent shows nothing there, not a dash
+	// in a list an issue with no agent shows nothing there, not a dash
 	{ ...delegateField(agents, "all"), emptyAs: "blank" },
 	projectField(projects),
-	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
+	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 	{
-		key: "subtasks",
-		label: "Subtasks done",
+		key: "subIssues",
+		label: "Sub-issues done",
 		kind: "number",
 		format: { style: "percent", decimals: 0 },
 		empty: "",
-		readOnly: "Worked out from its subtasks",
+		readOnly: "Worked out from its sub-issues",
 	},
 ]
 
 /**
- * The keys that open a task's field, the same in the list, on the task's own
+ * The keys that open an issue's field, the same in the list, on the issue's own
  * page and in the actions palette.
  */
-export const TASK_KEYS = [
+export const ISSUE_KEYS = [
 	{ key: "s", field: "status" },
 	{ key: "p", field: "priority" },
 	{ key: "a", field: "assignee" },
 	{ key: "m", field: "project" },
 ] as const
 
-/** The key for a task's field, as the palette shows it. */
-export const taskKeyFor = (field: (typeof TASK_KEYS)[number]["field"]) =>
-	TASK_KEYS.find((entry) => entry.field === field)?.key
+/** The key for an issue's field, as the palette shows it. */
+export const issueKeyFor = (field: (typeof ISSUE_KEYS)[number]["field"]) =>
+	ISSUE_KEYS.find((entry) => entry.field === field)?.key

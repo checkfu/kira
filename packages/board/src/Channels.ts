@@ -11,7 +11,7 @@ import type { Actor } from "./Values.ts"
  * A channel: a place at the top of the workspace where people and agents
  * talk. It is a name and a topic; what is said in it are messages whose
  * home it is, so replies, emoji, files, mentions and unread counts are the
- * same parts a task's thread uses.
+ * same parts an issue's thread uses.
  *
  * Every member reads and posts in every channel: there are no private ones.
  * A channel has no owner. Any person may rename, describe, archive or

@@ -5,7 +5,7 @@ import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { containing } from "./Tasks.ts"
+import { containing } from "./Issues.ts"
 import { Day, Description, Email, Id, Priority, Title } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
@@ -49,10 +49,10 @@ export const Project = Schema.Struct({
 })
 export type Project = typeof Project.Type
 
-/** A project as lists show it, with how far along its tasks are. */
+/** A project as lists show it, with how far along its issues are. */
 export const ProjectListed = Schema.Struct({
 	...Project.mapFields(({ description: _, ...fields }) => fields).fields,
-	tasks: Schema.Int,
+	issues: Schema.Int,
 	done: Schema.Int,
 	/** Its latest live update's health; null before any. */
 	health: Schema.NullOr(Health),
@@ -99,7 +99,7 @@ export const projectType = (sql: Sql): RecordType => ({
 		}
 	},
 	hasChildren: (id) =>
-		any(sql, "SELECT 1 FROM tasks WHERE project = ? LIMIT 1", id) ||
+		any(sql, "SELECT 1 FROM issues WHERE project = ? LIMIT 1", id) ||
 		any(sql, "SELECT 1 FROM code_sessions WHERE project = ? LIMIT 1", id),
 })
 
@@ -210,7 +210,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				}),
 			),
 
-		/** Erases an archived project that no task is in. Only a person may. */
+		/** Erases an archived project that no issue is in. Only a person may. */
 		purge: (id: string, actor: Actor, key: string): void => {
 			personOnly("PurgeProject", actor)
 			records.once(key, () => {
@@ -221,7 +221,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 
 		get: (id: string) => read(id),
 
-		/** A page of projects, newest first, each with its tasks counted. */
+		/** A page of projects, newest first, each with its issues counted. */
 		list: (
 			filter: ProjectFilter,
 			page: { readonly after?: string; readonly take: number },
@@ -257,8 +257,8 @@ export const makeProjects = (sql: Sql, records: Records) => {
 				ListedRow,
 				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
-					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS tasks,
-					(SELECT COUNT(*) FROM tasks WHERE project = projects.id AND archived = 0 AND status = 'done') AS done,
+					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
+					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done,
 					${HEALTH_OF_PROJECT} AS health
 				FROM projects ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
 				ORDER BY projects.created_at DESC, projects.id DESC LIMIT ?`,

@@ -119,7 +119,7 @@ const QUERIES: Readonly<Record<Paged, string>> = {
 	projects: `query($after: String) { projects(first: ${PAGE}, after: $after) {
 		nodes { id name description createdAt creator { id } lead { id } initiatives { nodes { name } } }
 		pageInfo { hasNextPage endCursor } } }`,
-	// the oldest first, so tasks are numbered in the order they were filed: read from the end
+	// the oldest first, so issues are numbered in the order they were filed: read from the end
 	issues: `query($after: String) { issues(last: ${PAGE}, before: $after, orderBy: createdAt, includeArchived: false) {
 		nodes { id identifier title description createdAt creator { id } state { type } priority
 			assignee { id } project { id } parent { id } team { id } }

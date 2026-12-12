@@ -4,13 +4,13 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { containing } from "./Tasks.ts"
+import { containing } from "./Issues.ts"
 import { Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /**
  * Docs: pages of text. A doc sits at the top (where it may name a project),
- * under a task, or under another doc, five levels at most.
+ * under an issue, or under another doc, five levels at most.
  *
  * Its body is saved whole. The record's `body` field holds a digest of the
  * text, so a line of history carries two short digests and never two copies
@@ -26,9 +26,9 @@ export const DEPTH = 5
 /** Saves by one person this close together are one sitting: one line of history, one version. */
 const SITTING = 10 * 60_000
 
-/** Where a doc sits when not at the top: "task:<id>" or "doc:<id>". */
+/** Where a doc sits when not at the top: "issue:<id>" or "doc:<id>". */
 export const DocHome = Schema.String.check(
-	Schema.isPattern(/^(?:task|doc):.+$/u),
+	Schema.isPattern(/^(?:issue|doc):.+$/u),
 	Schema.isMaxLength(210),
 )
 /** A body's digest: what a save names as the text it changes. */
@@ -50,7 +50,7 @@ export const Doc = Schema.Struct({
 	body: BodyDigest,
 	text: Schema.String,
 	home: Schema.NullOr(DocHome),
-	/** Its own project at the top; under a doc, its top's. Null under a task. */
+	/** Its own project at the top; under a doc, its top's. Null under an issue. */
 	project: Schema.NullOr(Id),
 	createdBy: Schema.String,
 	archived: Schema.Boolean,
@@ -72,8 +72,8 @@ export const DocFilter = Schema.Struct({
 	archived: Schema.optional(Schema.Boolean),
 	/** Docs of this project: those at the top that name it, and the docs under them. */
 	project: Schema.optional(Id),
-	/** Docs on this task, and the docs under them. */
-	task: Schema.optional(Id),
+	/** Docs on this issue, and the docs under them. */
+	issue: Schema.optional(Id),
 	/** Words of the title or the text. */
 	text: Schema.optional(Schema.String.check(Schema.isMaxLength(200))),
 })
@@ -127,7 +127,7 @@ const parentOf = (home: string | null): string | null =>
 const Home = Schema.Struct({ home: Schema.NullOr(Schema.String) })
 const Count = Schema.Struct({ count: Schema.Int })
 
-/** How many levels down a doc sits: 1 at the top or on a task. Stops at a loop. */
+/** How many levels down a doc sits: 1 at the top or on an issue. Stops at a loop. */
 const levelOf = (sql: Sql, home: string | null): number => {
 	let level = 1
 	let above = parentOf(home)
@@ -175,9 +175,9 @@ export const docType = (sql: Sql): RecordType => ({
 			}
 			const [kind, ...rest] = to.split(":")
 			const target = rest.join(":")
-			if (kind === "task") {
-				if (!any(sql, "SELECT 1 FROM tasks WHERE id = ? AND archived = 0", target)) {
-					throw refusal("NotFound", "There's no such task.")
+			if (kind === "issue") {
+				if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND archived = 0", target)) {
+					throw refusal("NotFound", "There's no such issue.")
 				}
 				return
 			}
@@ -223,9 +223,9 @@ export const docType = (sql: Sql): RecordType => ({
 			)
 		}
 	},
-	// a task's docs, and the docs under them, go when the task is erased
+	// an issue's docs, and the docs under them, go when the issue is erased
 	belongingTo: (typeName, id) =>
-		typeName === "task"
+		typeName === "issue"
 			? rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
@@ -233,7 +233,7 @@ export const docType = (sql: Sql): RecordType => ({
 						SELECT id FROM docs WHERE home = ?
 						UNION SELECT d.id FROM docs AS d JOIN within ON d.home = 'doc:' || within.id
 					) SELECT id FROM within`,
-					`task:${id}`,
+					`issue:${id}`,
 				).map((row) => row.id)
 			: [],
 	hasChildren: (id) => any(sql, "SELECT 1 FROM docs WHERE home = ? LIMIT 1", under(id)),
@@ -449,9 +449,9 @@ export const makeDocs = (sql: Sql, records: Records) => {
 				where.push("top.project = ?")
 				binds.push(filter.project)
 			}
-			if (filter.task !== undefined) {
+			if (filter.issue !== undefined) {
 				where.push("top.home = ?")
-				binds.push(`task:${filter.task}`)
+				binds.push(`issue:${filter.issue}`)
 			}
 			const found = containing(filter.text ?? "", "doc_words", "docs.title", "docs.rowid")
 			where.push(...found.where)

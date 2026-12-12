@@ -13,46 +13,46 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { listFields, originalField, parentField, TASK_KEYS, taskFields } from "./fields.ts"
+import { listFields, originalField, parentField, ISSUE_KEYS, issueFields } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import type { ActivityLine, Actor, DetailedTask, TaskChange, Person } from "./Task.ts"
-import { taskKey } from "./Task.ts"
+import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
+import { issueKey } from "./Issue.ts"
 import {
 	closedPicker,
-	TaskPickers,
+	IssuePickers,
 	openPicker,
 	PickerKey,
 	PickerState,
 	pickedChange,
-	pickingTask,
-} from "./TaskPickers.ts"
+	pickingIssue,
+} from "./IssuePickers.ts"
 import {
-	editTask,
+	editIssue,
 	actorsOf,
 	Agents,
 	peopleOf,
 	People,
-	archiveTask,
+	archiveIssue,
 	undoChange,
 	undoToast,
-	restoreTask,
-	describeTask,
+	restoreIssue,
+	describeIssue,
 	GetMe,
 	Projects,
 	projectsOf,
-	TaskGet,
-	Tasks,
-	FileTask,
-	loadedTasks,
+	IssueGet,
+	Issues,
+	FileIssue,
+	loadedIssues,
 	readFailed,
 	prefixShown,
 	refusedAs,
 	Thread,
-	PurgeTask,
+	PurgeIssue,
 	SetLink,
 	agentsOf,
 	settledAs,
@@ -64,24 +64,24 @@ import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
-import type { Subtask, TaskRef } from "@kira/board/Tasks"
+import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { ActivityFeed } from "./ActivityFeed.ts"
-import { AppRoute, taskHref } from "./routes.ts"
+import { AppRoute, issueHref } from "./routes.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { FollowButton } from "./Follow.ts"
 
-export const TaskPageMessage = UiSchema.TaggedEnum({
+export const IssuePageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	ChangedDescription: { id: Schema.String, description: Schema.String },
 	OpenedPicker: { key: PickerKey },
-	TypedSubtask: { title: Schema.String },
-	AddedSubtask: { parent: Schema.String },
-	SubtaskSettled: { reason: Schema.NullOr(Schema.String) },
+	TypedSubIssue: { title: Schema.String },
+	AddedSubIssue: { parent: Schema.String },
+	SubIssueSettled: { reason: Schema.NullOr(Schema.String) },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { id: Schema.String, value: Schema.String },
@@ -101,7 +101,7 @@ export const TaskPageMessage = UiSchema.TaggedEnum({
 	ClickedUnlink: { id: Schema.String },
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
 })
-type TaskPageMessage = typeof TaskPageMessage.Type
+type IssuePageMessage = typeof IssuePageMessage.Type
 
 /** A page too narrow for its properties beside it. */
 
@@ -118,8 +118,8 @@ const styles = stylex.create({
 	},
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
-	subtasks: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
-	subtasksHead: {
+	subIssues: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
+	subIssuesHead: {
 		display: "flex",
 		gap: 8,
 		alignItems: "baseline",
@@ -128,7 +128,7 @@ const styles = stylex.create({
 		fontWeight: 500,
 	},
 	progress: { color: color.muted, fontWeight: 400 },
-	subtask: { display: "flex", alignItems: "center", gap: 8 },
+	subIssue: { display: "flex", alignItems: "center", gap: 8 },
 	grow: { flexGrow: 1 },
 	related: {
 		display: "flex",
@@ -139,71 +139,75 @@ const styles = stylex.create({
 	},
 })
 
-/** A task's subtasks, how many are done, and a field to add one. */
-const Subtasks = (
-	h: Html.H<TaskPageMessage>,
+/** An issue's sub-issues, how many are done, and a field to add one. */
+const SubIssues = (
+	h: Html.H<IssuePageMessage>,
 	prefix: string,
-	task: DetailedTask,
-	subtasks: ReadonlyArray<Subtask>,
+	issue: DetailedIssue,
+	subIssues: ReadonlyArray<SubIssue>,
 	typing: string,
 ) => {
-	const done = subtasks.filter((sub) => sub.status === "done").length
-	return h.section.attrs({ "aria-label": "Subtasks", ...sx(styles.subtasks) }).children(
+	const done = subIssues.filter((sub) => sub.status === "done").length
+	return h.section.attrs({ "aria-label": "Sub-issues", ...sx(styles.subIssues) }).children(
 		h.h2
-			.attrs(sx(styles.subtasksHead))
+			.attrs(sx(styles.subIssuesHead))
 			.children(
-				"Subtasks",
-				subtasks.length > 0 &&
-					h.span.attrs(sx(styles.progress)).children(`${done} of ${subtasks.length} done`),
+				"Sub-issues",
+				subIssues.length > 0 &&
+					h.span.attrs(sx(styles.progress)).children(`${done} of ${subIssues.length} done`),
 			),
-		...subtasks.map((sub) => {
+		...subIssues.map((sub) => {
 			const glyph = statusGlyph(sub.status)
 			return h.div
-				.attrs(sx(styles.subtask))
+				.attrs(sx(styles.subIssue))
 				.children(glyph === undefined ? null : GlyphView(h, glyph, 14), refLink(h, prefix, sub))
 		}),
-		!task.archived &&
+		!issue.archived &&
 			h.form
-				.attrs(sx(styles.subtask))
-				.on("submit", () => TaskPageMessage.AddedSubtask({ parent: task.id }), {
+				.attrs(sx(styles.subIssue))
+				.on("submit", () => IssuePageMessage.AddedSubIssue({ parent: issue.id }), {
 					preventDefault: true,
 				})
 				.children(
 					Input(h, { style: styles.grow })
-						.attrs({ name: "subtask", "aria-label": "New subtask", placeholder: "Add subtask…" })
+						.attrs({
+							name: "subIssue",
+							"aria-label": "New sub-issue",
+							placeholder: "Add sub-issue…",
+						})
 						.value(typing)
-						.on("input", ({ value }) => TaskPageMessage.TypedSubtask({ title: value })),
+						.on("input", ({ value }) => IssuePageMessage.TypedSubIssue({ title: value })),
 				),
 	)
 }
 
-const choiceOf = (prefix: string, task: TaskRef) => ({
-	id: task.id,
-	label: `${taskKey(prefix, task)} ${task.title}`,
+const choiceOf = (prefix: string, issue: IssueRef) => ({
+	id: issue.id,
+	label: `${issueKey(prefix, issue)} ${issue.title}`,
 })
 
 /** How many messages the thread holds, leaving out retracted ones. */
 const liveMessages = (thread: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>) =>
 	AsyncResult.isSuccess(thread) ? thread.value.filter((m) => !m.archived).length : 0
 
-const refLink = (h: Html.H<TaskPageMessage>, prefix: string, task: TaskRef, inset = false) =>
+const refLink = (h: Html.H<IssuePageMessage>, prefix: string, issue: IssueRef, inset = false) =>
 	h.a
-		.attrs({ href: taskHref(prefix, task), ...sx(styles.link, inset && styles.inset) })
-		.children(`${taskKey(prefix, task)} ${task.title}`)
+		.attrs({ href: issueHref(prefix, issue), ...sx(styles.link, inset && styles.inset) })
+		.children(`${issueKey(prefix, issue)} ${issue.title}`)
 
-const fileSubtask = (parent: string, title: string) =>
-	FileTask.make({
-		task: { title, parent },
-	}).pipe(settledAs((reason) => TaskPageMessage.SubtaskSettled({ reason })))
+const fileSubIssue = (parent: string, title: string) =>
+	FileIssue.make({
+		issue: { title, parent },
+	}).pipe(settledAs((reason) => IssuePageMessage.SubIssueSettled({ reason })))
 
 const setLink = (link: NewLink, on: boolean) =>
-	SetLink.make({ link, on }).pipe(settledAs((reason) => TaskPageMessage.LinkSettled({ reason })))
+	SetLink.make({ link, on }).pipe(settledAs((reason) => IssuePageMessage.LinkSettled({ reason })))
 
 const statusGlyph = (status: string) =>
-	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
+	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
 
-export const TaskPage = Html.component({
-	name: "TaskPage",
+export const IssuePage = Html.component({
+	name: "IssuePage",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ number: Schema.NullOr(Schema.Int) }),
@@ -217,19 +221,19 @@ export const TaskPage = Html.component({
 			}),
 		),
 		error: Schema.NullOr(Schema.String),
-		/** asking whether to erase the archived task for good */
+		/** asking whether to erase the archived issue for good */
 		purging: Schema.Boolean,
 		/** the change GoBack is being asked about, while its dialog is open */
 		goingBack: Schema.NullOr(Schema.Int),
-		/** the title being typed for a new subtask */
-		subtask: Schema.String,
+		/** the title being typed for a new sub-issue */
+		subIssue: Schema.String,
 	}),
-	message: TaskPageMessage,
+	message: IssuePageMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
-		// The page is named by the task's number, archived or not.
+		// The page is named by the issue's number, archived or not.
 		detail: {
-			query: TaskGet,
+			query: IssueGet,
 			args: ({ props }) => (props.number === null ? undefined : { number: props.number }),
 		},
 		projects: { query: Projects, args: () => ({}) },
@@ -240,14 +244,14 @@ export const TaskPage = Html.component({
 			query: Thread,
 			args: ({ queries }) =>
 				AsyncResult.isSuccess(queries.detail)
-					? { homeType: "task" as const, home: queries.detail.value.task.id }
+					? { homeType: "issue" as const, home: queries.detail.value.issue.id }
 					: undefined,
 		},
-		// what "Parent" and "Duplicate of" offer: tasks whose title or key holds what was typed
+		// what "Parent" and "Duplicate of" offer: issues whose title or key holds what was typed
 		candidates: {
-			query: Tasks,
+			query: Issues,
 			args: ({ model }) =>
-				model.picker !== null && pickingTask(model.picker.key)
+				model.picker !== null && pickingIssue(model.picker.key)
 					? { filter: { text: model.picker.query }, order: "newest" as const }
 					: undefined,
 		},
@@ -258,31 +262,31 @@ export const TaskPage = Html.component({
 			picker: closedPicker,
 			typing: {},
 			error: null,
-			subtask: "",
+			subIssue: "",
 			purging: false,
 			goingBack: null,
 		}),
-		// the task's field keys, as in the list; not while a picker is open
+		// the issue's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
 			$.model.picker === null &&
 				pageKeys(
-					TASK_KEYS.map(({ key, field }) => ({
+					ISSUE_KEYS.map(({ key, field }) => ({
 						key,
-						message: TaskPageMessage.OpenedPicker({ key: field }),
+						message: IssuePageMessage.OpenedPicker({ key: field }),
 					})),
 				),
 		],
 		update: ($, message) => {
-			const save = (_id: string, change: TaskChange) => {
-				const shown = Option.getOrUndefined(taskOf($.queries.detail))
+			const save = (_id: string, change: IssueChange) => {
+				const shown = Option.getOrUndefined(issueOf($.queries.detail))
 				if (shown === undefined) {
 					return $.evolve({ error: REFUSALS.NotFound })
 				}
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedPicker, error: null }).run(
 					description === undefined
-						? editTask(ON_ITS_PAGE, shown, rest)
-						: describeTask(ON_ITS_PAGE, shown, description),
+						? editIssue(ON_ITS_PAGE, shown, rest)
+						: describeIssue(ON_ITS_PAGE, shown, description),
 				)
 			}
 			const typed = (
@@ -294,7 +298,7 @@ export const TaskPage = Html.component({
 					const { [key]: _, ...rest } = t[id] ?? {}
 					return { ...t, [id]: rest }
 				}
-			return TaskPageMessage.match(message, {
+			return IssuePageMessage.match(message, {
 				TypedTitle: ({ id, title }) => typed(id, { title }),
 				ChangedTitle: ({ id, title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
@@ -321,33 +325,33 @@ export const TaskPage = Html.component({
 				},
 				ClickedCopy: ({ text, title }) => $.run(CopyText.make({ text, title })),
 				ClickedArchive: ({ archived }) => {
-					const shown = Option.getOrUndefined(taskOf($.queries.detail))
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
 						? $.evolve({ error: REFUSALS.NotFound })
 						: $.evolve({ error: null }).run(
-								archived ? restoreTask(ON_ITS_PAGE, shown) : archiveTask(ON_ITS_PAGE, shown),
+								archived ? restoreIssue(ON_ITS_PAGE, shown) : archiveIssue(ON_ITS_PAGE, shown),
 							)
 				},
 				ClickedPurge: () => $.evolve({ purging: true, error: null }),
 				CanceledPurge: () => $.evolve({ purging: false }),
 				ConfirmedPurge: () => {
-					const shown = Option.getOrUndefined(taskOf($.queries.detail))
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					return shown === undefined
 						? $.evolve({ purging: false, error: REFUSALS.NotFound })
 						: $.evolve({ purging: false }).run(
-								PurgeTask.make({ id: shown.id, number: shown.number }).pipe(
-									settledAs((reason) => TaskPageMessage.Purged({ reason })),
+								PurgeIssue.make({ id: shown.id, number: shown.number }).pipe(
+									settledAs((reason) => IssuePageMessage.Purged({ reason })),
 								),
 							)
 				},
-				// the task is gone: say so, and go back to the list
+				// the issue is gone: say so, and go back to the list
 				Purged: ({ reason }) =>
 					reason === null
 						? $.send(
 								ToastProvider,
 								showToast({ id: "purged", title: "Deleted for good", variant: "success" }),
 							).run(
-								Router.push(AppRoute, AppRoute.Tasks()).pipe(Command.as(TaskPageMessage.Left())),
+								Router.push(AppRoute, AppRoute.Issues()).pipe(Command.as(IssuePageMessage.Left())),
 							)
 						: $.evolve({ error: reason }),
 				Left: () => $.model,
@@ -362,71 +366,71 @@ export const TaskPage = Html.component({
 				ClickedUndo: ({ seq }) =>
 					$.evolve({ error: null }).run(
 						undoChange(seq).pipe(
-							Command.map(({ reason }) => TaskPageMessage.UndoSettled({ reason })),
+							Command.map(({ reason }) => IssuePageMessage.UndoSettled({ reason })),
 						),
 					),
 				UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
 				ClickedUnlink: ({ id }) => {
-					const shown = Option.getOrUndefined(taskOf($.queries.detail))
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					const link = linksOf($.queries.detail).links.find((each) => each.id === id)
 					return shown === undefined || link === undefined
 						? $.model
 						: $.evolve({ error: null }).run(setLink(linkOf(shown.id, link), false))
 				},
 				LinkSettled: ({ reason }) => $.evolve({ error: reason }),
-				TypedSubtask: ({ title }) => $.evolve({ subtask: title }),
-				AddedSubtask: ({ parent }) =>
-					$.model.subtask.trim() === ""
+				TypedSubIssue: ({ title }) => $.evolve({ subIssue: title }),
+				AddedSubIssue: ({ parent }) =>
+					$.model.subIssue.trim() === ""
 						? $.model
-						: $.evolve({ subtask: "", error: null }).run(
-								fileSubtask(parent, $.model.subtask.trim()),
+						: $.evolve({ subIssue: "", error: null }).run(
+								fileSubIssue(parent, $.model.subIssue.trim()),
 							),
-				SubtaskSettled: ({ reason }) => $.evolve({ error: reason }),
+				SubIssueSettled: ({ reason }) => $.evolve({ error: reason }),
 			})
 		},
 		head: ({ props, queries }) => [
 			Head.title(
-				Option.getOrUndefined(taskOf(queries.detail))?.title ??
+				Option.getOrUndefined(issueOf(queries.detail))?.title ??
 					(props.number === null
-						? "Task"
-						: taskKey(prefixShown(queries.me), { number: props.number })),
+						? "Issue"
+						: issueKey(prefixShown(queries.me), { number: props.number })),
 			),
 		],
 		view: (h, model) => {
-			const task = taskOf(h.queries.detail)
+			const issue = issueOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
 			return Page(
 				h,
 				{
 					contained: true,
-					...(Option.isSome(task)
-						? { actions: recordActions(h, "Task", taskActions(h, prefix, task.value)) }
+					...(Option.isSome(issue)
+						? { actions: recordActions(h, "Issue", issueActions(h, prefix, issue.value)) }
 						: {}),
 					trail: [
-						{ label: "Tasks", href: AppRoute.print(AppRoute.Tasks()) },
+						{ label: "Issues", href: AppRoute.print(AppRoute.Issues()) },
 						{
-							label: Option.match(task, {
+							label: Option.match(issue, {
 								onNone: () =>
-									h.props.number === null ? "Task" : taskKey(prefix, { number: h.props.number }),
-								onSome: (loaded) => `${taskKey(prefix, loaded)} ${loaded.title}`,
+									h.props.number === null ? "Issue" : issueKey(prefix, { number: h.props.number }),
+								onSome: (loaded) => `${issueKey(prefix, loaded)} ${loaded.title}`,
 							}),
 						},
 					],
 				},
-				Option.match(task, {
+				Option.match(issue, {
 					onNone: () =>
 						readFailed(h.queries.detail) &&
 						!(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))
-							? NotLoaded(h, { key: "not-loaded", props: { what: "this task", page: true } })
+							? NotLoaded(h, { key: "not-loaded", props: { what: "this issue", page: true } })
 							: h.p
 									.attrs(sx(record.muted))
 									.children(
 										h.props.number === null || refusedAs(h.queries.detail, "NotFound")
-											? "There's no such task."
+											? "There's no such issue."
 											: "Loading…",
 									),
 					onSome: (loaded) =>
-						taskView(
+						issueView(
 							h,
 							prefix,
 							loaded,
@@ -436,7 +440,7 @@ export const TaskPage = Html.component({
 							activityOf(h.queries.detail),
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
-							loadedTasks(h.queries.candidates).filter((other) => other.id !== loaded.id),
+							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
 							liveMessages(h.queries.thread),
 							agentsOf(h.queries.agents),
 							nowOf(h),
@@ -449,73 +453,73 @@ export const TaskPage = Html.component({
 
 type Detail = AsyncResult.AsyncResult<
 	{
-		readonly task: DetailedTask
+		readonly issue: DetailedIssue
 		readonly history: ReadonlyArray<ActivityLine>
-		readonly original: TaskRef | null
-		readonly duplicates: ReadonlyArray<TaskRef>
-		readonly parent: TaskRef | null
-		readonly subtasks: ReadonlyArray<Subtask>
+		readonly original: IssueRef | null
+		readonly duplicates: ReadonlyArray<IssueRef>
+		readonly parent: IssueRef | null
+		readonly subIssues: ReadonlyArray<SubIssue>
 		readonly links: ReadonlyArray<LinkShown>
 	},
 	{ readonly _tag: string }
 >
 
 interface Links {
-	readonly original: TaskRef | null
-	readonly duplicates: ReadonlyArray<TaskRef>
-	readonly parent: TaskRef | null
-	readonly subtasks: ReadonlyArray<Subtask>
+	readonly original: IssueRef | null
+	readonly duplicates: ReadonlyArray<IssueRef>
+	readonly parent: IssueRef | null
+	readonly subIssues: ReadonlyArray<SubIssue>
 	/** what it blocks, is blocked by, and relates to, on and off */
 	readonly links: ReadonlyArray<LinkShown>
 }
-const NO_LINKS: Links = { original: null, duplicates: [], parent: null, subtasks: [], links: [] }
+const NO_LINKS: Links = { original: null, duplicates: [], parent: null, subIssues: [], links: [] }
 const linksOf = (detail: Detail) =>
 	Option.match(AsyncResult.value(detail), { onNone: () => NO_LINKS, onSome: (d) => d })
 
-const taskOf = (detail: Detail): Option.Option<DetailedTask> =>
-	Option.map(AsyncResult.value(detail), ({ task }) => task)
+const issueOf = (detail: Detail): Option.Option<DetailedIssue> =>
+	Option.map(AsyncResult.value(detail), ({ issue }) => issue)
 
 const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
-/** What the bar of a task's page offers: star, follow, copy its link or key, archive. */
-const taskActions = (h: Html.H<TaskPageMessage>, prefix: string, task: DetailedTask) => [
-	StarButton(h, { key: `star:${task.id}`, props: { type: "task", id: task.id } }),
-	FollowButton(h, { key: `follow:${task.id}`, props: { type: "task", id: task.id } }),
+/** What the bar of an issue's page offers: star, follow, copy its link or key, archive. */
+const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => [
+	StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
+	FollowButton(h, { key: `follow:${issue.id}`, props: { type: "issue", id: issue.id } }),
 	recordButton(
 		h,
 		"link",
-		"Copy task link",
-		TaskPageMessage.ClickedCopy({
-			text: `${location.origin}${taskHref(prefix, task)}`,
-			title: `Copied the link to ${taskKey(prefix, task)}`,
+		"Copy issue link",
+		IssuePageMessage.ClickedCopy({
+			text: `${location.origin}${issueHref(prefix, issue)}`,
+			title: `Copied the link to ${issueKey(prefix, issue)}`,
 		}),
 	),
 	recordButton(
 		h,
 		"copy",
-		"Copy task ID",
-		TaskPageMessage.ClickedCopy({
-			text: taskKey(prefix, task),
-			title: `Copied ${taskKey(prefix, task)}`,
+		"Copy issue ID",
+		IssuePageMessage.ClickedCopy({
+			text: issueKey(prefix, issue),
+			title: `Copied ${issueKey(prefix, issue)}`,
 		}),
 	),
 	recordButton(
 		h,
 		"archive",
-		task.archived ? "Restore task" : "Archive task",
-		TaskPageMessage.ClickedArchive({ id: task.id, archived: task.archived }),
+		issue.archived ? "Restore issue" : "Archive issue",
+		IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
 	),
 ]
 
-const taskView = (
-	h: Html.H<TaskPageMessage>,
+const issueView = (
+	h: Html.H<IssuePageMessage>,
 	prefix: string,
-	task: DetailedTask,
+	issue: DetailedIssue,
 	model: {
 		readonly picker: PickerState
 		readonly error: string | null
-		readonly subtask: string
+		readonly subIssue: string
 		readonly purging: boolean
 		readonly goingBack: number | null
 		readonly typing: Readonly<
@@ -530,88 +534,88 @@ const taskView = (
 	activity: ReadonlyArray<ActivityLine>,
 	projects: ReadonlyArray<Project>,
 	links: Links,
-	candidates: ReadonlyArray<TaskRef>,
+	candidates: ReadonlyArray<IssueRef>,
 	messages: number,
 	agents: ReadonlyArray<AgentChoice>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>
 	RecordLayout(h, {
-		id: task.id,
-		kind: "task",
+		id: issue.id,
+		kind: "issue",
 		main: [
-			task.archived &&
+			issue.archived &&
 				h.p.attrs({ role: "status", ...sx(record.archived) }).children(
-					"This task is archived. Restore it to change it, or ",
+					"This issue is archived. Restore it to change it, or ",
 					h.button
 						.attrs({ type: "button", ...sx(styles.purge) })
-						.on("click", TaskPageMessage.ClickedPurge())
+						.on("click", IssuePageMessage.ClickedPurge())
 						.children("delete it for good"),
 					".",
 				),
 			ConfirmDialog(h, {
 				key: "purge",
 				open: model.purging,
-				title: `Delete ${taskKey(prefix, task)} for good?`,
+				title: `Delete ${issueKey(prefix, issue)} for good?`,
 				description:
 					"Its title, description and thread are erased, and its history keeps only who changed what and when. This can't be undone.",
 				confirmLabel: "Delete for good",
-				onCancel: TaskPageMessage.CanceledPurge(),
-				onConfirm: TaskPageMessage.ConfirmedPurge(),
+				onCancel: IssuePageMessage.CanceledPurge(),
+				onConfirm: IssuePageMessage.ConfirmedPurge(),
 			}),
 			links.parent !== null &&
-				h.p.attrs(sx(record.archived)).children("Subtask of ", refLink(h, prefix, links.parent)),
+				h.p.attrs(sx(record.archived)).children("Sub-issue of ", refLink(h, prefix, links.parent)),
 			links.original !== null &&
 				h.p
 					.attrs(sx(record.archived))
 					.children("Duplicate of ", refLink(h, prefix, links.original)),
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
-				.value(model.typing[task.id]?.title ?? task.title)
-				.on("input", ({ value }) => TaskPageMessage.TypedTitle({ id: task.id, title: value }))
-				.on("change", ({ value }) => TaskPageMessage.ChangedTitle({ id: task.id, title: value })),
+				.value(model.typing[issue.id]?.title ?? issue.title)
+				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
+				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value })),
 			DescriptionOn(h, {
-				key: `description:${task.id}`,
-				props: { homeType: "task", home: task.id, text: task.description },
+				key: `description:${issue.id}`,
+				props: { homeType: "issue", home: issue.id, text: issue.description },
 				onEmit: ({ description }) =>
-					TaskPageMessage.ChangedDescription({ id: task.id, description }),
+					IssuePageMessage.ChangedDescription({ id: issue.id, description }),
 			}),
 			DocsOn(h, {
-				key: `docs:${task.id}`,
-				props: { homeType: "task", home: task.id, readOnly: task.archived },
+				key: `docs:${issue.id}`,
+				props: { homeType: "issue", home: issue.id, readOnly: issue.archived },
 			}),
-			Subtasks(h, prefix, task, links.subtasks, model.subtask),
+			SubIssues(h, prefix, issue, links.subIssues, model.subIssue),
 			AttachmentsOn(h, {
-				key: `attachments:${task.id}`,
-				props: { homeType: "task", home: task.id },
+				key: `attachments:${issue.id}`,
+				props: { homeType: "issue", home: issue.id },
 			}),
 			LinksPanel(h, {
 				prefix,
-				task,
+				issue,
 				links: links.links,
 				candidates,
 				projects,
 				state: model.picker,
 				messages: {
-					opened: (key) => TaskPageMessage.OpenedPicker({ key }),
-					closed: TaskPageMessage.ClosedPicker(),
-					typed: (query) => TaskPageMessage.TypedQuery({ query }),
-					picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
+					opened: (key) => IssuePageMessage.OpenedPicker({ key }),
+					closed: IssuePageMessage.ClosedPicker(),
+					typed: (query) => IssuePageMessage.TypedQuery({ query }),
+					picked: (value) => IssuePageMessage.PickedChoice({ id: issue.id, value }),
 				},
-				unlink: (link) => TaskPageMessage.ClickedUnlink({ id: link.id }),
+				unlink: (link) => IssuePageMessage.ClickedUnlink({ id: link.id }),
 			}),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
 			ThreadPanel(h, {
-				key: `thread:${task.id}`,
-				props: { homeType: "task", home: task.id, archived: task.archived },
+				key: `thread:${issue.id}`,
+				props: { homeType: "issue", home: issue.id, archived: issue.archived },
 			}),
 			ActivityFeed(h, {
 				now,
 				activity,
 				actors,
 				record: {
-					what: "task",
+					what: "issue",
 					fields: [
 						...listFields(people, projects, agents),
 						parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
@@ -620,36 +624,36 @@ const taskView = (
 				},
 				links: links.links,
 				prefix,
-				undo: (seq) => TaskPageMessage.ClickedUndo({ seq }),
-				goBack: (seq) => TaskPageMessage.ClickedGoBack({ seq }),
+				undo: (seq) => IssuePageMessage.ClickedUndo({ seq }),
+				goBack: (seq) => IssuePageMessage.ClickedGoBack({ seq }),
 			}),
 			model.goingBack !== null &&
 				GoBackDialog(h, {
-					key: `go-back:${task.id}:${model.goingBack}`,
-					props: { type: "task", id: task.id, seq: model.goingBack },
-					onEmit: () => TaskPageMessage.ClosedGoBack(),
+					key: `go-back:${issue.id}:${model.goingBack}`,
+					props: { type: "issue", id: issue.id, seq: model.goingBack },
+					onEmit: () => IssuePageMessage.ClosedGoBack(),
 				}),
 		],
 		side: [
-			TaskPickers(h, {
-				status: task.status,
-				priority: task.priority,
-				assignee: task.assignee,
-				project: task.project,
-				delegation: { delegate: task.delegate, agents },
+			IssuePickers(h, {
+				status: issue.status,
+				priority: issue.priority,
+				assignee: issue.assignee,
+				project: issue.project,
+				delegation: { delegate: issue.delegate, agents },
 				related: {
 					parent: links.parent === null ? null : choiceOf(prefix, links.parent),
 					original: links.original === null ? null : choiceOf(prefix, links.original),
 					candidates: candidates.map((other) => choiceOf(prefix, other)),
 				},
 				people,
-				projects: projects.filter((project) => !project.archived || project.id === task.project),
+				projects: projects.filter((project) => !project.archived || project.id === issue.project),
 				state: model.picker,
 				messages: {
-					opened: (key) => TaskPageMessage.OpenedPicker({ key }),
-					closed: TaskPageMessage.ClosedPicker(),
-					typed: (query) => TaskPageMessage.TypedQuery({ query }),
-					picked: (value) => TaskPageMessage.PickedChoice({ id: task.id, value }),
+					opened: (key) => IssuePageMessage.OpenedPicker({ key }),
+					closed: IssuePageMessage.ClosedPicker(),
+					typed: (query) => IssuePageMessage.TypedQuery({ query }),
+					picked: (value) => IssuePageMessage.PickedChoice({ id: issue.id, value }),
 				},
 				look: "rows",
 			}),

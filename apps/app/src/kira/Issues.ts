@@ -6,14 +6,14 @@ import { StarType } from "@kira/board/Stars"
 import { SubjectType } from "@kira/board/Notices"
 import { NewUpdate, Update } from "@kira/board/Updates"
 import { Value } from "@kira/board/Sql"
-import { NewTask, Task, TaskField, TaskFilter, TaskListed } from "@kira/board/Tasks"
+import { NewIssue, Issue, IssueField, IssueFilter, IssueListed } from "@kira/board/Issues"
 import { Id } from "@kira/board/Values"
 import { Effect, pipe, Option, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import {
 	KiraClient,
 	withClient,
-	TASKS_A_PAGE,
+	ISSUES_A_PAGE,
 	ALL_A_PAGE,
 	Failure,
 	allPages,
@@ -23,17 +23,17 @@ import {
 	refreshed,
 } from "./Client.ts"
 
-export class TaskCounts extends UiRpc.QueryService<TaskCounts>()("kira/TaskCounts", {
+export class IssueCounts extends UiRpc.QueryService<IssueCounts>()("kira/IssueCounts", {
 	group: Api,
 	client: KiraClient,
-	tag: "TaskCounts",
+	tag: "IssueCounts",
 	staleTime: "30 seconds",
 }) {}
 
-export class TaskGet extends UiRpc.QueryService<TaskGet>()("kira/TaskGet", {
+export class IssueGet extends UiRpc.QueryService<IssueGet>()("kira/IssueGet", {
 	group: Api,
 	client: KiraClient,
-	tag: "TaskGet",
+	tag: "IssueGet",
 	staleTime: "30 seconds",
 }) {}
 
@@ -44,20 +44,20 @@ export class ProjectGet extends UiRpc.QueryService<ProjectGet>()("kira/ProjectGe
 	staleTime: "30 seconds",
 }) {}
 
-export const TaskPage = Schema.Struct({
-	entries: Schema.Array(TaskListed),
+export const IssuePage = Schema.Struct({
+	entries: Schema.Array(IssueListed),
 	cursor: Schema.NullOr(Schema.String),
 })
 
-/** A list of tasks, a page at a time: more as the reader scrolls. */
-export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
+/** A list of issues, a page at a time: more as the reader scrolls. */
+export class Issues extends Query.InfiniteService<Issues>()("kira/Issues", {
 	args: {
-		filter: TaskFilter,
+		filter: IssueFilter,
 		order: Schema.optional(Schema.Literals(["newest", "oldest", "board"])),
 	},
-	page: TaskPage,
+	page: IssuePage,
 	items: (page) => page.entries,
-	key: (task) => task.id,
+	key: (issue) => issue.id,
 	error: Schema.Union([Refused, UiRpc.UiRpcError]),
 	cursor: Schema.String,
 	next: (page) => Option.fromNullishOr(page.cursor),
@@ -68,9 +68,9 @@ export class Tasks extends Query.InfiniteService<Tasks>()("kira/Tasks", {
 			(client) =>
 				({ filter, order }, cursor) =>
 					UiRpc.wrap(
-						client.TaskList({
+						client.IssueList({
 							filter,
-							take: TASKS_A_PAGE,
+							take: ISSUES_A_PAGE,
 							...(order === undefined ? {} : { order }),
 							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
 						}),
@@ -99,26 +99,26 @@ export class Projects extends Query.Service<Projects>()("kira/Projects", {
 	)
 }
 
-export class FileTask extends Command.Service<FileTask>()("kira/FileTask", {
-	args: { task: NewTask.mapFields(({ id: _, ...fields }) => fields) },
-	success: Task,
+export class FileIssue extends Command.Service<FileIssue>()("kira/FileIssue", {
+	args: { issue: NewIssue.mapFields(({ id: _, ...fields }) => fields) },
+	success: Issue,
 	error: Failure,
-	// a subtask shows on its parent's page
-	invalidates: () => [Tasks, TaskCounts, Projects, TaskGet],
+	// a sub-issue shows on its parent's page
+	invalidates: () => [Issues, IssueCounts, Projects, IssueGet],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ task }) =>
-					Effect.flatMap(newId("task"), (id) =>
-						UiRpc.wrap(keyed((key) => client.TaskFile({ task: { ...task, id }, key }))),
+				({ issue }) =>
+					Effect.flatMap(newId("issue"), (id) =>
+						UiRpc.wrap(keyed((key) => client.IssueFile({ issue: { ...issue, id }, key }))),
 					),
 		),
 	)
 }
 
-/** A task's or project's thread, oldest first. */
-/** One search over tasks, projects and messages. */
+/** An issue's or project's thread, oldest first. */
+/** One search over issues, projects and messages. */
 export class Everything extends UiRpc.QueryService<Everything>()("kira/Search", {
 	group: Api,
 	client: KiraClient,
@@ -172,37 +172,40 @@ export class ArchiveUpdate extends Command.Service<ArchiveUpdate>()("kira/Archiv
 	)
 }
 
-export class EditTask extends Command.Service<EditTask>()("kira/EditTask", {
-	args: { id: Id, number: Schema.Int, field: TaskField, was: Value, to: Value },
-	success: Task,
+export class EditIssue extends Command.Service<EditIssue>()("kira/EditIssue", {
+	args: { id: Id, number: Schema.Int, field: IssueField, was: Value, to: Value },
+	success: Issue,
 	error: Failure,
 	optimistic: ({ id, number, field, to }) => [
-		Tasks.patchAll((page) => changeOf(page, id, { [field]: to })),
-		TaskGet.patch({ number }, (detail) => ({ ...detail, task: { ...detail.task, [field]: to } })),
+		Issues.patchAll((page) => changeOf(page, id, { [field]: to })),
+		IssueGet.patch({ number }, (detail) => ({
+			...detail,
+			issue: { ...detail.issue, [field]: to },
+		})),
 	],
-	invalidates: ({ number }) => [Tasks, TaskCounts, Projects, TaskGet.entry({ number })],
+	invalidates: ({ number }) => [Issues, IssueCounts, Projects, IssueGet.entry({ number })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
 				({ id, field, was, to }) =>
-					UiRpc.wrap(keyed((key) => client.TaskEdit({ id, field, was, to, key }))),
+					UiRpc.wrap(keyed((key) => client.IssueEdit({ id, field, was, to, key }))),
 		),
 	)
 }
 
-/** Erases an archived task for good: a person's choice, on the task's page. It can't be undone. */
-export class PurgeTask extends Command.Service<PurgeTask>()("kira/PurgeTask", {
+/** Erases an archived issue for good: a person's choice, on the issue's page. It can't be undone. */
+export class PurgeIssue extends Command.Service<PurgeIssue>()("kira/PurgeIssue", {
 	args: { id: Id, number: Schema.Int },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ number }) => [Tasks, TaskCounts, Projects, TaskGet.entry({ number })],
+	invalidates: ({ number }) => [Issues, IssueCounts, Projects, IssueGet.entry({ number })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
 				({ id }) =>
-					UiRpc.wrap(keyed((key) => client.TaskPurge({ id, key }))),
+					UiRpc.wrap(keyed((key) => client.IssuePurge({ id, key }))),
 		),
 	)
 }
@@ -232,7 +235,7 @@ export class SetStar extends Command.Service<SetStar>()("kira/SetStar", {
 	)
 }
 
-/** Whether the signed-in person follows a task's or project's thread. */
+/** Whether the signed-in person follows an issue's or project's thread. */
 export class FollowingOf extends UiRpc.QueryService<FollowingOf>()("kira/Following", {
 	group: Api,
 	client: KiraClient,
@@ -262,7 +265,7 @@ export class SetLink extends Command.Service<SetLink>()("kira/SetLink", {
 	success: Schema.Void,
 	error: Failure,
 	// both ends show it, and either may be a project
-	invalidates: () => [TaskGet, ProjectGet],
+	invalidates: () => [IssueGet, ProjectGet],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -316,24 +319,24 @@ export class EditProject extends Command.Service<EditProject>()("kira/EditProjec
 	)
 }
 
-/** This file's services, tasks and projects, and what hangs on them: updates, stars, follows, links. */
-export const TasksData = pipe(
+/** This file's services, issues and projects, and what hangs on them: updates, stars, follows, links. */
+export const IssuesData = pipe(
 	// read again by a refresh
-	refreshed(TaskCounts),
-	and(refreshed(TaskGet)),
+	refreshed(IssueCounts),
+	and(refreshed(IssueGet)),
 	and(refreshed(ProjectGet)),
-	and(refreshed(Tasks)),
+	and(refreshed(Issues)),
 	and(refreshed(Projects)),
 	and(refreshed(Everything)),
 	and(refreshed(UpdatesOf)),
 	and(refreshed(StarsOf)),
 	and(refreshed(FollowingOf)),
 	// the rest: commands
-	and(held(FileTask)),
+	and(held(FileIssue)),
 	and(held(PostUpdate)),
 	and(held(ArchiveUpdate)),
-	and(held(EditTask)),
-	and(held(PurgeTask)),
+	and(held(EditIssue)),
+	and(held(PurgeIssue)),
 	and(held(SetStar)),
 	and(held(SetFollow)),
 	and(held(SetLink)),

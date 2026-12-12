@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import { isRefused } from "./Refused.ts"
-import type { Status } from "./Tasks.ts"
+import type { Status } from "./Issues.ts"
 import { person } from "./Values.ts"
 import type { Actor, Priority } from "./Values.ts"
 
@@ -251,14 +251,14 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			return true
 		})
 
-	/** A task that came in above where it was: linked to the parent it had there. */
+	/** An issue that came in above where it was: linked to the parent it had there. */
 	const movedUp = (issue: TrackerIssue, parent: string) => {
 		board.links.link(
 			{
-				sourceType: "task",
+				sourceType: "issue",
 				source: idOf(issue.id),
 				kind: "refs",
-				targetType: "task",
+				targetType: "issue",
 				target: parent,
 			},
 			actorAt(issue.createdAt),
@@ -272,14 +272,14 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				return false
 			}
 			const parent =
-				issue.parentId !== null && board.tasks.get(idOf(issue.parentId)) !== undefined
+				issue.parentId !== null && board.issues.get(idOf(issue.parentId)) !== undefined
 					? idOf(issue.parentId)
 					: null
 			const project =
 				issue.projectId !== null && board.projects.get(idOf(issue.projectId)) !== undefined
 					? idOf(issue.projectId)
 					: null
-			const task = {
+			const brought = {
 				id: idOf(issue.id),
 				title: titleOf(issue.title),
 				description: issue.description.slice(0, 100_000),
@@ -290,8 +290,8 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				filedAt: issue.createdAt,
 			}
 			const filed = (under: string | null) =>
-				board.tasks.import(
-					under === null ? { ...task, project } : { ...task, parent: under },
+				board.issues.import(
+					under === null ? { ...brought, project } : { ...brought, parent: under },
 					actorAt(issue.createdAt, issue.creatorId),
 					keyOf("issue", issue.id),
 				).added
@@ -311,7 +311,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					if (!isRefused(error)) {
 						throw error
 					}
-					under = board.tasks.get(under)?.parent ?? null
+					under = board.issues.get(under)?.parent ?? null
 				}
 			}
 			const added = filed(null)
@@ -325,14 +325,14 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 		each(items, (comment) => {
 			const home = idOf(comment.issueId)
 			const body = comment.body.trim()
-			if (board.tasks.get(home) === undefined || body === "") {
+			if (board.issues.get(home) === undefined || body === "") {
 				return false
 			}
 			const parent = comment.parentId === null ? null : idOf(comment.parentId)
 			return board.messages.import(
 				{
 					id: idOf(comment.id),
-					homeType: "task",
+					homeType: "issue",
 					home,
 					parent,
 					body,
@@ -346,8 +346,8 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 
 	const relations = (items: ReadonlyArray<TrackerRelation>) =>
 		each(items, (relation) => {
-			const from = board.tasks.get(idOf(relation.from))
-			const to = board.tasks.get(idOf(relation.to))
+			const from = board.issues.get(idOf(relation.from))
+			const to = board.issues.get(idOf(relation.to))
 			if (from === undefined || to === undefined) {
 				return false
 			}
@@ -355,7 +355,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				if (from.original !== null) {
 					return false
 				}
-				board.tasks.edit(
+				board.issues.edit(
 					from.id,
 					"original",
 					null,
@@ -366,7 +366,13 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 				return true
 			}
 			board.links.link(
-				{ sourceType: "task", source: from.id, kind: "blocks", targetType: "task", target: to.id },
+				{
+					sourceType: "issue",
+					source: from.id,
+					kind: "blocks",
+					targetType: "issue",
+					target: to.id,
+				},
 				actorAt(Math.max(from.createdAt, to.createdAt)),
 				keyOf("relation", relation.id),
 			)
@@ -396,7 +402,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 
 	/**
 	 * A project's document becomes a doc at the top that names the project; an issue's sits
-	 * under its task; any other goes to the top with no project. One whose project or issue did
+	 * under its issue; any other goes to the top with no project. One whose project or issue did
 	 * not come in (a private team not ticked in) stays out with it, and so does one that names
 	 * such a team itself. A doc that is here already is left as it is: it may have been edited
 	 * here since.
@@ -410,12 +416,12 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 			if (board.docs.get(id) !== undefined) {
 				return false
 			}
-			const task = document.issueId === null ? null : idOf(document.issueId)
+			const issue = document.issueId === null ? null : idOf(document.issueId)
 			const project = document.projectId === null ? null : idOf(document.projectId)
-			if (task !== null && board.tasks.get(task) === undefined) {
+			if (issue !== null && board.issues.get(issue) === undefined) {
 				return false
 			}
-			if (task === null && project !== null && board.projects.get(project) === undefined) {
+			if (issue === null && project !== null && board.projects.get(project) === undefined) {
 				return false
 			}
 			board.docs.create(
@@ -423,7 +429,7 @@ export const makeTrackerImport = (board: Board, importId: string) => {
 					id,
 					title: titleOf(document.title),
 					text: document.content.slice(0, DOC_TEXT),
-					...(task !== null ? { home: `task:${task}` } : project !== null ? { project } : {}),
+					...(issue !== null ? { home: `issue:${issue}` } : project !== null ? { project } : {}),
 				},
 				actorAt(document.createdAt, document.creatorId),
 				keyOf("document", document.id),

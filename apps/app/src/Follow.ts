@@ -13,7 +13,7 @@ const FollowButtonMessage = UiSchema.TaggedEnum({
 })
 
 /**
- * Follow on a task's or project's page: on, the person hears of its thread in
+ * Follow on an issue's or project's page: on, the person hears of its thread in
  * their inbox. Filing, being assigned, leading or posting there follows it.
  */
 export const FollowButton = Html.component({

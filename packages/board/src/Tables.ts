@@ -71,7 +71,7 @@ CREATE TABLE projects (
 CREATE INDEX projects_listed ON projects (archived, created_at DESC, id);
 CREATE INDEX projects_name ON projects (name);
 
-CREATE TABLE tasks (
+CREATE TABLE issues (
 	id TEXT PRIMARY KEY,
 	number INTEGER NOT NULL UNIQUE,
 	title TEXT NOT NULL,
@@ -80,12 +80,12 @@ CREATE TABLE tasks (
 	priority TEXT NOT NULL,
 	assignee TEXT,
 	project TEXT,
-	-- The task this one duplicates; while set, its status is 'duplicate' and the one it had waits in status_before.
+	-- The issue this one duplicates; while set, its status is 'duplicate' and the one it had waits in status_before.
 	original TEXT,
 	status_before TEXT,
-	-- The task this one is a subtask of. A subtask's project is kept the same as its top task's.
+	-- The issue this one is a sub-issue of. A sub-issue's project is kept the same as its top issue's.
 	parent TEXT,
-	-- The task whose archiving hid this one; restoring that task brings this one back.
+	-- The issue whose archiving hid this one; restoring that issue brings this one back.
 	archived_with TEXT,
 	-- The agent doing the work, an agents id; the assignee stays responsible.
 	delegate TEXT,
@@ -98,13 +98,13 @@ CREATE TABLE tasks (
 	status_rank INTEGER GENERATED ALWAYS AS (CASE status WHEN 'in_progress' THEN 0 WHEN 'in_review' THEN 1 WHEN 'todo' THEN 2 WHEN 'backlog' THEN 3 WHEN 'triage' THEN 4 WHEN 'done' THEN 5 WHEN 'canceled' THEN 6 ELSE 7 END) STORED,
 	priority_rank INTEGER GENERATED ALWAYS AS (CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) STORED
 );
-CREATE INDEX tasks_board ON tasks (archived, status_rank, priority_rank, number DESC);
-CREATE INDEX tasks_project ON tasks (project, archived, status_rank, priority_rank, number DESC);
-CREATE INDEX tasks_assignee ON tasks (assignee, archived, number DESC);
-CREATE INDEX tasks_counts ON tasks (archived, status);
-CREATE INDEX tasks_original ON tasks (original) WHERE original IS NOT NULL;
-CREATE INDEX tasks_parent ON tasks (parent, number) WHERE parent IS NOT NULL;
-CREATE INDEX tasks_old_key ON tasks (old_key) WHERE old_key IS NOT NULL;
+CREATE INDEX issues_board ON issues (archived, status_rank, priority_rank, number DESC);
+CREATE INDEX issues_project ON issues (project, archived, status_rank, priority_rank, number DESC);
+CREATE INDEX issues_assignee ON issues (assignee, archived, number DESC);
+CREATE INDEX issues_counts ON issues (archived, status);
+CREATE INDEX issues_original ON issues (original) WHERE original IS NOT NULL;
+CREATE INDEX issues_parent ON issues (parent, number) WHERE parent IS NOT NULL;
+CREATE INDEX issues_old_key ON issues (old_key) WHERE old_key IS NOT NULL;
 
 -- Computers people connected to run coding sessions on, with their own tools and logins.
 -- Whether one is reachable now is not kept here. Nothing typed or shown in a terminal is kept at all.
@@ -140,7 +140,7 @@ CREATE INDEX code_sessions_owner ON code_sessions (owner, archived, created_at D
 CREATE INDEX code_sessions_project ON code_sessions (project);
 CREATE UNIQUE INDEX code_sessions_terminal ON code_sessions (machine, terminal) WHERE terminal IS NOT NULL;
 
--- What people and agents say about a task or project: its thread. A reply's parent is a message
+-- What people and agents say about an issue or project: its thread. A reply's parent is a message
 -- with none, so threads go one level deep. Archiving a message retracts it.
 CREATE TABLE messages (
 	id TEXT PRIMARY KEY,
@@ -188,15 +188,15 @@ CREATE INDEX links_source ON links (source_type, source);
 CREATE INDEX links_target ON links (target_type, target);
 
 -- Search. The database keeps the words in step with the records, and drops them with the row.
-CREATE VIRTUAL TABLE task_words USING fts5(words, tokenize='trigram');
-CREATE TRIGGER task_words_added AFTER INSERT ON tasks BEGIN
-	INSERT INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
+CREATE VIRTUAL TABLE issue_words USING fts5(words, tokenize='trigram');
+CREATE TRIGGER issue_words_added AFTER INSERT ON issues BEGIN
+	INSERT INTO issue_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
 END;
-CREATE TRIGGER task_words_changed AFTER UPDATE OF title, description ON tasks BEGIN
-	INSERT OR REPLACE INTO task_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
+CREATE TRIGGER issue_words_changed AFTER UPDATE OF title, description ON issues BEGIN
+	INSERT OR REPLACE INTO issue_words (rowid, words) VALUES (new.number, '-' || new.number || ' ' || new.title || ' ' || new.description);
 END;
-CREATE TRIGGER task_words_removed AFTER DELETE ON tasks BEGIN
-	DELETE FROM task_words WHERE rowid = old.number;
+CREATE TRIGGER issue_words_removed AFTER DELETE ON issues BEGIN
+	DELETE FROM issue_words WHERE rowid = old.number;
 END;
 CREATE VIRTUAL TABLE message_words USING fts5(words, tokenize='trigram');
 CREATE TRIGGER message_words_added AFTER INSERT ON messages BEGIN
@@ -228,8 +228,8 @@ CREATE TABLE stars (
 	at INTEGER NOT NULL,
 	PRIMARY KEY (person, record_type, record)
 );
-CREATE TRIGGER stars_task_removed AFTER DELETE ON tasks BEGIN
-	DELETE FROM stars WHERE record_type = 'task' AND record = old.id;
+CREATE TRIGGER stars_issue_removed AFTER DELETE ON issues BEGIN
+	DELETE FROM stars WHERE record_type = 'issue' AND record = old.id;
 END;
 CREATE TRIGGER stars_project_removed AFTER DELETE ON projects BEGIN
 	DELETE FROM stars WHERE record_type = 'project' AND record = old.id;
@@ -248,7 +248,7 @@ CREATE TABLE refusals (
 	refused TEXT NOT NULL
 );
 
--- Personal state about threads. A follow says the person hears of a task's or project's
+-- Personal state about threads. A follow says the person hears of an issue's or project's
 -- thread; following 0 is an unfollow, which stands until they post there again.
 CREATE TABLE follows (
 	person TEXT NOT NULL,
@@ -297,10 +297,10 @@ CREATE INDEX notice_causes_source ON notice_causes (source_type, source);
 CREATE TRIGGER notices_removed AFTER DELETE ON notices BEGIN
 	DELETE FROM notice_causes WHERE notice = old.id;
 END;
-CREATE TRIGGER thread_task_removed AFTER DELETE ON tasks BEGIN
-	DELETE FROM follows WHERE subject_type = 'task' AND subject = old.id;
-	DELETE FROM read_marks WHERE subject_type = 'task' AND subject = old.id;
-	DELETE FROM notices WHERE subject_type = 'task' AND subject = old.id;
+CREATE TRIGGER thread_issue_removed AFTER DELETE ON issues BEGIN
+	DELETE FROM follows WHERE subject_type = 'issue' AND subject = old.id;
+	DELETE FROM read_marks WHERE subject_type = 'issue' AND subject = old.id;
+	DELETE FROM notices WHERE subject_type = 'issue' AND subject = old.id;
 END;
 CREATE TRIGGER thread_project_removed AFTER DELETE ON projects BEGIN
 	DELETE FROM follows WHERE subject_type = 'project' AND subject = old.id;
@@ -370,7 +370,7 @@ CREATE TABLE emoji (
 CREATE TRIGGER emoji_with_message AFTER DELETE ON messages BEGIN
 	DELETE FROM emoji WHERE message = old.id;
 END;
--- A thing in another app shown on a task or a project: an address, attached once per record.
+-- A thing in another app shown on an issue or a project: an address, attached once per record.
 CREATE TABLE attachments (
 	id TEXT PRIMARY KEY,
 	home_type TEXT NOT NULL,
@@ -457,8 +457,8 @@ CREATE TABLE channels (
 CREATE UNIQUE INDEX channels_title ON channels (lower(title)) WHERE archived = 0;
 `,
 	`
--- A doc: a page of text, at the top (home null, where it may name a project), on a task
--- ('task:<id>') or under another doc ('doc:<id>'). \`body\` is the digest of its text: history
+-- A doc: a page of text, at the top (home null, where it may name a project), on an issue
+-- ('issue:<id>') or under another doc ('doc:<id>'). \`body\` is the digest of its text: history
 -- carries digests, and each version's text is in doc_versions. \`text\` is the current one.
 CREATE TABLE docs (
 	id TEXT PRIMARY KEY,

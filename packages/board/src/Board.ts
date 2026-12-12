@@ -32,7 +32,7 @@ import { migrate, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { makeTasks, numberIn, taskType } from "./Tasks.ts"
+import { makeIssues, numberIn, issueType } from "./Issues.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
 import { FIRST_PREFIX } from "./Values.ts"
@@ -75,7 +75,7 @@ export const makeBoard = (sql: Sql) => {
 	const records = makeRecords(
 		sql,
 		[
-			taskType(sql),
+			issueType(sql),
 			projectType(sql),
 			codeSessionType(sql),
 			messageType(sql),
@@ -101,7 +101,7 @@ export const makeBoard = (sql: Sql) => {
 			name,
 		)[0]?.value
 
-	const tasks = makeTasks(sql, records)
+	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records)
 	const machines = makeMachines(sql)
@@ -143,11 +143,11 @@ export const makeBoard = (sql: Sql) => {
 						? "archive of"
 						: "restore of"
 					: `${line.field} change on`
-		const task = line.type === "task" ? tasks.get(line.record) : undefined
+		const issue = line.type === "issue" ? issues.get(line.record) : undefined
 		const project = line.type === "project" ? projects.get(line.record) : undefined
 		const record =
-			task !== undefined
-				? `${prefix()}-${task.number}`
+			issue !== undefined
+				? `${prefix()}-${issue.number}`
 				: project !== undefined
 					? project.title
 					: line.type.replace("_", " ")
@@ -161,7 +161,7 @@ export const makeBoard = (sql: Sql) => {
 	}
 
 	return {
-		tasks,
+		issues,
 		projects,
 		docs,
 		code,
@@ -189,7 +189,7 @@ export const makeBoard = (sql: Sql) => {
 		agents,
 
 		/**
-		 * Joins as the workspace's first person and picks its task prefix, as one
+		 * Joins as the workspace's first person and picks its issue prefix, as one
 		 * change: a refused join leaves the prefix as it was. The prefix is chosen
 		 * once; from anyone but the claimer it is refused, so a screen bug shows.
 		 */
@@ -203,20 +203,20 @@ export const makeBoard = (sql: Sql) => {
 			}),
 
 		settings: {
-			/** The letters before a task's number: KIR-12. */
+			/** The letters before an issue's number: KIR-12. */
 			prefix,
 			setPrefix,
 		},
 
 		/**
-		 * One search over tasks, projects and messages. A task's number
-		 * ("KIR-12", "12") finds that task only; each kind gives at most `take`.
+		 * One search over issues, projects and messages. An issue's number
+		 * ("KIR-12", "12") finds that issue only; each kind gives at most `take`.
 		 */
 		search: (text: string, take: number) => {
 			const words = text.trim()
 			const byNumber = numberIn(words) !== undefined
 			return {
-				tasks: tasks.list({ text: words }, { take }).entries,
+				issues: issues.list({ text: words }, { take }).entries,
 				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
 				messages: byNumber ? [] : messages.find(words, take),
 			}
@@ -240,14 +240,14 @@ export const makeBoard = (sql: Sql) => {
 		/** Changes after a position, everywhere or one caller's in a window. */
 		changesSince: records.since,
 		/**
-		 * What a task or project shows as its activity: its own lines, and those
+		 * What an issue or project shows as its activity: its own lines, and those
 		 * of the links it is an end of, in the order they were made.
 		 */
-		activity: (type: "task" | "project" | "doc", id: string) =>
+		activity: (type: "issue" | "project" | "doc", id: string) =>
 			collapseImports(
 				[
 					...records.history(type, id),
-					// links join tasks and projects; a doc has none
+					// links join issues and projects; a doc has none
 					...(type === "doc" ? [] : links.historyOf(type, id)),
 				].toSorted((a, b) => a.seq - b.seq),
 			),
@@ -262,7 +262,7 @@ export const makeBoard = (sql: Sql) => {
 			}),
 
 		/**
-		 * Ends an agent's access, and leaves it no work: the open tasks it was
+		 * Ends an agent's access, and leaves it no work: the open issues it was
 		 * delegated lose it, each a change in history by its person.
 		 */
 		disconnectAgent: (id: string, actor: Actor) =>
@@ -271,10 +271,10 @@ export const makeBoard = (sql: Sql) => {
 				for (const row of rows(
 					sql,
 					Schema.Struct({ id: Schema.String }),
-					"SELECT id FROM tasks WHERE delegate = ? AND archived = 0",
+					"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
 					id,
 				)) {
-					records.edit("task", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
+					records.edit("issue", row.id, "delegate", id, null, actor, `${id}:disconnect:${row.id}`)
 				}
 				return agent
 			}),
@@ -283,7 +283,7 @@ export const makeBoard = (sql: Sql) => {
 		 * Removes a member, and what follows from it, together: their agents
 		 * are disconnected (and the questions those left open withdrawn), their
 		 * machines are revoked, the
-		 * tasks assigned to them are unassigned and lose those agents as
+		 * issues assigned to them are unassigned and lose those agents as
 		 * delegates, and the projects they lead have no lead. Each is a change
 		 * in history by whoever removed them, so each can be put back.
 		 */
@@ -316,14 +316,14 @@ export const makeBoard = (sql: Sql) => {
 					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
 				for (const agent of theirs) {
 					for (const id of ids(
-						"SELECT id FROM tasks WHERE delegate = ? AND archived = 0",
+						"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
 						agent.id,
 					)) {
-						records.edit("task", id, "delegate", agent.id, null, actor, `${key}:delegate:${id}`)
+						records.edit("issue", id, "delegate", agent.id, null, actor, `${key}:delegate:${id}`)
 					}
 				}
-				for (const id of ids("SELECT id FROM tasks WHERE assignee = ? AND archived = 0", gone)) {
-					records.edit("task", id, "assignee", gone, null, actor, `${key}:assignee:${id}`)
+				for (const id of ids("SELECT id FROM issues WHERE assignee = ? AND archived = 0", gone)) {
+					records.edit("issue", id, "assignee", gone, null, actor, `${key}:assignee:${id}`)
 				}
 				for (const id of ids("SELECT id FROM projects WHERE lead = ? AND archived = 0", gone)) {
 					records.edit("project", id, "lead", gone, null, actor, `${key}:lead:${id}`)

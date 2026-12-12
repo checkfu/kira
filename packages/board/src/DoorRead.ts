@@ -3,7 +3,7 @@ import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import { refusal } from "./Refused.ts"
-import type { TaskListed } from "./Tasks.ts"
+import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
 import type {
 	ActivityLine,
@@ -13,14 +13,14 @@ import type {
 	MentionLine,
 	MessageHit,
 	ProjectSummary,
-	TaskSummary,
+	IssueSummary,
 	UpdateLine,
 	DoorCall,
 } from "./DoorSchemas.ts"
 import { SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 
-const TASKS_IN_A_PROJECT = 100
+const ISSUES_IN_A_PROJECT = 100
 const UPDATES_SHOWN = 5
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
@@ -30,36 +30,36 @@ export const projectSummaryOf = (project: ProjectListed, call: DoorCall): Projec
 	start: dayText(project.start),
 	target: dayText(project.target),
 	archived: project.archived,
-	progress: { done: project.done, total: project.tasks },
+	progress: { done: project.done, total: project.issues },
 	health: project.health,
 	url: call.link(`/project/${project.id}`),
 })
 
-/** What the door answers when it is read: a task, a project or a doc in full, with its thread, activity and links. */
+/** What the door answers when it is read: an issue, a project or a doc in full, with its thread, activity and links. */
 export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	const {
 		keyOf,
-		keyOfTask,
-		findTask,
+		keyOfIssue,
+		findIssue,
 		findProject,
 		findChannel,
 
 		findDoc,
 	} = finders
-	const summaryOf = (task: TaskListed, call: DoorCall): TaskSummary => ({
-		key: keyOf(task.number),
-		title: task.title,
-		status: task.status,
-		priority: task.priority,
-		assignee: task.assignee,
-		project: task.projectTitle,
-		duplicateOf: keyOfTask(task.original),
-		parent: keyOfTask(task.parent),
+	const summaryOf = (issue: IssueListed, call: DoorCall): IssueSummary => ({
+		key: keyOf(issue.number),
+		title: issue.title,
+		status: issue.status,
+		priority: issue.priority,
+		assignee: issue.assignee,
+		project: issue.projectTitle,
+		duplicateOf: keyOfIssue(issue.original),
+		parent: keyOfIssue(issue.parent),
 		// a disconnected agent's name, as it was
-		delegate: task.delegate === null ? null : (board.agents.get(task.delegate)?.client ?? null),
-		archived: task.archived,
-		updatedAt: new Date(task.updatedAt).toISOString(),
-		url: call.link(`/task/${keyOf(task.number)}`),
+		delegate: issue.delegate === null ? null : (board.agents.get(issue.delegate)?.client ?? null),
+		archived: issue.archived,
+		updatedAt: new Date(issue.updatedAt).toISOString(),
+		url: call.link(`/issue/${keyOf(issue.number)}`),
 	})
 	/** Who did something, as the app names them: "Ada", or "Ada via Claude". */
 	const actors = () => {
@@ -110,13 +110,13 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			})
 	}
 	/** Whether a text field a list shows of a record was written from outside. */
-	const shownOutside = (type: "task" | "project" | "message" | "doc", id: string, field: string) =>
+	const shownOutside = (type: "issue" | "project" | "message" | "doc", id: string, field: string) =>
 		board.outside(type, id).some((each) => each === field || each === "created")
-	const outsideOf = (type: "task" | "project" | "doc", id: string) => {
+	const outsideOf = (type: "issue" | "project" | "doc", id: string) => {
 		const fields = board.outside(type, id).filter((field) => field !== "archived")
 		return fields.length === 0 ? {} : { outside: fields }
 	}
-	const threadOf = (type: "task" | "project" | "channel" | "doc", id: string) => {
+	const threadOf = (type: "issue" | "project" | "channel" | "doc", id: string) => {
 		// a doc's comment quotes the doc: when an untrusted agent wrote the body, so are the quoted words
 		const quoteOutside = type === "doc" && shownOutside("doc", id, "body")
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
@@ -147,17 +147,17 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	/** Any change in words, with what it was on. */
 	const changeLine = (line: Change): ChangeLine => {
 		const who = actors()
-		const kind = line.type === "task" || line.type === "project" ? line.type : null
+		const kind = line.type === "issue" || line.type === "project" ? line.type : null
 		const on =
-			line.type === "task"
-				? (keyOfTask(line.record) ?? "a task")
+			line.type === "issue"
+				? (keyOfIssue(line.record) ?? "an issue")
 				: line.type === "project"
 					? (board.projects.get(line.record)?.title ?? "a project")
 					: line.type
 		const did =
 			line.field === "created"
-				? kind === "task"
-					? "filed the task"
+				? kind === "issue"
+					? "filed the issue"
 					: kind === "project"
 						? "created the project"
 						: `added a ${line.type}`
@@ -186,7 +186,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			outside: line.outside,
 		}
 	}
-	const activityOf = (type: "task" | "project", id: string): ReadonlyArray<ActivityLine> => {
+	const activityOf = (type: "issue" | "project", id: string): ReadonlyArray<ActivityLine> => {
 		const who = actors()
 		const projectNames = new Map<string, string>()
 		const shown = (field: string, value: Schema.Json): string | null => {
@@ -203,14 +203,14 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				return dayText(value)
 			}
 			if ((field === "original" || field === "parent") && typeof value === "string") {
-				return keyOfTask(value) ?? value
+				return keyOfIssue(value) ?? value
 			}
 			return String(value)
 		}
 		const said = (line: Change): string =>
 			line.field === "created"
-				? type === "task"
-					? "filed the task"
+				? type === "issue"
+					? "filed the issue"
 					: "created the project"
 				: line.field === "archived"
 					? line.now === true
@@ -246,15 +246,15 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		})
 	}
 
-	/** A record's links that are on, named as TaskLink names them. */
+	/** A record's links that are on, named as IssueLink names them. */
 	/** The files and the other apps' things on a record. */
-	const onIt = (type: "task" | "project", id: string) => ({
+	const onIt = (type: "issue" | "project", id: string) => ({
 		files: board.files.of(type, id).map(({ name, kind, size }) => ({ name, kind, size })),
 		attachments: board.attachments
 			.of(type, id)
 			.map(({ title, address, app }) => ({ title, address, app })),
 	})
-	const linksOf = (type: "task" | "project", id: string): ReadonlyArray<LinkLine> =>
+	const linksOf = (type: "issue" | "project", id: string): ReadonlyArray<LinkLine> =>
 		board.links.of(type, id).flatMap((link) =>
 			link.on
 				? [
@@ -278,7 +278,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		id: doc.id,
 		title: doc.title,
 		project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
-		task: doc.home?.startsWith("task:") === true ? keyOfTask(doc.home.slice(5)) : null,
+		issue:
+			doc.home?.startsWith("issue:") === true ? keyOfIssue(doc.home.slice("issue:".length)) : null,
 		under: doc.home?.startsWith("doc:") === true ? doc.home.slice(4) : null,
 		archived: doc.archived || doc.hidden,
 		base: doc.body,
@@ -288,7 +289,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 
 	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */
 	const placeOf = (
-		message: { readonly homeType: "task" | "project" | "channel" | "doc"; readonly home: string },
+		message: { readonly homeType: "issue" | "project" | "channel" | "doc"; readonly home: string },
 		call: DoorCall,
 	): { readonly in: string; readonly url: string } | undefined => {
 		if (message.homeType === "channel") {
@@ -301,9 +302,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			const doc = board.docs.get(message.home)
 			return doc === undefined ? undefined : { in: doc.title, url: call.link(`/doc/${doc.id}`) }
 		}
-		if (message.homeType === "task") {
-			const key = keyOfTask(message.home)
-			return key === null ? undefined : { in: key, url: call.link(`/task/${key}`) }
+		if (message.homeType === "issue") {
+			const key = keyOfIssue(message.home)
+			return key === null ? undefined : { in: key, url: call.link(`/issue/${key}`) }
 		}
 		const project = board.projects.get(message.home)
 		return project === undefined
@@ -347,7 +348,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 	}
 
-	/** A task or a project in full: what `get` answers with. */
+	/** An issue or a project in full: what `get` answers with. */
 	const read = (
 		given: {
 			readonly mentions?: boolean | undefined
@@ -374,30 +375,30 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			}
 		}
 		if (given.key !== undefined) {
-			const listed = findTask(given.key)
-			const task = board.tasks.get(listed.id)
+			const listed = findIssue(given.key)
+			const issue = board.issues.get(listed.id)
 			return {
-				task: {
+				issue: {
 					...summaryOf(listed, call),
-					description: task?.description ?? "",
+					description: issue?.description ?? "",
 					filedAt: new Date(listed.createdAt).toISOString(),
-					activity: activityOf("task", listed.id),
-					...outsideOf("task", listed.id),
-					links: linksOf("task", listed.id),
-					...onIt("task", listed.id),
-					...threadOf("task", listed.id),
+					activity: activityOf("issue", listed.id),
+					...outsideOf("issue", listed.id),
+					links: linksOf("issue", listed.id),
+					...onIt("issue", listed.id),
+					...threadOf("issue", listed.id),
 				},
 			}
 		}
 		if (given.project !== undefined) {
 			const listed = findProject(given.project)
-			const page = board.tasks.list({ project: listed.id }, { take: TASKS_IN_A_PROJECT })
+			const page = board.issues.list({ project: listed.id }, { take: ISSUES_IN_A_PROJECT })
 			return {
 				project: {
 					...projectSummaryOf(listed, call),
 					description: board.projects.get(listed.id)?.description ?? "",
-					tasks: page.entries.map((task) => summaryOf(task, call)),
-					moreTasks: page.cursor !== null,
+					issues: page.entries.map((issue) => summaryOf(issue, call)),
+					moreIssues: page.cursor !== null,
 					activity: activityOf("project", listed.id),
 					...outsideOf("project", listed.id),
 					links: linksOf("project", listed.id),
@@ -451,7 +452,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		throw refusal(
 			"BadInput",
-			"Give a task's key, a project's name, a channel's name, a doc's id, or a coding session's id, or ask for your mentions.",
+			"Give an issue's key, a project's name, a channel's name, a doc's id, or a coding session's id, or ask for your mentions.",
 		)
 	}
 	return {

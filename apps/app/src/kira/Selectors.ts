@@ -1,9 +1,9 @@
 import type { ProjectListed } from "@kira/board/Projects"
 import { Refused } from "@kira/board/Refused"
-import type { TaskListed } from "@kira/board/Tasks"
+import type { IssueListed } from "@kira/board/Issues"
 import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import type { Actor, Person } from "../Task.ts"
+import type { Actor, Person } from "../Issue.ts"
 import type { Project as ShownProject } from "../Project.ts"
 import type { Failure } from "./Client.ts"
 
@@ -13,22 +13,22 @@ export type Loaded<A> = AsyncResult.AsyncResult<A, unknown>
 export const valueOr = <A, B>(result: Loaded<A>, none: B, some: (value: A) => B): B =>
 	Option.match(AsyncResult.value(result), { onNone: () => none, onSome: some })
 
-export type TaskPages = Loaded<{
-	readonly items: ReadonlyArray<TaskListed>
+export type IssuePages = Loaded<{
+	readonly items: ReadonlyArray<IssueListed>
 	readonly more: { readonly _tag: string }
 }>
 
-/** The tasks a list has loaded so far, in the order the list asked for. */
-export const loadedTasks = (pages: TaskPages): ReadonlyArray<TaskListed> =>
+/** The issues a list has loaded so far, in the order the list asked for. */
+export const loadedIssues = (pages: IssuePages): ReadonlyArray<IssueListed> =>
 	valueOr(pages, [], ({ items }) => items)
 
 /** Whether a list has more pages to ask for, and isn't asking already. */
-export const hasMoreTasks = (pages: TaskPages): boolean =>
+export const hasMoreIssues = (pages: IssuePages): boolean =>
 	valueOr(pages, false, ({ more }) => more._tag === "Available")
 
 export type Counts = Loaded<Readonly<Record<string, number>>>
 
-/** How many tasks a list has in all, by status; undefined until the counts arrive. */
+/** How many issues a list has in all, by status; undefined until the counts arrive. */
 export const countsOf = (counts: Counts): Readonly<Record<string, number>> | undefined =>
 	valueOr<Readonly<Record<string, number>>, Readonly<Record<string, number>> | undefined>(
 		counts,
@@ -36,7 +36,7 @@ export const countsOf = (counts: Counts): Readonly<Record<string, number>> | und
 		(byStatus) => byStatus,
 	)
 
-/** Every task a filter finds, from its counts. */
+/** Every issue a filter finds, from its counts. */
 export const totalOf = (counts: Counts): number | undefined => {
 	const byStatus = countsOf(counts)
 	return byStatus === undefined
@@ -50,15 +50,15 @@ export type ProjectsResult = Loaded<ReadonlyArray<ProjectListed>>
 export const projectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
 	valueOr(projects, [], (all) => all)
 
-/** The projects a task can join: the ones that aren't archived. */
+/** The projects an issue can join: the ones that aren't archived. */
 export const liveProjectsOf = (projects: ProjectsResult): ReadonlyArray<ShownProject> =>
 	projectsOf(projects).filter((project) => !project.archived)
 
-/** Each project's progress, by its id: done tasks out of its live ones. */
+/** Each project's progress, by its id: done issues out of its live ones. */
 export const progressByProject = (projects: ProjectsResult) =>
 	new Map(
 		projectsOf(projects).map(
-			(project) => [project.id, { done: project.done, total: project.tasks }] as const,
+			(project) => [project.id, { done: project.done, total: project.issues }] as const,
 		),
 	)
 
@@ -68,7 +68,7 @@ export type MeResult = Loaded<{
 	readonly prefix: string
 }>
 
-/** The prefix before every task's number: KIR until the workspace has answered. */
+/** The prefix before every issue's number: KIR until the workspace has answered. */
 export const prefixShown = (me: MeResult): string => valueOr(me, "KIR", ({ prefix }) => prefix)
 
 /** The person signed in, once they have joined. */

@@ -17,7 +17,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 	const {
 		keyOf,
 
-		findTask,
+		findIssue,
 		findProject,
 		findChannel,
 		machineFor,
@@ -28,8 +28,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		findDoc,
 		homeOfDoc,
 	} = finders
-	/** Changes one field of a task the agent names by key. `was` left out is the field as it is now. */
-	const editTask = (
+	/** Changes one field of an issue the agent names by key. `was` left out is the field as it is now. */
+	const editIssue = (
 		key: string,
 		field:
 			| "title"
@@ -47,12 +47,12 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		call: DoorCall,
 		commandKey: string,
 	) => {
-		const listed = findTask(key)
-		const current = board.tasks.get(listed.id)
+		const listed = findIssue(key)
+		const current = board.issues.get(listed.id)
 		if (current === undefined) {
 			throw refusal("NotFound", "That isn't here. Search lists what there is.")
 		}
-		board.tasks.edit(
+		board.issues.edit(
 			listed.id,
 			field,
 			was === undefined ? current[field] : was,
@@ -96,31 +96,31 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 
 	/** A link named at the door, as the board stores it. */
 	const linkOf = (given: {
-		readonly task: string
+		readonly issue: string
 		readonly kind: LinkWord
 		readonly to?: string | undefined
 		readonly project?: string | undefined
 	}) => {
-		const from = findTask(given.task)
+		const from = findIssue(given.issue)
 		if ((given.to === undefined) === (given.project === undefined)) {
 			throw refusal(
 				"BadInput",
-				"Give the other task's key as to, or a project's name as project: one of them.",
+				"Give the other issue's key as to, or a project's name as project: one of them.",
 			)
 		}
 		if (given.project !== undefined && given.kind !== "relates") {
-			throw refusal("BadInput", "Only relates joins a task and a project.")
+			throw refusal("BadInput", "Only relates joins an issue and a project.")
 		}
-		const otherTask = given.to === undefined ? undefined : findTask(given.to)
+		const otherIssue = given.to === undefined ? undefined : findIssue(given.to)
 		const other =
-			otherTask === undefined
+			otherIssue === undefined
 				? {
 						type: "project" as const,
 						id: findProject(given.project ?? "").id,
 						name: given.project ?? "",
 					}
-				: { type: "task" as const, id: otherTask.id, name: keyOf(otherTask.number) }
-		const here = { type: "task" as const, id: from.id }
+				: { type: "issue" as const, id: otherIssue.id, name: keyOf(otherIssue.number) }
+		const here = { type: "issue" as const, id: from.id }
 		const [source, target] = given.kind === "blocked_by" ? [other, here] : [here, other]
 		return {
 			number: from.number,
@@ -134,17 +134,17 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			},
 		}
 	}
-	const task = (number: number, done: string): Done => ({
+	const issue = (number: number, done: string): Done => ({
 		done: `${done} ${keyOf(number)}`,
-		task: number,
+		issue: number,
 	})
 	const run = (command: Command, input: unknown, call: DoorCall, key: string): Done => {
 		switch (command) {
-			case "TaskFile": {
-				const given = decode(Acts.TaskFile.input, input)
-				const filed = board.tasks.file(
+			case "IssueFile": {
+				const given = decode(Acts.IssueFile.input, input)
+				const filed = board.issues.file(
 					{
-						id: call.newId("task"),
+						id: call.newId("issue"),
 						title: given.title,
 						...(given.description === undefined ? {} : { description: given.description }),
 						...(given.status === undefined ? {} : { status: given.status }),
@@ -152,75 +152,75 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						assignee: personOrNone(given.assignee, call),
 						...(given.parent === undefined
 							? { project: projectOrNone(given.project) }
-							: { parent: findTask(given.parent).id }),
+							: { parent: findIssue(given.parent).id }),
 					},
 					call.actor,
 					key,
 				)
-				return task(filed.number, "Filed")
+				return issue(filed.number, "Filed")
 			}
-			case "TaskRename": {
-				const given = decode(Acts.TaskRename.input, input)
-				return task(editTask(given.task, "title", given.title, given.was, call, key), "Renamed")
+			case "IssueRename": {
+				const given = decode(Acts.IssueRename.input, input)
+				return issue(editIssue(given.issue, "title", given.title, given.was, call, key), "Renamed")
 			}
-			case "TaskDescribe": {
-				const given = decode(Acts.TaskDescribe.input, input)
-				return task(
-					editTask(given.task, "description", given.description, given.was, call, key),
+			case "IssueDescribe": {
+				const given = decode(Acts.IssueDescribe.input, input)
+				return issue(
+					editIssue(given.issue, "description", given.description, given.was, call, key),
 					"Described",
 				)
 			}
-			case "TaskSetStatus": {
-				const given = decode(Acts.TaskSetStatus.input, input)
-				return task(
-					editTask(given.task, "status", given.status, given.was, call, key),
+			case "IssueSetStatus": {
+				const given = decode(Acts.IssueSetStatus.input, input)
+				return issue(
+					editIssue(given.issue, "status", given.status, given.was, call, key),
 					"Set the status of",
 				)
 			}
-			case "TaskSetPriority": {
-				const given = decode(Acts.TaskSetPriority.input, input)
-				return task(
-					editTask(given.task, "priority", given.priority, given.was, call, key),
+			case "IssueSetPriority": {
+				const given = decode(Acts.IssueSetPriority.input, input)
+				return issue(
+					editIssue(given.issue, "priority", given.priority, given.was, call, key),
 					"Set the priority of",
 				)
 			}
-			case "TaskAssign": {
-				const given = decode(Acts.TaskAssign.input, input)
+			case "IssueAssign": {
+				const given = decode(Acts.IssueAssign.input, input)
 				const was = given.was === undefined ? undefined : personOrNone(given.was, call)
-				return task(
-					editTask(given.task, "assignee", personOrNone(given.assignee, call), was, call, key),
+				return issue(
+					editIssue(given.issue, "assignee", personOrNone(given.assignee, call), was, call, key),
 					given.assignee === null ? "Unassigned" : "Assigned",
 				)
 			}
-			case "TaskDelegate": {
-				const given = decode(Acts.TaskDelegate.input, input)
+			case "IssueDelegate": {
+				const given = decode(Acts.IssueDelegate.input, input)
 				const was = given.was === undefined ? undefined : agentOrNone(given.was, call)
-				return task(
-					editTask(given.task, "delegate", agentOrNone(given.agent, call), was, call, key),
+				return issue(
+					editIssue(given.issue, "delegate", agentOrNone(given.agent, call), was, call, key),
 					given.agent === null ? "Took the agent off" : "Delegated",
 				)
 			}
-			case "TaskArchive": {
-				const given = decode(Acts.TaskArchive.input, input)
-				return task(editTask(given.task, "archived", true, false, call, key), "Archived")
+			case "IssueArchive": {
+				const given = decode(Acts.IssueArchive.input, input)
+				return issue(editIssue(given.issue, "archived", true, false, call, key), "Archived")
 			}
-			case "TaskRestore": {
-				const given = decode(Acts.TaskRestore.input, input)
-				return task(editTask(given.task, "archived", false, true, call, key), "Restored")
+			case "IssueRestore": {
+				const given = decode(Acts.IssueRestore.input, input)
+				return issue(editIssue(given.issue, "archived", false, true, call, key), "Restored")
 			}
-			case "TaskSetProject": {
-				const given = decode(Acts.TaskSetProject.input, input)
+			case "IssueSetProject": {
+				const given = decode(Acts.IssueSetProject.input, input)
 				const was = given.was === undefined ? undefined : projectOrNone(given.was)
-				return task(
-					editTask(given.task, "project", projectOrNone(given.project), was, call, key),
+				return issue(
+					editIssue(given.issue, "project", projectOrNone(given.project), was, call, key),
 					given.project === null ? "Took out of its project" : `Moved to ${given.project}:`,
 				)
 			}
 			case "MessagePost": {
 				const given = decode(Acts.MessagePost.input, input)
 				const home =
-					given.task !== undefined
-						? { homeType: "task" as const, task: findTask(given.task) }
+					given.issue !== undefined
+						? { homeType: "issue" as const, issue: findIssue(given.issue) }
 						: given.project !== undefined
 							? { homeType: "project" as const, project: findProject(given.project) }
 							: given.channel !== undefined
@@ -231,7 +231,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				if (home === undefined) {
 					throw refusal(
 						"BadInput",
-						"Give the task's key, the project's name, the channel's name or the doc's id to post in.",
+						"Give the issue's key, the project's name, the channel's name or the doc's id to post in.",
 					)
 				}
 				if (given.quote !== undefined && (home.homeType !== "doc" || given.replyTo !== undefined)) {
@@ -253,8 +253,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						id: call.newId("message"),
 						homeType: home.homeType,
 						home:
-							home.homeType === "task"
-								? home.task.id
+							home.homeType === "issue"
+								? home.issue.id
 								: home.homeType === "project"
 									? home.project.id
 									: home.homeType === "doc"
@@ -280,8 +280,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				if (home.homeType === "doc") {
 					return { done: `Commented on ${home.doc.title}`, doc: home.doc.id }
 				}
-				return home.homeType === "task"
-					? task(home.task.number, "Posted on")
+				return home.homeType === "issue"
+					? issue(home.issue.number, "Posted on")
 					: { done: `Posted on ${home.project.title}`, project: home.project.id }
 			}
 			case "CodeStart": {
@@ -322,42 +322,42 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					call.actor,
 					key,
 				)
-				const home = message.homeType === "task" ? board.tasks.get(message.home) : undefined
+				const home = message.homeType === "issue" ? board.issues.get(message.home) : undefined
 				return home === undefined
 					? { done: "Edited the message" }
-					: task(home.number, "Edited a message on")
+					: issue(home.number, "Edited a message on")
 			}
-			case "TaskSetParent": {
-				const given = decode(Acts.TaskSetParent.input, input)
-				const parent = given.parent === null ? null : findTask(given.parent)
-				return task(
-					editTask(given.task, "parent", parent?.id ?? null, undefined, call, key),
-					parent === null ? "Moved to the top:" : `Made a subtask of ${keyOf(parent.number)}:`,
+			case "IssueSetParent": {
+				const given = decode(Acts.IssueSetParent.input, input)
+				const parent = given.parent === null ? null : findIssue(given.parent)
+				return issue(
+					editIssue(given.issue, "parent", parent?.id ?? null, undefined, call, key),
+					parent === null ? "Moved to the top:" : `Made a sub-issue of ${keyOf(parent.number)}:`,
 				)
 			}
-			case "TaskLink": {
-				const given = decode(Acts.TaskLink.input, input)
+			case "IssueLink": {
+				const given = decode(Acts.IssueLink.input, input)
 				const link = linkOf(given)
 				board.links.link(link.link, call.actor, key)
-				return { done: `Linked: ${link.said}`, task: link.number }
+				return { done: `Linked: ${link.said}`, issue: link.number }
 			}
-			case "TaskUnlink": {
-				const given = decode(Acts.TaskUnlink.input, input)
+			case "IssueUnlink": {
+				const given = decode(Acts.IssueUnlink.input, input)
 				const link = linkOf(given)
 				board.links.unlink(link.link, call.actor, key)
-				return { done: `Unlinked: ${link.said}`, task: link.number }
+				return { done: `Unlinked: ${link.said}`, issue: link.number }
 			}
-			case "TaskMarkDuplicate": {
-				const given = decode(Acts.TaskMarkDuplicate.input, input)
-				const original = findTask(given.of)
-				return task(
-					editTask(given.task, "original", original.id, undefined, call, key),
+			case "IssueMarkDuplicate": {
+				const given = decode(Acts.IssueMarkDuplicate.input, input)
+				const original = findIssue(given.of)
+				return issue(
+					editIssue(given.issue, "original", original.id, undefined, call, key),
 					`Marked as a duplicate of ${keyOf(original.number)}:`,
 				)
 			}
-			case "TaskUnmarkDuplicate": {
-				const given = decode(Acts.TaskUnmarkDuplicate.input, input)
-				return task(editTask(given.task, "original", null, undefined, call, key), "Unmarked")
+			case "IssueUnmarkDuplicate": {
+				const given = decode(Acts.IssueUnmarkDuplicate.input, input)
+				return issue(editIssue(given.issue, "original", null, undefined, call, key), "Unmarked")
 			}
 			case "ProjectCreate": {
 				const given = decode(Acts.ProjectCreate.input, input)
@@ -486,11 +486,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "DocCreate": {
 				const given = decode(Acts.DocCreate.input, input)
-				const places = [given.project, given.task, given.under].filter(
+				const places = [given.project, given.issue, given.under].filter(
 					(place) => place !== undefined,
 				)
 				if (places.length > 1) {
-					throw refusal("BadInput", "A doc goes in a project, on a task or under a doc: name one.")
+					throw refusal(
+						"BadInput",
+						"A doc goes in a project, on an issue or under a doc: name one.",
+					)
 				}
 				const created = board.docs.create(
 					{
@@ -528,9 +531,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "DocMove": {
 				const given = decode(Acts.DocMove.input, input)
-				const places = [given.task, given.under, given.top].filter((place) => place !== undefined)
+				const places = [given.issue, given.under, given.top].filter((place) => place !== undefined)
 				if (places.length !== 1) {
-					throw refusal("BadInput", "Name one place: a task, a doc to go under, or top: true.")
+					throw refusal("BadInput", "Name one place: an issue, a doc to go under, or top: true.")
 				}
 				const doc = findDoc(given.doc)
 				const to = homeOfDoc(given)
@@ -572,15 +575,15 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			case "LinkDetach": {
 				const given = decode(Acts[command].input, input)
 				const home =
-					given.task !== undefined
-						? { homeType: "task" as const, task: findTask(given.task) }
+					given.issue !== undefined
+						? { homeType: "issue" as const, issue: findIssue(given.issue) }
 						: given.project !== undefined
 							? { homeType: "project" as const, project: findProject(given.project) }
 							: undefined
 				if (home === undefined) {
-					throw refusal("BadInput", "Give the task's key or the project's name.")
+					throw refusal("BadInput", "Give the issue's key or the project's name.")
 				}
-				const id = home.homeType === "task" ? home.task.id : home.project.id
+				const id = home.homeType === "issue" ? home.issue.id : home.project.id
 				if (command === "LinkAttach") {
 					const title = "title" in given ? given.title?.trim() : undefined
 					board.attachments.attach(
@@ -604,8 +607,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					board.attachments.edit(attached.id, false, true, call.actor, key)
 				}
 				const did = command === "LinkAttach" ? "Attached a link to" : "Detached a link from"
-				return home.homeType === "task"
-					? task(home.task.number, did)
+				return home.homeType === "issue"
+					? issue(home.issue.number, did)
 					: { done: `${did} ${home.project.title}`, project: home.project.id }
 			}
 			case "UndoSession": {
@@ -640,11 +643,11 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				if (undone.type === "project") {
 					return { done, project: undone.record }
 				}
-				const number = board.tasks.get(undone.record)?.number
-				return number === undefined ? { done } : task(number, `${done} on`)
+				const number = board.issues.get(undone.record)?.number
+				return number === undefined ? { done } : issue(number, `${done} on`)
 			}
 		}
 	}
 
-	return { task, run }
+	return { issue, run }
 }

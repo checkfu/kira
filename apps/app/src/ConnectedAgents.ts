@@ -187,7 +187,7 @@ export const ConnectedAgents = Html.component({
 				open: model.disconnecting !== null,
 				title: `Disconnect ${agents.find((agent) => agent.id === model.disconnecting)?.client ?? "this agent"}?`,
 				description:
-					"It can't call Kira again until it is connected anew, and the tasks delegated to it are left without a delegate. Each change can be put back from history.",
+					"It can't call Kira again until it is connected anew, and the issues delegated to it are left without a delegate. Each change can be put back from history.",
 				confirmLabel: "Disconnect",
 				onCancel: ConnectedAgentsMessage.CanceledDisconnect(),
 				onConfirm: ConnectedAgentsMessage.ConfirmedDisconnect(),

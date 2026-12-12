@@ -3,7 +3,7 @@ import { SecureRandom } from "effect/crypto"
 import { Command } from "effect/ui"
 import { and, KiraClient } from "./kira/Client.ts"
 import { WorkspaceData } from "./kira/Workspace.ts"
-import { TasksData } from "./kira/Tasks.ts"
+import { IssuesData } from "./kira/Issues.ts"
 import { DocsData } from "./kira/Docs.ts"
 import { CodeData } from "./kira/Code.ts"
 import { MessagesData } from "./kira/Messages.ts"
@@ -22,7 +22,7 @@ import { ViewsData } from "./kira/Views.ts"
  * screens import, and where the domains are put together.
  */
 
-export { KiraClient, TASKS_A_PAGE } from "./kira/Client.ts"
+export { KiraClient, ISSUES_A_PAGE } from "./kira/Client.ts"
 export {
 	SignedOut,
 	GetMe,
@@ -41,18 +41,18 @@ export {
 	WorkspaceData,
 } from "./kira/Workspace.ts"
 export {
-	TaskCounts,
-	TaskGet,
+	IssueCounts,
+	IssueGet,
 	ProjectGet,
-	Tasks,
+	Issues,
 	Projects,
-	FileTask,
+	FileIssue,
 	Everything,
 	UpdatesOf,
 	PostUpdate,
 	ArchiveUpdate,
-	EditTask,
-	PurgeTask,
+	EditIssue,
+	PurgeIssue,
 	StarsOf,
 	SetStar,
 	FollowingOf,
@@ -60,8 +60,8 @@ export {
 	SetLink,
 	CreateProject,
 	EditProject,
-	TasksData,
-} from "./kira/Tasks.ts"
+	IssuesData,
+} from "./kira/Issues.ts"
 export {
 	Docs,
 	DocGet,
@@ -131,8 +131,8 @@ export {
 	ImportsData,
 } from "./kira/Imports.ts"
 export {
-	loadedTasks,
-	hasMoreTasks,
+	loadedIssues,
+	hasMoreIssues,
 	countsOf,
 	totalOf,
 	projectsOf,
@@ -159,10 +159,10 @@ export {
 	undoChange,
 	undoLast,
 	undoToast,
-	describeTask,
-	archiveTask,
-	restoreTask,
-	editTask,
+	describeIssue,
+	archiveIssue,
+	restoreIssue,
+	editIssue,
 	describeProject,
 	archiveProject,
 	restoreProject,
@@ -174,7 +174,7 @@ export { ViewsOf, SaveView, RenameView, DeleteView, ViewsData } from "./kira/Vie
 
 const everything = pipe(
 	WorkspaceData,
-	and(TasksData),
+	and(IssuesData),
 	and(DocsData),
 	and(CodeData),
 	and(MessagesData),

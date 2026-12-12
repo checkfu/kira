@@ -11,7 +11,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The docs on a task, or a project's docs at the top: each a link to its page, and a way to
+// The docs on an issue, or a project's docs at the top: each a link to its page, and a way to
 // start one there.
 
 const styles = stylex.create({
@@ -52,20 +52,20 @@ const DocsOnMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 })
 
-/** The docs that sit right on this task, or at the top of this project. */
+/** The docs that sit right on this issue, or at the top of this project. */
 export const docsOn = (
 	docs: ReadonlyArray<DocListed>,
-	homeType: "task" | "project",
+	homeType: "issue" | "project",
 	home: string,
 ): ReadonlyArray<DocListed> =>
 	docs.filter((doc) =>
-		homeType === "task" ? doc.home === `task:${home}` : doc.home === null && doc.project === home,
+		homeType === "issue" ? doc.home === `issue:${home}` : doc.home === null && doc.project === home,
 	)
 
 export const DocsOn = Html.component({
 	name: "DocsOn",
 	props: Schema.Struct({
-		homeType: Schema.Literals(["task", "project"]),
+		homeType: Schema.Literals(["issue", "project"]),
 		home: Schema.String,
 		/** an archived record takes no new doc */
 		readOnly: Schema.Boolean,
@@ -82,8 +82,8 @@ export const DocsOn = Html.component({
 					CreateDoc.make({
 						doc: {
 							title: "Untitled",
-							...($.props.homeType === "task"
-								? { home: `task:${$.props.home}` }
+							...($.props.homeType === "issue"
+								? { home: `issue:${$.props.home}` }
 								: { project: $.props.home }),
 						},
 					}).pipe(

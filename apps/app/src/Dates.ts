@@ -2,7 +2,7 @@ import type { Day } from "@kira/board/Values"
 import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 
 /**
- * How the screens say a time: one place, so a day reads the same on a task,
+ * How the screens say a time: one place, so a day reads the same on an issue,
  * a project, a thread and in settings.
  */
 

@@ -6,7 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { ViewsOf } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { viewsOf } from "./SavedViews.ts"
-import { TasksPage } from "./TasksPage.ts"
+import { IssuesPage } from "./IssuesPage.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -43,8 +43,8 @@ export const SavedViewPage = Html.component({
 					: h.span.attrs({ hidden: "" })
 		}
 		const project = view.home === "all" || view.home === "mine" ? null : view.home
-		return TasksPage(h, {
-			key: `tasks:${view.id}`,
+		return IssuesPage(h, {
+			key: `issues:${view.id}`,
 			props: {
 				project,
 				list: view.home === "mine" ? "mine" : "all",

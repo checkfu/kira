@@ -16,7 +16,7 @@ import {
 	People,
 	PostUpdate,
 	ProjectGet,
-	TaskCounts,
+	IssueCounts,
 	totalOf,
 	UpdatesOf,
 	actorName,
@@ -24,7 +24,7 @@ import {
 } from "./Kira.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute } from "./routes.ts"
-import type { Actor } from "./Task.ts"
+import type { Actor } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -123,7 +123,7 @@ export const ProjectUpdates = Html.component({
 	queries: {
 		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
 		detail: { query: ProjectGet, args: ({ props }) => ({ id: props.id }) },
-		counts: { query: TaskCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
+		counts: { query: IssueCounts, args: ({ props }) => ({ filter: { project: props.id } }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
