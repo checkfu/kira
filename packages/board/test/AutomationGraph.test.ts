@@ -180,6 +180,19 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
+	it("keys a request that changes something by its run and step, so a retry sends it once", () => {
+		const steps: Definition["steps"] = {
+			post: { kind: "web", method: "POST", url: "https://hooks.example.com/x", next: "read" },
+			read: { kind: "web", method: "GET", url: "https://hooks.example.com/y", next: null },
+		}
+		const made = graphOf(definition(steps), none, {})
+		const graph = "graph" in made ? made.graph : undefined
+		assert.deepStrictEqual(graph?.nodes["post"]?.["headers"], {
+			"Idempotency-Key": "kira-{{trigger.body.run}}-post",
+		})
+		assert.strictEqual(graph?.nodes["read"]?.["headers"], undefined)
+	})
+
 	it("puts a yes before each outward step set to ask, for marked runs only; always runs straight", () => {
 		const steps: Definition["steps"] = {
 			each: { kind: "loop", items: "{{trigger.body.urls}}", max: 5, each: "ping", next: "post" },

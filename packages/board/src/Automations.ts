@@ -363,10 +363,12 @@ export interface Trigger_ {
 	readonly before?: ReadonlyArray<string>
 	/** Run by hand: whom the run is for. Otherwise, whoever turned the live version on. */
 	readonly forPerson?: string
-	/** A smaller budget for this run; never more than the version's. */
+	/** A smaller budget for this run; never more than the version's. A retry keeps the one it had. */
 	readonly budget?: number
 	/** What was delivered with it, as JSON: a webhook's body. */
 	readonly input?: string
+	/** A person's command that made it, as a retry is: its first line is theirs, under their key. */
+	readonly by?: { readonly actor: Actor; readonly key: string }
 }
 
 /** Whether a version reaches outside content on its own: a web request does. */
@@ -430,6 +432,8 @@ const PAUSED_SETTING = "automations_paused"
 const PAUSED_BY = "automations_paused_by"
 const PAUSED_AT = "automations_paused_at"
 const PAUSED = "Automations are paused in Workspace settings."
+/** A retry's trigger key, before the run it retries: what the runner knows it by. */
+export const RETRY = "retry:"
 
 /** The UTC day a moment falls on. */
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
@@ -457,6 +461,8 @@ export interface Work {
 		readonly checkfuId: string
 		/** what a webhook delivered, as JSON */
 		readonly input: string | null
+		/** A retry: the run it retries, as Checkfu knows it, to continue from its failed step. */
+		readonly retrying: string | null
 	}>
 	/** Automations are paused: runs going are stopped, and none starts. */
 	readonly paused: boolean
@@ -804,8 +810,8 @@ export const makeAutomations = (
 				"automation_run",
 				run,
 				{ automation: id, number, version: live.number, cause: trigger.cause, outside },
-				automationsActor(at),
-				`admit:${run}`,
+				trigger.by?.actor ?? automationsActor(at),
+				trigger.by?.key ?? `admit:${run}`,
 			)
 			return { outcome: "admitted", run }
 		})
@@ -1209,6 +1215,78 @@ export const makeAutomations = (
 			)
 		},
 
+		/**
+		 * Runs a failed run again, by a person: Checkfu continues from the step that failed, with the
+		 * delivery it had, on the live version. Refused while the automation is off, has a run going or
+		 * waiting, or automations are paused; a run is retried once, and a retry that fails is retried in
+		 * turn.
+		 */
+		retry: (was: string, actor: Actor, key: string): string => {
+			personOnly("RetryRun", actor)
+			const run = records.once(key, () =>
+				sql.atomically(() => {
+					const failed = runOf(was)
+					if (failed === undefined) {
+						throw refusal("NotFound")
+					}
+					if (failed.state !== "ended" || failed.endedHow !== "failed") {
+						throw refusal("NotAllowedHere", "Only a run that failed is retried.")
+					}
+					if (paused()) {
+						throw refusal("NotAllowedHere", PAUSED)
+					}
+					const automation = existing(failed.automation)
+					if (!automation.on) {
+						throw refusal("NotAllowedHere", "Turn it on to retry a run.")
+					}
+					if (
+						any(
+							sql,
+							"SELECT 1 FROM automation_runs WHERE automation = ? AND state != 'ended'",
+							failed.automation,
+						)
+					) {
+						throw refusal("NotAllowedHere", "Wait for its run going to end, then retry.")
+					}
+					const kept = rows(
+						sql,
+						Schema.Struct({
+							input: Schema.NullOr(Schema.String),
+							before: Schema.fromJsonString(Schema.Array(Schema.String)),
+						}),
+						"SELECT input, before FROM automation_runs WHERE id = ?",
+						was,
+					)[0]
+					const admitted = admit(
+						failed.automation,
+						{
+							key: `${RETRY}${was}`,
+							// the same cause: it is the same delivery, run again
+							cause: failed.cause,
+							outside: failed.outside,
+							forPerson: actor.by,
+							budget: failed.budget,
+							by: { actor, key },
+							...(kept?.before === undefined ? {} : { before: kept.before }),
+							...(kept?.input === null || kept?.input === undefined ? {} : { input: kept.input }),
+						},
+						actor.at,
+					)
+					if (admitted.outcome === "repeat") {
+						throw refusal("NotAllowedHere", "It was retried already: retry that run instead.")
+					}
+					if (admitted.outcome !== "admitted") {
+						throw refusal(
+							"NotAllowedHere",
+							admitted.outcome === "dropped" ? admitted.why : "It can't be retried now.",
+						)
+					}
+					return admitted.run
+				}),
+			)
+			return run
+		},
+
 		/** The policies the live version was turned on with. */
 		policies: (id: string): Policies =>
 			rows(
@@ -1273,13 +1351,16 @@ export const makeAutomations = (
 					...RunRow.fields,
 					checkfuId: Schema.String,
 					input: Schema.NullOr(Schema.String),
+					retrying: Schema.NullOr(Schema.String),
 				}),
 				`SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
 					run.for_person AS forPerson, run.outside, run.budget, run.spent, run.depth, run.state,
 					run.ended_how AS endedHow, run.created_at AS createdAt, run.started_at AS startedAt,
-					run.ended_at AS endedAt, automations.checkfu_id AS checkfuId, run.input
+					run.ended_at AS endedAt, automations.checkfu_id AS checkfuId, run.input,
+					was.checkfu_run AS retrying
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
+				LEFT JOIN automation_runs AS was ON run.trigger_key = '${RETRY}' || was.id
 				WHERE run.state = 'queued' AND automations.turned_on = 1 AND automations.run_in_flight IS NULL
 					AND automations.checkfu_id IS NOT NULL AND automations.checkfu_digest = ${SENT}
 					AND run.version = automations.live
@@ -1307,10 +1388,11 @@ export const makeAutomations = (
 				pausedBy: stopped ? (settingOf(PAUSED_BY) ?? null) : null,
 				send,
 				// while automations are paused, queued runs wait
-				start: (stopped ? [] : start).map(({ checkfuId, input, ...run }) => ({
+				start: (stopped ? [] : start).map(({ checkfuId, input, retrying, ...run }) => ({
 					run: { ...run, outside: run.outside === 1 },
 					checkfuId,
 					input,
+					retrying,
 				})),
 				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
 			}

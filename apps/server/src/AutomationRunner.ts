@@ -55,8 +55,12 @@ const refused = (error: CheckfuError) =>
 
 type Calls = Pick<
 	Checkfu,
-	"twin" | "runAutomation" | "automationRun" | "cancelRun" | "resolveApproval"
+	"twin" | "runAutomation" | "rerun" | "automationRun" | "cancelRun" | "resolveApproval"
 >
+
+/** The step a run failed at: the last one that says what went wrong. */
+export const failedStep = (run: CheckfuRun): string | undefined =>
+	run.steps.findLast((step) => step.error !== undefined)?.node
 
 export const makeAutomationRunner = (
 	board: Board,
@@ -109,7 +113,7 @@ export const makeAutomationRunner = (
 				}
 			}
 		}
-		for (const { run, checkfuId, input: delivered } of board.automations.work().start) {
+		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
 			const input = {
 				run: run.id,
 				automation: run.automation,
@@ -118,7 +122,14 @@ export const makeAutomationRunner = (
 				outside: run.outside,
 				...(delivered === null ? {} : { body: bodyOf(delivered) }),
 			}
-			const queued = yield* Effect.result(checkfu.runAutomation(checkfuId, run.id, input))
+			// a retry continues the run it retries from the step that failed
+			const queued = yield* Effect.result(
+				retrying === null
+					? checkfu.runAutomation(checkfuId, run.id, input)
+					: Effect.flatMap(checkfu.automationRun(retrying), (failed) =>
+							checkfu.rerun(retrying, run.id, failedStep(failed)),
+						),
+			)
 			if (queued._tag === "Success") {
 				board.automations.started(run.id, queued.success, now())
 			} else if (refused(queued.failure)) {

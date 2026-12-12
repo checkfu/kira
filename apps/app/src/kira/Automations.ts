@@ -161,6 +161,25 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 	)
 }
 
+/** Runs a failed run again from the step that failed. */
+export class RetryAutomationRun extends Command.Service<RetryAutomationRun>()(
+	"kira/RetryAutomationRun",
+	{
+		args: { id: Id, was: Schema.String },
+		success: Schema.Struct({ run: Schema.String }),
+		error: Failure,
+		invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ was }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationRunRetry({ was, key }))),
+		),
+	)
+}
+
 /**
  * A new webhook address for an automation: the whole address, answered only this once; null when
  * the same try was sent before and nothing new was made.
@@ -202,4 +221,5 @@ export const AutomationsData = pipe(
 	and(held(RunAutomationNow)),
 	and(held(MakeAutomationHook)),
 	and(held(PauseAutomations)),
+	and(held(RetryAutomationRun)),
 )
