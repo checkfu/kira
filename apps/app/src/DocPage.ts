@@ -16,6 +16,7 @@ import {
 	projectsOf,
 	readFailed,
 	ReadDoc,
+	ReadDocs,
 	ReadDocVersion,
 	refusedAs,
 	SaveDoc,
@@ -37,6 +38,7 @@ import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.
 import { Block, fromMarkdown, Range, toMarkdown } from "./ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
 import { placeOf, spotOf } from "./DocComments.ts"
+import { bundled, insideOf } from "./DocDownload.ts"
 import { cardNumbers, withCards, withoutCards } from "./DocCards.ts"
 import { statusLabel, issueKey } from "./Issue.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -126,6 +128,8 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedRestore: {},
 	ClickedNewInside: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** the docs inside were read: the one file to save */
+	ReadInside: { name: Schema.String, text: Schema.String },
 	Went: {},
 	/** "Comment" on the words selected: the next new comment is about them */
 	ChoseWords: { range: Range },
@@ -288,8 +292,38 @@ const DocBody = Html.component({
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
 			// moving to another page waits for the save: the move is run again once the text is kept
 			Leaving: ({ attempt }) => save(attempt),
-			ClickedDownload: () =>
-				$.run(Download.make({ name: `${$.props.title}.md`, text: toMarkdown($.model.blocks) })),
+			ClickedDownload: () => {
+				const name = `${$.props.title}.md`
+				const own = toMarkdown($.model.blocks)
+				const inside = insideOf(
+					Option.getOrElse(AsyncResult.value($.queries.docs), () => []),
+					$.props.id,
+				)
+				// with docs inside it, they are read first and go in the same file, each under its title
+				return inside.length === 0
+					? $.run(Download.make({ name, text: own }))
+					: $.run(
+							ReadDocs.make({ ids: inside.map((doc) => doc.id) }).pipe(
+								Command.match({
+									onSuccess: (docs) =>
+										DocBodyMessage.ReadInside({
+											name,
+											text: bundled(
+												own,
+												inside.flatMap((doc) => {
+													const read = docs.find((each) => each.id === doc.id)
+													return read === undefined
+														? []
+														: [{ title: read.title, depth: doc.depth, text: read.text }]
+												}),
+											),
+										}),
+									onFailure: (failure) => DocBodyMessage.Settled({ reason: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			ReadInside: ({ name, text: contents }) => $.run(Download.make({ name, text: contents })),
 			Saved: ({ body, reason, changed }) => {
 				if (body !== null) {
 					const next = $.evolve({
