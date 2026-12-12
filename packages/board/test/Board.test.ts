@@ -286,11 +286,17 @@ describe("projects", () => {
 		// nor can anyone else put a change of them back
 		const [line] = history("project", "p1").filter((each) => each.field === "vaults")
 		refused("NotYours", () => made.undo(line?.seq ?? 0, ada(9), "k8"))
+		// nor make themselves its lead to get at them: once it gives its sessions anything, the lead is the lead's to change
+		refused("NotYours", () => projects.edit("p1", "lead", BEN, ADA, ada(9), "k8b"))
+		assert.strictEqual(projects.get("p1")?.lead, BEN)
 		// every other field stays any member's
 		assert.strictEqual(
 			projects.edit("p1", "priority", "none", "high", ada(10), "k9").priority,
 			"high",
 		)
+		// a project that gives its sessions nothing: its lead stays any member's, as before
+		projects.create({ id: "p2", title: "Billing" }, ada(12), "k10")
+		assert.strictEqual(projects.edit("p2", "lead", null, BEN, ben(13), "k11").lead, BEN)
 		// ids as the host gives them, each once, and not too many
 		for (const [field, not] of [
 			["environment", "env node"],
@@ -305,7 +311,10 @@ describe("projects", () => {
 			)
 		}
 		// lists carry them, by id, for a screen that edits a project from a list
-		assert.strictEqual(projects.list({}, { take: 10 }).entries[0]?.vaults, "vault_gh vault_npm")
+		assert.strictEqual(
+			projects.list({}, { take: 10 }).entries.find((each) => each.id === "p1")?.vaults,
+			"vault_gh vault_npm",
+		)
 	})
 
 	it("a workspace from before projects had an environment keeps its projects, with none", () => {

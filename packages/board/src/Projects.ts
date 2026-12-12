@@ -72,7 +72,10 @@ export const HostVaults = Schema.String.check(
 export const vaultsOf = (vaults: string | null): ReadonlyArray<string> =>
 	vaults === null ? [] : vaults.split(" ")
 
-/** The fields that decide which secrets a project's sessions get: only its lead, or whoever made it, sets them. */
+/**
+ * The fields that decide which secrets a project's sessions get: only its
+ * lead, or whoever made it, sets them; and once either is set, the lead too.
+ */
 export const HOST_FIELDS: ReadonlyArray<string> = ["environment", "vaults"]
 
 export const ProjectFields = {
@@ -171,7 +174,10 @@ export const projectType = (sql: Sql): RecordType => ({
 	},
 	// which secrets its sessions get is its lead's to say, or, with no lead, whoever made it
 	mayChange: (record, actor, field) => {
-		if (!HOST_FIELDS.includes(field)) {
+		// once it gives its sessions anything, who leads it decides that too: nobody makes
+		// themselves its lead to get at its secrets
+		const gives = record["environment"] !== null || record["vaults"] !== null
+		if (!HOST_FIELDS.includes(field) && !(field === "lead" && gives)) {
 			return
 		}
 		if (actor.kind !== "person") {
@@ -180,11 +186,15 @@ export const projectType = (sql: Sql): RecordType => ({
 		const lead = typeof record["lead"] === "string" ? record["lead"] : null
 		const answerable = lead ?? makerOf(sql, String(record["id"]))
 		if (actor.for !== answerable) {
+			const what =
+				field === "lead"
+					? "changes the lead of a project whose sessions get an environment or secrets"
+					: "sets where its sessions run and the secrets they get"
 			throw refusal(
 				"NotYours",
 				lead === null
-					? "Only whoever made this project sets where its sessions run and the secrets they get."
-					: "Only this project's lead sets where its sessions run and the secrets they get.",
+					? `Only whoever made this project ${what}.`
+					: `Only this project's lead ${what}.`,
 			)
 		}
 	},
