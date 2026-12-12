@@ -23,6 +23,7 @@ const REACH = {
 	Me: "read",
 	People: "read",
 	Agents: "read",
+	AgentNames: "read",
 	Pulse: "read",
 	IssueList: "read",
 	IssueCounts: "read",
