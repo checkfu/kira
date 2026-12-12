@@ -1,4 +1,5 @@
 import { placeBetween } from "@kira/board/Body"
+import { actionOf } from "./Keys.ts"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
@@ -724,6 +725,45 @@ export const DesignPage = Html.component({
 					)
 		}
 		// a comment opened: its layer selected and its page shown; opened again, it is let go
+		// the copied look on every layer picked, as one edit: what it did not have goes
+		const pasteStyles = () => {
+			const copied = $.model.copiedStyles
+			if (selected === undefined || copied === null) {
+				return $.model
+			}
+			const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
+				const layer = layers.find((each) => each.id === id)
+				return layer === undefined || layer.locked ? [] : [layer]
+			})
+			const ops = picked.flatMap((layer) => [
+				...Object.keys(layer.styles)
+					.filter((prop) => !(prop in copied))
+					.map((prop) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value: null })),
+				...Object.entries(copied)
+					.filter(([prop, value]) => layer.styles[prop] !== value)
+					.map(([prop, value]) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value })),
+			])
+			return ops.length === 0 ? $.model : edit(ops)
+		}
+		// every layer picked goes in one edit, but not a locked one
+		const removePicked = () => {
+			const gone =
+				selected === undefined
+					? []
+					: [selected.id, ...alsoOf($.model)].filter(
+							(id) => layers.find((each) => each.id === id)?.locked === false,
+						)
+			return gone.length === 0
+				? $.model
+				: edit(
+						gone.map((id) => ({
+							_tag: "SetLayer" as const,
+							layer: id,
+							slot: "deleted" as const,
+							value: "1",
+						})),
+					).evolve({ selected: null })
+		}
 		const opened = (id: string) => {
 			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 			const item = thread.find((message) => message.id === id)?.spot?.item
@@ -978,88 +1018,51 @@ export const DesignPage = Html.component({
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
-			PressedStageKey: ({ key, code, mod, shift, alt }) => {
-				if (mod && alt && code === "KeyG" && selected !== undefined) {
-					return group()
+			PressedStageKey: (pressed) => {
+				switch (actionOf(pressed)) {
+					case "group":
+						return selected === undefined ? $.model : group()
+					case "ungroup": {
+						const changes = selected === undefined ? [] : ungrouped(layers, selected.id)
+						return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
+					}
+					// a layer's look, copied and put on the layers picked: its styles, not its words
+					case "copyStyles":
+						return selected === undefined
+							? $.model
+							: $.evolve({ copiedStyles: { ...selected.styles } })
+					case "pasteStyles":
+						return pasteStyles()
+					case "toggleHidden":
+					case "toggleLocked": {
+						const slot = pressed.code === "KeyH" ? "hidden" : "locked"
+						return selected === undefined
+							? $.model
+							: edit([
+									{ _tag: "SetLayer", layer: selected.id, slot, value: selected[slot] ? "" : "1" },
+								])
+					}
+					case "forward":
+						return order(1)
+					case "back":
+						return order(-1)
+					case "delete":
+						return removePicked()
+					case "deselect":
+						return $.evolve({ selected: null })
+					case "zoomIn":
+						return zoom(1)
+					case "zoomOut":
+						return zoom(-1)
+					case "zoomReset":
+						return zoom(0)
+					case "fitAll":
+						return fit(true)
+					case "fitSelected":
+						return fit(false)
+					case undefined:
+						return $.model
 				}
-				if (mod && shift && code === "KeyG" && selected !== undefined) {
-					const changes = ungrouped(layers, selected.id)
-					return changes.length === 0 ? $.model : edit(changes).evolve({ selected: null })
-				}
-				// a layer's look, copied and put on the layers picked: its styles, not its words
-				if (mod && alt && code === "KeyC" && selected !== undefined) {
-					return $.evolve({ copiedStyles: { ...selected.styles } })
-				}
-				if (
-					mod &&
-					alt &&
-					code === "KeyV" &&
-					selected !== undefined &&
-					$.model.copiedStyles !== null
-				) {
-					const copied = $.model.copiedStyles
-					const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
-						const layer = layers.find((each) => each.id === id)
-						return layer === undefined || layer.locked ? [] : [layer]
-					})
-					const ops = picked.flatMap((layer) => [
-						// what the copied layer did not have goes, so the look is the same
-						...Object.keys(layer.styles)
-							.filter((prop) => !(prop in copied))
-							.map((prop) => ({ _tag: "SetStyle" as const, layer: layer.id, prop, value: null })),
-						...Object.entries(copied)
-							.filter(([prop, value]) => layer.styles[prop] !== value)
-							.map(([prop, value]) => ({
-								_tag: "SetStyle" as const,
-								layer: layer.id,
-								prop,
-								value,
-							})),
-					])
-					return ops.length === 0 ? $.model : edit(ops)
-				}
-				if (mod && (key === "=" || key === "+" || key === "-" || key === "0")) {
-					return zoom(key === "0" ? 0 : key === "-" ? -1 : 1)
-				}
-				if (shift && (code === "Digit1" || code === "Digit2")) {
-					return fit(code === "Digit1")
-				}
-				if (mod && shift && selected !== undefined && (code === "KeyH" || code === "KeyL")) {
-					return edit([
-						{
-							_tag: "SetLayer",
-							layer: selected.id,
-							slot: code === "KeyH" ? "hidden" : "locked",
-							value: selected[code === "KeyH" ? "hidden" : "locked"] ? "" : "1",
-						},
-					])
-				}
-				if (mod) {
-					return $.model
-				}
-				if (key === "Escape") {
-					return $.evolve({ selected: null })
-				}
-				if ((key === "Backspace" || key === "Delete") && selected !== undefined) {
-					// every layer picked goes in one edit, but not a locked one
-					const gone = [selected.id, ...alsoOf($.model)].filter(
-						(id) => layers.find((each) => each.id === id)?.locked === false,
-					)
-					return gone.length === 0
-						? $.model
-						: edit(
-								gone.map((id) => ({
-									_tag: "SetLayer" as const,
-									layer: id,
-									slot: "deleted" as const,
-									value: "1",
-								})),
-							).evolve({ selected: null })
-				}
-				if (key === "]" || key === "[") {
-					return order(key === "]" ? 1 : -1)
-				}
-				return $.model
 			},
 			ClickedOrder: ({ direction }) => order(direction),
 			MovedInto: ({ frame }) => {
