@@ -525,4 +525,41 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "card")?.name, "Sign in card")
 	})
+
+	it("shows the comments on its layers, and opens a comment's layer", async () => {
+		const { board, layer } = seeded()
+		board.messages.post(
+			{
+				id: "c1",
+				homeType: "doc",
+				home: "f",
+				body: "Make the title bigger",
+				spot: { quote: "Hello there", at: 1, item: "title" },
+			},
+			person(BEA, 9),
+			"k9",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// the layer's row counts its open comment
+			yield* page.expect(HtmlLocator.label("1 open comment")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Comments 1" }))
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Comments" })).toExist()
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Inspector" })).toBeAbsent()
+			yield* page.expect(Locator.text("Make the title bigger")).toExist()
+			// its quoted layer, pressed, selects the layer
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Hello there" }).pipe(
+					Locator.inside(HtmlLocator.role("complementary", { name: "Comments" })),
+				),
+			)
+			yield* page
+				.expect(
+					HtmlLocator.role("button", { name: /^Hello there/ }).pipe(
+						Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
+					),
+				)
+				.toHaveAttribute("aria-pressed", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
