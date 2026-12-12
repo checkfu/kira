@@ -1,0 +1,682 @@
+import {
+	checkStyle,
+	CONTENT_LIMIT,
+	layersIn,
+	loadsNothing,
+	NAME_LIMIT,
+	PROPERTIES,
+} from "./Canvas.ts"
+import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
+
+/**
+ * A canvas as HTML, and HTML as layers.
+ *
+ * Out: a layer is one element with its styles inline, the layers in it inside it, in order.
+ * What is written is what the canvas draws, so it can be read, copied into a page, or sent
+ * back.
+ *
+ * In: HTML with inline styles becomes layers. An element holding only words is a text; an
+ * svg is a drawing; an img is an image; any other element is a frame, and words straight in
+ * it become texts of their own. Shorthands (padding, border, gap, ...) are written out as
+ * the single properties the canvas keeps, and every value is checked as the engine checks
+ * it: one that is not allowed is left out and named, so the writer is told. Scripts, style
+ * sheets and event attributes are never kept: only `style` is read.
+ *
+ * Pure: no document, no clock, no ids. The caller names the layers it adds.
+ */
+
+// ---- Out ------------------------------------------------------------------------------------
+
+const escapeText = (text: string): string =>
+	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
+const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&quot;")
+
+const styleText = (styles: ReadonlyMap<string, string>): string =>
+	[...styles].map(([prop, value]) => `${prop}: ${value}`).join("; ")
+
+const write = (canvas: Canvas, layer: Layer, depth: number, lines: Array<string>): void => {
+	const indent = "  ".repeat(depth)
+	const style = styleText(layer.styles)
+	const open =
+		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
+		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
+		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
+		">"
+	if (layer.kind !== "frame") {
+		// a drawing's content is markup of its own, a text's is words
+		const inner = layer.kind === "vector" ? layer.content : escapeText(layer.content)
+		lines.push(`${indent}${open}${inner}</div>`)
+		return
+	}
+	const inside = layersIn(canvas, { parent: layer.id })
+	if (inside.length === 0) {
+		lines.push(`${indent}${open}</div>`)
+		return
+	}
+	lines.push(`${indent}${open}`)
+	for (const each of inside) {
+		write(canvas, each, depth + 1, lines)
+	}
+	lines.push(`${indent}</div>`)
+}
+
+/** One layer and what is in it, as HTML. */
+export const layerHtml = (canvas: Canvas, layer: Layer): string => {
+	const lines: Array<string> = []
+	write(canvas, layer, 0, lines)
+	return lines.join("\n")
+}
+
+/** A page's frames, one after the other, as HTML. */
+export const pageHtml = (canvas: Canvas, page: string): string =>
+	layersIn(canvas, { page })
+		.map((layer) => layerHtml(canvas, layer))
+		.join("\n")
+
+// ---- In: reading the markup -----------------------------------------------------------------
+
+/** What markup is read into: elements with their attributes, and the words between them. */
+type Node =
+	| { readonly _tag: "Words"; readonly text: string }
+	| {
+			readonly _tag: "Element"
+			readonly tag: string
+			readonly attrs: ReadonlyMap<string, string>
+			readonly children: Array<Node>
+			/** an svg's own markup, as it was written */
+			readonly raw: string
+	  }
+
+type Element = Extract<Node, { _tag: "Element" }>
+
+const VOID = new Set([
+	"area",
+	"base",
+	"br",
+	"col",
+	"embed",
+	"hr",
+	"img",
+	"input",
+	"link",
+	"meta",
+	"source",
+	"track",
+	"wbr",
+])
+/** Left out with everything in them. */
+const DROPPED = new Set([
+	"script",
+	"style",
+	"template",
+	"noscript",
+	"iframe",
+	"object",
+	"head",
+	"title",
+])
+
+const NAMED = new Map([
+	["amp", "&"],
+	["lt", "<"],
+	["gt", ">"],
+	["quot", '"'],
+	["apos", "'"],
+	["nbsp", " "],
+	["copy", "©"],
+	["mdash", "—"],
+	["ndash", "–"],
+	["hellip", "…"],
+	["middot", "·"],
+	["rarr", "→"],
+	["larr", "←"],
+	["times", "×"],
+	["check", "✓"],
+])
+
+const ENTITY = /&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu
+
+const decodeText = (text: string): string =>
+	text.replaceAll(ENTITY, (whole: string, name: string) => {
+		if (name.startsWith("#")) {
+			const code =
+				name[1] === "x" || name[1] === "X"
+					? Number.parseInt(name.slice(2), 16)
+					: Number.parseInt(name.slice(1), 10)
+			return Number.isInteger(code) && code > 0 && code <= 0x10_ff_ff
+				? String.fromCodePoint(code)
+				: whole
+		}
+		return NAMED.get(name.toLowerCase()) ?? whole
+	})
+
+/** The most elements read, and how deep: more is refused rather than cut short. */
+export const NODE_LIMIT = 2000
+export const DEPTH_LIMIT = 40
+
+const TAG_OPEN = /^<([a-zA-Z][a-zA-Z0-9-]*)/u
+const TAG_CLOSE = /^<\/([a-zA-Z][a-zA-Z0-9-]*)\s*>/u
+const ATTR = /^\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/u
+const TAG_END = /^\s*(\/?)>/u
+
+export type ReadFailure = "TooMany" | "TooDeep" | "Unclosed"
+
+/** Reads markup into nodes. Forgiving of what browsers forgive; never runs or loads anything. */
+const read = (html: string): ReadonlyArray<Node> | ReadFailure => {
+	const top: Array<Node> = []
+	const open: Array<Element> = []
+	let rest = html
+	let count = 0
+	const into = (): Array<Node> => open.at(-1)?.children ?? top
+	while (rest.length > 0) {
+		if (rest.startsWith("<!--")) {
+			const end = rest.indexOf("-->", 4)
+			rest = end === -1 ? "" : rest.slice(end + 3)
+			continue
+		}
+		if (rest.startsWith("<!") || rest.startsWith("<?")) {
+			const end = rest.indexOf(">")
+			rest = end === -1 ? "" : rest.slice(end + 1)
+			continue
+		}
+		const closing = TAG_CLOSE.exec(rest)
+		if (closing !== null) {
+			const tag = (closing[1] ?? "").toLowerCase()
+			// closes the nearest open element of that name, and what was left open in it
+			const at = open.findLastIndex((element) => element.tag === tag)
+			if (at !== -1) {
+				open.length = at
+			}
+			rest = rest.slice(closing[0].length)
+			continue
+		}
+		const opening = TAG_OPEN.exec(rest)
+		if (opening === null) {
+			// words, up to the next tag; a lone "<" is a word
+			const next = rest.indexOf("<", 1)
+			const words = next === -1 ? rest : rest.slice(0, next)
+			into().push({ _tag: "Words", text: decodeText(words) })
+			rest = rest.slice(words.length)
+			continue
+		}
+		const tag = (opening[1] ?? "").toLowerCase()
+		const whole = rest
+		rest = rest.slice(opening[0].length)
+		const attrs = new Map<string, string>()
+		let selfClosed = false
+		for (;;) {
+			const end = TAG_END.exec(rest)
+			if (end !== null) {
+				selfClosed = end[1] === "/"
+				rest = rest.slice(end[0].length)
+				break
+			}
+			const attr = ATTR.exec(rest)
+			if (attr === null || attr[0].length === 0) {
+				return "Unclosed"
+			}
+			const name = (attr[1] ?? "").toLowerCase()
+			if (!attrs.has(name)) {
+				attrs.set(name, decodeText(attr[2] ?? attr[3] ?? attr[4] ?? ""))
+			}
+			rest = rest.slice(attr[0].length)
+		}
+		if (DROPPED.has(tag) || tag === "svg") {
+			// taken whole, to its closing tag: nothing in it is read as layers
+			const close = selfClosed ? -1 : rest.toLowerCase().indexOf(`</${tag}`)
+			const after = close === -1 ? -1 : rest.indexOf(">", close)
+			const inner = selfClosed ? "" : after === -1 ? rest : rest.slice(0, after + 1)
+			rest = rest.slice(inner.length)
+			if (tag === "svg") {
+				count += 1
+				into().push({
+					_tag: "Element",
+					tag,
+					attrs,
+					children: [],
+					raw: whole.slice(0, whole.length - rest.length),
+				})
+			}
+			continue
+		}
+		count += 1
+		if (count > NODE_LIMIT) {
+			return "TooMany"
+		}
+		const element: Element = { _tag: "Element", tag, attrs, children: [], raw: "" }
+		into().push(element)
+		if (!selfClosed && !VOID.has(tag)) {
+			open.push(element)
+			if (open.length > DEPTH_LIMIT) {
+				return "TooDeep"
+			}
+		}
+	}
+	return top
+}
+
+// ---- In: styles -----------------------------------------------------------------------------
+
+/** Splits at `at` outside brackets and quotes. */
+const split = (text: string, at: (letter: string) => boolean): ReadonlyArray<string> => {
+	const parts: Array<string> = []
+	let depth = 0
+	let quote = ""
+	let part = ""
+	for (const letter of text) {
+		if (quote !== "") {
+			quote = letter === quote ? "" : quote
+			part += letter
+		} else if (letter === '"' || letter === "'") {
+			quote = letter
+			part += letter
+		} else if (letter === "(") {
+			depth += 1
+			part += letter
+		} else if (letter === ")") {
+			depth = Math.max(0, depth - 1)
+			part += letter
+		} else if (depth === 0 && at(letter)) {
+			parts.push(part)
+			part = ""
+		} else {
+			part += letter
+		}
+	}
+	parts.push(part)
+	return parts.flatMap((each) => {
+		const kept = each.trim()
+		return kept === "" ? [] : [kept]
+	})
+}
+
+const words = (value: string): ReadonlyArray<string> => split(value, (letter) => /\s/u.test(letter))
+
+const SIDES = ["top", "right", "bottom", "left"] as const
+const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"] as const
+
+/** One to four values over four sides, as CSS reads them. */
+const four = (values: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+	const [a, b, c, d] = values
+	if (a === undefined || values.length > 4) {
+		return undefined
+	}
+	return [a, b ?? a, c ?? a, d ?? b ?? a]
+}
+
+type Declared = ReadonlyArray<readonly [string, string]>
+
+const sides = (name: (side: string) => string, value: string): Declared | undefined => {
+	const values = four(words(value))
+	return values === undefined
+		? undefined
+		: SIDES.map((side, index) => [name(side), values[index] ?? ""] as const)
+}
+
+const LINE_STYLES = new Set([
+	"none",
+	"hidden",
+	"solid",
+	"dashed",
+	"dotted",
+	"double",
+	"groove",
+	"ridge",
+	"inset",
+	"outset",
+])
+const WIDTH = /^(?:0|thin|medium|thick|[0-9.]+[a-z%]*|calc\(.*\))$/u
+
+/** "1px solid red" in any order, as a width, a style and a colour. */
+const line = (
+	value: string,
+): { readonly width: string; readonly style: string; readonly color: string } | undefined => {
+	let width: string | undefined
+	let style: string | undefined
+	let tint: string | undefined
+	for (const word of words(value)) {
+		if (style === undefined && LINE_STYLES.has(word)) {
+			style = word
+		} else if (width === undefined && WIDTH.test(word)) {
+			width = word
+		} else if (tint === undefined) {
+			tint = word
+		} else {
+			return undefined
+		}
+	}
+	return { width: width ?? "medium", style: style ?? "none", color: tint ?? "currentcolor" }
+}
+
+const PICTURE =
+	/^(?:url|linear-gradient|radial-gradient|conic-gradient|repeating-linear-gradient|repeating-radial-gradient|image-set)\(/u
+
+/**
+ * A shorthand as the single properties the canvas keeps; undefined when it is written in a
+ * way this does not read, so it is left out and named.
+ */
+const expand = (prop: string, value: string): Declared | undefined => {
+	switch (prop) {
+		case "padding":
+		case "margin":
+			return sides((side) => `${prop}-${side}`, value)
+		case "inset":
+			return sides((side) => side, value)
+		case "border-width":
+		case "border-style":
+		case "border-color": {
+			const part = prop.slice("border-".length)
+			return sides((side) => `border-${side}-${part}`, value)
+		}
+		case "border-radius": {
+			const values = value.includes("/") ? undefined : four(words(value))
+			return values?.map((each, index) => [`border-${CORNERS[index] ?? ""}-radius`, each] as const)
+		}
+		case "border": {
+			const read = line(value)
+			return read === undefined
+				? undefined
+				: SIDES.flatMap((side) => [
+						[`border-${side}-width`, read.width] as const,
+						[`border-${side}-style`, read.style] as const,
+						[`border-${side}-color`, read.color] as const,
+					])
+		}
+		case "border-top":
+		case "border-right":
+		case "border-bottom":
+		case "border-left": {
+			const read = line(value)
+			return read === undefined
+				? undefined
+				: [
+						[`${prop}-width`, read.width],
+						[`${prop}-style`, read.style],
+						[`${prop}-color`, read.color],
+					]
+		}
+		case "outline": {
+			const read = line(value)
+			return read === undefined
+				? undefined
+				: [
+						["outline-width", read.width],
+						["outline-style", read.style],
+						["outline-color", read.color],
+					]
+		}
+		case "gap": {
+			const [row, column, more] = words(value)
+			return row === undefined || more !== undefined
+				? undefined
+				: [
+						["row-gap", row],
+						["column-gap", column ?? row],
+					]
+		}
+		case "overflow": {
+			const [x, y, more] = words(value)
+			return x === undefined || more !== undefined
+				? undefined
+				: [
+						["overflow-x", x],
+						["overflow-y", y ?? x],
+					]
+		}
+		case "flex": {
+			const parts = words(value)
+			const [grow, shrink, basis] = parts
+			if (value === "none") {
+				return [
+					["flex-grow", "0"],
+					["flex-shrink", "0"],
+					["flex-basis", "auto"],
+				]
+			}
+			if (value === "auto") {
+				return [
+					["flex-grow", "1"],
+					["flex-shrink", "1"],
+					["flex-basis", "auto"],
+				]
+			}
+			if (grow === undefined || parts.length > 3 || !/^[0-9.]+$/u.test(grow)) {
+				return undefined
+			}
+			// "1 20px" names a basis second, "1 2" a shrink
+			const shrinks = shrink !== undefined && /^[0-9.]+$/u.test(shrink)
+			return [
+				["flex-grow", grow],
+				["flex-shrink", shrinks ? (shrink ?? "1") : "1"],
+				["flex-basis", basis ?? (shrink !== undefined && !shrinks ? shrink : "0%")],
+			]
+		}
+		case "flex-flow": {
+			const parts = words(value)
+			const wrap = parts.find((part) => part.startsWith("wrap") || part === "nowrap")
+			const direction = parts.find((part) => part.startsWith("row") || part.startsWith("column"))
+			return parts.length > 2
+				? undefined
+				: [
+						...(direction === undefined ? [] : [["flex-direction", direction] as const]),
+						...(wrap === undefined ? [] : [["flex-wrap", wrap] as const]),
+					]
+		}
+		case "place-items": {
+			const [align, justify, more] = words(value)
+			return align === undefined || more !== undefined
+				? undefined
+				: [
+						["align-items", align],
+						["justify-items", justify ?? align],
+					]
+		}
+		case "place-content": {
+			const [align, justify, more] = words(value)
+			return align === undefined || more !== undefined
+				? undefined
+				: [
+						["align-content", align],
+						["justify-content", justify ?? align],
+					]
+		}
+		case "background": {
+			// one colour, or one picture: more is written with the single properties
+			const parts = words(value)
+			const [only] = parts
+			if (only === undefined || parts.length > 1) {
+				return undefined
+			}
+			return [[PICTURE.test(only) ? "background-image" : "background-color", only]]
+		}
+		case "text-decoration": {
+			const [only, more] = words(value)
+			return only === undefined || more !== undefined ? undefined : [["text-decoration-line", only]]
+		}
+		default:
+			return [[prop, value]]
+	}
+}
+
+/** The styles kept from a style attribute, and the declarations left out, as written. */
+export interface StylesRead {
+	readonly styles: ReadonlyMap<string, string>
+	readonly left: ReadonlyArray<string>
+}
+
+/** What a style attribute says, as checked single properties; and what was left out, as written. */
+export const readStyles = (text: string, mayLoad: MayLoad = loadsNothing): StylesRead => {
+	const styles = new Map<string, string>()
+	const left: Array<string> = []
+	for (const declaration of split(text, (letter) => letter === ";")) {
+		const colon = declaration.indexOf(":")
+		const prop = colon === -1 ? "" : declaration.slice(0, colon).trim().toLowerCase()
+		const value =
+			colon === -1
+				? ""
+				: declaration
+						.slice(colon + 1)
+						.replace(/\s*!important\s*$/iu, "")
+						.trim()
+		const single = prop === "" || value === "" ? undefined : expand(prop, value)
+		if (single === undefined || single.some(([name, each]) => !checkStyle(name, each, mayLoad))) {
+			left.push(declaration)
+			continue
+		}
+		for (const [name, each] of single) {
+			styles.set(name, each)
+		}
+	}
+	return { styles, left }
+}
+
+// ---- In: layers -----------------------------------------------------------------------------
+
+/** A layer to add, with the layers to add in it: not yet named or placed. */
+export interface Drawn {
+	readonly kind: Kind
+	readonly name: string
+	readonly content: string
+	readonly styles: ReadonlyMap<string, string>
+	readonly inside: ReadonlyArray<Drawn>
+}
+
+export interface Read {
+	readonly layers: ReadonlyArray<Drawn>
+	/** declarations that were not kept, as written */
+	readonly left: ReadonlyArray<string>
+}
+
+/** What a tag looks like with no style sheet: only what a design would miss. */
+const LOOKS: ReadonlyMap<string, Declared> = new Map<string, Declared>([
+	[
+		"h1",
+		[
+			["font-size", "32px"],
+			["font-weight", "700"],
+		],
+	],
+	[
+		"h2",
+		[
+			["font-size", "24px"],
+			["font-weight", "700"],
+		],
+	],
+	[
+		"h3",
+		[
+			["font-size", "20px"],
+			["font-weight", "600"],
+		],
+	],
+	[
+		"h4",
+		[
+			["font-size", "16px"],
+			["font-weight", "600"],
+		],
+	],
+	["strong", [["font-weight", "700"]]],
+	["b", [["font-weight", "700"]]],
+	["em", [["font-style", "italic"]]],
+	["i", [["font-style", "italic"]]],
+])
+
+/** Runs of spaces and line ends are one space, as a page shows them; a no-break space is kept. */
+const collapse = (text: string): string => text.replaceAll(/[ \t\n\r\f]+/gu, " ")
+
+const trimmed = (text: string): string => text.replaceAll(/^ +| +$/gu, "")
+
+/** The words of an element that holds only words and line breaks; undefined when it holds more. */
+const onlyWords = (element: Element): string | undefined => {
+	let text = ""
+	for (const child of element.children) {
+		if (child._tag === "Words") {
+			text += collapse(child.text)
+		} else if (child.tag === "br") {
+			text += "\n"
+		} else {
+			return undefined
+		}
+	}
+	return text.split("\n").map(trimmed).join("\n")
+}
+
+/** Words that sit straight in a frame, as a text of their own; none when they are only space. */
+const loose = (text: string): ReadonlyArray<Drawn> => {
+	const content = trimmed(collapse(text))
+	return content === ""
+		? []
+		: [
+				{
+					kind: "text",
+					name: "",
+					content: content.slice(0, CONTENT_LIMIT),
+					styles: new Map(),
+					inside: [],
+				},
+			]
+}
+
+/**
+ * HTML as layers to add. Refused whole only when the markup cannot be read or is too much;
+ * a style that is not allowed is left out and named in `left`.
+ */
+export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | ReadFailure => {
+	const nodes = read(html)
+	if (typeof nodes === "string") {
+		return nodes
+	}
+	const left: Array<string> = []
+	const layer = (element: Element): ReadonlyArray<Drawn> => {
+		if (
+			element.tag === "br" ||
+			element.tag === "hr" ||
+			element.tag === "html" ||
+			element.tag === "body"
+		) {
+			// html and body are the page around the design: what is in them is the design
+			return element.tag === "html" || element.tag === "body" ? element.children.flatMap(draw) : []
+		}
+		const read = readStyles(element.attrs.get("style") ?? "", mayLoad)
+		left.push(...read.left)
+		const styles = new Map([...(LOOKS.get(element.tag) ?? []), ...read.styles])
+		const named = element.attrs.get("data-name") ?? (element.tag === "div" ? "" : element.tag)
+		const name = named.slice(0, NAME_LIMIT)
+		if (element.tag === "svg") {
+			return element.raw.length > CONTENT_LIMIT
+				? []
+				: [{ kind: "vector", name, content: element.raw, styles, inside: [] }]
+		}
+		if (element.tag === "img") {
+			for (const side of ["width", "height"]) {
+				const size = element.attrs.get(side)
+				if (size !== undefined && /^[0-9]+$/u.test(size) && !styles.has(side)) {
+					styles.set(side, `${size}px`)
+				}
+			}
+			return [
+				{
+					kind: "image",
+					name: element.attrs.get("alt")?.slice(0, NAME_LIMIT) ?? name,
+					content: "",
+					styles,
+					inside: [],
+				},
+			]
+		}
+		const text = element.attrs.get("data-kind") === "frame" ? undefined : onlyWords(element)
+		if (text !== undefined && text !== "") {
+			return [{ kind: "text", name, content: text.slice(0, CONTENT_LIMIT), styles, inside: [] }]
+		}
+		return [{ kind: "frame", name, content: "", styles, inside: element.children.flatMap(draw) }]
+	}
+	const draw = (node: Node): ReadonlyArray<Drawn> =>
+		node._tag === "Words" ? loose(node.text) : layer(node)
+	return { layers: nodes.flatMap(draw), left }
+}
+
+/** Whether a property is one the canvas keeps: for a caller checking a name before it asks. */
+export const keeps = (prop: string): boolean => PROPERTIES.has(prop)

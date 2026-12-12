@@ -1,0 +1,178 @@
+import { assert, describe, it } from "vitest"
+import { apply, empty } from "../src/Canvas.ts"
+import type { Canvas, Op } from "../src/Canvas.ts"
+import { fromHtml, layerHtml, pageHtml, readStyles } from "../src/CanvasHtml.ts"
+import type { Drawn } from "../src/CanvasHtml.ts"
+
+// A canvas out as HTML, and HTML in as layers.
+
+const built = (ops: ReadonlyArray<Op>): Canvas => {
+	let canvas = empty
+	for (const op of ops) {
+		const result = apply(canvas, op)
+		assert.strictEqual(result.outcome, "applied", JSON.stringify(op))
+		canvas = result.canvas
+	}
+	return canvas
+}
+
+const card = built([
+	{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "i" },
+	{
+		id: "2",
+		_tag: "AddLayer",
+		layer: "card",
+		kind: "frame",
+		home: { page: "p" },
+		place: "i",
+		name: 'The "card"',
+		styles: { display: "flex", "row-gap": "8px" },
+	},
+	{
+		id: "3",
+		_tag: "AddLayer",
+		layer: "title",
+		kind: "text",
+		home: { parent: "card" },
+		place: "i",
+		content: "Fish & <chips>",
+		styles: { color: "red" },
+	},
+	{
+		id: "4",
+		_tag: "AddLayer",
+		layer: "empty",
+		kind: "frame",
+		home: { parent: "card" },
+		place: "j",
+	},
+])
+
+/** A drawn layer as a line a test can read: kind, name, words, styles, and what is in it. */
+const told = (layer: Drawn): string => {
+	const styles = [...layer.styles].map(([prop, value]) => `${prop}:${value}`).join(";")
+	const inside = layer.inside.length === 0 ? "" : ` [${layer.inside.map(told).join(", ")}]`
+	return `${layer.kind}(${[layer.name, layer.content, styles].filter((part) => part !== "").join("|")})${inside}`
+}
+
+const drawn = (html: string): ReadonlyArray<string> => {
+	const read = fromHtml(html)
+	assert.isObject(read, String(read))
+	return typeof read === "string" ? [] : read.layers.map(told)
+}
+
+describe("a canvas as HTML", () => {
+	it("writes a layer as one element with its styles, and the layers in it inside", () => {
+		assert.strictEqual(
+			pageHtml(card, "p"),
+			[
+				'<div data-layer="card" data-kind="frame" data-name="The &quot;card&quot;" style="display: flex; row-gap: 8px">',
+				'  <div data-layer="title" data-kind="text" style="color: red">Fish &amp; &lt;chips&gt;</div>',
+				'  <div data-layer="empty" data-kind="frame"></div>',
+				"</div>",
+			].join("\n"),
+		)
+	})
+
+	it("reads back what it wrote: the same kinds, names, words and styles", () => {
+		const layer = card.layers.get("card")
+		assert.isDefined(layer)
+		assert.deepStrictEqual(layer === undefined ? [] : drawn(layerHtml(card, layer)), [
+			'frame(The "card"|display:flex;row-gap:8px) [text(Fish & <chips>|color:red), frame()]',
+		])
+	})
+})
+
+describe("HTML as layers", () => {
+	it("makes a frame of an element that holds elements, and a text of one that holds words", () => {
+		assert.deepStrictEqual(
+			drawn(
+				`<div style="display:flex"><h1>Title</h1><p style="color: #333">Some <br>words</p></div>`,
+			),
+			[
+				"frame(display:flex) [text(h1|Title|font-size:32px;font-weight:700), text(p|Some\nwords|color:#333)]",
+			],
+		)
+	})
+
+	it("makes texts of words that sit straight in a frame, in their order", () => {
+		assert.deepStrictEqual(drawn(`<div>Before <span>mid</span> after</div>`), [
+			"frame() [text(Before), text(span|mid), text(after)]",
+		])
+	})
+
+	it("writes shorthands out as the single properties the canvas keeps", () => {
+		const read = readStyles(
+			"padding: 4px 8px; gap: 12px; border: 1px solid #ddd; border-radius: 8px; background: #fff; flex: 1; overflow: hidden; inset: 0",
+		)
+		assert.deepStrictEqual(read.left, [])
+		const styles = Object.fromEntries(read.styles)
+		assert.strictEqual(styles["padding-top"], "4px")
+		assert.strictEqual(styles["padding-left"], "8px")
+		assert.strictEqual(styles["row-gap"], "12px")
+		assert.strictEqual(styles["column-gap"], "12px")
+		assert.strictEqual(styles["border-left-style"], "solid")
+		assert.strictEqual(styles["border-top-color"], "#ddd")
+		assert.strictEqual(styles["border-bottom-right-radius"], "8px")
+		assert.strictEqual(styles["background-color"], "#fff")
+		assert.strictEqual(styles["flex-grow"], "1")
+		assert.strictEqual(styles["flex-basis"], "0%")
+		assert.strictEqual(styles["overflow-y"], "hidden")
+		assert.strictEqual(styles.bottom, "0")
+	})
+
+	it("leaves out what is not allowed and names it, keeping the rest", () => {
+		const read = readStyles(
+			"color: red; position: fixed; background-image: url(https://example.com/a.png); behavior: url(x); width: 10px !important",
+		)
+		assert.deepStrictEqual(Object.fromEntries(read.styles), { color: "red", width: "10px" })
+		assert.deepStrictEqual(read.left, [
+			"position: fixed",
+			"background-image: url(https://example.com/a.png)",
+			"behavior: url(x)",
+		])
+	})
+
+	it("never keeps a script, a style sheet or an event attribute", () => {
+		const read = fromHtml(
+			`<div onclick="steal()" style="color: red"><script>steal()</script><style>*{display:none}</style><p onmouseover="x()">Safe</p></div>`,
+		)
+		assert.isObject(read)
+		assert.deepStrictEqual(typeof read === "string" ? [] : read.layers.map(told), [
+			"frame(color:red) [text(p|Safe)]",
+		])
+	})
+
+	it("takes a drawing whole, and an image as its box", () => {
+		assert.deepStrictEqual(
+			drawn(
+				`<div><svg viewBox="0 0 4 4"><div>not a layer</div><path d="M0 0h4"/></svg><img alt="Logo" width="40" height="20"></div>`,
+			),
+			[
+				'frame() [vector(svg|<svg viewBox="0 0 4 4"><div>not a layer</div><path d="M0 0h4"/></svg>), image(Logo|width:40px;height:20px)]',
+			],
+		)
+	})
+
+	it("reads a whole page's markup as the design in its body", () => {
+		assert.deepStrictEqual(
+			drawn(
+				`<!doctype html><html><head><title>x</title></head><body><!-- note --><main>Hi &amp; bye&nbsp;now</main></body></html>`,
+			),
+			["text(main|Hi & bye now)"],
+		)
+	})
+
+	it("forgives what browsers forgive: unclosed and stray tags", () => {
+		assert.deepStrictEqual(drawn(`<div><p>One<p>Two</div></span><b>Three`), [
+			"frame() [frame(p) [text(One), text(p|Two)]]",
+			"text(b|Three|font-weight:700)",
+		])
+	})
+
+	it("refuses markup that is too deep or too much, rather than cutting it short", () => {
+		assert.strictEqual(fromHtml("<div>".repeat(60)), "TooDeep")
+		assert.strictEqual(fromHtml("<i></i>".repeat(2100)), "TooMany")
+		assert.strictEqual(fromHtml(`<div style="color: red`), "Unclosed")
+	})
+})
