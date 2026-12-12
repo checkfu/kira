@@ -8,6 +8,7 @@ import {
 	nameOf,
 	actorsOf,
 	Agents,
+	AgentNames,
 	AnswerApproval,
 	ApprovalsOf,
 	failureText,
@@ -80,6 +81,8 @@ export const ApprovalCards = Html.component({
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		agents: { query: Agents, args: () => ({}) },
+		// every member's agents, by name: someone else's agent is named like your own
+		named: { query: AgentNames, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
@@ -120,7 +123,7 @@ export const ApprovalCards = Html.component({
 			AsyncResult.value(h.queries.approvals),
 			(): ReadonlyArray<HeldCommand> => [],
 		).filter((approval) => approval.state === "asked")
-		const actors = actorsOf(h.queries.people, h.queries.agents)
+		const actors = actorsOf(h.queries.people, h.queries.agents, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		return open.length === 0
 			? h.props.whenNone === null
