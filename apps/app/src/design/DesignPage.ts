@@ -902,6 +902,7 @@ export const DesignPage = Html.component({
 								width: box.width / camera.zoom,
 								height: box.height / camera.zoom,
 								as,
+								fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
 							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
 						)
 			},

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { pictureOf, storedIn } from "../src/design/Export.ts"
+import { fontsIn, pictureOf, storedIn } from "../src/design/Export.ts"
 
 const HTML =
 	'<div style="display: flex">\n  <img alt="Logo" src="/api/files/file_a1">\n  <img alt="Logo" src="/api/files/file_a1">\n  <div>A &amp; B</div>\n</div>'
@@ -24,5 +24,29 @@ describe("a layer as a picture", () => {
 		assert.include(picture, "A &amp; B")
 		// a picture whose bytes were not read is left empty, not fetched
 		assert.include(pictureOf(HTML, { width: 1, height: 1 }, new Map()), 'src=""/>')
+	})
+
+	it("carries the fonts its HTML names, as data, and only those", () => {
+		const html = '<div style="font-family: &quot;Brand&quot;, system-ui">Hi</div>'
+		const carried = [
+			{ family: "Brand", file: "/api/files/f1" },
+			{ family: "Other", file: "/api/files/f2" },
+		]
+		// the board writes a style's quotes as &quot; in an attribute
+		assert.deepStrictEqual(
+			fontsIn(html, carried).map((font) => font.family),
+			["Brand"],
+		)
+		const picture = pictureOf(html, { width: 10, height: 10 }, new Map(), [
+			{ family: "Brand", data: "data:font/woff2;base64,AAAA" },
+			// nothing but plain data is written into the rule
+			{ family: "Bad", data: 'data:x;base64,") } * { color: red' },
+		])
+		assert.include(
+			picture,
+			'<style>@font-face { font-family: "Brand"; src: url("data:font/woff2;base64,AAAA"); }</style>',
+		)
+		assert.notInclude(picture, "Bad")
+		assert.notInclude(picture, "/api/files/")
 	})
 })
