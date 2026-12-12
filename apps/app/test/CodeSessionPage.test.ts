@@ -85,6 +85,9 @@ const hosted = (
 	)
 
 /** A server whose feed for the session sends these events once, then nothing new. */
+/** A feed that is open and has said nothing yet. */
+const silent = HttpClient.make(() => Effect.never)
+
 const feeding = (changes: ReadonlyArray<CodeChange>) => {
 	const events = [
 		{ type: "user.message", text: "Fix the login bug", change: null },
@@ -132,6 +135,39 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toExist()
 			yield* page.expect(HtmlLocator.role("article", { name: "Your prompt" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+
+	it("says it is reading one the server has heard from, not that it is starting, while its turns load", async () => {
+		const { board, layer } = hosted(BEA, false, "running")
+		board.code.stood("code_one", "working", Date.now())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("status", { name: "Reading the session" })).toExist()
+			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("offers no box to type in once it has ended, and a way to go on instead", async () => {
+		const { layer } = hosted(BEA, false, "ended")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("status", { name: "Reading the session" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("status", { name: "Ended" }))
+				.toHaveText(/This session has ended\. What it said and changed stays here\./u)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Start a new session" }))
+				.toHaveAttribute("href", "/code")
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Message the agent" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
 	})
 
 	it("says a start that failed, and offers its owner another try", async () => {
