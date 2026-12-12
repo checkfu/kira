@@ -9,7 +9,6 @@ import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { CodeHome, CodeSession } from "./CodePage.ts"
 import { ChatPage } from "./ChatPage.ts"
@@ -24,6 +23,7 @@ import { ProjectsPage } from "./ProjectsPage.ts"
 import { DocPage, DocsPage } from "./DocPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
+import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings } from "./Settings.ts"
 import { Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
@@ -73,39 +73,6 @@ const styles = stylex.create({
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
 	// what follows sits at the rail's foot: Search, Settings and the account
 	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
-	sidebar: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 2,
-		paddingBlockStart: 8,
-		paddingInline: 12,
-	},
-	heading: {
-		margin: 0,
-		height: 44,
-		marginBlockEnd: 8,
-		paddingInline: 8,
-		display: "flex",
-		alignItems: "center",
-		fontSize: text.base,
-		fontWeight: 500,
-		color: color.fg,
-	},
-	link: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		height: 28,
-		paddingInline: 8,
-		borderRadius: 6,
-		color: color.muted,
-		fontSize: text.base,
-		fontWeight: 500,
-		textDecoration: "none",
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
-	current: { backgroundColor: color.hover, color: color.fg },
 	// the shell's main region is the page's card already: this only fills it
 	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden" },
 	notFound: { padding: space.lg, fontSize: font.base },
@@ -127,6 +94,58 @@ const homeIcon = <M>(h: Html.H<M>) =>
 		.children(
 			h.path.attr("d", "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"),
 		)
+
+/** The app's sections: each has a button in the rail and its own sidebar. */
+type Section = "home" | "inbox" | "docs" | "chat" | "code" | "agents"
+
+/** The section every page is in. A new route is given one here, or this doesn't compile. */
+const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
+	Tasks: "home",
+	MyTasks: "home",
+	Triage: "home",
+	Task: "home",
+	TaskByKey: "home",
+	OldTask: "home",
+	OldTaskByKey: "home",
+	Projects: "home",
+	Project: "home",
+	ProjectTasks: "home",
+	ProjectUpdates: "home",
+	NotFound: "home",
+	Inbox: "inbox",
+	InboxFilter: "inbox",
+	InboxNotice: "inbox",
+	Docs: "docs",
+	Doc: "docs",
+	Chat: "chat",
+	Channel: "chat",
+	Code: "code",
+	CodeInProject: "code",
+	CodeSession: "code",
+	CodeMachines: "code",
+	Agents: "agents",
+	AgentSession: "agents",
+	AgentsRefused: "agents",
+	AgentsChanges: "agents",
+	AgentsConnected: "agents",
+	AgentsImport: "agents",
+}
+
+/** The sections in the rail's order: the name, where its button goes, and its icon. */
+const SECTIONS: ReadonlyArray<{
+	readonly id: Section
+	readonly label: string
+	readonly href: string
+	/** "home" is drawn here; the rest are the frame's icons */
+	readonly icon: "home" | Parameters<typeof FrameIcon>[1]
+}> = [
+	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Tasks()), icon: "home" },
+	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
+	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
+	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
+	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
+	{ id: "agents", label: "Agents", href: AppRoute.print(AppRoute.Agents()), icon: "bot" },
+]
 
 type NeedsOf<V> = V extends View.Input<infer _M, infer R> ? R : never
 type PageNeeds = NeedsOf<ReturnType<typeof TaskPage>>
@@ -228,92 +247,126 @@ export const app = createApp({
 		}
 	},
 	shell: (h, { page, route }) => {
-		const home = AppRoute.print(AppRoute.Tasks())
-		const projects = AppRoute.print(AppRoute.Projects())
-		const onCode =
-			route._tag === "Code" ||
-			route._tag === "CodeInProject" ||
-			route._tag === "CodeSession" ||
-			route._tag === "CodeMachines"
-		const onChat = route._tag === "Chat" || route._tag === "Channel"
-		const onDocs = route._tag === "Docs" || route._tag === "Doc"
-		const onAgents =
-			route._tag === "Agents" ||
-			route._tag === "AgentSession" ||
-			route._tag === "AgentsRefused" ||
-			route._tag === "AgentsChanges" ||
-			route._tag === "AgentsConnected" ||
-			route._tag === "AgentsImport"
-		const agentsLink = (
-			to: "Agents" | "AgentsRefused" | "AgentsConnected",
-			label: string,
-			icon: Parameters<typeof FrameIcon>[1],
-		) => {
-			const current =
-				to === "Agents"
-					? route._tag === "Agents" || route._tag === "AgentSession"
-					: route._tag === to
-			return h.a
-				.attrs({
-					href: AppRoute.print(
-						to === "Agents"
-							? AppRoute.Agents()
-							: to === "AgentsRefused"
-								? AppRoute.AgentsRefused()
-								: AppRoute.AgentsConnected(),
-					),
-					"aria-current": current ? "page" : undefined,
-					...sx(styles.link, current && styles.current),
-				})
-				.children(FrameIcon(h, icon), label)
-		}
-		const onTasks = route._tag === "Tasks"
-		const onMine = route._tag === "MyTasks"
-		const onInbox =
-			route._tag === "Inbox" || route._tag === "InboxFilter" || route._tag === "InboxNotice"
+		const section = SECTION_OF[route._tag]
+		const label = SECTIONS.find(({ id }) => id === section)?.label ?? "Home"
 		const notice = route._tag === "InboxNotice" ? route.params.notice : null
 		const shows: InboxList =
 			route._tag === "InboxFilter" || route._tag === "InboxNotice" ? route.params.filter : "all"
 		const inboxLink = (
 			to: InboxList,
-			label: string,
+			name: string,
 			icon: Parameters<typeof FrameIcon>[1],
 			which: "all" | "mention" | "assigned" | "approvals",
 		) =>
-			h.a
-				.attrs({
-					href: inboxHref(to),
-					"aria-current": onInbox && shows === to ? "page" : undefined,
-					...sx(styles.link, onInbox && shows === to && styles.current),
-				})
-				.children(
-					FrameIcon(h, icon),
-					label,
-					InboxCount(h, { key: `inbox-count:${to}`, props: { which } }),
-				)
-		const onTriage = route._tag === "Triage"
-		const onProjects =
-			route._tag === "Projects" ||
-			route._tag === "Project" ||
-			route._tag === "ProjectTasks" ||
-			route._tag === "ProjectUpdates"
+			sidebarLink(
+				h,
+				{ href: inboxHref(to), current: shows === to, icon, label: name },
+				InboxCount(h, { key: `inbox-count:${to}`, props: { which } }),
+			)
+		/** The open section's sidebar: the shell's own for Home, Inbox and Agents, the section's for the rest. */
+		const sidebarOf = () => {
+			switch (section) {
+				case "code":
+					return [
+						CodeSidebar(h, {
+							key: "code-sidebar",
+							props: {
+								current: route._tag === "CodeSession" ? route.params.id : null,
+								home: route._tag === "Code" || route._tag === "CodeInProject",
+								machines: route._tag === "CodeMachines",
+							},
+						}),
+					]
+				case "docs":
+					return [
+						DocsSidebar(h, {
+							key: "docs-sidebar",
+							props: { current: route._tag === "Doc" ? route.params.id : null },
+						}),
+					]
+				case "chat":
+					return [
+						ChatSidebar(h, {
+							key: "chat-sidebar",
+							props: { current: route._tag === "Channel" ? route.params.id : null },
+						}),
+					]
+				case "agents":
+					return [
+						sidebarHeading(h, label),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.Agents()),
+							current: route._tag === "Agents" || route._tag === "AgentSession",
+							icon: "clock",
+							label: "Sessions",
+						}),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.AgentsRefused()),
+							current: route._tag === "AgentsRefused",
+							icon: "alert",
+							label: "Refused",
+						}),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.AgentsConnected()),
+							current: route._tag === "AgentsConnected",
+							icon: "plug",
+							label: "Connected",
+						}),
+					]
+				case "inbox":
+					return [
+						sidebarHeading(h, label),
+						inboxLink("all", "All", "inbox", "all"),
+						inboxLink("mentions", "Mentions", "chat", "mention"),
+						inboxLink("assigned", "Assigned", "person", "assigned"),
+						inboxLink("approvals", "Approvals", "check", "approvals"),
+					]
+				case "home":
+					return [
+						sidebarHeading(h, label),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.MyTasks()),
+							current: route._tag === "MyTasks",
+							icon: "person",
+							label: "My tasks",
+						}),
+						sidebarLink(
+							h,
+							{
+								href: AppRoute.print(AppRoute.Triage()),
+								current: route._tag === "Triage",
+								icon: "inbox",
+								label: "Triage",
+							},
+							TriageCount(h, { key: "triage-count" }),
+						),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.Tasks()),
+							current: route._tag === "Tasks",
+							icon: "issues",
+							label: "Tasks",
+						}),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.Projects()),
+							current:
+								route._tag === "Projects" ||
+								route._tag === "Project" ||
+								route._tag === "ProjectTasks" ||
+								route._tag === "ProjectUpdates",
+							icon: "target",
+							label: "Projects",
+						}),
+						StarredLinks(h, { key: "starred", props: { current: location.pathname } }),
+					]
+			}
+		}
 		return LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
 			view: () =>
 				AppShell(h, {
 					key: "shell",
 					props: {
-						label: onCode
-							? "Code"
-							: onChat
-								? "Chat"
-								: onDocs
-									? "Docs"
-									: onInbox
-										? "Inbox"
-										: onAgents
-											? "Agents"
-											: "Home",
+						label,
 						title: "Kira",
 						storageKey: "kira",
 						// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
@@ -327,153 +380,29 @@ export const app = createApp({
 					onEmit: {},
 					slots: {
 						rail: h.div.attrs(sx(styles.rail)).children(
-							h.a
-								.attrs({
-									href: home,
-									"aria-label": "Home",
-									title: "Home",
-									"aria-current":
-										!onCode && !onChat && !onInbox && !onAgents && !onDocs ? "page" : undefined,
-									...sx(
-										styles.railButton,
-										!onCode && !onChat && !onInbox && !onAgents && !onDocs && styles.railCurrent,
+							SECTIONS.map((to) =>
+								h.a
+									.key(to.id)
+									.attrs({
+										href: to.href,
+										"aria-label": to.label,
+										title: to.label,
+										"aria-current": to.id === section ? "page" : undefined,
+										...sx(styles.railButton, to.id === section && styles.railCurrent),
+									})
+									.children(
+										to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
+										// the inbox's dot sits on its button's corner
+										to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
 									),
-								})
-								.children(homeIcon(h)),
-							h.a
-								.attrs({
-									href: inboxHref("all"),
-									"aria-label": "Inbox",
-									title: "Inbox",
-									"aria-current": onInbox ? "page" : undefined,
-									...sx(styles.railButton, onInbox && styles.railCurrent),
-								})
-								.children(FrameIcon(h, "bell", 16), InboxDot(h, { key: "inbox-dot" })),
-							h.a
-								.attrs({
-									href: docsHref(),
-									"aria-label": "Docs",
-									title: "Docs",
-									"aria-current": onDocs ? "page" : undefined,
-									...sx(styles.railButton, onDocs && styles.railCurrent),
-								})
-								.children(FrameIcon(h, "doc", 16)),
-							h.a
-								.attrs({
-									href: chatHref(),
-									"aria-label": "Chat",
-									title: "Chat",
-									"aria-current": onChat ? "page" : undefined,
-									...sx(styles.railButton, onChat && styles.railCurrent),
-								})
-								.children(FrameIcon(h, "chat", 16)),
-							h.a
-								.attrs({
-									href: codeHref(),
-									"aria-label": "Code",
-									title: "Code",
-									"aria-current": onCode ? "page" : undefined,
-									...sx(styles.railButton, onCode && styles.railCurrent),
-								})
-								.children(FrameIcon(h, "terminal", 16)),
-							h.a
-								.attrs({
-									href: AppRoute.print(AppRoute.Agents()),
-									"aria-label": "Agents",
-									title: "Agents",
-									"aria-current": onAgents ? "page" : undefined,
-									...sx(styles.railButton, onAgents && styles.railCurrent),
-								})
-								.children(FrameIcon(h, "bot", 16)),
+							),
 							h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 							Search(h, { key: "search" }),
 							LiveTasks(h, { key: "live-tasks" }),
 							UndoKey(h, { key: "undo-key" }),
 							Settings(h, { key: "settings" }),
 						),
-						sidebar: onCode
-							? h.div.attrs(sx(styles.sidebar)).children(
-									CodeSidebar(h, {
-										key: "code-sidebar",
-										props: {
-											current: route._tag === "CodeSession" ? route.params.id : null,
-											home: route._tag === "Code" || route._tag === "CodeInProject",
-											machines: route._tag === "CodeMachines",
-										},
-									}),
-								)
-							: onDocs
-								? h.div.attrs(sx(styles.sidebar)).children(
-										DocsSidebar(h, {
-											key: "docs-sidebar",
-											props: { current: route._tag === "Doc" ? route.params.id : null },
-										}),
-									)
-								: onChat
-									? h.div.attrs(sx(styles.sidebar)).children(
-											ChatSidebar(h, {
-												key: "chat-sidebar",
-												props: { current: route._tag === "Channel" ? route.params.id : null },
-											}),
-										)
-									: onAgents
-										? h.div
-												.attrs(sx(styles.sidebar))
-												.children(
-													h.h2.attrs(sx(styles.heading)).children("Agents"),
-													agentsLink("Agents", "Sessions", "clock"),
-													agentsLink("AgentsRefused", "Refused", "alert"),
-													agentsLink("AgentsConnected", "Connected", "plug"),
-												)
-										: onInbox
-											? h.div
-													.attrs(sx(styles.sidebar))
-													.children(
-														h.h2.attrs(sx(styles.heading)).children("Inbox"),
-														inboxLink("all", "All", "inbox", "all"),
-														inboxLink("mentions", "Mentions", "chat", "mention"),
-														inboxLink("assigned", "Assigned", "person", "assigned"),
-														inboxLink("approvals", "Approvals", "check", "approvals"),
-													)
-											: h.div.attrs(sx(styles.sidebar)).children(
-													h.h2.attrs(sx(styles.heading)).children("Home"),
-													h.a
-														.attrs({
-															href: AppRoute.print(AppRoute.MyTasks()),
-															"aria-current": onMine ? "page" : undefined,
-															...sx(styles.link, onMine && styles.current),
-														})
-														.children(FrameIcon(h, "person"), "My tasks"),
-													h.a
-														.attrs({
-															href: AppRoute.print(AppRoute.Triage()),
-															"aria-current": onTriage ? "page" : undefined,
-															...sx(styles.link, onTriage && styles.current),
-														})
-														.children(
-															FrameIcon(h, "inbox"),
-															"Triage",
-															TriageCount(h, { key: "triage-count" }),
-														),
-													h.a
-														.attrs({
-															href: home,
-															"aria-current": onTasks ? "page" : undefined,
-															...sx(styles.link, onTasks && styles.current),
-														})
-														.children(FrameIcon(h, "issues"), "Tasks"),
-													h.a
-														.attrs({
-															href: projects,
-															"aria-current": onProjects ? "page" : undefined,
-															...sx(styles.link, onProjects && styles.current),
-														})
-														.children(FrameIcon(h, "target"), "Projects"),
-													StarredLinks(h, {
-														key: "starred",
-														props: { current: location.pathname },
-													}),
-												),
+						sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
 						main: h.div.attrs(sx(styles.main)).children(page, Welcome(h, { key: "welcome" })),
 						panel:
 							notice === null
