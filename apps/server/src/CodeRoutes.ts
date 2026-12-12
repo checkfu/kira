@@ -87,8 +87,8 @@ export const keepingEnd =
 				return standing === undefined
 					? Effect.void
 					: Effect.flatMap(Clock.currentTimeMillis, (at) =>
-							// a page that opens replays the session from its start: only what is new now counts
-							Date.parse(item.event.at) < at - FRESH
+							// a page that opens replays the session from its start: only a readable time, new now, counts
+							!(Date.parse(item.event.at) >= at - FRESH)
 								? Effect.void
 								: Effect.andThen(
 										Effect.sync(() => stand(board, id, standing, at)),

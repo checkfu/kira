@@ -232,6 +232,11 @@ describe("Code's routes", () => {
 					kept(SESSION, Stream.make(event(1, "session.status_running", "", at(600)))),
 				)
 				assert.strictEqual(standing(), null)
+				// nor does one whose time cannot be read
+				yield* Stream.runDrain(
+					kept(SESSION, Stream.make(event(1, "session.status_running", "", "soon"))),
+				)
+				assert.strictEqual(standing(), null)
 				yield* Stream.runDrain(
 					kept(SESSION, Stream.make(event(2, "session.status_running", "", at(5)))),
 				)
