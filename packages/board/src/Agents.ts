@@ -42,6 +42,19 @@ export const Agent = Schema.Struct({
 })
 export type Agent = typeof Agent.Type
 
+/**
+ * A connected agent as every member may know it: enough to name it in a
+ * message ("Claude · Ada's") and to show that name where it is named.
+ * Nothing of what its person chose for it.
+ */
+export const AgentName = Schema.Struct({
+	id: AgentId,
+	client: ClientName,
+	owner: Email,
+	connectedAt: Schema.Int,
+})
+export type AgentName = typeof AgentName.Type
+
 /** What a person chooses about their agent, on the consent page and after. */
 export const AgentChoice = Schema.Literals(["paused", "mayWrite", "trusted", "mayStartCode"])
 export type AgentChoice = typeof AgentChoice.Type
@@ -215,6 +228,13 @@ export const makeAgents = (sql: Sql, people: People) => {
 				`${SELECT} WHERE connected = 1 AND lower(client) = lower(?) ORDER BY connected_at DESC, id`,
 				client.trim(),
 			).map(shown),
+		/** Every connected agent, by name and person only, in the order they were connected. */
+		names: (): ReadonlyArray<AgentName> =>
+			rows(
+				sql,
+				AgentName,
+				"SELECT id, client, owner, connected_at AS connectedAt FROM agents WHERE connected = 1 ORDER BY connected_at, id",
+			),
 		/** A person's agents, newest first. */
 		of: (owner: string): ReadonlyArray<Agent> =>
 			rows(

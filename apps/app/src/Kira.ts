@@ -32,6 +32,7 @@ export {
 	DownloadBackup,
 	People,
 	Agents,
+	AgentNames,
 	RefusalsOf,
 	DisconnectAgent,
 	InvitePerson,

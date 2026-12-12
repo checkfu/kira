@@ -28,13 +28,14 @@ export const mentionedAgentsOf = (
 		readonly id: string
 		readonly client: string
 		readonly owner: string
-		readonly connected: boolean
+		/** Left out by a read that answers only connected agents. */
+		readonly connected?: boolean
 		readonly connectedAt: number
 	}>,
 ): ReadonlyArray<Person> => {
 	const taken = new Map<string, number>()
 	return agents
-		.filter((agent) => agent.connected)
+		.filter((agent) => agent.connected !== false)
 		.toSorted((a, b) => a.connectedAt - b.connectedAt || a.id.localeCompare(b.id))
 		.flatMap((agent) => {
 			const owner = people.find((person) => person.email === agent.owner)

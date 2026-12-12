@@ -166,6 +166,7 @@ export const handlers = (
 			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
 		Agents: (_, { headers }) =>
 			read("Agents", headers, (actor) => board.agents.of(actor.for ?? actor.by)),
+		AgentNames: (_, { headers }) => read("AgentNames", headers, () => board.agents.names()),
 		AgentDisconnect: ({ id }, { headers }) =>
 			change("AgentDisconnect", headers, (actor) => board.disconnectAgent(id, actor)),
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
