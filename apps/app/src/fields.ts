@@ -241,7 +241,8 @@ export const listFields = (
 ): ReadonlyArray<Property> => [
 	...taskFields,
 	assigneeField(people),
-	delegateField(agents, "all"),
+	// in a list a task with no agent shows nothing there, not a dash
+	{ ...delegateField(agents, "all"), emptyAs: "blank" },
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the task was filed" },
 	{

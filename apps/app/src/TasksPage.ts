@@ -1,3 +1,4 @@
+import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -530,6 +531,7 @@ export const TasksPage = Html.component({
 						RecordList(h, {
 							props: {
 								pageKeys: true,
+								rowHeight: LIST_ROW,
 								label: "Tasks",
 								records: tasks.map(toItem(prefixShown(h.queries.me))),
 								more: hasMoreTasks(h.queries.tasks),
