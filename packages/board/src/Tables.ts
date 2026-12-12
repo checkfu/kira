@@ -430,4 +430,16 @@ CREATE TABLE imports (
 -- working, waiting (it asks its person something), idle, or ended. Null until said.
 ALTER TABLE code_sessions ADD COLUMN state TEXT;
 `,
+	`
+-- An agent's session of one UTC day that was handed something from outside the team. What
+-- it writes for the rest of that day is stamped outside, as an untrusted agent's is.
+CREATE TABLE session_marks (
+	agent TEXT NOT NULL,
+	day TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	-- what it was handed, as a person would name it: "KIR-12", a project's name
+	why TEXT NOT NULL,
+	PRIMARY KEY (agent, day)
+);
+`,
 ]

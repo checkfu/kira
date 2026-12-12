@@ -40,6 +40,10 @@ const Whoami = Tool.make("whoami", {
 		for: Schema.Struct({ email: Schema.String, name: Schema.String }),
 		session: Schema.String,
 		door: Schema.String,
+		marked: Schema.Boolean.annotate({
+			description:
+				"Whether what this agent writes is stamped as from outside: its person doesn't trust it, or its session today has read something from outside the team.",
+		}),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
