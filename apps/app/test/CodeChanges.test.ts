@@ -1,6 +1,7 @@
 import type { CodeChange, CodeEvent } from "@kira/board/CodeFeed"
 import { assert, describe, it } from "vitest"
-import { CHANGED_FILES_MOST, changesOf, UNPLACED } from "../src/CodeChanges.ts"
+import { CHANGED_FILES_MOST, changesOf, pathIn, UNPLACED } from "../src/CodeChanges.ts"
+import { diffLines } from "../src/ui/uicontext/components/Diff.ts"
 
 // What a session's agent did to its files, folded from its feed.
 
@@ -49,13 +50,13 @@ describe("a session's changes", () => {
 		assert.isFalse(more)
 		assert.deepStrictEqual(files[0], {
 			path: "a.ts",
-			before: `\n${UNPLACED}\nfour`,
-			after: `one\nTWO\nthree\n\n${UNPLACED}\nFOUR`,
+			before: `${UNPLACED}\nfour\n`,
+			after: `one\nTWO\nthree\n${UNPLACED}\nFOUR\n`,
 		})
 		assert.deepStrictEqual(files[1], {
 			path: "b.ts",
-			before: `\n${UNPLACED}\nx`,
-			after: `x\nx\n\n${UNPLACED}\ny`,
+			before: `${UNPLACED}\nx\n`,
+			after: `x\nx\n${UNPLACED}\ny\n`,
 		})
 	})
 
@@ -67,7 +68,7 @@ describe("a session's changes", () => {
 			edit("c.ts", "e", "f"),
 		])
 		assert.deepStrictEqual(files, [
-			{ path: "c.ts", before: `a\n${UNPLACED}\ne`, after: `b\n${UNPLACED}\nf` },
+			{ path: "c.ts", before: `a\n${UNPLACED}\ne\n`, after: `b\n${UNPLACED}\nf\n` },
 		])
 	})
 
@@ -76,5 +77,39 @@ describe("a session's changes", () => {
 		const { files, more } = changesOf(events)
 		assert.strictEqual(files.length, CHANGED_FILES_MOST)
 		assert.isTrue(more)
+	})
+
+	it("shows an edit's untouched last line as untouched: where an edit stops is not where its file ends", () => {
+		// the agent appended a line after a closing fence it named without its newline
+		const { files } = changesOf([edit("README.md", "```", "```\n\nRehearsal check.")])
+		const file = files[0]
+		assert.isDefined(file)
+		const lines = diffLines(file?.before ?? "", file?.after ?? "")
+		assert.deepStrictEqual(
+			lines.map((line) => [line.op, line.text]),
+			[
+				["equal", "```"],
+				["insert", ""],
+				["insert", "Rehearsal check."],
+			],
+		)
+	})
+
+	it("shows a path under the repository's clone from the repository's top, and any other whole", () => {
+		const { files } = changesOf(
+			[edit("/workspace/kira/README.md", "a", "b"), edit("/tmp/notes.md", "a", "b")],
+			"/workspace/kira",
+		)
+		assert.deepStrictEqual(
+			files.map((file) => file.path),
+			["README.md", "/tmp/notes.md"],
+		)
+		// a sibling that only starts with the same letters is not under it, and neither is the root itself
+		assert.strictEqual(
+			pathIn("/workspace/kira-old/a.ts", "/workspace/kira"),
+			"/workspace/kira-old/a.ts",
+		)
+		assert.strictEqual(pathIn("/workspace/kira/", "/workspace/kira"), "/workspace/kira/")
+		assert.strictEqual(pathIn("/workspace/kira/a.ts", undefined), "/workspace/kira/a.ts")
 	})
 })
