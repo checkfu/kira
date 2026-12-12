@@ -1,5 +1,5 @@
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -12,8 +12,8 @@ import {
 	peopleOf,
 	Projects,
 	projectsOf,
-	ReadDoc,
 	DownloadDoc,
+	EditDocBody,
 	SaveDoc,
 	GetMe,
 	loadedIssues,
@@ -27,13 +27,21 @@ import { record, recordActions, recordButton, RecordLayout } from "../RecordPage
 import { AppRoute, docHref, docsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
-import { Block, fromMarkdown, Range, toMarkdown } from "../ui/uicontext/components/Blocks.ts"
+import { BodyEdited } from "@kira/board/Docs"
+import {
+	Block,
+	fromMarkdown,
+	newBlockId,
+	Range,
+	toMarkdown,
+} from "../ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
 import { placeOf, spotOf } from "../DocComments.ts"
 import { cardNumbers, withCards, withoutCards } from "../DocCards.ts"
 import { statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Details } from "./Details.ts"
+import { drawn, Held, merged, opsFor, ownersOf, redrawn, wanted } from "./Items.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -49,6 +57,8 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 /** How long after the last keystroke the text is saved. */
 const SAVE_AFTER = "1500 millis"
+/** The most ops one call carries; the board takes no more. */
+const OPS_A_CALL = 200
 
 const styles = stylex.create({
 	// the comments, set apart from the text above them
@@ -69,13 +79,12 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	LeftEditor: {},
 	Leaving: { attempt: Router.Attempt },
 	ClickedDownload: {},
-	Saved: {
-		body: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-		changed: Schema.Boolean,
-	},
-	ClickedTakeTheirs: {},
-	TookTheirs: { text: Schema.NullOr(Schema.String), body: Schema.NullOr(Schema.String) },
+	/** what the page lacks should be read: it has no items yet, or the board's text moved on */
+	ReadDue: {},
+	/** the board answered an edit or a read; null with why it could not */
+	Told: { told: Schema.NullOr(BodyEdited), reason: Schema.NullOr(Schema.String) },
+	/** an earlier version's text was saved as the doc's: the items follow */
+	BroughtBack: { body: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	/** an earlier version's text, read by the side: it goes into the editor to be saved */
@@ -94,16 +103,6 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	OpenedComment: { id: Schema.String },
 	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 })
-
-/** The reader looked away from the page or is closing it: the last moment to save. */
-// made when subscribed to, so this file loads where there is no page
-const pageHidden = () =>
-	Stream.merge(
-		Stream.fromEventListener(document, "visibilitychange").pipe(
-			Stream.filter(() => document.visibilityState === "hidden"),
-		),
-		Stream.fromEventListener(globalThis, "pagehide"),
-	)
 
 export const DocBody = Html.component({
 	name: "DocBody",
@@ -138,10 +137,18 @@ export const DocBody = Html.component({
 	}),
 	model: Schema.Struct({
 		blocks: Schema.Array(Block),
-		/** the digest of the text this page last had from the board: what a save names */
-		was: Schema.String,
-		/** every digest this page has had: the board showing another means someone else saved */
+		/** what this page holds of the board's items; null until they are first read */
+		held: Schema.NullOr(Held),
+		/** which item each block belongs to; a block not here is new */
+		owners: Schema.Record(Schema.String, Schema.String),
+		/** each item's words when the page and the board last agreed: a block that still says them is untouched */
+		agreed: Schema.Record(Schema.String, Schema.String),
+		/** every digest this page has had: the board showing another means someone else edited */
 		known: Schema.Array(Schema.String),
+		/** a read of what others changed is on its way */
+		reading: Schema.Boolean,
+		/** the board answered that the reader's text met a newer one: said once, quietly */
+		met: Schema.Boolean,
 		/** typed since the last save was sent */
 		dirty: Schema.Boolean,
 		saving: Schema.Boolean,
@@ -149,8 +156,6 @@ export const DocBody = Html.component({
 		tick: Schema.Int,
 		/** a move to another page that waits for the text to be saved */
 		leaving: Schema.NullOr(Router.Attempt),
-		/** someone else saved first: this page's text was not written */
-		theirs: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 		title: Schema.NullOr(Schema.String),
 		/** the words chosen for a new comment */
@@ -182,13 +187,16 @@ export const DocBody = Html.component({
 }).make({
 	init: ($) => ({
 		blocks: fromMarkdown($.props.text),
-		was: $.props.body,
+		held: null,
+		owners: {},
+		agreed: {},
 		known: [$.props.body],
+		reading: false,
+		met: false,
 		dirty: false,
 		saving: false,
 		tick: 0,
 		leaving: null,
-		theirs: false,
 		error: null,
 		title: null,
 		spot: null,
@@ -196,8 +204,17 @@ export const DocBody = Html.component({
 		commenting: false,
 	}),
 	subscriptions: ($) => {
-		const unsent = $.model.dirty && !$.model.theirs
+		const unsent = $.model.dirty
+		// the items are read when the page opens, and again whenever the board's text is one this
+		// page has not had: someone else edited it
+		const unread = $.model.held === null || !$.model.known.includes($.props.body)
 		return [
+			unread &&
+				!$.model.saving &&
+				!$.model.reading &&
+				Subscription.make("doc-read", `${$.model.held === null}:${$.props.body}`, () =>
+					Stream.succeed(DocBodyMessage.ReadDue()),
+				),
 			// one wait, started over at each change to the text: the save goes when typing stops
 			unsent &&
 				Subscription.make("doc-save", $.model.tick, () =>
@@ -206,9 +223,10 @@ export const DocBody = Html.component({
 					),
 				),
 			// and at once when the reader looks away or closes the page
+			// (the page hidden is also the last moment before it closes)
 			unsent &&
-				Subscription.make("doc-hidden", "page", () =>
-					pageHidden().pipe(Stream.map(() => DocBodyMessage.LeftEditor())),
+				HtmlSubscription.onVisibility((visible) =>
+					visible ? undefined : DocBodyMessage.LeftEditor(),
 				),
 			// a move to another page waits until the text is kept
 			(unsent || $.model.saving) &&
@@ -217,28 +235,44 @@ export const DocBody = Html.component({
 	},
 	update: ($, message) => {
 		const settled = settledAs((reason) => DocBodyMessage.Settled({ reason }))
-		/** Sends the text if there is any unsent; `leaving` is a move to another page that waits on it. */
-		const save = (leaving: typeof $.model.leaving = $.model.leaving) =>
-			!$.model.dirty || $.model.saving || $.model.theirs
-				? $.evolve({ leaving: $.model.saving ? leaving : null })
-				: $.evolve({ dirty: false, saving: true, error: null, leaving }).run(
-						SaveDoc.make({
-							id: $.props.id,
-							was: $.model.was,
-							text: toMarkdown($.model.blocks),
-						}).pipe(
-							Command.match({
-								onSuccess: (doc) =>
-									DocBodyMessage.Saved({ body: doc.body, reason: null, changed: false }),
-								onFailure: (failure) =>
-									DocBodyMessage.Saved({
-										body: null,
-										reason: failureText(failure),
-										changed: failure._tag === "Refused" && failure.tag === "Changed",
-									}),
-							}),
-						),
-					)
+		const told = Command.match({
+			onSuccess: (answer: BodyEdited) => DocBodyMessage.Told({ told: answer, reason: null }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				DocBodyMessage.Told({ told: null, reason: failureText(failure) }),
+		})
+		/**
+		 * Sends what the reader changed, as ops on the items their blocks belong to; `leaving` is a
+		 * move to another page that waits on it. Blocks nobody touched send nothing, so another
+		 * person's edit to them is not written over.
+		 */
+		const save = (leaving: typeof $.model.leaving = $.model.leaving) => {
+			const held = $.model.held
+			if (!$.model.dirty || $.model.saving || $.model.reading || held === null) {
+				return $.evolve({ leaving: $.model.saving || $.model.reading ? leaving : null })
+			}
+			const want = wanted($.model.blocks, $.model.owners, held)
+			const ops = opsFor(held, want, newBlockId)
+			const owners = ownersOf(want)
+			if (ops.length === 0) {
+				return $.evolve({ dirty: false, owners, leaving: null })
+			}
+			return $.evolve({
+				// more than one call's worth: the rest goes with the next
+				dirty: ops.length > OPS_A_CALL,
+				saving: true,
+				error: null,
+				leaving,
+				owners,
+				// what the board will have once these land: what a block must still say to be untouched
+				agreed: Object.fromEntries(want.map((item) => [item.id, item.content])),
+			}).run(
+				EditDocBody.make({
+					id: $.props.id,
+					since: held.seq,
+					ops: ops.slice(0, OPS_A_CALL),
+				}).pipe(told),
+			)
+		}
 		return DocBodyMessage.match(message, {
 			// a card is drawn, never kept: the model holds the line it was drawn from
 			ChangedBlocks: ({ blocks }) =>
@@ -259,56 +293,88 @@ export const DocBody = Html.component({
 						text: toMarkdown($.model.blocks),
 					}).pipe(settled),
 				),
-			Saved: ({ body, reason, changed }) => {
-				if (body !== null) {
-					const next = $.evolve({
-						saving: false,
-						was: body,
-						known: (known) => [...known, body],
-					})
-					// typed while the save was on its way: the wait for that text is already running
-					if ($.model.dirty || $.model.leaving === null) {
-						return next
-					}
-					// all kept: the block lifts in this update, and the move the save held goes on
-					return next
-						.evolve({ leaving: null })
-						.run(Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop))
-				}
-				// not written: the text stays here, to be sent again or given up for theirs
-				return $.evolve({
-					saving: false,
-					leaving: null,
-					dirty: true,
-					theirs: changed,
-					error: changed ? null : reason,
-				})
-			},
-			ClickedTakeTheirs: () =>
-				$.run(
-					ReadDoc.make({ id: $.props.id }).pipe(
-						Command.match({
-							onSuccess: (doc) => DocBodyMessage.TookTheirs({ text: doc.text, body: doc.body }),
-							onFailure: () => DocBodyMessage.TookTheirs({ text: null, body: null }),
-						}),
-					),
-				),
-			TookTheirs: ({ text: theirs, body }) =>
-				theirs === null || body === null
-					? $.evolve({ error: "Their text couldn't be read. Try again in a moment." })
-					: $.evolve({
-							blocks: fromMarkdown(theirs),
-							was: body,
-							known: (known) => [...known, body],
-							dirty: false,
-							theirs: false,
-							error: null,
-						}),
-			// an earlier version comes back as a save of its text: one line of history, undone like any
-			PickedVersion: ({ text: found }) =>
-				$.model.saving || $.model.theirs
+			ReadDue: () =>
+				$.model.saving || $.model.reading
 					? $.model
-					: $.evolve({ blocks: fromMarkdown(found), dirty: true, tick: (tick) => tick + 1 }),
+					: $.evolve({ reading: true }).run(
+							EditDocBody.make({
+								id: $.props.id,
+								since: $.model.held?.seq ?? 0,
+								ops: [],
+							}).pipe(told),
+						),
+			Told: ({ told: answer, reason }) => {
+				if (answer === null) {
+					// not written: the text stays here, to be sent again with the next change
+					return $.evolve({
+						saving: false,
+						reading: false,
+						leaving: null,
+						dirty: $.model.saving || $.model.dirty,
+						// a read that failed is not asked again for the same text
+						known: (known) => [...known, $.props.body],
+						error: reason,
+					})
+				}
+				const now = merged($.model.held ?? { seq: 0, items: [] }, answer)
+				// the first read draws the items; after it, only what the reader has not touched moves
+				const page =
+					$.model.held === null
+						? drawn(now.items)
+						: redrawn($.model.blocks, $.model.owners, new Map(Object.entries($.model.agreed)), now)
+				// an op of a sitting that ended: the board said the whole body, and what the reader
+				// typed is still in their blocks, to go again against it
+				const met = answer.outcomes.includes("Changed")
+				const refused = answer.outcomes.includes("Refused")
+				const dirty = $.model.dirty || met
+				const next = $.evolve({
+					saving: false,
+					reading: false,
+					held: now,
+					blocks: page.blocks,
+					owners: page.owners,
+					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
+					known: (known) => [...known, answer.doc.body, $.props.body],
+					dirty,
+					met: (before) => before || met,
+					tick: (tick) => (met ? tick + 1 : tick),
+					error: refused
+						? "Some of what you typed could not be saved. Copy it, then reload the page."
+						: $.model.error,
+				})
+				// typed while the save was on its way: the wait for that text is already running
+				if (dirty || $.model.leaving === null) {
+					return next
+				}
+				// all kept: the block lifts in this update, and the move the save held goes on
+				return next
+					.evolve({ leaving: null })
+					.run(Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop))
+			},
+			// an earlier version comes back as a save of its text: one line of history, undone like
+			// any. The board turns it into ops on the items that differ, and the page reads them.
+			PickedVersion: ({ text: found }) =>
+				$.model.saving || $.model.reading || $.model.dirty
+					? $.evolve({ error: "Wait until your text is saved, then bring the version back." })
+					: $.evolve({ saving: true, error: null }).run(
+							SaveDoc.make({ id: $.props.id, was: $.props.body, text: found }).pipe(
+								Command.match({
+									onSuccess: (doc) => DocBodyMessage.BroughtBack({ body: doc.body, reason: null }),
+									onFailure: (failure) =>
+										DocBodyMessage.BroughtBack({ body: null, reason: failureText(failure) }),
+								}),
+							),
+						),
+			BroughtBack: ({ body, reason }) =>
+				body === null
+					? $.evolve({ saving: false, error: reason })
+					: $.evolve({ saving: false, reading: true }).run(
+							EditDocBody.make({
+								id: $.props.id,
+								since: $.model.held?.seq ?? 0,
+								ops: [],
+							}).pipe(told),
+						),
 			ClickedComment: () => $.evolve({ commenting: (open) => !open }),
 			TypedTitle: ({ title }) => $.evolve({ title }),
 			ChangedTitle: ({ title }) => {
@@ -368,11 +434,6 @@ export const DocBody = Html.component({
 	},
 	view: (h, model) => {
 		const props = h.props
-		// the board has a text this page never had: someone else saved, and nothing here is unsent
-		const elsewhere = !model.known.includes(props.body) && !model.dirty && !model.saving
-		const takeTheirs = Button(h, { size: "sm", emphasis: "ghost" })
-			.on("click", DocBodyMessage.ClickedTakeTheirs())
-			.children("Show their text")
 		// its actions sit at the end of the page's bar, as an issue's and a project's do
 		const actions = recordActions(h, "Doc", [
 			!props.archived &&
@@ -454,15 +515,11 @@ export const DocBody = Html.component({
 								.on("click", DocBodyMessage.ClickedRestore())
 								.children("Restore"),
 					),
-			model.theirs &&
+			model.met &&
 				InlineNotice(h, {
-					tone: "warning",
-					text: "Someone else saved this doc first, so your text was not saved. It stays here until you take theirs.",
-					action: takeTheirs,
+					tone: "info",
+					text: "This doc changed while you were typing. It was read again, and your words were kept.",
 				}),
-			elsewhere &&
-				!model.theirs &&
-				InlineNotice(h, { tone: "info", text: "This doc changed elsewhere.", action: takeTheirs }),
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			Editor(h, {
 				key: `editor:${props.id}`,
@@ -475,7 +532,8 @@ export const DocBody = Html.component({
 						{ issues: cards, docs: docCards },
 						(number) => `${prefix}-${number}`,
 					),
-					readOnly: props.archived,
+					// nothing is typed until the items are here: a block must belong to one
+					readOnly: props.archived || model.held === null,
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
@@ -514,7 +572,7 @@ export const DocBody = Html.component({
 				),
 			h.p
 				.attrs({ role: "status", ...sx(styles.saved) })
-				.children(model.saving ? "Saving…" : model.dirty && !model.theirs ? "Not saved yet" : ""),
+				.children(model.saving ? "Saving…" : model.dirty ? "Not saved yet" : ""),
 		]
 		const side = [
 			Details(h, {
@@ -529,7 +587,7 @@ export const DocBody = Html.component({
 					projectId: props.projectId,
 					top: props.top,
 					under: props.under,
-					held: model.saving || model.theirs,
+					held: model.saving || model.reading,
 				},
 				onEmit: (event) => DocBodyMessage.PickedVersion({ text: event.text }),
 			}),

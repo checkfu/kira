@@ -149,13 +149,14 @@ describe("a doc's items and the editor's blocks", () => {
 	})
 })
 
-describe("the editor after others' edits", () => {
-	const told = (body: Body, seq: number) => ({
-		seq,
-		whole: true,
-		items: shown(body).map((item): Told => ({ ...item, seq })),
-	})
+/** What the board tells a page that asks after others edited: the whole body. */
+const told = (body: Body, seq: number) => ({
+	seq,
+	whole: true,
+	items: shown(body).map((item): Told => ({ ...item, seq })),
+})
 
+describe("the editor after others' edits", () => {
 	it("an item the reader has not touched is drawn as the board has it now", () => {
 		const body = boardOf("One.\n\nTwo.\n")
 		const held = heldOf(body)

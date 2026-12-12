@@ -1,4 +1,5 @@
 import { blocksOf, placeBetween } from "@kira/board/Body"
+import { Schema } from "effect"
 import type { Op } from "@kira/board/Body"
 import { fromMarkdown, toMarkdown } from "../ui/uicontext/components/Blocks.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
@@ -10,22 +11,20 @@ import type { Block } from "../ui/uicontext/components/Blocks.ts"
 // text is compared to find it.
 
 /** An item as the board tells it. */
-export interface Told {
-	readonly id: string
-	readonly kind: string
-	readonly place: string
-	readonly content: string
-	readonly deleted: string
-	readonly gap: string
-	readonly seq: number
-}
+export const Told = Schema.Struct({
+	id: Schema.String,
+	kind: Schema.String,
+	place: Schema.String,
+	content: Schema.String,
+	deleted: Schema.String,
+	gap: Schema.String,
+	seq: Schema.Int,
+})
+export type Told = typeof Told.Type
 
-/** What the page holds of the board's body: the items it was told, and its edit count then. */
-export interface Held {
-	readonly seq: number
-	/** every item not deleted, in the order the text has them */
-	readonly items: ReadonlyArray<Told>
-}
+/** What the page holds of the board's body: its edit count, and every item not deleted, in the text's order. */
+export const Held = Schema.Struct({ seq: Schema.Int, items: Schema.Array(Told) })
+export type Held = typeof Held.Type
 
 /** Which item each editor block belongs to, by the block's id. A block not here is new. */
 export type Owners = Readonly<Record<string, string>>
@@ -60,10 +59,14 @@ export const blocksOfItem = (item: Told): ReadonlyArray<Block> => {
 	return blocks.length === 0 ? [{ id: item.id, type: "paragraph", content: [] }] : blocks
 }
 
+/** What the editor shows: its blocks, and which item each belongs to. */
+export interface Page {
+	readonly blocks: ReadonlyArray<Block>
+	readonly owners: Owners
+}
+
 /** Every item's blocks in order, and which item each belongs to. */
-export const drawn = (
-	items: ReadonlyArray<Told>,
-): { readonly blocks: ReadonlyArray<Block>; readonly owners: Owners } => {
+export const drawn = (items: ReadonlyArray<Told>): Page => {
 	const blocks: Array<Block> = []
 	const owners: Record<string, string> = {}
 	for (const item of items) {
@@ -87,6 +90,13 @@ export interface Wanted {
 const contentOf = (blocks: ReadonlyArray<Block>) => toMarkdown(blocks).trimEnd()
 
 /**
+ * An item's words as the editor would write them. The board keeps an item as it was written
+ * (an agent's "*  a" stays so); the editor writes its own way ("- a"). Words are compared in
+ * the editor's way, so reading an item and writing it back is not a change.
+ */
+export const asEdited = (content: string) => contentOf(fromMarkdown(content))
+
+/**
  * The items the editor's blocks say: a run of blocks with one owner is that item, and a block
  * with no owner is an item of its own, under its own id. An item whose words now read as
  * another kind (a paragraph made a heading) is a new item: a kind never changes on the board.
@@ -97,6 +107,7 @@ export const wanted = (
 	held: Held,
 ): ReadonlyArray<Wanted> => {
 	const kinds = new Map(held.items.map((item) => [item.id, item.kind]))
+	const words = new Map(held.items.map((item) => [item.id, item.content]))
 	const runs: Array<{ readonly owner: string; readonly blocks: Array<Block> }> = []
 	for (const block of blocks) {
 		const owner = owners[block.id] ?? block.id
@@ -110,7 +121,10 @@ export const wanted = (
 	}
 	const used = new Set<string>()
 	return runs.map((run) => {
-		const content = contentOf(run.blocks)
+		const typed = contentOf(run.blocks)
+		const kept = words.get(run.owner)
+		// untouched: the item's words stay as the board has them, however they were written
+		const content = kept !== undefined && asEdited(kept) === typed ? kept : typed
 		const kind = blocksOf(content)[0]?.kind ?? "paragraph"
 		const had = kinds.get(run.owner)
 		const first = run.blocks[0]?.id ?? run.owner
@@ -205,7 +219,7 @@ export const redrawn = (
 	owners: Owners,
 	agreed: ReadonlyMap<string, string>,
 	now: Held,
-): { readonly blocks: ReadonlyArray<Block>; readonly owners: Owners } => {
+): Page => {
 	const mine = new Map<string, Array<Block>>()
 	const unowned: Array<{ readonly after: string | undefined; readonly block: Block }> = []
 	let lastOwner: string | undefined
@@ -232,14 +246,13 @@ export const redrawn = (
 	const shown = new Set(now.items.map((item) => item.id))
 	for (const item of now.items) {
 		const local = mine.get(item.id)
+		const was = agreed.get(item.id)
 		const untouched =
-			local === undefined || agreed.get(item.id) === undefined
-				? local === undefined
-				: contentOf(local) === agreed.get(item.id)
+			local === undefined || (was !== undefined && contentOf(local) === asEdited(was))
 		const use =
-			untouched && (local === undefined || contentOf(local) !== item.content)
+			local === undefined || (untouched && contentOf(local) !== asEdited(item.content))
 				? blocksOfItem(item)
-				: (local ?? blocksOfItem(item))
+				: local
 		for (const block of use) {
 			out.push(block)
 			next[block.id] = item.id
