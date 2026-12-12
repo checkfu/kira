@@ -70,6 +70,7 @@ export const PERSON_ONLY = [
 	"AcceptHunk",
 	"Dashboard",
 	"TurnOnAutomation",
+	"MakeAutomationHook",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

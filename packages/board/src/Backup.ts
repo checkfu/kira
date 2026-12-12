@@ -54,6 +54,7 @@ const TABLES = [
 	"automation_versions",
 	"automation_triggers",
 	"automation_runs",
+	"automation_hooks",
 	"imports",
 	"read_marks",
 	"notices",

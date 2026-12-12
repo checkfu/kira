@@ -39,6 +39,7 @@ import { Machine } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
+import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationRunner } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
@@ -118,6 +119,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							)
 				// what the code host says of pull requests: signed, or nothing is read
 				const hook = makeGitHubHook(board, secret)
+				// an automation's own address: its secret is its only gate
+				const automationHook = makeAutomationHook(board)
 				const context = yield* Effect.context<never>()
 				// Who is calling reaches the handlers under names made up here, so nothing a
 				// caller puts in an RPC message can pass for the gate's word.
@@ -386,6 +389,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}
 						if (path === GITHUB_HOOK_PATH) {
 							return yield* Effect.ensuring(hook, tell)
+						}
+						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
+							return yield* Effect.ensuring(automationHook(path), settled)
 						}
 						const coded = code?.(path, request.method)
 						if (coded !== undefined && Option.isSome(coded)) {

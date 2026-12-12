@@ -250,6 +250,7 @@ export {
 	TurnOnAutomation,
 	TurnOffAutomation,
 	RunAutomationNow,
+	MakeAutomationHook,
 	AutomationsData,
 } from "./kira/Automations.ts"
 
