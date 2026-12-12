@@ -1,4 +1,5 @@
 import { LIST_ROW } from "./Density.ts"
+import { DESIGN_KEYS } from "./design/Keys.ts"
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { createApp } from "./ui/uicontext/components/app/createApp.ts"
@@ -512,6 +513,8 @@ export const app = createApp({
 								panelLabel: "Notice",
 								panelHeader: false,
 								panelWidth: 640,
+								// ⌘/ lists the keys of the section shown under the frame's own
+								shortcuts: section === "designs" ? DESIGN_KEYS : undefined,
 							},
 							onEmit: {},
 							slots: {
