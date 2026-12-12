@@ -1,6 +1,7 @@
 import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
 import { AgentId } from "./Agents.ts"
+import { CodePrompt, CodeState, CodeTitle, MachineHarness } from "./CodeSessions.ts"
 import { shownOf } from "./Approvals.ts"
 import type { Approval } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
@@ -33,6 +34,8 @@ const Key = Schema.String.annotate({
 	description: "A task's key: the workspace's prefix and the task's number, such as KIR-12",
 })
 const ProjectName = Schema.String.annotate({ description: "A project's name, as search shows it" })
+/** How many coding sessions an agent may start in a day before each one waits for a yes. */
+const CODE_STARTS = 10
 const ChannelName = Schema.String.annotate({
 	description: 'A channel\'s name, with or without its "#": "general"',
 })
@@ -300,6 +303,27 @@ export const ChannelInFull = Schema.Struct({
 	...threadFields,
 })
 export type ChannelInFull = typeof ChannelInFull.Type
+
+/** A coding session as get shows it: how it stands, never what its terminal holds. */
+export const CodeInFull = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	state: Schema.NullOr(CodeState).annotate({
+		description:
+			"How its machine last said it stands: working, waiting (on its person), idle or ended; null before its terminal started",
+	}),
+	machine: Schema.NullOr(Schema.String).annotate({
+		description: "The machine's name; null in the cloud",
+	}),
+	tool: Schema.String,
+	startedBy: Schema.String.annotate({
+		description: "The person, and the agent that asked if one did",
+	}),
+	archived: Schema.Boolean,
+	url: Schema.String.annotate({ description: "Where a person opens the session in the app" }),
+	outside: Schema.optional(Schema.Boolean),
+})
+export type CodeInFull = typeof CodeInFull.Type
 
 export const ProjectInFull = Schema.Struct({
 	...ProjectSummary.fields,
@@ -575,6 +599,22 @@ export const Acts = {
 		does: "Bring an archived doc back.",
 		input: Schema.Struct({ doc: DocId }),
 	},
+	CodeStart: {
+		does: `Start a coding session on a machine of the person you act for: their own coding tool, in a terminal there, asked your prompt first. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. Only their machines, never anyone else's; you cannot type in the terminal or read it afterwards. get with code reads how the session stands. At most ${CODE_STARTS} a day run without a yes.`,
+		input: Schema.Struct({
+			prompt: CodePrompt.annotate({ description: "What its coding tool is asked first" }),
+			harness: MachineHarness.annotate({ description: "The coding tool to start there" }),
+			title: Schema.optional(
+				CodeTitle.annotate({ description: "Left out, the prompt's first line" }),
+			),
+			machine: Schema.optional(
+				Schema.String.annotate({
+					description: "The machine's name. Left out, the person's only machine.",
+				}),
+			),
+			project: Schema.optional(ProjectName),
+		}),
+	},
 	UndoSession: {
 		does: "Put back everything this agent changed today that still stands, the newest first. Each change is put back on its own; one whose field has changed since is left. More than 20 changes wait for a person's yes.",
 		input: Schema.Struct({}),
@@ -623,6 +663,7 @@ export const COMMANDS = [
 	"DocRestore",
 	"Undo",
 	"UndoSession",
+	"CodeStart",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
@@ -688,7 +729,7 @@ export interface DoorCall {
 	readonly link: (path: string) => string
 	/** A new record's id. */
 	readonly newId: (
-		type: "task" | "project" | "message" | "update" | "approval" | "attachment" | "doc",
+		type: "task" | "project" | "message" | "update" | "approval" | "attachment" | "doc" | "code",
 	) => string
 }
 
@@ -770,6 +811,10 @@ const carriesOutside = (value: unknown): boolean => {
 }
 
 const ALLOWANCE = 20
+const titleOfPrompt = (prompt: string): string => {
+	const line = (prompt.trim().split("\n")[0] ?? "").trim()
+	return line === "" ? "Coding session" : line.length > 80 ? `${line.slice(0, 79)}…` : line
+}
 /** The commands that make or archive a task or a project: the ones that can be held. */
 const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 	"TaskFile",
@@ -835,6 +880,39 @@ export const makeDoor = (board: Board) => {
 			throw refusal("NotFound", "There is no channel with that name. A person makes one in Chat.")
 		}
 		return found
+	}
+	/** The standing machine of this person that a start names: by id, by name, or their only one. */
+	const machineFor = (owner: string, named: string | undefined) => {
+		const theirs = board.machines.of(owner)
+		const names = theirs.map((machine) => machine.name).join(", ")
+		if (theirs.length === 0) {
+			throw refusal(
+				"NotFound",
+				"The person you act for has no machine connected to Kira. They connect one in Code, under Machines.",
+			)
+		}
+		if (named === undefined) {
+			const [only] = theirs
+			if (only === undefined || theirs.length > 1) {
+				throw refusal("Ambiguous", `Name the machine. They have: ${names}.`)
+			}
+			return only
+		}
+		const wanted = named.trim().toLowerCase()
+		const found = theirs.filter(
+			(machine) => machine.id === named || machine.name.toLowerCase() === wanted,
+		)
+		const [only] = found
+		if (only === undefined) {
+			throw refusal(
+				"NotFound",
+				`That is not one of their machines; a session starts only on a machine of the person you act for. They have: ${names}.`,
+			)
+		}
+		if (found.length > 1) {
+			throw refusal("Ambiguous", `More than one of their machines is named ${named}.`)
+		}
+		return only
 	}
 	/** The person an agent names: "me", or a member's email or name, any case. */
 	const personNamed = (value: string, call: DoorCall): string => {
@@ -1275,6 +1353,52 @@ export const makeDoor = (board: Board) => {
 				`This waits for a person's yes: undoing ${standing} changes at once (approval ${approval.id}).`,
 			)
 		}
+		if (command === "CodeStart") {
+			// It starts the person's own tool on their machine, so it waits for that person
+			// unless they said this agent need not ask; and always when its words may be from
+			// outside, or it has started many today.
+			const given = decode(Acts.CodeStart.input, input)
+			const machine = machineFor(actor.for, given.machine)
+			const project = given.project === undefined ? undefined : findProject(given.project)
+			const started = board.sessions.codeStarted(actor.by, day)
+			if (
+				board.agents.get(actor.by)?.mayStartCode === true &&
+				// asked of the agent's own row too: this guard does not lean on how it was admitted
+				board.agents.get(actor.by)?.trusted === true &&
+				actor.untrusted !== true &&
+				actor.outside !== true &&
+				started < CODE_STARTS
+			) {
+				return
+			}
+			const name = board.agentName(actor.by) ?? "This agent"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			// what is held is what runs: the machine by its id, the prompt whole
+			const held = { ...given, machine: machine.id }
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					agent: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(held), key },
+					shown: [
+						`Machine: ${machine.name}`,
+						`Tool: ${given.harness}`,
+						`Folder: the machine's own`,
+						...(project === undefined ? [] : [`Project: ${project.title}`]),
+						"",
+						given.prompt,
+					].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them; don't send it again.`,
+			)
+		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
 			return
 		}
@@ -1488,6 +1612,27 @@ export const makeDoor = (board: Board) => {
 				return home.homeType === "task"
 					? task(home.task.number, "Posted on")
 					: { done: `Posted on ${home.project.title}`, project: home.project.id }
+			}
+			case "CodeStart": {
+				// from the agent, or from what a person said yes to (there the machine is named by its id)
+				const given = decode(Acts.CodeStart.input, input)
+				const machine = machineFor(call.actor.for ?? call.actor.by, given.machine)
+				const project = given.project === undefined ? null : findProject(given.project).id
+				const session = board.code.open(
+					{
+						id: call.newId("code"),
+						title: given.title ?? titleOfPrompt(given.prompt),
+						project,
+						machine: machine.id,
+						harness: given.harness,
+						prompt: given.prompt,
+					},
+					call.actor,
+					key,
+				)
+				return {
+					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
+				}
 			}
 			case "MessageEdit": {
 				const given = decode(Acts.MessageEdit.input, input)
@@ -1877,6 +2022,7 @@ export const makeDoor = (board: Board) => {
 			readonly project?: string | undefined
 			readonly channel?: string | undefined
 			readonly doc?: string | undefined
+			readonly code?: string | undefined
 		},
 		call: DoorCall,
 	) => {
@@ -1930,9 +2076,41 @@ export const makeDoor = (board: Board) => {
 				},
 			}
 		}
+		if (given.code !== undefined) {
+			const session = board.code.get(given.code)
+			if (session === undefined) {
+				throw refusal("NotFound", "There is no coding session with that id.")
+			}
+			const names = new Map(board.people.everyone(0).map((each) => [each.email, each.name]))
+			const first = board
+				.history("code_session", session.id)
+				.find((line) => line.field === "created")
+			const via =
+				first === undefined || first.by === session.owner ? undefined : board.agentName(first.by)
+			const person = names.get(session.owner) ?? session.owner
+			return {
+				code: {
+					id: session.id,
+					title: session.title,
+					// how its machine last said it stands; null before its terminal started, or in the cloud
+					state: session.state,
+					machine:
+						session.machine === null
+							? null
+							: (board.machines
+									.of(session.owner, { revoked: true })
+									.find((machine) => machine.id === session.machine)?.name ?? null),
+					tool: session.harness,
+					startedBy: via === undefined ? person : `${person} via ${via}`,
+					archived: session.archived,
+					url: call.link(`/code/${session.id}`),
+					...(board.outside("code_session", session.id).length > 0 ? { outside: true } : {}),
+				},
+			}
+		}
 		throw refusal(
 			"BadInput",
-			"Give a task's key, a project's name, a channel's name, or a doc's id.",
+			"Give a task's key, a project's name, a channel's name, a doc's id, or a coding session's id.",
 		)
 	}
 	const door = {
@@ -2110,6 +2288,7 @@ export const makeDoor = (board: Board) => {
 				readonly project?: string | undefined
 				readonly channel?: string | undefined
 				readonly doc?: string | undefined
+				readonly code?: string | undefined
 			},
 			call: DoorCall,
 		) =>
@@ -2150,6 +2329,12 @@ export const makeDoor = (board: Board) => {
 			const approval = board.approvals.get(id)
 			if (approval === undefined) {
 				throw refusal("NotFound")
+			}
+			if (held.command === "CodeStart" && actor.by !== approval.for) {
+				// it starts that person's own tool on their machine: the yes, and the no, are theirs
+				const whose =
+					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
+				throw refusal("NotYours", `Only ${whose} can answer this: it runs on their machine.`)
 			}
 			if (!yes) {
 				board.approvals.settle(id, "denied", actor.by, actor.at, null)
@@ -2212,7 +2397,11 @@ export const makeDoor = (board: Board) => {
 							hold(given.command, given.input, call, key)
 							return run(given.command, given.input, call, key)
 						})
-					: again(whereItIs(ran.type, ran.record))
+					: ran.type === "code_session"
+						? {
+								done: `This key ran before, so nothing new ran. The session: ${call.link(`/code/${ran.record}`)}`,
+							}
+						: again(whereItIs(ran.type, ran.record))
 			if (result.project !== undefined) {
 				return { done: result.done, project: projectById(result.project, call) }
 			}

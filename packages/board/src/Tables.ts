@@ -508,4 +508,9 @@ CREATE TRIGGER doc_saves_removed AFTER DELETE ON docs BEGIN
 	DELETE FROM doc_saves WHERE doc = old.id;
 END;
 `,
+	`
+-- Whether an agent may start a coding session on its person's machine without that person's
+-- yes each time. Off until they turn it on.
+ALTER TABLE agents ADD COLUMN may_start_code INTEGER NOT NULL DEFAULT 0;
+`,
 ]

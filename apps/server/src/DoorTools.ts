@@ -9,6 +9,7 @@ import {
 	DocHit,
 	DocInFull,
 	DocSummary,
+	CodeInFull,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -125,12 +126,18 @@ const Get = Tool.make("get", {
 			Schema.String.annotate({ description: 'A channel\'s name, with or without its "#"' }),
 		),
 		doc: Schema.optional(Schema.String.annotate({ description: "A doc's id, as search shows it" })),
+		code: Schema.optional(
+			Schema.String.annotate({
+				description: "A coding session's id, from its address: how it stands, not its terminal",
+			}),
+		),
 	}),
 	success: Schema.Struct({
 		task: Schema.optional(TaskInFull),
 		project: Schema.optional(ProjectInFull),
 		channel: Schema.optional(ChannelInFull),
 		doc: Schema.optional(DocInFull),
+		code: Schema.optional(CodeInFull),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",

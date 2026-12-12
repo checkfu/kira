@@ -34,13 +34,23 @@ export const Agent = Schema.Struct({
 	mayWrite: Schema.Boolean,
 	/** Whether its person trusts this sign-in: what an untrusted agent writes is marked as from outside. */
 	trusted: Schema.Boolean,
+	/**
+	 * Whether it may start a coding session on its person's machine without their yes each
+	 * time. Off, every start waits for them. Only the person sets it, never the agent.
+	 */
+	mayStartCode: Schema.Boolean,
 })
 export type Agent = typeof Agent.Type
 
 /** What a person chooses about their agent, on the consent page and after. */
-export const AgentChoice = Schema.Literals(["paused", "mayWrite", "trusted"])
+export const AgentChoice = Schema.Literals(["paused", "mayWrite", "trusted", "mayStartCode"])
 export type AgentChoice = typeof AgentChoice.Type
-const CHOICE_COLUMN = { paused: "paused", mayWrite: "may_write", trusted: "trusted" } as const
+const CHOICE_COLUMN = {
+	paused: "paused",
+	mayWrite: "may_write",
+	trusted: "trusted",
+	mayStartCode: "may_start_code",
+} as const
 
 const Row = Schema.Struct({
 	...Agent.fields,
@@ -48,6 +58,7 @@ const Row = Schema.Struct({
 	paused: Flag,
 	mayWrite: Flag,
 	trusted: Flag,
+	mayStartCode: Flag,
 })
 const shown = (row: typeof Row.Type): Agent => ({
 	...row,
@@ -55,9 +66,10 @@ const shown = (row: typeof Row.Type): Agent => ({
 	paused: row.paused === 1,
 	mayWrite: row.mayWrite === 1,
 	trusted: row.trusted === 1,
+	mayStartCode: row.mayStartCode === 1,
 })
 const SELECT =
-	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted FROM agents"
+	"SELECT id, client, owner, connected, connected_at AS connectedAt, disconnected_at AS disconnectedAt, paused, may_write AS mayWrite, trusted, may_start_code AS mayStartCode FROM agents"
 
 /**
  * Who is calling, as every change records it: a person, or an agent acting

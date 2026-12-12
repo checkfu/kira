@@ -264,6 +264,22 @@ export const makeSessions = (sql: Sql, records: Records) => {
 		 * How many tasks and projects an agent made or archived in a day: what
 		 * the board counts before it holds the next one for a person's yes.
 		 */
+		/** How many coding sessions this agent started that day. */
+		codeStarted: (agent: string, day: string): number => {
+			const start = startOf(day)
+			return (
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					`SELECT COUNT(*) AS count FROM changes
+				WHERE by = ? AND at >= ? AND at < ? AND type = 'code_session' AND field = 'created'`,
+					agent,
+					start,
+					start + DAY,
+				)[0]?.count ?? 0
+			)
+		},
+
 		madeOrArchived: (agent: string, day: string): number => {
 			const start = startOf(day)
 			return (
