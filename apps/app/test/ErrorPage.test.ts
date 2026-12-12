@@ -75,6 +75,7 @@ const ID = groupIdOf("api", fingerprintOf(seen(0, "")))
 
 const launch = () =>
 	world((board) => {
+		board.deploys.seen([{ worker: "api", version: "v1", tag: "", message: "", at: 5 }])
 		board.errors.seen([seen(10, "v1"), seen(20, "v1"), seen(WINDOW, "v2")])
 	})
 
@@ -95,7 +96,8 @@ describe("the errors screens", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheError, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "TypeError in loadUser" })).toExist()
-			yield* page.expect(HtmlLocator.role("cell", { name: "v1" })).toExist()
+			// a release Kira saw serve is named by its deploy
+			yield* page.expect(HtmlLocator.role("cell", { name: "Deploy 1" })).toExist()
 			yield* page.expect(HtmlLocator.role("cell", { name: "v2" })).toExist()
 			// kept scrubbed, and marked as what the error said
 			yield* page.expect(Locator.text("ada@example.com")).toBeAbsent()

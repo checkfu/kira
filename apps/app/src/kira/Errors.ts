@@ -24,6 +24,14 @@ export class ErrorOf extends UiRpc.QueryService<ErrorOf>()("kira/Error", {
 	staleTime: "30 seconds",
 }) {}
 
+/** The deploys of the team's Workers, newest first. */
+export class DeploysOf extends UiRpc.QueryService<DeploysOf>()("kira/Deploys", {
+	group: Api,
+	client: KiraClient,
+	tag: "DeployList",
+	staleTime: "1 minute",
+}) {}
+
 /** Resolves, ignores or opens a group again: a line of its history. */
 export class SetErrorState extends Command.Service<SetErrorState>()("kira/SetErrorState", {
 	args: { id: Id, was: ErrorState, to: ErrorState },
@@ -62,6 +70,7 @@ export class AssignError extends Command.Service<AssignError>()("kira/AssignErro
 export const ErrorsData = pipe(
 	refreshed(ErrorsOf),
 	and(refreshed(ErrorOf)),
+	and(refreshed(DeploysOf)),
 	and(held(SetErrorState)),
 	and(held(AssignError)),
 )

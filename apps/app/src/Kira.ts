@@ -219,7 +219,14 @@ export {
 	TablesData,
 	ROWS_A_PAGE,
 } from "./kira/Tables.ts"
-export { ErrorsOf, ErrorOf, SetErrorState, AssignError, ErrorsData } from "./kira/Errors.ts"
+export {
+	ErrorsOf,
+	ErrorOf,
+	DeploysOf,
+	SetErrorState,
+	AssignError,
+	ErrorsData,
+} from "./kira/Errors.ts"
 
 const everything = pipe(
 	WorkspaceData,

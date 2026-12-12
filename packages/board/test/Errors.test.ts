@@ -57,6 +57,19 @@ const tagOf = (work: () => void): string => {
 const ten = (at: number, more: Partial<Seen> = {}) =>
 	Array.from({ length: 10 }, (_, index) => seen({ at: at + index, ...more }))
 
+const fixed = (made: ReturnType<typeof board>, state: string, at: number) => {
+	made.sql.run(
+		`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at)
+		VALUES ('pr_1', 'acme/api', 1, 'Fix it', 'https://example.com/1', ?, NULL, ?, ?)`,
+		state,
+		at,
+		at,
+	)
+	made.sql.run("INSERT INTO code_change_fixes (change, issue) VALUES ('pr_1', 'iss_x')")
+}
+const deployed = (made: ReturnType<typeof board>, worker: string, version: string, at: number) =>
+	made.deploys.seen([{ worker, version, tag: "", message: "", at }])
+
 describe("errors from the team's own Worker", () => {
 	it("group by kind, titled by name and function, opened by the board itself", () => {
 		const { errors, history } = board()
@@ -352,23 +365,6 @@ describe("errors from the team's own Worker", () => {
 			made.sql.run("UPDATE error_groups SET issue = 'iss_x' WHERE id = ?", idOf())
 			return made
 		}
-		const fixed = (made: ReturnType<typeof board>, state: string, at: number) => {
-			made.sql.run(
-				`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at)
-				VALUES ('pr_1', 'acme/api', 1, 'Fix it', 'https://example.com/1', ?, NULL, ?, ?)`,
-				state,
-				at,
-				at,
-			)
-			made.sql.run("INSERT INTO code_change_fixes (change, issue) VALUES ('pr_1', 'iss_x')")
-		}
-		const deployed = (
-			made: ReturnType<typeof board>,
-			worker: string,
-			version: string,
-			at: number,
-		) => made.deploys.seen([{ worker, version, tag: "", message: "", at }])
-
 		it("after a deploy of its Worker that carries a merged fix, once its usual rate would have shown it", () => {
 			const made = steady()
 			const id = idOf()
