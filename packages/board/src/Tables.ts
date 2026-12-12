@@ -513,4 +513,18 @@ END;
 -- yes each time. Off until they turn it on.
 ALTER TABLE agents ADD COLUMN may_start_code INTEGER NOT NULL DEFAULT 0;
 `,
+	`
+-- The keys of lines of history that a later amend replaced (Records.amend): sent again, they
+-- still answer. Retry bookkeeping for the field's current run of saves, not content: cleared
+-- when the field's next run begins, and left out of backups. It takes over from doc_saves.
+CREATE TABLE amended (
+	key TEXT PRIMARY KEY,
+	type TEXT NOT NULL,
+	record TEXT NOT NULL,
+	field TEXT NOT NULL
+);
+CREATE INDEX amended_field ON amended (type, record, field);
+DROP TRIGGER doc_saves_removed;
+DROP TABLE doc_saves;
+`,
 ]

@@ -99,9 +99,11 @@ export const DocVersion = Schema.Struct({
 const hex = (part: number) => (part >>> 0).toString(16).padStart(8, "0")
 
 /**
- * A digest of a text: 64 bits of it and its length. It tells one version from
- * another; it guards nothing, so it needn't be a cryptographic one, and the
- * board stays plain synchronous code.
+ * A digest of a text: 64 bits of it and its length. It names a version; it
+ * is not a security boundary. The board compares a save's digest against the
+ * one it stored itself, so a collision could only let one stale save through,
+ * which is why it needn't be a cryptographic one and the board stays plain
+ * synchronous code.
  */
 export const digestOf = (text: string): string => {
 	let high = 3_735_928_559 ^ text.length
@@ -242,18 +244,6 @@ const DocRow = Schema.Struct({
 	...Doc.mapFields(({ hidden: _, ...fields }) => fields).fields,
 	archived: Flag,
 })
-const LastSave = Schema.Struct({
-	seq: Schema.Int,
-	key: Schema.String,
-	was: Schema.NullOr(Schema.String),
-	by: Schema.String,
-	for: Schema.NullOr(Schema.String),
-	door: Schema.String,
-	at: Schema.Int,
-	undoes: Schema.NullOr(Schema.Int),
-	outside: Schema.Int,
-})
-
 /** Each doc with the doc at the top of its tree, and the docs put away by an archive above them. */
 const TREE = `WITH RECURSIVE
 	up(id, top) AS (
@@ -397,10 +387,6 @@ export const makeDocs = (sql: Sql, records: Records) => {
 		save: (id: string, was: string, text: string, actor: Actor, key: string): Doc =>
 			existing(
 				records.once(key, () => {
-					// an earlier save of a sitting, sent again: its line was rewritten, and it still answers
-					if (any(sql, "SELECT 1 FROM doc_saves WHERE key = ? AND doc = ?", key, id)) {
-						return id
-					}
 					const doc = existing(id)
 					if (doc.archived) {
 						throw refusal("Archived")
@@ -412,50 +398,10 @@ export const makeDocs = (sql: Sql, records: Records) => {
 					if (digest === doc.body) {
 						return id
 					}
-					const [last] = rows(
-						sql,
-						LastSave,
-						`SELECT seq, key, was, by, on_behalf AS "for", door, at, undoes, outside FROM changes
-						WHERE type = 'doc' AND record = ? AND field = 'body' ORDER BY seq DESC LIMIT 1`,
-						id,
-					)
-					const before =
-						last?.was === null || last === undefined
-							? undefined
-							: Schema.decodeOption(Schema.fromJsonString(BodyDigest))(last.was)
-					const sitting =
-						last !== undefined &&
-						before !== undefined &&
-						before._tag === "Some" &&
-						last.undoes === null &&
-						last.by === actor.by &&
-						last.for === actor.for &&
-						last.door === actor.door &&
-						last.outside === (actor.outside === true ? 1 : 0) &&
-						actor.at >= last.at &&
-						actor.at - last.at <= SITTING
-					if (!sitting || before === undefined || before._tag !== "Some") {
-						sql.run("DELETE FROM doc_saves WHERE doc = ?", id)
-						records.edit("doc", id, "body", doc.body, digest, actor, key)
-						return id
-					}
-					sql.run("INSERT OR IGNORE INTO doc_saves (key, doc) VALUES (?, ?)", last.key, id)
-					// the same sitting: its line is written again, from the text before it to the text now
-					sql.run("DELETE FROM changes WHERE seq = ?", last.seq)
-					sql.run("UPDATE docs SET body = ? WHERE id = ?", before.value, id)
-					if (before.value === digest) {
-						// back to where the sitting began: nothing changed after all
-						sql.run(
-							"UPDATE docs SET text = (SELECT body FROM doc_versions WHERE doc = ?1 AND digest = ?2), updated_at = ?3 WHERE id = ?1",
-							id,
-							digest,
-							actor.at,
-						)
-						sql.run("INSERT OR IGNORE INTO doc_saves (key, doc) VALUES (?, ?)", key, id)
-					} else {
-						records.edit("doc", id, "body", before.value, digest, actor, key)
-					}
-					if (doc.body !== digest && !named(id, doc.body)) {
+					// one sitting is one line: Records folds this save into the writer's own latest
+					const replaced = records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING)
+					// the text between two saves of a sitting is kept only while a line still names it
+					if (replaced !== null && !named(id, doc.body)) {
 						sql.run("DELETE FROM doc_versions WHERE doc = ? AND digest = ?", id, doc.body)
 					}
 					return id
