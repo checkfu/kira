@@ -31,6 +31,9 @@ export interface LineState {
 }
 
 const RETRY_AFTER = 2000
+const FONT_SIZE = 13
+/** The smallest a watcher's view of a terminal is drawn, as a share of its full size. */
+const SMALLEST_ZOOM = 0.6
 const MAX_REFUSALS = 3
 const utf8 = new TextEncoder()
 const isBuffer = Schema.is(Schema.instanceOf(ArrayBuffer))
@@ -83,7 +86,7 @@ const define = () => {
 			this.style.backgroundColor = surface.ground
 			const terminal = new Terminal({
 				fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-				fontSize: 13,
+				fontSize: FONT_SIZE,
 				theme: themeOf(this),
 				cursorBlink: true,
 				scrollback: 5000,
@@ -98,7 +101,10 @@ const define = () => {
 				this.#send(Uint8Array.from(typed, (letter) => letter.charCodeAt(0))),
 			)
 			terminal.onResize(({ cols, rows }) => this.#say(cols, rows))
-			this.#sizes = new ResizeObserver(() => this.#fitted())
+			this.#sizes = new ResizeObserver(() => {
+				this.#fitted()
+				this.#shrunk()
+			})
 			this.#sizes.observe(this)
 			this.#dial()
 		}
@@ -116,6 +122,31 @@ const define = () => {
 			if (this.#state.steer || !this.#state.online) {
 				this.#fit?.fit()
 			}
+		}
+
+		/**
+		 * A watcher cannot change the terminal's size, so the whole of it is
+		 * drawn smaller until every column shows: a line cut off at the edge
+		 * reads as if the terminal said less than it did. Never smaller than
+		 * can be read; past that the view scrolls sideways.
+		 */
+		#shrunk() {
+			const box = this.#terminal?.element
+			if (box === undefined) {
+				return
+			}
+			box.style.zoom = ""
+			if (this.#state.steer || !this.#state.online) {
+				return
+			}
+			// measured at full size, once the new size has been drawn
+			requestAnimationFrame(() => {
+				const natural = box.querySelector<HTMLElement>(".xterm-screen")?.offsetWidth ?? 0
+				// room left for the scroll bar beside the rows
+				const room = this.clientWidth - 16
+				box.style.zoom =
+					natural > room && room > 0 ? `${Math.max(SMALLEST_ZOOM, room / natural)}` : ""
+			})
 		}
 
 		#send(bytes: Uint8Array<ArrayBuffer>) {
@@ -186,6 +217,7 @@ const define = () => {
 				} else if (words?._tag === "sized") {
 					if (!this.#state.steer) {
 						terminal.resize(words.cols, words.rows)
+						this.#shrunk()
 					}
 				} else if (words?._tag === "ended") {
 					this.#tell({ ended: words.reason })
