@@ -268,15 +268,17 @@ export const ThreadPanel = Html.component({
 			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
 		const live = messages.filter((m) => !m.archived).length
 		return h.section.attrs({ id: "thread", "aria-label": "Thread", ...sx(styles.thread) }).children(
-			h.h2
-				.attrs(sx(styles.head))
-				.children(
-					"Thread",
-					live > 0 &&
-						h.span
-							.attrs(sx(styles.count))
-							.children(`${live} ${live === 1 ? "message" : "messages"}`),
-				),
+			// a channel's page names it already: the heading is for a thread under a record
+			h.props.homeType !== "channel" &&
+				h.h2
+					.attrs(sx(styles.head))
+					.children(
+						"Thread",
+						live > 0 &&
+							h.span
+								.attrs(sx(styles.count))
+								.children(`${live} ${live === 1 ? "message" : "messages"}`),
+					),
 			...top.flatMap((first) => [
 				messageView(h, first, shown, false, !h.props.archived),
 				...messages
@@ -301,7 +303,12 @@ export const ThreadPanel = Html.component({
 					props: {
 						label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
 						agentId: `thread:${h.props.homeType}:${h.props.home}`,
-						placeholder: replyingTo === undefined ? "Leave a comment…" : "Reply…",
+						placeholder:
+							replyingTo !== undefined
+								? "Reply…"
+								: h.props.homeType === "channel"
+									? "Message the channel…"
+									: "Leave a comment…",
 						outcome: model.outcome,
 						hints: false,
 						mentionables: mentionablesOf(peopleOf(h.queries.people)),
