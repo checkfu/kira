@@ -1,0 +1,100 @@
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { assert, describe, it } from "vitest"
+import worker from "../worker.ts"
+
+const APP = "https://kira-app-test-abc.example.workers.dev"
+
+/** What the runtime hands over in local dev: who signed in. */
+const signedIn = (email: string) => ({ access: { getIdentity: async () => ({ email }) } })
+
+/** A worker's surroundings: static files, and a server that answers with what it was sent. */
+const setUp = () => {
+	const sent: Array<Request> = []
+	const env = {
+		ASSETS: { fetch: async () => new Response("the page") },
+		KIRA: {
+			fetch: async (request: Request) => {
+				sent.push(request)
+				return Response.json({ as: request.headers.get(ACTOR_HEADER) })
+			},
+		},
+		OAUTH_KV: {
+			get: async () => null,
+			put: async () => undefined,
+			delete: async () => undefined,
+		},
+		ACCESS_AUD: "aud",
+	}
+	const ask = (
+		path: string,
+		init: RequestInit & { readonly headers?: Record<string, string> },
+		ctx: { readonly access?: { getIdentity(): Promise<{ readonly email?: string } | undefined> } },
+	) => worker.fetch(new Request(`${APP}${path}`, init), env, ctx)
+	return { sent, ask }
+}
+
+const OWN = { origin: APP, "sec-fetch-site": "same-origin" }
+
+describe("the gate in front of the board", () => {
+	it("names the person who signed in, in lower case, and nobody a header names", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask(
+			"/api/rpc",
+			{ method: "POST", headers: { ...OWN, [ACTOR_HEADER]: "eve@example.com" }, body: "{}" },
+			signedIn("Ada@Example.com"),
+		)
+		assert.deepStrictEqual(await answer.json(), { as: "ada@example.com" })
+		assert.strictEqual(sent.length, 1)
+	})
+
+	it("passes nobody's name when nobody signed in, whatever the request claims", async () => {
+		const { ask } = setUp()
+		const answer = await ask(
+			"/api/rpc",
+			{
+				method: "POST",
+				headers: {
+					...OWN,
+					[ACTOR_HEADER]: "eve@example.com",
+					"cf-access-jwt-assertion": "not.a.token",
+				},
+				body: "{}",
+			},
+			{},
+		)
+		assert.deepStrictEqual(await answer.json(), { as: null })
+	})
+
+	it("refuses a command or a read sent from another site's page", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask(
+			"/api/rpc",
+			{
+				method: "POST",
+				headers: { origin: "https://elsewhere.example", "sec-fetch-site": "cross-site" },
+				body: "{}",
+			},
+			signedIn("ada@example.com"),
+		)
+		assert.strictEqual(answer.status, 403)
+		assert.strictEqual(sent.length, 0)
+	})
+
+	it("serves the page from static files, never to be framed by another site", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/projects", { method: "GET" }, {})
+		assert.strictEqual(await answer.text(), "the page")
+		assert.strictEqual(sent.length, 0)
+		assert.isTrue(
+			answer.headers.has("x-frame-options") || answer.headers.has("content-security-policy"),
+		)
+	})
+
+	it("tells the page the agent door's address from its own", async () => {
+		const { ask } = setUp()
+		const answer = await ask("/api/door", { method: "GET", headers: OWN }, {})
+		assert.deepStrictEqual(await answer.json(), {
+			url: "https://kira-door-test-abc.example.workers.dev",
+		})
+	})
+})
