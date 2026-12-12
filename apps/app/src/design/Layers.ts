@@ -1,19 +1,24 @@
 import { placeBetween } from "@kira/board/Body"
 import type { Canvas as EngineCanvas } from "@kira/board/Canvas"
 import { layerHtml as writeLayer } from "@kira/board/CanvasHtml"
-import type { CanvasEdited } from "@kira/board/Designs"
+import type { CanvasChange, CanvasEdited } from "@kira/board/Designs"
 import { arranged } from "./Stage.ts"
 import type { Layer, Where } from "./Stage.ts"
 
 // What the design page works out from a design's layers: plain functions of them, kept apart
 // from the screen so each is read, and tested, on its own.
 
-type CanvasPage = CanvasEdited["pages"][number]
+/** A page or a layer: what has a place among others. */
+interface Placed {
+	readonly id: string
+	readonly place: string
+}
 
 /** Where a layer stands: straight on a page, or in a frame. */
 type Home = { readonly page: string } | { readonly parent: string }
 
-export const byPlace = (one: CanvasPage, other: CanvasPage) =>
+/** Pages, or layers, in their order. */
+export const byPlace = (one: Placed, other: Placed) =>
 	one.place < other.place ? -1 : one.place > other.place ? 1 : one.id < other.id ? -1 : 1
 
 /** What a row calls its layer: its name, a nameless text's words, or its kind. */
@@ -201,4 +206,87 @@ export const framesFor = (layer: Layer, layers: ReadonlyArray<Layer>) => {
 	return layers.flatMap((each) =>
 		each.kind === "frame" && !within(each) ? [{ id: each.id, name: named(each) }] : [],
 	)
+}
+
+/** The layers beside a layer, in their order: the top frames of its page, or its frame's. */
+const besideOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
+	const { tops, inside } = arranged(
+		layers.filter((each) => !each.deleted),
+		layer.page ?? undefined,
+	)
+	return layer.parent === null ? tops : inside(layer.parent)
+}
+
+/** A group being made: a new frame where the first of its layers stood, and their places in it. */
+export interface Grouping {
+	readonly home: Home
+	readonly place: string
+	readonly direction: string
+	readonly members: ReadonlyArray<{ readonly layer: string; readonly place: string }>
+}
+
+/**
+ * The picked layers put in a frame of their own: those beside the first one picked, in their
+ * order, but not a locked one. The frame stands where the first of them stood, and lays them
+ * out the way their frame did: a column, or a row for frames straight on a page.
+ */
+export const grouped = (
+	layers: ReadonlyArray<Layer>,
+	picked: ReadonlyArray<string>,
+): Grouping | undefined => {
+	const first = layers.find((each) => each.id === picked[0])
+	if (first === undefined) {
+		return undefined
+	}
+	const beside = besideOf(layers, first)
+	const members = beside.filter((each) => picked.includes(each.id) && !each.locked)
+	const [lead] = members
+	if (lead === undefined) {
+		return undefined
+	}
+	const at = beside.findIndex((each) => each.id === lead.id)
+	const parent = first.parent === null ? undefined : layers.find((each) => each.id === first.parent)
+	let place = ""
+	return {
+		home: first.parent === null ? { page: first.page ?? "" } : { parent: first.parent },
+		place: placeBetween(beside[at - 1]?.place ?? "", lead.place),
+		direction: parent === undefined ? "row" : (parent.styles["flex-direction"] ?? "column"),
+		members: members.map((each) => {
+			place = placeBetween(place, null)
+			return { layer: each.id, place }
+		}),
+	}
+}
+
+/**
+ * A frame taken apart: what it held goes where it stood, in its order, and the frame goes. A
+ * locked frame, or one holding nothing, stays.
+ */
+export const ungrouped = (
+	layers: ReadonlyArray<Layer>,
+	frame: string,
+): ReadonlyArray<typeof CanvasChange.Type> => {
+	const layer = layers.find((each) => each.id === frame)
+	if (layer === undefined || layer.kind !== "frame" || layer.locked) {
+		return []
+	}
+	const { tops, inside } = arranged(
+		layers.filter((each) => !each.deleted),
+		layer.page ?? undefined,
+	)
+	const held = inside(layer.id)
+	if (held.length === 0) {
+		return []
+	}
+	const beside = layer.parent === null ? tops : inside(layer.parent)
+	const next = beside[beside.findIndex((each) => each.id === layer.id) + 1]
+	const home: Home = layer.parent === null ? { page: layer.page ?? "" } : { parent: layer.parent }
+	let place = layer.place
+	return [
+		...held.map((each) => {
+			place = placeBetween(place, next?.place ?? null)
+			return { _tag: "MoveLayer" as const, layer: each.id, home, place }
+		}),
+		{ _tag: "SetLayer" as const, layer: layer.id, slot: "deleted" as const, value: "1" },
+	]
 }

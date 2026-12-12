@@ -85,6 +85,7 @@ export {
 	Canvas,
 	CanvasVersions,
 	EditCanvas,
+	GroupLayers,
 	DesignsData,
 	ExportLayer,
 	PasteCanvas,
