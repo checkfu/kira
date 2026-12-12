@@ -5,6 +5,7 @@ import {
 	COMMANDS,
 	DoorRefused,
 	makeDoor,
+	ChannelInFull,
 	ProjectInFull,
 	MessageHit,
 	ProjectSummary,
@@ -103,7 +104,7 @@ const Search = Tool.make("search", {
 
 const Get = Tool.make("get", {
 	description:
-		"Read one task in full by its key, or one project by its name. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
+		"Read one task in full by its key, one project by its name, or one channel by its name. A channel: its topic and what was said in it. A task: its fields (its parent and what it duplicates among them), description, activity, links and thread. A project: its fields (health and progress among them), description, tasks, activity, links, newest updates and thread.",
 	parameters: Schema.Struct({
 		key: Schema.optional(
 			Schema.String.annotate({
@@ -113,10 +114,14 @@ const Get = Tool.make("get", {
 		project: Schema.optional(
 			Schema.String.annotate({ description: "A project's name, as search shows it" }),
 		),
+		channel: Schema.optional(
+			Schema.String.annotate({ description: 'A channel\'s name, with or without its "#"' }),
+		),
 	}),
 	success: Schema.Struct({
 		task: Schema.optional(TaskInFull),
 		project: Schema.optional(ProjectInFull),
+		channel: Schema.optional(ChannelInFull),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
