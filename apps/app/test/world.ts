@@ -13,6 +13,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { Presence, Pulses } from "../src/PulseLine.ts"
+import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
 /** The person every test world starts with: joined, and the one signed in. */
@@ -53,7 +54,19 @@ export const world = (
 	const told = Effect.runSync(
 		PubSub.unbounded<{ readonly here: string; readonly people: ReadonlyArray<string> }>(),
 	)
+	// where the others point, as the test says; what this page points at is kept for the test to read
+	const pointed = Effect.runSync(PubSub.unbounded<Pointed & { readonly here: string }>())
+	const sent: Array<{ readonly here: string; readonly at: unknown }> = []
 	const presence = Layer.succeed(Presence, {
+		point: (id: string, at: unknown) =>
+			Effect.sync(() => {
+				sent.push({ here: id, at })
+			}),
+		points: (id: string) =>
+			Stream.fromPubSub(pointed).pipe(
+				Stream.filter((each) => each.here === id),
+				Stream.map(({ from, tab, at }): Pointed => ({ from, tab, at })),
+			),
 		on: (id: string) =>
 			Stream.fromPubSub(told).pipe(
 				Stream.filter((each) => each.here === id),
@@ -86,7 +99,8 @@ export const world = (
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 		),
 	)
-	return { board, layer, pulse, here }
+	const points = (id: string, point: Pointed) => PubSub.publish(pointed, { here: id, ...point })
+	return { board, layer, pulse, here, points, sent }
 }
 
 /**

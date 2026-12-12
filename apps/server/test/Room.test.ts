@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { makeRoom, SAID_LIMIT, saidOf, toldOf } from "../src/Room.ts"
+import { freeTab, makeRoom, POINTS_A_SECOND, SAID_LIMIT, saidOf, toldOf } from "../src/Room.ts"
 import type { Seat, Sitter } from "../src/Room.ts"
 
 // Who is here, on the sockets open pages already hold. Nothing of it is kept anywhere.
@@ -17,13 +17,19 @@ const at = (here: string | null) => JSON.stringify({ here })
 /** A workspace's sockets, each a seat and what it was sent. */
 const workspace = () => {
 	const sitters: Array<Sitter> = []
+	const clock = { at: 0 }
 	const room = makeRoom({
 		sitters: () => sitters,
 		// Cy cannot read the secret doc; everyone reads the rest
 		mayRead: (person, id) => !(person === CY && id === SECRET),
+		now: () => clock.at,
 	})
 	const join = (person: string) => {
-		let seat: Seat = { person, here: null }
+		let seat: Seat = {
+			person,
+			here: null,
+			tab: freeTab(sitters.map((each) => each.seat.tab)),
+		}
 		const heard: Array<string> = []
 		const sitter = {
 			get seat() {
@@ -44,7 +50,7 @@ const workspace = () => {
 		room.left(sitter)
 		sitters.splice(sitters.indexOf(sitter), 1)
 	}
-	return { room, join, close, sitters }
+	return { room, join, close, sitters, clock }
 }
 
 describe("who is here", () => {
@@ -59,6 +65,7 @@ describe("who is here", () => {
 			JSON.stringify({ here: "doc_short" }),
 			JSON.stringify({ here: `${DOC}'; DROP` }),
 			JSON.stringify({ here: DOC, pad: "x".repeat(SAID_LIMIT) }),
+			JSON.stringify({ at: 1, here: DOC }),
 		]) {
 			assert.isUndefined(saidOf(stray), stray)
 		}
@@ -146,5 +153,75 @@ describe("who is here", () => {
 		const later = first.join(CY)
 		first.room.said(later, at(DOC))
 		assert.deepStrictEqual(later.heard, [toldOf(DOC, [CY])])
+	})
+
+	it("passes a point to the others on the record as it came, with who and which tab, and keeps nothing", () => {
+		const { room, join, close } = workspace()
+		const ada = join(ADA)
+		const adaToo = join(ADA)
+		const ben = join(BEN)
+		const cy = join(CY)
+		for (const each of [ada, adaToo, ben]) {
+			room.said(each, at(DOC))
+		}
+		room.said(cy, at(OTHER))
+		const before = [ada, adaToo, ben, cy].map((each) => each.heard.length)
+		const value = { item: "i1", offset: 4, any: ["shape", { the: "page" }, null] }
+		room.said(ada, JSON.stringify({ at: value }))
+		// not to the one who sent it, not to another record; her other tab is another cursor
+		assert.deepStrictEqual(
+			[ada, adaToo, ben, cy].map((each, i) => each.heard.length - (before[i] ?? 0)),
+			[0, 1, 1, 0],
+		)
+		assert.deepStrictEqual(JSON.parse(ben.heard.at(-1) ?? ""), {
+			here: DOC,
+			from: ADA,
+			tab: ada.seat.tab,
+			at: value,
+		})
+		assert.notStrictEqual(ada.seat.tab, adaToo.seat.tab)
+		// a page can put nothing beside its point: who it is from is the room's word
+		const heard = ben.heard.length
+		room.said(ada, JSON.stringify({ at: 1, from: BEN }))
+		room.said(ada, `{"at":1,"from":"${BEN}"}`)
+		assert.strictEqual(ben.heard.length, heard)
+		// someone seated nowhere points at nothing
+		const dee = join(BEN)
+		room.said(dee, JSON.stringify({ at: 1 }))
+		assert.strictEqual(ada.heard.length, before[0])
+		// a later joiner hears no point until the next one: none was kept
+		room.said(dee, at(DOC))
+		assert.isFalse(dee.heard.some((text) => text.includes('"at"')))
+		// leaving, or closing, takes the point away for the others
+		room.said(ada, at(null))
+		assert.isTrue(
+			ben.heard.includes(`{"here":"${DOC}","from":"${ADA}","tab":${ada.seat.tab},"at":null}`),
+		)
+		close(adaToo)
+		assert.isTrue(
+			ben.heard.includes(`{"here":"${DOC}","from":"${ADA}","tab":${adaToo.seat.tab},"at":null}`),
+		)
+	})
+
+	it("takes thirty points a second from a socket and drops the rest; a long one is dropped unread", () => {
+		const { room, join, clock } = workspace()
+		const ada = join(ADA)
+		const ben = join(BEN)
+		room.said(ada, at(DOC))
+		room.said(ben, at(DOC))
+		const before = ben.heard.length
+		for (let i = 0; i < POINTS_A_SECOND + 20; i++) {
+			room.said(ada, JSON.stringify({ at: i }))
+		}
+		assert.strictEqual(ben.heard.length - before, POINTS_A_SECOND)
+		clock.at += 1000
+		room.said(ada, JSON.stringify({ at: "again" }))
+		assert.strictEqual(ben.heard.length - before, POINTS_A_SECOND + 1)
+		room.said(ada, JSON.stringify({ at: "x".repeat(SAID_LIMIT) }))
+		assert.strictEqual(ben.heard.length - before, POINTS_A_SECOND + 1)
+		// Ben's own budget is his own
+		const mine = ada.heard.length
+		room.said(ben, JSON.stringify({ at: 1 }))
+		assert.strictEqual(ada.heard.length - mine, 1)
 	})
 })
