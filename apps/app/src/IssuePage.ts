@@ -2,6 +2,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
+import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Component, Head, UiSchema } from "effect/ui"
@@ -460,6 +461,10 @@ const issueView = (
 					props: { homeType: "issue", home: issue.id, readOnly: issue.archived, quiet: true },
 				}),
 				MentionedIn(h, { key: `mentioned:${issue.id}`, props: { number: issue.number } }),
+				IssueCodeSessions(h, {
+					key: `code:${issue.id}`,
+					props: { issue: issue.id, issueKey: issueKey(prefix, issue), archived: issue.archived },
+				}),
 				LinksPanel(h, {
 					quiet: true,
 					prefix,

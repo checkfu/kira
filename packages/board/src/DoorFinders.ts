@@ -61,8 +61,15 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		readonly harness: string
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
+		readonly issue?: string | undefined
 	}): boolean => {
 		if (given.harness !== HOSTED_HARNESS) {
+			if (given.issue !== undefined) {
+				throw refusal(
+					"BadInput",
+					`An issue is for a session on Kira's host (harness ${HOSTED_HARNESS}). On a machine, say what to do in the prompt.`,
+				)
+			}
 			if (given.model !== undefined) {
 				throw refusal(
 					"BadInput",

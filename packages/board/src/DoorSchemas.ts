@@ -914,6 +914,11 @@ export const Acts = {
 				}),
 			),
 			project: Schema.optional(ProjectName),
+			issue: Schema.optional(
+				Key.annotate({
+					description: `Only with harness ${HOSTED_HARNESS}: the issue it works on, such as KIR-12. It is told the issue and the latest of its thread, works in the issue's project, and the issue moves on to in progress if it had not started.`,
+				}),
+			),
 			askedIn: Schema.optional(
 				Schema.String.annotate({
 					description:

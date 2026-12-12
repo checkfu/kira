@@ -336,6 +336,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 							project,
 							prompt: given.prompt,
 							...(given.model === undefined ? {} : { model: given.model }),
+							...(given.issue === undefined ? {} : { issue: findIssue(given.issue).id }),
 						},
 						call.actor,
 						key,

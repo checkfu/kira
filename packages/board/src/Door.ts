@@ -191,7 +191,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const given = decode(Acts.CodeStart.input, input)
 			// on the host there is no machine; what is said of where it runs follows from that
 			const machine = onHost(given) ? undefined : machineFor(actor.for, given.machine)
-			const project = given.project === undefined ? undefined : findProject(given.project)
+			const issue = given.issue === undefined ? undefined : findIssue(given.issue)
+			// the project named, or the one its issue is in
+			const project =
+				given.project !== undefined
+					? findProject(given.project)
+					: issue === undefined || issue.project === null
+						? undefined
+						: board.projects.get(issue.project)
+			// what the session would be told of its issue may carry words from outside: then a person says yes
+			const issueOutside =
+				issue !== undefined && board.code.issueBrief(issue.id, actor.for)?.outside === true
 			if (given.askedIn !== undefined) {
 				// the board's own check, not the agent's word: a standing message that names this agent
 				const asking = board.messages.get(given.askedIn)
@@ -209,6 +219,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				board.bots.get(actor.by)?.trusted === true &&
 				actor.untrusted !== true &&
 				actor.outside !== true &&
+				!issueOutside &&
 				started < CODE_STARTS
 			) {
 				return
@@ -252,6 +263,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 									`Folder: the machine's own`,
 								]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
+						...(issue === undefined
+							? []
+							: [
+									`Issue: ${keyOf(issue.number)} ${issue.title}${issueOutside ? " (its words include some from outside)" : ""}`,
+								]),
 						"",
 						given.prompt,
 					].join("\n"),

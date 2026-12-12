@@ -48,6 +48,7 @@ describe("starting a session", () => {
 						project: null,
 						model: "sonnet",
 						askedIn: null,
+						issue: null,
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_1" })
