@@ -1,0 +1,59 @@
+import { assert, describe, it } from "vitest"
+import { DOC_BLOCKS } from "../src/DocBlocks.ts"
+import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
+import type { BlockType } from "../src/ui/uicontext/components/Blocks.ts"
+
+// A doc's text is kept as markdown and edited as blocks. Whatever the editor may hold has to
+// come back from markdown as the same blocks, or a save would quietly change the doc.
+
+const SAMPLE = {
+	paragraph: "Plain **bold**, _italic_, `code` and [a link](https://example.com).",
+	heading1: "# One",
+	heading2: "## Two",
+	heading3: "### Three",
+	bulleted: "- first\n  - inside\n- second",
+	numbered: "1. first\n2. second",
+	todo: "- [ ] open\n- [x] done",
+	quote: "> said",
+	callout: "> [!NOTE]\n> mind this",
+	code: "```ts\nconst a = 1\n```",
+	divider: "---",
+	table: "| A | B |\n| --- | --- |\n| 1 | 2 |",
+} satisfies Record<(typeof DOC_BLOCKS)[number], string>
+
+const byName = (a: string, b: string) => a.localeCompare(b)
+
+const shape = (markdown: string) =>
+	fromMarkdown(markdown).map((block) => ({
+		type: block.type,
+		indent: block.indent ?? 0,
+		checked: block.checked ?? null,
+		language: block.language ?? null,
+	}))
+
+describe("the blocks a doc may hold", () => {
+	it("has a sample for every allowed block, and each sample is that block", () => {
+		assert.deepStrictEqual(Object.keys(SAMPLE).toSorted(byName), DOC_BLOCKS.toSorted(byName))
+		for (const type of DOC_BLOCKS) {
+			const types = new Set<BlockType>(fromMarkdown(SAMPLE[type]).map((block) => block.type))
+			assert.deepStrictEqual([...types], [type], type)
+		}
+	})
+
+	it("each comes back from markdown as the same blocks, and its markdown is stable", () => {
+		for (const type of DOC_BLOCKS) {
+			const written = toMarkdown(fromMarkdown(SAMPLE[type]))
+			assert.deepStrictEqual(shape(written), shape(SAMPLE[type]), type)
+			assert.strictEqual(toMarkdown(fromMarkdown(written)), written, type)
+		}
+	})
+
+	it("a doc holding every allowed block survives a save and a load unchanged", () => {
+		const whole = DOC_BLOCKS.map((type) => SAMPLE[type]).join("\n\n")
+		const written = toMarkdown(fromMarkdown(whole))
+		assert.deepStrictEqual(shape(written), shape(whole))
+		assert.strictEqual(toMarkdown(fromMarkdown(written)), written)
+		// and a second save of what was loaded writes the very same text: no drift
+		assert.strictEqual(toMarkdown(fromMarkdown(toMarkdown(fromMarkdown(written)))), written)
+	})
+})

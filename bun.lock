@@ -40,6 +40,7 @@
         "@stylexjs/unplugin": "0.19.2",
         "@w3c/webmcp-polyfill": "0.2.0",
         "vite": "8.3.8",
+        "vitest": "catalog:",
         "webmcp-types": "0.2.1",
       },
     },

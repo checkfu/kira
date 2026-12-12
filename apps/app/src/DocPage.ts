@@ -19,6 +19,7 @@ import {
 	refusedAs,
 	SaveDoc,
 } from "./Kira.ts"
+import { DOC_BLOCKS } from "./DocBlocks.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordButton } from "./RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "./routes.ts"
@@ -395,6 +396,8 @@ const DocBody = Html.component({
 					blocks: model.blocks,
 					readOnly: props.archived,
 					emptyPlaceholder: "Write something, or press / for blocks",
+					// only what markdown reads back as the same block: see DocBlocks
+					blockTypes: DOC_BLOCKS,
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),

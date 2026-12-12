@@ -30,7 +30,7 @@
 		"format:check": "oxfmt --check",
 		"prepare": "hook=\"$(git rev-parse --git-common-dir 2>/dev/null)/hooks/pre-commit\" || exit 0; printf '#!/bin/sh\\nexec bun run lefthook run pre-commit\\n' > \"$hook\" && chmod +x \"$hook\"",
 		"check": "bun run format:check && bun run lint && bun run typecheck && bun run test",
-		"test": "bun run --cwd packages/board test && bun run --cwd apps/server test && bun run --cwd apps/connector test"
+		"test": "bun run --cwd packages/board test && bun run --cwd apps/server test && bun run --cwd apps/app test && bun run --cwd apps/connector test"
 	},
 	"dependencies": {
 		"@alchemy.run/cloudflare": "catalog:",
