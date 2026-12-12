@@ -381,7 +381,7 @@ export const Inspector = <M>(
 	}
 	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
 	const sizing = (axis: "width" | "height") =>
-		h.div.attrs(sx(styles.field)).children(
+		h.div.attrs(sx(styles.field, styles.wide)).children(
 			h.span.children(axis === "width" ? "Width sizing" : "Height sizing"),
 			SegmentedControl(h, {
 				key: `${layer.id}:sizing:${axis}`,
