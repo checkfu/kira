@@ -31,7 +31,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { Inspector, shared } from "./Inspector.ts"
-import { arranged, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
+import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
 
 // A design file's page: its pages and layers at the left, the canvas, and the selected
@@ -253,6 +253,31 @@ const shortWhen = (at: number) =>
 		minute: "2-digit",
 	})
 
+/** A layer drawn at the size its handle is being dragged to, while it still holds what it held. */
+const sizedBy =
+	(
+		sizing: {
+			readonly layer: string
+			readonly width: number | null
+			readonly height: number | null
+			readonly was: { readonly width: string; readonly height: string }
+		} | null,
+	) =>
+	(layer: Layer): Layer =>
+		sizing !== null &&
+		layer.id === sizing.layer &&
+		(layer.styles.width ?? "") === sizing.was.width &&
+		(layer.styles.height ?? "") === sizing.was.height
+			? {
+					...layer,
+					styles: {
+						...layer.styles,
+						...(sizing.width === null ? {} : { width: `${sizing.width}px` }),
+						...(sizing.height === null ? {} : { height: `${sizing.height}px` }),
+					},
+				}
+			: layer
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadStyle", "That value can't be used there."],
@@ -292,6 +317,21 @@ export const DesignPage = Html.component({
 				was: Schema.String,
 			}),
 		),
+		/** where the selected layer is drawn on the stage, as the stage measured it */
+		box: Schema.NullOr(Box),
+		/**
+		 * A size being dragged by a handle: drawn without being kept, for as long as the layer
+		 * still holds `was`. `from` is its size when the drag began, in the canvas's pixels.
+		 */
+		sizing: Schema.NullOr(
+			Schema.Struct({
+				layer: Schema.String,
+				width: Schema.NullOr(Schema.Finite),
+				height: Schema.NullOr(Schema.Finite),
+				from: Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
+				was: Schema.Struct({ width: Schema.String, height: Schema.String }),
+			}),
+		),
 		camera: Camera,
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -308,6 +348,8 @@ export const DesignPage = Html.component({
 		typing: null,
 		picking: null,
 		tint: null,
+		box: null,
+		sizing: null,
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -419,8 +461,48 @@ export const DesignPage = Html.component({
 				})
 			},
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
-			PickedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
-			PressedLayer: ({ layer }) => $.evolve({ selected: layer, picking: null, tint: null }),
+			PickedLayer: ({ layer }) =>
+				$.evolve({ selected: layer, picking: null, tint: null, sizing: null }),
+			PressedLayer: ({ layer }) =>
+				$.evolve({ selected: layer, picking: null, tint: null, sizing: null }),
+			Measured: ({ box }) => $.evolve({ box }),
+			DraggedHandle: ({ edge, phase, dx, dy }) => {
+				const box = $.model.box
+				if (selected === undefined || box === null) {
+					return $.model
+				}
+				const zoom = $.model.camera.zoom
+				const began = $.model.sizing?.layer === selected.id ? $.model.sizing : null
+				const from =
+					phase === "start" || began === null
+						? { width: box.width / zoom, height: box.height / zoom }
+						: began.from
+				const was =
+					phase === "start" || began === null
+						? { width: selected.styles.width ?? "", height: selected.styles.height ?? "" }
+						: began.was
+				const width = edge === "bottom" ? null : Math.max(1, Math.round(from.width + dx / zoom))
+				const height = edge === "right" ? null : Math.max(1, Math.round(from.height + dy / zoom))
+				const sizing = { layer: selected.id, width, height, from, was }
+				if (phase !== "end") {
+					return $.evolve({ sizing })
+				}
+				const sized = [
+					...(width === null || `${width}px` === was.width ? [] : [["width", width] as const]),
+					...(height === null || `${height}px` === was.height ? [] : [["height", height] as const]),
+				]
+				// a press that moved nothing changes nothing
+				return sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
+					? $.evolve({ sizing: null })
+					: edit(
+							sized.map(([prop, value]) => ({
+								_tag: "SetStyle" as const,
+								layer: selected.id,
+								prop,
+								value: `${value}px`,
+							})),
+						).evolve({ sizing })
+			},
 			TogglePicker: ({ prop }) => $.evolve({ picking: prop, tint: null }),
 			Tinted: ({ props, value, live }) => {
 				if (selected === undefined) {
@@ -564,7 +646,7 @@ export const DesignPage = Html.component({
 						),
 			// a refused color is no longer shown
 			Edited: ({ reason }) =>
-				$.evolve(reason === null ? { error: null } : { error: reason, tint: null }),
+				$.evolve(reason === null ? { error: null } : { error: reason, tint: null, sizing: null }),
 		})
 	},
 	head: ({ queries }) => [
@@ -576,7 +658,8 @@ export const DesignPage = Html.component({
 		const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
-		const layers = (canvas?.layers ?? []).map((layer) =>
+		const sizing = model.sizing
+		const layers = (canvas?.layers ?? []).map(sizedBy(sizing)).map((layer) =>
 			tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
 				? {
 						...layer,
@@ -762,6 +845,7 @@ export const DesignPage = Html.component({
 						inside,
 						selected: model.selected,
 						typing: model.typing,
+						handles: selected === undefined || locked || model.typing !== null ? null : model.box,
 						to: (message) => message,
 					},
 					model.error !== null &&
