@@ -62,6 +62,37 @@ const drawn = (html: string): ReadonlyArray<string> => {
 }
 
 describe("a canvas as HTML", () => {
+	it("defines the file's tokens on what it writes out, and a copy names them as the canvas does", () => {
+		const tokened = built([
+			{ id: "1", _tag: "AddPage", page: "p", name: "Page 1", place: "i" },
+			{ id: "2", _tag: "SetToken", token: "brand", value: "#3355ff" },
+			{ id: "3", _tag: "SetToken", token: "gone", value: "1px" },
+			{ id: "4", _tag: "SetToken", token: "gone", value: null },
+			{
+				id: "5",
+				_tag: "AddLayer",
+				layer: "card",
+				kind: "frame",
+				home: { page: "p" },
+				place: "i",
+				styles: { color: "var(--brand)" },
+			},
+		])
+		const layer = tokened.layers.get("card")
+		assert.ok(layer !== undefined)
+		assert.include(
+			layerHtml(tokened, layer, { tokens: true }),
+			'style="--brand: #3355ff; color: var(--brand)"',
+		)
+		assert.include(layerHtml(tokened, layer), 'style="color: var(--brand)"')
+		assert.include(pageHtml(tokened, "p"), "--brand: #3355ff")
+		// read back in, a definition is no style of a layer, and is not named as left out
+		assert.deepStrictEqual(readStyles("--brand: #3355ff; color: var(--brand)"), {
+			styles: new Map([["color", "var(--brand)"]]),
+			left: [],
+		})
+	})
+
 	it("writes a layer as one element with its styles, and the layers in it inside", () => {
 		assert.strictEqual(
 			pageHtml(card, "p"),

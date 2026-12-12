@@ -80,13 +80,31 @@ export const engineCanvas = (canvas: CanvasEdited | undefined): EngineCanvas => 
 			{ ...layer, styles: new Map(Object.entries(layer.styles)) },
 		]),
 	),
+	tokens: new Map((canvas?.tokens ?? []).map((token) => [token.name, token])),
 	seen: new Set(),
 })
 
-export const layerHtml = (canvas: EngineCanvas, id: string): string => {
+/** A layer as HTML; with `tokens`, defining the file's tokens, to be read outside it. */
+export const layerHtml = (canvas: EngineCanvas, id: string, tokens = false): string => {
 	const layer = canvas.layers.get(id)
-	return layer === undefined ? "" : writeLayer(canvas, layer)
+	return layer === undefined ? "" : writeLayer(canvas, layer, { tokens })
 }
+
+/** The name of the next new token of a kind: color-1, color-2, ... */
+export const nextToken = (
+	tokens: ReadonlyArray<{ readonly name: string }>,
+	kind: string,
+): string => {
+	let at = 1
+	while (tokens.some((token) => token.name === `${kind}-${at}`)) {
+		at += 1
+	}
+	return `${kind}-${at}`
+}
+
+/** The token a value names, when it is only that: `var(--brand)` names brand. */
+export const tokenIn = (value: string): string | undefined =>
+	/^var\(--([a-z][a-z0-9-]*)\)$/u.exec(value.trim())?.[1]
 
 /** A layer drawn at the size its handle is being dragged to, while it still holds what it held. */
 export const sizedBy =

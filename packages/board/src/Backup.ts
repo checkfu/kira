@@ -40,6 +40,7 @@ const TABLES = [
 	"suggestion_hunks",
 	"design_pages",
 	"design_layers",
+	"design_tokens",
 	"design_heads",
 	"data_tables",
 	"data_rows",

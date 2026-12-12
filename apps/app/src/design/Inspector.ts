@@ -8,6 +8,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import type { Layer } from "./Stage.ts"
 
@@ -94,6 +95,10 @@ export interface InspectorTo<M> {
 	readonly pageRemoved: () => M
 	/** the frame takes a screen's size: its width, and the least it is tall */
 	readonly screened: (width: string, height: string) => M
+	/** a token takes a value; null deletes it */
+	readonly tokenSet: (name: string, value: string | null) => M
+	/** a new color token is made */
+	readonly tokenAdded: () => M
 }
 
 /** The screens a frame on the page is commonly sized as. */
@@ -124,6 +129,8 @@ export const Inspector = <M>(
 		readonly frames: ReadonlyArray<{ readonly id: string; readonly name: string }>
 		/** the colors the design already uses, the most used first: offered in every picker */
 		readonly colors: ReadonlyArray<string>
+		/** the file's tokens, by name */
+		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -146,6 +153,43 @@ export const Inspector = <M>(
 							.on("click", to.pageRemoved())
 							.children("Delete page"),
 				),
+			h.section.attrs({ "aria-label": "Tokens", ...sx(styles.group) }).children(
+				h.h3.attrs(sx(styles.heading)).children("Tokens"),
+				options.tokens.map((token) =>
+					h.div
+						.key(token.name)
+						.attrs(sx(styles.field, styles.wide))
+						.children(
+							h.span.children(token.name),
+							h.div.attrs(sx(styles.tinted)).children(
+								h.span.attrs({
+									"aria-hidden": "true",
+									...sx(styles.swatch, styles.shade(token.value)),
+								}),
+								Input(h, { style: styles.control })
+									.key(`token:${token.name}:${token.value}`)
+									.attrs({
+										"aria-label": `Token ${token.name}`,
+										value: token.value,
+										disabled: locked ? "" : undefined,
+										spellcheck: "false",
+									})
+									.on("change", ({ value }) =>
+										to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
+									),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-label": `Delete token ${token.name}` })
+										.on("click", to.tokenSet(token.name, null))
+										.children("×"),
+							),
+						),
+				),
+				!locked &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.tokenAdded())
+						.children("New color token"),
+			),
 			h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
 		)
 	}
@@ -171,6 +215,12 @@ export const Inspector = <M>(
 	const tint = (label: string, props: ReadonlyArray<string>) => {
 		const prop = props[0] ?? label
 		const value = shared(layer, props)
+		// a value naming a token shows the token's color
+		const named = tokenIn(value)
+		const shown =
+			named === undefined
+				? value
+				: (options.tokens.find((each) => each.name === named)?.value ?? "")
 		const open = options.picking === prop && !locked
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			// the caption names the field alone: a label around both would name the swatch
@@ -182,7 +232,7 @@ export const Inspector = <M>(
 						"aria-label": `Pick ${label.toLowerCase()}`,
 						"aria-expanded": open ? "true" : "false",
 						disabled: locked ? "" : undefined,
-						...sx(styles.swatch, styles.shade(value === "" ? "transparent" : value)),
+						...sx(styles.swatch, styles.shade(shown === "" ? "transparent" : shown)),
 					})
 					.on("click", to.picking(open ? null : prop)),
 				Input(h, { style: styles.control })
@@ -199,12 +249,15 @@ export const Inspector = <M>(
 				ColorPicker(h, {
 					key: `pick:${layer.id}:${prop}`,
 					props: {
-						value: value === "" ? "#FFFFFF" : value,
+						value: /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(shown) ? shown : "#FFFFFF",
+						token: named ?? null,
 						swatches: options.colors.map((each) => ({ color: each, name: each })),
+						tokens: options.tokens.map((each) => ({ color: each.value, name: each.name })),
 					},
 					onEmit: only({
 						RequestedColor: ({ color: picked, live }) =>
 							to.tinted(props, picked.toLowerCase(), live),
+						RequestedToken: ({ token }) => to.styled(props, `var(--${token})`),
 					}),
 				}),
 		)

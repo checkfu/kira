@@ -5,6 +5,7 @@ import {
 	loadsNothing,
 	NAME_LIMIT,
 	PROPERTIES,
+	tokensOf,
 } from "./Canvas.ts"
 import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
 
@@ -38,9 +39,16 @@ const escapeAttr = (text: string): string => escapeText(text).replaceAll('"', "&
 const styleText = (styles: ReadonlyMap<string, string>): string =>
 	[...styles].map(([prop, value]) => `${prop}: ${value}`).join("; ")
 
-const write = (canvas: Canvas, layer: Layer, depth: number, lines: Array<string>): void => {
+const write = (
+	canvas: Canvas,
+	layer: Layer,
+	depth: number,
+	lines: Array<string>,
+	/** the file's tokens, as custom properties on the outermost element: what it names reads */
+	defined: ReadonlyMap<string, string> = new Map(),
+): void => {
 	const indent = "  ".repeat(depth)
-	const style = styleText(layer.styles)
+	const style = styleText(new Map([...defined, ...layer.styles]))
 	const open =
 		`<div data-layer="${escapeAttr(layer.id)}" data-kind="${layer.kind}"` +
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
@@ -73,17 +81,29 @@ const write = (canvas: Canvas, layer: Layer, depth: number, lines: Array<string>
 	lines.push(`${indent}</div>`)
 }
 
-/** One layer and what is in it, as HTML. */
-export const layerHtml = (canvas: Canvas, layer: Layer): string => {
+/** The file's tokens as the custom properties that define them. */
+const definitions = (canvas: Canvas): ReadonlyMap<string, string> =>
+	new Map(tokensOf(canvas).map((token) => [`--${token.name}`, token.value]))
+
+/**
+ * One layer and what is in it, as HTML. With `tokens`, the file's tokens are defined on it, so
+ * what is written reads the same outside the file; without, as for a copy put back in the
+ * file, a layer names them as it does on the canvas.
+ */
+export const layerHtml = (
+	canvas: Canvas,
+	layer: Layer,
+	options: { readonly tokens?: boolean } = {},
+): string => {
 	const lines: Array<string> = []
-	write(canvas, layer, 0, lines)
+	write(canvas, layer, 0, lines, options.tokens === true ? definitions(canvas) : undefined)
 	return lines.join("\n")
 }
 
-/** A page's frames, one after the other, as HTML. */
+/** A page's frames, one after the other, as HTML, each defining the file's tokens. */
 export const pageHtml = (canvas: Canvas, page: string): string =>
 	layersIn(canvas, { page })
-		.map((layer) => layerHtml(canvas, layer))
+		.map((layer) => layerHtml(canvas, layer, { tokens: true }))
 		.join("\n")
 
 // ---- In: reading the markup -----------------------------------------------------------------
@@ -531,6 +551,10 @@ export const readStyles = (text: string, mayLoad: MayLoad = loadsNothing): Style
 						.slice(colon + 1)
 						.replace(/\s*!important\s*$/iu, "")
 						.trim()
+		// a token's definition, as an export writes it: the file's own tokens say what it is
+		if (prop.startsWith("--")) {
+			continue
+		}
 		const single = prop === "" || value === "" ? undefined : expand(prop, value)
 		if (single === undefined || single.some(([name, each]) => !checkStyle(name, each, mayLoad))) {
 			left.push(declaration)

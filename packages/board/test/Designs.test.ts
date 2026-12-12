@@ -74,6 +74,15 @@ const behind = (id: string, value: string) => ({
 	value,
 })
 
+/** Sets or deletes a token, strictly when `before` is given. */
+const token = (id: string, name: string, value: string | null, before?: string | null): Op => ({
+	id,
+	_tag: "SetToken",
+	token: name,
+	value,
+	...(before === undefined ? {} : { strict: true, before }),
+})
+
 /** Sets a yes-or-no slot of the title layer. */
 const setFlag = (slot: "hidden" | "locked", value: string, id: string): Op => ({
 	id,
@@ -270,6 +279,62 @@ describe("a design file", () => {
 		const undone = lines().at(-1)
 		made.undo(undone?.seq ?? 0, ada(32), "redo")
 		assert.deepStrictEqual(shown(), ["card", "title"])
+	})
+
+	it("shares values by name: tokens told, changed, gone, undone and backed up", () => {
+		const made = board()
+		const tokens = (since = 0) =>
+			made.designs
+				.edit("f", since, [], ada(99))
+				.tokens.map((each) => `${each.name}=${each.value}${each.deleted ? " gone" : ""}`)
+		// a layer names a token by its custom property
+		const uses: Op = {
+			id: "u1",
+			_tag: "SetStyle",
+			layer: "card",
+			prop: "background-color",
+			value: "var(--brand)",
+		}
+		assert.deepStrictEqual(
+			made.designs.edit("f", 0, [frame, token("t1", "brand", "#3355ff"), uses], ada(20)).outcomes,
+			["applied", "applied", "applied"],
+		)
+		assert.deepStrictEqual(tokens(), ["brand=#3355ff"])
+		// names are lower case words, and values load nothing
+		assert.deepStrictEqual(
+			made.designs.edit(
+				"f",
+				0,
+				[
+					token("t2", "Brand", "#000000"),
+					token("t3", "zoom_level", "2"),
+					token("t4", "bg", 'url("/api/files/x")'),
+					token("t5", "bg", "red; color: blue"),
+					token("t6", "missing", null),
+					token("t7", "brand", "#111111", "#000000"),
+				],
+				ada(21),
+			).outcomes,
+			["BadValue", "BadValue", "BadStyle", "BadStyle", "NotThere", "Changed"],
+		)
+		const held = made.designs.edit("f", 0, [], ada(22)).seq
+		made.designs.edit("f", 0, [token("t8", "brand", "#ff0000", "#3355ff")], ada(23))
+		made.designs.edit("f", 0, [token("t9", "space", "8px"), token("t10", "brand", null)], ada(24))
+		// a screen that held the file is told what changed, the gone one among them
+		assert.deepStrictEqual(tokens(held), ["brand=#ff0000 gone", "space=8px"])
+		// one that holds nothing is told only what is there
+		assert.deepStrictEqual(tokens(), ["space=8px"])
+		// undone, the token comes back as it was, and the other goes
+		const lines = made.history("doc", "f").filter((line) => line.field === "canvas")
+		made.undo(lines.at(-1)?.seq ?? 0, ada(30), "undo")
+		assert.deepStrictEqual(tokens(), ["brand=#ff0000"])
+		// a backup holds them
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.deepStrictEqual(
+			copy.designs.edit("f", 0, [], ada(31)).tokens.map((each) => each.name),
+			["brand"],
+		)
 	})
 
 	it("does not undo an edit over someone else's later one", () => {
