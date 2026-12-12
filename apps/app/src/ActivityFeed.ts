@@ -1,15 +1,9 @@
 import { nameOf } from "./Kira.ts"
 import { dayLabel } from "./Dates.ts"
-import type { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
-import { streamLine } from "./StreamLines.ts"
 import type { StreamLine } from "./StreamLines.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
-import { text } from "./text.stylex.ts"
 
 /**
  * A field's value as a sentence names it: its option's label ("In Progress",
@@ -122,21 +116,6 @@ export const linkSaid = (
 		: `linked: ${phrase}`
 }
 
-const styles = stylex.create({
-	section: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 16,
-		marginBlockStart: 24,
-		paddingBlockStart: 32,
-		borderBlockStartWidth: 1,
-		borderBlockStartStyle: "solid",
-		borderBlockStartColor: color.line,
-	},
-	heading: { margin: 0, fontSize: text.body, fontWeight: 600, color: color.fg },
-	list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
-})
-
 /** The mark a line shows: the glyph of the option the field now holds, such as a status ring. */
 const glyphOf = (line: ActivityLine, record: Described) =>
 	record.fields
@@ -201,48 +180,3 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
 			],
 		}
 	})
-
-/** What a line's action asks of the page: Undo, or going back to just after it. */
-const pressOf = <M>(
-	seq: number,
-	undo: ((seq: number) => M) | undefined,
-	goBack: ((seq: number) => M) | undefined,
-) => {
-	const first = undo ?? goBack
-	return first === undefined
-		? undefined
-		: (action: string) => ((action === "undo" ? undo : goBack) ?? first)(seq)
-}
-
-/** A record's history under its own heading, oldest first. With `undo`, each line can be put back. */
-export const ActivityFeed = <M>(
-	h: Html.H<M>,
-	options: Omit<Told, "undo" | "goBack"> & {
-		readonly undo?: ((seq: number) => M) | undefined
-		/** Sets the record back to how it was just after a line; offered on every line but the newest. */
-		readonly goBack?: ((seq: number) => M) | undefined
-		/** the shell's shared time, which the lines' "5m ago" count from */
-		readonly now: number | null
-	},
-) => {
-	const { undo, goBack } = options
-	const lines = activityLines({
-		...options,
-		undo: undo !== undefined,
-		goBack: goBack !== undefined,
-	})
-	return h.section.attrs({ "aria-labelledby": "activity-heading", ...sx(styles.section) }).children(
-		h.h2.attrs({ id: "activity-heading", ...sx(styles.heading) }).children("Activity"),
-		h.ol.attrs(sx(styles.list)).children(
-			lines.map((line, index) =>
-				streamLine(h, {
-					line,
-					actors: options.actors,
-					now: options.now,
-					joined: index < lines.length - 1,
-					press: pressOf(Number(line.id), undo, goBack),
-				}),
-			),
-		),
-	)
-}
