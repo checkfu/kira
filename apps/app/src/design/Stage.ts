@@ -1,6 +1,6 @@
 import type { CanvasEdited } from "@kira/board/Designs"
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Component, Mount, UiSchema } from "effect/ui"
+import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -716,38 +716,42 @@ export const arranged = (layers: ReadonlyArray<Layer>, page: string | undefined)
  * a font it stops carrying is taken out again. Only what the board let through is loaded: a
  * family it allows, from a file of the design's.
  */
-const CarryFonts = Mount.make(
+const CarryFonts = Mount.makeStream(
 	"DesignStage.CarryFonts",
 	{
 		args: {
 			fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
 		},
 	},
+	// held for as long as the stage is mounted with these fonts: a stream that says nothing, whose
+	// end takes the fonts out again
 	(node: HTMLElement, { fonts }) =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const set = node.ownerDocument.fonts
-				const faces = fonts
-					.filter(
-						(font) =>
-							/^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u.test(font.family) &&
-							/^\/api\/files\/[\w-]{1,80}$/u.test(font.file),
-					)
-					.map((font) => new FontFace(font.family, `url("${font.file}")`))
-				for (const face of faces) {
-					set.add(face)
-					// a file that is not a font is left undrawn; the stack after it draws the words
-					face.load().catch(() => undefined)
-				}
-				return faces
-			}),
-			(faces) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
 				Effect.sync(() => {
+					const set = node.ownerDocument.fonts
+					const faces = fonts
+						.filter(
+							(font) =>
+								/^[A-Za-z0-9][A-Za-z0-9 -]{0,39}$/u.test(font.family) &&
+								/^\/api\/files\/[\w-]{1,80}$/u.test(font.file),
+						)
+						.map((font) => new FontFace(font.family, `url("${font.file}")`))
 					for (const face of faces) {
-						node.ownerDocument.fonts.delete(face)
+						set.add(face)
+						// a file that is not a font is left undrawn; the stack after it draws the words
+						face.load().catch(() => undefined)
 					}
+					return faces
 				}),
-		).pipe(Effect.as(Component.noop)),
+				(faces) =>
+					Effect.sync(() => {
+						for (const face of faces) {
+							node.ownerDocument.fonts.delete(face)
+						}
+					}),
+			),
+		),
 )
 
 export interface Pointer {
