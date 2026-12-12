@@ -2,7 +2,14 @@ import { Result, Schema } from "effect"
 import { Health } from "./Updates.ts"
 import { EDITS_LIMIT } from "./Body.ts"
 import { HUNKS_LIMIT } from "./Suggestions.ts"
-import { CodePrompt, CodeState, CodeTitle, MachineHarness } from "./CodeSessions.ts"
+import {
+	CodeHarness,
+	CodeModel,
+	CodePrompt,
+	CodeState,
+	CodeTitle,
+	HOSTED_HARNESS,
+} from "./CodeSessions.ts"
 import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { SettableStatus, Status } from "./Issues.ts"
@@ -824,10 +831,17 @@ export const Acts = {
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
 	CodeStart: {
-		does: `Start a coding session on a machine of the person you act for: their own coding tool, in a terminal there, asked your prompt first. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. Only their machines, never anyone else's; you cannot type in the terminal or read it afterwards. get with code reads how the session stands. At most ${CODE_STARTS} a day run without a yes.`,
+		does: `Start a coding session on a machine of the person you act for: their own coding tool, in a terminal there, asked your prompt first. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. Only their machines, never anyone else's; you cannot type in the terminal or read it afterwards. get with code reads how the session stands. With harness ${HOSTED_HARNESS} it runs on Kira's host instead, on the workspace's model keys, with no machine: what you ask is sent there, and with a project its description and issue titles; it is refused in words where the workspace has no host. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
 			prompt: CodePrompt.annotate({ description: "What its coding tool is asked first" }),
-			harness: MachineHarness.annotate({ description: "The coding tool to start there" }),
+			harness: CodeHarness.annotate({
+				description: `The coding tool to start on the machine; or ${HOSTED_HARNESS}, for a session on Kira's host with no machine`,
+			}),
+			model: Schema.optional(
+				CodeModel.annotate({
+					description: `Only with harness ${HOSTED_HARNESS}: the model, as the host names it. Left out, the host's first.`,
+				}),
+			),
 			title: Schema.optional(
 				CodeTitle.annotate({ description: "Left out, the prompt's first line" }),
 			),

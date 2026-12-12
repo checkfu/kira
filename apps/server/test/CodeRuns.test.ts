@@ -31,7 +31,7 @@ const checkfuAnswering = (answers: ReadonlyArray<string | number>) => {
 			? Effect.succeed(answer)
 			: Effect.fail(new CheckfuError({ status: answer ?? 500, message: "no" }))
 	}
-	return { asked, checkfu: { start } }
+	return { asked, checkfu: { start, models: () => Effect.succeed(["first"]) } }
 }
 
 const started = () => {
@@ -48,6 +48,29 @@ const started = () => {
 }
 
 describe("starting a run", () => {
+	it.effect(
+		"runs a session that names no model on the host's first, and fails in words when it lists none",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", ada)
+				const models: Array<string> = []
+				const host = (listed: ReadonlyArray<string>) => ({
+					models: () => Effect.succeed([...listed]),
+					start: (options: { readonly model: string }) => {
+						models.push(options.model)
+						return Effect.succeed("cf_1")
+					},
+				})
+				const bare = board.code.host({ id: "s1", title: "Go", prompt: "Build it" }, ada, "k1")
+				yield* startRun(board, host([]), bare, ada)
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "refused" })
+				yield* startRun(board, host(["first", "second"]), board.code.retry("s1", ada, "r1"), ada)
+				assert.deepStrictEqual(models, ["first"])
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "Hosted", run: "cf_1" })
+			}),
+	)
+
 	it.effect("tells the agent about its project, and attaches the run Checkfu made", () =>
 		Effect.gen(function* () {
 			const { board, session } = started()

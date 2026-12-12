@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { MachineHarness } from "@kira/board/CodeSessions"
+import { MachineHarness, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { harnessLabel, HARNESSES, StartCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeModels, HostCode, modelLabel } from "./CodeRun.ts"
@@ -372,7 +372,7 @@ export const StartSession = Html.component({
 					.attrs({ role: "note", ...sx(styles.note, styles.shared) })
 					.children(
 						onHost
-							? "Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. What you ask is sent to the agents' host, and with a project its description and the titles of up to 200 of its issues."
+							? `Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`
 							: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
 					),
 			)

@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
@@ -11,7 +12,8 @@ const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
 const OTHER = `agent_${"d".repeat(32)}`
 
-const door = () => {
+/** A door on a new board; `hosted` says the workspace has an agents' host. */
+const door = (hosted = false) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 1))
@@ -21,8 +23,11 @@ const door = () => {
 		link: (path) => `https://app.example${path}`,
 		newId: (type) => `${type}_${(ids += 1)}`,
 	}
-	return { board, call, ...makeDoor(board) }
+	return { board, call, ...makeDoor(board, hosted) }
 }
+/** Every session on a board, whoever's. */
+const sessionsOn = (board: ReturnType<typeof door>["board"]) =>
+	board.code.list(null, {}, { take: 50 }).entries
 /** The refusal a call answered with: its tag and its words. */
 const refusedBy = (work: () => void) => {
 	const result = answering(work)
@@ -1518,6 +1523,102 @@ describe("the door", () => {
 			[undefined, true],
 		)
 		assert.strictEqual(board.bots.marked(CLAUDE, at + 3), "# general")
+	})
+
+	describe("CodeStart on the host: an agent starts a session with no machine", () => {
+		const start = { prompt: "Fix the flaky test", harness: "pi" }
+
+		it("waits for its person's yes on a card that names the host, the model and what is sent", () => {
+			const { act, answer, board, call } = door(true)
+			board.projects.create({ id: "p", title: "Launch" }, person(ADA, 2), "p")
+			const id = approvalIn(() =>
+				act(
+					{
+						command: "CodeStart",
+						input: { ...start, model: "sonnet", project: "Launch" },
+						key: "s",
+					},
+					call,
+				),
+			)
+			assert.strictEqual(sessionsOn(board).length, 0)
+			const card = board.approvals.get(id)
+			for (const line of [
+				"Runs on: Kira's host",
+				"Model: sonnet",
+				SENT_TO_HOST,
+				"Project: Launch",
+				"Fix the flaky test",
+			]) {
+				assert.include(card?.shown ?? "", line)
+			}
+			assert.include(card?.why ?? "", "on Kira's host")
+			// the yes is its person's alone, as for a machine
+			assert.strictEqual(
+				tagOf(() => answer(id, true, call.actor)),
+				"PeopleOnly",
+			)
+			assert.strictEqual(answer(id, true, person(ADA, 21)).state, "used")
+			const [session] = sessionsOn(board)
+			assert.deepStrictEqual(
+				[session?.owner, session?.machine, session?.harness, session?.model, session?.life],
+				[ADA, null, "pi", "sonnet", { _tag: "Starting" }],
+			)
+			// it waits for a run, which whoever holds the board asks the host for
+			assert.deepStrictEqual(
+				board.code.unstarted(10).map((each) => each.id),
+				[session?.id],
+			)
+		})
+
+		it("runs without asking once its person says it may, on the host's first model when none is named", () => {
+			const { act, get, board, call } = door(true)
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+			board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
+			const done = act({ command: "CodeStart", input: start, key: "a" }, call)
+			assert.include(done.done, "on Kira's host")
+			const [session] = sessionsOn(board)
+			assert.deepStrictEqual([session?.machine, session?.model], [null, null])
+			// the door reads it back: no machine, and no word yet on how it stands
+			const read = get({ code: session?.id ?? "" }, call).code
+			assert.deepStrictEqual([read?.machine, read?.state], [null, null])
+		})
+
+		it("refuses in words what does not go together, and the host where there is none", () => {
+			const hosted = door(true)
+			hosted.board.machines.connect(
+				{ id: `machine_${"a".repeat(32)}`, name: "Studio" },
+				person(ADA, 4),
+			)
+			const said = (
+				input: {
+					readonly prompt: string
+					readonly harness: string
+					readonly machine?: string
+					readonly model?: string
+				},
+				from = hosted,
+			) => refusedBy(() => from.act({ command: "CodeStart", input, key: "k" }, from.call))
+			assert.deepStrictEqual(
+				[
+					said({ ...start, machine: "Studio" })?.tag,
+					said({ ...start, machine: "Studio" })?.message,
+				],
+				[
+					"BadInput",
+					"Harness pi runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.",
+				],
+			)
+			assert.strictEqual(said({ prompt: "Go", harness: "codex", model: "sonnet" })?.tag, "BadInput")
+			// no host: the same words a screen is given, and nothing waits for a yes
+			const bare = door()
+			assert.deepStrictEqual(
+				[said(start, bare)?.tag, said(start, bare)?.message],
+				["Unavailable", NO_HOST],
+			)
+			assert.strictEqual(bare.board.approvals.open(bare.call.actor.at).length, 0)
+			assert.strictEqual(sessionsOn(bare.board).length, 0)
+		})
 	})
 
 	describe("CodeStart: an agent starts a coding session on its person's machine", () => {
