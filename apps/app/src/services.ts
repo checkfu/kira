@@ -1,5 +1,6 @@
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { CodeModels } from "./CodeRun.ts"
 import { KiraLayer } from "./Kira.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
@@ -20,4 +21,6 @@ export const Services = Layer.mergeAll(
 	// who else has a record open, on the same socket
 	Presence.layer,
 	PointAt.layer.pipe(Layer.provide(Presence.layer)),
+	// the models the agents' host can run; asked of the server, which answers none where no host is set up
+	CodeModels.layer,
 ).pipe(Layer.provideMerge(FetchHttpClient.layer))

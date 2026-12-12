@@ -9,7 +9,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Option from "effect/Option"
-import type * as Redacted from "effect/Redacted"
+import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
@@ -203,7 +203,11 @@ const userMessage = (text: string) => ({
 export const hostSettings = Effect.gen(function* () {
 	const url = yield* Config.option(Config.String("CHECKFU_URL"))
 	const key = yield* Config.option(Config.Redacted("CHECKFU_API_KEY"))
-	return Option.all({ url: Option.filter(url, (value) => value.trim() !== ""), key })
+	// a blank value is a setting left empty, not a host: it is none
+	return Option.all({
+		url: Option.filter(url, (value) => value.trim() !== ""),
+		key: Option.filter(key, (value) => Redacted.value(value).trim() !== ""),
+	})
 })
 export type HostSettings = { readonly url: string; readonly key: Redacted.Redacted }
 

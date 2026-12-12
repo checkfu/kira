@@ -3,6 +3,7 @@ import { Command } from "effect/ui"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
+import { HostCode } from "../src/CodeRun.ts"
 import { StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 
@@ -29,6 +30,33 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 const start = () => HtmlScene.make(StartSession, { project: null, from: null })
 
 describe("starting a session", () => {
+	it("starts on the agents' host when there is one, on its first model, with no machine needed", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet", "other"])
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Fix the login bug",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					HostCode.make({
+						prompt: "Fix the login bug",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			// what leaves Kira is said before the first word is typed
+			s.expect(HtmlLocator.role("note")).toHaveText(/sent to the agents' host/u)
+		})
+	})
+
 	it("starts what was typed on the person's own online machine, with the tool picked", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
@@ -37,6 +65,8 @@ describe("starting a session", () => {
 					machine(STUDIO, "Studio", BEA),
 				])
 				.loaded("projects", [])
+				// no host is set up here: a session runs on a machine
+				.loadFailed("models", "No host is set up.")
 				// the composer is a component of its own: what it emits when a person sends
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
@@ -64,6 +94,8 @@ describe("starting a session", () => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
 				.loaded("projects", [])
+				// no host is set up here: a session runs on a machine
+				.loadFailed("models", "No host is set up.")
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(/A session runs on a computer of your own/u)
 				.expectNone()
