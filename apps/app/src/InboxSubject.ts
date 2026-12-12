@@ -5,7 +5,8 @@ import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
 import { GetMe, InboxOf, prefixShown } from "./Kira.ts"
 import { ProjectPage } from "./ProjectPage.ts"
-import { AppRoute, inboxHref, projectHref, issueHref } from "./routes.ts"
+import { DocPage } from "./DocPage.ts"
+import { AppRoute, channelHref, docHref, inboxHref, projectHref, issueHref } from "./routes.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -47,12 +48,13 @@ const styles = stylex.create({
 	},
 	body: { flexGrow: 1, minHeight: 0, overflow: "auto" },
 	gone: { padding: 24, color: color.muted, fontSize: text.base },
+	link: { color: color.fg, textDecoration: { default: "underline", ":hover": "none" } },
 })
 
 const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {}, Closed: {} })
 
 /**
- * The issue or project an inbox row is about, beside the inbox: the page
+ * The issue, project or doc an inbox row is about, beside the inbox: the page
  * itself, with a link to open it on its own and a way back. Escape closes it.
  */
 export const InboxSubject = Html.component({
@@ -60,6 +62,8 @@ export const InboxSubject = Html.component({
 	props: Schema.Struct({
 		notice: Schema.String,
 		shows: Schema.Literals(["all", "mentions", "assigned"]),
+		/** this site's address, for a doc's links to its own issues and docs */
+		site: Schema.String,
 	}),
 	model: Schema.Struct({}),
 	message: InboxSubjectMessage,
@@ -92,7 +96,11 @@ export const InboxSubject = Html.component({
 				? undefined
 				: notice.subjectType === "issue"
 					? issueHref(prefix, { number: notice.number ?? 0, title: notice.title })
-					: projectHref(notice.subject)
+					: notice.subjectType === "doc"
+						? docHref(notice.subject)
+						: notice.subjectType === "channel"
+							? channelHref(notice.subject)
+							: projectHref(notice.subject)
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
 				h.span
@@ -132,10 +140,24 @@ export const InboxSubject = Html.component({
 								key: `inbox-issue:${notice.subject}`,
 								props: { number: notice.number },
 							})
-						: ProjectPage(h, {
-								key: `inbox-project:${notice.subject}`,
-								props: { id: notice.subject },
-							}),
+						: notice.subjectType === "doc"
+							? DocPage(h, {
+									key: `inbox-doc:${notice.subject}`,
+									props: { id: notice.subject, site: h.props.site },
+								})
+							: notice.subjectType === "channel"
+								? // a channel is a place of its own: it opens there, not beside the inbox
+									h.p
+										.attrs(sx(styles.gone))
+										.children(
+											h.a
+												.attrs({ href: channelHref(notice.subject), ...sx(styles.link) })
+												.children(`Open ${notice.title}`),
+										)
+								: ProjectPage(h, {
+										key: `inbox-project:${notice.subject}`,
+										props: { id: notice.subject },
+									}),
 			),
 		)
 	},

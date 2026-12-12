@@ -513,7 +513,11 @@ export const app = createApp({
 										: InboxSubject(h, {
 												key: `inbox-subject:${notice}`,
 												// a notice is only ever open beside one of the notice lists
-												props: { notice, shows: shows === "approvals" ? "all" : shows },
+												props: {
+													notice,
+													shows: shows === "approvals" ? "all" : shows,
+													site: location.origin,
+												},
 											}),
 							},
 						}),
