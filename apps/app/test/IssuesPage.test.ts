@@ -1,11 +1,13 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { TestClock } from "effect/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -32,16 +34,33 @@ const AllIssues = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () =>
-								IssuesPage(h, {
-									key: "page",
-									props: { project: null, list: "all", layout: "list" },
-								}),
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									IssuesPage(h, {
+										key: "page",
+										props: { project: null, list: "all", layout: "list" },
+									}),
+								),
 						}),
 				}),
 		}),
 })
 
 describe("the issue list", () => {
+	it("shows an issue someone else filed once the workspace's pulse moves", async () => {
+		const { board, layer, pulse } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "New issue" })).toExist()
+			board.issues.file({ id: "issue_b", title: "Filed elsewhere" }, person(BEA, 3), "k2")
+			yield* pulse
+			yield* TestHost.settle
+			// the screens read a moment after the pulse moves, not at once
+			yield* TestClock.adjust("2 seconds")
+			yield* page.expect(Locator.text("Filed elsewhere")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("shows the board's issues and files a new one into it", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Already here" }, person(BEA, 2), "k1")

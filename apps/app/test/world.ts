@@ -3,7 +3,7 @@ import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, PubSub, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
@@ -12,6 +12,7 @@ import { TestHost } from "effect/ui/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
+import { Pulses } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
 /** The person every test world starts with: joined, and the one signed in. */
@@ -22,6 +23,13 @@ export const BEA = "bea@example.com"
  * database, answered by the real handlers, reached through the app's own
  * client as Bea. Nothing is mocked, so a screen that passes here asks the
  * board for what the board gives.
+ *
+ * Nothing pushes here, so a change made behind a page's back (straight on `board`, or by
+ * another page on the same world) reaches a page only when the test runs `pulse`: it says
+ * where the board's pulse stands, as the workspace's socket does. The stage must draw
+ * `LiveIssues`, which is what listens, and the screens read a moment after a pulse, so the
+ * test runs on `TestClock`: `yield* pulse`, `yield* TestHost.settle`, then
+ * `yield* TestClock.adjust("2 seconds")`. See IssuesPage.test.ts.
  */
 export const world = (
 	seed: (board: Board) => void = () => {},
@@ -31,6 +39,16 @@ export const world = (
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
 	seed(board)
+	const moved = Effect.runSync(PubSub.unbounded<number>())
+	const pulses = Layer.succeed(
+		Pulses,
+		// first where the pulse stands, as a socket says on opening; then each time a test says so
+		Stream.concat(
+			Stream.sync(() => board.pulse()),
+			Stream.fromPubSub(moved),
+		),
+	)
+	const pulse = Effect.suspend(() => PubSub.publish(moved, board.pulse()))
 	const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
 			Api.toLayer(
@@ -44,6 +62,7 @@ export const world = (
 	)
 	const layer = KiraData.pipe(
 		Layer.provideMerge(client),
+		Layer.provideMerge(pulses),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line) has no server here: it fails if asked
 		Layer.provide(FetchHttpClient.layer),
@@ -53,7 +72,7 @@ export const world = (
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 		),
 	)
-	return { board, layer }
+	return { board, layer, pulse }
 }
 
 /**

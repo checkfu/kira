@@ -2,7 +2,7 @@ import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Clock, Effect, Ref, Schema, Stream } from "effect"
 import { RefreshAll } from "./Kira.ts"
-import { pulses } from "./PulseLine.ts"
+import { Pulses } from "./PulseLine.ts"
 
 const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
 
@@ -57,7 +57,7 @@ export const LiveIssues = Html.component({
 	init: () => ({}),
 	subscriptions: () => [
 		Subscription.make("pulse", "workspace", () =>
-			Stream.unwrap(pulses).pipe(
+			Stream.unwrap(Effect.service(Pulses)).pipe(
 				// The first is where the pulse stands now, not a change.
 				Stream.drop(1),
 				paced,
