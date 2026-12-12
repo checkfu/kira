@@ -519,6 +519,42 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	it.effect("a thread says, under each message, the Code sessions asked for in it", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const ada = person("ada@example.com", 4)
+			const machine = `machine_${"c".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, ada)
+			yield* api.IssueFile({ issue: { id: "t", title: "Login" }, key: "k1" }, ADA)
+			for (const id of ["m1", "m2"]) {
+				yield* api.MessagePost(
+					{ message: { id, homeType: "issue", home: "t", body: "Fix the login bug" }, key: id },
+					ADA,
+				)
+			}
+			const start = (id: string, askedIn: string | null) =>
+				board.code.start({ id, title: id, machine, harness: "codex" }, ada, `s:${id}`, askedIn)
+			start("first", "m1")
+			start("second", "m1")
+			start("unasked", null)
+			const sessions = () =>
+				Effect.map(api.Thread({ homeType: "issue", home: "t" }, ADA), (thread) =>
+					thread.map((message) => [message.id, message.sessions]),
+				)
+			assert.deepStrictEqual(yield* sessions(), [
+				["m1", ["first", "second"]],
+				["m2", []],
+			])
+			// an archived session is in no list, this one included
+			board.code.edit("first", "archived", false, true, ada, "a1")
+			assert.deepStrictEqual(yield* sessions(), [
+				["m1", ["second"]],
+				["m2", []],
+			])
+		}),
+	)
+
 	it.effect("the screens' reads say which words are from outside", () =>
 		Effect.gen(function* () {
 			const board = joined()

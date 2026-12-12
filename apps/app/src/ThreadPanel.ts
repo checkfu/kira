@@ -9,6 +9,8 @@ import type { Message as Stored } from "@kira/board/Messages"
 type Message = Stored & {
 	readonly outside?: boolean
 	readonly files?: ReadonlyArray<StoredFile>
+	/** The Code sessions asked for in it. */
+	readonly sessions?: ReadonlyArray<string>
 	readonly emoji?: ReadonlyArray<{
 		readonly emoji: string
 		readonly members: ReadonlyArray<string>
@@ -20,7 +22,7 @@ import { Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { withCodeChips } from "./CodeChips.ts"
+import { CodeChip, withCodeChips } from "./CodeChips.ts"
 import { withKeyLinks } from "./KeyLinks.ts"
 import {
 	mentionablesOf,
@@ -133,6 +135,7 @@ const styles = stylex.create({
 	},
 	replying: { display: "flex", gap: 8, alignItems: "center", color: color.muted },
 	files: { display: "flex", flexDirection: "column", gap: 6, marginBlockStart: 4 },
+	sessions: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: 4 },
 	pictures: { display: "flex", flexWrap: "wrap", gap: 6 },
 	picture: {
 		display: "block",
@@ -671,6 +674,16 @@ const messageView = (
 								),
 							),
 				!message.archived && filesView(h, message.files ?? []),
+				// what came of asking here: the Code sessions started from this message, as they stand now
+				!message.archived &&
+					(message.sessions ?? []).length > 0 &&
+					h.div
+						.attrs({ role: "group", "aria-label": "Sessions started here", ...sx(styles.sessions) })
+						.children(
+							...(message.sessions ?? []).map((id) =>
+								CodeChip(h, { key: `asked:${message.id}:${id}`, props: { kind: "Session", id } }),
+							),
+						),
 				!message.archived &&
 					Reactions(h, {
 						reactions: (message.emoji ?? []).map(({ emoji, members }) => ({

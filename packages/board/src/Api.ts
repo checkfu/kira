@@ -734,6 +734,8 @@ export class Thread extends Rpc.make("Thread", {
 			emoji: Schema.Array(
 				Schema.Struct({ emoji: EmojiMark, members: Schema.Array(Schema.String) }),
 			),
+			/** The Code sessions asked for in it, oldest first: what came of the asking. */
+			sessions: Schema.Array(Id),
 		}),
 	),
 	error: Refused,

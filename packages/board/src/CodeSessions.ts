@@ -2,6 +2,7 @@ import { MachineTool, SessionState, StartFailed, TerminalAddress } from "./Machi
 import { Schema } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
+import type { HomeType } from "./Messages.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -415,6 +416,26 @@ export const makeCodeSessions = (
 				ORDER BY created_at, id`,
 				machine,
 			).flatMap(sessionOf),
+
+		/**
+		 * The sessions asked for in a thread's messages, oldest first, each with
+		 * the message it was asked in: what a thread shows under that message.
+		 * Archived sessions are left out, as they are from every list.
+		 */
+		askedInThread: (
+			homeType: HomeType,
+			home: string,
+		): ReadonlyArray<{ readonly message: string; readonly session: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ message: Schema.String, session: Schema.String }),
+				`SELECT asked_in AS message, id AS session FROM code_sessions
+				WHERE archived = 0
+					AND asked_in IN (SELECT id FROM messages WHERE home_type = ? AND home = ?)
+				ORDER BY created_at, id`,
+				homeType,
+				home,
+			),
 
 		/**
 		 * Every live session on a machine that still stands, with its terminal
