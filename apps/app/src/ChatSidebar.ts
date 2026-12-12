@@ -5,7 +5,19 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateChannel } from "./Chat.ts"
-import { Channels, failureText, liveProjectsOf, Projects, ProjectThreads } from "./Kira.ts"
+import type { MessageFound } from "@kira/board/Messages"
+import type { Found } from "@kira/board/Api"
+import {
+	Channels,
+	Everything,
+	failureText,
+	liveProjectsOf,
+	Projects,
+	ProjectThreads,
+	readFailed,
+} from "./Kira.ts"
+import { NotLoaded } from "./NotLoaded.ts"
+import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
 import { AppRoute, channelHref, projectHref } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -42,8 +54,83 @@ const styles = stylex.create({
 		backgroundColor: color.selected,
 	},
 	form: { paddingInline: space.sm, paddingBlock: space.xs },
+	search: { paddingInline: space.sm, paddingBlockEnd: space.xs },
+	note: {
+		margin: 0,
+		paddingInline: space.md,
+		paddingBlock: space.sm,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	// a message found: its words around what was asked, then where it was said
+	hit: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		paddingInline: space.md,
+		paddingBlock: space.sm,
+		borderRadius: 6,
+		color: color.fg,
+		textDecoration: "none",
+		fontSize: font.sm,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	hitWords: {
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		display: "-webkit-box",
+		WebkitLineClamp: 2,
+		WebkitBoxOrient: "vertical",
+	},
+	hitWhere: { fontSize: font.meta, color: color.muted },
 	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
 })
+
+/** How many letters before a message is looked for: fewer finds nearly everything. */
+const FIND_FROM = 2
+/** How many messages a search shows. */
+const FOUND = 20
+
+/** Where a message found was said, if it is chat: a channel or a project's thread. */
+const chatPlace = (message: MessageFound) =>
+	message.homeType === "channel"
+		? { href: channelHref(message.home), where: `# ${message.homeTitle}` }
+		: message.homeType === "project"
+			? { href: `${projectHref(message.home)}#thread`, where: message.homeTitle }
+			: undefined
+
+/** The messages found in chat, each a link to where it was said; or why there are none. */
+const foundView = <M>(
+	h: Html.H<M>,
+	found: AsyncResult.AsyncResult<Found, unknown>,
+	query: string,
+) => {
+	if (readFailed(found)) {
+		return NotLoaded(h, { key: "not-loaded", props: { what: "the messages" } })
+	}
+	if (query.trim().length < FIND_FROM || AsyncResult.isInitial(found)) {
+		return h.p.attrs(sx(styles.note)).children("Searching…")
+	}
+	const hits =
+		Option.getOrElse(AsyncResult.value(found), () => undefined)?.messages.flatMap((message) => {
+			const place = chatPlace(message)
+			return place === undefined ? [] : [{ message, ...place }]
+		}) ?? []
+	return hits.length === 0
+		? h.p.attrs({ role: "status", ...sx(styles.note) }).children("No messages with those words")
+		: h.nav.attrs({ "aria-label": "Messages found", ...sx(styles.root) }).children(
+				hits.map(({ message, href, where }) =>
+					h.a
+						.key(message.id)
+						.attrs({ href, ...sx(styles.hit) })
+						.children(
+							h.span.attrs(sx(styles.hitWords)).children(excerpt(message.body, query)),
+							h.span.attrs(sx(styles.hitWhere)).children(where),
+						),
+				),
+			)
+}
 
 const ChatSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
@@ -52,6 +139,8 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	SubmittedName: {},
 	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	/** words typed to find a message by */
+	TypedQuery: { query: Schema.String },
 })
 
 export const ChatSidebar = Html.component({
@@ -63,16 +152,27 @@ export const ChatSidebar = Html.component({
 		name: Schema.String,
 		busy: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
+		/** the words a message is looked for by; while there are any, what was found shows in place of the channels */
+		query: Schema.String,
 	}),
 	message: ChatSidebarMessage,
 	queries: {
 		channels: { query: Channels, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		talked: { query: ProjectThreads, args: () => ({}) },
+		// asked of the server as the person types, one read when the typing pauses
+		found: {
+			query: Everything,
+			args: ({ model }) =>
+				model.query.trim().length < FIND_FROM
+					? undefined
+					: { text: model.query.trim(), take: FOUND },
+			debounce: "150 millis",
+		},
 	},
 })
 	.make({
-		init: () => ({ adding: false, name: "", busy: false, error: null }),
+		init: () => ({ adding: false, name: "", busy: false, error: null, query: "" }),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
 				ClickedNew: () => $.evolve({ adding: true, error: null }),
@@ -103,13 +203,36 @@ export const ChatSidebar = Html.component({
 								),
 							),
 				Navigated: () => $.model,
+				TypedQuery: ({ query }) => $.evolve({ query }),
 			}),
 		view: (h, model) => {
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const projects = liveProjectsOf(h.queries.projects)
 			const talked = Option.getOrElse(AsyncResult.value(h.queries.talked), () => [])
+			const finding = model.query.trim() !== ""
+			const field = Input(h)
+				.attrs({
+					type: "search",
+					name: "chat-search",
+					"aria-label": "Search messages",
+					placeholder: "Search messages…",
+					autocomplete: "off",
+					maxlength: "200",
+				})
+				.value(model.query)
+				.on("input", ({ value }) => ChatSidebarMessage.TypedQuery({ query: value }))
+				.on("keydown", ({ key }) =>
+					key === "Escape" ? ChatSidebarMessage.TypedQuery({ query: "" }) : undefined,
+				)
+			const search = h.div.key("search").attrs(sx(styles.search)).children(field)
+			if (finding) {
+				return h.div
+					.attrs(sx(styles.root))
+					.children(sidebarHeading(h, "Chat"), search, foundView(h, h.queries.found, model.query))
+			}
 			return h.div.attrs(sx(styles.root)).children(
 				sidebarHeading(h, "Chat"),
+				search,
 				model.adding
 					? h.form
 							.attrs(sx(styles.form))
