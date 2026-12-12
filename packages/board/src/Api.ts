@@ -45,7 +45,7 @@ import {
 	RowField,
 	TableField_,
 } from "./DataTables.ts"
-import { Channel, ChannelField, ChannelListed, NewChannel } from "./Channels.ts"
+import { Channel, ChannelField, ChannelListed, NewChannel, ThreadMine } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
 import {
@@ -824,6 +824,19 @@ export class ProjectChannels extends Rpc.make("ProjectChannels", {
 	error: Refused,
 }) {}
 
+/** The channel threads the caller follows, latest talk first, each with what is new to them. */
+export class ThreadsMine extends Rpc.make("ThreadsMine", {
+	success: Schema.Array(ThreadMine),
+	error: Refused,
+}) {}
+
+/** The caller has seen a channel thread's replies up to now. Personal state: no history. */
+export class ThreadReplySeen extends Rpc.make("ThreadReplySeen", {
+	payload: { top: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** Erases an archived channel and everything said in it. A person's alone. */
 export class ChannelPurge extends Rpc.make("ChannelPurge", {
 	payload: { id: Id, key: Key },
@@ -1331,6 +1344,8 @@ export const Api = RpcGroup.make(
 	ChannelPurge,
 	ChannelMute,
 	ProjectChannels,
+	ThreadsMine,
+	ThreadReplySeen,
 	CodeList,
 	CodeGet,
 	CodeReviews,

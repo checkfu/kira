@@ -171,6 +171,52 @@ describe("channels", () => {
 		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
 	})
 
+	it("lists a person's threads, latest talk first, with what is new to them until they look", () => {
+		const made = board()
+		const post = (id: string, body: string, by: ReturnType<typeof ada>, parent?: string) =>
+			made.messages.post(
+				{ id, homeType: "channel", home: "c1", body, ...(parent === undefined ? {} : { parent }) },
+				by,
+				id,
+			)
+		post("m1", "Shipping today", ada(11))
+		post("m2", "Who has the release notes?", bob(12))
+		// nobody replied: a thread Ada started is hers, with nothing new
+		assert.deepStrictEqual(
+			made.channels.threads(ADA).map((each) => [each.top, each.replies, each.unread]),
+			[["m1", 0, 0]],
+		)
+		post("r1", "Nice", bob(13), "m1")
+		post("r2", "Me", ada(14), "m2")
+		post("r3", "Thanks", cat(15), "m1")
+		// replying to Bob's thread follows it; Ada's own reply is not news to her
+		assert.deepStrictEqual(
+			made.channels
+				.threads(ADA)
+				.map((each) => [each.top, each.channelTitle, each.replies, each.unread]),
+			[
+				["m1", "general", 2, 2],
+				["m2", "general", 1, 0],
+			],
+		)
+		// Cat follows only the one she replied in
+		assert.deepStrictEqual(
+			made.channels.threads(CAT).map((each) => each.top),
+			["m1"],
+		)
+		made.channels.threadSeen("m1", ada(16))
+		assert.strictEqual(made.channels.threads(ADA)[0]?.unread, 0)
+		// the mark never moves back
+		made.channels.threadSeen("m1", ada(12))
+		assert.strictEqual(made.channels.threads(ADA)[0]?.unread, 0)
+		refused("PeopleOnly", () => made.channels.threadSeen("m1", claude))
+		// muted, it is still listed and says so; archived, the channel's threads go
+		made.channels.mute("c1", true, ada(17))
+		assert.isTrue(made.channels.threads(ADA)[0]?.muted)
+		made.channels.edit("c1", "archived", false, true, ada(18), "away")
+		assert.deepStrictEqual(made.channels.threads(ADA), [])
+	})
+
 	it("names a project, shows on its page, and lets go of one that is purged", () => {
 		const made = board()
 		made.projects.create({ id: "p1", title: "Billing" }, ada(), "p1")

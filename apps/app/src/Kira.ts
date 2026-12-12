@@ -108,6 +108,7 @@ export {
 export {
 	Channels,
 	ProjectChannels,
+	ThreadsMine,
 	GetMessage,
 	ProjectThreads,
 	Thread,
