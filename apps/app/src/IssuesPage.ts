@@ -575,7 +575,7 @@ export const IssuesPage = Html.component({
 								columns: [
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },
-									...(inProject === null ? [{ key: "project" }] : []),
+									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "subIssues" },
 									{ key: "created" },
 									{ key: "delegate", iconOnly: true },
