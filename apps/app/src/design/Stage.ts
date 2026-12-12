@@ -171,6 +171,9 @@ const TypeWords = Mount.makeStream(
 		}),
 )
 
+/** The address of a stored file: the only thing an image fetches. */
+const STORED = /^\/api\/files\/[\w-]{1,80}$/u
+
 const styles = stylex.create({
 	typing: { userSelect: "text", cursor: "text", outlineStyle: "none" },
 	stage: {
@@ -292,6 +295,20 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.children(layer.content)
 					: element.style(layer.styles).children(layer.content)
 			case "image":
+				// only a stored file is fetched: any other address is the empty box
+				return STORED.test(layer.content)
+					? h.img
+							.key(layer.id)
+							.attrs({
+								"data-layer": layer.id,
+								"data-kind": layer.kind,
+								src: layer.content,
+								alt: layer.name,
+								draggable: "false",
+								...sx(layer.id === selected && styles.picked),
+							})
+							.style(layer.styles)
+					: element.attrs({ role: "img", "aria-label": layer.name }).style(layer.styles).children()
 			case "vector":
 				// drawn once files and drawings are: until then, the box it takes
 				return element

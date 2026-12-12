@@ -25,6 +25,9 @@ import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
  * Pure: no document, no clock, no ids. The caller names the layers it adds.
  */
 
+/** The address of a stored file: the only thing an image may show. */
+const STORED = /^\/api\/files\/[\w-]{1,80}$/u
+
 // ---- Out ------------------------------------------------------------------------------------
 
 const escapeText = (text: string): string =>
@@ -43,6 +46,13 @@ const write = (canvas: Canvas, layer: Layer, depth: number, lines: Array<string>
 		(layer.name === "" ? "" : ` data-name="${escapeAttr(layer.name)}"`) +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
 		">"
+	if (layer.kind === "image") {
+		// its content is the address of the file it shows
+		const attrs = open.slice(4, -1)
+		const src = layer.content === "" ? "" : ` src="${escapeAttr(layer.content)}"`
+		lines.push(`${indent}<img${attrs}${src}>`)
+		return
+	}
 	if (layer.kind !== "frame") {
 		// a drawing's content is markup of its own, a text's is words
 		const inner = layer.kind === "vector" ? layer.content : escapeText(layer.content)
@@ -661,7 +671,10 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 				{
 					kind: "image",
 					name: element.attrs.get("alt")?.slice(0, NAME_LIMIT) ?? name,
-					content: "",
+					// only a stored file's address is kept: the board says whether it is this design's
+					content: STORED.test(element.attrs.get("src") ?? "")
+						? (element.attrs.get("src") ?? "")
+						: "",
 					styles,
 					inside: [],
 				},

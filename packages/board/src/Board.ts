@@ -111,7 +111,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const issues = makeIssues(sql, records)
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records)
-	const designs = makeDesigns(sql, records, docs)
+	const files = makeFiles(sql, records)
+	// a design draws only the files attached to it
+	const designs = makeDesigns(sql, records, docs, (design, file) =>
+		files.attachedTo("doc", design, file),
+	)
 	const suggestions = makeSuggestions(sql, docs, records)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
@@ -123,7 +127,6 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const views = makeViews(sql)
 	const emoji = makeEmoji(sql)
 	const refusals = makeRefusals(sql)
-	const files = makeFiles(sql, records)
 	const contacts = makeContacts(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
