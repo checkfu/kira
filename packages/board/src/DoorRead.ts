@@ -139,8 +139,16 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 	/** Whether a text field a list shows of a record was written from outside. */
 	const shownOutside = (type: "issue" | "project" | "message" | "doc", id: string, field: string) =>
 		board.outside(type, id).some((each) => each === field || each === "created")
-	const outsideOf = (type: "issue" | "project" | "doc", id: string) => {
-		const fields = board.outside(type, id).filter((field) => field !== "archived")
+	const outsideOf = (type: "issue" | "project" | "doc", id: string, reader?: string) => {
+		const own = board.outside(type, id).filter((field) => field !== "archived")
+		// a bot's memory is its own words to everyone else, as an untrusted bot's are
+		const fields =
+			type === "doc" &&
+			reader !== undefined &&
+			!own.includes("body") &&
+			board.docs.bornOutside(id, reader)
+				? [...own, "body"]
+				: own
 		return fields.length === 0 ? {} : { outside: fields }
 	}
 	const threadOf = (type: "issue" | "project" | "channel" | "doc", id: string) => {
@@ -481,7 +489,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					...(doc.kind === "design"
 						? { pages: board.designs.html(doc.id).map(({ name, html }) => ({ name, html })) }
 						: {}),
-					...outsideOf("doc", doc.id),
+					...outsideOf("doc", doc.id, call.actor.by),
 					...suggestionsOf(doc.id),
 					...threadOf("doc", doc.id),
 				},

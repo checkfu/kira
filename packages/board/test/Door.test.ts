@@ -2,6 +2,7 @@ import { Result } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
+import { memoryId } from "../src/Docs.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
@@ -429,6 +430,7 @@ describe("the door", () => {
 			door: "mcp",
 			marked: false,
 			mentions: 0,
+			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
 		})
 		assert.strictEqual(describe().commands.length, 55)
 	})

@@ -186,7 +186,11 @@ export const handlers = (
 		PersonRemove: ({ email, key }, { headers }) =>
 			change("PersonRemove", headers, (actor) => board.removePerson(email, actor, key)),
 		Bots: (_, { headers }) =>
-			read("Bots", headers, (actor) => board.bots.of(actor.for ?? actor.by)),
+			read("Bots", headers, (actor) =>
+				board.bots
+					.of(actor.for ?? actor.by)
+					.map((bot) => ({ ...bot, memory: board.docs.memory(bot.id)?.id ?? null })),
+			),
 		BotNames: (_, { headers }) => read("BotNames", headers, () => board.bots.names()),
 		BotDisconnect: ({ id }, { headers }) =>
 			change("BotDisconnect", headers, (actor) => board.disconnectBot(id, actor)),
@@ -260,11 +264,17 @@ export const handlers = (
 
 		DocList: ({ filter }, { headers }) => read("DocList", headers, () => board.docs.list(filter)),
 		DocGet: ({ id }, { headers }) =>
-			read("DocGet", headers, () => ({
+			read("DocGet", headers, (actor) => ({
 				doc: found(board.docs.get(id)),
 				under: underOf(found(board.docs.get(id)).home),
 				history: board.activity("doc", id),
-				outside: board.outside("doc", id).filter((field) => field !== "archived"),
+				outside: [
+					...board.outside("doc", id).filter((field) => field !== "archived" && field !== "body"),
+					// a bot's memory is its own words to everyone else, as an untrusted bot's are
+					...(board.outside("doc", id).includes("body") || board.docs.bornOutside(id, actor.by)
+						? ["body"]
+						: []),
+				],
 				versions: board.docs.versions(id),
 			})),
 		DocVersionGet: ({ id, digest }, { headers }) =>
