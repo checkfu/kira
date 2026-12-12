@@ -831,4 +831,15 @@ CREATE TRIGGER docs_removed_suggestions AFTER DELETE ON docs BEGIN
 	DELETE FROM suggestions WHERE doc = old.id;
 END;
 `,
+	`
+-- A suggestion is a record in history now, so a purge erases its row itself, before its doc's
+-- row goes: its hunks go with the suggestion, whoever removes it.
+-- Undoing a record's making archives it; for a suggestion that is withdrawing it, so it
+-- carries the mark, and the time of its last change, that every record does.
+ALTER TABLE suggestions ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE suggestions ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+CREATE TRIGGER suggestions_removed AFTER DELETE ON suggestions BEGIN
+	DELETE FROM suggestion_hunks WHERE suggestion = old.id;
+END;
+`,
 ]
