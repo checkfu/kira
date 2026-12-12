@@ -28,7 +28,16 @@ import {
 	turnsOf,
 } from "./Code.ts"
 import type { Turn } from "./Code.ts"
-import { CodeGet, CodeSessions, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
+import {
+	CodeGet,
+	CodeSessions,
+	failureText,
+	GetMe,
+	liveProjectsOf,
+	Machines,
+	Projects,
+} from "./Kira.ts"
+import type { Failure } from "./kira/Client.ts"
 import { AppRoute, codeSessionHref, projectHref } from "./routes.ts"
 import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { DISPLAY, statusOf } from "./CodeSidebar.ts"
@@ -312,6 +321,13 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 })
 
+/** How a start ended, as the home page hears it. */
+const started = Command.match({
+	onSuccess: ({ id }: { readonly id: string }) => CodeHomeMessage.CodeStarted({ id, error: null }),
+	onFailure: (failure: typeof Failure.Type) =>
+		CodeHomeMessage.CodeStarted({ id: null, error: failureText(failure) }),
+})
+
 /** How many of your latest sessions home lists under the composer. */
 const RECENT = 6
 
@@ -377,7 +393,7 @@ export const CodeHome = Html.component({
 								project: $.model.project,
 								machine: $.model.machine,
 								harness: $.model.harness,
-							}),
+							}).pipe(started),
 						)
 					}
 					const model = modelOf($.queries.models, $.model.model)
@@ -395,7 +411,7 @@ export const CodeHome = Html.component({
 							project: $.model.project,
 							harness: $.model.harness,
 							model,
-						}),
+						}).pipe(started),
 					)
 				},
 				CodeStarted: ({ id, error }) => {
@@ -544,6 +560,12 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	CodeRetried: { error: Schema.NullOr(Schema.String) },
 })
 
+/** How a message or a stop ended, as the session page hears it. */
+const sent = Command.match({
+	onSuccess: () => CodeSessionMessage.CodeSent({ error: null }),
+	onFailure: (error: string) => CodeSessionMessage.CodeSent({ error }),
+})
+
 /** One session: what you asked and what the agent did, live, and a composer to keep going. */
 export const CodeSession = Html.component({
 	name: "CodeSession",
@@ -620,14 +642,20 @@ export const CodeSession = Html.component({
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
 				SentMessage: ({ text }) =>
 					$.evolve({ error: null, latest: crypto.randomUUID() }).run(
-						SendCode.make({ id: $.props.id, text }),
+						SendCode.make({ id: $.props.id, text }).pipe(sent),
 					),
 				RequestedStop: () =>
-					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null })),
+					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
 				CodeSent: ({ error }) => $.evolve({ error }),
 				ClickedRetry: () =>
 					$.evolve({ error: null, retrying: true, now: Date.now() }).run(
-						RetryCode.make({ id: $.props.id }),
+						RetryCode.make({ id: $.props.id }).pipe(
+							Command.match({
+								onSuccess: () => CodeSessionMessage.CodeRetried({ error: null }),
+								onFailure: (failure: typeof Failure.Type) =>
+									CodeSessionMessage.CodeRetried({ error: failureText(failure) }),
+							}),
+						),
 					),
 				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null, now: Date.now() }),
 				Ticked: ({ now }) => $.evolve({ now }),

@@ -5,7 +5,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { channelName, CreateChannel } from "./Chat.ts"
-import { Channels, liveProjectsOf, Projects } from "./Kira.ts"
+import { Channels, failureText, liveProjectsOf, Projects } from "./Kira.ts"
+import type { Failure } from "./kira/Client.ts"
 import { AppRoute, channelHref, projectHref } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -113,9 +114,12 @@ export const ChatSidebar = Html.component({
 						? $.model
 						: $.evolve({ busy: true, error: null }).run(
 								CreateChannel.make({ title: $.model.name }).pipe(
-									Command.map(({ channel, error }) =>
-										ChatSidebarMessage.Created({ id: channel?.id ?? null, error }),
-									),
+									Command.match({
+										onSuccess: (channel) =>
+											ChatSidebarMessage.Created({ id: channel.id, error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatSidebarMessage.Created({ id: null, error: failureText(failure) }),
+									}),
 								),
 							),
 				// a new channel opens at once
