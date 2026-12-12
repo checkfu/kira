@@ -25,13 +25,15 @@ export const MessageFields = { body: MessageBody, resolved: Schema.Boolean }
 export const MessageField = Schema.Literals(["body", "archived", "resolved"])
 
 /**
- * What a comment in a doc is about: the words it quotes, and the place of their block when it
- * was made. A doc's body is text, so a block has no name that lasts: the words are found again
- * in the text, and the place only chooses between two blocks that say the same.
+ * What a comment in a doc is about: the words it quotes, the block they were in (its item in
+ * the doc's body, when the page that made the comment knew it), and that block's place then.
+ * All three are hints about a place, never checked against the doc: the words may be changed
+ * and the block deleted by the time anyone reads it, and a reader finds what is left.
  */
 export const Spot = Schema.Struct({
 	quote: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
 	at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+	item: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
 })
 export type Spot = typeof Spot.Type
 export type MessageField = typeof MessageField.Type
@@ -104,18 +106,22 @@ const AS_STORED = {
 	resolved: Flag,
 	spot: Schema.NullOr(Schema.String),
 	spotAt: Schema.NullOr(Schema.Int),
+	spotItem: Schema.NullOr(Schema.String),
 }
 const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED })
 const COLUMNS =
-	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, created_at AS createdAt, updated_at AS updatedAt, " +
+	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, created_at AS createdAt, updated_at AS updatedAt, " +
 	"(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt"
 /** A row as the message it is. */
-const shaped = <R extends typeof MessageRow.Type>({ spotAt, ...row }: R) => ({
+const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: R) => ({
 	...row,
 	archived: row.archived === 1,
 	resolved: row.resolved === 1,
-	spot: row.spot === null ? null : { quote: row.spot, at: spotAt ?? 0 },
+	spot:
+		row.spot === null
+			? null
+			: { quote: row.spot, at: spotAt ?? 0, ...(spotItem === null ? {} : { item: spotItem }) },
 })
 const TABLES = { issue: "issues", project: "projects", channel: "channels", doc: "docs" } as const
 const tableOf = (homeType: Value): string =>
@@ -262,8 +268,8 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					}
 					const author = actor.for ?? actor.by
 					sql.run(
-						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, spot_item, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						message.id,
 						message.homeType,
 						message.home,
@@ -273,6 +279,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 						message.body,
 						spot?.quote ?? null,
 						spot?.at ?? null,
+						spot?.item ?? null,
 						actor.at,
 						actor.at,
 					)
@@ -377,7 +384,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				FoundRow,
 				`SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
 					messages.author, messages.by, messages.body,
-					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt,
+					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt, messages.spot_item AS spotItem,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
 					COALESCE(issues.title, projects.title, channels.title, docs.title) AS homeTitle, issues.number AS homeNumber

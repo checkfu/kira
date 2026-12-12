@@ -166,4 +166,53 @@ describe("a doc's page", () => {
 			assert.include(text, "Inside words.")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
+
+	it("a comment follows its block: found by its words, told when they changed, gone with the block", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create(
+				{
+					id: "doc_a",
+					title: "Plan",
+					text: "Ship the list.\n\nThen the board.\n\nLast, the docs.\n",
+				},
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		// the doc's blocks have names on the board: each comment is made on one
+		const items = board.docs.editBody("doc_a", 0, [], person(BEA, 3), "read").items
+		const comment = (id: string, at: number, quote: string) =>
+			board.messages.post(
+				{
+					id,
+					homeType: "doc",
+					home: "doc_a",
+					body: `About ${quote}`,
+					spot: { quote, at, item: items[at]?.id ?? "" },
+				},
+				person(BEA, 4 + at),
+				`c${at}`,
+			)
+		comment("m0", 0, "the list")
+		comment("m1", 1, "the board")
+		comment("m2", 2, "the docs")
+		// since then: the second block was reworded and the third deleted
+		const doc = board.docs.get("doc_a")
+		board.docs.save(
+			"doc_a",
+			doc?.body ?? "",
+			"Ship the list.\n\nThen the cards.\n",
+			person(BEA, 9),
+			"k2",
+		)
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "the list" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "The words changed · the board" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Moved or gone · the docs" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
 })
