@@ -2,23 +2,36 @@ import type { CodeSession } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
+import type { Failure } from "./kira/Client.ts"
 import { mayMove } from "./CodeRows.ts"
 import {
 	BotNames,
 	Bots,
+	Channels,
 	CodeGet,
+	failureText,
 	GetMe,
 	liveProjectsOf,
 	Machines,
 	People,
+	PostMessage,
 	prefixShown,
 	Projects,
 } from "./Kira.ts"
 import { issueKey } from "./Issue.ts"
-import { channelHref, docHref, issueHref, projectHref } from "./routes.ts"
+import {
+	AppRoute,
+	channelHref,
+	codeSessionHref,
+	docHref,
+	issueHref,
+	projectHref,
+} from "./routes.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { LineState, TerminalView } from "./Terminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { terminal } from "./terminal.stylex.ts"
@@ -145,6 +158,10 @@ const styles = stylex.create({
 
 const TerminalPageMessage = UiSchema.TaggedEnum({
 	LineChanged: { line: LineState },
+	/** Say the session's address in this channel. */
+	SharedIn: { channel: Schema.String },
+	Shared: { channel: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	Navigated: {},
 })
 
 /** What to say of the line, in a few words. */
@@ -168,6 +185,10 @@ export const CodeTerminalPage = Html.component({
 		line: Schema.NullOr(LineState),
 		/** whether this page has shown the terminal live: then its last screen stays when it ends */
 		live: Schema.Boolean,
+		/** the channel it is being shared in, while the message is on its way */
+		sharing: Schema.Boolean,
+		/** why it could not be shared, until the next try */
+		shareError: Schema.NullOr(Schema.String),
 	}),
 	message: TerminalPageMessage,
 	queries: {
@@ -179,13 +200,45 @@ export const CodeTerminalPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		// every member's bots, by name: a watcher reads which bot asked too
 		named: { query: BotNames, args: () => ({}) },
+		channels: { query: Channels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ line: null, live: false }),
+	init: () => ({ line: null, live: false, sharing: false, shareError: null }),
 	update: ($, message) =>
 		TerminalPageMessage.match(message, {
 			LineChanged: ({ line }) =>
 				$.evolve({ line, live: $.model.live || (line.online && line.ended === null) }),
+			SharedIn: ({ channel }) => {
+				const title = Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.title
+				return $.model.sharing || title === undefined
+					? $.model
+					: $.evolve({ sharing: true, shareError: null }).run(
+							PostMessage.make({
+								message: {
+									homeType: "channel",
+									home: channel,
+									// its name and its address: the address draws as the session's chip
+									body: `${title} ${codeSessionHref($.props.id)}`,
+								},
+							}).pipe(
+								Command.match({
+									onSuccess: () => TerminalPageMessage.Shared({ channel, error: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										TerminalPageMessage.Shared({ channel: null, error: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			// said: the person is taken to where it was said, to add words of their own
+			Shared: ({ channel, error }) =>
+				channel === null
+					? $.evolve({ sharing: false, shareError: error })
+					: $.evolve({ sharing: false, shareError: null }).run(
+							Router.push(AppRoute, AppRoute.Channel({ params: { id: channel } })).pipe(
+								Command.as(TerminalPageMessage.Navigated()),
+							),
+						),
+			Navigated: () => $.model,
 		}),
 	head: ($) => {
 		const title = Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.title ?? ""
@@ -244,6 +297,9 @@ export const CodeTerminalPage = Html.component({
 				)
 			}
 		}
+		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => []).filter(
+			(channel) => !channel.archived,
+		)
 		const machineName = machine?.name ?? "its machine"
 		const up = model.line?.online ?? machine?.online === true
 		const person =
@@ -274,7 +330,28 @@ export const CodeTerminalPage = Html.component({
 							h.span.attrs(sx(styles.dot, up && styles.dotLive)),
 							harnessLabel(card.harness),
 						),
+				card !== undefined &&
+					channels.length > 0 &&
+					Menu(h, {
+						key: "share",
+						props: {
+							label: "Share in chat",
+							title: "Share in chat",
+							emphasis: "ghost",
+							size: "sm",
+							entries: channels.map((channel) => ({
+								_tag: "Item" as const,
+								value: channel.id,
+								label: `# ${channel.title}`,
+							})),
+						},
+						onEmit: only({
+							RequestedPick: ({ value }) => TerminalPageMessage.SharedIn({ channel: value }),
+						}),
+					}),
 			),
+			model.shareError !== null &&
+				h.p.attrs({ role: "alert", ...sx(styles.discussed) }).children(model.shareError),
 			homes.size > 0 &&
 				h.nav.attrs({ "aria-label": "Discussed in", ...sx(styles.discussed) }).children(
 					h.span.children("Discussed in"),
