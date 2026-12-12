@@ -185,7 +185,14 @@ describe("A hosted session's page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
 					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
-						.loaded("detail", { session, history: [], asked: null, discussed: [], issue: null })
+						.loaded("detail", {
+							session,
+							history: [],
+							asked: null,
+							discussed: [],
+							issue: null,
+							pullRequests: [],
+						})
 						.loaded("projects", [])
 						.loaded("bots", [])
 						.loaded("named", [])
@@ -200,6 +207,55 @@ describe("A hosted session's page", () => {
 						.click(HtmlLocator.role("button", { name: "End for good" }))
 						.expectExact(EndCode.make({ id: "code_one" }).pipe(ended))
 						.resolve(EndCode, undefined)
+				}),
+			),
+		)
+	})
+
+	it("shows its newest pull request beside it, a link out with how it stands", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEA, 2),
+			"s1",
+		)
+		const session = board.code.get("code_one")
+		if (session === undefined) {
+			throw new Error("The session was not made.")
+		}
+		const chip = HtmlLocator.role("link", { name: "Pull request #7, open, on GitHub" })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("detail", {
+							session,
+							history: [],
+							asked: null,
+							discussed: [],
+							issue: null,
+							pullRequests: [
+								{
+									id: "acme/web#7",
+									repo: "acme/web",
+									number: 7,
+									title: "Make login work",
+									url: "https://github.com/acme/web/pull/7",
+									state: "open",
+									session: "code_one",
+									outside: true,
+								},
+							],
+						})
+						.loaded("projects", [])
+						.loaded("bots", [])
+						.loaded("named", [])
+						.expectMount(DialogFrame({}))
+						.expect(chip)
+						.toHaveAttribute("href", "https://github.com/acme/web/pull/7")
+						.expect(chip)
+						.toHaveText("#7 open")
 				}),
 			),
 		)

@@ -86,6 +86,7 @@ import {
 	IssueGroup,
 } from "./Issues.ts"
 import { Change, Id, Title } from "./Values.ts"
+import { PullRequest } from "./PullRequests.ts"
 import { Backup } from "./Backup.ts"
 
 /**
@@ -188,6 +189,8 @@ export class IssueGet extends Rpc.make("IssueGet", {
 		subIssues: Schema.Array(SubIssue),
 		/** the links it is an end of, on and off: history names the other end through them */
 		links: Schema.Array(LinkShown),
+		/** the pull requests that say they fix it, as the code host told of them; their titles are outside text */
+		pullRequests: Schema.Array(PullRequest),
 	}),
 	error: Refused,
 }) {}
@@ -442,6 +445,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		discussed: Schema.Array(MessageFound),
 		/** The issue it works on, as it stands; null if none, or once that issue is purged. */
 		issue: Schema.NullOr(IssueRef),
+		/** The pull requests from its branch, as the code host told of them; their titles are outside text. */
+		pullRequests: Schema.Array(PullRequest),
 	}),
 	error: Refused,
 }) {}

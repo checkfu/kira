@@ -8,6 +8,7 @@ An open source issue tracker, with bots, that runs in your Cloudflare account.
 - [Bun](https://bun.sh).
 - For Code only: a coding tool you are already signed in to (Claude Code or Codex) on a computer of your own. Kira holds no keys for it. The rest of Kira runs without one.
 - For Code's hosted sessions only: a [Checkfu](https://github.com/checkfu/checkfu) deployment of your own, with its address and an API key set as `CHECKFU_URL` and `CHECKFU_API_KEY`. Model keys stay in Checkfu. Without the two settings Kira runs as it does and says that hosted sessions are not set up.
+- For pull requests to move issues only: a webhook on the project's repository and its secret set as `GITHUB_WEBHOOK_SECRET` (see `.env.example`). A pull request whose description says "Fixes KIR-12" moves that issue forward as it opens and merges. Without the setting nothing listens for pull requests.
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 

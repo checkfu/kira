@@ -1,0 +1,204 @@
+import { makeBoard } from "@kira/board/Board"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as Option from "effect/Option"
+import * as Redacted from "effect/Redacted"
+import { createHmac } from "node:crypto"
+import { DatabaseSync } from "node:sqlite"
+import { GITHUB_HOOK_PATH, HOOK_BODY_MOST, makeGitHubHook } from "../src/GitHubHook.ts"
+
+// The code host's webhook: signed with the workspace's secret over its bytes as
+// they came, or nothing in it is read.
+
+const ADA = "ada@example.com"
+const SECRET = "it is a secret"
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+const signed = (body: string, secret = SECRET) =>
+	`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`
+
+const delivery = (over: { repo?: string; body?: string; merged?: boolean; state?: string } = {}) =>
+	JSON.stringify({
+		action: "opened",
+		pull_request: {
+			number: 7,
+			title: "Make login work",
+			html_url: "https://github.com/acme/web/pull/7",
+			state: over.state ?? "open",
+			merged: over.merged ?? false,
+			body: over.body ?? "Fixes KIR-1",
+			head: { ref: "feature" },
+		},
+		repository: { full_name: over.repo ?? "acme/web" },
+	})
+
+const setUp = (secret: string | null = SECRET) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.projects.create({ id: "p1", title: "Web" }, person(ADA, 2), "p1")
+	board.projects.edit("p1", "repo", null, "https://github.com/acme/web", person(ADA, 2), "p1r")
+	board.issues.file({ id: "i1", title: "One", project: "p1", status: "todo" }, person(ADA, 3), "i1")
+	const hook = makeGitHubHook(
+		board,
+		secret === null ? Option.none() : Option.some(Redacted.make(secret)),
+	)
+	const send = (
+		body: string | ReadableStream<Uint8Array>,
+		headers: Record<string, string>,
+		method = "POST",
+	) =>
+		hook.pipe(
+			Effect.provideService(
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request(`https://kira.internal${GITHUB_HOOK_PATH}`, {
+						method,
+						headers,
+						...(method === "POST" ? { body, duplex: "half" } : {}),
+					}),
+				),
+			),
+		)
+	const pullRequest = (body: string, id = "d1", event = "pull_request") =>
+		send(body, {
+			"x-github-event": event,
+			"x-github-delivery": id,
+			"x-hub-signature-256": signed(body),
+		})
+	return { board, send, pullRequest, status: () => board.issues.get("i1")?.status }
+}
+
+describe("the code host's webhook", () => {
+	it.effect("is not there until the workspace is given a secret", () =>
+		Effect.gen(function* () {
+			const { pullRequest, status } = setUp(null)
+			assert.strictEqual((yield* pullRequest(delivery())).status, 404)
+			assert.strictEqual(status(), "todo")
+			// a blank secret is none
+			const blank = setUp("")
+			assert.strictEqual((yield* blank.pullRequest(delivery())).status, 404)
+		}),
+	)
+
+	it.effect("moves a fixed issue for a signed pull request on the project's repository", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest, status } = setUp()
+			const answer = yield* pullRequest(delivery())
+			assert.strictEqual(answer.status, 202)
+			assert.strictEqual(status(), "in_progress")
+			const merged = yield* pullRequest(delivery({ state: "closed", merged: true }), "d2")
+			assert.strictEqual(merged.status, 202)
+			assert.strictEqual(status(), "done")
+			assert.strictEqual(board.pullRequests.fixing("i1")[0]?.state, "merged")
+		}),
+	)
+
+	it.effect(
+		"reads nothing of an unsigned call, one signed wrong, or one changed after it was signed",
+		() =>
+			Effect.gen(function* () {
+				const { send, status } = setUp()
+				const body = delivery()
+				const event = { "x-github-event": "pull_request", "x-github-delivery": "d1" }
+				assert.strictEqual((yield* send(body, event)).status, 401)
+				assert.strictEqual(
+					(yield* send(body, { ...event, "x-hub-signature-256": signed(body, "another secret") }))
+						.status,
+					401,
+				)
+				assert.strictEqual(
+					(yield* send(`${body} `, { ...event, "x-hub-signature-256": signed(body) })).status,
+					401,
+				)
+				assert.strictEqual(
+					(yield* send(body, { ...event, "x-hub-signature-256": "sha256=zz" })).status,
+					401,
+				)
+				assert.strictEqual(
+					(yield* send(body, { ...event, "x-hub-signature-256": signed(body).slice(7) })).status,
+					401,
+				)
+				// not JSON and unsigned: refused for its signature, so it was never parsed
+				assert.strictEqual((yield* send("{not json", event)).status, 401)
+				assert.strictEqual(status(), "todo")
+			}),
+	)
+
+	it.effect("reads only pull requests, and answers GitHub's ping", () =>
+		Effect.gen(function* () {
+			const { pullRequest, status } = setUp()
+			assert.strictEqual((yield* pullRequest(delivery(), "d1", "push")).status, 202)
+			assert.strictEqual(status(), "todo")
+			assert.strictEqual((yield* pullRequest("{}", "d2", "ping")).status, 200)
+			// signed but not a pull request
+			assert.strictEqual((yield* pullRequest("{}", "d3")).status, 400)
+		}),
+	)
+
+	it.effect("moves nothing for a different repository", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest, status } = setUp()
+			assert.strictEqual((yield* pullRequest(delivery({ repo: "evil/web" }))).status, 202)
+			assert.strictEqual(status(), "todo")
+			assert.deepStrictEqual(board.pullRequests.fixing("i1"), [])
+		}),
+	)
+
+	it.effect("moves nothing twice for a replay, under its own delivery id or a new one", () =>
+		Effect.gen(function* () {
+			const { board, pullRequest } = setUp()
+			yield* pullRequest(delivery())
+			const lines = board.history("issue", "i1").length
+			const again = yield* pullRequest(delivery())
+			assert.strictEqual(again.status, 202)
+			// the same news under a new id: its moves are keyed by what they are
+			yield* pullRequest(delivery(), "d9")
+			assert.strictEqual(board.history("issue", "i1").length, lines)
+		}),
+	)
+
+	it.effect("refuses a body past the most, whether it says its length or not", () =>
+		Effect.gen(function* () {
+			const { send, status } = setUp()
+			const heavy = `${delivery()}${" ".repeat(HOOK_BODY_MOST)}`
+			const headers = {
+				"x-github-event": "pull_request",
+				"x-github-delivery": "d1",
+				"x-hub-signature-256": signed(heavy),
+			}
+			assert.strictEqual((yield* send(heavy, headers)).status, 413)
+			// in chunks, with no length said
+			const bytes = new TextEncoder().encode(heavy)
+			const chunked = new ReadableStream<Uint8Array>({
+				start(controller) {
+					for (let at = 0; at < bytes.length; at += 64_000) {
+						controller.enqueue(bytes.slice(at, at + 64_000))
+					}
+					controller.close()
+				},
+			})
+			assert.strictEqual((yield* send(chunked, headers)).status, 413)
+			assert.strictEqual(status(), "todo")
+		}),
+	)
+
+	it.effect("takes only POST", () =>
+		Effect.gen(function* () {
+			const { send } = setUp()
+			assert.strictEqual((yield* send("", {}, "GET")).status, 405)
+		}),
+	)
+})

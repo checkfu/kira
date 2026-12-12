@@ -17,6 +17,9 @@ export const FRAME_HEADERS = {
  * says nothing (an old browser reading, a script with no page) passes the
  * read; a command must say it came from Kira's own page.
  */
+/** Where the code host's webhook comes in: signed, never from a page. See the server's GitHubHook.ts. */
+export const GITHUB_HOOK_PATH = "/api/code/github"
+
 export const fromAnotherSite = (request: {
 	readonly method: string
 	readonly url: string

@@ -1022,4 +1022,27 @@ CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
 	DELETE FROM design_versions WHERE file = old.id;
 END;
 `,
+	`
+-- A pull request the code host told of, on a project's repository: what it is called, where,
+-- and how it stands. A reading, as a session's standing is: no history of its own. The issues
+-- its body says it fixes are kept beside it; the moves they make are the issues' own history.
+CREATE TABLE code_changes (
+	id TEXT PRIMARY KEY,
+	repo TEXT NOT NULL,
+	number INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	url TEXT NOT NULL,
+	state TEXT NOT NULL,
+	session TEXT,
+	opened_at INTEGER NOT NULL,
+	at INTEGER NOT NULL
+);
+CREATE INDEX code_changes_session ON code_changes (session) WHERE session IS NOT NULL;
+CREATE TABLE code_change_fixes (
+	change TEXT NOT NULL,
+	issue TEXT NOT NULL,
+	PRIMARY KEY (change, issue)
+);
+CREATE INDEX code_change_fixes_issue ON code_change_fixes (issue);
+`,
 ]
