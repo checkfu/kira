@@ -69,6 +69,39 @@ describe("files", () => {
 		refused("NotFound", () => files.attach("g", "issue", "t", at(ADA, 22), "a4"))
 	})
 
+	it("a doc carries files, a page and a design file alike; a purged doc takes them, a backup keeps them", () => {
+		const made = board()
+		made.docs.create({ id: "d", title: "Plan", text: "" }, at(ADA, 3), "kd")
+		made.docs.create({ id: "g", kind: "design", title: "Screens", text: "" }, at(ADA, 3), "kg")
+		for (const [file, doc] of [
+			["f1", "d"],
+			["f2", "g"],
+		] as const) {
+			made.files.begin(png(file), `blob-${file}`, at(ADA, 10))
+			assert.isFalse(made.files.attachedTo("doc", doc, file))
+			made.files.attach(file, "doc", doc, at(ADA, 11), `a-${file}`)
+			assert.isTrue(made.files.attachedTo("doc", doc, file))
+		}
+		// attached to that doc and no other; an archived file is not attached to anything
+		assert.isFalse(made.files.attachedTo("doc", "g", "f1"))
+		assert.isFalse(made.files.attachedTo("issue", "d", "f1"))
+		assert.deepStrictEqual(
+			made.files.of("doc", "d").map((file) => file.name),
+			["f1.png"],
+		)
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.isTrue(copy.files.attachedTo("doc", "d", "f1"))
+		made.files.edit("f2", false, true, at(ADA, 12), "e1")
+		assert.isFalse(made.files.attachedTo("doc", "g", "f2"))
+		// everyone reads a doc's file; the doc purged, the file is gone with it
+		assert.strictEqual(made.files.bytesOf("f1", at(BEN, 13)).file.name, "f1.png")
+		made.docs.edit("d", "archived", false, true, at(ADA, 14), "ka")
+		made.docs.purge("d", at(ADA, 15), "kp")
+		refused("NotFound", () => made.files.bytesOf("f1", at(ADA, 16)))
+		assert.isFalse(made.files.attachedTo("doc", "d", "f1"))
+	})
+
 	it("an upload nobody attaches within the hour is forgotten, and its bytes are handed over to delete", () => {
 		const { files } = board()
 		files.begin(png("late"), "blob-late", at(ADA, 10))
