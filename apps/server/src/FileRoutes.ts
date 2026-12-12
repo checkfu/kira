@@ -1,4 +1,3 @@
-import type * as Cloudflare from "@alchemy.run/cloudflare"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
@@ -7,6 +6,7 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
+import type * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
 import { Answered, askBoard } from "./Answered.ts"
 
@@ -23,14 +23,29 @@ import { Answered, askBoard } from "./Answered.ts"
  * the board; one nobody attaches within the hour is deleted.
  */
 
-type Bucket = Cloudflare.R2.ReadWriteBucketClient
+/** What the routes need of the bucket: to keep bytes under a key, read them back, and delete them. */
+export interface FileBucket<E, R, BodyE> {
+	readonly put: (
+		key: string,
+		bytes: HttpServerRequest["stream"],
+		how: {
+			readonly contentLength: number
+			readonly sha256: string
+			readonly httpMetadata: { readonly contentType: string }
+		},
+	) => Effect.Effect<{ readonly size: number }, E, R>
+	readonly get: (
+		key: string,
+	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E, R>
+	readonly delete: (keys: Array<string>) => Effect.Effect<void, E, R>
+}
 const FILE_ROUTE = /^\/api\/files\/([A-Za-z0-9_-]{1,64})$/u
 /** Kinds a browser may show in the page: pictures that cannot run script. Everything else downloads. */
 const SHOWN = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
 /** A name safe inside a header: what is left is letters, digits and a few marks. */
 const headerName = (name: string) => encodeURIComponent(name).replaceAll("'", "%27")
 
-export const makeFileRoutes = (board: Board, bucket: Bucket) => {
+export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, R, BodyE>) => {
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest

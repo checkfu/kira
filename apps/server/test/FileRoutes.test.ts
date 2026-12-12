@@ -1,0 +1,164 @@
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER } from "@kira/board/Handlers"
+import type { Sql } from "@kira/board/Sql"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Option from "effect/Option"
+import * as Stream from "effect/Stream"
+import { SecureRandom } from "effect/crypto"
+import { createHash } from "node:crypto"
+import { DatabaseSync } from "node:sqlite"
+import { makeFileRoutes } from "../src/FileRoutes.ts"
+
+const ADA = "ada@example.com"
+const EVE = "eve@example.com"
+
+const memory = (): Sql => {
+	const database = new DatabaseSync(":memory:")
+	return {
+		all: (query, ...binds) => database.prepare(query).all(...binds),
+		run: (query, ...binds) => {
+			database.prepare(query).run(...binds)
+		},
+		atomically: (work) => work(),
+	}
+}
+
+const bytesOf = (stream: HttpServerRequest.HttpServerRequest["stream"]) =>
+	Effect.map(Stream.runCollect(stream), (chunks) => Buffer.concat([...chunks]))
+
+/** A bucket in memory that, like the real one, refuses bytes that do not hash to what was said. */
+const bucketOf = (held: Map<string, Buffer>) => ({
+	put: (
+		key: string,
+		bytes: HttpServerRequest.HttpServerRequest["stream"],
+		how: { readonly contentLength: number; readonly sha256: string },
+	) =>
+		Effect.flatMap(bytesOf(bytes), (all) =>
+			createHash("sha256").update(all).digest("hex") === how.sha256
+				? Effect.sync(() => {
+						held.set(key, all)
+						return { size: all.length }
+					})
+				: Effect.fail("wrong digest"),
+		),
+	get: (key: string) =>
+		Effect.sync(() => {
+			const all = held.get(key)
+			return all === undefined ? null : { body: Stream.make(new Uint8Array(all)) }
+		}),
+	delete: (keys: Array<string>) =>
+		Effect.sync(() => {
+			for (const key of keys) {
+				held.delete(key)
+			}
+		}),
+})
+
+const setUp = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	const held = new Map<string, Buffer>()
+	const files = makeFileRoutes(board, bucketOf(held))
+	const ask = (
+		method: string,
+		path: string,
+		as: string | undefined,
+		body?: Buffer,
+	): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
+		Option.getOrThrow(files.route(new URL(path, "http://kira").pathname, method)).pipe(
+			Effect.provideService(
+				HttpServerRequest.HttpServerRequest,
+				HttpServerRequest.fromWeb(
+					new Request(`http://kira${path}`, {
+						method,
+						headers: {
+							...(as === undefined ? {} : { [ACTOR_HEADER]: as }),
+							...(body === undefined ? {} : { "content-length": String(body.length) }),
+						},
+						...(body === undefined ? {} : { body: new Uint8Array(body) }),
+					}),
+				),
+			),
+			Effect.provide(SecureRandom.layerWebCrypto),
+		)
+	const put = (id: string, name: string, kind: string, body: Buffer, as?: string, said = body) =>
+		ask(
+			"PUT",
+			`/api/files/${id}?name=${encodeURIComponent(name)}&kind=${encodeURIComponent(kind)}&digest=${createHash("sha256").update(said).digest("hex")}`,
+			as,
+			body,
+		)
+	return { board, held, files, ask, put }
+}
+
+const PNG = Buffer.from("not really a picture")
+
+describe("a file's bytes", () => {
+	it.effect("are kept for a member under a key of the server's own, and read back the same", () =>
+		Effect.gen(function* () {
+			const { held, ask, put } = setUp()
+			assert.strictEqual((yield* put("file_1", "shot.png", "image/png", PNG, ADA)).status, 201)
+			assert.deepStrictEqual([...held.values()], [PNG])
+			assert.isFalse([...held.keys()].some((key) => key.includes("file_1")))
+
+			const read = yield* ask("GET", "/api/files/file_1", ADA)
+			assert.strictEqual(read.status, 200)
+			assert.strictEqual(read.headers["content-disposition"], "inline; filename*=UTF-8''shot.png")
+			assert.strictEqual(read.headers["x-content-type-options"], "nosniff")
+			assert.strictEqual(read.headers["content-security-policy"], "default-src 'none'; sandbox")
+			assert.strictEqual(read.headers["cache-control"], "private, no-store")
+		}),
+	)
+
+	it.effect("that could run as a page are only ever downloaded", () =>
+		Effect.gen(function* () {
+			const { ask, put } = setUp()
+			const page = Buffer.from("<script>alert(1)</script>")
+			assert.strictEqual((yield* put("file_2", "a'b.html", "text/html", page, ADA)).status, 201)
+			const read = yield* ask("GET", "/api/files/file_2", ADA)
+			assert.strictEqual(
+				read.headers["content-disposition"],
+				"attachment; filename*=UTF-8''a%27b.html",
+			)
+			assert.strictEqual(read.headers["content-type"], "application/octet-stream")
+		}),
+	)
+
+	it.effect("are refused to someone signed out and to someone who is not a member", () =>
+		Effect.gen(function* () {
+			const { held, ask, put } = setUp()
+			assert.strictEqual((yield* put("file_3", "shot.png", "image/png", PNG)).status, 401)
+			assert.notStrictEqual((yield* put("file_3", "shot.png", "image/png", PNG, EVE)).status, 201)
+			assert.strictEqual(held.size, 0)
+
+			assert.strictEqual((yield* put("file_4", "shot.png", "image/png", PNG, ADA)).status, 201)
+			assert.strictEqual((yield* ask("GET", "/api/files/file_4", undefined)).status, 401)
+			assert.notStrictEqual((yield* ask("GET", "/api/files/file_4", EVE)).status, 200)
+		}),
+	)
+
+	it.effect("that are not what was described are not kept, and the file is forgotten", () =>
+		Effect.gen(function* () {
+			const { board, held, ask, put } = setUp()
+			const other = Buffer.from("something else")
+			assert.strictEqual(
+				(yield* put("file_5", "shot.png", "image/png", PNG, ADA, other)).status,
+				400,
+			)
+			assert.strictEqual(held.size, 0)
+			assert.isUndefined(board.files.get("file_5"))
+			assert.strictEqual((yield* ask("GET", "/api/files/file_5", ADA)).status, 404)
+		}),
+	)
+
+	it("answers only its own paths and methods", () => {
+		const { files } = setUp()
+		assert.isTrue(Option.isNone(files.route("/api/files", "GET")))
+		assert.isTrue(Option.isNone(files.route("/api/files/a/b", "GET")))
+		assert.isTrue(Option.isNone(files.route("/api/files/file_1", "DELETE")))
+	})
+})
