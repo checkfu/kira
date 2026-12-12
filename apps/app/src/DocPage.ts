@@ -16,7 +16,7 @@ import {
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record } from "./RecordPage.ts"
-import { docHref, docsHref, issueHref, projectHref } from "./routes.ts"
+import { designHref, designsHref, docHref, docsHref, issueHref, projectHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { issueKey } from "./Issue.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -68,6 +68,23 @@ export const DocPage = Html.component({
 	view: (h) => {
 		const props = h.props
 		const doc = docOf(h.queries.detail)
+		// a design file has its own page: a notice about one, opened here, leads to it
+		if (doc?.kind === "design") {
+			return Page(
+				h,
+				{
+					trail: [
+						{ label: "Designs", href: designsHref() },
+						{ label: doc.title, href: designHref(doc.id) },
+					],
+				},
+				PageColumn(
+					h,
+					{ width: "reading" },
+					h.p.children(h.a.attrs({ href: designHref(doc.id) }).children(`Open ${doc.title}`)),
+				),
+			)
+		}
 		// a doc that is here draws its own page: its bar carries the doc's actions
 		if (doc !== undefined) {
 			const project = projectsOf(h.queries.projects).find((p) => p.id === doc.project)
