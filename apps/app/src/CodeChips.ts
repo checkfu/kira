@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel, MachinesOnline } from "./Code.ts"
+import { lifeWords } from "./CodeRows.ts"
 import { Machines, TeamCodeSessions } from "./Kira.ts"
 import { codeSessionHref, machineHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -72,13 +73,6 @@ export const codeRuns = (text: string): ReadonlyArray<CodeRun> => {
 	return runs
 }
 
-const STATE_WORDS = {
-	working: "working",
-	waiting: "needs its person",
-	idle: "idle",
-	ended: "ended",
-} as const
-
 /** One chip: a session, or a machine. It reads what the Code screens read, so it costs no call of its own. */
 export const CodeChip = Html.component({
 	name: "CodeChip",
@@ -115,14 +109,19 @@ export const CodeChip = Html.component({
 		const session = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => []).find(
 			(each) => each.id === h.props.id,
 		)
-		const state = session?.state ?? null
+		const life = session?.life
+		const standing = life?._tag === "Running" ? life.standing : null
 		const where = machines.find((each) => each.id === session?.machine)?.name
 		return h.a.attrs({ href: codeSessionHref(h.props.id), ...sx(styles.chip) }).children(
 			h.span.attrs({
 				"aria-hidden": "true",
 				...sx(
 					styles.dot,
-					state === "working" ? styles.live : state === "waiting" ? styles.asks : styles.quiet,
+					standing === "working"
+						? styles.live
+						: standing === "waiting"
+							? styles.asks
+							: styles.quiet,
 				),
 			}),
 			h.span.attrs(sx(styles.name)).children(session?.title || "A Code session"),
@@ -132,7 +131,7 @@ export const CodeChip = Html.component({
 					session === undefined
 						? ""
 						: [
-								state === null ? harnessLabel(session.harness) : STATE_WORDS[state],
+								lifeWords(session.life) ?? harnessLabel(session.harness),
 								where === undefined ? null : `on ${where}`,
 							]
 								.filter((word) => typeof word === "string" && word !== "")

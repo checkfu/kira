@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Agents.ts"
 import { makeBoard } from "../src/Board.ts"
+import { terminalIn } from "../src/CodeSessions.ts"
 import { migrate } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -108,8 +109,8 @@ describe("code sessions", () => {
 		)
 		const kept = code.get("mine")
 		assert.deepStrictEqual(
-			[kept?.machine, kept?.terminal, kept?.state, kept?.askedIn, kept?.prompt, kept?.createdAt],
-			[MINI.id, "t7", "idle", "m1", "Fix it", 5],
+			[kept?.machine, kept?.life, kept?.askedIn, kept?.prompt, kept?.createdAt],
+			[MINI.id, { _tag: "Running", terminal: "t7", standing: "idle" }, "m1", "Fix it", 5],
 		)
 		// the columns are gone from what a backup holds
 		const [row] = backup().tables["code_sessions"] ?? []
@@ -140,8 +141,8 @@ describe("code sessions", () => {
 			const { code } = withMachines()
 			const opened = code.start(ON_MINI, ada(), "k1")
 			assert.deepStrictEqual(
-				[opened.owner, opened.machine, opened.terminal, opened.prompt],
-				[ADA, MINI.id, null, null],
+				[opened.owner, opened.machine, opened.life, opened.prompt],
+				[ADA, MINI.id, { _tag: "Starting" }, null],
 			)
 			assert.deepStrictEqual(code.start(ON_MINI, ada(), "k2"), opened)
 			// with the first thing to ask, when the person wrote one in Kira
@@ -170,8 +171,9 @@ describe("code sessions", () => {
 			code.start(ON_MINI, ada(), "k1")
 			refused("NotYours", () => code.placed("m1", "t7", bob, "k2"))
 			refused("BadInput", () => code.placed("m1", "not a terminal", ada(), "k3"))
-			assert.strictEqual(code.placed("m1", "t7", ada(), "k4").terminal, "t7")
-			assert.strictEqual(code.placed("m1", "t7", ada(), "k5").terminal, "t7")
+			const running = { _tag: "Running", terminal: "t7", standing: null } as const
+			assert.deepStrictEqual(code.placed("m1", "t7", ada(), "k4").life, running)
+			assert.deepStrictEqual(code.placed("m1", "t7", ada(), "k5").life, running)
 			refused("IdTaken", () => code.placed("m1", "t8", ada(), "k6"))
 		})
 
@@ -214,29 +216,43 @@ describe("code sessions", () => {
 			// a start that failed on the machine ends the session, with no terminal ever
 			code.start({ ...ON_MINI, id: "m7" }, ada(), "k7")
 			const failed = code.told("m7", "ended", ada(), 5, "tool_missing")
-			assert.deepStrictEqual(
-				[failed.state, failed.terminal, failed.startFailed],
-				["ended", null, "tool_missing"],
-			)
+			const missing = { _tag: "NotStarted", why: "tool_missing" } as const
+			assert.deepStrictEqual(failed.life, missing)
 			// said again with another word, the first stands: it ended once
-			assert.strictEqual(code.told("m7", "ended", ada(), 6, "other").startFailed, "tool_missing")
+			assert.deepStrictEqual(code.told("m7", "ended", ada(), 6, "other").life, missing)
+			// it never started: it stands no way, and there is no terminal to give it now
+			refused("BadInput", () => code.told("m7", "working", ada(), 6))
+			refused("BadInput", () => code.placed("m7", "t9", ada(), "k9"))
 			// a machine that gives no word, as an older connector does, means "other"
 			code.start({ ...ON_MINI, id: "m8" }, ada(), "k8")
-			assert.strictEqual(code.told("m8", "ended", ada(), 5).startFailed, "other")
+			assert.deepStrictEqual(code.told("m8", "ended", ada(), 5).life, {
+				_tag: "NotStarted",
+				why: "other",
+			})
 			code.placed("m1", "t7", ada(), "k2")
-			assert.strictEqual(code.get("m1")?.state, null)
-			assert.strictEqual(code.told("m1", "waiting", ada(), 6).state, "waiting")
+			assert.deepStrictEqual(code.get("m1")?.life, {
+				_tag: "Running",
+				terminal: "t7",
+				standing: null,
+			})
+			assert.deepStrictEqual(code.told("m1", "waiting", ada(), 6).life, {
+				_tag: "Running",
+				terminal: "t7",
+				standing: "waiting",
+			})
 			// the session's own person only
 			refused("NotYours", () => code.told("m1", "idle", bob, 7))
 			// one that had its terminal and ended did not fail to start, whatever is said
 			const ended = code.told("m1", "ended", ada(), 8, "other")
-			assert.deepStrictEqual([ended.state, ended.startFailed], ["ended", null])
-			assert.strictEqual(code.told("m1", "working", ada(), 9).state, "ended")
+			assert.deepStrictEqual(ended.life, { _tag: "Ended", terminal: "t7" })
+			assert.deepStrictEqual(code.told("m1", "working", ada(), 9).life, ended.life)
+			// a terminal ends once, and is never another's
+			refused("IdTaken", () => code.placed("m1", "t8", ada(), "k10"))
 			// it goes with a backup, and a backup from before it was kept still restores
 			const taken = backup()
 			const copy = makeBoard(memory())
 			copy.restore(taken)
-			assert.strictEqual(copy.code.get("m1")?.state, "ended")
+			assert.deepStrictEqual(copy.code.get("m1")?.life, ended.life)
 			const older = makeBoard(memory())
 			older.restore({
 				...taken,
@@ -247,11 +263,38 @@ describe("code sessions", () => {
 					),
 				},
 			})
-			assert.strictEqual(older.code.get("m1")?.state, null)
-			assert.strictEqual(copy.code.get("m7")?.startFailed, "tool_missing")
-			assert.strictEqual(older.code.get("m7")?.startFailed, null)
+			assert.deepStrictEqual(older.code.get("m1")?.life, {
+				_tag: "Running",
+				terminal: "t7",
+				standing: null,
+			})
+			assert.deepStrictEqual(copy.code.get("m7")?.life, missing)
+			assert.deepStrictEqual(older.code.get("m7")?.life, { _tag: "Starting" })
 			// a reading, not a change: no history line
 			assert.ok(!history("code_session", "m1").some((line) => line.field === "state"))
+		})
+
+		it("leaves out a session whose columns hold no life, and says which", () => {
+			const sql = memory()
+			const said: Array<string> = []
+			const { code, people, machines } = makeBoard(sql, (line) => said.push(line))
+			people.join(ADA, "Ada", person(ADA, 1))
+			machines.connect(MINI, ada())
+			code.start(ON_MINI, ada(), "k1")
+			code.start({ ...ON_MINI, id: "m2", title: "Second" }, ada(), "k2")
+			// what nothing here writes: at work, with no terminal to be at work in
+			sql.run("UPDATE code_sessions SET state = 'working' WHERE id = 'm2'")
+			assert.deepStrictEqual(
+				code.list(ADA, {}, { take: 10 }).entries.map((each) => each.id),
+				["m1"],
+			)
+			assert.strictEqual(code.get("m2"), undefined)
+			assert.deepStrictEqual(
+				code.onMachine(MINI.id).map((each) => each.id),
+				["m1"],
+			)
+			assert.ok(said.every((line) => line.includes("m2")))
+			assert.strictEqual(said.length, 3)
 		})
 
 		it("tells a machine its live sessions, and the server every live session", () => {
@@ -262,7 +305,7 @@ describe("code sessions", () => {
 			code.placed("m1", "t7", ada(), "k4")
 			code.edit("m2", "archived", false, true, ada(), "k5")
 			assert.deepStrictEqual(
-				code.onMachine(MINI.id).map((each) => [each.id, each.terminal]),
+				code.onMachine(MINI.id).map((each) => [each.id, terminalIn(each.life)]),
 				[["m1", "t7"]],
 			)
 			// live: not archived, on a machine that stands, with its terminal once it has one

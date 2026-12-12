@@ -66,7 +66,11 @@ const collapseImports = <A extends { readonly door: string }>(lines: ReadonlyArr
 	})
 }
 
-export const makeBoard = (sql: Sql) => {
+/**
+ * `said` hears what the board has no one to refuse to: a stored row it had to
+ * leave out of an answer. Whoever holds the board says where that goes.
+ */
+export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
 	const people = makePeople(sql)
 	const agents = makeAgents(sql, people)
@@ -105,7 +109,7 @@ export const makeBoard = (sql: Sql) => {
 	const projects = makeProjects(sql, records)
 	const docs = makeDocs(sql, records)
 	const machines = makeMachines(sql)
-	const code = makeCodeSessions(sql, records, machines)
+	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	const updates = makeUpdates(sql, records)

@@ -3,7 +3,8 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { ageOf, CODE_WATCH, codeSessionsOf, harnessLabel, RefreshCode } from "./Code.ts"
+import { CODE_WATCH, codeSessionsOf, RefreshCode } from "./Code.ts"
+import { DISPLAY, mayMove, rowOf } from "./CodeRows.ts"
 import {
 	EditCode,
 	failureText,
@@ -13,14 +14,14 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeMachinesHref, codeSessionHref } from "./routes.ts"
+import { AppRoute, codeHref, codeMachinesHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { defaultWorkspaceDisplay, WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
-import type { WorkspaceGroup, WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
+import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
+import type { WorkspaceGroup } from "./ui/uicontext/components/WorkspaceList.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
@@ -30,37 +31,6 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 const OTHERS = ":others"
 /** The group of everyone else's sessions. */
 const TEAM = ":team"
-
-/** The rows show what the run is doing, its model and when it last changed. */
-export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
-
-export const statusOf = (
-	card: { readonly state?: string | null; readonly terminal?: string | null },
-	/** Whose session it is, when it is not the reader's own: its agent then waits on them, not on the reader. */
-	theirs?: string,
-): Pick<WorkspaceRow, "status" | "activity"> => {
-	// on a machine, the machine says how its coding agent stands
-	switch (card.state) {
-		case "working": {
-			return { status: "running" }
-		}
-		case "waiting": {
-			return theirs === undefined
-				? { status: "waiting" }
-				: { status: "idle", activity: `Waiting on ${theirs}` }
-		}
-		case "ended": {
-			return { status: "stopped", activity: "Ended" }
-		}
-		default: {
-			break
-		}
-	}
-	// its machine has not said yet: its terminal is being started, or stands at its prompt
-	return typeof card.terminal === "string"
-		? { status: "idle" }
-		: { status: "setup", activity: "Starting on its machine" }
-}
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
@@ -140,7 +110,7 @@ export const CodeSidebar = Html.component({
 			Navigated: () => $.model,
 			// only while a session on a machine may still move
 			Watched: () =>
-				codeSessionsOf($.queries.sessions).some((s) => !s.archived && s.state !== "ended")
+				codeSessionsOf($.queries.sessions).some((s) => !s.archived && mayMove(s.life))
 					? $.set($.model).run(
 							RefreshCode.make({}).pipe(Command.as(CodeSidebarMessage.Navigated())),
 						)
@@ -156,25 +126,17 @@ export const CodeSidebar = Html.component({
 		const others = everyones.filter((s) => me !== undefined && s.owner !== me.email)
 		const projects = liveProjectsOf(h.queries.projects)
 		const now = nowOf(h)
-		const rowOf = (s: (typeof sessions)[number]) => ({
-			id: s.id,
-			title: s.title || "Session",
-			branch: harnessLabel(s.harness),
-			href: codeSessionHref(s.id),
-			...statusOf(s),
-			age: ageOf(s.updatedAt, now),
-		})
 		const groups: Array<WorkspaceGroup> = projects
 			.map((project) => ({
 				id: project.id,
 				name: project.title,
-				workspaces: sessions.filter((s) => s.project === project.id).map(rowOf),
+				workspaces: sessions.filter((s) => s.project === project.id).map((s) => rowOf(s, now)),
 				collapsed: model.collapsed.includes(project.id),
 			}))
 			.filter((group) => group.workspaces.length > 0)
 		const loose = sessions
 			.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
-			.map(rowOf)
+			.map((s) => rowOf(s, now))
 		if (loose.length > 0) {
 			groups.unshift({
 				id: OTHERS,
@@ -192,8 +154,7 @@ export const CodeSidebar = Html.component({
 				// whose it is, where a row of your own says what runs it
 				workspaces: others.map((s) => {
 					const whose = people.find((each) => each.email === s.owner)?.name ?? s.owner
-					// someone else's agent waits on them: nothing here needs the reader
-					return { ...rowOf(s), ...statusOf(s, whose), branch: whose }
+					return rowOf(s, now, whose)
 				}),
 				collapsed: model.collapsed.includes(TEAM),
 				readOnly: true,

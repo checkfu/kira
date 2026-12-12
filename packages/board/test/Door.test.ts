@@ -1258,6 +1258,16 @@ describe("the door", () => {
 			)
 		})
 
+		it("a session its machine could not start reads as ended, as it always has", () => {
+			const { act, get, board, call, sessions } = setup()
+			board.agents.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
+			board.agents.set(CLAUDE, "trusted", true, person(ADA, 5))
+			act({ command: "CodeStart", input: { ...start, machine: "studio" }, key: "a" }, call)
+			const id = sessions()[0]?.id ?? ""
+			board.code.told(id, "ended", person(ADA, 8), 8, "tool_missing")
+			assert.strictEqual(get({ code: id }, call).code?.state, "ended")
+		})
+
 		it("runs without asking once its person says it may; never when marked outside, and ten a day", () => {
 			const { act, get, board, call, sessions, approvalIn } = setup()
 			// only its person turns the choice on: not someone else, and not the agent
@@ -1293,6 +1303,15 @@ describe("the door", () => {
 				[read?.title, read?.state, read?.machine, read?.startedBy],
 				["Fix the flaky test", null, "Studio", "Ada via Claude"],
 			)
+			// `state` answers in the words it always has, through the whole of a session's life
+			const id = sessions()[0]?.id ?? ""
+			const stateNow = () => get({ code: id }, call).code?.state
+			board.code.placed(id, "t7", person(ADA, 6), "placed")
+			assert.strictEqual(stateNow(), null)
+			for (const said of ["working", "waiting", "idle", "ended"] as const) {
+				board.code.told(id, said, person(ADA, 7), 7)
+				assert.strictEqual(stateNow(), said)
+			}
 			// words from outside never become a prompt without a person reading them
 			approvalIn(() =>
 				act(

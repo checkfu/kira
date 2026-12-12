@@ -4,19 +4,13 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import {
-	ageOf,
-	codeSessionsOf,
-	harnessLabel,
-	HARNESSES,
-	MachinesOnline,
-	StartCode,
-} from "./Code.ts"
+import { MachineHarness } from "@kira/board/CodeSessions"
+import { codeSessionsOf, harnessLabel, HARNESSES, MachinesOnline, StartCode } from "./Code.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeSessions, failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
-import { AppRoute, codeSessionHref } from "./routes.ts"
-import { DISPLAY, statusOf } from "./CodeSidebar.ts"
+import { AppRoute } from "./routes.ts"
+import { DISPLAY, rowOf } from "./CodeRows.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -34,7 +28,6 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // own, on the tools signed in there: with none online, home says how to connect one.
 
 /** The coding tools a machine runs. */
-const Tool = Schema.Literals(["claude-code", "codex"])
 
 type Mine = { readonly id: string; readonly name: string; readonly online: boolean }
 
@@ -75,7 +68,7 @@ const pickers = <M>(
 	options: {
 		readonly projects: ReadonlyArray<{ readonly id: string; readonly title: string }>
 		readonly project: string | null
-		readonly harness: typeof Tool.Type
+		readonly harness: MachineHarness
 		readonly picked: (choice: { readonly harness: string }) => M
 		readonly pickedProject: (project: string | null) => M
 		/** The caller's own machines, and which are reachable now. */
@@ -190,7 +183,7 @@ export const CodeHome = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	model: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
-		harness: Tool,
+		harness: MachineHarness,
 		/** the machine picked; null takes your first online one */
 		machine: Schema.NullOr(Schema.String),
 		outcome: Schema.NullOr(Outcome),
@@ -214,7 +207,8 @@ export const CodeHome = Html.component({
 		update: ($, message) =>
 			CodeHomeMessage.match(message, {
 				PickedProject: ({ project }) => $.evolve({ project }),
-				PickedAgent: ({ harness }) => (Schema.is(Tool)(harness) ? $.evolve({ harness }) : $.model),
+				PickedAgent: ({ harness }) =>
+					Schema.is(MachineHarness)(harness) ? $.evolve({ harness }) : $.model,
 				PickedMachine: ({ machine }) => $.evolve({ machine }),
 				Sent: ({ text, request }) => {
 					const machine = machineOf(mineOf($.queries), $.model.machine)
@@ -268,14 +262,7 @@ export const CodeHome = Html.component({
 			const recent = codeSessionsOf(h.queries.sessions)
 				.filter((s) => !s.archived && (model.project === null || s.project === model.project))
 				.slice(0, RECENT)
-				.map((s) => ({
-					id: s.id,
-					title: s.title || "Session",
-					branch: harnessLabel(s.harness),
-					href: codeSessionHref(s.id),
-					...statusOf(s),
-					age: ageOf(s.updatedAt, now),
-				}))
+				.map((s) => rowOf(s, now))
 			return h.div.attrs(sx(styles.home)).children(
 				h.h1
 					.attrs(sx(styles.headline))

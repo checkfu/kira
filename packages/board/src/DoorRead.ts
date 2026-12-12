@@ -2,6 +2,7 @@ import type { Schema } from "effect"
 import type { Board } from "./Board.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
+import { stateIn } from "./CodeSessions.ts"
 import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { Change } from "./Values.ts"
@@ -467,7 +468,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					id: session.id,
 					title: session.title,
 					// how its machine last said it stands; null before its terminal started
-					state: session.state,
+					state: stateIn(session.life),
 					machine:
 						board.machines
 							.of(session.owner, { revoked: true })

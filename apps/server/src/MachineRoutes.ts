@@ -1,5 +1,11 @@
 import type { Board } from "@kira/board/Board"
-import { CodeStartFailed, CodeState, TerminalAddress } from "@kira/board/CodeSessions"
+import {
+	CodeStartFailed,
+	CodeState,
+	stateIn,
+	TerminalAddress,
+	terminalIn,
+} from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -153,10 +159,10 @@ export const makeMachineRoutes = (board: Board) => {
 				id: session.id,
 				title: session.title,
 				harness: session.harness,
-				terminal: session.terminal,
-				state: session.state,
+				terminal: terminalIn(session.life),
+				state: stateIn(session.life),
 				// what to ask first, only until its terminal has started
-				prompt: session.terminal === null ? session.prompt : null,
+				prompt: terminalIn(session.life) === null ? session.prompt : null,
 				// the project it is filed under: the machine may keep a folder of its own for it
 				project: projectOf(session.project),
 			})),
@@ -185,8 +191,9 @@ export const makeMachineRoutes = (board: Board) => {
 					throw refusal("NotYours", "That session is not on this machine.")
 				}
 				return {
-					terminal: board.code.placed(session, terminal, caller.owner, `placed:${session}`)
-						.terminal,
+					terminal: terminalIn(
+						board.code.placed(session, terminal, caller.owner, `placed:${session}`).life,
+					),
 				}
 			}),
 			(done) => ({ terminal: done.terminal }),
@@ -215,7 +222,7 @@ export const makeMachineRoutes = (board: Board) => {
 				if (board.code.get(session)?.machine !== caller.machine.id) {
 					throw refusal("NotYours", "That session is not on this machine.")
 				}
-				return { state: board.code.told(session, state, caller.owner, at, why).state }
+				return { state: stateIn(board.code.told(session, state, caller.owner, at, why).life) }
 			}),
 			(done) => ({ state: done.state }),
 		)
