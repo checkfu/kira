@@ -84,6 +84,12 @@ describe("docs", () => {
 		const [line] = bodyLines(made, "d")
 		assert.deepStrictEqual([line?.was, line?.now], [first.body, digestOf("Ada's words.")])
 		assert.notInclude(JSON.stringify(made.activity("doc", "d")), "Ada's words")
+		// each kept version's text can be read back by its digest
+		assert.deepStrictEqual(
+			[docs.version("d", first.body)?.text, docs.version("d", saved.body)?.text],
+			["", "Ada's words."],
+		)
+		assert.isUndefined(docs.version("d", digestOf("never saved")))
 		// the same text again changes nothing; too much text is refused
 		docs.save("d", saved.body, "Ada's words.", ada(4000), key())
 		assert.strictEqual(bodyLines(made, "d").length, 1)

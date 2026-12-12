@@ -225,6 +225,8 @@ export const handlers = (
 				outside: board.outside("doc", id).filter((field) => field !== "archived"),
 				versions: board.docs.versions(id),
 			})),
+		DocVersionGet: ({ id, digest }, { headers }) =>
+			read("DocVersionGet", headers, () => found(board.docs.version(id, digest))),
 		DocCreate: ({ doc, key }, { headers }) =>
 			change("DocCreate", headers, (actor) => board.docs.create(doc, actor, key)),
 		DocEdit: ({ id, field, was, to, key }, { headers }) =>

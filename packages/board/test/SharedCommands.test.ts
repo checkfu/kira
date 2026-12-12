@@ -31,6 +31,7 @@ const REACH = {
 	ProjectGet: "read",
 	DocList: "read",
 	DocGet: "read",
+	DocVersionGet: "read",
 	CodeList: "read",
 	CodeGet: "read",
 	Search: "read",

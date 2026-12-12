@@ -1067,6 +1067,21 @@ export class ReadDoc extends Command.Service<ReadDoc>()("kira/ReadDoc", {
 	)
 }
 
+/** The text of one kept version of a doc. */
+export class ReadDocVersion extends Command.Service<ReadDocVersion>()("kira/ReadDocVersion", {
+	args: { id: Id, digest: BodyDigest },
+	success: Schema.String,
+	error: Failure,
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, digest }) =>
+					UiRpc.wrap(Effect.map(client.DocVersionGet({ id, digest }), (got) => got.text)),
+		),
+	)
+}
+
 export class DisconnectAgent extends UiRpc.CommandService<DisconnectAgent>()(
 	"kira/DisconnectAgent",
 	{
@@ -1530,6 +1545,7 @@ export const KiraLayer = Layer.mergeAll(
 	EditDoc.layer,
 	SaveDoc.layer,
 	ReadDoc.layer,
+	ReadDocVersion.layer,
 	DisconnectAgent.layer,
 	EditCode.layer,
 	UndoChange.layer,
