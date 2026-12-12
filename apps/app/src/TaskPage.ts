@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
 import { DocsOn } from "./DocsOn.ts"
@@ -205,7 +206,7 @@ const statusGlyph = (status: string) =>
 export const TaskPage = Html.component({
 	name: "TaskPage",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ number: Schema.NullOr(Schema.Int) }),
 	model: Schema.Struct({
 		picker: PickerState,
@@ -440,6 +441,7 @@ export const TaskPage = Html.component({
 							loadedTasks(h.queries.candidates).filter((other) => other.id !== loaded.id),
 							liveMessages(h.queries.thread),
 							agentsOf(h.queries.agents),
+							nowOf(h),
 						),
 				}),
 			)
@@ -533,6 +535,8 @@ const taskView = (
 	candidates: ReadonlyArray<TaskRef>,
 	messages: number,
 	agents: ReadonlyArray<AgentChoice>,
+	/** the shell's shared time, for "5m ago" */
+	now: number | null,
 ) =>
 	RecordLayout(h, {
 		id: task.id,
@@ -613,6 +617,7 @@ const taskView = (
 				props: { homeType: "task", home: task.id, archived: task.archived },
 			}),
 			ActivityFeed(h, {
+				now,
 				activity,
 				actors,
 				record: {

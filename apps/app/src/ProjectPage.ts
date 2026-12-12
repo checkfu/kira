@@ -1,3 +1,4 @@
+import { nowOf, nowSource } from "./Now.ts"
 import { dayLabel } from "./Dates.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { FilesOn } from "./FilesOn.ts"
@@ -215,7 +216,7 @@ export const projectFields = (people: ReadonlyArray<Person>): ReadonlyArray<Prop
 export const ProjectPage = Html.component({
 	name: "ProjectPage",
 	// the pieces' words: Kira's, from the shell
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		picker: ProjectPickerState,
@@ -357,6 +358,7 @@ export const ProjectPage = Html.component({
 							byStatus,
 							Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
 							loadedTasks(h.queries.open),
+							nowOf(h),
 						),
 				}),
 			)
@@ -370,6 +372,7 @@ const latestView = (
 	projectId: string,
 	latest: Update | undefined,
 	actors: ReadonlyArray<Actor>,
+	now: number | null,
 ) =>
 	h.section
 		.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) })
@@ -387,7 +390,7 @@ const latestView = (
 			latest === undefined
 				? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
 				: h.div.children(
-						updateLine(h, latest, actors),
+						updateLine(h, latest, actors, now),
 						h.p.attrs(sx(styles.latestSaid)).children(latest.description),
 					),
 		)
@@ -516,6 +519,8 @@ const projectView = (
 	byStatus: Readonly<Record<string, number>>,
 	latest: Update | undefined,
 	open: ReadonlyArray<TaskListed>,
+	/** the shell's shared time, for "5m ago" */
+	now: number | null,
 ) =>
 	RecordLayout(h, {
 		id: project.id,
@@ -554,7 +559,7 @@ const projectView = (
 				key: `attachments:${project.id}`,
 				props: { homeType: "project", home: project.id },
 			}),
-			latestView(h, project.id, latest, actors),
+			latestView(h, project.id, latest, actors, now),
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
 			ThreadPanel(h, {
@@ -562,6 +567,7 @@ const projectView = (
 				props: { homeType: "project", home: project.id, archived: project.archived },
 			}),
 			ActivityFeed(h, {
+				now,
 				activity,
 				actors,
 				record: { what: "project", fields: projectFields(people) },
