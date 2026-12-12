@@ -300,4 +300,60 @@ describe("comments on a doc", () => {
 		const read = older.messages.get("tm")
 		assert.deepStrictEqual([read?.body, read?.spot, read?.resolved], ["On the issue", null, false])
 	})
+
+	it("keeps the block a comment was made on, when the page knew it, and goes on without", () => {
+		const made = board()
+		const named = made.messages.post(
+			{
+				id: "m1",
+				homeType: "doc",
+				home: "d",
+				body: "This one.",
+				spot: { ...SPOT, item: "item_7" },
+			},
+			ada(2000),
+			key(),
+		)
+		assert.deepStrictEqual(named.spot, { ...SPOT, item: "item_7" })
+		assert.deepStrictEqual(made.messages.thread("doc", "d")[0]?.spot, { ...SPOT, item: "item_7" })
+		// one made without it reads as before: no item at all, not an empty one
+		const plain = made.messages.post(
+			{ id: "m2", homeType: "doc", home: "d", body: "That one.", spot: SPOT },
+			ada(3000),
+			key(),
+		)
+		assert.deepStrictEqual(plain.spot, SPOT)
+		// an item is refused where a spot is, and an empty one anywhere
+		assert.strictEqual(
+			tagOf(() =>
+				made.messages.post(
+					{
+						id: "m3",
+						homeType: "doc",
+						home: "d",
+						parent: "m1",
+						body: "x",
+						spot: { ...SPOT, item: "i" },
+					},
+					ada(4000),
+					key(),
+				),
+			),
+			"BadInput",
+		)
+		// it goes with a backup, and a backup from before it restores with none
+		const taken = made.backup()
+		const fresh = makeBoard(memory())
+		fresh.restore(taken)
+		assert.deepStrictEqual(fresh.messages.thread("doc", "d")[0]?.spot, { ...SPOT, item: "item_7" })
+		const older = makeBoard(memory())
+		older.restore({
+			version: 1,
+			tables: {
+				...taken.tables,
+				messages: (taken.tables["messages"] ?? []).map(({ spot_item: _, ...row }) => row),
+			},
+		})
+		assert.deepStrictEqual(older.messages.thread("doc", "d")[0]?.spot, SPOT)
+	})
 })

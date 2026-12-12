@@ -775,4 +775,9 @@ ALTER TABLE approvals RENAME COLUMN agent TO bot;
 ALTER TABLE session_reviews RENAME COLUMN agent TO bot;
 ALTER TABLE session_marks RENAME COLUMN agent TO bot;
 `,
+	`
+-- The block a doc's comment was made on: its item in the doc's body (doc_items), when the
+-- page knew it. A hint, like the words and the place: the item may be gone later.
+ALTER TABLE messages ADD COLUMN spot_item TEXT;
+`,
 ]
