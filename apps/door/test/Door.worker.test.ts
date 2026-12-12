@@ -1,0 +1,115 @@
+import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
+import { assert, describe, it } from "vitest"
+import door from "../src/Door.worker.ts"
+
+const DOOR = "https://kira-door-test.example.workers.dev"
+
+/** A key-value store in memory, as far as the door uses one before anyone has signed in. */
+const store = () => {
+	const held = new Map<string, string>()
+	return {
+		get: async (key: string) => held.get(key) ?? null,
+		put: async (key: string, value: string) => {
+			held.set(key, value)
+		},
+		delete: async (key: string) => {
+			held.delete(key)
+		},
+		list: async () => ({ keys: [], list_complete: true, cacheStatus: null }),
+	}
+}
+
+/**
+ * What the runtime hands a worker beside the request. Before anyone has signed
+ * in, the door and its sign-in library use none of it but `waitUntil`, so that
+ * is all this one has.
+ */
+interface Waits {
+	readonly waitUntil: (work: Promise<unknown>) => void
+	readonly passThroughOnException: () => void
+}
+const isContext = (value: Waits): value is Waits & ExecutionContext =>
+	typeof value.waitUntil === "function"
+const contextOf = (): ExecutionContext => {
+	const made = { waitUntil: () => undefined, passThroughOnException: () => undefined }
+	if (!isContext(made)) {
+		throw new Error("unreachable")
+	}
+	return made
+}
+
+const setUp = () => {
+	const sent: Array<Request> = []
+	const env = {
+		OAUTH_KV: store(),
+		KIRA: {
+			fetch: async (request: Request) => {
+				sent.push(request)
+				return new Response("the server answered")
+			},
+		},
+		APP_URL: "https://kira-app-test.example.workers.dev",
+	}
+	const ask = (path: string, init?: RequestInit) =>
+		door.fetch(new Request(`${DOOR}${path}`, init), env, contextOf())
+	return { sent, ask }
+}
+
+describe("the agent door, to someone who has not signed in", () => {
+	it("answers /mcp with where to sign in, and the server hears nothing", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/mcp", { method: "POST", body: "{}" })
+		assert.strictEqual(answer.status, 401)
+		assert.isTrue((answer.headers.get("www-authenticate") ?? "").includes("resource_metadata="))
+		assert.strictEqual(sent.length, 0)
+	})
+
+	it("is not opened by a made-up token, or by headers that name a person and an agent", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/mcp", {
+			method: "POST",
+			headers: {
+				authorization: "Bearer made-up",
+				[ACTOR_HEADER]: "ada@example.com",
+				[AGENT_HEADER]: `agent_${"a".repeat(32)}`,
+			},
+			body: "{}",
+		})
+		assert.strictEqual(answer.status, 401)
+		assert.strictEqual(sent.length, 0)
+	})
+
+	it("keeps a machine's line shut the same way", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/machine/line", { headers: { authorization: "Bearer made-up" } })
+		assert.strictEqual(answer.status, 401)
+		assert.strictEqual(sent.length, 0)
+	})
+
+	it("says where its sign-in is, for an app and for a machine", async () => {
+		const { ask } = setUp()
+		const app = await ask("/.well-known/oauth-protected-resource/mcp")
+		assert.strictEqual(app.status, 200)
+		const machine = await ask("/.well-known/oauth-protected-resource/machine")
+		assert.strictEqual(machine.status, 200)
+		const server = await ask("/.well-known/oauth-authorization-server")
+		assert.strictEqual(server.status, 200)
+	})
+
+	it("passes on a seed request carrying nothing of the caller's", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/seed", {
+			method: "POST",
+			headers: { [ACTOR_HEADER]: "ada@example.com", "content-type": "application/json" },
+			body: JSON.stringify({ tables: {} }),
+		})
+		assert.strictEqual(await answer.text(), "the server answered")
+		const [forwarded] = sent
+		assert.strictEqual(new URL(forwarded?.url ?? "").pathname, "/api/seed")
+		assert.strictEqual(forwarded?.headers.has(ACTOR_HEADER), false)
+		assert.strictEqual(await forwarded?.text(), "")
+		// only a POST asks for it
+		assert.notStrictEqual((await ask("/seed")).status, 200)
+		assert.strictEqual(sent.length, 1)
+	})
+})
