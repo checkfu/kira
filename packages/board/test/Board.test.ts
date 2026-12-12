@@ -10,6 +10,7 @@ import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 import { makeTrackerImport } from "../src/TrackerImport.ts"
 import type { TrackerIssue } from "../src/TrackerImport.ts"
+import { timedRead } from "./timed.ts"
 
 const ADA = "ada@example.com"
 const ada = (at = 1000): Actor => person(ADA, at)
@@ -17,11 +18,6 @@ const BEN = "ben@example.com"
 const CLAUDE_ID = `agent_${"c".repeat(32)}`
 const claude: Actor = { by: "agent_claude", kind: "agent", for: ADA, door: "mcp", at: 2000 }
 
-const timed = (work: () => void) => {
-	const started = performance.now()
-	work()
-	return performance.now() - started
-}
 const board = () => {
 	const made = makeBoard(memory())
 	made.people.join(ADA, "Ada", person(ADA, 1))
@@ -153,20 +149,20 @@ describe("tasks", () => {
 			}
 		})
 		assert.isBelow(
-			timed(() => tasks.list({}, { order: "board", take: 100 })),
+			timedRead(() => tasks.list({}, { order: "board", take: 100 })),
 			50,
 		)
 		assert.isBelow(
-			timed(() => tasks.counts({})),
+			timedRead(() => tasks.counts({})),
 			100,
 		)
 		assert.isBelow(
-			timed(() => tasks.list({ text: "thing 99999" }, { take: 10 })),
+			timedRead(() => tasks.list({ text: "thing 99999" }, { take: 10 })),
 			200,
 		)
 		// a word in every description: the worst case, all 100,000 match
 		assert.isBelow(
-			timed(() => tasks.list({ text: "button" }, { take: 10 })),
+			timedRead(() => tasks.list({ text: "button" }, { take: 10 })),
 			400,
 		)
 	})
@@ -197,7 +193,7 @@ describe("tasks", () => {
 		})
 		let listed: ReturnType<typeof projects.list> | undefined
 		assert.isBelow(
-			timed(() => {
+			timedRead(() => {
 				listed = projects.list({}, { take: 100 })
 			}),
 			50,
