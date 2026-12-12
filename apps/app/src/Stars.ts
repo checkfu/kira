@@ -1,4 +1,4 @@
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -10,7 +10,7 @@ import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import { failureText, GetMe, prefixShown, SetStar, StarsOf } from "./Kira.ts"
+import { GetMe, prefixShown, SetStar, StarsOf, settledAs } from "./Kira.ts"
 import { projectStatusField } from "./ProjectPickers.ts"
 import { projectHref, taskHref } from "./routes.ts"
 import { taskKey } from "./Task.ts"
@@ -87,10 +87,7 @@ export const StarButton = Html.component({
 			Clicked: ({ on }) =>
 				$.run(
 					SetStar.make({ type: $.props.type, id: $.props.id, on }).pipe(
-						Command.match({
-							onSuccess: () => StarButtonMessage.Settled({ reason: null }),
-							onFailure: (failure) => StarButtonMessage.Settled({ reason: failureText(failure) }),
-						}),
+						settledAs((reason) => StarButtonMessage.Settled({ reason })),
 					),
 				),
 			Settled: ({ reason }) =>

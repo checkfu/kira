@@ -18,6 +18,7 @@ import {
 	ReadDocVersion,
 	refusedAs,
 	SaveDoc,
+	settledAs,
 } from "./Kira.ts"
 import { DOC_BLOCKS } from "./DocBlocks.ts"
 import { saveFile } from "./Download.ts"
@@ -202,11 +203,7 @@ const DocBody = Html.component({
 		]
 	},
 	update: ($, message) => {
-		const settled = Command.match({
-			onSuccess: () => DocBodyMessage.Settled({ reason: null }),
-			onFailure: (failure: Parameters<typeof failureText>[0]) =>
-				DocBodyMessage.Settled({ reason: failureText(failure) }),
-		})
+		const settled = settledAs((reason) => DocBodyMessage.Settled({ reason }))
 		/** Sends the text if there is any unsent; `leaving` is a move to another page that waits on it. */
 		const save = (leaving: typeof $.model.leaving = $.model.leaving) =>
 			!$.model.dirty || $.model.saving || $.model.theirs

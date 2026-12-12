@@ -15,7 +15,7 @@ type Message = Stored & {
 import { HomeType } from "@kira/board/Messages"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { withCodeChips } from "./CodeChips.ts"
@@ -26,7 +26,6 @@ import {
 	Agents,
 	EditMessage,
 	SetEmoji,
-	failureText,
 	GetMe,
 	People,
 	peopleOf,
@@ -34,6 +33,7 @@ import {
 	prefixShown,
 	Thread,
 	nameOf,
+	settledAs,
 } from "./Kira.ts"
 import type { Actor } from "./Task.ts"
 import { text } from "./text.stylex.ts"
@@ -121,19 +121,8 @@ const styles = stylex.create({
 	error: { margin: 0, color: color.danger },
 })
 
-const newRequest = () => crypto.randomUUID()
-
-const settle = (request: string) =>
-	Command.match({
-		onSuccess: () => ThreadMessage.Posted({ request, reason: null }),
-		onFailure: (failure: Parameters<typeof failureText>[0]) =>
-			ThreadMessage.Posted({ request, reason: failureText(failure) }),
-	})
-const edited = Command.match({
-	onSuccess: () => ThreadMessage.Edited({ reason: null }),
-	onFailure: (failure: Parameters<typeof failureText>[0]) =>
-		ThreadMessage.Edited({ reason: failureText(failure) }),
-})
+const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
+const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
 
 export const ThreadPanel = Html.component({
 	name: "ThreadPanel",
@@ -319,7 +308,8 @@ export const ThreadPanel = Html.component({
 						event._tag === "Sent"
 							? ThreadMessage.Sent({
 									text: storedMentions(event.text, event.mentions ?? []),
-									request: event.request ?? newRequest(),
+									// the composer names every send
+									request: event.request ?? "",
 									files: (event.files ?? []).map((file) => file.id),
 								})
 							: event._tag === "Attached"

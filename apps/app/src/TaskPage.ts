@@ -46,7 +46,6 @@ import {
 	TaskGet,
 	Tasks,
 	FileTask,
-	failureText,
 	loadedTasks,
 	readFailed,
 	prefixShown,
@@ -55,6 +54,8 @@ import {
 	PurgeTask,
 	SetLink,
 	agentsOf,
+	settledAs,
+	ON_ITS_PAGE,
 } from "./Kira.ts"
 import type { AgentChoice } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
@@ -193,25 +194,13 @@ const refLink = (h: Html.H<TaskPageMessage>, prefix: string, task: TaskRef, inse
 const fileSubtask = (parent: string, title: string) =>
 	FileTask.make({
 		task: { title, parent },
-	}).pipe(
-		Command.match({
-			onSuccess: () => TaskPageMessage.SubtaskSettled({ reason: null }),
-			onFailure: (failure) => TaskPageMessage.SubtaskSettled({ reason: failureText(failure) }),
-		}),
-	)
+	}).pipe(settledAs((reason) => TaskPageMessage.SubtaskSettled({ reason })))
 
 const setLink = (link: NewLink, on: boolean) =>
-	SetLink.make({ link, on }).pipe(
-		Command.match({
-			onSuccess: () => TaskPageMessage.LinkSettled({ reason: null }),
-			onFailure: (failure) => TaskPageMessage.LinkSettled({ reason: failureText(failure) }),
-		}),
-	)
+	SetLink.make({ link, on }).pipe(settledAs((reason) => TaskPageMessage.LinkSettled({ reason })))
 
 const statusGlyph = (status: string) =>
 	taskFields.find((f) => f.key === "status")?.options?.find((o) => o.value === status)?.glyph
-
-const newRequest = () => `edit_${crypto.randomUUID()}`
 
 export const TaskPage = Html.component({
 	name: "TaskPage",
@@ -292,8 +281,8 @@ export const TaskPage = Html.component({
 				const { description, ...rest } = change
 				return $.evolve({ picker: closedPicker, error: null }).run(
 					description === undefined
-						? editTask(newRequest(), shown, rest)
-						: describeTask(newRequest(), shown, description),
+						? editTask(ON_ITS_PAGE, shown, rest)
+						: describeTask(ON_ITS_PAGE, shown, description),
 				)
 			}
 			const typed = (
@@ -337,7 +326,7 @@ export const TaskPage = Html.component({
 					return shown === undefined
 						? $.evolve({ error: REFUSALS.NotFound })
 						: $.evolve({ error: null }).run(
-								archived ? restoreTask(newRequest(), shown) : archiveTask(newRequest(), shown),
+								archived ? restoreTask(ON_ITS_PAGE, shown) : archiveTask(ON_ITS_PAGE, shown),
 							)
 				},
 				ClickedPurge: () => $.evolve({ purging: true, error: null }),
@@ -348,11 +337,7 @@ export const TaskPage = Html.component({
 						? $.evolve({ purging: false, error: REFUSALS.NotFound })
 						: $.evolve({ purging: false }).run(
 								PurgeTask.make({ id: shown.id, number: shown.number }).pipe(
-									Command.match({
-										onSuccess: () => TaskPageMessage.Purged({ reason: null }),
-										onFailure: (failure) =>
-											TaskPageMessage.Purged({ reason: failureText(failure) }),
-									}),
+									settledAs((reason) => TaskPageMessage.Purged({ reason })),
 								),
 							)
 				},

@@ -367,7 +367,8 @@ export const TasksPage = Html.component({
 				const change = entry.does.change
 				const requests = loaded()
 					.filter((task) => open.items.includes(task.id))
-					.map((shown) => ({ shown, request: `bulk:${shown.id}:${crypto.randomUUID()}` }))
+					// named by the row and by how many edits this page has made: the list of outcomes only grows
+					.map((shown) => ({ shown, request: `bulk:${shown.id}:${$.model.outcomes.length}` }))
 				return $.evolve({
 					palette: null,
 					outcomes: (o) => [...o, ...requests.map(({ request }) => pending(request))],

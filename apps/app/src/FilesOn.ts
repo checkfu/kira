@@ -1,9 +1,9 @@
 import type { File } from "@kira/board/Files"
 import { Option, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { ArchiveFile, AttachFiles, failureText, FilesOf } from "./Kira.ts"
+import { ArchiveFile, AttachFiles, FilesOf, settledAs } from "./Kira.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { RecordFiles } from "./ui/uicontext/components/RecordFiles.ts"
@@ -54,11 +54,7 @@ export const FilesOn = Html.component({
 	init: () => ({ outcome: null }),
 	update: ($, message) => {
 		const settle = (request: string) =>
-			Command.match({
-				onSuccess: () => FilesOnMessage.Settled({ request, reason: null }),
-				onFailure: (failure: Parameters<typeof failureText>[0]) =>
-					FilesOnMessage.Settled({ request, reason: failureText(failure) }),
-			})
+			settledAs((reason) => FilesOnMessage.Settled({ request, reason }))
 		return FilesOnMessage.match(message, {
 			Add: ({ request, files }) =>
 				$.evolve({ outcome: pending(request) }).run(
