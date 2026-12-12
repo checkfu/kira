@@ -298,4 +298,35 @@ describe("running automations on Checkfu", () => {
 			assert.strictEqual(board.automations.run(retry)?.state, "running")
 		}),
 	)
+
+	it.effect(
+		"sends a dry run's version to the dry twin, starts it there, and keeps what it would have sent",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, asked, runs } = setUp()
+				yield* runner.pass
+				board.automations.runNow("a1", person(ADA, 10), "k1", { dry: true })
+				yield* runner.pass
+				assert.deepStrictEqual(asked.slice(-2), [
+					"twin a1-dry new",
+					'run aut_1 a1.1 {"run":"a1.1","automation":"a1","cause":{"kind":"manual"},"for":"ada@example.com","outside":false}',
+				])
+				assert.strictEqual(board.automations.run("a1.1")?.dry, true)
+				runs.set("cr_a1.1", {
+					id: "cr_a1.1",
+					status: "succeeded",
+					steps: [
+						{ node: "summarize", output: "Two issues closed." },
+						{
+							node: "post",
+							output: { dry: true, would_send: { method: "POST", url: "https://x" } },
+						},
+					],
+				})
+				yield* runner.pass
+				assert.deepStrictEqual(board.automations.run("a1.1")?.result, [
+					{ step: "post", would: { method: "POST", url: "https://x" } },
+				])
+			}),
+	)
 })

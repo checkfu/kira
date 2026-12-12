@@ -176,6 +176,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedTurnOn: {},
 	ClickedTurnOff: {},
 	ClickedRun: {},
+	ClickedTry: { version: Schema.NullOr(Schema.Int) },
 	ClickedRetry: { run: Schema.String },
 	Ran: { said: Schema.String },
 	ClickedMakeHook: {},
@@ -187,6 +188,24 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Done: { error: Schema.NullOr(Schema.String) },
 	Saved: { error: Schema.NullOr(Schema.String) },
 })
+
+/** What a try's outward step would have done, in a line: "POST https://hooks.example.com/x". */
+const wouldWords = (would: Schema.Json): string => {
+	if (typeof would === "string") {
+		return `would run ${would}`
+	}
+	if (
+		typeof would === "object" &&
+		would !== null &&
+		"url" in would &&
+		typeof would["url"] === "string"
+	) {
+		const method =
+			"method" in would && typeof would["method"] === "string" ? would["method"] : "GET"
+		return `${method} ${would["url"]}`
+	}
+	return JSON.stringify(would)
+}
 
 /** A retry says which run it retries: "Retry of #3 · ". */
 const retryWords = (triggerKey: string) =>
@@ -286,6 +305,30 @@ export const AutomationPage = Html.component({
 								}),
 							),
 						),
+			ClickedTry: ({ version }) =>
+				detail === undefined
+					? $.model
+					: $.evolve({ error: null, ran: null, busy: true }).run(
+							RunAutomationNow.make({
+								id: detail.automation.id,
+								dry: true,
+								...(version === null ? {} : { version }),
+							}).pipe(
+								Command.match({
+									onSuccess: (ran) =>
+										AutomationPageMessage.Ran({
+											said:
+												ran.outcome === "admitted"
+													? `Queued try ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it sends nothing outside.`
+													: ran.outcome === "dropped"
+														? `No try started: ${ran.why}`
+														: "No try started.",
+										}),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						),
 			Ran: ({ said }) => $.evolve({ ran: said, busy: false }),
 			ClickedMakeHook: () =>
 				detail === undefined
@@ -376,6 +419,25 @@ export const AutomationPage = Html.component({
 			latest.problems.length === 0 &&
 			!automation.archived &&
 			!(automation.on && automation.live === latest.number)
+		// a draft may be tried before it is turned on: one that is not live, with no problems
+		const draft =
+			latest !== undefined &&
+			latest.problems.length === 0 &&
+			latest.number !== automation.live &&
+			!automation.archived
+				? latest
+				: undefined
+		// a try sends nothing outside, but an agent step in it still thinks, and that costs
+		const thinks = [automation.on ? live : undefined, draft].some(
+			(version) =>
+				version !== undefined &&
+				Object.values(version.definition.steps).some((step) => step.kind === "agent"),
+		)
+		const tryButton = (label: string, version: number | null) =>
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.attrs({ disabled: model.busy ? "" : undefined })
+				.on("click", AutomationPageMessage.ClickedTry({ version }))
+				.children(label)
 		const policyOf = (step: string, fixed: boolean) =>
 			model.picked[step] ??
 			(automation.live === automation.latest ? policies[step] : undefined) ??
@@ -386,6 +448,8 @@ export const AutomationPage = Html.component({
 				trail: [{ label: "Automations", href: automationsHref() }, { label: automation.title }],
 				actions: automation.on
 					? [
+							...(draft === undefined ? [] : [tryButton("Try this draft", draft.number)]),
+							tryButton("Try it", null),
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ disabled: model.busy ? "" : undefined })
 								.on("click", AutomationPageMessage.ClickedRun())
@@ -395,12 +459,19 @@ export const AutomationPage = Html.component({
 								.on("click", AutomationPageMessage.ClickedTurnOff())
 								.children("Turn off"),
 						]
-					: null,
+					: draft === undefined
+						? null
+						: [tryButton("Try this draft", draft.number)],
 			},
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.column },
 				h.p.attrs(sx(styles.state)).children(stateOf(automation)),
+				thinks &&
+					(automation.on || draft !== undefined) &&
+					h.p
+						.attrs(sx(styles.state))
+						.children("A try sends nothing outside, but its agent steps still spend model time."),
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
@@ -586,12 +657,26 @@ export const AutomationPage = Html.component({
 													.attrs(sx(styles.item))
 													.children(
 														h.span.attrs(sx(styles.name)).children(`#${run.number}`),
-														h.span.attrs(sx(styles.kind)).children(run.endedHow ?? run.state),
+														h.span
+															.attrs(sx(styles.kind))
+															.children(`${run.dry ? "try · " : ""}${run.endedHow ?? run.state}`),
 														h.span
 															.attrs(sx(styles.summary))
 															.children(
 																`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 															),
+														run.result !== null &&
+															run.result.length > 0 &&
+															h.span
+																.attrs({
+																	"aria-label": `What try ${run.number} would have sent`,
+																	...sx(styles.summary),
+																})
+																.children(
+																	run.result
+																		.map((each) => `${each.step}: ${wouldWords(each.would)}`)
+																		.join(" · "),
+																),
 														run.endedHow === "failed" &&
 															Button(h, { size: "sm", emphasis: "ghost" })
 																.attrs({

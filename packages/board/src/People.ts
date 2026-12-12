@@ -73,6 +73,7 @@ export const PERSON_ONLY = [
 	"MakeAutomationHook",
 	"PauseAutomations",
 	"RetryRun",
+	"RunDry",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

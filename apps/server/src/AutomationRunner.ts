@@ -1,4 +1,4 @@
-import type { EndedHow } from "@kira/board/Automations"
+import type { DryStep, EndedHow } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -58,6 +58,25 @@ type Calls = Pick<
 	"twin" | "runAutomation" | "rerun" | "automationRun" | "cancelRun" | "resolveApproval"
 >
 
+/** What a dry run's stand-in for an outward step gives back. */
+const readDry = Schema.decodeUnknownOption(
+	Schema.Struct({
+		dry: Schema.Literal(true),
+		would_send: Schema.optional(Schema.Json),
+		would_run: Schema.optional(Schema.Json),
+	}),
+)
+
+/** What a dry run's outward steps answered they would have done; the board keeps it for a dry run only. */
+export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
+	run.steps.flatMap((step) =>
+		Option.match(readDry(step.output), {
+			onNone: () => [],
+			onSome: (output) => [
+				{ step: step.node, would: output.would_send ?? output.would_run ?? null },
+			],
+		}),
+	)
 /** The step a run failed at: the last one that says what went wrong. */
 export const failedStep = (run: CheckfuRun): string | undefined =>
 	run.steps.findLast((step) => step.error !== undefined)?.node
@@ -73,7 +92,12 @@ export const makeAutomationRunner = (
 			return null
 		}
 		const work = board.automations.work()
-		if (work.send.length > 0 || work.start.length > 0 || (work.paused && work.follow.length > 0)) {
+		if (
+			work.send.length > 0 ||
+			work.drySend.length > 0 ||
+			work.start.length > 0 ||
+			(work.paused && work.follow.length > 0)
+		) {
 			return at
 		}
 		return work.follow.length > 0 ? at + FOLLOW_EVERY : null
@@ -111,6 +135,30 @@ export const makeAutomationRunner = (
 						now(),
 					)
 				}
+			}
+		}
+		for (const each of board.automations.work().drySend) {
+			if ("problems" in each.translated) {
+				board.automations.ended(each.run, "failed", 0, now())
+				continue
+			}
+			const sent = yield* Effect.result(
+				checkfu.twin({
+					kiraId: `${each.id}-dry`,
+					title: `${each.title} (dry)`,
+					digest: each.digest,
+					checkfuId: each.checkfuId,
+					graph: each.translated.graph,
+				}),
+			)
+			if (sent._tag === "Success") {
+				board.automations.drySent(each.id, sent.success, each.digest)
+			} else if (refused(sent.failure)) {
+				board.automations.ended(each.run, "failed", 0, now())
+			} else {
+				yield* Effect.logWarning(
+					`automations: ${each.id}'s dry twin could not be sent: ${sent.failure.message}`,
+				)
 			}
 		}
 		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
@@ -168,7 +216,7 @@ export const makeAutomationRunner = (
 			const spent = spentOf(read.success)
 			const how = endedHowOf(read.success.status)
 			if (how !== undefined) {
-				board.automations.ended(going.run, how, spent, now())
+				board.automations.ended(going.run, how, spent, now(), undefined, dryResult(read.success))
 			} else if (spent > going.budget) {
 				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
 				if (stopped._tag === "Success") {

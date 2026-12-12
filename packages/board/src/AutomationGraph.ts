@@ -34,6 +34,7 @@ export const graphOf = (
 	definition: Definition,
 	checkfuOf: (automation: string) => string | undefined,
 	policies: Policies = {},
+	how: { readonly dry?: boolean } = {},
 ): Translated => {
 	const problems: Array<Problem> = []
 	const nodes: Record<string, Node> = {}
@@ -54,6 +55,15 @@ export const graphOf = (
 	}
 	if (problems.length > 0) {
 		return { problems }
+	}
+	// a dry run sends nothing: each outward step says what it would have sent, so nothing waits for a yes
+	if (how.dry === true) {
+		return {
+			graph: {
+				start: definition.start,
+				nodes: Object.fromEntries(Object.entries(nodes).map(([id, node]) => [id, dryOf(node)])),
+			},
+		}
 	}
 	// an outward step set to ask: on a marked run, a person's yes first, showing its exact input
 	const gated = new Map<string, string>()
@@ -98,6 +108,73 @@ export const graphOf = (
 		}
 	}
 	return { graph: { start: gated.get(definition.start) ?? definition.start, nodes } }
+}
+
+/**
+ * What a dry run shows in place of a secret: a dry run's answer is kept in its run, where anyone in
+ * the workspace reads it.
+ */
+export const SECRET_SHOWN = "‹secret›"
+/** A header that carries a credential, by its name. */
+const SECRET_HEADER =
+	/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key)$|token|secret/iu
+/** A filled-in value read from a secret, a credential or a connection, by its path. */
+const SECRET_PATH = /secret|credential|connection|vault|token|password|api_?key/iu
+
+/**
+ * Fills a step's texts the way Checkfu fills them, inside a code step, from what the trigger sent
+ * and what each step gave back. Checkfu hands a code step those two as `trigger` and `nodes`.
+ */
+const FILL = [
+	"const scope = { trigger, nodes };",
+	'const read = (path) => path.trim().split(".").reduce((at, key) => (at === null || at === undefined ? undefined : at[key]), scope);',
+	`const secret = ${SECRET_PATH.toString()};`,
+	`const SECRET_SHOWN = ${JSON.stringify(SECRET_SHOWN)};`,
+	String.raw`const fill = (text) => text.replace(/\{\{([^}]+)\}\}/g, (_, path) => { if (secret.test(path)) { return SECRET_SHOWN; } const value = read(path); return value === undefined || value === null ? "" : typeof value === "string" ? value : JSON.stringify(value); });`,
+].join("\n")
+
+/** A text as the script fills it at run time; anything else as nothing. */
+const filled = (value: Json | undefined) =>
+	typeof value === "string" ? `fill(${JSON.stringify(value)})` : "null"
+
+/** A code step that answers with what a request would have sent, its texts filled. */
+const wouldSend = (node: Node) => {
+	const headers = isRecord(node["headers"])
+		? `{ ${Object.entries(node["headers"])
+				.map(
+					([name, value]) =>
+						`${JSON.stringify(name)}: ${
+							SECRET_HEADER.test(name) ? JSON.stringify(SECRET_SHOWN) : filled(value)
+						}`,
+				)
+				.join(", ")} }`
+		: "{}"
+	return {
+		type: "code",
+		script: `${FILL}\nreturn { dry: true, would_send: { method: ${JSON.stringify(node["method"] ?? "GET")}, url: ${filled(node["url"])}, headers: ${headers}, body: ${filled(node["body"])} } };`,
+	} satisfies Node
+}
+
+/**
+ * A node as a dry run has it: a request, a loop's request, or a run of another automation answers
+ * with what it would have done instead of doing it. Every other node is as it was.
+ */
+const dryOf = (node: Node) => {
+	const then = node["then"] ?? null
+	if (node["type"] === "http") {
+		return { ...wouldSend(node), then } satisfies Node
+	}
+	if (node["type"] === "run") {
+		return {
+			type: "code",
+			script: `return { dry: true, would_run: ${JSON.stringify(node["automation_id"] ?? null)} };`,
+			then,
+		} satisfies Node
+	}
+	if (node["type"] === "each" && isRecord(node["do"]) && node["do"]["type"] === "http") {
+		return { ...node, do: wouldSend(node["do"]) } satisfies Node
+	}
+	return node
 }
 
 /** Where Kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
@@ -208,6 +285,9 @@ const nodeOf = (
 			if (each === undefined) {
 				return { why: `It runs ${step.each} for each item, and there is no such step.` }
 			}
+			// A web request in a loop carries no idempotency key: Checkfu offers no value per item to
+			// key it by, and one key for every item would let a receiver drop all but the first. A
+			// retry may send such a request again (KIR-179).
 			const action =
 				each.kind === "web"
 					? webOf(each)

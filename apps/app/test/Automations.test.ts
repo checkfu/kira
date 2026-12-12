@@ -197,6 +197,46 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("tries a draft before it is turned on, saying a try still spends model time", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(
+					Locator.text("A try sends nothing outside, but its agent steps still spend model time."),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Try this draft" }))
+			yield* page.expect(Locator.text("Queued try 1: it sends nothing outside.")).toExist()
+			assert.deepStrictEqual(
+				[board.automations.run("a1.1")?.dry, board.automations.run("a1.1")?.version],
+				[true, 1],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows what a try would have sent", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.runNow("a1", person(BEA, 5), "k1", { dry: true, version: 1 })
+			made.automations.ended("a1.1", "done", 0, 6, undefined, [
+				{ step: "post", would: { method: "POST", url: "https://hooks.example.com/mon" } },
+			])
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(HtmlLocator.label("What try 1 would have sent"))
+				.toHaveText("post: POST https://hooks.example.com/mon")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes a webhook address and shows it once", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
