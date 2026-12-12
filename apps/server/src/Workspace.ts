@@ -133,6 +133,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 								seat,
 								sit: (next) => socket.serializeAttachment(next),
 								send: (text) => socket.send(text),
+								close: () => socket.close(4403, "No longer a member"),
 							}
 				}
 				const room = makeRoom({
@@ -142,18 +143,21 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const doc = board.docs.get(id)
 						return board.people.member(person) && doc !== undefined && !doc.archived && !doc.hidden
 					},
+					removed: (person) => board.people.get(person)?.state === "removed",
 					now: Date.now,
 				})
 				let sent = board.pulse()
 				/** Tells every open page the pulse, if it moved since they were last told. */
 				const tell = Effect.sync(() => {
+					// what changed may be who may read what: a seat on a record is held only while it may
+					// be, and a removed person's pages close; asked after every call, since removing
+					// someone need not move the pulse
+					room.checked()
 					const pulse = board.pulse()
 					if (pulse === sent) {
 						return
 					}
 					sent = pulse
-					// what changed may be who may read what: a seat on a record is held only while it may be
-					room.checked()
 					for (const socket of state.raw.getWebSockets()) {
 						try {
 							socket.send(String(pulse))
@@ -247,6 +251,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							const [response, socket] = yield* Cloudflare.upgrade()
 							// who the gate said this is, kept on the socket: a page is never asked who it is
 							const person = Option.getOrUndefined(Headers.get(request.headers, ACTOR_HEADER))
+							if (person !== undefined && board.people.get(person)?.state === "removed") {
+								return HttpServerResponse.text("No longer a member", { status: 403 })
+							}
 							if (person !== undefined) {
 								const tab = freeTab(
 									state.raw.getWebSockets().flatMap((each) => seatOf(each)?.tab ?? []),

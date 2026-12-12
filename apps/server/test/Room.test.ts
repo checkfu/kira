@@ -20,6 +20,10 @@ const workspace = () => {
 	const clock = { at: 0 }
 	/** people who may read nothing any more */
 	const barred = new Set<string>()
+	/** people removed from the workspace */
+	const removed = new Set<string>()
+	/** the tabs whose sockets the room closed */
+	const closed: Array<number> = []
 	const room = makeRoom({
 		// as the workspace does it: each reading of the sockets makes its sitters anew, so the room
 		// can never tell one from another by being the same object
@@ -30,9 +34,11 @@ const workspace = () => {
 				},
 				sit: each.sit,
 				send: each.send,
+				close: each.close,
 			})),
 		// Cy cannot read the secret doc; everyone reads the rest
 		mayRead: (person, id) => !(person === CY && id === SECRET) && !barred.has(person),
+		removed: (person) => removed.has(person),
 		now: () => clock.at,
 	})
 	const join = (person: string) => {
@@ -52,6 +58,9 @@ const workspace = () => {
 			send: (text: string) => {
 				heard.push(text)
 			},
+			close: () => {
+				closed.push(seat.tab)
+			},
 			heard,
 		}
 		sitters.push(sitter)
@@ -61,7 +70,7 @@ const workspace = () => {
 		room.left(sitter)
 		sitters.splice(sitters.indexOf(sitter), 1)
 	}
-	return { room, join, close, sitters, clock, barred }
+	return { room, join, close, sitters, clock, barred, removed, closed }
 }
 
 describe("who is here", () => {
@@ -273,5 +282,22 @@ describe("who is here", () => {
 		close(ben)
 		assert.strictEqual(ada.heard.at(-1), toldOf(DOC, [ADA]))
 		assert.strictEqual(ben.heard.length, heard)
+	})
+
+	it("closes every page of someone removed, and tells those left on the record", () => {
+		const { room, join, removed, closed } = workspace()
+		const ada = join(ADA)
+		const ben = join(BEN)
+		const benElsewhere = join(BEN)
+		room.said(ada, at(DOC))
+		room.said(ben, at(DOC))
+		ada.heard.length = 0
+		removed.add(BEN)
+		room.checked()
+		assert.deepStrictEqual(closed, [ben.seat.tab, benElsewhere.seat.tab])
+		assert.deepStrictEqual(ada.heard.map((text) => JSON.parse(text)).at(-1), {
+			here: DOC,
+			people: [ADA],
+		})
 	})
 })
