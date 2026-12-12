@@ -9,6 +9,7 @@ import { DocPage } from "./DocPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
 import {
 	AppRoute,
+	atMessage,
 	channelHref,
 	docHref,
 	errorHref,
@@ -101,7 +102,7 @@ export const InboxSubject = Html.component({
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
 		const notice = inbox?.entries.find((entry) => String(entry.id) === h.props.notice)
 		const prefix = prefixShown(h.queries.me)
-		const href =
+		const page =
 			notice === undefined
 				? undefined
 				: notice.subjectType === "issue"
@@ -115,6 +116,9 @@ export const InboxSubject = Html.component({
 								: notice.subjectType === "error"
 									? errorHref(notice.subject)
 									: projectHref(notice.subject)
+		// on its own page too, it opens at the message behind it
+		const href =
+			page === undefined || notice === undefined ? undefined : `${page}${atMessage(notice.message)}`
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
 				h.span
@@ -169,10 +173,7 @@ export const InboxSubject = Html.component({
 										h.p.attrs(sx(styles.gone)).children(
 											h.a
 												.attrs({
-													href:
-														notice.subjectType === "row"
-															? rowHref(notice.subject)
-															: channelHref(notice.subject),
+													href,
 													...sx(styles.link),
 												})
 												.children(`Open ${notice.title}`),

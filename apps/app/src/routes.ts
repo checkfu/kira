@@ -162,6 +162,9 @@ export const chatHref = () => AppRoute.print(AppRoute.Chat())
 export const threadsHref = () => AppRoute.print(AppRoute.Threads())
 /** A message's anchor on its page, for a link that lands on it. */
 export const messageAnchor = (id: string) => `message-${id}`
+/** The #hash that opens a page at a message, or nothing when there is none to open at. */
+export const atMessage = (message: string | null) =>
+	message === null ? "" : `#${messageAnchor(message)}`
 
 export const channelHref = (id: string) => AppRoute.print(AppRoute.Channel({ params: { id } }))
 

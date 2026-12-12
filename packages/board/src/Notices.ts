@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
@@ -51,6 +51,8 @@ export const InboxNotice = Schema.Struct({
 	at: Schema.Int,
 	/** The start of the message or update behind the latest, if words caused it. */
 	excerpt: Schema.NullOr(Schema.String),
+	/** The message behind the latest, so a link opens at it; null when no message caused it. */
+	message: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type InboxNotice = typeof InboxNotice.Type
 
@@ -649,7 +651,9 @@ export const makeNotices = (sql: Sql) => {
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title) AS title, issues.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
-					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt
+					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt,
+					-- only a message cause joins a message: a status change or an update names none
+					messages.id AS message
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
