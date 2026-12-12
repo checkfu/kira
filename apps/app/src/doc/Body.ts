@@ -47,6 +47,7 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
+import { namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
 import { drawn, Held, merged, opsFor, ownersOf, redrawn, wanted } from "./Items.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
@@ -217,7 +218,7 @@ export const DocBody = Html.component({
 	},
 }).make({
 	init: ($) => ({
-		blocks: fromMarkdown($.props.text),
+		blocks: readMentions(fromMarkdown($.props.text)),
 		held: null,
 		owners: {},
 		agreed: {},
@@ -400,7 +401,7 @@ export const DocBody = Html.component({
 					DownloadDoc.make({
 						id: $.props.id,
 						name: `${$.props.title}.md`,
-						text: toMarkdown($.model.blocks),
+						text: toMarkdown(writtenMentions($.model.blocks)),
 					}).pipe(settled),
 				),
 			ReadDue: () =>
@@ -645,17 +646,30 @@ export const DocBody = Html.component({
 				props: {
 					id: `doc-${props.id}`,
 					label: "Doc text",
-					blocks: withLinks(
-						withCards(
-							model.blocks,
-							props.site,
-							{ issues: cards, docs: docCards },
-							(number) => `${prefix}-${number}`,
-							// an archived doc is read, not acted from
-							props.archived ? undefined : model.card,
+					blocks: namedMentions(
+						withLinks(
+							withCards(
+								model.blocks,
+								props.site,
+								{ issues: cards, docs: docCards },
+								(number) => `${prefix}-${number}`,
+								// an archived doc is read, not acted from
+								props.archived ? undefined : model.card,
+							),
+							pictures,
 						),
-						pictures,
+						people,
 					),
+					// @ names a member: the text keeps their address, and the board tells them
+					mentions: !props.archived,
+					mentionOptions: people
+						.filter((person) => person.state === "active")
+						.map((person) => ({
+							kind: "person",
+							id: person.email,
+							label: person.name,
+							detail: person.email,
+						})),
 					// nothing is typed until the items are here: a block must belong to one
 					readOnly: props.archived || model.held === null,
 					emptyPlaceholder: "Write something, or press / for blocks",
