@@ -1,3 +1,4 @@
+import { isLive } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 
 // A reply under a message that started a coding session can also go to that session's agent:
@@ -30,7 +31,6 @@ export const steerableOf = (
 						started.includes(session.id) &&
 						session.owner === me &&
 						!session.archived &&
-						session.life._tag === "Hosted" &&
-						!session.life.ended,
+						isLive(session.life),
 				)
 				.toSorted((a, b) => b.createdAt - a.createdAt)[0]

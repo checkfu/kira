@@ -90,10 +90,7 @@ describe("deadlines on the host", () => {
 				yield* moved.clock.tend(START + HOUR + 1)
 				assert.deepStrictEqual(moved.ended, [])
 				const life = moved.session()?.life
-				assert.deepStrictEqual(life?._tag === "Hosted" ? [life.ended, life.standing] : [], [
-					false,
-					"waiting",
-				])
+				assert.strictEqual(life?._tag, "Waiting")
 				// its deadline now counts from then, a day on for one that waits
 				assert.strictEqual(yield* moved.clock.nextDue(START), lately + DEADLINES.waiting.after)
 			}),
@@ -109,10 +106,7 @@ describe("deadlines on the host", () => {
 				const down = setUp(() => Effect.fail(new CheckfuError({ status: 503, message: "down" })))
 				yield* down.clock.tend(START + HOUR + 1)
 				const life = down.session()?.life
-				assert.deepStrictEqual(
-					[life?._tag === "Hosted" && life.ended, down.ended, down.told()],
-					[false, [], 0],
-				)
+				assert.deepStrictEqual([life?._tag === "Ended", down.ended, down.told()], [false, [], 0])
 				// a blip on the host never ends an owner's run: it is still due, so the clock looks again
 				assert.strictEqual(down.session()?.endedWhy, null)
 				assert.isAtMost((yield* down.clock.nextDue(START + HOUR + 1)) ?? Infinity, START + HOUR + 1)

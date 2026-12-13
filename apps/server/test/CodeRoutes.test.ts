@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { runIn, standingIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
@@ -154,7 +155,7 @@ describe("Code's routes", () => {
 				const path = `/api/code/sessions/${SESSION}/end`
 				const ended = (id: string) => {
 					const life = board.code.get(id)?.life
-					return life?._tag === "Hosted" && life.ended
+					return life?._tag === "Ended"
 				}
 				// still starting: nothing to end yet
 				assert.strictEqual(yield* ask(ADA, "POST", path), 409)
@@ -224,7 +225,7 @@ describe("Code's routes", () => {
 				)
 				const ended = () => {
 					const life = board.code.get(SESSION)?.life
-					return life?._tag === "Hosted" && life.ended
+					return life?._tag === "Ended"
 				}
 				// a turn that ends is not the run ending
 				yield* Stream.runDrain(kept(SESSION, Stream.make(event(1, "session.status_idle"))))
@@ -237,7 +238,7 @@ describe("Code's routes", () => {
 				board.code.attach("code_b", "cf_2", person(ADA, 5), "k4")
 				const other = () => {
 					const life = board.code.get("code_b")?.life
-					return life?._tag === "Hosted" && life.ended
+					return life?._tag === "Ended"
 				}
 				const failing = (status: number) =>
 					Stream.runDrain(
@@ -260,7 +261,7 @@ describe("Code's routes", () => {
 				const kept = keepingEnd(board)
 				const standing = () => {
 					const life = board.code.get(SESSION)?.life
-					return life?._tag === "Hosted" ? life.standing : "not hosted"
+					return life === undefined || runIn(life) === null ? "not hosted" : standingIn(life)
 				}
 				const NOW = Date.parse("2026-01-01T00:10:00Z")
 				yield* TestClock.setTime(NOW)
@@ -294,7 +295,7 @@ describe("Code's routes", () => {
 					kept(SESSION, Stream.make(event(5, "session.status_running", "", at(0)))),
 				)
 				const life = board.code.get(SESSION)?.life
-				assert.deepStrictEqual(life?._tag === "Hosted" && [life.ended, life.standing], [true, null])
+				assert.strictEqual(life?._tag, "Ended")
 			}),
 	)
 })

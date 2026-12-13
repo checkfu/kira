@@ -1,4 +1,4 @@
-import { branchOf } from "@kira/board/CodeSessions"
+import { branchOf, runIn } from "@kira/board/CodeSessions"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
@@ -117,7 +117,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 	Effect.gen(function* () {
 		// a session on a person's machine has no run on Checkfu to start
 		if (
-			session.life._tag === "Hosted" ||
+			runIn(session.life) !== null ||
 			session.prompt === null ||
 			session.machine !== null ||
 			session.archived

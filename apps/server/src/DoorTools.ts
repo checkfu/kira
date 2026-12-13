@@ -21,6 +21,7 @@ import {
 	ActLine,
 	IssueSummary,
 } from "@kira/board/Door"
+import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
@@ -367,7 +368,8 @@ export const doorHandlers = (
 	const readingOf = (code: string | undefined): Effect.Effect<HostReading | undefined> =>
 		Effect.gen(function* () {
 			const session = code === undefined ? undefined : board.code.get(code)
-			if (host === undefined || session === undefined || session.life._tag !== "Hosted") {
+			const run = session === undefined ? null : runIn(session.life)
+			if (host === undefined || session === undefined || run === null) {
 				return undefined
 			}
 			const now = yield* Clock.currentTimeMillis
@@ -376,7 +378,7 @@ export const doorHandlers = (
 				return last
 			}
 			const [read, calls] = yield* Effect.all(
-				[Effect.option(host.latest(session.life.run)), Effect.option(host.calls(session.life.run))],
+				[Effect.option(host.latest(run)), Effect.option(host.calls(run))],
 				{ concurrency: 2 },
 			)
 			if (Option.isNone(read)) {
