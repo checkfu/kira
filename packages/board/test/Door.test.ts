@@ -4,7 +4,7 @@ import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
-import { answering, makeDoor } from "../src/Door.ts"
+import { answering, HELD_UNREADABLE, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
 import { RefusalTag, refusal } from "../src/Refused.ts"
@@ -870,6 +870,33 @@ describe("the door", () => {
 		assert.strictEqual(board.issues.list({ text: "hunter2" }, { take: 5 }).entries.length, 0)
 		// nothing of what was held is kept anywhere
 		assert.isFalse(held().includes("hunter2"))
+	})
+
+	it("settles a held command this version can no longer read as failed, on a yes, and runs nothing", () => {
+		const { act, answer, board, sql, call } = door()
+		for (let n = 1; n <= 20; n += 1) {
+			act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
+		}
+		const hold = (title: string) => {
+			assert.strictEqual(
+				tagOf(() => act({ command: "IssueFile", input: { title }, key: title }, call)),
+				"NeedsApproval",
+			)
+			return board.approvals.open(call.actor.at).at(-1)?.id ?? ""
+		}
+		const yes = (id: string) => answer(id, true, person(ADA, call.actor.at + 1))
+		// held under a name this version does not know, as after a rename
+		const renamed = hold("From before")
+		sql.run("UPDATE approvals SET command = 'TaskFile' WHERE id = ?", renamed)
+		const settled = yes(renamed)
+		assert.deepStrictEqual([settled.state, settled.result], ["failed", HELD_UNREADABLE])
+		// held words that are not what was written
+		const broken = hold("Cut short")
+		sql.run('UPDATE approvals SET input = \'{"title": "Cut\' WHERE id = ?', broken)
+		assert.strictEqual(yes(broken).state, "failed")
+		// neither ran, and nothing waits any more
+		assert.strictEqual(board.issues.list({}, { take: 50 }).entries.length, 20)
+		assert.deepStrictEqual(board.approvals.open(call.actor.at + 2), [])
 	})
 
 	it("holds a batch that would pass the day's allowance as one question, and runs all of it on a yes", () => {

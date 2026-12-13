@@ -82,6 +82,13 @@ const carriesOutside = (value: unknown): boolean => {
 }
 
 const ALLOWANCE = 20
+/** What a yes is told when what it held can no longer be read by this version of Kira. */
+export const HELD_UNREADABLE =
+	"This can't be run any more: Kira has changed since it was asked. Ask for it again."
+const readHeldMany = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(HeldOne)))
+const readCommand = Schema.decodeUnknownOption(Schema.Literals(COMMANDS))
+const readHeldInput = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
+
 /** The commands that make or archive an issue or a project: the ones that can be held. */
 const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 	"IssueFile",
@@ -386,8 +393,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
-	const runHeldMany = (id: string, input: string, call: DoorCall): string => {
-		const commands = Schema.decodeUnknownSync(Schema.Array(HeldOne))(JSON.parse(input))
+	const runHeldMany = (
+		id: string,
+		commands: ReadonlyArray<typeof HeldOne.Type>,
+		call: DoorCall,
+	): string => {
 		let ran = 0
 		commands.forEach((one, index) => {
 			const key = `${call.actor.by}:${one.key ?? `${id}_${index}`}`
@@ -760,15 +770,25 @@ export const makeDoor = (board: Board, hosted = false) => {
 					newId: (type) => `${type}_for_${id}`,
 				}
 				try {
-					const done =
+					// What was held is read as this version reads it. A command that was renamed or
+					// taken away since, or words that no longer parse, is a refusal like any other:
+					// the question settles as failed, where a throw left it open to every yes.
+					const many = held.command === MANY_HELD ? readHeldMany(held.input) : undefined
+					const command = readCommand(held.command)
+					const input = readHeldInput(held.input)
+					if (
 						held.command === MANY_HELD
-							? runHeldMany(id, held.input, call)
-							: run(
-									Schema.decodeUnknownSync(Schema.Literals(COMMANDS))(held.command),
-									JSON.parse(held.input),
-									call,
-									held.key,
-								).done
+							? many?._tag !== "Some"
+							: command._tag !== "Some" || input._tag !== "Some"
+					) {
+						throw refusal("BadInput", HELD_UNREADABLE)
+					}
+					const done =
+						many?._tag === "Some"
+							? runHeldMany(id, many.value, call)
+							: command._tag === "Some" && input._tag === "Some"
+								? run(command.value, input.value, call, held.key).done
+								: null
 					board.approvals.settle(id, "used", actor.by, actor.at, done)
 				} catch (error) {
 					if (!isRefused(error)) {
