@@ -283,7 +283,13 @@ const heldOf = (board: Board): Held => {
 const retyped = (block: Block, words: string): Block => ({ ...block, content: [{ text: words }] })
 
 /** The doc's page with one block retyped and not yet sent: what typing leaves. */
-const typing = (board: Board, held: Held, index: number, words: string) => {
+const typing = (
+	board: Board,
+	held: Held,
+	index: number,
+	words: string,
+	added: ReadonlyArray<Block> = [],
+) => {
 	const doc = board.docs.get("d")
 	const page = drawn(held.items)
 	return Case.make(DocBody, {
@@ -305,7 +311,10 @@ const typing = (board: Board, held: Held, index: number, words: string) => {
 				site: SITE,
 			},
 			model: {
-				blocks: page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
+				blocks: [
+					...page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
+					...added,
+				],
 				held,
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
@@ -405,6 +414,8 @@ describe("typing while someone else saves the whole text", () => {
 			// says so, and has not written over what the other saved
 			yield* page.expect(Locator.text("One, by a bot.")).toExist()
 			yield* page.expect(Locator.text("Three.")).toExist()
+			// and what the reader typed, in a block the other did not change, is still here
+			yield* page.expect(Locator.text("Two, typed.")).toExist()
 			yield* page
 				.expect(
 					Locator.text(
@@ -423,13 +434,79 @@ describe("typing while someone else saves the whole text", () => {
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
 			Effect.runPromise,
 		)
-		assert.include(board.docs.get("d")?.text ?? "", "One, by a bot.")
+		// both people's words are on the board: the other's in their blocks, the reader's in theirs
+		assert.strictEqual(board.docs.get("d")?.text, "One, by a bot.\n\nTwo, typed.\n\nThree.\n")
 	})
 
-	// Today the reader's words in a block are NOT kept here, though the notice says they were:
-	// the save marks its blocks as agreed with the board before the board answers, so when the
-	// answer is Changed the page takes them for untouched and draws the board's words over them.
-	// That is in how a save is sent and redrawn (doc/Items.ts and the save in doc/Body.ts), not
-	// in the text's states, and is left as it is here.
-	it.todo("keeps what the reader typed in a block when the board answers that it met newer words")
+	it("keeps what the reader typed in a block when the board answers that it met newer words", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		// someone else saves the whole text behind the page, with other words for the same block
+		const doc = board.docs.get("d")
+		board.docs.save(
+			"d",
+			doc?.body ?? "",
+			"One, by a bot.\n\nTwo.\n\nThree.\n",
+			person(BEA, 50),
+			"door",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// the notice says the reader's words were kept, and they were: theirs are on the page,
+			// the other's words for that block are not, and what the other added elsewhere is
+			yield* page
+				.expect(
+					Locator.text(
+						"This doc changed while you were typing. It was read again, and your words were kept.",
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			yield* page.expect(Locator.text("One, by a bot.")).toBeAbsent()
+			yield* page.expect(Locator.text("Three.")).toExist()
+			// nothing of the reader's reached the board yet: it met newer words
+			assert.strictEqual(board.docs.get("d")?.text, "One, by a bot.\n\nTwo.\n\nThree.\n")
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			// and they go again, against what the board has now
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n\nThree.\n")
+	})
+
+	it("keeps a block the reader added when the board answers that the save met newer words", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const doc = board.docs.get("d")
+		board.docs.save("d", doc?.body ?? "", "One, by a bot.\n\nTwo.\n", person(BEA, 50), "door")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, held, 0, "One.", [
+					{ id: "mine", type: "paragraph", content: [{ text: "Added by the reader." }] },
+				]),
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Added by the reader.")).toExist()
+			yield* page.expect(Locator.text("One, by a bot.")).toExist()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(
+			board.docs.get("d")?.text,
+			"One, by a bot.\n\nTwo.\n\nAdded by the reader.\n",
+		)
+	})
 })
