@@ -124,11 +124,58 @@ const groupsOf = (lines: ReadonlyArray<SessionLine>) => {
  */
 type Ending = UndoRun["lines"][number]
 
+/**
+ * Where Undo all stands, one at a time: not asked, its preview open while the plan is worked
+ * out, the preview open with its plan, or run, with how each line ended.
+ */
+const UndoAll = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Planning", {}),
+	Schema.TaggedStruct("Planned", { plan: UndoRun }),
+	Schema.TaggedStruct("Ran", {
+		run: UndoRun,
+		/** the key of a group undo just run, while it can still be undone from here */
+		undone: Schema.NullOr(Schema.String),
+	}),
+])
+type UndoAll = typeof UndoAll.Type
+
+const CLOSED: UndoAll = { _tag: "Closed" }
+
+/** The lines a preview marks ahead of time, or a run marked: none while there is neither. */
+const endingsOf = (undo: UndoAll): UndoRun["lines"] => {
+	switch (undo._tag) {
+		case "Closed":
+		case "Planning":
+			return []
+		case "Planned":
+			return undo.plan.lines
+		case "Ran":
+			return undo.run.lines
+	}
+}
+
 /** How a line will end in the open preview, or how it ended once Undo all ran. */
-const endingOf = (
-	model: { readonly plan: UndoRun | null; readonly ran: UndoRun | null },
-	seq: number,
-): Ending | undefined => (model.plan ?? model.ran)?.lines.find((line) => line.seq === seq)
+const endingOf = (undo: UndoAll, seq: number): Ending | undefined =>
+	endingsOf(undo).find((line) => line.seq === seq)
+
+/** The preview's words: what it says, what its button says, and whether the button can be used. */
+const previewOf = (undo: UndoAll) => {
+	switch (undo._tag) {
+		case "Closed":
+		case "Ran":
+			return { open: false, says: WORKING_OUT, confirm: "Undo all", can: false }
+		case "Planning":
+			return { open: true, says: WORKING_OUT, confirm: "Undo all", can: false }
+		case "Planned":
+			return {
+				open: true,
+				says: planSentence(undo.plan),
+				confirm: `Put back ${undo.plan.undone}`,
+				can: undo.plan.undone > 0,
+			}
+	}
+}
 
 /** A line's end, worded for the preview ("will be") or for after the run. */
 const endingMark = <M>(h: Html.H<M>, ending: Ending, ahead: boolean) =>
@@ -144,6 +191,8 @@ const endingMark = <M>(h: Html.H<M>, ending: Ending, ahead: boolean) =>
 				.attrs({ title: ending.why ?? undefined })
 				// the board's reason on hover: the line already shows what is there now
 				.children(ending.outcome === "conflict" ? "Changed since" : "Can't be put back")
+const WORKING_OUT = "Working out what can be put back…"
+
 /** The preview in one sentence: what goes back, and what is left and why. */
 const planSentence = (plan: UndoRun) => {
 	const conflicts = plan.lines.filter((line) => line.outcome === "conflict").length
@@ -171,13 +220,7 @@ export const Changes = Html.component({
 	reads: { now: nowSource },
 	props: Schema.Struct({ shows: ChangesShows }),
 	model: Schema.Struct({
-		confirming: Schema.Boolean,
-		/** the preview's plan, once read; dropped when the preview closes */
-		plan: Schema.NullOr(UndoRun),
-		/** how each line ended, after Undo all ran */
-		ran: Schema.NullOr(UndoRun),
-		/** the key of the group undo just run, while it can still be undone from here */
-		undid: Schema.NullOr(Schema.String),
+		undo: UndoAll,
 	}),
 	message: ChangesMessage,
 	queries: {
@@ -197,7 +240,7 @@ export const Changes = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ confirming: false, plan: null, ran: null, undid: null }),
+	init: () => ({ undo: CLOSED }),
 	head: ({ props, queries }) => {
 		const shows = props.shows
 		if (shows._tag === "Changes") {
@@ -212,6 +255,11 @@ export const Changes = Html.component({
 		return [Head.title(`${session?.client ?? "Session"} · ${shows.day}`)]
 	},
 	update: ($, message) => {
+		const undo = $.model.undo
+		const previewing = undo._tag === "Planning" || undo._tag === "Planned"
+		/** a run's answer: how each line ended, unless a new preview is open, which stays */
+		const ran = (run: UndoRun, undone: string | null) =>
+			$.evolve({ undo: previewing ? undo : { _tag: "Ran", run, undone } })
 		const settled = Command.match({
 			onSuccess: (run: UndoRun) => ChangesMessage.Ran({ run }),
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
@@ -235,7 +283,7 @@ export const Changes = Html.component({
 					onFailure: (failure: Parameters<typeof failureText>[0]) =>
 						ChangesMessage.Settled({ title: failureText(failure), failed: true }),
 				})
-				const opening = $.evolve({ confirming: true, plan: null, ran: null, undid: null })
+				const opening = $.evolve({ undo: { _tag: "Planning" } })
 				return shows._tag === "Session"
 					? opening.run(PlanSessionUndo.make({ bot: shows.bot, day: shows.day }).pipe(planned))
 					: isGroup(shows)
@@ -243,9 +291,10 @@ export const Changes = Html.component({
 						: $.model
 			},
 			// a plan that comes back after the preview closed is dropped with it
-			Planned: ({ plan }) => ($.model.confirming ? $.evolve({ plan }) : $.model),
+			Planned: ({ plan }) =>
+				undo._tag === "Planning" ? $.evolve({ undo: { _tag: "Planned", plan } }) : $.model,
 			Ran: ({ run }) =>
-				$.evolve({ ran: run }).send(
+				ran(run, null).send(
 					ToastProvider,
 					showToast({
 						id: `bots:ran:${run.undone}:${run.left}`,
@@ -257,7 +306,7 @@ export const Changes = Html.component({
 					}),
 				),
 			RanGroup: ({ run, key }) =>
-				$.evolve({ ran: run, undid: run.undone > 0 ? key : null }).send(
+				ran(run, run.undone > 0 ? key : null).send(
 					ToastProvider,
 					showToast({
 						id: `bots:group:${key}`,
@@ -269,10 +318,10 @@ export const Changes = Html.component({
 					}),
 				),
 			ClickedUndoThatUndo: () =>
-				$.model.undid === null
+				undo._tag !== "Ran" || undo.undone === null
 					? $.model
-					: $.evolve({ undid: null, ran: null }).run(
-							UndoGroupRun.make({ group: { undo: $.model.undid } }).pipe(
+					: $.evolve({ undo: CLOSED }).run(
+							UndoGroupRun.make({ group: { undo: undo.undone } }).pipe(
 								Command.match({
 									onSuccess: ({ run }) =>
 										ChangesMessage.Settled({
@@ -302,10 +351,14 @@ export const Changes = Html.component({
 							),
 						)
 			},
-			CanceledUndoAll: () => $.evolve({ confirming: false, plan: null }),
+			CanceledUndoAll: () => (previewing ? $.evolve({ undo: CLOSED }) : $.model),
 			ConfirmedUndoAll: () => {
 				const shows = $.props.shows
-				const closing = $.evolve({ confirming: false, plan: null })
+				// only a preview with its plan can be confirmed: its button is off until then
+				if (undo._tag !== "Planned") {
+					return $.model
+				}
+				const closing = $.evolve({ undo: CLOSED })
 				return shows._tag === "Session"
 					? closing.run(UndoSession.make({ bot: shows.bot, day: shows.day }).pipe(settled))
 					: isGroup(shows)
@@ -347,6 +400,7 @@ export const Changes = Html.component({
 					: session === undefined
 						? shows.day
 						: `${sessionName(session, actors)} · ${shows.day}`
+		const preview = previewOf(model.undo)
 		const read = isGroup(shows) ? h.queries.group : h.queries.changes
 		const lines = Option.getOrUndefined(AsyncResult.value(read))
 		const prefix = prefixShown(h.queries.me)
@@ -364,7 +418,7 @@ export const Changes = Html.component({
 						: otherSaid(line)
 			// put back since, by anyone: it stays in the session, struck through
 			const undone = line.undoes === null && !line.standing
-			const ending = endingOf(model, line.seq)
+			const ending = endingOf(model.undo, line.seq)
 			return h.li
 				.key(String(line.seq))
 				.attrs(sx(part.line))
@@ -375,7 +429,7 @@ export const Changes = Html.component({
 							line.undoes === null ? said : `${said}, undoing an earlier change`,
 							` · ${ago(line.at, now)}`,
 						),
-					ending !== undefined && endingMark(h, ending, model.plan !== null),
+					ending !== undefined && endingMark(h, ending, model.undo._tag === "Planned"),
 					line.standing &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-label": `Undo: ${said}`, title: "Undo this change" })
@@ -411,7 +465,8 @@ export const Changes = Html.component({
 										emphasis: "ghost",
 									}).children(label),
 								)),
-						model.undid !== null &&
+						model.undo._tag === "Ran" &&
+							model.undo.undone !== null &&
 							Button(h, { size: "sm", emphasis: "outline" })
 								.on("click", ChangesMessage.ClickedUndoThatUndo())
 								.children("Undo that undo"),
@@ -482,12 +537,11 @@ export const Changes = Html.component({
 			),
 			ConfirmDialog(h, {
 				key: "undo-session",
-				open: model.confirming,
+				open: preview.open,
 				title: `Undo all from ${title}?`,
-				description:
-					model.plan === null ? "Working out what can be put back…" : planSentence(model.plan),
-				confirmLabel: model.plan === null ? "Undo all" : `Put back ${model.plan.undone}`,
-				confirmDisabled: model.plan === null || model.plan.undone === 0,
+				description: preview.says,
+				confirmLabel: preview.confirm,
+				confirmDisabled: !preview.can,
 				onCancel: ChangesMessage.CanceledUndoAll(),
 				onConfirm: ChangesMessage.ConfirmedUndoAll(),
 			}),

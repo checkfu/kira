@@ -1,0 +1,187 @@
+import { makeBoard } from "@kira/board/Board"
+import type { UndoGroup } from "@kira/board/Sessions"
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { Command } from "effect/ui"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { Changes } from "../src/bots/Changes.ts"
+import { PlanGroupUndo, UndoGroupRun } from "../src/Kira.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BEA } from "./world.ts"
+
+// Undo all on a list of changes: not asked, its preview open while the plan is worked out, the
+// preview with its plan, or run. Driven as a person drives it, on what a real board answers.
+
+/** Everything Bea changed since the start, as the page asks for it. */
+const GROUP: UndoGroup = { by: BEA, from: 0, until: Number.MAX_SAFE_INTEGER }
+
+/** What an ask comes back with is left aside: a scene matches it by its arguments. */
+const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
+
+/** A board where Bea filed two issues, with what the page reads of it and what Undo all answers. */
+const told = () => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
+	board.issues.file({ id: "i2", title: "Logout fails" }, person(BEA, 3), "k2")
+	const lines = board.undoGroups.changes(GROUP, person(BEA, 4))
+	const plan = board.undoGroups.plan(GROUP, person(BEA, 4))
+	const run = board.undoGroups.run(GROUP, person(BEA, 5), "undo-1")
+	return { lines, plan, run }
+}
+
+const page = () => {
+	const { lines, plan, run } = told()
+	return Effect.map(
+		HtmlScene.make(Changes, { shows: { _tag: "Changes", by: BEA, from: 0 } }),
+		(s) => ({
+			plan,
+			run,
+			s: s
+				.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("people", [])
+				.loaded("bots", [])
+				.loaded("projects", [])
+				.loaded("sessions", [])
+				.loaded("group", lines)
+				.expectMount(DialogFrame({})),
+		}),
+	)
+}
+const scene = (work: (at: Effect.Success<ReturnType<typeof page>>) => void) =>
+	Effect.runSync(Effect.scoped(Effect.map(page(), work)))
+
+/** What the page says in a toast once the group undo ran. */
+const ranToast = showToast({
+	id: "bots:group:undo-1",
+	title: "Put back 2 changes.",
+	variant: "success",
+})
+const UNDID = "Undid that undo: 2 changes as they were again."
+
+const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
+const preview = HtmlLocator.role("dialog", { name: /^Undo all from / })
+const within = (name: string | RegExp) => Locator.inside(preview, button(name))
+const undoAll = button(/^Undo all \d+$/u)
+
+describe("Undo all on a list of changes", () => {
+	it("opens a preview that works out its plan, says it, and closes on cancel with nothing asked", () => {
+		scene(({ s, plan }) => {
+			s.expect(preview)
+				.toBeAbsent()
+				.click(undoAll)
+				.expectExact(PlanGroupUndo.make({ group: GROUP }).pipe(asked))
+				// its plan is not here yet: it says so, and there is nothing to confirm
+				.expect(preview)
+				.toHaveText(/Working out what can be put back…/u)
+				.expect(within("Undo all"))
+				.toHaveAttribute("disabled", "")
+				.expect(Locator.text("Will be put back"))
+				.toBeAbsent()
+				.resolve(PlanGroupUndo, plan)
+				// planned: what goes back, on the button and marked on each line
+				.expect(preview)
+				.toHaveText(/2 changes will be put back, newest first\./u)
+				.expect(within("Put back 2"))
+				.toExist()
+				.expect(Locator.text("Will be put back"))
+				.toHaveCount(2)
+				.click(within("Cancel"))
+				.expectNone()
+				.expect(preview)
+				.toBeAbsent()
+				.expect(Locator.text("Will be put back"))
+				.toBeAbsent()
+		})
+	})
+
+	it("drops a plan that comes back after its preview closed", () => {
+		scene(({ s, plan }) => {
+			s.click(undoAll)
+				.keepPending(PlanGroupUndo)
+				.click(within("Cancel"))
+				.resolve(PlanGroupUndo, plan)
+				.expect(preview)
+				.toBeAbsent()
+				.expect(Locator.text("Will be put back"))
+				.toBeAbsent()
+		})
+	})
+
+	it("runs once confirmed, marks how each line ended, and can undo that undo once", () => {
+		scene(({ s, plan, run }) => {
+			s.click(undoAll)
+				.resolve(PlanGroupUndo, plan)
+				.click(within("Put back 2"))
+				.expectExact(UndoGroupRun.make({ group: GROUP }).pipe(asked))
+				// the preview is closed while it runs, and nothing is marked yet
+				.expect(preview)
+				.toBeAbsent()
+				.expect(Locator.text("Will be put back"))
+				.toBeAbsent()
+				.expect(button("Undo that undo"))
+				.toBeAbsent()
+				.resolve(UndoGroupRun, { run, key: "undo-1" })
+				.sent(ToastProvider, ranToast)
+				.expect(Locator.text("Put back"))
+				.toHaveCount(2)
+				.click(button("Undo that undo"))
+				.expectExact(UndoGroupRun.make({ group: { undo: "undo-1" } }).pipe(asked))
+				.resolve(UndoGroupRun, { run, key: "undo-2" })
+				.sent(ToastProvider, showToast({ id: `bots:${UNDID}`, title: UNDID, variant: "success" }))
+				// that undo is spent: no marks, and no second go at it from here
+				.expect(Locator.text("Put back"))
+				.toBeAbsent()
+				.expect(button("Undo that undo"))
+				.toBeAbsent()
+		})
+	})
+
+	it("leaves a preview opened since as it is when a run's answer comes back under it", () => {
+		scene(({ s, plan, run }) => {
+			s.click(undoAll)
+				.resolve(PlanGroupUndo, plan)
+				.click(within("Put back 2"))
+				.keepPending(UndoGroupRun)
+				.click(undoAll)
+				.keepPending(PlanGroupUndo)
+				.resolve(UndoGroupRun, { run, key: "undo-1" })
+				// said in the toast; the list is marked by the preview that is open, not by the run
+				.sent(ToastProvider, ranToast)
+				.expect(preview)
+				.toHaveText(/Working out what can be put back…/u)
+				.expect(Locator.text("Put back"))
+				.toBeAbsent()
+				.resolve(PlanGroupUndo, plan)
+				.expect(within("Put back 2"))
+				.toExist()
+		})
+	})
+
+	it("keeps a run's marks until Undo all is asked again", () => {
+		scene(({ s, plan, run }) => {
+			s.click(undoAll)
+				.resolve(PlanGroupUndo, plan)
+				.click(within("Put back 2"))
+				.resolve(UndoGroupRun, { run, key: "undo-1" })
+				.sent(ToastProvider, ranToast)
+				.expect(Locator.text("Put back"))
+				.toHaveCount(2)
+				.click(undoAll)
+				.keepPending(PlanGroupUndo)
+				.expect(Locator.text("Put back"))
+				.toBeAbsent()
+				.expect(button("Undo that undo"))
+				.toBeAbsent()
+				.expect(preview)
+				.toHaveText(/Working out what can be put back…/u)
+				.resolve(PlanGroupUndo, plan)
+				.expect(Locator.text("Will be put back"))
+				.toHaveCount(2)
+		})
+	})
+})
