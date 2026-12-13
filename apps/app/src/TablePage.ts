@@ -119,14 +119,44 @@ const COLUMN_ACTIONS = [
 /** How many settled edits the grid is told about: enough for those still on screen. */
 const OUTCOMES_KEPT = 50
 
-const FieldForm = Schema.Struct({
-	/** the field being renamed, or null for a new one */
-	field: Schema.NullOr(Schema.String),
-	name: Schema.String,
-	kind: AddedKind,
-	/** a choice field's choices, separated by commas */
-	choices: Schema.String,
-})
+/**
+ * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
+ * separated by commas), or renaming one. A rename has a name and nothing else to choose.
+ */
+const FieldForm = Schema.Union([
+	Schema.TaggedStruct("Shut", {}),
+	Schema.TaggedStruct("Adding", { name: Schema.String, kind: AddedKind, choices: Schema.String }),
+	Schema.TaggedStruct("Renaming", { field: Schema.String, name: Schema.String }),
+])
+type FieldForm = typeof FieldForm.Type
+
+/**
+ * Pasting rows: the dialog is shut; open with the rows as written; open with those rows on their
+ * way to the board; or shut again with what the paste started, said under the grid.
+ */
+const Paste = Schema.Union([
+	Schema.TaggedStruct("Shut", {}),
+	Schema.TaggedStruct("Open", { text: Schema.String }),
+	Schema.TaggedStruct("Sending", { text: Schema.String }),
+	Schema.TaggedStruct("Sent", { note: Schema.String }),
+])
+type Paste = typeof Paste.Type
+
+const SHUT = { _tag: "Shut" } as const
+
+/** The rows as written in the paste dialog, or null when it is shut. */
+const pasteText = (paste: Paste): string | null => {
+	switch (paste._tag) {
+		case "Open":
+		case "Sending": {
+			return paste.text
+		}
+		case "Shut":
+		case "Sent": {
+			return null
+		}
+	}
+}
 
 const TablePageMessage = UiSchema.TaggedEnum({
 	Edited: {
@@ -277,13 +307,10 @@ export const TablePage = Html.component({
 		view: Schema.NullOr(View),
 		outcomes: Schema.Array(Outcome),
 		focus: Schema.NullOr(Schema.String),
-		form: Schema.NullOr(FieldForm),
+		/** the field form. It and the paste dialog are each over the page: one is open at a time */
+		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
-		/** rows being pasted, as written; null when the paste dialog is shut */
-		paste: Schema.NullOr(Schema.String),
-		pasting: Schema.Boolean,
-		/** what the last paste started */
-		pasteNote: Schema.NullOr(Schema.String),
+		paste: Paste,
 	}),
 	message: TablePageMessage,
 	queries: {
@@ -296,11 +323,9 @@ export const TablePage = Html.component({
 		view: null,
 		outcomes: [],
 		focus: null,
-		form: null,
+		form: SHUT,
 		error: null,
-		paste: null,
-		pasting: false,
-		pasteNote: null,
+		paste: SHUT,
 	}),
 	update: ($, message) => {
 		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -378,7 +403,12 @@ export const TablePage = Html.component({
 			},
 			MadeRow: ({ id, reason }) => $.evolve(id === null ? { error: reason } : { focus: id }),
 			AskedField: () =>
-				$.evolve({ form: { field: null, name: "", kind: "text", choices: "" }, error: null }),
+				pasteText($.model.paste) === null
+					? $.evolve({
+							form: { _tag: "Adding", name: "", kind: "text", choices: "" },
+							error: null,
+						})
+					: $.model,
 			ColumnAction: ({ key, action }) => {
 				const field =
 					key === TITLE
@@ -389,34 +419,41 @@ export const TablePage = Html.component({
 				if (field === undefined) {
 					return $.model
 				}
-				return action === "rename"
-					? $.evolve({
-							form: { field: field.id, name: field.name, kind: "text", choices: "" },
-							error: null,
-						})
-					: $.evolve({ error: null }).run(
-							EditField.make({
-								table: $.props.id,
-								field: field.id,
-								change: { retired: true },
-							}).pipe(fieldDone),
-						)
+				if (action === "rename") {
+					return pasteText($.model.paste) === null
+						? $.evolve({
+								form: { _tag: "Renaming", field: field.id, name: field.name },
+								error: null,
+							})
+						: $.model
+				}
+				return $.evolve({ error: null }).run(
+					EditField.make({
+						table: $.props.id,
+						field: field.id,
+						change: { retired: true },
+					}).pipe(fieldDone),
+				)
 			},
 			TypedName: ({ value }) =>
-				$.model.form === null ? $.model : $.evolve({ form: { ...$.model.form, name: value } }),
+				$.model.form._tag === "Shut"
+					? $.model
+					: $.evolve({ form: { ...$.model.form, name: value } }),
 			PickedKind: ({ value }) =>
-				$.model.form === null || !Schema.is(AddedKind)(value)
+				$.model.form._tag !== "Adding" || !Schema.is(AddedKind)(value)
 					? $.model
 					: $.evolve({ form: { ...$.model.form, kind: value } }),
 			TypedChoices: ({ value }) =>
-				$.model.form === null ? $.model : $.evolve({ form: { ...$.model.form, choices: value } }),
+				$.model.form._tag === "Adding"
+					? $.evolve({ form: { ...$.model.form, choices: value } })
+					: $.model,
 			SubmittedField: () => {
 				const form = $.model.form
-				const name = form?.name.trim() ?? ""
-				if (form === null || name === "") {
+				if (form._tag === "Shut" || form.name.trim() === "") {
 					return $.model
 				}
-				if (form.field !== null) {
+				const name = form.name.trim()
+				if (form._tag === "Renaming") {
 					return $.run(
 						EditField.make({ table: $.props.id, field: form.field, change: { name } }).pipe(
 							fieldDone,
@@ -436,13 +473,13 @@ export const TablePage = Html.component({
 					}).pipe(fieldDone),
 				)
 			},
-			ClosedField: () => $.evolve({ form: null }),
+			ClosedField: () => $.evolve({ form: SHUT }),
 			Restored: ({ field }) =>
 				$.evolve({ error: null }).run(
 					EditField.make({ table: $.props.id, field, change: { retired: false } }).pipe(fieldDone),
 				),
 			FieldDone: ({ reason }) =>
-				$.evolve(reason === null ? { form: null, error: null } : { error: reason }),
+				$.evolve(reason === null ? { form: SHUT, error: null } : { error: reason }),
 			ChangedView: ({ view }) => $.evolve({ view }),
 			ChoseLayout: ({ layout }) =>
 				$.run(
@@ -476,17 +513,24 @@ export const TablePage = Html.component({
 							}).pipe(fieldDone),
 						)
 			},
-			OpenedPaste: () => $.evolve({ paste: "", pasteNote: null }),
-			TypedPaste: ({ value }) => $.evolve({ paste: value }),
-			ClosedPaste: () => $.evolve({ paste: null }),
+			// opening it takes down what the last paste said
+			OpenedPaste: () =>
+				$.model.form._tag === "Shut" ? $.evolve({ paste: { _tag: "Open", text: "" } }) : $.model,
+			TypedPaste: ({ value }) =>
+				$.model.paste._tag === "Open"
+					? $.evolve({ paste: { _tag: "Open", text: value } })
+					: $.model,
+			ClosedPaste: () => (pasteText($.model.paste) === null ? $.model : $.evolve({ paste: SHUT })),
 			SubmittedPaste: () => {
-				const rows =
-					table === undefined || $.model.paste === null
-						? []
-						: pastedRows($.model.paste, table.fields).rows
-				return rows.length === 0 || $.model.pasting
+				const paste = $.model.paste
+				// only rows that are written and not already on their way are sent
+				if (paste._tag !== "Open" || table === undefined) {
+					return $.model
+				}
+				const rows = pastedRows(paste.text, table.fields).rows
+				return rows.length === 0
 					? $.model
-					: $.evolve({ pasting: true, pasteNote: null }).run(
+					: $.evolve({ paste: { _tag: "Sending", text: paste.text } }).run(
 							StartRowsImport.make({ table: $.props.id, rows }).pipe(
 								Command.map(({ error }) =>
 									TablePageMessage.PasteStarted({ count: rows.length, error }),
@@ -496,12 +540,21 @@ export const TablePage = Html.component({
 			},
 			PasteStarted: ({ count, error }) =>
 				error === null
-					? $.evolve({
-							paste: null,
-							pasting: false,
-							pasteNote: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.`,
+					? // begun, wherever the dialog is by now: its person is told
+						$.evolve({
+							paste: {
+								_tag: "Sent",
+								note: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.`,
+							},
 						})
-					: $.evolve({ pasting: false, error }),
+					: // not begun: the rows are still written in the dialog, to send again
+						$.evolve({
+							paste:
+								$.model.paste._tag === "Sending"
+									? { _tag: "Open", text: $.model.paste.text }
+									: $.model.paste,
+							error,
+						}),
 			AskedMore: () =>
 				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
 					? $.set($.model).loadMore("rows")
@@ -538,10 +591,9 @@ export const TablePage = Html.component({
 		const rows = loaded?.items ?? []
 		const form = model.form
 		const retired = table.fields.filter((field) => field.retired)
+		const written = pasteText(model.paste)
 		const pasted =
-			model.paste === null || model.paste.trim() === ""
-				? null
-				: pastedRows(model.paste, table.fields)
+			written === null || written.trim() === "" ? null : pastedRows(written, table.fields)
 		// a table with a status field may be drawn as a board, a column for each of its choices
 		const status = live.find((field) => field.kind === "status")
 		const person = live.find((field) => field.kind === "person")
@@ -614,7 +666,7 @@ export const TablePage = Html.component({
 								}),
 							}),
 						),
-				model.pasteNote !== null && InlineNotice(h, { tone: "info", text: model.pasteNote }),
+				model.paste._tag === "Sent" && InlineNotice(h, { tone: "info", text: model.paste.note }),
 				h.div.attrs(sx(styles.foot)).children(
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", TablePageMessage.OpenedPaste())
@@ -635,7 +687,7 @@ export const TablePage = Html.component({
 			),
 			Dialog(h, {
 				key: "paste",
-				open: model.paste !== null,
+				open: written !== null,
 				onOpenChange: () => TablePageMessage.ClosedPaste(),
 				title: "Paste rows",
 				children: h.div.attrs(sx(styles.form)).children(
@@ -645,7 +697,7 @@ export const TablePage = Html.component({
 							"Copy rows from a spreadsheet and paste them here. A first line with the fields' names says which column is which; without one, the columns go in the fields' order.",
 						),
 					Textarea(h)
-						.attrs({ "aria-label": "Rows", rows: "10", value: model.paste ?? "" })
+						.attrs({ "aria-label": "Rows", rows: "10", value: written ?? "" })
 						.on("input", ({ value }) => TablePageMessage.TypedPaste({ value })),
 					pasted !== null &&
 						h.p
@@ -659,7 +711,9 @@ export const TablePage = Html.component({
 					Button(h)
 						.attrs({
 							disabled:
-								pasted === null || pasted.rows.length === 0 || model.pasting ? "" : undefined,
+								pasted === null || pasted.rows.length === 0 || model.paste._tag === "Sending"
+									? ""
+									: undefined,
 						})
 						.on("click", TablePageMessage.SubmittedPaste())
 						.children("Bring them in"),
@@ -667,9 +721,9 @@ export const TablePage = Html.component({
 			}),
 			Dialog(h, {
 				key: "field",
-				open: form !== null,
+				open: form._tag !== "Shut",
 				onOpenChange: () => TablePageMessage.ClosedField(),
-				title: form?.field === null ? "Add a field" : "Rename field",
+				title: form._tag === "Adding" ? "Add a field" : "Rename field",
 				children: h.form
 					.attrs(sx(styles.form))
 					.on("submit", () => TablePageMessage.SubmittedField())
@@ -680,13 +734,13 @@ export const TablePage = Html.component({
 								.attrs({
 									name: "field-name",
 									"aria-label": "Field name",
-									value: form?.name ?? "",
+									value: form._tag === "Shut" ? "" : form.name,
 									autocomplete: "off",
 									required: "",
 								})
 								.on("input", ({ value }) => TablePageMessage.TypedName({ value })),
 						),
-						form?.field === null &&
+						form._tag === "Adding" &&
 							h.label.attrs(sx(styles.label)).children(
 								"Kind",
 								Select(h)
@@ -704,7 +758,7 @@ export const TablePage = Html.component({
 										),
 									),
 							),
-						form?.field === null &&
+						form._tag === "Adding" &&
 							form.kind === "choice" &&
 							h.label.attrs(sx(styles.label)).children(
 								"Choices, separated by commas",
@@ -722,7 +776,7 @@ export const TablePage = Html.component({
 					Button(h, {}).on("click", TablePageMessage.ClosedField()).children("Cancel"),
 					Button(h)
 						.on("click", TablePageMessage.SubmittedField())
-						.children(form?.field === null ? "Add field" : "Rename"),
+						.children(form._tag === "Adding" ? "Add field" : "Rename"),
 				],
 			}),
 		)
