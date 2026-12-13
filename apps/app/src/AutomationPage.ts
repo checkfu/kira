@@ -254,18 +254,38 @@ const retryWords = (triggerKey: string) =>
 		? `Retry of #${triggerKey.slice(triggerKey.lastIndexOf(".") + 1)} · `
 		: ""
 
+/**
+ * What was last asked of the board from this page, one state at a time: nothing; an ask on its
+ * way, which holds every button; one that did not happen, with why; or one that did and has
+ * something to say ("Queued run 4."). The next ask takes down what the last one came to.
+ */
+const Asked = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Busy", {}),
+	Schema.TaggedStruct("Failed", { text: Schema.String }),
+	Schema.TaggedStruct("Said", { text: Schema.String }),
+])
+type Asked = typeof Asked.Type
+
+const IDLE: Asked = { _tag: "Idle" }
+const BUSY: Asked = { _tag: "Busy" }
+
+/** How an ask that says nothing when it works ended: done, or not, with why. */
+const ended = (error: string | null): Asked =>
+	error === null ? IDLE : { _tag: "Failed", text: error }
+
+/** The editor opening or shutting takes down a failure, and nothing else. */
+const withoutFailure = (asked: Asked): Asked => (asked._tag === "Failed" ? IDLE : asked)
+
 export const AutomationPage = Html.component({
 	name: "AutomationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		error: Schema.NullOr(Schema.String),
+		asked: Asked,
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
 		/** the definition being written, as text; null when not editing */
 		editing: Schema.NullOr(Schema.String),
-		busy: Schema.Boolean,
-		/** what the last Run now said */
-		ran: Schema.NullOr(Schema.String),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
@@ -281,11 +301,9 @@ export const AutomationPage = Html.component({
 	},
 }).make({
 	init: () => ({
-		error: null,
+		asked: IDLE,
 		picked: {},
 		editing: null,
-		busy: false,
-		ran: null,
 		address: null,
 		steps: null,
 	}),
@@ -304,7 +322,7 @@ export const AutomationPage = Html.component({
 				if (latest === undefined || latest.latestDigest === null) {
 					return $.model
 				}
-				return $.evolve({ error: null, busy: true }).run(
+				return $.evolve({ asked: BUSY }).run(
 					TurnOnAutomation.make({
 						id: latest.id,
 						was: latest.latest,
@@ -317,7 +335,7 @@ export const AutomationPage = Html.component({
 			ClickedTurnOff: () =>
 				detail === undefined
 					? $.model
-					: $.evolve({ error: null, busy: true }).run(
+					: $.evolve({ asked: BUSY }).run(
 							TurnOffAutomation.make({ id: detail.automation.id }).pipe(
 								finished((error) => AutomationPageMessage.Done({ error })),
 							),
@@ -325,7 +343,7 @@ export const AutomationPage = Html.component({
 			ClickedRun: () =>
 				detail === undefined
 					? $.model
-					: $.evolve({ error: null, ran: null, busy: true }).run(
+					: $.evolve({ asked: BUSY }).run(
 							RunAutomationNow.make({ id: detail.automation.id }).pipe(
 								Command.match({
 									onSuccess: (ran) =>
@@ -345,7 +363,7 @@ export const AutomationPage = Html.component({
 			ClickedRetry: ({ run }) =>
 				detail === undefined
 					? $.model
-					: $.evolve({ error: null, ran: null, busy: true }).run(
+					: $.evolve({ asked: BUSY }).run(
 							RetryAutomationRun.make({ id: detail.automation.id, was: run }).pipe(
 								Command.match({
 									onSuccess: (retried) =>
@@ -360,7 +378,7 @@ export const AutomationPage = Html.component({
 			ClickedStop: ({ run, number }) =>
 				detail === undefined
 					? $.model
-					: $.evolve({ error: null, ran: null, busy: true }).run(
+					: $.evolve({ asked: BUSY }).run(
 							StopAutomationRun.make({ id: detail.automation.id, run }).pipe(
 								Command.match({
 									onSuccess: () => AutomationPageMessage.Ran({ said: `Stopping run ${number}.` }),
@@ -373,7 +391,7 @@ export const AutomationPage = Html.component({
 			ClickedTry: ({ version }) =>
 				detail === undefined
 					? $.model
-					: $.evolve({ error: null, ran: null, busy: true }).run(
+					: $.evolve({ asked: BUSY }).run(
 							RunAutomationNow.make({
 								id: detail.automation.id,
 								dry: true,
@@ -394,11 +412,11 @@ export const AutomationPage = Html.component({
 								}),
 							),
 						),
-			Ran: ({ said }) => $.evolve({ ran: said, busy: false }),
+			Ran: ({ said }) => $.evolve({ asked: { _tag: "Said", text: said } }),
 			ClickedMakeHook: () =>
 				detail === undefined
 					? $.model
-					: $.evolve({ error: null, address: null, busy: true }).run(
+					: $.evolve({ asked: BUSY, address: null }).run(
 							MakeAutomationHook.make({ id: detail.automation.id }).pipe(
 								Command.match({
 									onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
@@ -407,22 +425,26 @@ export const AutomationPage = Html.component({
 								}),
 							),
 						),
-			MadeHook: ({ address }) => $.evolve({ address, busy: false }),
-			OpenedEditor: ({ text }) => $.evolve({ editing: text, error: null }),
+			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
+			OpenedEditor: ({ text }) => $.evolve({ editing: text, asked: withoutFailure($.model.asked) }),
 			TypedDefinition: ({ text }) => $.evolve({ editing: text }),
-			ClosedEditor: () => $.evolve({ editing: null, error: null }),
+			ClosedEditor: () => $.evolve({ editing: null, asked: withoutFailure($.model.asked) }),
 			ClickedSave: () => {
 				if (detail === undefined || $.model.editing === null) {
 					return $.model
 				}
 				const read = readDefinition($.model.editing)
 				if (Option.isNone(read)) {
-					return $.evolve({
-						error:
-							"That isn't a definition this can save: check its trigger, start, steps, bot and budget.",
-					})
+					return $.model.asked._tag === "Busy"
+						? $.model
+						: $.evolve({
+								asked: {
+									_tag: "Failed",
+									text: "That isn't a definition this can save: check its trigger, start, steps, bot and budget.",
+								},
+							})
 				}
-				return $.evolve({ error: null, busy: true }).run(
+				return $.evolve({ asked: BUSY }).run(
 					SaveAutomationDraft.make({
 						id: detail.automation.id,
 						was: detail.automation.latest,
@@ -430,11 +452,11 @@ export const AutomationPage = Html.component({
 					}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
 				)
 			},
-			Done: ({ error }) => $.evolve({ error, busy: false }),
+			Done: ({ error }) => $.evolve({ asked: ended(error) }),
 			Saved: ({ error }) =>
 				error === null
-					? $.evolve({ error: null, busy: false, editing: null, picked: {} })
-					: $.evolve({ error, busy: false }),
+					? $.evolve({ asked: IDLE, editing: null, picked: {} })
+					: $.evolve({ asked: ended(error) }),
 		})
 	},
 	head: (h) => [
@@ -446,6 +468,8 @@ export const AutomationPage = Html.component({
 		),
 	],
 	view: (h, model) => {
+		// an ask on its way holds every button until it is answered
+		const busy = model.asked._tag === "Busy"
 		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 		if (detail === undefined) {
 			return Page(
@@ -500,7 +524,7 @@ export const AutomationPage = Html.component({
 		)
 		const tryButton = (label: string, version: number | null) =>
 			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({ disabled: model.busy ? "" : undefined })
+				.attrs({ disabled: busy ? "" : undefined })
 				.on("click", AutomationPageMessage.ClickedTry({ version }))
 				.children(label)
 		const policyOf = (step: string, fixed: boolean) =>
@@ -516,11 +540,11 @@ export const AutomationPage = Html.component({
 							...(draft === undefined ? [] : [tryButton("Try this draft", draft.number)]),
 							tryButton("Try it", null),
 							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ disabled: model.busy ? "" : undefined })
+								.attrs({ disabled: busy ? "" : undefined })
 								.on("click", AutomationPageMessage.ClickedRun())
 								.children("Run now"),
 							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ disabled: model.busy ? "" : undefined })
+								.attrs({ disabled: busy ? "" : undefined })
 								.on("click", AutomationPageMessage.ClickedTurnOff())
 								.children("Turn off"),
 						]
@@ -539,8 +563,9 @@ export const AutomationPage = Html.component({
 						.children("A try sends nothing outside, but its agent steps still spend model time."),
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
-				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-				model.ran !== null && InlineNotice(h, { tone: "info", text: model.ran }),
+				model.asked._tag === "Failed" &&
+					InlineNotice(h, { tone: "danger", text: model.asked.text }),
+				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),
 				model.editing === null &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
@@ -563,7 +588,7 @@ export const AutomationPage = Html.component({
 								.on("input", ({ value }) => AutomationPageMessage.TypedDefinition({ text: value })),
 							h.div.attrs(sx(styles.actions)).children(
 								Button(h, { size: "sm" })
-									.attrs({ disabled: model.busy ? "" : undefined })
+									.attrs({ disabled: busy ? "" : undefined })
 									.on("click", AutomationPageMessage.ClickedSave())
 									.children("Save draft"),
 								Button(h, { size: "sm", emphasis: "ghost" })
@@ -723,14 +748,14 @@ export const AutomationPage = Html.component({
 														size: "sm",
 														emphasis: matching > WAITING_MOST ? "ghost" : "solid",
 													})
-														.attrs({ disabled: model.busy ? "" : undefined })
+														.attrs({ disabled: busy ? "" : undefined })
 														.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: "work" }))
 														.children(`Turn on and work these ${matching} too`),
 													Button(h, {
 														size: "sm",
 														emphasis: matching > WAITING_MOST ? "solid" : "ghost",
 													})
-														.attrs({ disabled: model.busy ? "" : undefined })
+														.attrs({ disabled: busy ? "" : undefined })
 														.on(
 															"click",
 															AutomationPageMessage.ClickedTurnOn({ backlog: "only_new" }),
@@ -739,7 +764,7 @@ export const AutomationPage = Html.component({
 												)
 											: h.div.attrs(sx(styles.actions)).children(
 													Button(h, { size: "sm" })
-														.attrs({ disabled: model.busy ? "" : undefined })
+														.attrs({ disabled: busy ? "" : undefined })
 														.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
 														.children(`Turn on version ${latest.number}`),
 												),
@@ -767,7 +792,7 @@ export const AutomationPage = Html.component({
 												),
 										h.div.attrs(sx(styles.actions)).children(
 											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ disabled: model.busy ? "" : undefined })
+												.attrs({ disabled: busy ? "" : undefined })
 												.on("click", AutomationPageMessage.ClickedMakeHook())
 												.children("Make a new address"),
 										),
@@ -805,7 +830,7 @@ export const AutomationPage = Html.component({
 														run.endedHow === "failed" &&
 															Button(h, { size: "sm", emphasis: "ghost" })
 																.attrs({
-																	disabled: model.busy ? "" : undefined,
+																	disabled: busy ? "" : undefined,
 																	"aria-label": `Retry run ${run.number}`,
 																})
 																.on("click", AutomationPageMessage.ClickedRetry({ run: run.id }))
@@ -813,7 +838,7 @@ export const AutomationPage = Html.component({
 														run.state !== "ended" &&
 															Button(h, { size: "sm", emphasis: "ghost" })
 																.attrs({
-																	disabled: model.busy ? "" : undefined,
+																	disabled: busy ? "" : undefined,
 																	"aria-label": `Stop run ${run.number}`,
 																})
 																.on(

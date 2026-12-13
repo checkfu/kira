@@ -268,6 +268,45 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("what the last ask came to is taken down by the next one", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Run now" }))
+			yield* page.expect(Locator.text("Queued run 1.")).toExist()
+			// turned off: that is the last thing asked now, and it has nothing to say
+			yield* page.click(HtmlLocator.role("button", { name: "Turn off" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Queued run 1.")).toBeAbsent()
+			assert.isFalse(board.automations.get("a1")?.on)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says a draft that can't be saved, and takes that down when the editor shuts", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+		})
+		const refusal = "That isn't a definition this can save"
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.type(HtmlLocator.label("First draft"), "not a definition")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(Locator.text(refusal, { exact: false })).toExist()
+			// nothing was asked of the board, so nothing is held: the editor shuts, and the failure with it
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.expect(Locator.text(refusal, { exact: false })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Write a draft" })).toExist()
+			assert.strictEqual(board.automations.get("a1")?.latest, 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("retries a failed run from the page, and says which run the retry is of", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
