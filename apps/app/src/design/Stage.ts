@@ -55,6 +55,8 @@ export const stageMessages = {
 	},
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
+	/** where each layer picked beside the selected one is, in the stage's own pixels */
+	MeasuredAlso: { boxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })) },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
 	Pinned: {
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
@@ -511,6 +513,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				let last = ""
 				let lastView = ""
 				let lastPins = ""
+				let lastAlso = ""
 				let measuring = 0
 				const measure = () => {
 					measuring = 0
@@ -532,6 +535,32 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					if (said !== last) {
 						last = said
 						offer(StageMessage.Measured({ box }))
+					}
+					const boxes = (node.getAttribute("data-also") ?? "")
+						.split(" ")
+						.filter((each) => each !== "")
+						.flatMap((each) => {
+							const held = node
+								.querySelector(`[data-plane] [data-kind][data-layer="${CSS.escape(each)}"]`)
+								?.getBoundingClientRect()
+							return held === undefined
+								? []
+								: [
+										{
+											layer: each,
+											box: {
+												x: Math.round(held.left - stage.left),
+												y: Math.round(held.top - stage.top),
+												width: Math.round(held.width),
+												height: Math.round(held.height),
+											},
+										},
+									]
+						})
+					const alsoSaid = JSON.stringify(boxes)
+					if (alsoSaid !== lastAlso) {
+						lastAlso = alsoSaid
+						offer(StageMessage.MeasuredAlso({ boxes }))
 					}
 					const pins = (node.getAttribute("data-talked") ?? "")
 						.split(" ")
@@ -1019,6 +1048,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			"aria-label": "Canvas",
 			tabindex: "0",
 			"data-selected": selected ?? undefined,
+			"data-also": [...options.also].join(" ") || undefined,
 			"data-html": options.html ?? undefined,
 			"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
 			...sx(styles.stage),

@@ -62,6 +62,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
+import { aligned, ALIGNMENTS } from "./Align.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer, PenShown } from "./Stage.ts"
 import {
@@ -262,6 +263,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
+	/** the picked layers lined up on the outermost of them */
+	Aligned: { how: Schema.Literals(ALIGNMENTS) },
 	/** the pen taken up, or put away */
 	ToggledPen: {},
 	/** a tool's letter, pressed with focus anywhere but in a field */
@@ -616,6 +619,8 @@ export const DesignPage = Html.component({
 		),
 		/** where the selected layer is drawn on the stage, as the stage measured it */
 		box: Schema.NullOr(Box),
+		/** where the layers picked beside the selected one are drawn, in the stage's pixels */
+		alsoBoxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })),
 		/**
 		 * A size being dragged by a handle: drawn without being kept, for as long as the layer
 		 * still holds `was`. `from` is its size when the drag began, in the canvas's pixels.
@@ -712,6 +717,7 @@ export const DesignPage = Html.component({
 		picking: null,
 		tint: null,
 		box: null,
+		alsoBoxes: [],
 		sizing: null,
 		here: [],
 		pins: [],
@@ -1193,6 +1199,26 @@ export const DesignPage = Html.component({
 						})
 			},
 			Measured: ({ box }) => $.evolve({ box }),
+			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
+			Aligned: ({ how }) => {
+				const box = $.model.box
+				if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
+					return $.model
+				}
+				const drawnAt = new Map([
+					[selected.id, box],
+					...$.model.alsoBoxes.map(({ layer, box: at }) => [layer, at] as const),
+				])
+				const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
+					const layer = layers.find((each) => each.id === id)
+					const at = drawnAt.get(id)
+					return layer === undefined || at === undefined
+						? []
+						: [{ id, box: at, styles: layer.styles, locked: layer.locked }]
+				})
+				const changes = aligned(picked, how, $.model.camera.zoom)
+				return changes.length === 0 ? $.model : edit(changes)
+			},
 			// someone who left takes their pointers with them
 			Here: ({ people }) =>
 				$.evolve({
@@ -2245,6 +2271,7 @@ export const DesignPage = Html.component({
 							}),
 						)
 					: Inspector(h, {
+							picked: 1 + alsoOf(model).length,
 							// an instance shows the styles it is drawn with: its component's under its own
 							layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
 							locked,
@@ -2279,6 +2306,7 @@ export const DesignPage = Html.component({
 								fontPicked: (picked) => DesignPageMessage.PickedFont(picked),
 								fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
 								fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
+								aligned: (how) => DesignPageMessage.Aligned({ how }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),
