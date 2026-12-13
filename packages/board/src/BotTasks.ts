@@ -180,6 +180,20 @@ const shortOf = (text: string) => {
 	return `${one.toString(36)}${two.toString(36)}`
 }
 
+/** How much of a task's words a notice about it quotes: the whole line fits an inbox's excerpt. */
+const QUOTED = 40
+
+/**
+ * What its person is told when a task stops by itself: which, why, and what to do. The task
+ * first, so the line reads by itself; short enough that an inbox shows all of it. Its schedule
+ * is on the bot's page, where the notice opens.
+ */
+const stoppedWords = (task: { readonly prompt: string }): string => {
+	const words = task.prompt.trim().replaceAll(/\s+/gu, " ")
+	const quoted = words.length > QUOTED ? `${words.slice(0, QUOTED).trimEnd()}…` : words
+	return `Stopped its task "${quoted}": its schedule no longer comes round. Give it a new time to start it again.`
+}
+
 /** A chat a task starts at one time: the same task at the same time is the same chat. */
 export const taskChatId = (task: string, slot: number) =>
 	`chat_${shortOf(task)}t${Math.floor(slot / 60_000).toString(36)}`
@@ -187,7 +201,7 @@ export const taskChatId = (task: string, slot: number) =>
 export const makeBotTasks = (
 	sql: Sql,
 	hosted: Pick<HostedBots, "get">,
-	notices: Pick<Notices, "fromBot">,
+	notices: Pick<Notices, "fromBot" | "fromBotTask">,
 	beat: () => void = () => undefined,
 ) => {
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
@@ -347,8 +361,19 @@ export const makeBotTasks = (
 					try {
 						next = { _tag: "Scheduled", at: nextOf(each.cron, each.timezone, Math.max(now, slot)) }
 					} catch {
-						// a schedule that no longer comes round (its zone went away): it stops
+						// a schedule that no longer comes round (its zone went away): it stops, and its
+						// person is told in the same write, so no task stops with nobody knowing
 						next = { _tag: "Paused" }
+						notices.fromBotTask(
+							{
+								person: each.person,
+								bot: each.bot,
+								task: each.id,
+								said: stoppedWords(each),
+								key: `bot_task:${each.id}:stopped:${slot}`,
+							},
+							now,
+						)
 					}
 					const life = kept(next)
 					const bot = hosted.get(each.bot)

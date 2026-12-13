@@ -7,6 +7,8 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
+const MAX = `agent_${"a".repeat(32)}`
+const TASK = `task_${"1".repeat(32)}`
 const ada = (at: number) => person(ADA, at)
 
 /** A small made-up workspace, and its raw database. */
@@ -31,6 +33,15 @@ const workspace = () => {
 	// a bot's memory: a doc the lists leave out on purpose, and each get still reads
 	made.bots.connect(CLAUDE, "Claude", ada(11))
 	made.docs.remember(CLAUDE, "Claude", 12)
+	// a bot that lives in Kira, whose task stopped by itself: its person's inbox holds the notice
+	made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(13), null)
+	made.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 14)
+	made.tasks.add(
+		{ id: TASK, bot: MAX, prompt: "What's due?", cron: "0 9 * * *", timezone: "UTC" },
+		ada(15),
+	)
+	sql.run("UPDATE bot_tasks SET cron = '0 9 31 2 *' WHERE id = ?", TASK)
+	made.tasks.due(2 * 24 * 60 * 60 * 1000)
 	return { sql, made }
 }
 
@@ -42,6 +53,13 @@ describe("a deploy rehearsed against a backup", () => {
 			assert.deepStrictEqual(findings, [])
 			// the memory doc is in it, and was read: only not looked for in the list of docs
 			assert.isDefined(made.docs.memory(CLAUDE))
+			// and the inbox that was read held the notice of a task that stopped by itself
+			const copy = makeBoard(memory())
+			copy.restore(made.backup())
+			assert.deepStrictEqual(
+				copy.notices.inbox(ADA).entries.map((entry) => [entry.subjectType, entry.path]),
+				[["bot", `/bots/yours/${MAX}`]],
+			)
 			// each record was read by itself, beside the lists
 			assert.isAbove(reads, 60)
 		}),
