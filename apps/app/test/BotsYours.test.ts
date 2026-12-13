@@ -6,11 +6,12 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { Yours } from "../src/bots/Yours.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 const TheYours = Html.component({
 	name: "TheYours",
@@ -34,6 +35,8 @@ const TheYours = Html.component({
 		}),
 })
 
+const MAX = `agent_${"d".repeat(32)}`
+
 /** What the agents' host can run, where the workspace has one. */
 const MODELS = ["anthropic/model-1"]
 /** A workspace with a host: the form that makes a bot is there. */
@@ -46,6 +49,24 @@ describe("your bots on a workspace with no agents' host", () => {
 			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
 			yield* page.expect(HtmlLocator.role("form", { name: "Make a bot" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+})
+
+describe("your bots when the agents' host does not answer", () => {
+	it("says the host could not be reached and nothing starts until it can, and keeps your bots listed", async () => {
+		const down = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+		}, UNREACHED)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.expect(HtmlLocator.role("status")).toHaveText(HOST_UNREACHABLE_BOTS)
+			yield* page.expect(HtmlLocator.role("form", { name: "Make a bot" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: /Max/u })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(down.layer), Effect.runPromise)
 	})
 })
 

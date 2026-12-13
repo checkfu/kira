@@ -1,4 +1,5 @@
 import type { BotChat } from "@kira/board/HostedBots"
+import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
@@ -32,7 +33,7 @@ import { FormField, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part } from "./parts.ts"
+import { part, HOST_UNREACHABLE_BOTS } from "./parts.ts"
 import { Tasks } from "./Tasks.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
@@ -167,6 +168,8 @@ export const BotHome = Html.component({
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
 		// the caller's connected bots, this one among them: where its memory doc is, once it has one
 		connected: { query: Bots, args: () => ({}) },
+		// whether the agents' host answers: a page that says nothing looks ready when it is not
+		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ mode: IDLE, error: null, held: [] }),
@@ -328,6 +331,8 @@ export const BotHome = Html.component({
 							.children("Try again"),
 					}),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				AsyncResult.isFailure(h.queries.models) &&
+					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),
 				h.div.attrs(sx(styles.composer)).children(
 					Composer(h, {
 						key: `new-chat:${bot.id}`,
