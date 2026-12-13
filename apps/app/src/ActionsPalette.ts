@@ -56,7 +56,8 @@ const digit = (index: number) => (index < 9 ? String(index + 1) : undefined)
 
 export const paletteEntries = (
 	state: PaletteState,
-	selected: ReadonlyArray<Issue>,
+	/** what it acts on: whose they are decides "Assign to me" or "Unassign from me" */
+	selected: ReadonlyArray<Pick<Issue, "assignee">>,
 	people: ReadonlyArray<Person>,
 	me: Person | undefined,
 	projects: ReadonlyArray<Project>,
@@ -174,7 +175,7 @@ export const shownEntries = (entries: ReadonlyArray<PaletteEntry>, query: string
 	return q === "" ? entries : entries.filter((entry) => entry.label.toLowerCase().includes(q))
 }
 
-const placeholder: Record<PaletteStep, string> = {
+export const paletteHint: Record<PaletteStep, string> = {
 	commands: "Type a command or search…",
 	status: "Change status…",
 	priority: "Set priority…",
@@ -303,8 +304,8 @@ export const ActionsPalette = <M>(
 			h.input
 				.attrs({
 					type: "text",
-					placeholder: placeholder[state.step],
-					"aria-label": placeholder[state.step],
+					placeholder: paletteHint[state.step],
+					"aria-label": paletteHint[state.step],
 					"aria-controls": listId,
 					"aria-activedescendant":
 						shown[highlight] === undefined ? undefined : `${listId}-${highlight}`,
@@ -322,7 +323,7 @@ export const ActionsPalette = <M>(
 						.attrs({
 							id: listId,
 							role: "listbox",
-							"aria-label": placeholder[state.step],
+							"aria-label": paletteHint[state.step],
 							...sx(styles.list),
 						})
 						.children(
