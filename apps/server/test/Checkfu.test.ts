@@ -491,3 +491,53 @@ describe("a host that does not answer", () => {
 		}),
 	)
 })
+
+/** A host that keeps the key each new automation was sent with. */
+const keeping = () => {
+	const keys: Array<string> = []
+	const layer = Layer.succeed(
+		HttpClient.HttpClient,
+		HttpClient.make((request) =>
+			Effect.sync(() => {
+				const path = new URL(request.url).pathname
+				if (request.method === "POST" && path === "/v1/automations") {
+					keys.push(request.headers["idempotency-key"] ?? "")
+				}
+				return HttpClientResponse.fromWeb(
+					request,
+					Response.json(request.method === "POST" ? { id: "made_1" } : page([]), { status: 200 }),
+				)
+			}),
+		),
+	)
+	return { keys, layer }
+}
+
+describe("sending an automation to the host", () => {
+	// SEEN: a bot's automation was told by its version, its policies and its bot's agent, and the
+	// key made of that ran past the host's 128 characters: the host refused every send
+	it.effect("names it to the host by a key the host takes, the same each time it is sent", () =>
+		Effect.gen(function* () {
+			const { keys, layer } = keeping()
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const digest = `${"d".repeat(16)}|{"post_it":"always_ask","mail_it":"never"}|agent_${"a".repeat(40)}`
+			const send = checkfu.twin({
+				kiraId: `auto_${"0".repeat(32)}`,
+				title: "Every morning",
+				digest,
+				checkfuId: null,
+				graph: { start: "a", nodes: {} },
+				as: { agent: `agent_${"a".repeat(40)}`, vault: "vlt_1" },
+			})
+			yield* send
+			yield* send
+			assert.strictEqual(keys.length, 2)
+			assert.isAtMost(keys[0]?.length ?? 999, 128)
+			assert.strictEqual(keys[0], keys[1])
+			assert.notInclude(keys[0] ?? "", "agent_")
+		}),
+	)
+})

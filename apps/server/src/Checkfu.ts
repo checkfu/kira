@@ -1,5 +1,6 @@
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import type { CodeAsks } from "@kira/board/CodeSessions"
+import { digestOf } from "@kira/board/HookSecret"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -1359,12 +1360,15 @@ export const makeCheckfu = (
 					})
 				}
 				const agent = options.as !== null ? options.as.agent : yield* agentFor(model ?? "")
+				// SEEN: what is sent is told by its version, its policies and its bot's agent, which
+				// together run past the host's 128 characters for a key: its SHA-256 says the same
+				const sent = yield* digestOf(options.digest)
 				const made = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/automations").pipe(
 						HttpClientRequest.setHeader(
 							"idempotency-key",
-							`kira-automation-${options.kiraId}-${options.digest}`,
+							`kira-automation-${options.kiraId}-${sent}`,
 						),
 						HttpClientRequest.bodyJsonUnsafe({
 							name,
