@@ -162,7 +162,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Frame" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(topFrames(board), ["Card", "Frame 2"])
@@ -350,7 +350,8 @@ describe("a design file's page", () => {
 			yield* page.expect(canvasText("Hi again")).toExist()
 			yield* page.expect(canvasText("Hello there")).toHaveCount(1)
 			// duplicated, it is another instance with the same words
-			yield* page.click(HtmlLocator.role("button", { name: "Duplicate" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Duplicate/u }))
 			yield* page.expect(canvasText("Hi again")).toHaveCount(2)
 			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
 			yield* page.expect(Locator.text("Make component")).toExist()
@@ -412,7 +413,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Text" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			// the new text is selected: the inspector shows its words
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
@@ -459,10 +460,11 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Text" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
-			yield* page.click(HtmlLocator.role("button", { name: "Back" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Send back/u }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add a page" }))
 			// the new page is shown, and it is empty
 			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toExist()
@@ -617,7 +619,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.change(HtmlLocator.label("Page name"), "Sign in")
 			yield* page.expect(HtmlLocator.role("button", { name: "Sign in" })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Frame" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.change(HtmlLocator.label("Inside"), frameNamed(board, "Frame 2"))
@@ -647,7 +649,8 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Duplicate" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /Duplicate/u }))
 			// what a copy or a cut puts on the clipboard: the selected layer as HTML
 			yield* page
 				.expect(HtmlLocator.role("application", { name: "Canvas" }))

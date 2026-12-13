@@ -38,6 +38,7 @@ import { PointAt, Presence } from "../PulseLine.ts"
 import { designsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
+import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
@@ -57,6 +58,8 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { treeDrag } from "./LayerTree.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
@@ -99,6 +102,8 @@ const styles = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	picker: { cursor: "pointer" },
+	// the tools sit together, apart from the actions after them
+	tools: { display: "flex", alignItems: "center", gap: 2, paddingInlineEnd: 8 },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	versions: { marginBlockStart: "auto" },
 	version: {
@@ -1608,10 +1613,11 @@ export const DesignPage = Html.component({
 			),
 		]
 
-		const add = (kind: typeof Kind.Type, label: string) =>
-			Button(h, { size: "sm", emphasis: "ghost" })
+		const add = (kind: typeof Kind.Type, label: string, icon: FrameIconName, letter: string) =>
+			Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+				.attrs({ "aria-label": label, title: `${label}  ${letter}` })
 				.on("click", DesignPageMessage.ClickedAdd({ kind }))
-				.children(label)
+				.children(FrameIcon(h, icon))
 
 		return Page(
 			h,
@@ -1627,65 +1633,45 @@ export const DesignPage = Html.component({
 									.children(Avatar(h, who, 20)),
 							),
 						),
-					page !== undefined && !locked && add("frame", "Frame"),
-					selected !== undefined && !locked && add("text", "Text"),
-					selected !== undefined && !locked && add("box", "Rectangle"),
-					selected !== undefined && !locked && add("ellipse", "Ellipse"),
-					selected !== undefined &&
-						!locked &&
-						h.label
-							.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker))
-							.children(
-								h.input
-									.key("image")
+					// the tools, as icons named by what they add, each with its letter
+					!locked &&
+						h.div.attrs({ role: "toolbar", "aria-label": "Tools", ...sx(styles.tools) }).children(
+							page !== undefined && add("frame", "Add frame", "panel", "F"),
+							selected !== undefined && add("text", "Add text", "type", "T"),
+							selected !== undefined && add("box", "Add rectangle", "square", "R"),
+							selected !== undefined && add("ellipse", "Add ellipse", "circle", "O"),
+							selected !== undefined &&
+								h.label
 									.attrs({
-										type: "file",
-										accept: "image/*",
-										"aria-label": "Add a picture",
-										...sx(visuallyHidden),
+										title: "Add a picture",
+										...sx(
+											...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }),
+											styles.picker,
+										),
 									})
-									.value("")
-									.on("change", ({ files }) => {
-										const [file] = files
-										return file === undefined
-											? undefined
-											: DesignPageMessage.PickedImage({
-													name: file.name,
-													type: file.type,
-													uri: URL.createObjectURL(file),
-												})
-									}),
-								"Image",
-							),
-					selected !== undefined &&
-						!locked &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", DesignPageMessage.ClickedDuplicate())
-							.children("Duplicate"),
-					selected !== undefined &&
-						!locked &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ title: "Move back among the layers beside it  [" })
-							.on("click", DesignPageMessage.ClickedOrder({ direction: -1 }))
-							.children("Back"),
-					selected !== undefined &&
-						!locked &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ title: "Move forward among the layers beside it  ]" })
-							.on("click", DesignPageMessage.ClickedOrder({ direction: 1 }))
-							.children("Forward"),
-					selected !== undefined &&
-						model.box !== null &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ title: "Save this layer as a PNG picture" })
-							.on("click", DesignPageMessage.ClickedExport({ as: "png" }))
-							.children("PNG"),
-					selected !== undefined &&
-						model.box !== null &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ title: "Save this layer as an SVG picture" })
-							.on("click", DesignPageMessage.ClickedExport({ as: "svg" }))
-							.children("SVG"),
+									.children(
+										h.input
+											.key("image")
+											.attrs({
+												type: "file",
+												accept: "image/*",
+												"aria-label": "Add a picture",
+												...sx(visuallyHidden),
+											})
+											.value("")
+											.on("change", ({ files }) => {
+												const [file] = files
+												return file === undefined
+													? undefined
+													: DesignPageMessage.PickedImage({
+															name: file.name,
+															type: file.type,
+															uri: URL.createObjectURL(file),
+														})
+											}),
+										FrameIcon(h, "image"),
+									),
+						),
 					tops.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ title: "Show the frames of this page one at a time" })
@@ -1695,6 +1681,57 @@ export const DesignPage = Html.component({
 						.attrs({ "aria-pressed": model.commenting ? "true" : "false" })
 						.on("click", DesignPageMessage.ClickedComments())
 						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
+					// what is done to the selected layer: copied, put forward or back, saved as a picture
+					selected !== undefined &&
+						Menu(h, {
+							key: "layer-actions",
+							props: {
+								label: "Layer actions",
+								emphasis: "ghost",
+								size: "sm",
+								align: "end",
+								entries: [
+									...(locked
+										? []
+										: [
+												{
+													_tag: "Item" as const,
+													value: "duplicate",
+													label: "Duplicate",
+													shortcut: "mod+d",
+												},
+												{
+													_tag: "Item" as const,
+													value: "forward",
+													label: "Bring forward",
+													shortcut: "]",
+												},
+												{ _tag: "Item" as const, value: "back", label: "Send back", shortcut: "[" },
+												{ _tag: "Separator" as const },
+											]),
+									{
+										_tag: "Item" as const,
+										value: "png",
+										label: "Save as PNG",
+										disabled: model.box === null,
+									},
+									{
+										_tag: "Item" as const,
+										value: "svg",
+										label: "Save as SVG",
+										disabled: model.box === null,
+									},
+								],
+							},
+							onEmit: only({
+								RequestedPick: ({ value }) =>
+									value === "duplicate"
+										? DesignPageMessage.ClickedDuplicate()
+										: value === "forward" || value === "back"
+											? DesignPageMessage.ClickedOrder({ direction: value === "forward" ? 1 : -1 })
+											: DesignPageMessage.ClickedExport({ as: value === "svg" ? "svg" : "png" }),
+							}),
+						}),
 					selected !== undefined &&
 						CopyButton(h, {
 							key: `copy:${selected.id}`,
