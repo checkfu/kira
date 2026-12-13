@@ -61,8 +61,14 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 // One Code session run on the agents' host: each message you sent and what the agent did with it,
 // live, with a composer under it.
 
-/** Where a session's start stands, as the page reads it: it has its run, it could not get one, or it waits for one. */
-const startOf = (life: CodeLife): "running" | "failed" | "starting" => {
+/**
+ * Where a session's start stands, as the page shows it: it has its run, it could not get one, it
+ * waits for one, or its person asked for another try, which shows as a start until a run attaches.
+ */
+const startOf = (
+	life: CodeLife,
+	retrying: boolean,
+): "running" | "failed" | "starting" | "retrying" => {
 	switch (life._tag) {
 		case "Started":
 		case "Working":
@@ -72,11 +78,81 @@ const startOf = (life: CodeLife): "running" | "failed" | "starting" => {
 			return "running"
 		}
 		case "NotStarted": {
-			return "failed"
+			return retrying ? "retrying" : "failed"
 		}
 		case "Starting":
 		case "Retired": {
-			return "starting"
+			return retrying ? "retrying" : "starting"
+		}
+	}
+}
+
+/**
+ * What its person is doing with the session from this page: nothing, asking for another try at
+ * its start, or being asked whether to end it. One at a time.
+ */
+const Action = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	/** a retry is on its way; the failure stays off the page until a run attaches */
+	Schema.TaggedStruct("Retrying", {}),
+	/** asking its owner whether to end it */
+	Schema.TaggedStruct("ConfirmingEnd", {}),
+])
+type Action = typeof Action.Type
+
+const IDLE: Action = { _tag: "Idle" }
+
+/** The feed the page follows: live, or lost with why. */
+const Feed = Schema.Union([
+	Schema.TaggedStruct("Live", {}),
+	Schema.TaggedStruct("Lost", { reason: Schema.String }),
+])
+type Feed = typeof Feed.Type
+
+const LIVE: Feed = { _tag: "Live" }
+
+/** Why the feed was lost, in its words; null while it is live. */
+const lostWords = (feed: Feed): string | null => {
+	switch (feed._tag) {
+		case "Live": {
+			return null
+		}
+		case "Lost": {
+			return feed.reason
+		}
+	}
+}
+
+/**
+ * How the session stands, in the byline's words. `busy` is the feed's word that its agent is at
+ * work, or that it is starting; `unread` is before any of its turns are read, when how the
+ * server last heard it stood is all there is to go on.
+ */
+const stateWord = (
+	life: CodeLife,
+	why: Parameters<typeof lifeWords>[1],
+	busy: boolean,
+	unread: boolean,
+): string => {
+	switch (life._tag) {
+		case "Ended": {
+			return "ended"
+		}
+		// a start is work under way
+		case "Starting":
+		case "Retired": {
+			return "working"
+		}
+		case "NotStarted": {
+			return busy ? "working" : "didn't start"
+		}
+		case "Started": {
+			return busy ? "working" : "ready for you"
+		}
+		case "Working":
+		case "Waiting":
+		case "Idle": {
+			return busy ? "working" : unread ? (lifeWords(life, why) ?? "ready for you") : "ready for you"
 		}
 	}
 }
@@ -301,13 +377,11 @@ export const CodeSessionPage = Html.component({
 	model: Schema.Struct({
 		events: Schema.Array(CodeEvent),
 		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
-		lost: Schema.NullOr(Schema.String),
+		feed: Feed,
+		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 		latest: Schema.String,
-		/** a retry is on its way; the failure stays on the card until a run attaches */
-		retrying: Schema.Boolean,
-		/** asking its owner whether to end it */
-		ending: Schema.Boolean,
+		action: Action,
 		/** what its agent changed, open beside the conversation */
 		changesOpen: Schema.Boolean,
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
@@ -326,11 +400,10 @@ export const CodeSessionPage = Html.component({
 		init: () => ({
 			events: [],
 			preview: null,
-			lost: null,
+			feed: LIVE,
 			error: null,
 			latest: "",
-			retrying: false,
-			ending: false,
+			action: IDLE,
 			changesOpen: false,
 		}),
 		subscriptions: ($) => [
@@ -363,10 +436,10 @@ export const CodeSessionPage = Html.component({
 						: $.evolve({
 								events: (events) => [...events, event],
 								preview: (preview) => (preview?.id === event.id ? null : preview),
-								lost: null,
+								feed: LIVE,
 							}),
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
-				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
+				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
 				SentMessage: ({ text }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
 					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
@@ -376,7 +449,7 @@ export const CodeSessionPage = Html.component({
 					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
 				CodeSent: ({ error }) => $.evolve({ error }),
 				ClickedRetry: () =>
-					$.evolve({ error: null, retrying: true }).run(
+					$.evolve({ error: null, action: { _tag: "Retrying" } }).run(
 						RetryCode.make({ id: $.props.id }).pipe(
 							Command.match({
 								onSuccess: () => CodeSessionMessage.CodeRetried({ error: null }),
@@ -385,12 +458,17 @@ export const CodeSessionPage = Html.component({
 							}),
 						),
 					),
-				CodeRetried: ({ error }) => $.evolve({ error, retrying: error === null }),
-				ClickedEnd: () => $.evolve({ ending: true }),
-				CanceledEnd: () => $.evolve({ ending: false }),
+				// taken: it shows as a start until a run attaches. Refused: the failure is back, with why
+				CodeRetried: ({ error }) =>
+					error === null || $.model.action._tag !== "Retrying"
+						? $.evolve({ error })
+						: $.evolve({ error, action: IDLE }),
+				ClickedEnd: () => $.evolve({ action: { _tag: "ConfirmingEnd" } }),
+				CanceledEnd: () =>
+					$.model.action._tag === "ConfirmingEnd" ? $.evolve({ action: IDLE }) : $.model,
 				ToggledChanges: () => $.evolve({ changesOpen: (open) => !open }),
 				ConfirmedEnd: () =>
-					$.evolve({ ending: false, error: null }).run(
+					$.evolve({ action: IDLE, error: null }).run(
 						EndCode.make({ id: $.props.id }).pipe(
 							Command.match({
 								onSuccess: () => CodeSessionMessage.CodeEnded({ error: null }),
@@ -474,9 +552,11 @@ export const CodeSessionPage = Html.component({
 					...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 				].map((bot) => [bot.id, bot.client]),
 			)
-			const run = card === undefined ? "running" : startOf(card.life)
+			const run =
+				card === undefined ? "running" : startOf(card.life, model.action._tag === "Retrying")
+			const lost = lostWords(model.feed)
 			const now = nowOf(h)
-			const starting = run === "starting" || (run === "failed" && model.retrying)
+			const starting = run === "starting" || run === "retrying"
 			// its agent has started, by what the server heard: an empty transcript is still being read
 			const heard =
 				card !== undefined && (card.life._tag === "Ended" || standingIn(card.life) !== null)
@@ -485,7 +565,6 @@ export const CodeSessionPage = Html.component({
 			const queued = detail?.waitsForSlot === true
 			const stalled =
 				!queued &&
-				!model.retrying &&
 				run === "starting" &&
 				card !== undefined &&
 				now !== null &&
@@ -497,16 +576,8 @@ export const CodeSessionPage = Html.component({
 			const person =
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
 			const ended = card?.life._tag === "Ended"
-			const state = ended
-				? "ended"
-				: working
-					? "working"
-					: run === "failed"
-						? "didn't start"
-						: // before its turns are read, how the server last heard it stood
-							turns.length === 0 && card !== undefined && standingIn(card.life) !== null
-							? (lifeWords(card.life, card.endedWhy) ?? "ready for you")
-							: "ready for you"
+			const state =
+				card === undefined ? "" : stateWord(card.life, card.endedWhy, working, turns.length === 0)
 			// what its agent changed, folded from the feed: only once there is something
 			const changes = changesOf(model.events, root)
 			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
@@ -583,7 +654,7 @@ export const CodeSessionPage = Html.component({
 				),
 				ConfirmDialog(h, {
 					key: "end-session",
-					open: model.ending,
+					open: model.action._tag === "ConfirmingEnd",
 					title: "End this session?",
 					description: END_WORDS,
 					confirmLabel: "End for good",
@@ -614,7 +685,7 @@ export const CodeSessionPage = Html.component({
 											.children("Try again"),
 									}),
 								turns.length === 0 &&
-									(starting || (run === "running" && prompt !== "" && model.lost === null)) &&
+									(starting || (run === "running" && prompt !== "" && lost === null)) &&
 									!stalled &&
 									h.p
 										.attrs({
@@ -636,7 +707,6 @@ export const CodeSessionPage = Html.component({
 										),
 								turns.length === 0 &&
 									run === "failed" &&
-									!model.retrying &&
 									card !== undefined &&
 									card.life._tag === "NotStarted" &&
 									(card.life.why === "refused" ||
@@ -655,8 +725,8 @@ export const CodeSessionPage = Html.component({
 									}),
 								turns.length === 0 &&
 									run === "running" &&
-									(prompt === "" || model.lost !== null) &&
-									h.p.attrs(sx(styles.note)).children(model.lost ?? "Loading the session…"),
+									(prompt === "" || lost !== null) &&
+									h.p.attrs(sx(styles.note)).children(lost ?? "Loading the session…"),
 								turns.map((turn, index) => {
 									const bot = said.get(turn.id)
 									return turnView(
@@ -677,9 +747,7 @@ export const CodeSessionPage = Html.component({
 											`Something a bot said to this session ${ago(line.at, now)} was not sent: the host did not take it within an hour, or the session could no longer hear it.`,
 										),
 								),
-								model.lost !== null &&
-									turns.length > 0 &&
-									h.p.attrs(sx(styles.error)).children(model.lost),
+								lost !== null && turns.length > 0 && h.p.attrs(sx(styles.error)).children(lost),
 							),
 						},
 					}),
