@@ -1884,6 +1884,31 @@ describe("a design file's page", () => {
 				top: "10px",
 				width: "40px",
 			})
+			// a side pulled and given up: this page too draws it as the board has it
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 10, y: 10, width: 40, height: 20 },
+				lie: { width: 40, height: 20, turn: 0 },
+			})
+			for (const phase of ["start", "move"] as const) {
+				yield* page.mounted(Track, { _tag: "DraggedHandle", edge: "right", phase, dx: 60, dy: 0 })
+			}
+			assert.include(gesture(), "100px")
+			yield* page
+				.expect(
+					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
+				)
+				.toHaveValue("100px")
+			yield* page.mounted(Track, { _tag: "GaveUp" })
+			yield* TestHost.settle
+			assert.notInclude(gesture(), "100px")
+			assert.strictEqual(badge()?.["width"], "40px")
+			// let go after that, the handle says nothing more: there is no resize left to end
+			yield* page
+				.expect(
+					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
+				)
+				.toHaveValue("40px")
 			// the same carry let go is kept: the giving up, not the carry, is what kept nothing
 			for (const phase of ["start", "move", "end"] as const) {
 				yield* page.mounted(Track, {
