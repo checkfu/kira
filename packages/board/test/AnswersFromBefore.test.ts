@@ -10,6 +10,7 @@ import { AutomationRun } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 import { WhiteboardRead } from "../src/Whiteboards.ts"
+import { DocInFull } from "../src/DoorSchemas.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
 // the one before: a field an answer gained reads as its default when that answer lacks it.
@@ -180,5 +181,11 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(answer, before)
 		// with no `same`, a page that named its count takes what it was sent
 		assert.isUndefined(answer.same)
+	})
+
+	it("reads a doc at the door from before a whiteboard's shapes were read there", () => {
+		const { shapes, moreShapes } = DocInFull.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ shapes, moreShapes }))
+		assert.deepStrictEqual(read({}), {})
 	})
 })

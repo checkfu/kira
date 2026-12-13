@@ -28,6 +28,7 @@ import type {
 } from "./DoorSchemas.ts"
 import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
+import { shapesForDoor } from "./WhiteboardDoor.ts"
 
 /** A pull request as the door says it: its checks by how they stand, and the names of those that failed. */
 const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): PullRequestLine => ({
@@ -320,6 +321,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		board.docs.blocks(id).map((item) => ({ id: item.id, markdown: item.content }))
 
 	/** A doc's suggestions with a change still open, for the answer of get; nothing when none. */
+	/** A whiteboard's shapes as a read answers them: the first of them, and how many more. */
+	const shapesOf = (id: string) => {
+		const { shapes, more } = shapesForDoor(board.whiteboards.read(id).shapes)
+		return { shapes, ...(more > 0 ? { moreShapes: more } : {}) }
+	}
 	const suggestionsOf = (id: string) => {
 		const open = board.suggestions.forDoc(id).filter((each) => each.state === "open")
 		return open.length === 0
@@ -527,6 +533,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 									.map(({ name, html, outline }) => ({ name, html, outline })),
 							}
 						: {}),
+					...(doc.kind === "whiteboard" ? shapesOf(doc.id) : {}),
 					...outsideOf("doc", doc.id, call.actor.by),
 					...suggestionsOf(doc.id),
 					...threadOf("doc", doc.id),

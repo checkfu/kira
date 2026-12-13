@@ -108,7 +108,7 @@ export const REACH = {
 			"ProjectRestore",
 		],
 	},
-	DocCreate: { act: ["DocCreate", "DesignCreate"] },
+	DocCreate: { act: ["DocCreate", "DesignCreate", "WhiteboardCreate"] },
 	// a screen sends ops; an agent draws in HTML and names layers by id, on the same canvas
 	DesignEdit: {
 		act: [
@@ -131,8 +131,9 @@ export const REACH = {
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
 	},
 	WhiteboardGet: "read",
+	// a screen sends the kit's own changes; an agent draws a few plain shapes, on the same board
 	WhiteboardChange: {
-		notYet: "a whiteboard is drawn on in the app for now: the door has no commands for its shapes",
+		act: ["WhiteboardDraw", "WhiteboardEdit", "WhiteboardRemove", "WhiteboardMove"],
 	},
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },

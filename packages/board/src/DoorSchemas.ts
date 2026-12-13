@@ -16,6 +16,8 @@ import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { SettableStatus, Status } from "./Issues.ts"
 import { Priority, Title } from "./Values.ts"
+import { DoorShape, DoorShapeEdit, DRAW_SHAPES, READ_SHAPES } from "./WhiteboardDoor.ts"
+import { Shape as WhiteboardShape, SHAPE_BYTES, SHAPES } from "./Whiteboards.ts"
 import { refusal } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
 
@@ -288,7 +290,7 @@ export const DocSummary = Schema.Struct({
 	id: Schema.String.annotate({ description: "How commands name the doc" }),
 	kind: Schema.Literals(["doc", "design", "whiteboard"]).annotate({
 		description:
-			"doc: a page of markdown. design: a canvas of layers, read as HTML and drawn with the Design commands. whiteboard: a board of freehand shapes, opened in the app; its shapes are not read or drawn here yet",
+			"doc: a page of markdown. design: a canvas of layers, read as HTML and drawn with the Design commands. whiteboard: a board of freehand shapes, read as shapes and drawn with the Whiteboard commands",
 	}),
 	title: Schema.String,
 	project: Schema.NullOr(Schema.String).annotate({
@@ -341,7 +343,19 @@ export type DocSuggestion = typeof DocSuggestion.Type
 /** A doc in full: what get answers with. */
 export const DocInFull = Schema.Struct({
 	...DocSummary.fields,
-	markdown: Schema.String.annotate({ description: "Its whole text; a design has none" }),
+	markdown: Schema.String.annotate({
+		description: "Its whole text; a design or a whiteboard has none",
+	}),
+	shapes: Schema.optional(
+		Schema.Array(WhiteboardShape).annotate({
+			description: `A whiteboard's shapes as they are kept, bottom to top, each after the shape it is inside (its parent): id, kind, name, x, y, w, h and what its kind adds (text, fills, strokes, a line's from and to). The first ${READ_SHAPES}; a field too long to read, such as a pen stroke's points, says how long it was instead`,
+		}),
+	),
+	moreShapes: Schema.optional(
+		Schema.Int.annotate({
+			description: `How many more shapes the whiteboard holds past the first ${READ_SHAPES}; left out when shapes is all of them`,
+		}),
+	),
 	blocks: Schema.optional(
 		Schema.Array(DocBlock).annotate({
 			description:
@@ -1043,6 +1057,56 @@ export const Acts = {
 		does: "Take a layer off a design, with the layers in it. Undone by Undo.",
 		input: Schema.Struct({ design: DocId, layer: Schema.String }),
 	},
+	WhiteboardCreate: {
+		does: "Start a whiteboard: a board people draw on freehand, with shapes, sticky notes and arrows. Put it in a project (by name), on an issue (by key) or under a doc (by id): one of the three at most. Draw on it with WhiteboardDraw.",
+		input: Schema.Struct({
+			title: Title,
+			project: Schema.optional(ProjectName),
+			issue: Schema.optional(Key),
+			under: Schema.optional(DocId),
+		}),
+	},
+	WhiteboardDraw: {
+		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x, y, w and h; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. The step shows in the whiteboard's history, but Undo does not take it back yet: remove what you drew with WhiteboardRemove.`,
+		input: Schema.Struct({
+			whiteboard: DocId,
+			shapes: Schema.Array(DoorShape).check(Schema.isMinLength(1), Schema.isMaxLength(DRAW_SHAPES)),
+		}),
+	},
+	WhiteboardEdit: {
+		does: "Change one shape of a whiteboard: the fields named in set are set, the rest left as they are. Only a rect, ellipse, diamond, text, sticky, line or arrow: pen strokes, pictures, frames and groups are a person's to change. A line or an arrow moves by from and to together; any other shape by x, y, w and h. Undo does not take this back yet: send the earlier values again.",
+		input: Schema.Struct({
+			whiteboard: DocId,
+			shape: Schema.String.annotate({ description: "The shape's id, as get shows it" }),
+			set: DoorShapeEdit,
+		}),
+	},
+	WhiteboardRemove: {
+		does: "Take shapes off a whiteboard, each with everything inside it. Only a rect, ellipse, diamond, text, sticky, line or arrow, and only when everything inside it is one too: pen strokes, pictures, frames and groups are a person's to take off, since Undo does not bring a shape back yet. One already gone is passed over. Read the shapes with get first if they may be wanted again.",
+		input: Schema.Struct({
+			whiteboard: DocId,
+			shapes: Schema.Array(Schema.String).check(
+				Schema.isMinLength(1),
+				Schema.isMaxLength(DRAW_SHAPES),
+			),
+		}),
+	},
+	WhiteboardMove: {
+		does: "Move shapes of a whiteboard in its order, or into a frame or a group: with into, inside that shape; without, onto the board itself. With before, just under that shape (which is in the same place); without, on top. Where a shape sits (x and y) is WhiteboardEdit's. Undo does not take this back yet.",
+		input: Schema.Struct({
+			whiteboard: DocId,
+			shapes: Schema.Array(Schema.String).check(
+				Schema.isMinLength(1),
+				Schema.isMaxLength(DRAW_SHAPES),
+			),
+			into: Schema.optional(
+				Schema.String.annotate({ description: "The id of a frame or a group" }),
+			),
+			before: Schema.optional(
+				Schema.String.annotate({ description: "The id of the shape to go just under" }),
+			),
+		}),
+	},
 	CodeStart: {
 		does: `Start a coding session on a machine of the person you act for: their own coding tool, in a terminal there, asked your prompt first. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. Only their machines, never anyone else's; you cannot type in the terminal or read it afterwards. get with code reads how the session stands. With harness ${HOSTED_HARNESS} it runs on Kira's host instead, on the workspace's model keys, with no machine: what you ask is sent there, and with a project its description and issue titles; it is refused in words where the workspace has no host. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
@@ -1200,6 +1264,11 @@ export const COMMANDS = [
 	"DesignRenamePage",
 	"DesignSetToken",
 	"DesignSetTextStyle",
+	"WhiteboardCreate",
+	"WhiteboardDraw",
+	"WhiteboardEdit",
+	"WhiteboardRemove",
+	"WhiteboardMove",
 	"Undo",
 	"UndoSession",
 	"CodeStart",
