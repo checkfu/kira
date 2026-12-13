@@ -17,7 +17,8 @@ import type {
 const keys = { shift: false, alt: false, mod: false }
 
 /** A whiteboard's canvas and what it holds, worked by pointer and key as the page works it. */
-const board = (shapes: ReadonlyArray<Shape> = []) => {
+// `design`: the same canvas as a design file has it, with no hand-drawn look
+const board = (shapes: ReadonlyArray<Shape> = [], design = false) => {
 	let state: CanvasState = canvasState(shapes)
 	let model: CanvasViewportModel = {
 		camera: { x: 0, y: 0, zoom: 1 },
@@ -43,7 +44,7 @@ const board = (shapes: ReadonlyArray<Shape> = []) => {
 			shapes: state.shapes,
 			selection: state.selection,
 			tool: Schema.is(CanvasTool)(state.tool) ? state.tool : "select",
-			sketch: true,
+			...(design ? {} : { sketch: true }),
 			idPrefix: "t",
 		}
 		const result = reduce(props, model, message)
@@ -348,5 +349,66 @@ describe("a whiteboard's canvas, looked around", () => {
 		assert.notDeepEqual(made.model().camera, before)
 		// looking around changes nothing on the board
 		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
+	})
+})
+
+// The keys a person reaches for first pick the tool their letter names.
+describe("a whiteboard's canvas, picked by key", () => {
+	it("picks each tool by its letter", () => {
+		for (const [key, tool] of [
+			["v", "select"],
+			["h", "hand"],
+			["r", "rect"],
+			["d", "diamond"],
+			["o", "ellipse"],
+			["a", "arrow"],
+			["l", "line"],
+			["p", "pen"],
+			["t", "text"],
+			["n", "sticky"],
+			["e", "eraser"],
+			["f", "frame"],
+		] as const) {
+			const made = board()
+			made.press(key)
+			assert.strictEqual(made.state().tool, tool, key)
+		}
+	})
+
+	// A design file keeps its own letters: A and F a frame, P the vector pen, Shift+P the pencil.
+	it("leaves a design file's letters as they were", () => {
+		for (const [key, tool, shift] of [
+			["v", "select", false],
+			["h", "hand", false],
+			["f", "frame", false],
+			["a", "frame", false],
+			["r", "rect", false],
+			["o", "ellipse", false],
+			["l", "line", false],
+			["l", "arrow", true],
+			["t", "text", false],
+			["p", "path", false],
+			["p", "pen", true],
+			["e", "eraser", false],
+			["c", "comment", false],
+		] as const) {
+			const made = board([], true)
+			made.send({ _tag: "PressedKey", key, repeat: false, ...keys, shift })
+			assert.strictEqual(made.state().tool, tool, `${shift ? "shift+" : ""}${key}`)
+		}
+		// keys a design file never had stay without a tool there
+		for (const key of ["d", "n"]) {
+			const made = board([], true)
+			made.press(key)
+			assert.strictEqual(made.state().tool, "select", key)
+		}
+	})
+
+	it("keeps the letters it had", () => {
+		for (const [key, tool] of [["s", "sticky"]] as const) {
+			const made = board()
+			made.press(key)
+			assert.strictEqual(made.state().tool, tool, key)
+		}
 	})
 })

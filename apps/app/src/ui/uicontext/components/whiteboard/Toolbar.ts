@@ -28,7 +28,7 @@ export const boardTools: ReadonlyArray<BoardTool> = [
 	{ tool: "rect", label: "Rectangle", icon: "rect", digit: "2", key: "r" },
 	{ tool: "diamond", label: "Diamond", icon: "diamond", digit: "3", key: "d" },
 	{ tool: "ellipse", label: "Ellipse", icon: "ellipse", digit: "4", key: "o" },
-	{ tool: "arrow", label: "Arrow", icon: "arrow", digit: "5", key: "shift+l" },
+	{ tool: "arrow", label: "Arrow", icon: "arrow", digit: "5", key: "a" },
 	{ tool: "line", label: "Line", icon: "line", digit: "6", key: "l" },
 	{ tool: "pen", label: "Draw", icon: "pen", digit: "7", key: "p" },
 	{ tool: "text", label: "Text", icon: "text", digit: "8", key: "t" },
@@ -37,7 +37,7 @@ export const boardTools: ReadonlyArray<BoardTool> = [
 ]
 
 export const extraTools: ReadonlyArray<BoardTool> = [
-	{ tool: "sticky", label: "Sticky note", icon: "sticky", key: "s" },
+	{ tool: "sticky", label: "Sticky note", icon: "sticky", key: "n" },
 	{ tool: "frame", label: "Frame", icon: "frame", key: "f" },
 	{ tool: "laser", label: "Laser", icon: "laser", key: "k" },
 ]
