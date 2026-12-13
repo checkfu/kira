@@ -5,7 +5,7 @@ import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
-import { StartSession, StartSessionEvents } from "../src/CodeStart.ts"
+import { ASKS_LABEL, StartSession, StartSessionEvents } from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 
@@ -57,6 +57,50 @@ describe("starting a session", () => {
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 			// what leaves Kira is said before the first word is typed
 			s.expect(HtmlLocator.role("note")).toHaveText(/sent to the agents' host/u)
+		})
+	})
+
+	it("on the host, asks before commands and file changes only when that is chosen", () => {
+		const asks = HtmlLocator.role("switch", { name: ASKS_LABEL })
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.expect(asks)
+				.toHaveAttribute("aria-checked", "false")
+				.click(asks)
+				.expect(asks)
+				.toHaveAttribute("aria-checked", "true")
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Clean up the build",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					HostCode.make({
+						prompt: "Clean up the build",
+						project: null,
+						model: "sonnet",
+						askedIn: null,
+						issue: null,
+						asks: "commands_and_files",
+					}).pipe(answered),
+				)
+				.resolve(HostCode, { id: "code_2" })
+				.emitted(StartSessionEvents.Started({ id: "code_2" }))
+		})
+	})
+
+	it("on a machine, offers no choice of asking: its own tool asks in its terminal", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.expect(HtmlLocator.role("switch", { name: ASKS_LABEL }))
+				.toBeAbsent()
 		})
 	})
 

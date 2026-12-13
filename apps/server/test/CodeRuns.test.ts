@@ -6,7 +6,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
-import { CheckfuError } from "../src/Checkfu.ts"
+import { CANT_ASK, CheckfuError } from "../src/Checkfu.ts"
 import { attemptOf, BRIEF_END, briefOf, startFailureOf, startRun } from "../src/CodeRuns.ts"
 
 const ADA = "ada@example.com"
@@ -159,6 +159,38 @@ describe("starting a run", () => {
 			// not a refusal: the same start is tried again, as the same run
 			assert.strictEqual(attemptOf(board, "s1"), "s1")
 		}),
+	)
+
+	it.effect(
+		"starts a session that asks on the agent that asks, and says so when the host can't",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", ada)
+				const asked: Array<string | undefined> = []
+				const host = (fails: boolean) => ({
+					models: () => Effect.succeed(["m"]),
+					environments: () => Effect.succeed([]),
+					vaults: () => Effect.succeed([]),
+					end: () => Effect.void,
+					start: (options: { readonly asks?: string | undefined }) => {
+						asked.push(options.asks)
+						return fails
+							? Effect.fail(new CheckfuError({ status: 400, message: `${CANT_ASK}: unknown tool` }))
+							: Effect.succeed("cf_1")
+					},
+				})
+				const plain = board.code.host({ id: "s0", title: "Go", prompt: "Build it" }, ada, "k0")
+				yield* startRun(board, host(false), plain, ada)
+				const asking = board.code.host(
+					{ id: "s1", title: "Go", prompt: "Build it", asks: "commands_and_files" },
+					ada,
+					"k1",
+				)
+				yield* startRun(board, host(true), asking, ada)
+				assert.deepStrictEqual(asked, [undefined, "commands_and_files"])
+				assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "asks" })
+			}),
 	)
 
 	it.effect("ends on the host a run it could not keep, and says the start failed", () =>

@@ -38,6 +38,11 @@ describe("an answer from the version before", () => {
 		})
 	})
 
+	it("reads a session from before it could ask as never asking", () => {
+		const { asks } = CodeGet.successSchema.fields.session.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ asks }))({}), { asks: "never" })
+	})
+
 	it("reads a session from before it said why it ended, or whether it was looked over", () => {
 		const { endedWhy, reviewed } = CodeGet.successSchema.fields.session.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ endedWhy, reviewed }))

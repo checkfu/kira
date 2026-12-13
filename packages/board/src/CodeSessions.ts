@@ -101,7 +101,7 @@ export const HostedRun = Schema.String.check(Schema.isMinLength(1), Schema.isMax
  * Why a run on the host did not start: the host said no, could not be
  * reached, or the project names an environment or vault the host no longer has.
  */
-export const HostedStartFailed = Schema.Literals(["refused", "unreachable", "settings"])
+export const HostedStartFailed = Schema.Literals(["refused", "unreachable", "settings", "asks"])
 export type HostedStartFailed = typeof HostedStartFailed.Type
 
 export { TerminalAddress }
@@ -133,7 +133,7 @@ export type CodeStartFailed = typeof CodeStartFailed.Type
 /**
  * Why a session did not start, in sentences its person can act on: the one place that words
  * it, for the session's page and for what its person is told. On the host: the host said no,
- * could not be reached, or no longer has what the project names. On a machine (`on` names the
+ * could not be reached, no longer has what the project names, or can't stop to ask. On a machine (`on` names the
  * tool and the machine): the tool is not there, the folder is not there, or something else.
  */
 export const startFailedWords = (
@@ -151,6 +151,9 @@ export const startFailedWords = (
 		}
 		case "unreachable": {
 			return "The agents' host could not be reached. Try again in a moment."
+		}
+		case "asks": {
+			return "The agents' host can't stop to ask before commands or file changes. Start a new session that doesn't ask, or have the host updated."
 		}
 		case "tool_missing": {
 			return `${on.tool} is not installed on ${on.machine}, or the connector there cannot find it. ${there}`
@@ -432,6 +435,14 @@ const lifeOf = (stored: {
 }
 
 /**
+ * What a session on the host stops to ask its person before: nothing (its agent runs every tool
+ * as it likes), or before each command it runs and each file it writes, edits or deletes. A
+ * session on a machine is "never": its own tool asks in its terminal.
+ */
+export const CodeAsks = Schema.Literals(["never", "commands_and_files"])
+export type CodeAsks = typeof CodeAsks.Type
+
+/**
  * A coding session. It runs on the agents' host, or in a terminal on its
  * owner's machine with their own coding tool: then `machine` is set and there
  * is no model. Kira holds what it is for and whose it is, never what happened
@@ -460,6 +471,8 @@ export const CodeSession = Schema.Struct({
 	endedWhy: Schema.NullOr(EndedWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Where on its machine it works, once the machine has said; null on the host, and before. */
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** What it stops to ask its person before; "never" from before it could ask. */
+	asks: CodeAsks.pipe(Schema.withDecodingDefaultKey(Effect.succeed("never" as const))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -496,6 +509,8 @@ export const NewHostedSession = Schema.Struct({
 	model: Schema.optional(CodeModel),
 	/** The issue it works on: the board checks it and tells the session of it (Board.ts). */
 	issue: Schema.optional(Schema.NullOr(Id)),
+	/** What it stops to ask its person before. Left out, nothing, as before it could ask. */
+	asks: Schema.optional(CodeAsks),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -535,7 +550,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, reviewed, place, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, reviewed, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -937,9 +952,10 @@ export const makeCodeSessions = (
 					const seat = seatOf(sql, actor, askedIn)
 					const project = session.project ?? null
 					type.check?.("project", project)
+					const asks = session.asks ?? "never"
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -951,6 +967,7 @@ export const makeCodeSessions = (
 						seat?.askedBy ?? null,
 						seat?.thread ?? null,
 						session.issue ?? null,
+						asks,
 						actor.at,
 						actor.at,
 					)
@@ -965,6 +982,7 @@ export const makeCodeSessions = (
 							...(session.issue === undefined || session.issue === null
 								? {}
 								: { issue: session.issue }),
+							...(asks === "never" ? {} : { asks }),
 						},
 						actor,
 						key,
