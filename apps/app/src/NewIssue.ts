@@ -115,7 +115,8 @@ export const NewIssueDialog = <M>(
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
 	messages: DraftMessages<M>,
-	trigger: NonNullable<DialogOptions<M, []>["trigger"]>,
+	/** the button that opens it; none where a key opens it (C, from anywhere) */
+	trigger?: DialogOptions<M, []>["trigger"],
 ) => {
 	const form = draft._tag === "Closed" ? writing() : draft
 	const saving = draft._tag === "Saving"
@@ -127,7 +128,7 @@ export const NewIssueDialog = <M>(
 		hideTitle: true,
 		size: "lg",
 		style: styles.dialog,
-		trigger,
+		...(trigger === undefined ? {} : { trigger }),
 		onSubmit: messages.submitted,
 		children: h.div.attrs(sx(styles.body)).children(
 			h.input

@@ -1,0 +1,68 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { NewIssueKey } from "../src/NewIssueKey.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// C, pressed on any page, starts a new issue over it; inside a project the issue goes there.
+
+const stage = (project: string | null) =>
+	Html.component({
+		name: "Stage",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					ToastProvider(h, {
+						props: {},
+						view: () => NewIssueKey(h, { key: "new", props: { project } }),
+					}),
+			}),
+	})
+
+describe("C, from any page", () => {
+	it("opens a new issue, and what is written there is filed", async () => {
+		const { layer, board } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
+			yield* page.press("c")
+			yield* page.type(HtmlLocator.label("Issue title"), "Fix the login")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[board.issues.byNumber(1)].map((issue) => [issue?.title, issue?.project]),
+			[["Fix the login", null]],
+		)
+	})
+
+	it("files it in the project that is open", async () => {
+		const { layer, board } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("p1"), {})
+			yield* page.press("c")
+			yield* page.type(HtmlLocator.label("Issue title"), "Ship it")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[board.issues.byNumber(1)].map((issue) => [issue?.title, issue?.project]),
+			[["Ship it", "p1"]],
+		)
+	})
+})
