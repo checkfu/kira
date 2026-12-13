@@ -184,7 +184,8 @@ describe("a thread", () => {
 						.mounts()
 						.filter((m) => m.mount.name === "Composer.FocusDraft")
 						.map((m) => m.mount.args),
-					[{ focus: true }],
+					// the channel's own composer stays, unasked; the open thread's reply is focused
+					[{ focus: false }, { focus: true }],
 				)
 				yield* page.change(mode, "agent")
 				yield* page.type(box, "Use the new session cookie")
@@ -208,7 +209,10 @@ describe("a thread", () => {
 			await Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(General, {})
 				yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
-				yield* page.expect(Locator.text("Replying to Bea")).toExist()
+				// the thread opens beside the channel, its first message at the top
+				yield* page
+					.expect(HtmlLocator.role("complementary", { name: "Thread" }))
+					.toHaveText(/Someone fix the login bug/u)
 				yield* page.expect(HtmlLocator.label("Write a reply")).toExist()
 				yield* page.expect(mode).toBeAbsent()
 			}).pipe(Effect.scoped, Effect.provide(asked(ADA).layer), Effect.runPromise)
