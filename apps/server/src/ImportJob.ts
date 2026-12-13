@@ -74,6 +74,9 @@ const NOW: Next = { _tag: "Now" }
 /** Waits after the first and the second failure in a row; the third fails the import. */
 export const BACK_OFF: ReadonlyArray<number> = [30_000, 120_000]
 
+/** Said after a source's failure while the job waits to try it again. */
+export const TRYING_AGAIN = "Kira will try again shortly."
+
 /** What the importing person is told when the source stopped answering. */
 const GAVE_UP = "The source stopped answering, three times in a row. What came in stays."
 const UNCONFIRMED = "Nobody confirmed it within a day."
@@ -131,6 +134,13 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			return IDLE
 		})
 
+	/** The source answered after not answering: what the import said of its wait is taken back. */
+	const answered = (id: string, failures: number) => {
+		if (failures > 0) {
+			board.imports.waiting(id, null)
+		}
+	}
+
 	/** One bounded piece of work for one import. It never fails: a failure is counted. */
 	const step = (id: string, at: number): Effect.Effect<Next> =>
 		Effect.gen(function* () {
@@ -159,6 +169,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 				}
 				const people = yield* source.people
 				const teams = yield* source.teams
+				answered(id, state.failures)
 				tracker.offer(people, teams)
 				// nobody to match and nothing private to tick in: starting it was the person's say
 				if (people.length === 0 && !teams.some((team) => team.private)) {
@@ -174,6 +185,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 			// saved is read again and counted twice, so the screen can be a page ahead.
 			const phase = state.phase === "offer" || state.phase === "waiting" ? PAGED[0] : state.phase
 			const page = yield* source.page(phase, state.after)
+			answered(id, state.failures)
 			const wrote = tracker.page(phase, page.items)
 			const counts = { ...state.counts, [phase]: (state.counts[phase] ?? 0) + wrote.added }
 			const done = state.done + page.items.length
@@ -220,6 +232,9 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 					})
 					const wait = BACK_OFF[failures - 1]
 					if (wait !== undefined) {
+						// said on the import while it waits: the page shows it, so a source that is
+						// not answering does not look like work going on
+						board.imports.waiting(id, `${failure.why} ${TRYING_AGAIN}`)
 						yield* store.put(jobName(id), { ...state, failures })
 						return { _tag: "After", ms: wait } satisfies Next
 					}

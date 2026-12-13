@@ -263,6 +263,20 @@ export const makeImports = (sql: Sql) => {
 		},
 
 		/**
+		 * The source is not answering and the job waits to try again: `why` says so while it
+		 * waits, and null takes it back once the source answers. It never moves the import's
+		 * state, and says nothing of one that has ended.
+		 */
+		// The import job's alone: no RPC or door command may ever reach this, so it takes no actor.
+		waiting: (id: string, why: string | null): void => {
+			sql.run(
+				"UPDATE imports SET why = ? WHERE id = ? AND state IN ('uploaded', 'running')",
+				why,
+				id,
+			)
+		},
+
+		/**
 		 * The job is done, or gave up. A finished import moves every member's
 		 * read mark on each thread it brought messages to up to its newest one,
 		 * so a year of history doesn't arrive as unread.
@@ -278,7 +292,8 @@ export const makeImports = (sql: Sql) => {
 					move(id, "failed", at, ", why = ?", outcome.why)
 					return
 				}
-				move(id, "done", at, ", counts = ?", JSON.stringify(outcome.counts))
+				// (a wait it said on the way is over)
+				move(id, "done", at, ", why = NULL, counts = ?", JSON.stringify(outcome.counts))
 				const [from, until] = importKeys(id)
 				sql.run(
 					`INSERT INTO read_marks (person, subject_type, subject, at)

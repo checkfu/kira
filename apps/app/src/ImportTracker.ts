@@ -336,8 +336,13 @@ export const ImportTracker = Html.component({
 							),
 				]
 			}
+			// the source is not answering and the job waits to try it again: said, so a wait does
+			// not look like work going on
+			const waiting =
+				open.why !== null && InlineNotice(h, { key: "waiting", tone: "info", text: open.why })
 			if (open.state === "running") {
 				return [
+					waiting,
 					h.div
 						.attrs(sx(styles.row))
 						.children(
@@ -350,6 +355,7 @@ export const ImportTracker = Html.component({
 			}
 			if (open.offered.people.length === 0 && open.offered.private.length === 0) {
 				return [
+					waiting,
 					h.div
 						.attrs(sx(styles.row))
 						.children(
