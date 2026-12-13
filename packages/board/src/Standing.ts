@@ -1,3 +1,4 @@
+import { yoursAlone } from "./Connections.ts"
 import { Schema } from "effect"
 import { digestOf } from "./Docs.ts"
 import { personOnly } from "./People.ts"
@@ -103,6 +104,13 @@ export const makeStanding = (sql: Sql, records: Records) => {
 		}
 		return found
 	}
+	const ownAccountOf = (connection: string) =>
+		rows(
+			sql,
+			Schema.Struct({ own: Schema.NullOr(Schema.String) }),
+			"SELECT own_account AS own FROM connections WHERE id = ?",
+			connection,
+		)[0]?.own
 	const settle = (id: string, state: StandingState, actor: Actor, key: string) =>
 		records.set("standing", id, "state", state, actor, key)
 
@@ -139,6 +147,7 @@ export const makeStanding = (sql: Sql, records: Records) => {
 					if (read(standing.id) !== undefined) {
 						throw refusal("IdTaken")
 					}
+					yoursAlone(sql, ownAccountOf(standing.connection), actor)
 					if (
 						!any(
 							sql,
@@ -260,7 +269,9 @@ export const makeStanding = (sql: Sql, records: Records) => {
 			existing(
 				records.once(key, () => {
 					personOnly("Standing", actor)
-					if (existing(id).state !== "active") {
+					const found = existing(id)
+					yoursAlone(sql, ownAccountOf(found.connection), actor)
+					if (found.state !== "active") {
 						throw refusal("NotAllowedHere", "Only an active standing approval is revoked.")
 					}
 					settle(id, "revoked", actor, key)

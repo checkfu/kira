@@ -128,7 +128,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			contactType,
 			attachmentType(sql),
 			channelType(sql),
-			connectionType(),
+			connectionType(sql),
 			toolType(sql),
 			standingType(),
 			docType(sql),
@@ -528,6 +528,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				)) {
 					records.edit("channel", row.id, "listener", id, null, actor, `${id}:unlisten:${row.id}`)
 				}
+				// nor uses a tool without asking
+				standing.revokeFor({ bot: id }, actor.at)
 				return bot
 			}),
 
@@ -567,6 +569,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				const ids = (query: string, ...binds: Array<string>) =>
 					rows(sql, Schema.Struct({ id: Schema.String }), query, ...binds).map((row) => row.id)
 				for (const bot of theirs) {
+					// their bots use no tool without asking
+					standing.revokeFor({ bot: bot.id }, actor.at)
 					for (const id of ids(
 						"SELECT id FROM issues WHERE delegate = ? AND archived = 0",
 						bot.id,

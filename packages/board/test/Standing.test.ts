@@ -180,4 +180,11 @@ describe("standing approvals", () => {
 		assert.strictEqual(board.standing.revoke("s1", person(ADA, 12), "k-revoke").state, "revoked")
 		assert.isUndefined(board.standing.use(call({ channel: "#ops" }), 13))
 	})
+
+	it("goes with its bot, and with the bot's person", () => {
+		const board = setUp()
+		grant(board)
+		board.disconnectBot(BOT, person(ADA, 40))
+		assert.strictEqual(board.standing.get("s1")?.state, "revoked")
+	})
 })

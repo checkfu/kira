@@ -114,8 +114,26 @@ export const toolId = (connection: string, name: string) => `${connection}/${nam
 const digestOfFound = (found: ReadonlyArray<FoundTool>) =>
 	digestOf(JSON.stringify(found.map((tool) => [tool.name, tool.description, tool.readOnly])))
 
+/**
+ * A person's own account is theirs alone: only they confirm its tools, set its policies, check it
+ * again or disconnect it, and grant a standing approval on it.
+ */
+export const yoursAlone = (sql: Sql, ownAccount: unknown, actor: Actor) => {
+	if (typeof ownAccount === "string" && (actor.for ?? actor.by) !== ownAccount) {
+		// whose it is, by the name they go by here
+		const name =
+			rows(
+				sql,
+				Schema.Struct({ name: Schema.String }),
+				"SELECT name FROM people WHERE email = ? AND state = 'active'",
+				ownAccount,
+			)[0]?.name ?? "someone else"
+		throw refusal("NotYourAccount", `This is ${name}'s own account: only ${name} can do that.`)
+	}
+}
+
 /** Only a person changes a connection, and a disconnected one changes no more. */
-export const connectionType = (): RecordType => ({
+export const connectionType = (sql: Sql): RecordType => ({
 	name: "connection",
 	table: "connections",
 	fields: { brings_outside: Schema.Boolean },
@@ -128,7 +146,10 @@ export const connectionType = (): RecordType => ({
 			)
 		}
 	},
-	mayChange: (_, actor) => personOnly("Connection", actor),
+	mayChange: (record, actor) => {
+		personOnly("Connection", actor)
+		yoursAlone(sql, record["own_account"], actor)
+	},
 })
 
 /** A tool's policy is a person's to set. */
@@ -150,7 +171,19 @@ export const toolType = (sql: Sql): RecordType => ({
 			throw refusal("NotAllowedHere", "This connection is disconnected.")
 		}
 	},
-	mayChange: (_, actor) => personOnly("Connection", actor),
+	mayChange: (record, actor) => {
+		personOnly("Connection", actor)
+		yoursAlone(
+			sql,
+			rows(
+				sql,
+				Schema.Struct({ own: Schema.NullOr(Schema.String) }),
+				"SELECT own_account AS own FROM connections WHERE id = ?",
+				String(record["connection"]),
+			)[0]?.own,
+			actor,
+		)
+	},
 })
 
 /** What the board learns of a connection itself: a check's word, a clock's. */
@@ -203,6 +236,12 @@ export const makeConnections = (sql: Sql, records: Records) => {
 		if (stored === undefined) {
 			throw refusal("NotFound", "There's no such connection.")
 		}
+		return stored
+	}
+	/** One a person may change: open, and theirs if it is someone's own account. */
+	const mine = (id: string, actor: Actor) => {
+		const stored = open(id)
+		yoursAlone(sql, stored.ownAccount, actor)
 		return stored
 	}
 	const open = (id: string) => {
@@ -260,6 +299,14 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							throw refusal("IdTaken")
 						}
 						mayGive(connection.owner, actor)
+						// only the person who signs in can say the account is theirs
+						if (
+							connection.ownAccount !== undefined &&
+							connection.ownAccount !== null &&
+							connection.ownAccount !== (actor.for ?? actor.by)
+						) {
+							throw refusal("NotYourAccount", "Only you can say an account is your own.")
+						}
 						const held = rows(
 							sql,
 							Schema.Struct({ count: Schema.Int }),
@@ -397,7 +444,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				existing(
 					records.once(key, () => {
 						personOnly("Connection", actor)
-						const stored = open(id)
+						const stored = mine(id, actor)
 						const found = stored.checked
 						if (found === null) {
 							throw refusal(
@@ -518,7 +565,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				existing(
 					records.once(key, () => {
 						personOnly("Connection", actor)
-						const stored = open(id)
+						const stored = mine(id, actor)
 						if (stored.state !== "broken") {
 							throw refusal("NotAllowedHere", "Only a broken connection is checked again.")
 						}
@@ -545,7 +592,7 @@ export const makeConnections = (sql: Sql, records: Records) => {
 				existing(
 					records.once(key, () => {
 						personOnly("Connection", actor)
-						open(id)
+						mine(id, actor)
 						learn(
 							id,
 							{ state: "disconnected", why: null, checked: null, checking_since: null },
