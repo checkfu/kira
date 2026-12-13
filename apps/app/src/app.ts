@@ -624,7 +624,7 @@ export const app = createApp({
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 									Search(h, { key: "search" }),
-									KeysSheet(h, { key: "keys" }),
+									KeysSheet(h, { key: "keys", props: { section } }),
 									// a phone's bar: the sections it has no room for, Settings and the account
 									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),
