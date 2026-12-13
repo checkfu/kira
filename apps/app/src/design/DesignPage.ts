@@ -1,23 +1,44 @@
+import {
+	anchors,
+	alsoOf,
+	centredOn,
+	designTrail,
+	linkTarget,
+	linkTargets,
+	nudged,
+	PLAIN_TYPE,
+	readCanvas,
+	readFile,
+	REFUSED,
+	SCREEN,
+	siteOrigin,
+	STARTS,
+	storedAs,
+	textStylesOf,
+	tokensOf,
+	TOOL_KEYS,
+	typeOf,
+} from "./DesignPageRead.ts"
+import type { Change } from "./DesignPageRead.ts"
+import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
+import type { Kind } from "./DesignPageMessages.ts"
+import { styles } from "./DesignPageStyles.ts"
 import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { actionOf } from "./Keys.ts"
-import { TextStyleValue } from "@kira/board/Designs"
-import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
-import type { Doc } from "@kira/board/Docs"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import type { CanvasVersion } from "@kira/board/Designs"
+import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
 import { CopyText } from "../Clipboard.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddLayer,
 	AddPage,
-	AttachFiles,
 	Bots,
 	Canvas,
 	CanvasVersions,
@@ -38,7 +59,7 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { AgentEdits } from "./AgentEdits.ts"
-import { Drag, dragging, GestureSchema, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
+import { Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
 	leaving,
 	Mode,
@@ -60,9 +81,6 @@ import { fontFaces } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
-import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
-import { issueKey } from "../Issue.ts"
-import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
@@ -78,7 +96,6 @@ import {
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
@@ -86,20 +103,11 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, penShown } from "./Pen.ts"
-import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
+import { aligned, spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
-import {
-	arranged,
-	Box,
-	FIRST_VIEW,
-	GuideLine,
-	Lie,
-	scrolled,
-	Stage,
-	stageMessages,
-} from "./Stage.ts"
+import { arranged, Box, FIRST_VIEW, GuideLine, Lie, scrolled, Stage } from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
 import {
 	byPlace,
@@ -122,455 +130,6 @@ import {
 // A design file's page: its pages and layers at the left, the canvas, and the selected
 // layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
 // what the board answers.
-
-type Change = typeof CanvasChange.Type
-/** A style set on a layer, or taken off it. */
-type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
-
-const styles = stylex.create({
-	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
-	picker: { cursor: "pointer" },
-	// the tools sit together, apart from the actions after them
-	tools: { display: "flex", alignItems: "center", gap: 2, paddingInlineEnd: 8 },
-	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
-	comments: {
-		width: 280,
-		flexShrink: 0,
-		overflow: "auto",
-		position: "relative",
-		padding: 12,
-		borderInlineStartWidth: 1,
-		borderInlineStartStyle: "solid",
-		borderInlineStartColor: color.line,
-	},
-	notice: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12, insetInlineEnd: 12 },
-	empty: {
-		position: "absolute",
-		inset: 0,
-		display: "flex",
-		flexDirection: "column",
-		alignItems: "center",
-		justifyContent: "center",
-		gap: 12,
-		color: color.muted,
-		fontSize: text.base,
-	},
-	zoom: {
-		position: "absolute",
-		insetBlockEnd: 12,
-		insetInlineEnd: 12,
-		display: "flex",
-		alignItems: "center",
-		gap: 2,
-		padding: 2,
-		borderRadius: 8,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: color.panel,
-		fontSize: text.base,
-		color: color.muted,
-	},
-	zoomLabel: { minWidth: 48, textAlign: "center", fontVariantNumeric: "tabular-nums" },
-})
-
-const Kind = Schema.Literals(["frame", "text", "box", "ellipse"])
-
-/**
- * Where a page points on a canvas: a place on one of its pages (none while the pointer is off
- * the stage), the layer selected there, and what it is dragging that layer to, if anything.
- */
-const CanvasPoint = Schema.Struct({
-	page: Schema.String,
-	x: Schema.NullOr(Schema.Finite),
-	y: Schema.NullOr(Schema.Finite),
-	layer: Schema.NullOr(Schema.String),
-	gesture: Schema.optionalKey(Schema.NullOr(GestureSchema)),
-})
-const TabPoint = Schema.Struct({ from: Schema.String, tab: Schema.Finite, ...CanvasPoint.fields })
-
-const DesignPageMessage = UiSchema.TaggedEnum({
-	...stageMessages,
-	PickedPage: { page: Schema.String },
-	PickedLayer: { layer: Schema.String, shift: Schema.Boolean },
-	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
-	/** add a layer of this kind where the selection says */
-	ClickedAdd: { kind: Kind },
-	/** a drawing's stroke width set in the inspector */
-	Stroked: { width: Schema.String },
-	/** the picked layers lined up on the outermost of them */
-	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS]) },
-	/** the pen taken up, or put away */
-	ToggledPen: {},
-	/** a tool's letter, pressed with focus anywhere but in a field */
-	PressedTool: { kind: Kind },
-	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	/** a picture was chosen to put in the selected frame */
-	PickedImage: { name: Schema.String, type: Schema.String, uri: Schema.String },
-	StoredImage: {
-		name: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
-	Here: { people: Schema.Array(Schema.String) },
-	/** it was said; nothing follows */
-	Pointed: {},
-	/** where someone else on this design points now; `at` is whatever their page sent */
-	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
-	ClickedAddPage: {},
-	/** save the selected layer as a picture file */
-	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]) },
-	Exported: { saved: Schema.Boolean },
-	/** copy the selected layer as a React component */
-	ClickedCopyReact: {},
-	CopySettled: { title: Schema.String, copied: Schema.Boolean },
-	/** a copy of the selected layer, beside it */
-	ClickedDuplicate: {},
-	MovedInto: { frame: Schema.String },
-	NamedPage: { name: Schema.String },
-	ClickedPresent: {},
-	SteppedPresent: { by: Schema.Int },
-	ClosedPresent: {},
-	PressedPresentKey: { key: Schema.String },
-	FollowedLink: { frame: Schema.String },
-	Linked: { frame: Schema.String },
-	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
-	AddedToken: {},
-	UsedTextStyle: { style: Schema.String },
-	SetTextStyle: { name: Schema.String, value: Schema.NullOr(TextStyleValue) },
-	AddedTextStyle: {},
-	MadeTextStyle: {},
-	/** the comments column was opened or closed */
-	ClickedComments: {},
-	/** a comment's layer was pressed in the comments: show and select it */
-	OpenedComment: { id: Schema.String },
-	/** the person no longer wants to comment on the selected layer */
-	CanceledComment: {},
-	/** a layer's row was opened to rename it, or closed (null) */
-	RenamingLayer: { layer: Schema.NullOr(Schema.String) },
-	/** a layer was given a name in its row */
-	RenamedLayer: { layer: Schema.String, name: Schema.String },
-	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
-	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
-	/** bring the selected layer, or everything on the page, to fill the stage */
-	ClickedFit: {},
-	Screened: { width: Schema.String, height: Schema.String },
-	/** delete the page shown, with what is on it */
-	RemovedPage: {},
-	/** show an earlier version of the canvas again */
-	ClickedVersion: { mark: Schema.Int },
-	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
-	/** move the selected layer among the layers beside it: -1 back, 1 forward */
-	ClickedOrder: { direction: Schema.Literals([1, -1]) },
-	Named: { name: Schema.String },
-	Wrote: { content: Schema.String },
-	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
-	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
-	ToggledComponent: {},
-	AddedInstance: {},
-	WentToComponent: {},
-	Detached: {},
-	Worded: { text: Schema.String, words: Schema.String },
-	/** a font file was picked, to be stored and carried */
-	PickedFont: { name: Schema.String, type: Schema.String, uri: Schema.String },
-	/** the font file was stored, or why not */
-	StoredFont: {
-		family: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
-	RemovedFont: { family: Schema.String },
-	/** a picture was picked to fill the selected layer, to be stored first */
-	PickedFill: { name: Schema.String, type: Schema.String, uri: Schema.String },
-	/** the picture was stored, or why not */
-	StoredFill: {
-		layer: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
-	TogglePicker: { prop: Schema.NullOr(Schema.String) },
-	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
-	Edited: { reason: Schema.NullOr(Schema.String) },
-})
-
-/** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
-const SCREEN = {
-	width: "390px",
-	"min-height": "844px",
-	display: "flex",
-	"flex-direction": "column",
-	"background-color": "#ffffff",
-	color: "#111111",
-	"font-family": "Inter, system-ui, sans-serif",
-	"box-sizing": "border-box",
-	"overflow-x": "hidden",
-	"overflow-y": "hidden",
-}
-
-/** What each kind starts as inside a frame. */
-const STARTS = {
-	frame: {
-		kind: "frame",
-		name: "Frame",
-		content: "",
-		styles: {
-			display: "flex",
-			"flex-direction": "column",
-			"row-gap": "8px",
-			"column-gap": "8px",
-			"padding-top": "16px",
-			"padding-right": "16px",
-			"padding-bottom": "16px",
-			"padding-left": "16px",
-			"min-height": "64px",
-			"box-sizing": "border-box",
-			"background-color": "#f4f4f5",
-		},
-	},
-	text: {
-		kind: "text",
-		name: "",
-		content: "Text",
-		styles: { "font-size": "16px", "line-height": "1.4", "white-space": "pre-wrap" },
-	},
-	box: {
-		kind: "frame",
-		name: "Rectangle",
-		content: "",
-		styles: {
-			width: "120px",
-			height: "120px",
-			"flex-shrink": "0",
-			"box-sizing": "border-box",
-			"background-color": "#d4d4d8",
-		},
-	},
-	// a rectangle with every corner rounded all the way: an ellipse in whatever size it is given
-	ellipse: {
-		kind: "frame",
-		name: "Ellipse",
-		content: "",
-		styles: {
-			width: "120px",
-			height: "120px",
-			"flex-shrink": "0",
-			"box-sizing": "border-box",
-			"background-color": "#d4d4d8",
-			"border-top-left-radius": "50%",
-			"border-top-right-radius": "50%",
-			"border-bottom-right-radius": "50%",
-			"border-bottom-left-radius": "50%",
-		},
-	},
-} as const
-
-/** The other layers picked with the selected one: none once another is selected. */
-const alsoOf = (model: {
-	readonly selected: string | null
-	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
-}): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
-
-/** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
-const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
-
-/** The file's text styles, by name, without the deleted. */
-const textStylesOf = (canvas: CanvasEdited | undefined) =>
-	(canvas?.textStyles ?? [])
-		.filter((style) => !style.deleted)
-		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
-
-/** The type a new text style starts with: what a text shows with nothing set. */
-const PLAIN_TYPE: typeof TextStyleValue.Type = {
-	fontFamily: "system-ui, sans-serif",
-	fontSize: "16px",
-	fontWeight: "400",
-	lineHeight: "1.5",
-	letterSpacing: "0",
-}
-
-/** A text's type as a style: each part it sets, and the plain one for each it leaves alone. */
-const typeOf = (styles: Readonly<Record<string, string>>): typeof TextStyleValue.Type => ({
-	fontFamily: styles["font-family"] ?? PLAIN_TYPE.fontFamily,
-	fontSize: styles["font-size"] ?? PLAIN_TYPE.fontSize,
-	fontWeight: styles["font-weight"] ?? PLAIN_TYPE.fontWeight,
-	lineHeight: styles["line-height"] ?? PLAIN_TYPE.lineHeight,
-	letterSpacing: styles["letter-spacing"] ?? PLAIN_TYPE.letterSpacing,
-})
-
-/** The frames a link may go to, page by page, named with their page when there are more pages. */
-const linkTargets = (
-	pages: ReadonlyArray<{ readonly id: string; readonly name: string }>,
-	layers: ReadonlyArray<Layer>,
-) =>
-	pages.flatMap((page) =>
-		arranged(layers, page.id).tops.map((frame) => ({
-			id: frame.id,
-			name: pages.length > 1 ? `${page.name} / ${labelOf(frame)}` : labelOf(frame),
-		})),
-	)
-
-/** A frame a link may go to: one that is there, straight on a page. */
-const linkTarget = (layers: ReadonlyArray<Layer>, id: string) =>
-	layers.find(
-		(layer) => layer.id === id && !layer.deleted && layer.kind === "frame" && layer.parent === null,
-	)
-
-/** The file's tokens, by name, without the deleted. */
-const tokensOf = (canvas: CanvasEdited | undefined) =>
-	(canvas?.tokens ?? [])
-		.filter((token) => !token.deleted)
-		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
-
-/**
- * Stores a picked file as one of the design's files, then tells which file it became, or
- * why it could not be stored.
- */
-const storedAs = <A>(
-	design: string,
-	file: { readonly name: string; readonly type: string; readonly uri: string },
-	told: (file: string | null, reason: string | null) => A,
-) =>
-	AttachFiles.make({ homeType: "doc", home: design, files: [file] }).pipe(
-		Command.match({
-			onSuccess: (stored) => told(stored[0]?.id ?? null, null),
-			onFailure: (failure) => told(null, failureText(failure)),
-		}),
-	)
-
-/** The tools' letters, as the shortcuts list names them (Keys.ts). */
-const TOOL_KEYS = [
-	{ key: "f", kind: "frame" },
-	{ key: "t", kind: "text" },
-	{ key: "r", kind: "box" },
-	{ key: "o", kind: "ellipse" },
-] as const
-
-/**
- * The camera with a point of the page brought to the middle of the stage, at the same zoom,
- * when the point is out of sight; as it is when the point shows already, or before the stage
- * has said its size.
- */
-export const centredOn = (
-	camera: Camera,
-	view: { readonly width: number; readonly height: number } | null,
-	point: { readonly x: number; readonly y: number },
-): Camera => {
-	if (view === null) {
-		return camera
-	}
-	const x = (point.x - camera.x) * camera.zoom
-	const y = (point.y - camera.y) * camera.zoom
-	return x >= 0 && x <= view.width && y >= 0 && y <= view.height
-		? camera
-		: {
-				...camera,
-				x: point.x - view.width / (2 * camera.zoom),
-				y: point.y - view.height / (2 * camera.zoom),
-			}
-}
-
-/**
- * What the header says a design file is in, then the file: its project, then what it sits
- * under (a doc or an issue), each a link. A file in neither is under Designs, the list of them.
- */
-export const designTrail = (file: {
-	readonly title: string
-	readonly project: { readonly id: string; readonly title: string } | undefined
-	readonly under:
-		| { readonly type: "doc"; readonly id: string; readonly title: string }
-		| { readonly type: "issue"; readonly number: number; readonly title: string }
-		| null
-	readonly prefix: string
-}): ReadonlyArray<{ readonly label: string; readonly href?: string }> => {
-	const above = [
-		...(file.project === undefined
-			? []
-			: [{ label: file.project.title, href: projectHref(file.project.id) }]),
-		...(file.under === null
-			? []
-			: file.under.type === "doc"
-				? [{ label: file.under.title, href: docHref(file.under.id) }]
-				: [
-						{
-							label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
-							href: issueHref(file.prefix, file.under),
-						},
-					]),
-	]
-	return [
-		...(above.length === 0 ? [{ label: "Designs", href: designsHref() }] : above),
-		{ label: file.title },
-	]
-}
-
-/**
- * The frames of these layers that place nothing by offsets yet, made to: each a SetStyle that
- * makes it the origin of the left and top of what is in it.
- */
-export const anchors = (
-	layers: ReadonlyArray<{
-		readonly id: string
-		readonly parent: string | null
-		readonly styles: Readonly<Record<string, string>>
-	}>,
-	picked: ReadonlyArray<string>,
-): ReadonlyArray<Change> => {
-	const byId = new Map(layers.map((each) => [each.id, each]))
-	const frames = new Set(picked.flatMap((id) => byId.get(id)?.parent ?? []))
-	return [...frames].flatMap((frame) => {
-		const position = byId.get(frame)?.styles.position ?? "static"
-		return position === "static"
-			? [{ _tag: "SetStyle" as const, layer: frame, prop: "position", value: "relative" }]
-			: []
-	})
-}
-
-/**
- * The left and top of each layer placed by offsets, moved by so many pixels. A layer in its
- * frame's flow, or one whose offset isn't in pixels, is left where it is.
- */
-export const nudged = (
-	layers: ReadonlyArray<{
-		readonly id: string
-		readonly locked: boolean
-		readonly styles: Readonly<Record<string, string>>
-	}>,
-	by: { readonly x: number; readonly y: number },
-): ReadonlyArray<StyleChange> =>
-	layers.flatMap((layer) => {
-		const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
-		if (!placed || layer.locked) {
-			return []
-		}
-		return (
-			[
-				["left", by.x],
-				["top", by.y],
-			] as const
-		).flatMap(([prop, step]) => {
-			// one still at its place in the flow (no offset yet) has nothing to move from
-			const px = /^(-?\d+(?:\.\d+)?)px$/u.exec(layer.styles[prop] ?? "")
-			return step === 0 || px === null
-				? []
-				: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${Number(px[1]) + step}px` }]
-		})
-	})
-
-/** What a refused change says. */
-const REFUSED = new Map([
-	["BadImage", "That file isn't attached to this design."],
-	["BadStyle", "That value can't be used there."],
-	["BadValue", "That value can't be used there."],
-	["NotThere", "That layer is gone."],
-	["Changed", "Someone changed that first. Try again."],
-])
-
-const readFile = (queries: {
-	readonly file: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>
-}) => Option.getOrUndefined(AsyncResult.value(queries.file))?.doc
-
-const readCanvas = (queries: { readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown> }) =>
-	Option.getOrUndefined(AsyncResult.value(queries.canvas))
 
 const DesignPageMade = Html.component({
 	name: "DesignPage",
@@ -2608,3 +2167,5 @@ const DesignPageMade = Html.component({
 
 /** The design page, with the clipboard its copies go to. */
 export const DesignPage = DesignPageMade.pipe(Component.provide(CopyText.layer))
+
+export { anchors, centredOn, designTrail, nudged }

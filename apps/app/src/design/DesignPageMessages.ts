@@ -1,0 +1,132 @@
+import { TextStyleValue } from "@kira/board/Designs"
+import { UiSchema } from "effect/ui"
+import { Schema } from "effect"
+import { GestureSchema } from "./Drag.ts"
+import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import { stageMessages } from "./Stage.ts"
+
+// What a design's page hears: from its bars, its layer list, its canvas, its inspector and the
+// board's answers.
+
+export const Kind = Schema.Literals(["frame", "text", "box", "ellipse"])
+
+/**
+ * Where a page points on a canvas: a place on one of its pages (none while the pointer is off
+ * the stage), the layer selected there, and what it is dragging that layer to, if anything.
+ */
+export const CanvasPoint = Schema.Struct({
+	page: Schema.String,
+	x: Schema.NullOr(Schema.Finite),
+	y: Schema.NullOr(Schema.Finite),
+	layer: Schema.NullOr(Schema.String),
+	gesture: Schema.optionalKey(Schema.NullOr(GestureSchema)),
+})
+export const TabPoint = Schema.Struct({
+	from: Schema.String,
+	tab: Schema.Finite,
+	...CanvasPoint.fields,
+})
+
+export const DesignPageMessage = UiSchema.TaggedEnum({
+	...stageMessages,
+	PickedPage: { page: Schema.String },
+	PickedLayer: { layer: Schema.String, shift: Schema.Boolean },
+	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
+	/** add a layer of this kind where the selection says */
+	ClickedAdd: { kind: Kind },
+	/** a drawing's stroke width set in the inspector */
+	Stroked: { width: Schema.String },
+	/** the picked layers lined up on the outermost of them */
+	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS]) },
+	/** the pen taken up, or put away */
+	ToggledPen: {},
+	/** a tool's letter, pressed with focus anywhere but in a field */
+	PressedTool: { kind: Kind },
+	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** a picture was chosen to put in the selected frame */
+	PickedImage: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	StoredImage: {
+		name: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
+	Here: { people: Schema.Array(Schema.String) },
+	/** it was said; nothing follows */
+	Pointed: {},
+	/** where someone else on this design points now; `at` is whatever their page sent */
+	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
+	ClickedAddPage: {},
+	/** save the selected layer as a picture file */
+	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]) },
+	Exported: { saved: Schema.Boolean },
+	/** copy the selected layer as a React component */
+	ClickedCopyReact: {},
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	/** a copy of the selected layer, beside it */
+	ClickedDuplicate: {},
+	MovedInto: { frame: Schema.String },
+	NamedPage: { name: Schema.String },
+	ClickedPresent: {},
+	SteppedPresent: { by: Schema.Int },
+	ClosedPresent: {},
+	PressedPresentKey: { key: Schema.String },
+	FollowedLink: { frame: Schema.String },
+	Linked: { frame: Schema.String },
+	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
+	AddedToken: {},
+	UsedTextStyle: { style: Schema.String },
+	SetTextStyle: { name: Schema.String, value: Schema.NullOr(TextStyleValue) },
+	AddedTextStyle: {},
+	MadeTextStyle: {},
+	/** the comments column was opened or closed */
+	ClickedComments: {},
+	/** a comment's layer was pressed in the comments: show and select it */
+	OpenedComment: { id: Schema.String },
+	/** the person no longer wants to comment on the selected layer */
+	CanceledComment: {},
+	/** a layer's row was opened to rename it, or closed (null) */
+	RenamingLayer: { layer: Schema.NullOr(Schema.String) },
+	/** a layer was given a name in its row */
+	RenamedLayer: { layer: Schema.String, name: Schema.String },
+	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
+	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
+	/** bring the selected layer, or everything on the page, to fill the stage */
+	ClickedFit: {},
+	Screened: { width: Schema.String, height: Schema.String },
+	/** delete the page shown, with what is on it */
+	RemovedPage: {},
+	/** show an earlier version of the canvas again */
+	ClickedVersion: { mark: Schema.Int },
+	AddedPage: { page: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** move the selected layer among the layers beside it: -1 back, 1 forward */
+	ClickedOrder: { direction: Schema.Literals([1, -1]) },
+	Named: { name: Schema.String },
+	Wrote: { content: Schema.String },
+	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
+	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+	ToggledComponent: {},
+	AddedInstance: {},
+	WentToComponent: {},
+	Detached: {},
+	Worded: { text: Schema.String, words: Schema.String },
+	/** a font file was picked, to be stored and carried */
+	PickedFont: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	/** the font file was stored, or why not */
+	StoredFont: {
+		family: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
+	RemovedFont: { family: Schema.String },
+	/** a picture was picked to fill the selected layer, to be stored first */
+	PickedFill: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	/** the picture was stored, or why not */
+	StoredFill: {
+		layer: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
+	TogglePicker: { prop: Schema.NullOr(Schema.String) },
+	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
+	Edited: { reason: Schema.NullOr(Schema.String) },
+})
