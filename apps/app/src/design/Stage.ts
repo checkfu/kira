@@ -125,6 +125,11 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
 	},
+	/**
+	 * A carry or a resize was given up: Escape was pressed, or the browser took the pointer away
+	 * (a touch that became a scroll, a call coming in). Nothing of it is kept.
+	 */
+	GaveUp: {},
 	/** the distances shown while alt is held over a layer, from the selected one */
 	Measuring: { lines: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })) },
 	/** where a carried layer snapped, drawn as lines across its frame; none once let go */
@@ -310,16 +315,42 @@ const resizeMount = (name: string, edge: Edge) =>
 						tell(event, "end")
 						start = null
 					}
+					// given up: nothing is said of where it was, so nothing is kept
+					const giveUp = () => {
+						cancelAnimationFrame(frame)
+						frame = 0
+						last = null
+						start = null
+						if (guided) {
+							guided = false
+							Queue.offerUnsafe(queue, StageMessage.Guided({ lines: [] }))
+						}
+						Queue.offerUnsafe(queue, StageMessage.GaveUp())
+					}
+					const taken = (event: PointerEvent) => {
+						if (start !== null && event.pointerId === start.id) {
+							giveUp()
+						}
+					}
+					const escaped = (event: KeyboardEvent) => {
+						if (event.key === "Escape" && start !== null) {
+							// this Escape ends the resize, and nothing else
+							event.stopPropagation()
+							giveUp()
+						}
+					}
 					node.addEventListener("pointerdown", down)
 					node.addEventListener("pointermove", move)
 					node.addEventListener("pointerup", up)
-					node.addEventListener("pointercancel", up)
+					node.addEventListener("pointercancel", taken)
+					window.addEventListener("keydown", escaped, true)
 					return () => {
 						cancelAnimationFrame(frame)
 						node.removeEventListener("pointerdown", down)
 						node.removeEventListener("pointermove", move)
 						node.removeEventListener("pointerup", up)
-						node.removeEventListener("pointercancel", up)
+						node.removeEventListener("pointercancel", taken)
+						window.removeEventListener("keydown", escaped, true)
 					}
 				}),
 				(stop) => Effect.sync(stop),
@@ -778,9 +809,38 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						)
 					}
 				}
+				// A carry given up: Escape, or the browser took the pointer. Nothing is dropped and
+				// nothing is said of where it was let go, so nothing is kept.
+				const onTaken = () => {
+					if (panning !== null) {
+						panning = null
+						node.style.cursor = spaced ? "grab" : ""
+						return
+					}
+					if (sweep?.far === true) {
+						offer(StageMessage.Marquee({ box: null }))
+					}
+					sweep = null
+					const was = press
+					press = null
+					if (was?.far === true) {
+						marked = ""
+						offer(StageMessage.DraggedOver({ mark: null }))
+						guide([])
+						offer(StageMessage.GaveUp())
+					}
+				}
+				const onEscape = (event: KeyboardEvent) => {
+					if (event.key === "Escape" && press?.far === true) {
+						// this Escape ends the carry, and nothing else
+						event.stopPropagation()
+						onTaken()
+					}
+				}
 				window.addEventListener("pointermove", onDrag)
 				window.addEventListener("pointerup", onUp)
-				window.addEventListener("pointercancel", onUp)
+				window.addEventListener("pointercancel", onTaken)
+				window.addEventListener("keydown", onEscape, true)
 				// Where the selected layer is: read again whenever the plane is drawn again, the
 				// stage changes size or a picture arrives, and said only when it moved.
 				let last = ""
@@ -990,7 +1050,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					window.clearTimeout(saying)
 					window.removeEventListener("pointermove", onDrag)
 					window.removeEventListener("pointerup", onUp)
-					window.removeEventListener("pointercancel", onUp)
+					window.removeEventListener("pointercancel", onTaken)
+					window.removeEventListener("keydown", onEscape, true)
 					node.removeEventListener("pointermove", onMove)
 					window.removeEventListener("keyup", onAltUp)
 					node.removeEventListener("pointerleave", onLeave)
