@@ -1321,10 +1321,27 @@ ALTER TABLE automations ADD COLUMN dry_checkfu_id TEXT;
 ALTER TABLE automations ADD COLUMN dry_sent TEXT;
 -- what a dry run's outward steps would have sent, as JSON, secrets shown as such
 ALTER TABLE automation_runs ADD COLUMN result TEXT;
+`,
+	`
+-- A queue asks for the records its filters match: the lake's record views carry their ids, which
+-- no dashboard is offered. When a queue is next to be asked, and when it last was.
+DROP VIEW lake_issues;
+CREATE VIEW lake_issues AS
+	SELECT id, status, priority, assignee, project, created_at, updated_at FROM issues WHERE archived = 0;
+DROP VIEW lake_sessions;
+CREATE VIEW lake_sessions AS
+	SELECT id, owner, project, harness, model, created_at FROM code_sessions WHERE archived = 0;
+ALTER TABLE automations ADD COLUMN queue_due INTEGER;
+ALTER TABLE automations ADD COLUMN queue_asked INTEGER;
+`,
+	`
+-- First merged inside the entry before last, which stages that had already run it never ran
+-- again: here as its own entry, each table and index only if it is not there yet, so a stage
+-- that ran either form of that entry ends with them.
 -- Bots that live in Kira: each is also a row in bots, its identity. What it is, as its person wrote
 -- it, and what the agents' host made for it once it did: an agent, and a vault that keeps the key
 -- the bot opens the door with. Only the key's digest is kept here.
-CREATE TABLE hosted_bots (
+CREATE TABLE IF NOT EXISTS hosted_bots (
 	bot TEXT PRIMARY KEY,
 	name TEXT NOT NULL,
 	emoji TEXT NOT NULL,
@@ -1341,7 +1358,7 @@ CREATE TABLE hosted_bots (
 );
 -- A member's conversations with their bot: each one session on the host, started with its first
 -- message once the bot is made there.
-CREATE TABLE bot_chats (
+CREATE TABLE IF NOT EXISTS bot_chats (
 	id TEXT PRIMARY KEY,
 	bot TEXT NOT NULL,
 	person TEXT NOT NULL,
@@ -1353,19 +1370,7 @@ CREATE TABLE bot_chats (
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL
 );
-CREATE INDEX bot_chats_bot ON bot_chats (bot, person, updated_at);
-CREATE INDEX bot_chats_unstarted ON bot_chats (run, failure, created_at);
-`,
-	`
--- A queue asks for the records its filters match: the lake's record views carry their ids, which
--- no dashboard is offered. When a queue is next to be asked, and when it last was.
-DROP VIEW lake_issues;
-CREATE VIEW lake_issues AS
-	SELECT id, status, priority, assignee, project, created_at, updated_at FROM issues WHERE archived = 0;
-DROP VIEW lake_sessions;
-CREATE VIEW lake_sessions AS
-	SELECT id, owner, project, harness, model, created_at FROM code_sessions WHERE archived = 0;
-ALTER TABLE automations ADD COLUMN queue_due INTEGER;
-ALTER TABLE automations ADD COLUMN queue_asked INTEGER;
+CREATE INDEX IF NOT EXISTS bot_chats_bot ON bot_chats (bot, person, updated_at);
+CREATE INDEX IF NOT EXISTS bot_chats_unstarted ON bot_chats (run, failure, created_at);
 `,
 ]

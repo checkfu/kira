@@ -1,0 +1,124 @@
+import { createHash } from "node:crypto"
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { migrate, rows } from "../src/Sql.ts"
+import { MIGRATIONS } from "../src/Tables.ts"
+import { memory } from "./sqlite.ts"
+
+// Migrations run by position: a stage records how many it has run and runs only those after.
+// An entry already merged has run on some stage, so changing its text changes nothing there, and
+// that stage and a new one silently differ. Every merged entry's digest is kept here, in order;
+// a change to the schema is a new entry at the end, and its digest added at the end of this list.
+
+/** The first 16 hex digits of each entry's SHA-256, in order. Append only. */
+const MERGED: ReadonlyArray<string> = [
+	"4d8f1755f32d3f12",
+	"b3c762fe62f16e37",
+	"03d71d56d8233021",
+	"31e56fbc200a9704",
+	"d15b4eda1913b58c",
+	"7a83ca9fb492e1e3",
+	"da2592361e025a2c",
+	"f2c2f4f2dca1b7c6",
+	"1aa9752fb41368fa",
+	"3304f99a067f05a8",
+	"f9df48c0eed2508f",
+	"d09746ae2f595a50",
+	"2fd9026cb759ec05",
+	"1a280b771ccc3bad",
+	"6bdcf223aebebbc5",
+	"7c4af35ed1bc80b3",
+	"35c88c448b8a7034",
+	"ca019239b82b6544",
+	"ef21e6050beb5f70",
+	"b904142ac60fc1d9",
+	"434e0b2c616afc2c",
+	"5d8163340c71c07c",
+	"78cd5eabdee6e9fa",
+	"59df2424bad4726e",
+	"b21cff392db94b27",
+	"1c480f771f21cb16",
+	"f6f6431579b4133e",
+	"75e325994cd1bd3b",
+	"b3219468da2a11dd",
+	"d251f3305f50c42a",
+	"75be9ad22badf4c7",
+	"871c803b29cd1dc4",
+	"23d809c825196fa0",
+	"819f77c8637d2184",
+	"641269fed8047606",
+	"a2fa9cfac2fab6d3",
+	"74c3de26f8149f3a",
+	"eced7f634bd49303",
+	"11da9e4b60b7eac3",
+	"6f97c6508b0605de",
+	"f3f54a39150b2416",
+	"43990749ef3ed5c1",
+	"4dada008104bb5f5",
+	"bdabee52be98bff2",
+	"cf1e975c20a2eec2",
+	"9becab2490db625c",
+	"3dab7febf92bd9a7",
+	"24db5ab334bb56df",
+	"932355f4aa59aa66",
+	"90f6e52c58f08613",
+	"506d644bcb56bdc1",
+	"25da7366329cf852",
+	"aada9b663408aee9",
+	"6dfe5003fa2191e2",
+]
+
+const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
+
+/** Every table and index a database holds, by name. */
+const schemaOf = (sql: ReturnType<typeof memory>) =>
+	rows(
+		sql,
+		Schema.Struct({ type: Schema.String, name: Schema.String }),
+		"SELECT type, name FROM sqlite_master WHERE type IN ('table', 'index', 'view', 'trigger') ORDER BY type, name",
+	).map((row) => `${row.type} ${row.name}`)
+
+describe("migrations", () => {
+	it("never change once merged: a change is a new entry at the end", () => {
+		const now = MIGRATIONS.map(digest)
+		MERGED.forEach((kept, step) => {
+			assert.strictEqual(
+				now[step],
+				kept,
+				`entry ${step + 1} changed after it was merged: put the change in a new entry at the end`,
+			)
+		})
+		assert.strictEqual(
+			now.length,
+			MERGED.length,
+			"a new entry: add its digest at the end of MERGED",
+		)
+	})
+
+	// #504 first put the hosted bots' tables inside the entry before the queue's, which stages
+	// had already run: those never made them, and their inbox could not be read.
+	it("give hosted bots their tables on a stage that ran the dry runs' entry before they were added", () => {
+		const sql = memory()
+		const queue = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN queue_due"))
+		migrate(sql, MIGRATIONS.slice(0, queue))
+		migrate(sql, MIGRATIONS)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	it("and on one that ran that entry with them in it", () => {
+		const sql = memory()
+		const queue = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN queue_due"))
+		const last = MIGRATIONS.at(-1) ?? ""
+		// the entry as #504 left it: the dry runs' statements, then the bots' tables
+		const withBots = MIGRATIONS.slice(0, queue).map((entry, step) =>
+			step === queue - 1 ? entry + last : entry,
+		)
+		migrate(sql, [...withBots, MIGRATIONS[queue] ?? ""])
+		migrate(sql, MIGRATIONS)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+})
