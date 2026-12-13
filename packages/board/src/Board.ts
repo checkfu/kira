@@ -238,7 +238,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		seq: number,
 		actor: Actor,
 		key: string,
-	): { readonly type: string; readonly record: string; readonly left?: number } =>
+	): {
+		readonly type: string
+		readonly record: string
+		readonly left?: number
+		/** a whiteboard's: how many shapes went back to how they were */
+		readonly putBack?: number
+	} =>
 		sql.atomically(() => {
 			const before = records.ran(key)
 			if (before !== undefined) {
@@ -251,6 +257,19 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				docs.get(line.record)?.body !== line.now
 			) {
 				return { type: "doc", record: line.record, left: docs.revert(seq, actor, key) }
+			}
+			// a whiteboard's step is undone shape by shape, as a new step (`Whiteboards.undo`)
+			if (
+				line?.type === "doc" &&
+				line.field === "canvas" &&
+				typeof line.now === "number" &&
+				docs.get(line.record)?.kind === "whiteboard"
+			) {
+				return {
+					type: "doc",
+					record: line.record,
+					...whiteboards.undo(line.record, seq, line.now, actor, key),
+				}
 			}
 			return records.undo(seq, actor, key)
 		})

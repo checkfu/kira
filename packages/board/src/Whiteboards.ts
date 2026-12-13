@@ -18,8 +18,11 @@ import type { Actor } from "./Values.ts"
  * One call is one step: all of its changes or none, once for a key however often it is sent,
  * and one line in the doc's history, so the board's activity says who changed it and when. The
  * doc's `canvas` number counts the steps: a reader that holds an older count reads again.
- * Steps are undone on the screen for now, not from history: a shape's fields are not the
- * board's to put back part by part.
+ *
+ * What each of the newest steps changed is kept (whiteboard_steps), so its line of history
+ * can be undone: the shapes nobody has changed since go back to how they were, as a new step,
+ * and the rest are left as they are. A screen undoes its own steps itself, by sending the
+ * changes that put things back.
  */
 
 /** The most one shape holds, in bytes of its JSON: pen ink is long. */
@@ -27,6 +30,12 @@ export const SHAPE_BYTES = 256 * 1024
 
 /** The most shapes one whiteboard holds. */
 export const SHAPES = 5000
+
+/** How many of a whiteboard's newest steps can be undone from history. */
+export const STEPS_KEPT = 100
+
+/** The most one step keeps of what it changed, in bytes of JSON: a larger step is not undone. */
+export const STEP_BYTES = 2 * 1024 * 1024
 
 /** The most an id or a kind runs to. */
 const NAME_LENGTH = 64
@@ -77,6 +86,43 @@ const Placed = Row.mapFields(({ shape: _, ...fields }) => fields)
 const parseShape = Schema.decodeUnknownSync(Schema.fromJsonString(Shape))
 const bytes = new TextEncoder()
 
+/**
+ * What a step did to one shape, with what undoing it needs: a made shape is taken off, a
+ * removed one drawn again as it was and where it was, a changed one given its fields back, a
+ * moved one put back where it sat.
+ */
+const Did = Schema.Union([
+	Schema.Struct({ id: Schema.String, did: Schema.Literal("made") }),
+	Schema.Struct({
+		id: Schema.String,
+		did: Schema.Literal("removed"),
+		shape: Schema.String,
+		parent: Schema.NullOr(Schema.String),
+		place: Schema.Int,
+	}),
+	Schema.Struct({ id: Schema.String, did: Schema.Literal("changed"), shape: Schema.String }),
+	Schema.Struct({
+		id: Schema.String,
+		did: Schema.Literal("moved"),
+		parent: Schema.NullOr(Schema.String),
+		place: Schema.Int,
+	}),
+])
+type Did = typeof Did.Type
+
+const Dids = Schema.fromJsonString(Schema.Array(Did))
+const parseDids = Schema.decodeUnknownSync(Dids)
+const writeDids = Schema.encodeSync(Dids)
+const Ids = Schema.fromJsonString(Schema.Array(Schema.String))
+const parseIds = Schema.decodeUnknownSync(Ids)
+const writeIds = Schema.encodeSync(Ids)
+
+const StepRow = Schema.Struct({
+	mark: Schema.Int,
+	touched: Schema.String,
+	was: Schema.NullOr(Schema.String),
+})
+
 /** The board itself, as the key of what sits straight on it. */
 const TOP = ""
 
@@ -92,6 +138,10 @@ interface Held {
 	readonly inside: Map<string, Array<string>>
 	/** the shapes this step made or changed, as they are to be written */
 	readonly written: Map<string, Shape>
+	/** the shapes this step made */
+	readonly made: Set<string>
+	/** the shapes this step moved into another parent, or in the order */
+	readonly moved: Set<string>
 	/** a shape as it is kept, read when a step first needs it */
 	readonly kept: (id: string) => Shape
 }
@@ -157,6 +207,7 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 					throw refusal("TooMany", `A whiteboard holds at most ${SHAPES} shapes.`)
 				}
 				held.parents.set(id, parent)
+				held.made.add(id)
 				held.written.set(id, { ...shape, parent })
 				within(held, parent).push(id)
 			}
@@ -194,6 +245,8 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 					for (const each of withInside(held, id)) {
 						held.parents.delete(each)
 						held.written.delete(each)
+						held.made.delete(each)
+						held.moved.delete(each)
 						held.inside.delete(each)
 					}
 				}
@@ -221,6 +274,7 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 				}
 				into.splice(at < 0 ? into.length : at, 0, id)
 				held.parents.set(id, change.parent)
+				held.moved.add(id)
 				// the shape says where it is too
 				if (parent !== change.parent) {
 					held.written.set(id, { ...shapeOf(held, id), parent: change.parent })
@@ -321,69 +375,306 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 				if (records.ran(key) !== undefined || changes.length === 0) {
 					return { mark: file(id).canvas }
 				}
-				if (found.archived || found.hidden) {
-					throw refusal("Archived")
-				}
-				docType(sql).mayChange?.({ id }, actor, "body")
-				const before = new Map(placed(id).map((row) => [row.id, row]))
-				const held: Held = {
-					parents: new Map(),
-					inside: new Map(),
-					written: new Map(),
-					kept: (shape) =>
-						parseShape(
-							rows(
-								sql,
-								Schema.Struct({ shape: Schema.String }),
-								"SELECT shape FROM whiteboard_shapes WHERE doc = ? AND id = ?",
-								id,
-								shape,
-							)[0]?.shape ?? "{}",
-						),
-				}
-				for (const row of before.values()) {
-					held.parents.set(row.id, row.parent)
-					within(held, row.parent).push(row.id)
-				}
-				for (const change of changes) {
-					apply(held, change)
-				}
-				// only what differs is written: a step of many small patches touches few rows
-				for (const gone of before.keys()) {
-					if (!held.parents.has(gone)) {
-						sql.run("DELETE FROM whiteboard_shapes WHERE doc = ? AND id = ?", id, gone)
-					}
-				}
-				for (const [parent, ids] of held.inside) {
-					const home = parent === TOP ? null : parent
-					ids.forEach((each, place) => {
-						const shape = held.written.get(each)
-						const was = before.get(each)
-						if (shape !== undefined) {
-							sql.run(
-								`INSERT INTO whiteboard_shapes (doc, id, parent, place, shape) VALUES (?, ?, ?, ?, ?)
-								ON CONFLICT (doc, id) DO UPDATE SET parent = excluded.parent, place = excluded.place, shape = excluded.shape`,
-								id,
-								each,
-								home,
-								place,
-								fits(each, shape),
-							)
-						} else if (was !== undefined && (was.place !== place || was.parent !== home)) {
-							sql.run(
-								"UPDATE whiteboard_shapes SET parent = ?, place = ? WHERE doc = ? AND id = ?",
-								home,
-								place,
-								id,
-								each,
-							)
-						}
-					})
-				}
-				const mark = found.canvas + 1
+				const mark = step(id, found, changes, actor)
 				records.edit("doc", id, "canvas", found.canvas, mark, actor, key)
 				return { mark }
 			}),
+
+		/**
+		 * Undoes one step of a whiteboard, by its line of history (`seq`), as a new step: each
+		 * shape the step made, changed, moved or removed goes back to how it was, unless a later
+		 * step changed it too: those are left as they are, and counted. Refused when the step
+		 * is no longer kept, or when nothing of it still stands.
+		 */
+		undo: (
+			id: string,
+			seq: number,
+			mark: number,
+			actor: Actor,
+			key: string,
+		): { readonly putBack: number; readonly left: number } =>
+			sql.atomically(() => {
+				const found = file(id)
+				const steps = rows(
+					sql,
+					StepRow,
+					"SELECT mark, touched, was FROM whiteboard_steps WHERE doc = ? AND mark >= ? ORDER BY mark",
+					id,
+					mark,
+				)
+				const [undone, ...later] = steps
+				if (undone === undefined || undone.mark !== mark) {
+					throw refusal(
+						"CannotUndo",
+						`That step is no longer kept: only a whiteboard's newest ${STEPS_KEPT} steps can be undone.`,
+					)
+				}
+				if (undone.was === null) {
+					throw refusal(
+						"CannotUndo",
+						`That step changed too much to be kept for undoing: more than ${STEP_BYTES / 1024 / 1024} MB of shapes.`,
+					)
+				}
+				const since = new Set(later.flatMap((each) => parseIds(each.touched)))
+				const dids = parseDids(undone.was)
+				const now = placed(id)
+				const here = new Map(now.map((row) => [row.id, row]))
+				const madeThen = new Set(dids.filter((each) => each.did === "made").map((each) => each.id))
+				// the order as the undo's changes leave it so far, parent by parent
+				const lists = new Map<string, Array<string>>()
+				const listOf = (parent: string | null) => {
+					const list = lists.get(parent ?? TOP) ?? []
+					lists.set(parent ?? TOP, list)
+					return list
+				}
+				for (const row of now) {
+					listOf(row.parent).push(row.id)
+				}
+				// a shape the step made and nothing was drawn in since: taken off at the end
+				const takeOff = dids
+					.filter(
+						(did) =>
+							did.did === "made" &&
+							!since.has(did.id) &&
+							here.has(did.id) &&
+							whiteboards.inside(id, did.id).every((each) => madeThen.has(each)),
+					)
+					.map((did) => did.id)
+				const going = new Set(takeOff)
+				/**
+				 * Puts a shape at a place among those inside a parent, counting none that are
+				 * about to be taken off: answers the shape it goes under, or null for on top.
+				 */
+				const placeAt = (parent: string | null, place: number, moving: string): string | null => {
+					for (const list of lists.values()) {
+						const at = list.indexOf(moving)
+						if (at !== -1) {
+							list.splice(at, 1)
+						}
+					}
+					const list = listOf(parent)
+					const before = list.filter((each) => !going.has(each))[place] ?? null
+					list.splice(before === null ? list.length : list.indexOf(before), 0, moving)
+					return before
+				}
+				const back = new Set<string>()
+				const left = new Set<string>()
+				const again = new Set<string>()
+				const changes: Array<WhiteboardChange> = []
+				for (const did of dids) {
+					if (since.has(did.id)) {
+						left.add(did.id)
+					} else if (did.did === "removed") {
+						if (here.has(did.id)) {
+							left.add(did.id)
+						} else {
+							// inside what it was inside, if that is here or coming back too; else on the board
+							const parent =
+								did.parent !== null && (here.has(did.parent) || again.has(did.parent))
+									? did.parent
+									: null
+							changes.push({
+								_tag: "Create",
+								shapes: [{ ...parseShape(did.shape), parent }],
+							})
+							const before = placeAt(parent, did.place, did.id)
+							if (before !== null) {
+								changes.push({ _tag: "Reparent", ids: [did.id], parent, before })
+							}
+							again.add(did.id)
+							back.add(did.id)
+						}
+					} else if (!here.has(did.id)) {
+						// gone since by a step that is no longer kept, or with what held it
+						if (did.did !== "made") {
+							left.add(did.id)
+						}
+					} else if (did.did === "changed") {
+						const { id: _, kind: __, parent: ___, ...was } = parseShape(did.shape)
+						const fields = Object.keys(whiteboards.shape(id, did.id) ?? {}).filter(
+							(field) => field !== "id" && field !== "kind" && field !== "parent",
+						)
+						changes.push({
+							_tag: "Patch",
+							patches: [
+								{
+									id: did.id,
+									// every field as it was, and none it has gained
+									patch: {
+										...Object.fromEntries(fields.map((field) => [field, null])),
+										...was,
+									},
+								},
+							],
+						})
+						back.add(did.id)
+					} else if (did.did === "moved") {
+						if (did.parent !== null && !here.has(did.parent) && !again.has(did.parent)) {
+							left.add(did.id)
+						} else {
+							changes.push({
+								_tag: "Reparent",
+								ids: [did.id],
+								parent: did.parent,
+								before: placeAt(did.parent, did.place, did.id),
+							})
+							back.add(did.id)
+						}
+					} else if (going.has(did.id)) {
+						back.add(did.id)
+					} else {
+						// a shape made then, holding one drawn in it since: taking it off would take that too
+						left.add(did.id)
+					}
+				}
+				for (const each of back) {
+					left.delete(each)
+				}
+				if (back.size === 0) {
+					throw refusal(
+						"CannotUndo",
+						left.size === 0
+							? "That step changed nothing that is still on the whiteboard."
+							: "Every shape that step changed has been changed since: nothing of it is left to undo.",
+					)
+				}
+				const next = step(
+					id,
+					found,
+					takeOff.length > 0 ? [...changes, { _tag: "Remove", ids: takeOff }] : changes,
+					actor,
+				)
+				records.undoneTo(seq, found.canvas, next, actor, key)
+				return { putBack: back.size, left: left.size }
+			}),
+	}
+
+	/**
+	 * Works out one step and writes it: the shapes that differ, and what the step changed, for
+	 * its undo. Answers the count of steps after; the caller writes the line of history.
+	 */
+	const step = (
+		id: string,
+		found: ReturnType<typeof file>,
+		changes: ReadonlyArray<WhiteboardChange>,
+		actor: Actor,
+	): number => {
+		if (found.archived || found.hidden) {
+			throw refusal("Archived")
+		}
+		docType(sql).mayChange?.({ id }, actor, "body")
+		const keptText = (shape: string) =>
+			rows(
+				sql,
+				Schema.Struct({ shape: Schema.String }),
+				"SELECT shape FROM whiteboard_shapes WHERE doc = ? AND id = ?",
+				id,
+				shape,
+			)[0]?.shape ?? "{}"
+		const order = placed(id)
+		const before = new Map(order.map((row) => [row.id, row]))
+		const held: Held = {
+			parents: new Map(),
+			inside: new Map(),
+			written: new Map(),
+			made: new Set(),
+			moved: new Set(),
+			kept: (shape) => parseShape(keptText(shape)),
+		}
+		for (const row of order) {
+			held.parents.set(row.id, row.parent)
+			within(held, row.parent).push(row.id)
+		}
+		/** a shape and what was inside it before the step, parents first */
+		const wasInside = (shape: string): ReadonlyArray<string> => [
+			shape,
+			...order.filter((row) => row.parent === shape).flatMap((row) => wasInside(row.id)),
+		]
+		for (const change of changes) {
+			apply(held, change)
+		}
+		// what the step did, shape by shape, read before anything is written over
+		const dids: Array<Did> = []
+		const gone = order.filter((row) => !held.parents.has(row.id))
+		const goneIds = new Set(gone.map((row) => row.id))
+		for (const top of gone.filter((row) => row.parent === null || !goneIds.has(row.parent))) {
+			for (const each of wasInside(top.id)) {
+				const row = before.get(each)
+				if (row !== undefined) {
+					dids.push({
+						id: each,
+						did: "removed",
+						shape: keptText(each),
+						parent: row.parent,
+						place: order.filter((other) => other.parent === row.parent).indexOf(row),
+					})
+				}
+			}
+		}
+		for (const each of held.made) {
+			// one removed and drawn again in the same step is a change of it
+			if (!before.has(each)) {
+				dids.push({ id: each, did: "made" })
+			}
+		}
+		for (const each of held.written.keys()) {
+			if (before.has(each)) {
+				dids.push({ id: each, did: "changed", shape: keptText(each) })
+			}
+		}
+		for (const each of held.moved) {
+			const row = before.get(each)
+			if (row !== undefined) {
+				dids.push({
+					id: each,
+					did: "moved",
+					parent: row.parent,
+					place: order.filter((other) => other.parent === row.parent).indexOf(row),
+				})
+			}
+		}
+		// only what differs is written: a step of many small patches touches few rows
+		for (const row of gone) {
+			sql.run("DELETE FROM whiteboard_shapes WHERE doc = ? AND id = ?", id, row.id)
+		}
+		for (const [parent, ids] of held.inside) {
+			const home = parent === TOP ? null : parent
+			ids.forEach((each, place) => {
+				const shape = held.written.get(each)
+				const was = before.get(each)
+				if (shape !== undefined) {
+					sql.run(
+						`INSERT INTO whiteboard_shapes (doc, id, parent, place, shape) VALUES (?, ?, ?, ?, ?)
+						ON CONFLICT (doc, id) DO UPDATE SET parent = excluded.parent, place = excluded.place, shape = excluded.shape`,
+						id,
+						each,
+						home,
+						place,
+						fits(each, shape),
+					)
+				} else if (was !== undefined && (was.place !== place || was.parent !== home)) {
+					sql.run(
+						"UPDATE whiteboard_shapes SET parent = ?, place = ? WHERE doc = ? AND id = ?",
+						home,
+						place,
+						id,
+						each,
+					)
+				}
+			})
+		}
+		const mark = found.canvas + 1
+		const was = writeDids(dids)
+		sql.run(
+			"INSERT INTO whiteboard_steps (doc, mark, touched, was) VALUES (?, ?, ?, ?)",
+			id,
+			mark,
+			writeIds([...new Set(dids.map((each) => each.id))]),
+			// a step too large to keep is still known to have touched its shapes
+			bytes.encode(was).length > STEP_BYTES ? null : was,
+		)
+		sql.run("DELETE FROM whiteboard_steps WHERE doc = ? AND mark <= ?", id, mark - STEPS_KEPT)
+		return mark
 	}
 	return whiteboards
 }
