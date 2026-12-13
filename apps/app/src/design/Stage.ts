@@ -1033,6 +1033,15 @@ export const drawingSrc = (markup: string): string => {
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
 	// a speech mark at a layer's corner, the count of what is open on it
+	/** a pin whose layer is gone: hollow, so it reads as about what is no longer there */
+	strayPin: {
+		backgroundColor: color.panel,
+		color: color.accent,
+		outlineWidth: 1.5,
+		outlineStyle: "solid",
+		outlineColor: color.accent,
+		outlineOffset: -1.5,
+	},
 	pin: {
 		position: "absolute",
 		transform: "translate(-50%, -50%)",
@@ -1287,6 +1296,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			readonly count: number
 			readonly label: string
 		}>
+		/** comments whose layer is gone, each where it was pinned, in the stage's pixels */
+		readonly strays?: ReadonlyArray<{
+			readonly comment: string
+			readonly label: string
+			readonly x: number
+			readonly y: number
+		}>
 		/** the file's tokens: custom properties every layer may name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** the fonts the design carries, loaded for its layers to be drawn in */
@@ -1527,6 +1543,19 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						.children(String(talk.count))
 				)
 			}),
+			// a pin left where a comment was put, its layer since deleted: it still opens what was said
+			(options.strays ?? []).map((stray) =>
+				h.button
+					.key(`stray:${stray.comment}`)
+					.attrs({
+						type: "button",
+						"aria-label": `Open comment on ${stray.label}, a layer since deleted`,
+						...sx(styles.pin, styles.strayPin),
+					})
+					.style({ left: `${stray.x}px`, top: `${stray.y}px` })
+					.on("click", options.to(StageMessage.ClickedPin({ comment: stray.comment })))
+					.children("1"),
+			),
 			options.pointers.map((pointer) =>
 				h.div
 					.key(`pointer:${pointer.key}`)

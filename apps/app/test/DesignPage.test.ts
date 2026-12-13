@@ -1211,6 +1211,45 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps a comment's pin where it was put once its layer is deleted, and opens it from there", async () => {
+		const { board, layer } = seeded()
+		board.messages.post(
+			{
+				id: "c1",
+				homeType: "doc",
+				home: "f",
+				body: "Make the title bigger",
+				spot: {
+					quote: "Hello there",
+					at: 1,
+					item: "title",
+					place: { page: FIRST_PAGE, x: 40, y: 24 },
+				},
+			},
+			person(BEA, 9),
+			"k9",
+		)
+		board.designs.change(
+			"f",
+			[{ id: "o9", _tag: "SetLayer", layer: "title", slot: "deleted", value: "1" }],
+			person(BEA, 10),
+			"k10",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// the layer is gone from the canvas, and its comment's pin is still on the page
+			yield* page.expect(canvasText("Hello there")).toBeAbsent()
+			const pin = HtmlLocator.role("button", {
+				name: "Open comment on Hello there, a layer since deleted",
+			})
+			yield* page.expect(pin).toExist()
+			// pressed, it opens what was said
+			yield* page.click(pin)
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Comments" })).toExist()
+			yield* page.expect(Locator.text("Make the title bigger")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("widens a selection with shift: adds, takes away, and hands the inspector on", () => {
 		assert.deepStrictEqual(widened(null, [], "a"), { selected: "a", also: [] })
 		assert.deepStrictEqual(widened("a", [], "b"), { selected: "a", also: ["b"] })

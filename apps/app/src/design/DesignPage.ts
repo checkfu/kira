@@ -1013,8 +1013,12 @@ const DesignPageMade = Html.component({
 		// a comment opened: its layer selected and its page shown; opened again, it is let go
 		const opened = (id: string) => {
 			const thread = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
-			const item = thread.find((message) => message.id === id)?.spot?.item
-			const layer = layers.find((each) => each.id === item && !each.deleted)
+			const spot = thread.find((message) => message.id === id)?.spot
+			const layer = layers.find((each) => each.id === spot?.item && !each.deleted)
+			// its layer is gone: the page it was pinned on is shown, where its pin still is
+			if (layer === undefined && spot?.place !== undefined && $.model.comment !== id) {
+				return $.evolve({ comment: id, selected: null, page: spot.place.page })
+			}
 			return layer === undefined || $.model.comment === id
 				? $.evolve({ comment: null })
 				: $.evolve({
@@ -2025,9 +2029,28 @@ const DesignPageMade = Html.component({
 			}
 			const layer = layers.find((each) => each.id === message.spot?.item && !each.deleted)
 			return [
-				{ id: message.id, layer, place: layer === undefined ? Infinity : layers.indexOf(layer) },
+				{
+					id: message.id,
+					layer,
+					place: layer === undefined ? Infinity : layers.indexOf(layer),
+					quote: message.spot.quote,
+					pinned: message.spot.place,
+				},
 			]
 		})
+		// the comments whose layer is gone, each still pinned where it was put on the page shown
+		const strays = commented.flatMap((each) =>
+			each.layer !== undefined || each.pinned === undefined || each.pinned.page !== page?.id
+				? []
+				: [
+						{
+							comment: each.id,
+							label: each.quote,
+							x: (each.pinned.x - model.camera.x) * model.camera.zoom,
+							y: (each.pinned.y - model.camera.y) * model.camera.zoom,
+						},
+					],
+		)
 		// the frame a layer links to, while it is one on a page
 		const linkedTo = (layer: Layer) =>
 			layer.link === null ? undefined : linkTarget(layers, layer.link)
@@ -2273,6 +2296,7 @@ const DesignPageMade = Html.component({
 								? null
 								: framed(model.box, model.lie),
 						talked,
+						strays,
 						pins: model.pins,
 						tokens: tokensOf(canvas),
 						fonts: fontsOf(canvas),
@@ -2340,6 +2364,20 @@ const DesignPageMade = Html.component({
 													quote: labelOf(selected).slice(0, 500),
 													at: Math.max(0, layers.indexOf(selected)),
 													item: selected.id,
+													// where its pin is now, at the layer's top right corner, in the
+													// page's own pixels: where it stays if the layer is deleted
+													...(model.box === null || page === undefined
+														? {}
+														: {
+																place: {
+																	page: page.id,
+																	x: Math.round(
+																		(model.box.x + model.box.width) / model.camera.zoom +
+																			model.camera.x,
+																	),
+																	y: Math.round(model.box.y / model.camera.zoom + model.camera.y),
+																},
+															}),
 												},
 									gone: commented.flatMap(({ id, layer }) => (layer === undefined ? [id] : [])),
 									order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
