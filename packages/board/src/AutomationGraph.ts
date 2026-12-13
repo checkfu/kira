@@ -1,4 +1,6 @@
 import type { Definition, Policies, Problem, Step } from "./Automations.ts"
+import { answer, strictest } from "./Outward.ts"
+import type { Answer } from "./Outward.ts"
 
 /**
  * An automation's version as the workflow Checkfu runs: one node per step, under the step's own id.
@@ -65,23 +67,53 @@ export const graphOf = (
 			},
 		}
 	}
-	// an outward step set to ask: on a marked run, a person's yes first, showing its exact input
+	// each outward step answers to its policy (Outward.ts), clean and marked: a run straight on, a
+	// person's yes first, showing its exact input, or an end that says nothing went out
 	const gated = new Map<string, string>()
 	for (const [id, step] of Object.entries(definition.steps)) {
 		if (inline.has(id)) {
 			continue
 		}
-		const asks = (step.kind === "loop" ? [id, step.each] : [id]).some(
-			(each) => policies[each] === "ask",
+		const policy = strictest(
+			(step.kind === "loop" ? [id, step.each] : [id]).map((each) => policies[each] ?? "always"),
 		)
+		const clean = answer(policy, false)
+		const marked = answer(policy, true)
+		if (clean === "run" && marked === "run") {
+			continue
+		}
 		const shown = askedOf(step, definition)
-		if (!asks || shown === undefined) {
+		if (shown === undefined) {
 			continue
 		}
 		const gate = `${id}${GATE}`
 		const ask = `${id}${ASK}`
-		if (gate in definition.steps || ask in definition.steps) {
-			return { problems: [{ step: id, why: `Rename ${gate} or ${ask}: Kira puts its yes there.` }] }
+		const off = `${id}${OFF}`
+		if (gate in definition.steps || ask in definition.steps || off in definition.steps) {
+			return {
+				problems: [{ step: id, why: `Rename ${gate}, ${ask} or ${off}: Kira puts its yes there.` }],
+			}
+		}
+		const target = (answered: Answer): string => {
+			if (answered === "ask") {
+				nodes[ask] = {
+					type: "approve",
+					message: shown,
+					then: { approved: id, declined: null, timed_out: null },
+				}
+				return ask
+			}
+			if (answered === "refuse") {
+				nodes[off] = { type: "end", result: `${id} is turned off: nothing went out.` }
+				return off
+			}
+			return id
+		}
+		const whenClean = target(clean)
+		const whenMarked = target(marked)
+		if (whenClean === whenMarked) {
+			gated.set(id, whenClean)
+			continue
 		}
 		gated.set(id, gate)
 		nodes[gate] = {
@@ -89,21 +121,16 @@ export const graphOf = (
 			cases: [
 				{
 					when: { all: [{ value: "{{trigger.body.outside}}", op: "equals", to: true }] },
-					then: ask,
+					then: whenMarked,
 				},
 			],
-			else: id,
-		}
-		nodes[ask] = {
-			type: "approve",
-			message: shown,
-			then: { approved: id, declined: null, timed_out: null },
+			else: whenClean,
 		}
 	}
 	const to = (target: Json): Json =>
 		typeof target === "string" ? (gated.get(target) ?? target) : target
 	for (const [id, node] of Object.entries(nodes)) {
-		if (!id.endsWith(GATE) && !id.endsWith(ASK)) {
+		if (!id.endsWith(GATE) && !id.endsWith(ASK) && !id.endsWith(OFF)) {
 			nodes[id] = retarget(node, to)
 		}
 	}
@@ -177,6 +204,7 @@ export const SUB_WAIT = 24 * 60 * 60
 /** Where Kira puts the yes an outward step waits for: a branch on whether the run is marked, then the ask. */
 export const GATE = "__gate"
 export const ASK = "__ask"
+export const OFF = "__off"
 
 /** What a person is shown before an outward step runs: its request as Checkfu will send it. */
 const askedOf = (step: Step, definition: Definition): string | undefined => {

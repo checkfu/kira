@@ -1,3 +1,4 @@
+import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import { graphOf } from "./AutomationGraph.ts"
 import type { Translated } from "./AutomationGraph.ts"
@@ -191,8 +192,8 @@ export type Problem = typeof Problem.Type
 /** A step that reaches outside: what its yes is for. */
 const OUTWARD: ReadonlySet<StepKind> = new Set<StepKind>(["tool", "web", "code"])
 
-/** The policy a person picked for each outward step when they turned a version on. */
-export const Policy = Schema.Literals(["always", "ask"])
+/** The policy a person picked for each outward step when they turned a version on (Outward.ts). */
+export const Policy = OutwardPolicy
 export const Policies = Schema.Record(StepId, Policy)
 export type Policies = typeof Policies.Type
 
@@ -322,10 +323,10 @@ export const outwardOf = (
 		return [{ step, kind: value.kind, fixed: !text.includes("{{") }]
 	})
 
-/** The policies a version starts with: always for a step with fixed inputs, ask for the rest. */
+/** The policies a version starts with: always for a step with fixed inputs, ask unless marked for the rest. */
 export const startingPolicies = (definition: Definition): Policies =>
 	Object.fromEntries(
-		outwardOf(definition).map((each) => [each.step, each.fixed ? "always" : "ask"] as const),
+		outwardOf(definition).map((each) => [each.step, startingPolicy("step", each)] as const),
 	)
 
 /** How many triggers may wait for their run at once; more are dropped. */

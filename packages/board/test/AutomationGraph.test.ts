@@ -228,6 +228,34 @@ describe("an automation as Checkfu's workflow", () => {
 		assert.deepStrictEqual(graph?.nodes["each"]?.["then"], { out: "post", error: null })
 	})
 
+	it("asks before a step set to ask every time, marked or not, and ends a run at a step turned off", () => {
+		const steps: Definition["steps"] = {
+			ping: {
+				kind: "web",
+				method: "GET",
+				url: "https://x.example/{{trigger.body.a}}",
+				next: "post",
+			},
+			post: { kind: "web", method: "POST", url: "https://hooks.example.com/x", next: null },
+		}
+		const made = graphOf(definition(steps), none, { ping: "each", post: "off" })
+		const graph = "graph" in made ? made.graph : undefined
+		// no question of where the words came from: every run asks first
+		assert.strictEqual(graph?.start, "ping__ask")
+		assert.strictEqual(graph?.nodes["ping__gate"], undefined)
+		assert.deepStrictEqual(graph?.nodes["ping__ask"]?.["then"], {
+			approved: "ping",
+			declined: null,
+			timed_out: null,
+		})
+		// the step before goes on to the end that says nothing went out, never to the step
+		assert.deepStrictEqual(graph?.nodes["ping"]?.["then"], { out: "post__off", error: null })
+		assert.deepStrictEqual(graph?.nodes["post__off"], {
+			type: "end",
+			result: "post is turned off: nothing went out.",
+		})
+	})
+
 	it("refuses a step named where Kira puts its yes", () => {
 		const made = graphOf(
 			definition({
@@ -243,7 +271,12 @@ describe("an automation as Checkfu's workflow", () => {
 			{ post: "ask" },
 		)
 		assert.deepStrictEqual(made, {
-			problems: [{ step: "post", why: "Rename post__gate or post__ask: Kira puts its yes there." }],
+			problems: [
+				{
+					step: "post",
+					why: "Rename post__gate, post__ask or post__off: Kira puts its yes there.",
+				},
+			],
 		})
 	})
 })
