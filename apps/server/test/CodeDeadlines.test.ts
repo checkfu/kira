@@ -113,6 +113,9 @@ describe("deadlines on the host", () => {
 					[life?._tag === "Hosted" && life.ended, down.ended, down.told()],
 					[false, [], 0],
 				)
+				// a blip on the host never ends an owner's run: it is still due, so the clock looks again
+				assert.strictEqual(down.session()?.endedWhy, null)
+				assert.isAtMost((yield* down.clock.nextDue(START + HOUR + 1)) ?? Infinity, START + HOUR + 1)
 			}),
 	)
 })
