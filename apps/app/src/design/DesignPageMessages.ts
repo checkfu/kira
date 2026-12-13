@@ -132,6 +132,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
+	/** a field over a box's sides splits into one for each side, or back */
+	ToggledEachSide: { label: Schema.String },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
 })

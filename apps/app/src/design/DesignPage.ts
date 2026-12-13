@@ -112,7 +112,7 @@ import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, Lie, pinched, scrolled, Stage } from "./Stage.ts"
-import { withUnit } from "./Units.ts"
+import { sidesOf, withUnit } from "./Units.ts"
 import type { Layer } from "./Stage.ts"
 import {
 	byPlace,
@@ -154,6 +154,8 @@ const DesignPageMade = Html.component({
 		mode: Mode,
 		/** the color property of the selected layer whose picker is open */
 		picking: Schema.NullOr(Schema.String),
+		/** the inspector's fields over a box's sides shown as a field for each side, by label */
+		eachSide: Schema.optional(Schema.Array(Schema.String)),
 		/**
 		 * A color being dragged in the picker: shown on the canvas without being kept, for as
 		 * long as the layer still holds `was`. The release keeps it as one change.
@@ -990,6 +992,12 @@ const DesignPageMade = Html.component({
 					.evolve({ drag: released })
 					.run(...untold())
 			},
+			ToggledEachSide: ({ label }) => {
+				const open = $.model.eachSide ?? []
+				return $.evolve({
+					eachSide: open.includes(label) ? open.filter((each) => each !== label) : [...open, label],
+				})
+			},
 			TogglePicker: ({ prop }) =>
 				$.evolve({ picking: prop, tint: null, drag: released }).run(...untold()),
 			Tinted: ({ props, value, live }) => {
@@ -1455,15 +1463,20 @@ const DesignPageMade = Html.component({
 					return $.model
 				}
 				const picked = [selected.id, ...alsoOf($.model)]
+				// over a box's sides, "8 16" is CSS's shorthand: 8 above and below, 16 at the sides
+				const values = sidesOf(props, value)
 				return edit([
 					...picked.flatMap((layer) =>
-						props.map((prop) => ({
-							_tag: "SetStyle" as const,
-							layer,
-							prop,
-							// a number typed alone is what its property measures in: 56 is 56px
-							value: value === "" ? null : withUnit(prop, value),
-						})),
+						props.map((prop, index) => {
+							const each = values[index] ?? ""
+							return {
+								_tag: "SetStyle" as const,
+								layer,
+								prop,
+								// a number typed alone is what its property measures in: 56 is 56px
+								value: each === "" ? null : withUnit(prop, each),
+							}
+						}),
 					),
 					// a layer placed by its offsets is placed in its frame, which is then their origin
 					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
@@ -2192,6 +2205,7 @@ const DesignPageMade = Html.component({
 						)
 					: Inspector(h, {
 							picked: 1 + alsoOf(model).length,
+							...(model.eachSide !== undefined && { eachSide: model.eachSide }),
 							// an instance shows the styles it is drawn with: its component's under its own
 							layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
 							locked,
@@ -2242,6 +2256,7 @@ const DesignPageMade = Html.component({
 								pageRemoved: () => DesignPageMessage.RemovedPage(),
 								screened: (width, height) => DesignPageMessage.Screened({ width, height }),
 								picking: (prop) => DesignPageMessage.TogglePicker({ prop }),
+								eachSide: (label) => DesignPageMessage.ToggledEachSide({ label }),
 								tinted: (props, value, live) =>
 									DesignPageMessage.Tinted({ props: [...props], value, live }),
 								named: (name) => DesignPageMessage.Named({ name }),

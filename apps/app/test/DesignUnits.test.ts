@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { withUnit } from "../src/design/Units.ts"
+import { gathered, sidesOf, withUnit } from "../src/design/Units.ts"
 
 // A number typed alone where CSS wants a length: what a designer means by it.
 
@@ -43,6 +43,58 @@ describe("a number typed alone in a style field", () => {
 			"12 24",
 		]) {
 			assert.strictEqual(withUnit("width", typed), typed, typed)
+		}
+	})
+})
+
+const FOUR = ["padding-top", "padding-right", "padding-bottom", "padding-left"]
+
+describe("a field over each side", () => {
+	it("spreads what is typed over the sides as CSS writes it", () => {
+		const rows: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+			["8", ["8", "8", "8", "8"]],
+			["8 16", ["8", "16", "8", "16"]],
+			["8 16 4", ["8", "16", "4", "16"]],
+			["8px 16px 4px 2px", ["8px", "16px", "4px", "2px"]],
+			["  8   16 ", ["8", "16", "8", "16"]],
+			["", ["", "", "", ""]],
+		]
+		for (const [typed, sides] of rows) {
+			assert.deepStrictEqual(sidesOf(FOUR, typed), sides, typed)
+		}
+		// a gap is a row's then a column's
+		assert.deepStrictEqual(sidesOf(["row-gap", "column-gap"], "8 16"), ["8", "16"])
+		// a value with spaces in its parentheses is one value
+		assert.deepStrictEqual(sidesOf(["border-top-color", "x", "y", "z"], "rgb(0 0 0)"), [
+			"rgb(0 0 0)",
+			"rgb(0 0 0)",
+			"rgb(0 0 0)",
+			"rgb(0 0 0)",
+		])
+		// more words than sides, or one property, is the value as typed
+		assert.deepStrictEqual(sidesOf(FOUR, "1 2 3 4 5"), [
+			"1 2 3 4 5",
+			"1 2 3 4 5",
+			"1 2 3 4 5",
+			"1 2 3 4 5",
+		])
+		assert.deepStrictEqual(sidesOf(["font-family"], "Georgia, serif"), ["Georgia, serif"])
+	})
+
+	it("shows the sides as the shortest CSS that writes them", () => {
+		const rows: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
+			[["8px", "8px", "8px", "8px"], "8px"],
+			[["8px", "16px", "8px", "16px"], "8px 16px"],
+			[["8px", "16px", "4px", "16px"], "8px 16px 4px"],
+			[["8px", "16px", "4px", "2px"], "8px 16px 4px 2px"],
+			[["", "", "", ""], ""],
+			// a side not set is not shown as a value
+			[["8px", "", "8px", ""], ""],
+			[["8px", "16px"], "8px 16px"],
+			[["8px", "8px"], "8px"],
+		]
+		for (const [sides, shown] of rows) {
+			assert.strictEqual(gathered(sides), shown, sides.join(","))
 		}
 	})
 })
