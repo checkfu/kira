@@ -1217,11 +1217,14 @@ const DesignPageMade = Html.component({
 			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
 			// a tool's letter adds its layer wherever there is a page: into a frame, or in one of its own
 			PressedTool: ({ kind }) =>
-				readFile($.queries)?.archived === true ? $.model : addLayer(kind),
+				readFile($.queries)?.archived === true || $.model.mode._tag === "Typing"
+					? $.model
+					: addLayer(kind),
 			PressedStageKey: (pressed) => {
 				// while a drawing's points are open their sheet answers the keys: Backspace there
-				// takes a point away, and must not take the layer with it
-				if ($.model.mode._tag === "Editing") {
+				// takes a point away, and must not take the layer with it; while a text is open for
+				// writing the keys are its words, and none acts on the canvas
+				if ($.model.mode._tag === "Editing" || $.model.mode._tag === "Typing") {
 					return $.model
 				}
 				switch (actionOf(pressed)) {
