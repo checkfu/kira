@@ -521,7 +521,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 					markdown: doc.text,
 					blocks: blocksOfDoc(doc.id),
 					...(doc.kind === "design"
-						? { pages: board.designs.html(doc.id).map(({ name, html }) => ({ name, html })) }
+						? {
+								pages: board.designs
+									.html(doc.id)
+									.map(({ name, html, outline }) => ({ name, html, outline })),
+							}
 						: {}),
 					...outsideOf("doc", doc.id, call.actor.by),
 					...suggestionsOf(doc.id),

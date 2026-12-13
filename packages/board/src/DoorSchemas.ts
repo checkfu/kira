@@ -356,6 +356,12 @@ export const DocInFull = Schema.Struct({
 					description:
 						"The page's layers as HTML with inline styles. data-layer is a layer's id, as DesignDraw's into, DesignChange and DesignRemove take it. A frame with data-component is a component; one with data-instance-of is an instance, drawn as that component: the layers inside it have ids with a ~ and are the component's, so change the component, or the instance's own styles",
 				}),
+				outline: Schema.optional(
+					Schema.String.annotate({
+						description:
+							"The same layers as an outline, a line a layer, indented under the frame holding it: its kind, its name or a text's first words, and #id (its data-layer id). Three frames deep and at most 200 lines; a deeper frame says how many layers are inside, and a longer outline how many lines it left out. Read this to find a layer; read html for its styles",
+					}),
+				),
 			}),
 		).annotate({ description: "A design's pages, in order" }),
 	),

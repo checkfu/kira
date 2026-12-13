@@ -1109,6 +1109,10 @@ describe("the door", () => {
 			call,
 		)
 		const page = () => get({ doc: id }, call).doc?.pages?.[0]?.html ?? ""
+		// the same page as an outline: a line a layer, each with the id the commands take
+		const outline = get({ doc: id }, call).doc?.pages?.[0]?.outline ?? ""
+		assert.include(outline, `#${named("One")}`)
+		assert.notInclude(outline, "<div")
 		assert.isBelow(page().indexOf(">Two<"), page().indexOf(">One<"))
 		// into the other frame, at its end
 		act(
@@ -1305,7 +1309,9 @@ describe("the door", () => {
 		assert.deepStrictEqual([made.doc?.kind, made.doc?.title], ["design", "Home screen"])
 		assert.include(made.doc?.url ?? "", `/design/${id}`)
 		// an empty design reads as one empty page
-		assert.deepStrictEqual(get({ doc: id }, call).doc?.pages, [{ name: "Page 1", html: "" }])
+		assert.deepStrictEqual(get({ doc: id }, call).doc?.pages, [
+			{ name: "Page 1", html: "", outline: "" },
+		])
 
 		const html = `<div style="width: 390px; display: flex; padding: 16px; position: fixed"><h1 onclick="x()">Hello</h1><p style="color: #555">World</p></div>`
 		const drew = act({ command: "DesignDraw", input: { design: id, html }, key: "d" }, call)
