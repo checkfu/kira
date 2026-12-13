@@ -1,5 +1,5 @@
 import { Component, Head, Router, UiSchema, type View } from "effect/ui"
-import { FollowLink } from "./FollowLink.ts"
+import { BackOr, FollowLink } from "./FollowLink.ts"
 import { hashTargets } from "./HashTarget.ts"
 import { BrowserHost, BrowserRouter, Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -268,6 +268,7 @@ export const createApp = <
 		| Layer.Success<ReturnType<typeof BrowserRouter.layer>>
 		| Layer.Success<typeof FetchHttpClient.layer>
 		| Layer.Success<typeof FollowLink.layer>
+		| Layer.Success<typeof BackOr.layer>
 		| Layer.Success<typeof session>
 	>
 
@@ -277,7 +278,7 @@ export const createApp = <
 		// named above from what `page` and `shell` return
 		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<never, never, any>
 		const platform = mounted.pipe(
-			Layer.provide(FollowLink.layer),
+			Layer.provide([FollowLink.layer, BackOr.layer]),
 			Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]),
 		)
 		if (agent === undefined) return platform as Layer.Layer<never, never, Needs>
