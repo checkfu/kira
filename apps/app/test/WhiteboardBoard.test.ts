@@ -88,4 +88,24 @@ describe("a whiteboard's canvas", () => {
 			yield* locked.expect(hint).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// undo, Delete and the arrows are the canvas's; a tool just clicked must not keep them from it
+	it("has the canvas hear its keys while one of its bars is focused", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			// the region the canvas takes keys from holds the canvas and the bars alike
+			const region = Locator.attr("data-canvas-keys", "")
+			yield* page.expect(region).toExist()
+			yield* page
+				.expect(Locator.inside(region, HtmlLocator.role("toolbar", { name: "Tools" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(region, HtmlLocator.role("button", { name: "Undo" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(region, HtmlLocator.role("application", { name: "Roadmap sketch" })))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
