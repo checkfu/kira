@@ -266,6 +266,8 @@ export const BoardEvents = UiSchema.TaggedEnum({
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
 
+const NARROW = "@media (max-width: 639px)"
+
 const styles = stylex.create({
 	root: { position: "relative", flex: 1, minHeight: 0, minWidth: 0, height: "100%" },
 	canvas: { position: "absolute", inset: 0, display: "flex" },
@@ -275,16 +277,27 @@ const styles = stylex.create({
 		insetInlineStart: "50%",
 		transform: "translateX(-50%)",
 		maxWidth: "calc(100% - 24px)",
+		// a narrow screen: the bar keeps every tool and slides under the finger
+		overflowX: { default: "visible", [NARROW]: "auto" },
+		scrollbarWidth: "none",
 	},
 	look: {
 		position: "absolute",
 		insetBlockStart: 68,
 		insetInlineStart: 12,
-		maxHeight: "calc(100% - 140px)",
+		// a narrow screen: the look takes the top of the canvas at most, and scrolls
+		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "38%" },
 		overflow: "auto",
 	},
 	steps: { position: "absolute", insetBlockEnd: 12, insetInlineStart: 12 },
-	picture: { position: "absolute", insetBlockStart: 12, insetInlineEnd: 12 },
+	// beside the tools; on a narrow screen the tools take the top, so it sits at the bottom
+	picture: {
+		position: "absolute",
+		insetBlockStart: { default: 12, [NARROW]: "auto" },
+		insetBlockEnd: { default: "auto", [NARROW]: 12 },
+		insetInlineEnd: { default: 12, [NARROW]: "auto" },
+		insetInlineStart: { default: "auto", [NARROW]: 108 },
+	},
 })
 
 export const Board = Html.component({
