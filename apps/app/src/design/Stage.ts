@@ -1595,6 +1595,15 @@ const pointLines = <M>(h: Html.H<M>, shown: PointsShown) => {
 	const accent = String(color.accent)
 	return h.svg.attrs({ "aria-hidden": "true", ...sx(styles.penLines) }).children(
 		h.path.attrs({ d: shown.path, fill: "none", stroke: accent, "stroke-width": "1.5" }),
+		// the path itself, wide enough to press: a press on it puts a point there
+		h.path.attrs({
+			"data-path": "",
+			d: shown.path,
+			fill: "none",
+			stroke: "transparent",
+			"stroke-width": "10",
+			"pointer-events": "stroke",
+		}),
 		...shown.points.map((point, index) =>
 			h.rect.key(String(index)).attrs({
 				"data-point": String(index),
@@ -1602,7 +1611,8 @@ const pointLines = <M>(h: Html.H<M>, shown: PointsShown) => {
 				y: String(point.y - 4),
 				width: "8",
 				height: "8",
-				fill: "#ffffff",
+				"data-current": index === shown.current ? "" : undefined,
+				fill: index === shown.current ? accent : "#ffffff",
 				stroke: accent,
 				"stroke-width": "1.5",
 				"pointer-events": "all",
