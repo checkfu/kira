@@ -42,6 +42,8 @@ type Turn = {
 const setUp = (
 	answer: (run: string) => Effect.Effect<Turn, CheckfuError> = () =>
 		Effect.succeed({ turn: "ready", said: "Nothing is due today." }),
+	/** What the host answers when a chat is told something: nothing, unless a test says otherwise. */
+	telling: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -65,7 +67,11 @@ const setUp = (
 				asked.push(run)
 				return Effect.map(answer(run), (turn): HostTurn => ({ ...turn, asks: false }))
 			},
-			message: (run: string, text: string) => Effect.sync(() => void told.push({ run, text })),
+			message: (run: string, text: string) =>
+				Effect.andThen(
+					telling(run),
+					Effect.sync(() => void told.push({ run, text })),
+				),
 		},
 		Effect.sync(() => void starts++),
 	)
@@ -76,8 +82,11 @@ const setUp = (
 }
 
 /** Max, trusted to start coding sessions, starts one from Ada's chat with him. */
-const started = (answer: (run: string) => Effect.Effect<Turn, CheckfuError>) => {
-	const made = setUp(answer)
+const started = (
+	answer: (run: string) => Effect.Effect<Turn, CheckfuError>,
+	telling?: (run: string) => Effect.Effect<void, CheckfuError>,
+) => {
+	const made = setUp(answer, telling)
 	const { board } = made
 	board.bots.set(MAX, "trusted", true, person(ADA, 3))
 	board.bots.set(MAX, "mayStartCode", true, person(ADA, 3))
@@ -230,6 +239,52 @@ describe("the clocks of bots that live in Kira", () => {
 					yield* heard.tend(NINE + 4 * CODE_EVERY)
 					assert.deepStrictEqual(toldOf(board), ["Done: there's a pull request to review."])
 				}),
+		)
+
+		it.effect("stops waiting when its chat is gone from the host: telling it can never work", () =>
+			Effect.gen(function* () {
+				let tries = 0
+				const { code, told } = started(
+					() => Effect.succeed({ turn: "ready", said: "Opened a pull request.", at: NINE + 1000 }),
+					() => {
+						tries += 1
+						return Effect.fail(new CheckfuError({ status: 404, message: "no such session" }))
+					},
+				)
+				yield* code.tend(NINE + CODE_EVERY)
+				// tried once, and given up: it holds no place among those asked after
+				assert.deepStrictEqual([tries, told], [1, []])
+				assert.strictEqual(yield* code.nextDue(NINE + CODE_EVERY), null)
+				yield* code.tend(NINE + 2 * CODE_EVERY)
+				assert.strictEqual(tries, 1)
+			}),
+		)
+
+		it.effect("stops waiting when the session is gone from the host", () =>
+			Effect.gen(function* () {
+				const { code, told } = started(() =>
+					Effect.fail(new CheckfuError({ status: 404, message: "no such session" })),
+				)
+				yield* code.tend(NINE + CODE_EVERY)
+				assert.deepStrictEqual(told, [])
+				assert.strictEqual(yield* code.nextDue(NINE + CODE_EVERY), null)
+			}),
+		)
+
+		it.effect("keeps asking while the host is down, and stops once it has waited too long", () =>
+			Effect.gen(function* () {
+				const { code, told, asked } = started(() =>
+					Effect.fail(new CheckfuError({ status: 503, message: "down" })),
+				)
+				yield* code.tend(NINE + CODE_EVERY)
+				yield* code.tend(NINE + 2 * CODE_EVERY)
+				assert.strictEqual(asked.filter((run) => run === "sesn_code").length, 2)
+				assert.isNotNull(yield* code.nextDue(NINE + 2 * CODE_EVERY))
+				// a day on, still down: its bot stops waiting, untold
+				yield* code.tend(NINE + CODE_WAIT_MOST + 1)
+				assert.deepStrictEqual(told, [])
+				assert.strictEqual(yield* code.nextDue(NINE + CODE_WAIT_MOST + 1), null)
+			}),
 		)
 
 		it.effect("stops waiting on a session that runs too long, untold", () =>
