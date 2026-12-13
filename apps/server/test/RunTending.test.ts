@@ -39,12 +39,15 @@ const setUp = (
 	}
 	const asked: Array<string> = []
 	const heard: Array<[string, string]> = []
+	/** The name each message was sent under, taken or not. */
+	const named: Array<string | undefined> = []
 	const held: Array<Effect.Effect<void>> = []
 	const checkfu = {
 		models: () => Effect.succeed(["first"]),
 		environments: () => Effect.succeed([]),
 		vaults: () => Effect.succeed([]),
-		message: (run: string, text: string) => {
+		message: (run: string, text: string, _pictures?: ReadonlyArray<unknown>, once?: string) => {
+			named.push(once)
 			const status = hears(run, text)
 			if (status !== undefined) {
 				return Effect.fail(new CheckfuError({ status, message: "no" }))
@@ -71,7 +74,7 @@ const setUp = (
 	const land = Effect.suspend(() =>
 		Effect.forEach(held.splice(0), (start) => start, { discard: true }),
 	)
-	return { board, asked, heard, held, tend, land, told: () => told }
+	return { board, asked, heard, named, held, tend, land, told: () => told }
 }
 
 describe("tending runs", () => {
@@ -230,6 +233,23 @@ describe("tending runs", () => {
 					assert.deepStrictEqual(board.code.unsaid(10), [])
 					assert.isTrue(board.history("code_session", "s0").some((line) => line.field === "unsent"))
 				}),
+		)
+
+		it.effect("is sent again under the same name, so a send that landed unseen is taken once", () =>
+			Effect.gen(function* () {
+				// the host's answer does not arrive in time; the message may have landed all the same
+				let status: number | undefined = 504
+				const { board, heard, named, tend, land } = started(() => status)
+				board.code.say("s0", { id: "say_1", text: "Go on" }, person(ADA, 5), "k")
+				yield* tend
+				yield* land
+				status = undefined
+				yield* tend
+				yield* land
+				assert.deepStrictEqual(heard, [["run_s0", "Go on"]])
+				// both sends carry the one name: the host takes what it has under it once
+				assert.deepStrictEqual(named, ["kira-say-say_1", "kira-say-say_1"])
+			}),
 		)
 
 		it.effect("is dropped unsent after waiting an hour: steering goes stale", () =>
