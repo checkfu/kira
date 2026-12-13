@@ -1,0 +1,128 @@
+import type { AgentEdit } from "@kira/board/Designs"
+import { Command, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Bots, CanvasAgentEdits, failureText, People, SeeAgentEdits, UndoChange } from "../Kira.ts"
+import type { Failure } from "../kira/Client.ts"
+import { peopleOf } from "../kira/Selectors.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { shortWhen, side } from "./SideRows.ts"
+
+// What bots changed on a canvas, for a person to look over: each edit says which bot, for whom,
+// what it did to the layers and when, and can be undone as any line of history is. Once looked
+// over, the person marks them seen and they leave the list; an edit made after stays.
+
+const AgentEditsMessage = UiSchema.TaggedEnum({
+	ClickedUndo: { seq: Schema.Int },
+	ClickedSeen: { at: Schema.Int },
+	Settled: { error: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	section: { display: "flex", flexDirection: "column", gap: 4 },
+	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+})
+
+const settled = Command.match({
+	onSuccess: () => AgentEditsMessage.Settled({ error: null }),
+	onFailure: (failure: typeof Failure.Type) =>
+		AgentEditsMessage.Settled({ error: failureText(failure) }),
+})
+
+export const AgentEdits = Html.component({
+	name: "AgentEdits",
+	props: Schema.Struct({
+		/** the design file */
+		id: Schema.String,
+		/** the canvas can't be changed here: nothing is offered to undo */
+		locked: Schema.Boolean,
+	}),
+	model: Schema.Struct({ busy: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
+	message: AgentEditsMessage,
+	queries: {
+		edits: { query: CanvasAgentEdits, args: ({ props }) => ({ id: props.id }) },
+		bots: { query: Bots, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ busy: false, error: null }),
+	update: ($, message) =>
+		AgentEditsMessage.match(message, {
+			ClickedUndo: ({ seq }) =>
+				$.model.busy
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(UndoChange.make({ seq }).pipe(settled)),
+			ClickedSeen: ({ at }) =>
+				$.model.busy
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(
+							SeeAgentEdits.make({ id: $.props.id, at }).pipe(settled),
+						),
+			Settled: ({ error }) => $.evolve({ busy: false, error }),
+		}),
+	view: (h, model) => {
+		const edits = Option.getOrElse(
+			AsyncResult.value(h.queries.edits),
+			(): ReadonlyArray<AgentEdit> => [],
+		)
+		if (edits.length === 0) {
+			return h.div.attrs({ hidden: "" })
+		}
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const people = peopleOf(h.queries.people)
+		const botName = (id: string) => bots.find((bot) => bot.id === id)?.client ?? "A bot"
+		const personName = (email: string) =>
+			people.find((person) => person.email === email)?.name ?? email
+		const who = (edit: AgentEdit) =>
+			edit.for === null ? botName(edit.bot) : `${botName(edit.bot)} for ${personName(edit.for)}`
+		const newest = edits[0]?.at ?? 0
+		return h.section.attrs({ "aria-label": "Changed by bots", ...sx(styles.section) }).children(
+			h.div.attrs(sx(styles.headed)).children(
+				h.h2.attrs(sx(side.heading)).children("Changed by bots"),
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ disabled: model.busy ? "" : undefined })
+					.on("click", AgentEditsMessage.ClickedSeen({ at: newest }))
+					.children("Mark seen"),
+			),
+			model.error === null
+				? h.div.attrs({ hidden: "" })
+				: InlineNotice(h, { tone: "danger", text: model.error }),
+			h.ul.attrs(sx(side.list)).children(
+				edits.map((edit) =>
+					h.li
+						.key(String(edit.seq))
+						.attrs(sx(side.row))
+						.children(
+							// what, and under it who and when: each whole, however narrow the side
+							h.span
+								.attrs({
+									title: `${edit.what} · ${who(edit)} · ${new Date(edit.at).toLocaleString()}`,
+									...sx(side.rowText),
+								})
+								.children(
+									h.span.attrs(sx(side.name)).children(edit.what),
+									h.span
+										.attrs(sx(side.name, side.rowBy))
+										.children(`${who(edit)} · ${shortWhen(edit.at)}`),
+								),
+							edit.undone
+								? h.span.attrs(sx(side.rowEnd)).children("Undone")
+								: h.props.locked
+									? h.span.attrs({ hidden: "" })
+									: Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({
+												"aria-label": `Undo ${edit.what}, ${shortWhen(edit.at)}`,
+												disabled: model.busy ? "" : undefined,
+											})
+											.on("click", AgentEditsMessage.ClickedUndo({ seq: edit.seq }))
+											.children("Undo"),
+						),
+				),
+			),
+		)
+	},
+})

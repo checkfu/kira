@@ -1,3 +1,4 @@
+import { actorOf } from "@kira/board/Bots"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -657,6 +658,37 @@ describe("a design file's page", () => {
 				),
 			)
 			yield* page.expect(Locator.text("Hello there")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
+
+	it("lists what a bot changed, in words, undoes it, and clears the list once marked seen", async () => {
+		const { board, layer } = seeded()
+		const bot = `agent_${"c".repeat(32)}`
+		board.bots.connect(bot, "Claude", person(BEA, 5))
+		board.designs.change(
+			"f",
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Bot words" }],
+			actorOf(BEA, bot, "mcp", 6),
+			"k-bot",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const edits = HtmlLocator.role("region", { name: "Changed by bots" })
+			yield* page.expect(Locator.inside(edits, Locator.text("Changed text"))).toExist()
+			yield* page
+				.expect(Locator.inside(edits, Locator.text("Claude for Bea", { exact: false })))
+				.toExist()
+			yield* page.click(
+				Locator.inside(edits, HtmlLocator.role("button", { name: /^Undo Changed text, / })),
+			)
+			yield* page.expect(Locator.inside(edits, Locator.text("Undone"))).toExist()
+			// Versions names the bot by its app, not its id
+			const versions = HtmlLocator.role("region", { name: "Versions" })
+			yield* page.expect(Locator.inside(versions, Locator.text("Claude"))).toExist()
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.click(Locator.inside(edits, HtmlLocator.role("button", { name: "Mark seen" })))
+			yield* page.expect(edits).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
 	})
