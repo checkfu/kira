@@ -1,0 +1,147 @@
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlSubscription } from "effect/ui/html"
+import { Schema } from "effect"
+import { issueKey } from "./Issue.ts"
+import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
+import {
+	failureText,
+	FileIssue,
+	GetMe,
+	liveProjectsOf,
+	People,
+	peopleOf,
+	prefixShown,
+	Projects,
+} from "./Kira.ts"
+import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import type { Writing } from "./NewIssue.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+
+// C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
+// New issue button does on the issue list. Inside a project, the issue goes in that project.
+
+const NewIssueKeyMessage = UiSchema.TaggedEnum({
+	Pressed: {},
+	ChangedOpen: { open: Schema.Boolean },
+	TypedTitle: { title: Schema.String },
+	TypedDescription: { description: Schema.String },
+	OpenedPicker: { key: PickerKey },
+	ClosedPicker: {},
+	TypedQuery: { query: Schema.String },
+	Picked: { value: Schema.String },
+	Submitted: {},
+	Filed: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	Refused: { reason: Schema.String },
+})
+
+/** Listens for C and holds the issue being written. It shows only its dialog. */
+export const NewIssueKey = Html.component({
+	name: "NewIssueKey",
+	model: Schema.Struct({ draft: DraftSchema }),
+	props: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
+	message: NewIssueKeyMessage,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		projects: { query: Projects, args: () => ({}) },
+	},
+}).make({
+	init: () => ({ draft: closedDraft }),
+	// not while typing: there the key is a letter
+	subscriptions: () => [
+		HtmlSubscription.shortcuts([{ key: "c", message: NewIssueKeyMessage.Pressed() }]),
+	],
+	update: ($, message) => {
+		const writes = (change: (d: Writing) => Writing) =>
+			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		return NewIssueKeyMessage.match(message, {
+			Pressed: () =>
+				$.model.draft._tag === "Closed"
+					? $.evolve({ draft: writing("backlog", $.props.project) })
+					: $.model,
+			ChangedOpen: ({ open }) =>
+				$.evolve({
+					draft: (d) =>
+						d._tag === "Saving"
+							? d
+							: open
+								? d._tag === "Writing"
+									? d
+									: writing("backlog", $.props.project)
+								: closedDraft,
+				}),
+			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),
+			TypedDescription: ({ description }) => writes((d) => ({ ...d, description })),
+			OpenedPicker: ({ key }) => writes((d) => ({ ...d, picker: openPicker(key) })),
+			ClosedPicker: () => writes((d) => ({ ...d, picker: closedPicker })),
+			TypedQuery: ({ query }) =>
+				writes((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
+			Picked: ({ value }) => writes((d) => pick(d, value)),
+			Submitted: () => {
+				const d = $.model.draft
+				if (d._tag !== "Writing" || d.title.trim() === "") {
+					return $.model
+				}
+				const { picker: _, error: __, ...form } = d
+				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(
+					FileIssue.make({
+						issue: {
+							title: d.title.trim(),
+							description: d.description,
+							status: d.status,
+							priority: d.priority,
+							assignee: d.assignee,
+							project: d.project,
+						},
+					}).pipe(
+						Command.match({
+							onSuccess: (issue) =>
+								NewIssueKeyMessage.Filed({
+									id: issue.id,
+									number: issue.number,
+									title: issue.title,
+								}),
+							onFailure: (failure) => NewIssueKeyMessage.Refused({ reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			Filed: ({ id, number, title }) =>
+				$.evolve({ draft: closedDraft }).send(
+					ToastProvider,
+					showToast({
+						id: `filed:${id}`,
+						title: `Filed ${issueKey(prefixShown($.queries.me), { number })}`,
+						description: title,
+						variant: "success",
+					}),
+				),
+			Refused: ({ reason }) =>
+				$.evolve({
+					draft: (d) =>
+						d._tag === "Saving"
+							? { ...d, _tag: "Writing", picker: closedPicker, error: reason }
+							: d,
+				}),
+		})
+	},
+	view: (h, model) =>
+		model.draft._tag === "Closed"
+			? h.div
+			: NewIssueDialog(
+					h,
+					model.draft,
+					peopleOf(h.queries.people),
+					liveProjectsOf(h.queries.projects),
+					{
+						opened: (open) => NewIssueKeyMessage.ChangedOpen({ open }),
+						typedTitle: (title) => NewIssueKeyMessage.TypedTitle({ title }),
+						typedDescription: (description) => NewIssueKeyMessage.TypedDescription({ description }),
+						openedPicker: (key) => NewIssueKeyMessage.OpenedPicker({ key }),
+						closedPicker: NewIssueKeyMessage.ClosedPicker(),
+						typedQuery: (query) => NewIssueKeyMessage.TypedQuery({ query }),
+						picked: (value) => NewIssueKeyMessage.Picked({ value }),
+						submitted: NewIssueKeyMessage.Submitted(),
+					},
+				),
+})
