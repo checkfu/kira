@@ -844,6 +844,17 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			if (pick === null) {
 				if (message.clicks >= 2 && m.scope !== null) return out({ ...pre, scope: null })
+				// on a whiteboard, double-clicking where nothing is starts a text there, as the text tool's click would
+				if (message.clicks >= 2 && edit && props.sketch !== undefined) {
+					const id = idAt(0)
+					const board = boardAt(index, p, new Set())
+					const shape = newShape(props, "text", id, { x: Math.round(p.x), y: Math.round(p.y - 12), w: 120, h: 24 })
+					return {
+						model: { ...pre, counter: m.counter + 1, editing: id, draft: "" },
+						events: [...preEvents, change([create([board === null ? shape : { ...shape, parent: board }])]), select([id])],
+						focusDraft: true,
+					}
+				}
 				// a board's empty area, or the page: draw a marquee there
 				const leaf = message.target === null ? null : index.byId.get(message.target)
 				const scope = leaf !== null && leaf !== undefined && isBoard(leaf) && !isLocked(index, leaf) ? leaf.id : m.scope

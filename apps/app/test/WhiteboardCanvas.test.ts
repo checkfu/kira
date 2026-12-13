@@ -267,6 +267,48 @@ describe("a whiteboard's canvas, changed", () => {
 	})
 })
 
+describe("a whiteboard's canvas, double-clicked where nothing is", () => {
+	const press = (clicks: number) =>
+		({
+			_tag: "PressedPointer",
+			x: 300,
+			y: 200,
+			button: 0,
+			clicks,
+			target: null,
+			handle: null,
+			label: false,
+			...keys,
+		}) as const
+	const release = { _tag: "ReleasedPointer", x: 300, y: 200, target: null, ...keys } as const
+
+	it("starts a text there, open for its words, as the text tool's click does", () => {
+		const made = board([box])
+		made.send(press(1))
+		made.send(release)
+		made.send(press(2))
+		made.send(release)
+		const text = made.shapes().find((each) => each.kind === "text")
+		assert.isDefined(text)
+		assert.strictEqual(made.model().editing, text?.id)
+		made.send({ _tag: "UpdatedDraft", text: "Hello" })
+		made.send({ _tag: "FinishedDraft" })
+		assert.strictEqual(made.shapes().find((each) => each.kind === "text")?.text, "Hello")
+	})
+
+	it("leaves a design's canvas as it was: a double-click there starts nothing", () => {
+		const made = board([box], true)
+		made.send(press(1))
+		made.send(release)
+		made.send(press(2))
+		made.send(release)
+		assert.deepStrictEqual(
+			made.shapes().map((each) => each.id),
+			["a"],
+		)
+	})
+})
+
 describe("a whiteboard's canvas, while someone else changes the board", () => {
 	const theirs: Shape = { ...box, id: "theirs", x: 600, y: 100 }
 
