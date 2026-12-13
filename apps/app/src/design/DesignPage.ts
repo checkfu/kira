@@ -162,6 +162,8 @@ const DesignPageMade = Html.component({
 		eachSide: Schema.optional(Schema.Array(Schema.String)),
 		/** whether the side's list of versions is open */
 		versionsOpen: Schema.optional(Schema.Boolean),
+		/** the row ↑ or ↓ last went to in the layers list: focus is on it */
+		stepped: Schema.optional(Schema.NullOr(Schema.String)),
 		/**
 		 * A color being dragged in the picker: shown on the canvas without being kept, for as
 		 * long as the layer still holds `was`. The release keeps it as one change.
@@ -1049,6 +1051,8 @@ const DesignPageMade = Html.component({
 				})
 			},
 			ToggledVersions: ({ open }) => $.evolve({ versionsOpen: open }),
+			SteppedRow: ({ layer, shift }) =>
+				pick(layer, shift).evolve({ stepped: layer, stacked: false }),
 			TogglePicker: ({ prop }) =>
 				$.evolve({ picking: prop, tint: null, drag: released }).run(...untold()),
 			Tinted: ({ props, value, live }) => {
@@ -2122,6 +2126,7 @@ const DesignPageMade = Html.component({
 					also,
 					renaming: model.renaming,
 					versionsOpen: model.versionsOpen === true,
+					stepped: model.stepped ?? null,
 					versions,
 					byOf,
 					linkedTo,
@@ -2140,6 +2145,7 @@ const DesignPageMade = Html.component({
 						dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
 						versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
 						versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
+						stepped: (layer, shift) => DesignPageMessage.SteppedRow({ layer, shift }),
 						idle: () => DesignPageMessage.Pointed(),
 						// ⌘D as the canvas hears it; any other key the canvas answers, as there
 						pressed: (pressed) =>
