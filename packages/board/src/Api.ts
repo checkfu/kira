@@ -19,6 +19,8 @@ import {
 	CodeSessionField,
 	CodeSessionFilter,
 	CodeSessionListed,
+	CodeTerminal as CodeTerminalReach,
+	NewCodeSession,
 	NewHostedSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
@@ -29,6 +31,7 @@ import { Contact, SeenContact } from "./Contacts.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
+import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { Starred, StarType } from "./Stars.ts"
 import { NewView, View, ViewField } from "./Views.ts"
 import {
@@ -671,6 +674,31 @@ export class CodeRetry extends Rpc.make("CodeRetry", {
 	error: Refused,
 }) {}
 
+/**
+ * Starts a session in a terminal on one of the caller's own machines. A
+ * person's to do, never a bot's. The machine then starts its terminal.
+ */
+export class CodeStart extends Rpc.make("CodeStart", {
+	payload: {
+		session: NewCodeSession,
+		key: Key,
+		/** The message it is started from, if one: a standing message, which then shows the session under it. */
+		askedIn: Schema.optional(Id),
+	},
+	success: CodeSession,
+	error: Refused,
+}) {}
+
+/**
+ * How to reach a session's terminal: anyone in the workspace may watch, and
+ * `steer` says whether the caller may type. The only way to a terminal.
+ */
+export class CodeTerminal extends Rpc.make("CodeTerminal", {
+	payload: { id: Id },
+	success: CodeTerminalReach,
+	error: Refused,
+}) {}
+
 /** Renames, moves, archives or restores one of the caller's sessions. */
 export class CodeEdit extends Rpc.make("CodeEdit", {
 	payload: { id: Id, field: CodeSessionField, was: Value, to: Value, key: Key },
@@ -883,6 +911,29 @@ export class ApprovalsPast extends Rpc.make("ApprovalsPast", {
 export class ApprovalAnswer extends Rpc.make("ApprovalAnswer", {
 	payload: { id: Id, yes: Schema.Boolean },
 	success: Approval,
+	error: Refused,
+}) {}
+
+/**
+ * Every machine in the workspace, the newest first, each with whether its line is up.
+ * A person's to read, never a bot's.
+ */
+export class Machines extends Rpc.make("Machines", {
+	success: Schema.Array(MachineListed),
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's machines. Personal state: no history. */
+export class MachineRename extends Rpc.make("MachineRename", {
+	payload: { id: MachineId, name: MachineName },
+	success: Machine,
+	error: Refused,
+}) {}
+
+/** Revokes one of the caller's machines: it may not connect again. */
+export class MachineRevoke extends Rpc.make("MachineRevoke", {
+	payload: { id: MachineId },
+	success: Machine,
 	error: Refused,
 }) {}
 
@@ -1754,8 +1805,10 @@ export const Api = RpcGroup.make(
 	CodeList,
 	CodeGet,
 	CodeReviews,
+	CodeStart,
 	CodeHost,
 	CodeRetry,
+	CodeTerminal,
 	CodeEdit,
 	Search,
 	LinkSet,
@@ -1819,6 +1872,9 @@ export const Api = RpcGroup.make(
 	RowAdd,
 	RowCells,
 	RowEdit,
+	Machines,
+	MachineRename,
+	MachineRevoke,
 	InboxRead,
 	NotificationsGet,
 	NotificationsSet,

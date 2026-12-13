@@ -43,6 +43,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		findIssue,
 		findProject,
 		findChannel,
+		machineFor,
 		onHost,
 
 		botOrNone,
@@ -370,7 +371,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 			}
 			case "CodeStart": {
-				// from the agent, or from what a person said yes to
+				// from the agent, or from what a person said yes to (there the machine is named by its id)
 				const given = decode(Acts.CodeStart.input, input)
 				const project = given.project === undefined ? null : findProject(given.project).id
 				// checked when it was asked (Door.ts); a message retracted since still asked it, a purged one did not
@@ -385,28 +386,47 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
 					}
 				}
-				// on the agents' host, and nowhere else: a machine or its tool named is refused in words
-				onHost(given)
-				// whoever holds the board asks the host for its run, as for one started on a screen
-				const hostedSession = board.code.host(
+				// asked of the finders, which refuse what does not go together: the host, or a machine's tool
+				const tool = onHost(given)
+				if (tool === null) {
+					// whoever holds the board asks the host for its run, as for one started on a screen
+					const hostedSession = board.code.host(
+						{
+							id: call.newId("code"),
+							title: given.title ?? titleOfPrompt(given.prompt),
+							project,
+							prompt: given.prompt,
+							...(given.model === undefined ? {} : { model: given.model }),
+							...(given.issue === undefined ? {} : { issue: findIssue(given.issue).id }),
+						},
+						call.actor,
+						key,
+						askedIn,
+					)
+					// a bot that lives in Kira hears in its chat when the session stops, and tells its person
+					if (call.actor.for !== null && board.hosted.get(call.actor.by) !== undefined) {
+						board.tasks.followCode(hostedSession.id, call.actor.by, call.actor.for, call.actor.at)
+					}
+					return {
+						done: `Started "${hostedSession.title}" on Kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+					}
+				}
+				const machine = machineFor(call.actor.for ?? call.actor.by, given.machine)
+				const session = board.code.start(
 					{
 						id: call.newId("code"),
 						title: given.title ?? titleOfPrompt(given.prompt),
 						project,
+						machine: machine.id,
+						harness: tool,
 						prompt: given.prompt,
-						...(given.model === undefined ? {} : { model: given.model }),
-						...(given.issue === undefined ? {} : { issue: findIssue(given.issue).id }),
 					},
 					call.actor,
 					key,
 					askedIn,
 				)
-				// a bot that lives in Kira hears in its chat when the session stops, and tells its person
-				if (call.actor.for !== null && board.hosted.get(call.actor.by) !== undefined) {
-					board.tasks.followCode(hostedSession.id, call.actor.by, call.actor.for, call.actor.at)
-				}
 				return {
-					done: `Started "${hostedSession.title}" on Kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
+					done: `Started "${session.title}" on ${machine.name}: ${call.link(`/code/${session.id}`)}`,
 				}
 			}
 			case "MessageEdit": {

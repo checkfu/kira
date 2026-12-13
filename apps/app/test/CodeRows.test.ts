@@ -25,9 +25,15 @@ const STATES = {
 	Waiting: [{ _tag: "Waiting", run: "r1" }, { status: "waiting" }, "needs its person", true],
 	Idle: [{ _tag: "Idle", run: "r1" }, { status: "idle" }, "idle", true],
 	Ended: [{ _tag: "Ended", run: "r1" }, { status: "stopped", activity: "Ended" }, "ended", false],
-	// from when sessions ran on a person's machine
-	Retired: [
-		{ _tag: "Retired", terminal: "t7" },
+	// on a machine: the same marks and words as on the host
+	Terminal: [
+		{ _tag: "Terminal", terminal: "t7", standing: "waiting" },
+		{ status: "waiting" },
+		"needs its person",
+		true,
+	],
+	Closed: [
+		{ _tag: "Closed", terminal: "t7" },
 		{ status: "stopped", activity: "Ended" },
 		"ended",
 		false,
@@ -80,7 +86,12 @@ describe("how a session reads", () => {
 		const mine = rowOf(session, 120_000)
 		assert.deepStrictEqual(
 			[mine.title, mine.branch, mine.href, mine.age],
-			["Session", "Codex", "/code/code_1", "2m"],
+			["Session", "Codex · a machine", "/code/code_1", "2m"],
+		)
+		// on a machine it names the machine too, once the machines are read
+		assert.strictEqual(
+			rowOf(session, null, undefined, [{ id: session.machine, name: "Studio" }]).branch,
+			"Codex · Studio",
 		)
 		assert.strictEqual(rowOf(session, null, "Ada").branch, "Ada")
 		// on the host it names the model that runs it, not the harness every such session shares

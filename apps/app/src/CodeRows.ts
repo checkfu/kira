@@ -1,4 +1,4 @@
-import { isLive, isOver } from "@kira/board/CodeSessions"
+import { isGoing, isOver } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -66,7 +66,7 @@ export const endedSentence = (why: EndedWhy | null): string => {
 }
 
 /** Whether a session may still change where it runs: one that never started or is over will not. */
-export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || isLive(life)
+export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || isGoing(life)
 
 /**
  * A session's mark and words in a list.
@@ -102,8 +102,12 @@ export const readingOf = (
 		case "Ended": {
 			return { status: "stopped", activity: endedWord(why) }
 		}
-		// from when sessions ran on a person's machine: nothing says why it is over
-		case "Retired": {
+		// on a machine: how its agent stands, as its machine last said
+		case "Terminal": {
+			return standingReading(life.standing, theirs)
+		}
+		// its terminal is over: a machine does not say why
+		case "Closed": {
 			return { status: "stopped", activity: "Ended" }
 		}
 	}
@@ -122,20 +126,34 @@ const standingReading = (
 			: // idle at its prompt, or nothing has said yet
 				{ status: "idle" }
 
+/** The machines a row may name: each one's id and name, as the Machines read lists them. */
+export type Named = ReadonlyArray<{ readonly id: string; readonly name: string }>
+
+/** What runs a session and, on a machine, where: "Sonnet", or "Codex · Studio". */
+export const runsOn = (session: CodeSessionListed, machines: Named = []): string => {
+	const what = session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)
+	if (session.machine === null) {
+		return what
+	}
+	// a machine since disconnected is not listed: its sessions still say they ran on one
+	return `${what} · ${machines.find((each) => each.id === session.machine)?.name ?? "a machine"}`
+}
+
 /**
- * A session as a row. One of the reader's own says which tool or model runs it; one of
- * someone else's (`whose`, their name) says whose it is there instead.
+ * A session as a row, the same row wherever it runs. One of the reader's own says which tool or
+ * model runs it, and the machine it is on when it is on one; one of someone else's (`whose`,
+ * their name) says whose it is there instead.
  */
 export const rowOf = (
 	session: CodeSessionListed,
 	now: number | null,
 	whose?: string,
+	machines: Named = [],
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
-	// the model says what runs it; an old session from a person's machine, its coding tool
-	branch:
-		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
+	// on the host the model says what runs it; on a machine, its coding tool and the machine
+	branch: whose ?? runsOn(session, machines),
 	href: codeSessionHref(session.id),
 	...readingOf(session.life, whose, session.endedWhy),
 	// its person has all their runs going: it starts once one ends, not stuck starting
@@ -170,7 +188,15 @@ export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string |
 		case "Ended": {
 			return endedWord(why).toLowerCase()
 		}
-		case "Retired": {
+		// on a machine: the same words for how its agent stands
+		case "Terminal": {
+			return life.standing === null
+				? null
+				: life.standing === "waiting"
+					? "needs its person"
+					: life.standing
+		}
+		case "Closed": {
 			return "ended"
 		}
 	}

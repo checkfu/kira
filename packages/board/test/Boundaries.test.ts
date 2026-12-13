@@ -1,18 +1,23 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
 import { makeRecords } from "../src/Records.ts"
+import { rows } from "../src/Sql.ts"
+import { person } from "../src/Values.ts"
 import { channelType } from "../src/Channels.ts"
 import { memory } from "./sqlite.ts"
 
-// What keeps Kira's parts apart, checked over the whole repo on every run. The board is the core.
-// An app imports the core and never another app, by name or by path; the board imports nothing of Kira's. Each rule is shown to
+// What keeps Kira's parts apart, checked over the whole repo on every run. The board is the core;
+// `wire` is the one contract the apps share. An app imports the core and the contract and never
+// another app, by name or by path; the board imports nothing of Kira's. Each rule is shown to
 // catch a planted violation, so a checker that quietly passes everything fails here. Only what
-// ships is held to it: a test may drive two parts together.
+// ships is held to it: a test may drive two parts together, as the connector's drives the server.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url))
-const APPS = ["app", "server", "door"] as const
+const APPS = ["app", "server", "door", "connector"] as const
 
 /** Where a source file lives: an app by name, or a package. */
 type Home = { readonly kind: "app" | "package"; readonly name: string }
@@ -20,9 +25,11 @@ type Home = { readonly kind: "app" | "package"; readonly name: string }
 /** What each part may import of Kira's, besides its own files. */
 const MAY_IMPORT = new Map<string, ReadonlyArray<string>>([
 	["package:board", []],
-	["app:app", ["board"]],
-	["app:server", ["board"]],
-	["app:door", ["board"]],
+	["package:wire", ["board"]],
+	["app:app", ["board", "wire"]],
+	["app:server", ["board", "wire"]],
+	["app:door", ["board", "wire"]],
+	["app:connector", ["wire"]],
 ])
 
 /** The Kira parts a file's imports reach, by package name or by a path that leaves its home. */
@@ -78,11 +85,12 @@ const sourcesUnder = (dir: string): ReadonlyArray<string> => {
 }
 const homes: ReadonlyArray<Home & { readonly dir: string }> = [
 	{ kind: "package", name: "board", dir: join(ROOT, "packages/board") },
+	{ kind: "package", name: "wire", dir: join(ROOT, "packages/wire") },
 	...APPS.map((name) => ({ kind: "app" as const, name, dir: join(ROOT, "apps", name) })),
 ]
 
 describe("what keeps Kira's parts apart", () => {
-	it("an app imports only the core, never another app; the board imports nothing of Kira's", () => {
+	it("an app imports only the core and the shared contract, never another app; the board imports nothing of Kira's", () => {
 		const found = homes.flatMap((home) =>
 			sourcesUnder(join(home.dir, "src")).flatMap((file) =>
 				breaches(readFileSync(file, "utf8"), file, home).map(
@@ -114,11 +122,43 @@ describe("what keeps Kira's parts apart", () => {
 			),
 			["app"],
 		)
+		assert.deepStrictEqual(
+			breaches(
+				`import { x } from "@kira/board/Values"`,
+				join(ROOT, "apps/connector/src/Planted.ts"),
+				{
+					kind: "app",
+					name: "connector",
+				},
+			),
+			["board"],
+		)
 	})
 
 	it("no record type says who may see its records, and one that does is refused", () => {
 		const sql = memory()
 		const planted = { ...channelType(sql), visibleTo: () => true }
 		assert.throws(() => makeRecords(sql, [planted]), /never says who sees it/u)
+	})
+
+	it("what a machine says of itself is not history: a heartbeat a second for a minute writes no line", () => {
+		const sql = memory()
+		const board = makeBoard(sql)
+		const ADA = "ada@example.com"
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		const lines = () =>
+			rows(sql, Schema.Struct({ n: Schema.Finite }), "SELECT COUNT(*) AS n FROM changes")[0]?.n ?? 0
+		const machine = board.machines.connect(
+			{ id: `machine_${"a".repeat(32)}`, name: "Mini" },
+			person(ADA, 2),
+		)
+		const before = lines()
+		for (let second = 0; second < 60; second++) {
+			board.machines.seen(machine.id, 3000 + second * 1000)
+		}
+		assert.strictEqual(lines(), before)
+		// the count is not blind: a person's change is a line
+		board.issues.file({ id: "t", title: "Write the docs" }, person(ADA, 70_000), "k0")
+		assert.isAbove(lines(), before)
 	})
 })

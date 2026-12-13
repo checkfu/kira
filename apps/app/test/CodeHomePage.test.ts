@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
-import { codeSessionHref } from "../src/routes.ts"
+import { codeMachinesHref, codeSessionHref } from "../src/routes.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -19,6 +19,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 /** The door's address, which the server gives and the board does not: none, as in local dev. */
 const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
+
+const STUDIO = `machine_${"a".repeat(32)}`
 
 /** Code's home as the shell draws it: under the words, the clock and the toasts. */
 const Home = Html.component({
@@ -106,6 +108,34 @@ const seeded = (repo: string | null) =>
 const steps = (name: string) => HtmlLocator.role("listitem", { name })
 
 describe("Code's home", () => {
+	it("starts a session on the person's own machine, and the board holds it after", async () => {
+		const { board, layer } = world(
+			(board) => {
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			},
+			[],
+			undefined,
+			undefined,
+			[STUDIO],
+		)
+		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.type(prompt, "Fix the login bug")
+			yield* page.keydown(prompt, "Enter")
+			// its answer takes the person to the session
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
+		assert.deepStrictEqual(
+			[session?.owner, session?.machine, session?.harness, session?.life],
+			[BEA, STUDIO, "claude-code", { _tag: "Starting" }],
+		)
+		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
+		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
 	it("starts a session on the agents' host where there is one, on its first model", async () => {
 		const { board, layer } = world(undefined, ["sonnet"])
 		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
@@ -237,13 +267,45 @@ describe("Code's home", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toExist()
-			yield* page.expect(steps("Connect the agents' host: to do")).toExist()
+			yield* page
+				.expect(steps("Connect a machine of your own, or set up the agents' host: to do"))
+				.toHaveText(/CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how/u)
+			yield* page
+				.expect(
+					Locator.inside(
+						steps("Connect a machine of your own, or set up the agents' host: to do"),
+						HtmlLocator.role("link", { name: "Connect a machine" }),
+					),
+				)
+				.toHaveAttribute("href", codeMachinesHref())
 			yield* page.expect(steps("Give a project its repository (optional): to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell Kira about pull requests (optional): to do"))
 				.toHaveText(/says "Fixes KIR-12"/u)
 			yield* page.expect(steps("Start your first session: to do")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
+		// no host, and a machine of the person's own: somewhere to run one, so that step is done
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.expect(steps("Connect a machine of your own: done")).toExist()
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
+			yield* page.expect(Locator.text("CHECKFU_URL")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				world(
+					(board) => {
+						board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+					},
+					[],
+					undefined,
+					undefined,
+					[STUDIO],
+				).layer,
+				door,
+			]),
+			Effect.runPromise,
+		)
 		// a host, and a project with its repository: both ticked
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})

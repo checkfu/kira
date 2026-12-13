@@ -251,7 +251,7 @@ export const messageView = (
 												.attrs({ title: run.email, ...sx(styles.mention) })
 												.children(`@${run.name}`)
 										: h.span.children(
-												// a Code session's address draws as a chip with its state
+												// a Code session's or machine's address draws as a chip with its state
 												...withCodeChips(h, run.text, `${message.id}:${at}`, (words) =>
 													withKeyLinks(h, words, prefix),
 												),
@@ -266,7 +266,7 @@ export const messageView = (
 						.attrs({ role: "group", "aria-label": "Sessions started here", ...sx(styles.sessions) })
 						.children(
 							...(message.sessions ?? []).flatMap((id) => [
-								CodeChip(h, { key: `asked:${message.id}:${id}`, props: { id } }),
+								CodeChip(h, { key: `asked:${message.id}:${id}`, props: { kind: "Session", id } }),
 								// and what came of it on the code host
 								SessionPullChip(h, { key: `pull:${message.id}:${id}`, props: { id } }),
 							]),

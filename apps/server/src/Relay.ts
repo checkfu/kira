@@ -1,0 +1,156 @@
+import { MAX_KEYS, packView, readFromMachine, readFromPage, unpackView } from "@kira/wire/Machine"
+import type { Size, ToMachine, ToPage } from "@kira/wire/Machine"
+
+/**
+ * The relay between one machine's line and the pages showing its terminals.
+ * It decides who is sent what, and nothing else: it holds no sockets and
+ * keeps no bytes. The Machine object gives it the lines it has.
+ *
+ * The rules it keeps:
+ *
+ * - A page's keys and resizes reach the machine only when the gate said the
+ *   page may steer. A page that only watches is never heard.
+ * - A view opens when its page has said how big it draws, and the machine
+ *   is told again whenever its line comes back.
+ * - Bytes from the machine go to the one page whose view they name.
+ * - Who may watch and who may type is decided when a line opens. When that
+ *   may have changed, every line is dropped and asked for again.
+ */
+
+type Message = string | Uint8Array
+
+/** The machine's line. */
+export interface MachineLine {
+	readonly send: (message: Message) => void
+	readonly close: (reason: string) => void
+}
+
+/** A page showing one terminal. */
+export interface PageLine {
+	readonly view: number
+	readonly terminal: string
+	readonly steer: boolean
+	/** The size the page last said, once it has said one. */
+	readonly size: Size | null
+	readonly send: (message: Message) => void
+	readonly resized: (size: Size) => void
+	readonly close: (reason: string) => void
+}
+
+export interface Lines {
+	readonly machine: () => MachineLine | undefined
+	readonly pages: () => ReadonlyArray<PageLine>
+}
+
+const toMachine = (line: MachineLine, words: ToMachine) => line.send(JSON.stringify(words))
+const toPage = (line: PageLine, words: ToPage) => line.send(JSON.stringify(words))
+
+const open = (line: MachineLine, page: PageLine, size: Size) =>
+	toMachine(line, {
+		_tag: "open",
+		view: page.view,
+		terminal: page.terminal,
+		steer: page.steer,
+		...size,
+	})
+
+export const makeRelay = (lines: Lines) => ({
+	/** The machine's line is up: every page hears so, and every open view is asked for again. */
+	machineJoined: () => {
+		const machine = lines.machine()
+		if (machine === undefined) {
+			return
+		}
+		for (const page of lines.pages()) {
+			toPage(page, { _tag: "state", online: true, steer: page.steer })
+			if (page.size !== null) {
+				open(machine, page, page.size)
+			}
+		}
+	},
+	/** The machine's line is gone: pages stay, and wait for it. */
+	machineLeft: () => {
+		if (lines.machine() !== undefined) {
+			return
+		}
+		for (const page of lines.pages()) {
+			toPage(page, { _tag: "state", online: false, steer: page.steer })
+		}
+	},
+	machineSaid: (message: Message) => {
+		if (typeof message !== "string") {
+			const unpacked = unpackView(message)
+			lines
+				.pages()
+				.find((page) => page.view === unpacked?.view)
+				?.send(unpacked?.bytes ?? new Uint8Array())
+			return
+		}
+		const words = readFromMachine(message)
+		const page = lines.pages().find((each) => each.view === words?.view)
+		if (words === undefined || page === undefined) {
+			return
+		}
+		if (words._tag === "sized") {
+			toPage(page, { _tag: "sized", cols: words.cols, rows: words.rows })
+			return
+		}
+		toPage(page, { _tag: "ended", reason: words.reason })
+		page.close(words.reason)
+	},
+	pageJoined: (page: PageLine) => {
+		toPage(page, { _tag: "state", online: lines.machine() !== undefined, steer: page.steer })
+	},
+	pageSaid: (page: PageLine, message: Message) => {
+		const machine = lines.machine()
+		if (typeof message !== "string") {
+			// keys: only from a page that may steer, and only into a view that is open
+			if (page.steer && page.size !== null && message.length <= MAX_KEYS) {
+				machine?.send(packView(page.view, message))
+			}
+			return
+		}
+		const size = readFromPage(message)
+		if (size === undefined) {
+			return
+		}
+		const next = { cols: size.cols, rows: size.rows }
+		if (page.size === null) {
+			page.resized(next)
+			if (machine !== undefined) {
+				open(machine, page, next)
+			}
+			return
+		}
+		if (page.steer) {
+			page.resized(next)
+			if (machine !== undefined) {
+				toMachine(machine, { _tag: "resize", view: page.view, ...next })
+			}
+		}
+	},
+	pageLeft: (page: PageLine) => {
+		const machine = lines.machine()
+		if (page.size !== null && machine !== undefined) {
+			toMachine(machine, { _tag: "close", view: page.view })
+		}
+	},
+	/**
+	 * What let these lines open may no longer hold: a machine revoked, a
+	 * person removed, a session archived. Every line closes. Whoever still
+	 * may comes back through the gate, which decides again.
+	 */
+	drop: (reason: string) => {
+		for (const page of lines.pages()) {
+			page.close(reason)
+		}
+		lines.machine()?.close(reason)
+	},
+	/** The board has something new for the machine. */
+	poke: () => {
+		const machine = lines.machine()
+		if (machine !== undefined) {
+			toMachine(machine, { _tag: "poke" })
+		}
+	},
+})

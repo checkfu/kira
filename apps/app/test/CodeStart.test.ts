@@ -3,12 +3,27 @@ import { Locator } from "effect/ui/testing"
 import { Command } from "effect/ui"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
+import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
 import { StartSession, StartSessionEvents } from "../src/CodeStart.ts"
+import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 
-// Starting a session, driven as a person drives it: it starts on the agents' host, and
-// nowhere else.
+// Starting a session, driven as a person drives it: on the agents' host where there is one, or on
+// one of the person's own machines that is online. With neither, it says what a person can do.
+
+const BEA = "bea@example.com"
+const STUDIO = `machine_${"a".repeat(32)}`
+const LAPTOP = `machine_${"b".repeat(32)}`
+const machine = (id: string, name: string, owner: string, online = true) => ({
+	id,
+	name,
+	owner,
+	connectedAt: 1,
+	lastSeenAt: 1,
+	revokedAt: null,
+	online,
+})
 
 /** The start, with what comes back from it left aside: a scene matches it by its arguments. */
 const answered = Command.match({ onSuccess: () => "started", onFailure: () => "failed" })
@@ -17,9 +32,11 @@ const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 const start = () => HtmlScene.make(StartSession, { project: null, from: null })
 
 describe("starting a session", () => {
-	it("starts on the agents' host when there is one, on its first model", () => {
+	it("starts on the agents' host when there is one, on its first model, with no machine needed", () => {
 		scene((s) => {
-			s.loaded("projects", [])
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
 				.loaded("models", ["sonnet", "other"])
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
@@ -43,21 +60,110 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("offers no way to start before the agents' host is connected, and no machine to connect", () => {
+	it("with a host and no machine, offers no choice of where it runs: there is one place", () => {
 		scene((s) => {
-			s.loaded("projects", [])
-				// no host is set up here: the home's Getting started says how, not a machine to connect
-				.loadFailed("models", "No host is set up.")
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				// someone else's machine is not one of yours to run on
+				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.expect(HtmlLocator.role("button", { name: /Runs on/u }))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("status"))
+				.toBeAbsent()
+				.expectNone()
+		})
+	})
+
+	it("with no host and one machine, starts what was typed there with the tool picked, and warns of nothing", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [
+					machine(LAPTOP, "Ada's laptop", "ada@example.com"),
+					machine(STUDIO, "Studio", BEA),
+				])
+				.loaded("projects", [])
+				// no host is set up here: the server answers no models
+				.loaded("models", [])
+				// nothing says a host is missing: Code works on the machine
+				.expect(HtmlLocator.role("status"))
+				.toBeAbsent()
+				.expect(Locator.text("CHECKFU_URL"))
+				.toBeAbsent()
+				// the composer is a component of its own: what it emits when a person sends
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Fix the login bug",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					StartCode.make({
+						prompt: "Fix the login bug",
+						project: null,
+						machine: STUDIO,
+						harness: "claude-code",
+						askedIn: null,
+					}).pipe(answered),
+				)
+				.resolve(StartCode, { id: "code_1" })
+				// and tells its page, which takes the person there
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+			// who can read it and who types is said as on the host
+			s.expect(HtmlLocator.role("note")).toHaveText(
+				/watch the terminal\. Only you can type in it\./u,
+			)
+		})
+	})
+
+	it("with no host and no machine, says what to do: connect a machine first, or set up the host", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				// someone else's machine is not somewhere of yours to run a session
+				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
+				.loaded("projects", [])
+				.loaded("models", [])
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^Sessions start once the agents' host is connected: whoever runs this workspace sets where it is and the key to it\.$/u,
+					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector, with the coding tools signed in there\.Connect a machineOr set up the agents' host for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again\. The README says how\.$/u,
 				)
-				.expect(HtmlLocator.role("region", { name: "Connect a machine" }))
+				.expect(HtmlLocator.role("link", { name: "Connect a machine" }))
+				.toHaveAttribute("href", codeMachinesHref())
+				// and nothing to type in until there is somewhere to run it
+				.expect(HtmlLocator.role("textbox"))
 				.toBeAbsent()
-				.expect(Locator.text("herdr"))
+				.expectNone()
+		})
+	})
+
+	it("with a host that could not be reached, says so, not that there is none", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loadFailed("models", "The agent host answered 404")
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(
+					/^The agents' host could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector\.Connect a machine$/u,
+				)
+				.expect(Locator.text("CHECKFU_URL"))
 				.toBeAbsent()
-				.expect(Locator.text("connector"))
-				.toBeAbsent()
+				.expectNone()
+		})
+	})
+
+	it("with no host and a machine that is offline, says to run the connector there", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA, false)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(
+					/^Studio is offline\. Run the Kira connector there and a session can start on it\.MachinesOr set up the agents' host/u,
+				)
+				.expect(HtmlLocator.role("link", { name: "Machines" }))
+				.toHaveAttribute("href", codeMachinesHref())
 				.expectNone()
 		})
 	})

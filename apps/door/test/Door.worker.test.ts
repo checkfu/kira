@@ -79,19 +79,19 @@ describe("the agent door, to someone who has not signed in", () => {
 		assert.strictEqual(sent.length, 0)
 	})
 
-	it("has no way in for a machine: its line reaches nothing, whatever it carries", async () => {
+	it("keeps a machine's line shut the same way", async () => {
 		const { sent, ask } = setUp()
 		const answer = await ask("/machine/line", { headers: { authorization: "Bearer made-up" } })
-		assert.isTrue(answer.status >= 400)
+		assert.strictEqual(answer.status, 401)
 		assert.strictEqual(sent.length, 0)
 	})
 
-	it("says where its sign-in is, for an app and for nothing else", async () => {
+	it("says where its sign-in is, for an app and for a machine", async () => {
 		const { ask } = setUp()
 		const app = await ask("/.well-known/oauth-protected-resource/mcp")
 		assert.strictEqual(app.status, 200)
 		const machine = await ask("/.well-known/oauth-protected-resource/machine")
-		assert.notStrictEqual(machine.status, 200)
+		assert.strictEqual(machine.status, 200)
 		const server = await ask("/.well-known/oauth-authorization-server")
 		assert.strictEqual(server.status, 200)
 	})

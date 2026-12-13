@@ -100,6 +100,12 @@ export const handlers = (
 	/** An import was confirmed or stopped: its job may have work, or a key to erase. */
 	importMoved: (id: string) => Effect.Effect<void> = () => Effect.void,
 	/**
+	 * Which of these machines have their line up. The board does not know: a
+	 * line is held outside it, by whoever holds the board. Unsaid, none is up.
+	 */
+	linesUp: (machines: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>> = () =>
+		Effect.succeed(new Set()),
+	/**
 	 * Whether this workspace has an agents' host. Whoever holds the board
 	 * starts the runs of the sessions that wait for one; without a host,
 	 * hosted sessions are refused in words.
@@ -459,6 +465,14 @@ export const handlers = (
 				open: board.pullRequests.open(),
 				seen: board.pullRequests.told(),
 			})),
+		CodeStart: ({ session, key, askedIn }, { headers }) =>
+			change("CodeStart", headers, (actor) => {
+				// started from a message: one that still stands, as the board has it, not as the caller says
+				if (askedIn !== undefined) {
+					standingMessage(askedIn)
+				}
+				return board.code.start(session, actor, key, askedIn ?? null)
+			}),
 		CodeHost: ({ session, key, askedIn }, { headers }) =>
 			Effect.andThen(
 				hosting(headers),
@@ -474,6 +488,8 @@ export const handlers = (
 				hosting(headers),
 				change("CodeRetry", headers, (actor) => board.code.retry(id, actor, key)),
 			),
+		CodeTerminal: ({ id }, { headers }) =>
+			read("CodeTerminal", headers, (actor) => board.code.terminalOf(id, actor)),
 		CodeEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("CodeEdit", headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
@@ -750,6 +766,18 @@ export const handlers = (
 			change("StarSet", headers, (actor) =>
 				on ? board.stars.star(type, id, actor) : board.stars.unstar(type, id, actor),
 			),
+		Machines: (_, { headers }) =>
+			Effect.flatMap(
+				read("Machines", headers, (actor) => board.machines.all(actor)),
+				(machines) =>
+					Effect.map(linesUp(machines.map((each) => each.id)), (up) =>
+						machines.map((machine) => ({ ...machine, online: up.has(machine.id) })),
+					),
+			),
+		MachineRename: ({ id, name }, { headers }) =>
+			change("MachineRename", headers, (actor) => board.machines.rename(id, name, actor)),
+		MachineRevoke: ({ id }, { headers }) =>
+			change("MachineRevoke", headers, (actor) => board.machines.revoke(id, actor)),
 		NotificationsGet: (_, { headers }) =>
 			read("NotificationsGet", headers, (actor) => board.notices.settings(actor.for ?? actor.by)),
 		NotificationsSet: ({ browser }, { headers }) =>

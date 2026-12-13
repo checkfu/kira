@@ -1,0 +1,133 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
+import { GetDoor } from "../src/settings/Door.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// The Machines screen on a real board in memory: where a person adds somewhere of their own to
+// run sessions, names it, and takes it away.
+
+const STUDIO = `machine_${"a".repeat(32)}`
+const BOX = `machine_${"b".repeat(32)}`
+const ADA = "ada@example.com"
+
+/** The door's address, which the server gives and the board does not: none, as in local dev. */
+const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
+
+const Page = Html.component({
+	name: "Page",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => CodeMachinesPage(h, { key: "page", props: {} }),
+				}),
+		}),
+})
+
+describe("The Machines screen", () => {
+	it("with none connected, says what can be: this computer, or any machine or container that runs the connector", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"No machine is connected yet. Connect this computer, or any machine or container that runs the connector, to run Code sessions there on the coding tools signed in on it.",
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("region", { name: "Connect a machine" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("lists several of a person's machines, each with whether it is up, and lets only its owner rename or disconnect one", async () => {
+		const { layer } = world(
+			(board) => {
+				board.people.invite(ADA, person(BEA, 1))
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.machines.connect({ id: BOX, name: "Build box" }, person(BEA, 3))
+				board.machines.connect(
+					{ id: `machine_${"c".repeat(32)}`, name: "Ada's laptop" },
+					person(ADA, 4),
+				)
+			},
+			[],
+			undefined,
+			undefined,
+			[STUDIO],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const studio = HtmlLocator.role("region", { name: "Studio" })
+			yield* page
+				.expect(Locator.inside(studio, HtmlLocator.role("img", { name: "Online" })))
+				.toExist()
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Build box" }),
+						HtmlLocator.role("img", { name: "Offline" }),
+					),
+				)
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Rename" })).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toHaveCount(2)
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("region", { name: "Ada's laptop" }),
+						HtmlLocator.role("button"),
+					),
+				)
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("renames one in its place, and disconnects one", async () => {
+		const { board, layer } = world((board) => {
+			board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			board.machines.connect({ id: BOX, name: "Build box" }, person(BEA, 3))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Studio" }),
+					HtmlLocator.role("button", { name: "Rename" }),
+				),
+			)
+			const name = HtmlLocator.role("textbox", { name: "Name of Studio" })
+			yield* page.expect(name).toHaveValue("Studio")
+			yield* page.type(name, "Desk")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* page.expect(HtmlLocator.role("region", { name: "Desk" })).toExist()
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Build box" }),
+					HtmlLocator.role("button", { name: "Disconnect" }),
+				),
+			)
+			yield* page.expect(HtmlLocator.role("region", { name: "Build box" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		assert.deepStrictEqual(
+			board.machines.of(BEA).map((machine) => machine.name),
+			["Desk"],
+		)
+	})
+})

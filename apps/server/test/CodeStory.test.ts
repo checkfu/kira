@@ -64,7 +64,9 @@ describe("a coding session asked for in a channel", () => {
 				})
 				const api = yield* RpcTest.makeClient(Api).pipe(
 					Effect.provide(
-						Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, true))),
+						Api.toLayer(
+							Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
+						),
 					),
 				)
 				const asBea = { headers: { [ACTOR_HEADER]: BEA } }

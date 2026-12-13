@@ -121,6 +121,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		findIssue,
 		findProject,
 
+		machineFor,
 		onHost,
 		personNamed,
 		botNamed,
@@ -201,12 +202,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 		if (command === "CodeStart") {
-			// It runs for its person on the workspace's model keys, so it waits for that person
-			// unless they said this agent need not ask; and always when its words may be from
-			// outside, or it has started many today.
+			// It runs for its person, on the workspace's model keys or as their own tool on their
+			// machine, so it waits for that person unless they said this agent need not ask; and
+			// always when its words may be from outside, or it has started many today.
 			const given = decode(Acts.CodeStart.input, input)
-			// on the agents' host, and nowhere else: anything other is refused in words
-			onHost(given)
+			// on the host there is no machine; what is said of where it runs follows from that
+			const tool = onHost(given)
+			const machine = tool === null ? undefined : machineFor(actor.for, given.machine)
 			const issue = given.issue === undefined ? undefined : findIssue(given.issue)
 			// the project named, or the one its issue is in
 			const project =
@@ -242,28 +244,38 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}
 			const name = board.botName(actor.by) ?? "This agent"
 			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			// what is held is what runs: the machine by its id, the prompt whole
+			const held = machine === undefined ? given : { ...given, machine: machine.id }
 			const approval = board.approvals.ask(
 				{
 					id: call.newId("approval"),
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${name} asks to start a coding session for ${whose} on Kira's host, on the workspace's model keys. Only ${whose} can answer.`,
-					// what is held is what runs: the prompt whole
-					held: { command, input: JSON.stringify(given), key },
+					why:
+						machine === undefined
+							? `${name} asks to start a coding session for ${whose} on Kira's host, on the workspace's model keys. Only ${whose} can answer.`
+							: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
+					held: { command, input: JSON.stringify(held), key },
 					// who asked is read from this message as the card is read (cards), never stored as words
 					...(given.askedIn === undefined ? {} : { askedIn: given.askedIn }),
 					shown: [
-						"Runs on: Kira's host",
-						`Model: ${given.model ?? "the host's first"}`,
-						// what a yes sends out of Kira, said where the yes is given
-						SENT_TO_HOST,
-						// a project with a repository: a yes lets the session push a branch there
-						...(project === undefined || project.repo === null ? [] : [pushesTo(project.repo)]),
-						// a project with vaults: a yes gives the session their secrets
-						...(project === undefined || project.vaults === null
-							? []
-							: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+						...(machine === undefined
+							? [
+									"Runs on: Kira's host",
+									`Model: ${given.model ?? "the host's first"}`,
+									// what a yes sends out of Kira, said where the yes is given
+									SENT_TO_HOST,
+									// a project with a repository: a yes lets the session push a branch there
+									...(project === undefined || project.repo === null
+										? []
+										: [pushesTo(project.repo)]),
+									// a project with vaults: a yes gives the session their secrets
+									...(project === undefined || project.vaults === null
+										? []
+										: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+								]
+							: [`Machine: ${machine.name}`, `Tool: ${tool ?? ""}`, `Folder: the machine's own`]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
 						...(issue === undefined
 							? []
@@ -278,7 +290,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
+				machine === undefined
+					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`
+					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
 			)
 		}
 		if (command === "CodeSay") {
