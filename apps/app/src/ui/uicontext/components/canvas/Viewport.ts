@@ -1,0 +1,1579 @@
+import { designArchive, readPaste } from "./Clipboard.ts"
+import { Component, Mount, type View } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Queue, Schema, Stream } from "effect"
+import * as Agent from "../agent/Agent.ts"
+import { Menu } from "../Menu.ts"
+import { isTypingTarget } from "../PageKeys.ts"
+import { sx, visuallyHidden } from "../Sx.ts"
+import { color, corner, density, elevation, font, motion, space, weight, family, stroke, leading } from "../tokens.stylex.ts"
+import { touchArea } from "../touch.stylex.ts"
+import { boxToScreen, type Camera, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
+import { canvasColor } from "./canvas.stylex.ts"
+import { defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
+import { type Box, box, boxFromPoints, center, inkPath, intersects, type Point, round, union } from "./Geometry.ts"
+import { cornersOnScreen, handlePoints, marqueeCandidates } from "./Hit.ts"
+import { spacingBar, spacingLabel, spacingTargets, spacingValue, spacingZones } from "./Spacing.ts"
+import { GRID_COLOR, GRID_FILL_OPACITY, GRID_LINE_OPACITY, gridPaths } from "./LayoutGrid.ts"
+import { dropGuide, guideOnScreen, markLabel, RULER, rulerMarks, rulerStep } from "./Rulers.ts"
+import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type PathNode, indexScene, isConnector, isHidden, isLocked, type SceneIndex, selectionBounds, type Shape, topmost } from "./Scene.ts"
+import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
+import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
+import {
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, previewOf, showsTextBar, visiblePaints, wireOnScreen,
+} from "./Viewport.core.ts"
+import { TextBar } from "./TextBar.ts"
+import { paintImage } from "./Paint.ts"
+import { outlinesData, outlinesOf, pathData } from "./Path.ts"
+import { countLabel, labels, withNotes } from "../Locale.ts"
+import { viewportLabels } from "../locale/en/viewport.ts"
+
+const { t } = labels(viewportLabels)
+
+// CanvasViewport: the infinite canvas every canvas product starts from. It draws a scene of shapes
+// (frames, shapes, text, sticky notes, ink, connectors, images, components) on a dotted plane, and
+// owns everything about looking and pointing: the camera, hover, the selection box with its resize
+// and rotate handles, marquee selection, smart guides, Alt measurements, drawing with each tool,
+// text editing in place, collaborators' cursors and selections, comment pins and prototype wires.
+//
+// Navigation: Space-drag, middle-drag or the hand tool pans; two-finger scroll pans; pinch or
+// Mod-scroll zooms at the cursor; Shift+0 is 100%, Shift+1 fits everything, Shift+2 fits the
+// selection, Mod+= and Mod+- step the zoom. Pan and zoom follow the input frame by frame: the
+// camera is a pure value in the Model and the plane moves by a transform alone.
+//
+// Selection: click selects the shape under the pointer (a top-level frame's children directly),
+// Shift adds or removes, Mod selects the deepest shape, a drag on empty space draws a marquee,
+// Enter selects the children and Shift+Enter the parent, double-click enters a group or edits text.
+//
+// The app owns the scene, the selection and the tool: every change is a request it applies (with
+// `applyChanges` and `History` from Scene.ts and History.ts) and passes back through props.
+
+// --- the pointer, wheel and keys, in a mount -------------------------------------------------------
+
+type TrackMessage = CanvasViewportMessage
+
+/**
+ * A collaborator's cursor glides to each position it's told, whatever the update rate: a critically
+ * damped spring, stepped once a frame, so a cursor heard ten times a second moves as smoothly as one
+ * heard sixty. It moves in canvas coordinates, so panning and zooming stay instant. With reduced
+ * motion it jumps.
+ */
+const GlideCursor = /* @__PURE__ */ Mount.make(
+	"CanvasViewport.GlideCursor",
+	{ args: { x: Schema.Number, y: Schema.Number, cx: Schema.Number, cy: Schema.Number, zoom: Schema.Number } },
+	(node: HTMLElement, first, changes) =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const reduce = window.matchMedia("(prefers-reduced-motion: reduce)")
+				let target = first
+				const pos = { x: first.x, y: first.y }
+				const vel = { x: 0, y: 0 }
+				let frame = 0
+				let last = 0
+				const draw = () => {
+					node.style.transform = `translate(${round((pos.x - target.cx) * target.zoom, 1)}px, ${round((pos.y - target.cy) * target.zoom, 1)}px)`
+					node.style.opacity = "1"
+				}
+				const step = (now: number) => {
+					const dt = Math.min(0.05, last === 0 ? 1 / 60 : (now - last) / 1000)
+					last = now
+					// ω = 12: settles in about a third of a second without overshoot
+					const w = 12
+					for (const axis of ["x", "y"] as const) {
+						const accel = w * w * (target[axis] - pos[axis]) - 2 * w * vel[axis]
+						vel[axis] += accel * dt
+						pos[axis] += vel[axis] * dt
+					}
+					draw()
+					const resting = Math.abs(target.x - pos.x) < 0.05 && Math.abs(target.y - pos.y) < 0.05 && Math.hypot(vel.x, vel.y) < 0.5
+					if (resting) {
+						pos.x = target.x
+						pos.y = target.y
+						vel.x = vel.y = 0
+						draw()
+						frame = 0
+						last = 0
+					} else frame = requestAnimationFrame(step)
+				}
+				const to = (next: typeof first) => {
+					target = next
+					if (reduce.matches) {
+						pos.x = next.x
+						pos.y = next.y
+						draw()
+						return
+					}
+					draw()
+					if (frame === 0) frame = requestAnimationFrame(step)
+				}
+				draw()
+				return { to, stop: () => cancelAnimationFrame(frame) }
+			}),
+			({ stop }) => Effect.sync(stop),
+		).pipe(
+			Effect.andThen(({ to }) => Stream.runForEach(changes, (next) => Effect.sync(() => to(next)))),
+			Effect.as(Component.noop),
+		),
+)
+
+/** The image files dropped or pasted: on the clipboard a copied image comes as an item, not a file. */
+const filesIn = (data: DataTransfer | null): ReadonlyArray<File> => {
+	if (data === null) return []
+	return data.files.length > 0 ? [...data.files] : [...data.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => f !== null)
+}
+const isSvgFile = (f: File) => f.type === "image/svg+xml" || /\.svg$/iu.test(f.name)
+/** Pictures to place as images; an SVG comes in as layers instead. */
+const imagesIn = (data: DataTransfer | null) => filesIn(data).filter((f) => f.type.startsWith("image/") && !isSvgFile(f))
+const svgsIn = (data: DataTransfer | null) => filesIn(data).filter(isSvgFile)
+/** An SVG file's drawing as layers from outside, named after the file. */
+const readSvg = (file: File, done: (shapes: ReadonlyArray<Shape>) => void) => {
+	void file.text().then((text) => {
+		const pasted = readPaste({ html: "", text: "", svg: text, name: file.name.replace(/\.svg$/iu, "") })
+		if (pasted?._tag === "Layers") done(pasted.shapes)
+	})
+}
+
+type ReadImage = { readonly name: string; readonly src: string; readonly w: number; readonly h: number; readonly preview?: { readonly size: number; readonly type: string } }
+
+/**
+ * Reads an image file into an address the canvas can draw, with its natural size; one without a
+ * size is drawn 300 square. When the app stores pictures (`uploads`) the address is a local preview,
+ * so the scene, its undo and its saves hold a short address, never the picture; otherwise the
+ * picture is read in whole.
+ */
+const readImage = (file: File, preview: boolean, done: (image: ReadImage) => void) => {
+	// a copied image comes as "image.png"
+	const base = file.name.replace(/\.[^.]+$/u, "")
+	const name = base === "" || base === "image" ? "Pasted image" : base
+	const sized = (src: string, extra: Partial<ReadImage> = {}, failed = () => {}) => {
+		const img = new Image()
+		img.onload = () => done({ name, src, w: img.naturalWidth || 300, h: img.naturalHeight || 300, ...extra })
+		img.onerror = failed
+		img.src = src
+	}
+	if (preview) {
+		const src = URL.createObjectURL(file)
+		sized(src, { preview: { size: file.size, type: file.type } }, () => URL.revokeObjectURL(src))
+		return
+	}
+	const reader = new FileReader()
+	reader.onload = () => sized(String(reader.result))
+	reader.readAsDataURL(file)
+}
+
+/**
+ * The key a shortcut names. Shift+digit arrives as "!" or ")", and on a Mac Alt+A as "å": read
+ * those from the key's code.
+ */
+const keyOf = (e: KeyboardEvent) => {
+	if (e.shiftKey && /^Digit\d$/u.test(e.code)) return e.code.slice(5)
+	if (e.altKey && /^Key[A-Z]$/u.test(e.code)) return e.code.slice(3).toLowerCase()
+	if (e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight")) return e.code === "BracketLeft" ? "[" : "]"
+	return e.key
+}
+
+/**
+ * Follows the pointer, the wheel, the keys and the viewport's size. Moves and wheel deltas are
+ * folded into one message per animation frame, so the Model changes at most once a frame however
+ * fast the input arrives. The pointer is captured on press, so a drag keeps tracking outside.
+ */
+const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node: HTMLElement) =>
+	Stream.callback<TrackMessage>((queue) =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const offer = (message: TrackMessage) => Queue.offerUnsafe(queue, message)
+				const local = (event: { clientX: number; clientY: number }) => {
+					const rect = node.getBoundingClientRect()
+					return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+				}
+				const mods = (event: MouseEvent | KeyboardEvent) => ({ shift: event.shiftKey, alt: event.altKey, mod: event.metaKey || event.ctrlKey })
+				const targetOf = (event: Event) => {
+					const el = (event.target as Element | null)?.closest?.("[data-shape]")
+					return el === null || el === undefined ? null : el.getAttribute("data-shape")
+				}
+				const ui = (event: Event) => (event.target as Element | null)?.closest?.("[data-canvas-ui]") != null
+				let pressed: number | null = null
+				let lastMove: PointerEvent | null = null
+				let pendingMove: PointerEvent | null = null
+				let frame = 0
+				const flush = () => {
+					frame = 0
+					if (pendingMove !== null) {
+						const e = pendingMove
+						pendingMove = null
+						offer(CanvasViewportMessage.MovedPointer({ ...local(e), target: pressed === null ? targetOf(e) : hitAt(e), pressed: pressed !== null, ...mods(e) }))
+					}
+					if (wheel.dx !== 0 || wheel.dy !== 0) {
+						offer(CanvasViewportMessage.ScrolledWheel({ ...wheel.at, dx: wheel.dx, dy: wheel.dy, zoom: wheel.zoom }))
+						wheel.dx = 0; wheel.dy = 0
+					}
+				}
+				const schedule = () => { if (frame === 0) frame = requestAnimationFrame(flush) }
+				// while captured, the event target is the viewport: find what's under the pointer instead
+				const hitAt = (e: PointerEvent) => {
+					const el = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-shape]")
+					return el === null || el === undefined || !node.contains(el) ? null : el.getAttribute("data-shape")
+				}
+				let minimap: Element | null = null
+				let lastPress = { x: 0, y: 0, t: -Infinity, n: 0 }
+				const onMinimap = (e: PointerEvent) => {
+					const rect = minimap!.getBoundingClientRect()
+					offer(CanvasViewportMessage.PressedMinimap({ x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }))
+				}
+				const down = (e: PointerEvent) => {
+					const map = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
+					if (map !== null && e.button === 0) {
+						e.preventDefault()
+						minimap = map
+						pressed = e.pointerId
+						node.setPointerCapture(e.pointerId)
+						onMinimap(e)
+						return
+					}
+					if (ui(e) || pressed !== null) return
+					if (e.button === 2) { offer(CanvasViewportMessage.OpenedMenu({ target: targetOf(e), mod: e.metaKey || e.ctrlKey })); return }
+					if (e.button !== 0 && e.button !== 1) return
+					e.preventDefault()
+					// a press focuses the canvas for its keys without the keyboard's focus ring
+					node.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+					pressed = e.pointerId
+					node.setPointerCapture(e.pointerId)
+					const handle = (e.target as Element | null)?.closest?.("[data-handle]")?.getAttribute("data-handle") ?? null
+					const label = (e.target as Element | null)?.closest?.("[data-label]") != null
+					// pointer events carry no click count: a press near the last one, soon after, counts up
+					const near = Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 && e.timeStamp - lastPress.t < 450
+					lastPress = { x: e.clientX, y: e.clientY, t: e.timeStamp, n: near ? lastPress.n + 1 : 1 }
+					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...mods(e) }))
+				}
+				const move = (e: PointerEvent) => {
+					if (pressed !== null && e.pointerId !== pressed) return
+					lastMove = e
+					if (minimap !== null) { onMinimap(e); return }
+					if (pressed === null && ui(e)) return
+					pendingMove = e
+					schedule()
+				}
+				const up = (e: PointerEvent) => {
+					if (e.pointerId !== pressed) return
+					if (minimap !== null) { minimap = null; pressed = null; return }
+					if (pendingMove !== null) { cancelAnimationFrame(frame); flush() }
+					pressed = null
+					offer(CanvasViewportMessage.ReleasedPointer({ ...local(e), target: hitAt(e), ...mods(e) }))
+				}
+				const cancel = (e: PointerEvent) => {
+					if (e.pointerId !== pressed) return
+					pressed = null
+					minimap = null
+					pendingMove = null
+					offer(CanvasViewportMessage.CancelledPointer())
+				}
+				const leave = () => { if (pressed === null) offer(CanvasViewportMessage.LeftViewport()) }
+				const wheel = { dx: 0, dy: 0, zoom: false, at: { x: 0, y: 0 } }
+				const onWheel = (e: WheelEvent) => {
+					if (ui(e) && (e.target as Element).closest("[data-canvas-scroll]") != null) return
+					e.preventDefault()
+					const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? node.clientHeight : 1
+					const zoom = e.ctrlKey || e.metaKey
+					// a burst switching between zoom and pan starts a new message
+					if (zoom !== wheel.zoom && (wheel.dx !== 0 || wheel.dy !== 0)) flush()
+					wheel.zoom = zoom
+					wheel.at = local(e)
+					wheel.dx += (e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX) * scale
+					wheel.dy += (e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY) * scale
+					schedule()
+				}
+				let hovered = false
+				const enter = () => { hovered = true }
+				const exit = () => { hovered = false }
+				// keys reach the canvas while it has focus, or while the pointer is over it and no field
+				// has the caret: shortcuts work with the inspector focused, as people expect. An app that
+				// marks the region around the canvas and its panels (`data-canvas-keys`) sends it the keys
+				// pressed on the panels too, all but those that work the focused control
+				const panel = () => {
+					const focused = document.activeElement
+					const region = node.closest("[data-canvas-keys]")
+					return region !== null && focused !== null && focused !== document.body && region.contains(focused) && focused.closest("[role=dialog], [role=menu], [role=listbox]") === null
+				}
+				const active = () => node.contains(document.activeElement) || hovered || panel()
+				const controlKey = (e: KeyboardEvent) => e.key === " " || e.key === "Enter" || e.key === "Tab" || e.key === "Escape" || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End"
+				const handled = (e: KeyboardEvent) => {
+					const mod = e.metaKey || e.ctrlKey
+					if (e.key === " " || e.key === "Backspace" || e.key === "Delete" || e.key.startsWith("Arrow") || e.key === "Escape" || e.key === "Enter") return true
+					// Tab steps through layers while one is selected and the canvas has focus; otherwise it leaves
+					if (e.key === "Tab" && !mod && !e.altKey && document.activeElement === node && node.getAttribute("data-selected") !== "0") return true
+					if (mod && /^[zydgacx=+\-0[\]]$/iu.test(e.key)) return true
+					if (e.shiftKey && /^[012]$/u.test(e.code.replace(/^Digit/u, ""))) return true
+					return false
+				}
+				// Mod+V waits a moment for the paste it starts: an image on the clipboard becomes a layer,
+				// copied layers paste back, other text becomes a text layer, and anything else pastes the
+				// canvas's own copy, also when no paste event comes
+				let pasting = 0
+				const pasteKey = (e: KeyboardEvent) => CanvasViewportMessage.PressedKey({ key: e.key, repeat: false, ...mods(e) })
+				const keydown = (e: KeyboardEvent) => {
+					if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target) || !active()) return
+					if ((e.target as Element | null)?.closest?.("[data-canvas-ui]") != null && e.key !== " ") return
+					if (!node.contains(document.activeElement) && !hovered && controlKey(e)) return
+					if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
+						clearTimeout(pasting)
+						const key = pasteKey(e)
+						pasting = window.setTimeout(() => { pasting = 0; offer(key) }, 150)
+						return
+					}
+					if (handled(e)) e.preventDefault()
+					remodify(e)
+					offer(CanvasViewportMessage.PressedKey({ key: keyOf(e), repeat: e.repeat, ...mods(e) }))
+				}
+				const paste = (e: ClipboardEvent) => {
+					if (pasting === 0) return
+					const images = imagesIn(e.clipboardData)
+					const svgs = svgsIn(e.clipboardData)
+					// text that holds layers or an SVG wins over a picture of them
+					const html = e.clipboardData?.getData("text/html") ?? ""
+					const read = e.clipboardData === null ? null : readPaste({ html, text: e.clipboardData.getData("text/plain"), svg: e.clipboardData.getData("image/svg+xml") })
+					const pasted = read?._tag === "Layers" || (images.length === 0 && svgs.length === 0) ? read : null
+					// another design app's layers: read once the reader loads, or pasted as what else came with them
+					const archive = designArchive(html)
+					if (archive !== null) {
+						clearTimeout(pasting)
+						pasting = 0
+						e.preventDefault()
+						const fallback = () => { if (pasted !== null) offer(pasted._tag === "Layers" ? CanvasViewportMessage.PastedLayers({ shapes: pasted.shapes, outside: true }) : CanvasViewportMessage.PastedText({ text: pasted.text })) }
+						void import("./DesignPaste.ts").then(
+							({ designShapes }) => offer(CanvasViewportMessage.PastedLayers({ shapes: designShapes(archive), outside: true, source: "a design app" })),
+						).catch(fallback)
+						return
+					}
+					if (images.length === 0 && svgs.length === 0 && pasted === null) return
+					clearTimeout(pasting)
+					pasting = 0
+					e.preventDefault()
+					if (pasted === null && svgs.length > 0) svgs.forEach((file) => readSvg(file, (shapes) => offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true }))))
+					if (pasted !== null) offer(pasted._tag === "Layers" ? CanvasViewportMessage.PastedLayers({ shapes: pasted.shapes, ...(pasted.outside === true && { outside: true }), ...(pasted.source !== undefined && { source: pasted.source }) }) : CanvasViewportMessage.PastedText({ text: pasted.text }))
+					else images.forEach((file, i) => readImage(file, node.dataset.uploads !== undefined, (image) => offer(CanvasViewportMessage.DroppedImage({ ...image, x: 0, y: 0, at: false, index: i }))))
+				}
+				const dragover = (e: DragEvent) => {
+					if (![...(e.dataTransfer?.types ?? [])].includes("Files")) return
+					e.preventDefault()
+					if (e.dataTransfer !== null) e.dataTransfer.dropEffect = "copy"
+				}
+				const drop = (e: DragEvent) => {
+					const images = imagesIn(e.dataTransfer)
+					const svgs = svgsIn(e.dataTransfer)
+					if (images.length === 0 && svgs.length === 0) return
+					e.preventDefault()
+					const at = local(e)
+					svgs.forEach((file) => readSvg(file, (shapes) => offer(CanvasViewportMessage.PastedLayers({ shapes, outside: true, ...at }))))
+					images.forEach((file, i) => readImage(file, node.dataset.uploads !== undefined, (image) => offer(CanvasViewportMessage.DroppedImage({ ...image, ...at, at: true, index: i }))))
+				}
+				// Shift, Alt or Mod pressed or let go mid-drag changes the gesture now, not at the next move
+				const remodify = (e: KeyboardEvent) => {
+					if (pressed === null || lastMove === null || (e.key !== "Shift" && e.key !== "Alt" && e.key !== "Meta" && e.key !== "Control")) return
+					offer(CanvasViewportMessage.MovedPointer({ ...local(lastMove), target: hitAt(lastMove), pressed: true, ...mods(e) }))
+				}
+				const keyup = (e: KeyboardEvent) => {
+					remodify(e)
+					if (e.key === " " || e.key === "Alt" || e.key === "Shift") offer(CanvasViewportMessage.ReleasedKey({ key: e.key }))
+				}
+				const blur = () => {
+					offer(CanvasViewportMessage.ReleasedKey({ key: " " }))
+					offer(CanvasViewportMessage.ReleasedKey({ key: "Alt" }))
+				}
+				// Safari's own pinch: cancel it so the page doesn't zoom; the wheel carries ctrlKey for it elsewhere
+				const gesture = (e: Event) => e.preventDefault()
+				const observer = new ResizeObserver(() => offer(CanvasViewportMessage.MeasuredViewport({ w: node.clientWidth, h: node.clientHeight })))
+				observer.observe(node)
+				node.addEventListener("pointerdown", down)
+				node.addEventListener("pointermove", move)
+				node.addEventListener("pointerup", up)
+				node.addEventListener("pointercancel", cancel)
+				node.addEventListener("pointerleave", leave)
+				node.addEventListener("pointerenter", enter)
+				node.addEventListener("pointerleave", exit)
+				node.addEventListener("wheel", onWheel, { passive: false })
+				node.addEventListener("gesturestart", gesture)
+				node.addEventListener("auxclick", gesture)
+				document.addEventListener("keydown", keydown)
+				document.addEventListener("keyup", keyup)
+				document.addEventListener("paste", paste)
+				node.addEventListener("dragover", dragover)
+				node.addEventListener("drop", drop)
+				window.addEventListener("blur", blur)
+				return () => {
+					cancelAnimationFrame(frame)
+					observer.disconnect()
+					node.removeEventListener("pointerdown", down)
+					node.removeEventListener("pointermove", move)
+					node.removeEventListener("pointerup", up)
+					node.removeEventListener("pointercancel", cancel)
+					node.removeEventListener("pointerleave", leave)
+					node.removeEventListener("pointerenter", enter)
+					node.removeEventListener("pointerleave", exit)
+					node.removeEventListener("wheel", onWheel)
+					node.removeEventListener("gesturestart", gesture)
+					node.removeEventListener("auxclick", gesture)
+					clearTimeout(pasting)
+					document.removeEventListener("keydown", keydown)
+					document.removeEventListener("keyup", keyup)
+					document.removeEventListener("paste", paste)
+					node.removeEventListener("dragover", dragover)
+					node.removeEventListener("drop", drop)
+					window.removeEventListener("blur", blur)
+				}
+			}),
+			(cleanup) => Effect.sync(cleanup),
+		),
+	),
+)
+
+const DraftRef = /* @__PURE__ */ Html.ref("CanvasViewport.draft", "textarea")
+const silent = () => Component.noop
+
+const px = (n: number) => `${round(n, 3)}px`
+
+const pulse = stylex.keyframes({ "0%": { opacity: 1 }, "50%": { opacity: 0.45 }, "100%": { opacity: 1 } })
+
+const styles = stylex.create({
+	root: {
+		position: "relative",
+		overflow: "hidden",
+		width: "100%",
+		height: "100%",
+		minHeight: 240,
+		backgroundColor: canvasColor.stage,
+		touchAction: "none",
+		userSelect: "none",
+		WebkitUserSelect: "none",
+		overscrollBehavior: "none",
+		// a ring inside the edge when the keyboard brings focus here; none for a click
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
+		fontFamily: family.sans,
+		color: color.fg,
+	},
+	select: { cursor: "default" },
+	hand: { cursor: "grab" },
+	grabbing: { cursor: "grabbing" },
+	cross: { cursor: "crosshair" },
+	text: { cursor: "text" },
+	comment: { cursor: "cell" },
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	plane: { position: "absolute", left: 0, top: 0, width: 0, height: 0, transformOrigin: "0 0" },
+	// until the canvas knows its size the camera isn't fitted yet: show nothing rather than a jump
+	unmeasured: { visibility: "hidden" },
+	layer: { position: "absolute", inset: 0, pointerEvents: "none" },
+	shape: { position: "absolute", boxSizing: "border-box", transformOrigin: "center" },
+	clip: { overflow: "hidden" },
+	textBody: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 },
+	// fixed shape: a sticky note is drawn on the canvas, the same paper in every theme
+	sticky: { boxSizing: "border-box", padding: 16, boxShadow: "0 1px 2px rgb(0 0 0 / 0.12), 0 6px 16px -6px rgb(0 0 0 / 0.25)", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" },
+	svg: { position: "absolute", overflow: "visible", pointerEvents: "none" },
+	hit: { pointerEvents: "stroke" },
+	hitFill: { pointerEvents: "fill" },
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	shapeSvg: { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" },
+	labelHalo: { fill: canvasColor.stage, pointerEvents: "all" },
+	labelHit: { pointerEvents: "all" },
+	labelText: { pointerEvents: "all", userSelect: "none" },
+	// a followed view glides between the positions it's told, as the person's cursor does
+	// eslint-disable-next-line no-restricted-syntax -- a steady glide timed to how often positions arrive, not a UI duration
+	following: { transitionProperty: { default: "transform", "@media (prefers-reduced-motion: reduce)": "none" }, transitionDuration: "420ms", transitionTimingFunction: "linear" },
+	editorLabel: { textAlign: "center", backgroundColor: canvasColor.stage, borderRadius: `calc(${corner.tag} - 2px)` },
+	componentSet: { outlineWidth: 1, outlineStyle: "dashed", outlineColor: canvasColor.component, outlineOffset: 0, borderRadius: `calc(${corner.tag} - 2px)` },
+	image: { backgroundSize: "cover", backgroundPosition: "center" },
+	// a picture the app is still storing shows through a veil
+	uploading: { "::after": { content: '""', position: "absolute", inset: 0, backgroundColor: color.panel, opacity: 0.45, pointerEvents: "none" } },
+	overlay: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" },
+	handle: { pointerEvents: "all" },
+	guideX: { pointerEvents: "stroke", cursor: "ew-resize" },
+	guideY: { pointerEvents: "stroke", cursor: "ns-resize" },
+	ruler: { position: "absolute", overflow: "hidden", backgroundColor: color.panel, color: color.muted, userSelect: "none", touchAction: "none" },
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	rulerTop: { top: 0, left: 0, right: 0, height: 20, borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: color.line, cursor: "ns-resize" },
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	rulerLeft: { top: 0, left: 0, bottom: 0, width: 20, borderRightWidth: 1, borderRightStyle: "solid", borderRightColor: color.line, cursor: "ew-resize" },
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	rulerCorner: { top: 0, left: 0, width: 20, height: 20, borderRightWidth: 1, borderBottomWidth: 1, borderRightStyle: "solid", borderBottomStyle: "solid", borderRightColor: color.line, borderBottomColor: color.line },
+	rulerSvg: { position: "absolute", inset: 0, width: "100%", height: "100%", fontSize: font.xxs, fill: "currentColor" },
+	label: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 0,
+		top: 0,
+		maxWidth: 400,
+		overflow: "hidden",
+		whiteSpace: "nowrap",
+		textOverflow: "ellipsis",
+		fontSize: font.xs,
+		lineHeight: leading.body,
+		color: { default: canvasColor.frameLabel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
+		pointerEvents: "auto",
+		cursor: "default",
+	},
+	labelSelected: { color: { default: canvasColor.selection, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": canvasColor.selection } } },
+	labelComponent: { color: { default: canvasColor.component, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": canvasColor.component } } },
+	labelAgent: { color: { default: canvasColor.agent, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": canvasColor.agent } }, fontWeight: weight.medium },
+	generating: {
+		animationName: { default: pulse, "@media (prefers-reduced-motion: reduce)": "none" },
+		animationDuration: motion.pulse,
+		animationIterationCount: "infinite",
+		animationTimingFunction: motion.easeInOut,
+	},
+	pill: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 0,
+		top: 0,
+		translate: "-50% 0",
+		paddingInline: 5,
+		borderRadius: `calc(${corner.tag} - 2px)`,
+		fontSize: font.xs,
+		lineHeight: leading.body,
+		fontVariantNumeric: "tabular-nums",
+		whiteSpace: "nowrap",
+		color: canvasColor.selectionFg,
+		backgroundColor: canvasColor.selection,
+		pointerEvents: "none",
+	},
+	pillGuide: { backgroundColor: canvasColor.guide },
+	pillMeasure: { backgroundColor: canvasColor.measure },
+	pillComponent: { backgroundColor: canvasColor.component },
+	pillCenter: { translate: "-50% -50%" },
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	cursor: { position: "absolute", left: 0, top: 0, pointerEvents: "none", willChange: "transform", opacity: 0 },
+	cursorTag: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 14,
+		top: 16,
+		paddingInline: space.sm,
+		paddingBlock: space.xxs,
+		borderRadius: corner.pill,
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+		lineHeight: leading.body,
+		whiteSpace: "nowrap",
+		color: canvasColor.selectionFg,
+	},
+	pinInitials: { "::before": { content: "attr(data-initials)" } },
+	review: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 0,
+		top: 0,
+		display: "flex",
+		gap: space.xxs,
+		padding: space.xxs,
+		translate: "-100% 6px",
+		borderRadius: corner.control,
+		backgroundColor: color.overlay,
+		boxShadow: elevation.menu,
+		pointerEvents: "auto",
+	},
+	reviewButton: {
+		height: { default: `calc(${density.control} - 8px)`, "@media (pointer: coarse)": density.control },
+		paddingInline: space.sm,
+		borderWidth: 0,
+		borderRadius: corner.tag,
+		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		color: color.fg,
+		fontFamily: "inherit",
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		scale: { default: 1, ":active": motion.press },
+		transitionProperty: "scale",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.ease,
+	},
+	reviewKeep: {
+		backgroundColor: { default: canvasColor.agent, "@media (hover: hover) and (pointer: fine)": { default: canvasColor.agent, ":hover": canvasColor.agent } },
+		color: canvasColor.selectionFg,
+	},
+	// fixed shape: a comment pin on the canvas keeps its teardrop in every theme
+	pin: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 0,
+		top: 0,
+		display: "grid",
+		placeItems: "center",
+		width: 28,
+		height: 28,
+		padding: 0,
+		borderWidth: 2,
+		borderStyle: "solid",
+		borderColor: color.panel,
+		borderStartStartRadius: 14,
+		borderStartEndRadius: 14,
+		borderEndEndRadius: 14,
+		borderEndStartRadius: 2,
+		translate: "0 -100%",
+		color: canvasColor.selectionFg,
+		fontFamily: "inherit",
+		fontSize: font.xs,
+		fontWeight: weight.semibold,
+		boxShadow: elevation.raised,
+		cursor: "pointer",
+		pointerEvents: "auto",
+		transitionProperty: "scale",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.ease,
+		scale: { default: 1, ":active": motion.press },
+		transformOrigin: "0 100%",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: stroke.focusGap,
+		"::before": { content: "''", position: "absolute", inset: `min(-6px, ${touchArea.reach})` },
+	},
+	pinActive: { scale: 1.15 },
+	pinResolved: { opacity: 0.55 },
+	editor: {
+		position: "absolute",
+		// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+		left: 0,
+		top: 0,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		resize: "none",
+		overflow: "hidden",
+		backgroundColor: "transparent",
+		outline: "none",
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		transformOrigin: "0 0",
+		pointerEvents: "auto",
+		caretColor: canvasColor.selection,
+	},
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
+	textBar: { position: "absolute", left: 0, top: 0 },
+	editorSticky: { textAlign: "center", padding: space.xl, boxSizing: "border-box" },
+	chrome: {
+		position: "absolute",
+		insetInlineEnd: space.lg,
+		// a narrow canvas keeps the bottom for the tools: the zoom moves to the top
+		bottom: { default: space.lg, "@container (max-width: 639px)": "auto" },
+		top: { default: "auto", "@container (max-width: 639px)": space.lg },
+		display: "flex",
+		alignItems: "flex-end",
+		// stacked, so the corner stays narrow beside a centred toolbar
+		flexDirection: "column",
+		gap: space.md,
+		pointerEvents: "none",
+	},
+	zoom: {
+		display: "flex",
+		alignItems: "center",
+		height: density.control,
+		padding: space.xxs,
+		borderRadius: corner.control,
+		backgroundColor: color.overlay,
+		boxShadow: elevation.raised,
+		pointerEvents: "auto",
+	},
+	// the level keeps one width from 10% to 999%, so the buttons beside it stay under a pointer
+	// that presses them again and again
+	zoomLevel: { display: "flex", justifyContent: "center", minInlineSize: "4.5rem", fontVariantNumeric: "tabular-nums" },
+	zoomButton: {
+		display: "grid",
+		placeItems: "center",
+		width: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: corner.tag,
+		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
+		color: color.muted,
+		fontSize: font.base,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		transitionProperty: "scale",
+		transitionDuration: motion.fast,
+		scale: { default: 1, ":active": motion.press },
+	},
+	minimap: {
+		display: { default: "block", "@container (max-width: 560px)": "none" },
+		overflow: "hidden",
+		width: 176,
+		height: 120,
+		borderRadius: corner.control,
+		backgroundColor: color.overlay,
+		boxShadow: elevation.raised,
+		pointerEvents: "auto",
+		cursor: "pointer",
+		touchAction: "none",
+	},
+	host: { containerType: "size", position: "relative", width: "100%", height: "100%", minHeight: 0 },
+})
+
+/** A person's color, deepened so white text on it reads at 4.5:1 whatever the hue. */
+const deepen = (tone: string) => `color-mix(in oklab, ${tone} 72%, black)`
+
+const dyn = stylex.create({
+	transform: (transform: string) => ({ transform }),
+	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates
+	place: (left: string, top: string, width: string, height: string) => ({ left, top, width, height }),
+	turn: (rotate: string) => ({ rotate }),
+	look: (backgroundImage: string, outlineWidth: string, outlineStyle: "solid" | "dashed" | "dotted" | "none", outlineColor: string, outlineOffset: string, boxShadow: string, borderRadius: string, opacity: string, filter: string) =>
+		({ backgroundImage, outlineWidth, outlineStyle, outlineColor, outlineOffset, boxShadow, borderRadius, opacity, filter }),
+	type: (fontFamily: string, fontSize: string, fontWeight: string, lineHeight: string, letterSpacing: string, textAlign: "left" | "center" | "right", color: string) =>
+		({ fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, textAlign, color }),
+	deco: (fontStyle: "normal" | "italic", textDecorationLine: "none" | "underline" | "line-through") => ({ fontStyle, textDecorationLine }),
+	dots: (backgroundImage: string, backgroundSize: string, backgroundPosition: string) => ({ backgroundImage, backgroundSize, backgroundPosition }),
+	image: (backgroundImage: string) => ({ backgroundImage }),
+	tint: (backgroundColor: string) => ({ backgroundColor }),
+	at: (transform: string) => ({ transform }),
+	max: (maxWidth: string) => ({ maxWidth }),
+	fade: (opacity: string) => ({ opacity }),
+	padTop: (paddingTop: string) => ({ paddingTop }),
+})
+
+/** A shape's top fill as CSS: what a label sitting on it knocks out its line with. */
+/**
+ * A whiteboard's neutral paints follow the scheme: its paper (white) turns to the panel and its ink
+ * (near-black) to the foreground in dark mode, so frames and plain text don't glare or vanish. Every
+ * other color is the person's choice and stays as picked.
+ */
+const boardCss = (hex: string, opacity = 1) => {
+	const c = parseHex(hex)
+	if (c === null) return toCss(hex, opacity)
+	const gray = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) < 12
+	if (gray && Math.min(c.r, c.g, c.b) > 245 && opacity === 1) return `light-dark(${toCss(hex)}, ${color.panel})`
+	if (gray && Math.max(c.r, c.g, c.b) < 48) return `light-dark(${toCss(hex, opacity)}, ${color.fg})`
+	return toCss(hex, opacity)
+}
+type Css = (hex: string, opacity?: number) => string
+
+const backgroundColorOf = (shape: Shape, css: Css = toCss) => {
+	const fill = visiblePaints(shape.fills).at(-1)
+	return fill === undefined ? null : css(fill.color, fill.opacity ?? 1)
+}
+
+/** Stacked fills as one CSS background: the last paint is on top. */
+const backgroundOf = (shape: Shape, css: Css = toCss) => {
+	const fills = visiblePaints(shape.fills)
+	if (fills.length === 0) return "none"
+	return [...fills].reverse().map((f) => paintImage(f, css)).join(", ")
+}
+
+const strokeOf = (shape: Shape, css: Css = toCss) => {
+	const stroke = visiblePaints(shape.strokes)[0]
+	const width = shape.strokeWidth ?? 1
+	if (stroke === undefined || width <= 0) return { width: "0px", style: "none" as const, color: "transparent", offset: "0px" }
+	return { width: `${width}px`, style: shape.dash ?? "solid", color: css(stroke.color, stroke.opacity ?? 1), offset: `${-width}px` }
+}
+
+const effectsOf = (shape: Shape) => {
+	const effects = (shape.effects ?? []).filter((e) => e.visible !== false)
+	const shadows = effects.filter((e) => e.kind !== "blur").map((e) => `${e.kind === "inner-shadow" ? "inset " : ""}${e.x}px ${e.y}px ${e.blur}px ${e.spread}px ${toCss(e.color)}`)
+	const blur = effects.find((e) => e.kind === "blur")
+	return { shadow: shadows.length === 0 ? "none" : shadows.join(", "), filter: blur === undefined ? "none" : `blur(${blur.blur}px)` }
+}
+
+const cursorFor = (props: CanvasViewportProps, model: CanvasViewportModel) => {
+	if (model.gesture._tag === "Panning") return styles.grabbing
+	if (model.space || props.tool === "hand") return styles.hand
+	if (props.tool === "text") return styles.text
+	if (props.tool === "comment") return styles.comment
+	if (props.tool !== "select" && props.tool !== "laser") return styles.cross
+	return styles.select
+}
+
+const connectorPath = (a: Point, b: Point, route: Shape["route"]) => {
+	if (route === "elbow") {
+		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
+			const mx = (a.x + b.x) / 2
+			return { d: `M${a.x} ${a.y} L${mx} ${a.y} L${mx} ${b.y} L${b.x} ${b.y}`, last: { x: mx, y: b.y } }
+		}
+		const my = (a.y + b.y) / 2
+		return { d: `M${a.x} ${a.y} L${a.x} ${my} L${b.x} ${my} L${b.x} ${b.y}`, last: { x: b.x, y: my } }
+	}
+	if (route === "curved") {
+		const dx = Math.max(40, Math.abs(b.x - a.x) / 2)
+		const c1 = { x: a.x + dx * Math.sign(b.x - a.x || 1), y: a.y }
+		const c2 = { x: b.x - dx * Math.sign(b.x - a.x || 1), y: b.y }
+		return { d: `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`, last: c2 }
+	}
+	return { d: `M${a.x} ${a.y} L${b.x} ${b.y}`, last: a }
+}
+
+type H = Html.H<CanvasViewportMessage>
+
+// the text bar's size, to keep it inside the view
+const TEXT_BAR_H = 32
+const TEXT_BAR_W = 520
+const textBarKeys: ReadonlySet<string> = new Set(["b", "i", "u"])
+
+/** One shape and what's inside it, placed relative to its parent at `ox`, `oy`. */
+const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number, preview: ReadonlyMap<string, Shape>, editing: string | null, sketch?: boolean, ground: string | null = null): View.Content<CanvasViewportMessage> | null => {
+	const s = preview.get(shape.id) ?? shape
+	if (s.hidden === true) return null
+	const kids = index.children.get(s.id) ?? []
+	const attrs = { "data-shape": s.id }
+	const board = sketch !== undefined
+	const css: Css = board ? boardCss : toCss
+	if (isConnector(s)) {
+		const [a0, b0] = connectorEnds({ ...index, byId: new Map([...index.byId, ...preview]) }, s)
+		const a = { x: a0.x - ox, y: a0.y - oy }, b = { x: b0.x - ox, y: b0.y - oy }
+		const stroke = visiblePaints(s.strokes)[0]
+		const width = s.strokeWidth ?? 2
+		const ink = css(stroke === undefined ? defaultInk : stroke.color, stroke?.opacity ?? 1)
+		const via = connectorVia(s)?.map((p) => ({ x: p.x - ox, y: p.y - oy }))
+		const path = routePath(a, b, s.route, via)
+		const dash = s.dash === "dashed" ? `${width * 3} ${width * 2}` : s.dash === "dotted" ? `0 ${width * 2}` : undefined
+		const heads = [
+			headPath(s.startHead ?? "none", path.after, a, width),
+			headPath(s.endHead ?? (s.kind === "arrow" ? "arrow" : "none"), path.before, b, width),
+		].filter((head) => head.d !== "")
+		const text = editing === s.id ? "" : s.text ?? ""
+		const size = s.font?.size ?? 16
+		const label = text === "" ? null : labelBox(text, size)
+		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
+			h.path.attrs({ d: path.d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 10)), ...sx(styles.hit) }),
+			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, a, b, s.route, 1, via) : path.d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
+			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
+			label !== null && h.g.key("label").children(
+				h.rect.attrs({ x: String(round(path.mid.x - label.w / 2)), y: String(round(path.mid.y - label.h / 2)), width: String(round(label.w)), height: String(round(label.h)), rx: "4", ...(ground === null ? sx(styles.labelHalo) : { fill: ground, ...sx(styles.labelHit) }) }),
+				h.svgText.attrs({ x: String(round(path.mid.x)), y: String(round(path.mid.y - ((label.lines.length - 1) * size * 1.25) / 2)), "text-anchor": "middle", "dominant-baseline": "central", fill: ink, "font-size": String(size), "font-family": s.font?.family ?? "inherit", ...sx(styles.labelText) })
+					.children(label.lines.map((line, i) => h.tspan.key(`l${i}`).attrs({ x: String(round(path.mid.x)), dy: i === 0 ? "0" : `${size * 1.25}` }).children(line))),
+			),
+		)
+	}
+	const rotation = s.rotation ?? 0
+	const place = dyn.place(px(s.x - ox), px(s.y - oy), px(s.w), px(s.h))
+	const turn = rotation === 0 ? null : dyn.turn(`${rotation}deg`)
+	if (s.kind === "draw") {
+		const stroke = visiblePaints(s.strokes)[0]
+		const width = s.strokeWidth ?? 2
+		const d = inkPath(s.points ?? [])
+		const ink = css(stroke === undefined ? defaultInk : stroke.color, stroke?.opacity ?? 1)
+		// a whiteboard's pen draws a filled outline that swells and thins with speed
+		const outline = board && s.highlight !== true
+		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, place, turn), viewBox: `0 0 ${Math.max(1, s.w)} ${Math.max(1, s.h)}`, preserveAspectRatio: "none", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
+			h.path.attrs({ d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 8)), "stroke-linecap": "round", ...sx(styles.hit) }),
+			outline
+				? h.path.attrs({ d: inkOutline(s.points ?? [], inkSize(width)), fill: ink, stroke: "none" })
+				: h.path.attrs({ d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke" }),
+		)
+	}
+	if (s.kind === "path" && s.path !== undefined) {
+		const d = outlinesData(outlinesOf(s))
+		const fill = outlinesOf(s).some((p) => p.closed) ? visiblePaints(s.fills).at(-1) : undefined
+		const stroke = visiblePaints(s.strokes).at(-1)
+		const width = s.strokeWidth ?? (stroke === undefined ? 0 : 1)
+		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, place, turn), viewBox: `0 0 ${Math.max(1, s.w)} ${Math.max(1, s.h)}`, preserveAspectRatio: "none", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
+			h.path.attrs({ d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 8)), "vector-effect": "non-scaling-stroke", ...sx(styles.hit) }),
+			h.path.attrs({
+				d, fill: fill === undefined ? "none" : css(fill.color, fill.opacity ?? 1), ...(s.fillRule === "evenodd" && { "fill-rule": "evenodd" }), stroke: stroke === undefined || width <= 0 ? "none" : css(stroke.color, stroke.opacity ?? 1),
+				"stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke", ...(fill !== undefined && sx(styles.hitFill)),
+			}),
+		)
+	}
+	// a whiteboard draws boxes, ellipses and diamonds as paths: hand-drawn, hatched or both
+	if ((s.kind === "rect" || s.kind === "ellipse" || s.kind === "diamond") && (board || s.kind === "diamond" || (s.fillStyle ?? "solid") !== "solid")) {
+		const paths = shapePaths(s, sketch === true)
+		const fill = visiblePaints(s.fills)[0]
+		const ink = visiblePaints(s.strokes)[0]
+		const width = s.strokeWidth ?? (ink === undefined ? 0 : 1)
+		const fillCss = fill === undefined ? null : css(fill.color, fill.opacity ?? 1)
+		const hatch = paths.hatch !== "" && fillCss !== null
+		const dash = s.dash === "dashed" ? `${width * 3} ${width * 2.5}` : s.dash === "dotted" ? `0 ${width * 2.2}` : undefined
+		const clip = `clip-${s.id}`
+		return h.div.key(s.id).attrs({ ...attrs, ...sx(styles.shape, place, turn, s.opacity !== undefined && dyn.fade(String(s.opacity))) }).children(
+			h.svg.attrs({ "aria-hidden": "true", viewBox: `0 0 ${round(Math.max(1, s.w))} ${round(Math.max(1, s.h))}`, ...sx(styles.shapeSvg) }).children(
+				hatch && h.defs.children(h.clipPath.attrs({ id: clip }).children(h.path.attrs({ d: paths.area }))),
+				fillCss !== null && !hatch && h.path.attrs({ d: paths.area, fill: fillCss, stroke: "none" }),
+				hatch && h.path.attrs({ d: paths.hatch, fill: "none", stroke: fillCss, "stroke-width": String(Math.max(1, Math.min(2, width / 2 + 0.5))), "stroke-linecap": "round", "clip-path": `url(#${clip})` }),
+				ink !== undefined && width > 0 && h.path.attrs({ d: paths.stroke, fill: "none", stroke: css(ink.color, ink.opacity ?? 1), "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
+			),
+			kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch, ground)),
+		)
+	}
+	const fx = effectsOf(s)
+	const stroke = strokeOf(s, css)
+	const radiusValue = s.kind === "ellipse" ? "50%" : px(s.radius ?? 0)
+	const look = s.kind === "group" ? null : dyn.look(
+		s.kind === "text" ? "none" : backgroundOf(s, css), stroke.width, stroke.style, stroke.color, stroke.offset, s.kind === "sticky" ? "0 1px 2px rgb(0 0 0 / 0.12), 0 6px 16px -6px rgb(0 0 0 / 0.25)" : fx.shadow,
+		radiusValue, String(s.opacity ?? 1), fx.filter,
+	)
+	const font = s.font ?? defaultFont
+	const textColor = s.kind === "sticky" ? inkOn(s.fills?.[0]?.color ?? defaultSticky) : css(visiblePaints(s.fills)[0]?.color ?? defaultInk, visiblePaints(s.fills)[0]?.opacity ?? 1)
+	const type = s.kind === "text" || s.kind === "sticky"
+		? dyn.type(`${font.family}, ${"Inter, ui-sans-serif, system-ui, sans-serif"}`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" ? "center" : font.align, textColor)
+		: null
+	const deco = s.kind === "text" && (font.italic === true || (font.decoration ?? "none") !== "none") ? decoOf(font) : null
+	const body = s.kind === "text" || s.kind === "sticky"
+		? editing === s.id ? null : h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
+		: null
+	return h.div.key(s.id).attrs({
+		...attrs,
+		...(s.kind === "component" || s.kind === "instance" ? { "data-kind": s.kind } : {}),
+		...sx(
+			styles.shape, place, turn, look, type, deco,
+			s.clip && styles.clip,
+			s.kind === "sticky" && styles.sticky,
+			s.componentSet && styles.componentSet,
+			// a picture among the fills covers the box, as an image layer's does
+			(s.kind === "image" || visiblePaints(s.fills).some((f) => f.image !== undefined)) && styles.image,
+			s.kind === "image" && s.uploading === true && styles.uploading,
+			s.kind === "image" && s.src !== undefined && dyn.image(`url("${s.src.replaceAll("\"", "%22")}")`),
+		),
+	}).children(body, kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch, s.kind === "frame" ? backgroundColorOf(s, css) ?? ground : ground)))
+}
+
+const decoOf = (font: { readonly italic?: boolean | undefined; readonly decoration?: "none" | "underline" | "strike" | undefined }) =>
+	dyn.deco(font.italic === true ? "italic" : "normal", font.decoration === "underline" ? "underline" : font.decoration === "strike" ? "line-through" : "none")
+
+/** The four corners of a shape's box, turned with it, in screen units. */
+const polygon = (points: ReadonlyArray<Point>) => points.map((p) => `${round(p.x, 1)},${round(p.y, 1)}`).join(" ")
+
+// a curved arrow for the rotate zones; StyleX types list cursor keywords only, so the url passes as one
+const rotateCursor = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M7 15a6 6 0 1 0 2-8.5L7 8' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M7 15a6 6 0 1 0 2-8.5L7 8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M6 4v4h4' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E\") 12 12, crosshair" as "alias"
+const handleStyles = stylex.create({
+	n: { cursor: "ns-resize" }, s: { cursor: "ns-resize" }, e: { cursor: "ew-resize" }, w: { cursor: "ew-resize" },
+	ne: { cursor: "nesw-resize" }, sw: { cursor: "nesw-resize" }, nw: { cursor: "nwse-resize" }, se: { cursor: "nwse-resize" },
+	rotate: { cursor: rotateCursor },
+	link: { cursor: "crosshair" },
+})
+
+/** The selection's box, its eight handles and the rotate zones beyond the corners. */
+const SelectionBox = (h: H, camera: Camera, b: Box, rotation: number, options: { readonly resizable: boolean; readonly rotatable: boolean; readonly link: boolean }) => {
+	const corners = cornersOnScreen(camera, b, rotation)
+	const c = toScreen(camera, center(b))
+	const at = handlePoints(camera, b, rotation)
+	const edgeLine = (name: HandleName, a: Point, z: Point) =>
+		h.line.key(`edge-${name}`).attrs({ x1: String(a.x), y1: String(a.y), x2: String(z.x), y2: String(z.y), stroke: "transparent", "stroke-width": "8", "data-handle": name, ...sx(styles.handle, handleStyles[name]) })
+	return h.g.key("selection").children(
+		h.polygon.attrs({ points: polygon(corners), fill: "none", stroke: "currentColor", "stroke-width": "1.5" }),
+		options.resizable && [
+			edgeLine("n", corners[0]!, corners[1]!), edgeLine("e", corners[1]!, corners[2]!), edgeLine("s", corners[2]!, corners[3]!), edgeLine("w", corners[3]!, corners[0]!),
+		],
+		options.rotatable && (["nw", "ne", "se", "sw"] as const).map((name) => {
+			const p = at[name]
+			const dir = { x: p.x - c.x, y: p.y - c.y }
+			const len = Math.hypot(dir.x, dir.y) || 1
+			return h.circle.key(`rot-${name}`).attrs({ cx: String(p.x + (dir.x / len) * 10), cy: String(p.y + (dir.y / len) * 10), r: "10", fill: "transparent", "data-handle": "rotate", ...sx(styles.handle, handleStyles.rotate) })
+		}),
+		options.resizable && handles.filter((name) => name.length === 2).map((name) => {
+			const p = at[name]
+			return h.rect.key(`handle-${name}`).attrs({
+				x: String(p.x - 4), y: String(p.y - 4), width: "8", height: "8", rx: "1.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5",
+				"data-handle": name, ...sx(styles.handle, handleStyles[name]),
+			})
+		}),
+		options.link && (() => {
+			const p = at.e
+			return h.g.key("link").attrs({ "data-handle": "link", ...sx(styles.handle, handleStyles.link) }).children(
+				h.circle.attrs({ cx: String(p.x + 14), cy: String(p.y), r: "8", fill: "currentColor", stroke: "white", "stroke-width": "1.5" }),
+				h.path.attrs({ d: `M${p.x + 10} ${p.y} h8 M${p.x + 14} ${p.y - 4} v8`, stroke: "white", "stroke-width": "1.5", "stroke-linecap": "round" }),
+			)
+		})(),
+	)
+}
+
+// geometry is whole pixels; the pill says so even for a layer imported with fractions
+const formatAngle = (n: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(n)
+
+/**
+ * The pen's path while it's drawn, in screen units: the curve so far, a line on to the pointer, each
+ * node as a square, and the handles of the node being pulled.
+ */
+const PenPreview = (h: H, camera: Camera, nodes: ReadonlyArray<PathNode>, pointer: Point | null, dragging: boolean) => {
+	const screen = nodes.map((n) => {
+		const at = toScreen(camera, n)
+		const scale = (v: { readonly x: number; readonly y: number } | undefined) => v === undefined ? undefined : { x: v.x * camera.zoom, y: v.y * camera.zoom }
+		return { x: at.x, y: at.y, ...(n.in && { in: scale(n.in)! }), ...(n.out && { out: scale(n.out)! }) }
+	})
+	const last = screen[screen.length - 1]
+	const to = pointer === null ? null : toScreen(camera, pointer)
+	const square = (key: string, x: number, y: number, size: number) =>
+		h.rect.key(key).attrs({ x: String(x - size / 2), y: String(y - size / 2), width: String(size), height: String(size), fill: "white", stroke: "currentColor", "stroke-width": "1.5" })
+	return h.g.key("pen").attrs(sx(overlayTone.selection)).children(
+		h.path.key("curve").attrs({ d: pathData({ nodes: screen, closed: false }), fill: "none", stroke: "currentColor", "stroke-width": "1.5" }),
+		!dragging && last !== undefined && to !== null && h.line.key("next").attrs({ x1: String(last.x), y1: String(last.y), x2: String(to.x), y2: String(to.y), stroke: "currentColor", "stroke-width": "1", "stroke-dasharray": "4 3" }),
+		...(dragging && last?.out !== undefined
+			? [
+				h.line.key("h-in").attrs({ x1: String(last.x - last.out.x), y1: String(last.y - last.out.y), x2: String(last.x + last.out.x), y2: String(last.y + last.out.y), stroke: "currentColor", "stroke-width": "1" }),
+				h.circle.key("h-a").attrs({ cx: String(last.x - last.out.x), cy: String(last.y - last.out.y), r: "3", fill: "currentColor" }),
+				h.circle.key("h-b").attrs({ cx: String(last.x + last.out.x), cy: String(last.y + last.out.y), r: "3", fill: "currentColor" }),
+			]
+			: []),
+		...screen.map((n, i) => square(`n${i}`, n.x, n.y, i === 0 && screen.length >= 2 ? 9 : 7)),
+	)
+}
+
+/** A path open for editing: its curve, each node's handles, and the nodes, the last pressed filled. */
+/** About the width of Keep and Discard side by side */
+const REVIEW_MIN_PX = 120
+
+const PathNodes = (h: H, camera: Camera, origin: Point, nodes: ReadonlyArray<PathNode>, closed: boolean, active: number | null) => {
+	const screen = nodes.map((n) => {
+		const at = toScreen(camera, { x: origin.x + n.x, y: origin.y + n.y })
+		const scale = (v: { readonly x: number; readonly y: number } | undefined) => v === undefined ? undefined : { x: v.x * camera.zoom, y: v.y * camera.zoom }
+		return { x: at.x, y: at.y, ...(n.in && { in: scale(n.in)! }), ...(n.out && { out: scale(n.out)! }) }
+	})
+	const arm = (key: string, n: { readonly x: number; readonly y: number }, v: { readonly x: number; readonly y: number } | undefined) => v === undefined ? [] : [
+		h.line.key(`${key}-l`).attrs({ x1: String(n.x), y1: String(n.y), x2: String(n.x + v.x), y2: String(n.y + v.y), stroke: "currentColor", "stroke-width": "1" }),
+		h.circle.key(`${key}-c`).attrs({ cx: String(n.x + v.x), cy: String(n.y + v.y), r: "3.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5" }),
+	]
+	return h.g.key("path-nodes").attrs(sx(overlayTone.selection)).children(
+		h.path.key("curve").attrs({ d: pathData({ nodes: screen, closed }), fill: "none", stroke: "currentColor", "stroke-width": "1.5" }),
+		...screen.flatMap((n, i) => [...arm(`in${i}`, n, n.in), ...arm(`out${i}`, n, n.out)]),
+		...screen.map((n, i) => h.rect.key(`n${i}`).attrs({ x: String(n.x - 4), y: String(n.y - 4), width: "8", height: "8", fill: i === active ? "currentColor" : "white", stroke: "currentColor", "stroke-width": "1.5" })),
+	)
+}
+
+const GuideLines = (h: H, camera: Camera, guides: ReadonlyArray<Guide>, gaps: ReadonlyArray<Gap>) => [
+	...guides.map((g, i) => {
+		const a = toScreen(camera, g.axis === "x" ? { x: g.at, y: g.from } : { x: g.from, y: g.at })
+		const z = toScreen(camera, g.axis === "x" ? { x: g.at, y: g.to } : { x: g.to, y: g.at })
+		return h.line.key(`guide-${i}`).attrs({ x1: String(a.x), y1: String(a.y), x2: String(z.x), y2: String(z.y), stroke: "currentColor", "stroke-width": "1", "data-tone": "guide" })
+	}),
+	...gaps.map((g, i) => {
+		const a = toScreen(camera, g.axis === "x" ? { x: g.from, y: g.at } : { x: g.at, y: g.from })
+		const z = toScreen(camera, g.axis === "x" ? { x: g.to, y: g.at } : { x: g.at, y: g.to })
+		const tick = (p: Point) => g.axis === "x" ? `M${p.x} ${p.y - 4} v8` : `M${p.x - 4} ${p.y} h8`
+		return h.path.key(`gap-${i}`).attrs({ d: `M${a.x} ${a.y} L${z.x} ${z.y} ${tick(a)} ${tick(z)}`, stroke: "currentColor", "stroke-width": "1", fill: "none" })
+	}),
+]
+
+const MeasureLines = (h: H, camera: Camera, measures: ReadonlyArray<Measure>) => measures.map((m, i) => {
+	const a = toScreen(camera, m.axis === "x" ? { x: m.from, y: m.at } : { x: m.at, y: m.from })
+	const z = toScreen(camera, m.axis === "x" ? { x: m.to, y: m.at } : { x: m.at, y: m.to })
+	return h.line.key(`measure-${i}`).attrs({ x1: String(a.x), y1: String(a.y), x2: String(z.x), y2: String(z.y), stroke: "currentColor", "stroke-width": "1" })
+})
+
+/** Rulers along the top and left, marked in world units, with the dragged guide's place on its ruler. */
+const Rulers = (h: H, camera: Camera, size: { readonly w: number; readonly h: number }, guiding: { readonly axis: "x" | "y"; readonly at: number; readonly off: boolean } | null) => {
+	const { major, minor } = rulerStep(camera.zoom)
+	// `marked`: the world axis a ruler counts along. The top one counts x and makes horizontal guides.
+	const ruler = (marked: "x" | "y") => {
+		const top = marked === "x"
+		const from = camera[marked] + RULER / camera.zoom, to = camera[marked] + (top ? size.w : size.h) / camera.zoom
+		const on = (v: number) => round((v - camera[marked]) * camera.zoom, 1)
+		const ticks = rulerMarks(from, to, minor).map((v) => {
+			const long = Math.abs(v / major - Math.round(v / major)) < 1e-6
+			const p = on(v)
+			return top ? `M${p} ${long ? 10 : 15}V20` : `M${long ? 10 : 15} ${p}H20`
+		}).join("")
+		// a left label reads upwards from its mark: one too near the corner would run under it
+		const labels = rulerMarks(from, to, major).filter((v) => top || on(v) - 3 - markLabel(v).length * 6 > RULER).map((v) => {
+			const p = on(v)
+			return top
+				? h.svgText.key(`m-${v}`).attrs({ x: String(p + 3), y: "9" }).children(markLabel(v))
+				: h.svgText.key(`m-${v}`).attrs({ x: "0", y: "0", transform: `translate(9 ${p - 3}) rotate(-90)` }).children(markLabel(v))
+		})
+		const mark = guiding !== null && guiding.axis === marked && !guiding.off ? on(guiding.at) : null
+		return h.div.key(`ruler-${marked}`).attrs(sx(styles.ruler, top ? styles.rulerTop : styles.rulerLeft)).children(
+			h.svg.attrs({ "aria-hidden": "true", ...sx(styles.rulerSvg) }).children(
+				h.path.attrs({ d: ticks, stroke: "currentColor", "stroke-width": "1", fill: "none", opacity: "0.5" }),
+				labels,
+				mark !== null && h.path.attrs({ d: top ? `M${mark} 0V20` : `M0 ${mark}H20`, stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.guide) }),
+			),
+		)
+	}
+	return h.div.key("rulers").children(ruler("x"), ruler("y"), h.div.key("ruler-corner").attrs(sx(styles.ruler, styles.rulerCorner)))
+}
+
+/** What happened to a marked layer: new, changed or gone. */
+const markTone = stylex.create({
+	added: { color: color.success },
+	changed: { color: color.caution },
+	removed: { color: color.danger },
+})
+
+const overlayTone = stylex.create({
+	agent: { color: canvasColor.agent },
+	selection: { color: canvasColor.selection },
+	guide: { color: canvasColor.guide },
+	measure: { color: canvasColor.measure },
+	component: { color: canvasColor.component },
+})
+
+/** Preview shapes while a gesture moves, resizes or rotates them, so the scene follows the pointer. */
+const CanvasViewportAgent = Agent.contract({
+	component: "CanvasViewport",
+	message: CanvasViewportMessage,
+	id: (props: CanvasViewportProps) => props.agentId ?? `canvas-viewport:${props.label}`,
+	label: (_m: CanvasViewportModel, props: CanvasViewportProps) => props.label,
+	snapshot: {
+		schema: Schema.Struct({
+			shapes: Schema.Array(Schema.Struct({ id: Schema.String, kind: Schema.String, name: Schema.String, parent: Schema.NullOr(Schema.String), box: Schema.String, text: Schema.optional(Schema.String) })),
+			more: Schema.Number,
+			selection: Schema.Array(Schema.String),
+			tool: Schema.String,
+			mode: Schema.String,
+			zoom: Schema.String,
+		}),
+		from: (m: CanvasViewportModel, p: CanvasViewportProps) => ({
+			shapes: p.shapes.slice(0, 80).map((s) => ({
+				id: s.id, kind: s.kind, name: s.name, parent: s.parent ?? null, box: `${round(s.x)},${round(s.y)} ${round(s.w)}×${round(s.h)}`,
+				...(s.text !== undefined && { text: s.text.slice(0, 80) }),
+			})),
+			more: Math.max(0, p.shapes.length - 80),
+			selection: p.selection,
+			tool: p.tool,
+			mode: p.mode ?? "design",
+			zoom: zoomLabel(m.camera.zoom),
+		}),
+	},
+	choices: (_m, p: CanvasViewportProps) => p.shapes.slice(0, 200).map((s) => ({ value: s.id, label: s.name })),
+	actions: {
+		PickedShapes: { description: "Select shapes by id (an empty list clears the selection)" },
+		PickedCommand: { description: "Run a command on the selection: delete, duplicate, group, ungroup, frame, forward, backward, front, back, hide, lock, flip-x, flip-y", enabled: (_m, p) => canEdit(p) && p.selection.length > 0, consequential: (_m, _p, message: { readonly command: string }) => message.command === "delete" },
+		AddedShape: { description: "Add a shape: kind is frame, rect, ellipse, text, sticky; x, y, w, h in canvas units; text for text and sticky notes; parent is a frame id", enabled: (_m, p) => canEdit(p) },
+		NudgedSelection: { description: "Move the selection by dx, dy canvas units", enabled: (_m, p) => canEdit(p) && p.selection.length > 0 },
+		PickedZoom: { description: "Zoom: in, out, fit (everything), selection, or a factor such as 1 for 100%" },
+	},
+})
+
+/**
+ * The infinite canvas. Put it in a container with a height; it fills it.
+ *
+ *   CanvasViewport(h, { props: { label: "Flows", shapes, selection, tool },
+ *     onEmit: { RequestedSelect: ..., RequestedChange: ..., RequestedTool: ..., RequestedCommand: ... } })
+ */
+export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic).make({
+	// agents reach the canvas through the browser
+	subscriptions: ($) => [CanvasViewportAgent($)],
+	// the core decides; these run after it and put the caret in the text being edited
+	update: {
+		PressedPointer: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
+		ReleasedPointer: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
+		PressedKey: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
+		PickedTextFormat: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
+	},
+	view: (h, model) => {
+		const props = h.props
+		const index = indexScene(props.shapes)
+		const { camera, gesture } = model
+		const mode = props.mode ?? "design"
+		const edit = canEdit(props)
+		const moving = previewOf(props, index, gesture, model.dropped)
+		// a note being typed into grows with its lines as they wrap
+		const typing = model.editing === null ? undefined : index.byId.get(model.editing)
+		const preview: ReadonlyMap<string, Shape> = typing?.kind === "sticky" && props.sketch !== undefined
+			? new Map([...moving, [typing.id, { ...typing, h: Math.max(typing.h, stickyHeight(typing, model.draft)) }]])
+			: moving
+		const live: SceneIndex = preview.size === 0 ? index : indexScene(props.shapes.map((s) => preview.get(s.id) ?? s))
+		const top = index.children.get(null) ?? []
+		const view = visibleBounds(camera, model.size)
+		const spacing = gridSpacing(camera.zoom)
+		const dots = props.background !== "plain" && camera.zoom >= 0.05
+		const pixelGrid = camera.zoom >= 8
+		const bgImage = [
+			dots ? `radial-gradient(circle, ${canvasColor.dot} 1px, transparent 1.2px)` : "",
+			pixelGrid ? `linear-gradient(to right, ${canvasColor.pixel} 1px, transparent 1px), linear-gradient(to bottom, ${canvasColor.pixel} 1px, transparent 1px)` : "",
+		].filter((x) => x !== "").join(", ")
+		const ox = -camera.x * camera.zoom, oy = -camera.y * camera.zoom
+		const bgSize = [dots ? `${spacing}px ${spacing}px` : "", pixelGrid ? `${camera.zoom}px ${camera.zoom}px, ${camera.zoom}px ${camera.zoom}px` : ""].filter((x) => x !== "").join(", ")
+		const bgPos = [dots ? `${ox}px ${oy}px` : "", pixelGrid ? `${ox}px ${oy}px, ${ox}px ${oy}px` : ""].filter((x) => x !== "").join(", ")
+
+		// what the overlay outlines
+		const selection = topmost(index, props.selection).filter((id) => index.byId.has(id))
+		const selectionShape = selection.length === 1 ? live.byId.get(selection[0]!) : undefined
+		const turned = selectionShape !== undefined && (selectionShape.rotation ?? 0) !== 0 && !isConnector(selectionShape)
+		// several layers turning together keep the box they started in, turned with them
+		const turning = gesture._tag === "Rotating" && gesture.ids.length > 1 ? gesture : null
+		const selBox = turning !== null ? turning.bounds : turned ? box(selectionShape.x, selectionShape.y, selectionShape.w, selectionShape.h) : selectionBounds(live, selection)
+		const selRotation = turning !== null ? turning.angle - turning.from : turned ? selectionShape.rotation ?? 0 : 0
+		const hover = model.hover !== null && !props.selection.includes(model.hover) && gesture._tag === "Idle" ? live.byId.get(model.hover) : undefined
+		const marqueeArea = gesture._tag === "Marquee" ? boxFromPoints(gesture.start, gesture.current) : null
+		const marqueeHits = marqueeArea === null ? [] : marqueeCandidates(index, gesture._tag === "Marquee" ? gesture.scope : null).filter((s) => intersects(boundsOf(index, s), marqueeArea))
+		const measuring = (model.alt || mode === "inspect") && selBox !== null && gesture._tag === "Idle" && model.hover !== null && !props.selection.includes(model.hover)
+		const measureTarget = measuring ? live.byId.get(model.hover!) : selBox !== null && gesture._tag === "Idle" && props.measureTo !== undefined && props.measureTo !== null && !props.selection.includes(props.measureTo) ? live.byId.get(props.measureTo) : undefined
+		const measures = measureTarget === undefined || selBox === null ? [] : measureBetween(selBox, boundsOf(live, measureTarget))
+		const parentMeasure = (model.alt || mode === "inspect") && selBox !== null && gesture._tag === "Idle" && measureTarget === undefined && selection.length === 1
+			? (() => {
+				const parent = index.byId.get(index.byId.get(selection[0]!)?.parent ?? "")
+				return parent === undefined ? [] : measureBetween(selBox, box(parent.x, parent.y, parent.w, parent.h))
+			})()
+			: []
+		const resizing = gesture._tag === "Resizing" ? gesture : null
+		// while a drag moves or resizes, the distances to what's nearest
+		const hints = gesture._tag === "Moving" && gesture.started ? gesture.hints : resizing?.hints ?? []
+		const allMeasures = [...measures, ...parentMeasure, ...hints]
+		const showHandles = mode === "design" && edit && gesture._tag !== "Moving" && gesture._tag !== "PathEditing" && selection.every((id) => !isLocked(index, index.byId.get(id)!))
+		const singleConnector = selectionShape !== undefined && isConnector(selectionShape)
+		const guides = gesture._tag === "Moving" ? gesture.guides : resizing?.guides ?? []
+		const gaps = gesture._tag === "Moving" ? gesture.gaps : resizing?.gaps ?? []
+		const guiding = gesture._tag === "Guiding" ? gesture : null
+		// an auto-layout frame on its own shows its gaps and paddings to drag
+		const spacingFrame = (() => {
+			if (mode !== "design" || !edit || selection.length !== 1 || (gesture._tag !== "Idle" && gesture._tag !== "Spacing")) return undefined
+			const f = live.byId.get(selection[0]!)
+			return f?.layout !== undefined && !isLocked(index, f) ? f : undefined
+		})()
+		const gridFrames = mode === "design" && props.layoutGrids !== false ? [...live.byId.values()].filter((s) => s.grids !== undefined && s.grids.length > 0 && !isHidden(live, s) && intersects(boundsOf(live, s), view)) : []
+		const shownGuides = guiding === null ? props.guides ?? [] : dropGuide(props.guides ?? [], guiding, guiding.off)
+		const selScreen = selBox === null ? null : boxToScreen(camera, turned ? (() => {
+			const c = cornersOnScreen(camera, selBox, selRotation).map((p) => toWorld(camera, p))
+			return union(c.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })))!
+		})() : selBox)
+		// the selection's size, under it; distances' labels keep clear of it
+		const sizePill = selScreen === null || gesture._tag === "Marquee" || singleConnector ? null : (() => {
+			const label = gesture._tag === "Rotating" ? `${formatAngle(gesture.angle)}°` : `${formatSize(selBox!.w)} × ${formatSize(selBox!.h)}`
+			const size = labelSize(label)
+			return { label, box: { x: selScreen.x + selScreen.w / 2 - size.w / 2, y: selScreen.y + selScreen.h + 8, w: size.w, h: size.h } }
+		})()
+
+		const framesInView = top.filter((s) => (s.kind === "frame" || s.kind === "component") && s.hidden !== true && intersects(boundsOf(live, s), view))
+		const roomy = namedFrames(framesInView.map((f) => ({ id: f.id, ...boundsOf(live, f) })), camera.zoom, 12, props.selection)
+		const frameLabels = framesInView.filter((f) => roomy.has(f.id))
+		const peers = props.peers ?? []
+		const generating = new Set(props.generating ?? [])
+		// what an agent proposed, waiting for Keep or Discard
+		const proposals = canEdit(props) ? (props.proposals ?? []).flatMap((id) => { const s = live.byId.get(id); return s === undefined ? [] : [s] }) : []
+		const pins = (props.pins ?? [])
+		const wires = mode === "prototype" ? props.wires ?? [] : []
+		const editingShape = model.editing === null ? undefined : index.byId.get(model.editing)
+		const drop = gesture._tag === "Moving" && gesture.started ? gesture.drop : null
+		const dropShape = drop === null ? undefined : index.byId.get(drop)
+
+		// the minimap shows only once part of the board is out of view: with everything on screen it is chrome with nothing to say
+		const content = props.minimap === true ? union(top.map((s) => boundsOf(index, s))) : null
+		const allBounds = content !== null && (content.x < view.x || content.y < view.y || content.x + content.w > view.x + view.w || content.y + content.h > view.y + view.h) ? content : null
+		const mini = allBounds === null ? null : minimapFrame(allBounds)
+		const miniScale = mini === null ? 1 : Math.min(176 / mini.w, 120 / mini.h)
+
+		const announce = props.selection.length === 0 ? "Nothing selected"
+			: props.selection.length === 1 ? `${index.byId.get(props.selection[0]!)?.name ?? ""} selected`
+			: `${props.selection.length} layers selected`
+
+		return h.div.attrs(sx(styles.host)).children(h.div.attrs({
+			tabindex: "0",
+			role: "application",
+			"aria-roledescription": t(h, "viewport.canvas"),
+			"aria-label": props.label,
+			"data-canvas": "",
+			"data-tool": props.tool,
+			"data-selected": String(props.selection.length),
+			// pictures dropped and pasted become local previews the app stores
+			...(props.uploads === true && { "data-uploads": "" }),
+			...sx(styles.root, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
+		}).onMount(Track()).children(
+			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && styles.following, dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
+				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
+					.map((s) => ShapeView(h, index, s, 0, 0, preview, model.editing, props.sketch)),
+				// a new stroke draws as the pointer moves
+				gesture._tag === "Drawing" && h.svg.key("ink").attrs({ ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(props.drawStyle?.opacity !== undefined && { opacity: String(props.drawStyle.opacity) }) }).children(
+					props.sketch !== undefined && props.tool === "pen"
+						? h.path.attrs({ d: inkOutline(gesture.points, inkSize(props.drawStyle?.strokeWidth ?? 2)), fill: props.drawStyle?.stroke ?? defaultInk, stroke: "none" })
+						: h.path.attrs({
+							d: inkPath(gesture.points), fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round",
+							stroke: props.tool === "highlighter" ? "rgb(255 212 59 / 0.5)" : props.drawStyle?.stroke ?? defaultInk,
+							"stroke-width": String((props.drawStyle?.strokeWidth ?? 2) * (props.tool === "highlighter" ? 6 : 1)),
+						}),
+				),
+			),
+			// the overlay, in screen units so its lines and handles keep their size at any zoom
+			h.svg.key("overlay").attrs({ "aria-hidden": "true", ...sx(styles.overlay) }).children(
+				gridFrames.length > 0 && h.g.key("layout-grids").children(gridFrames.map((f) => {
+					const paths = gridPaths(camera, f, f.grids ?? [])
+					return h.g.key(f.id).attrs({ "data-grid": f.id }).children(
+						paths.bands !== "" && h.path.attrs({ d: paths.bands, fill: GRID_COLOR, "fill-opacity": String(GRID_FILL_OPACITY) }),
+						paths.lines !== "" && h.path.attrs({ d: paths.lines, fill: "none", stroke: GRID_COLOR, "stroke-opacity": String(GRID_LINE_OPACITY), "stroke-width": "1" }),
+					)
+				})),
+				wires.length > 0 && h.g.key("wires").attrs(sx(overlayTone.selection)).children(wires.map((w) => {
+					const wire = wireOnScreen(live, camera, w)
+					if (wire === null) return null
+					// the selected layer's link stands out; the rest step back while one is picked
+					const picked = props.selection.includes(w.from)
+					const width = picked ? "2.5" : "1.5"
+					return h.g.key(w.id).attrs({ "data-wire": w.id, opacity: props.selection.length > 0 && !picked ? "0.4" : "1" }).children(
+						h.circle.attrs({ cx: String(wire.start.x), cy: String(wire.start.y), r: "4", fill: "currentColor" }),
+						h.path.attrs({ d: wire.d, fill: "none", stroke: "currentColor", "stroke-width": width }),
+						h.path.attrs({ d: wire.head, fill: "none", stroke: "currentColor", "stroke-width": width, "stroke-linecap": "round" }),
+					)
+				})),
+				spacingFrame !== undefined && h.g.key("spacing").attrs(sx(overlayTone.guide)).children(spacingZones(live, spacingFrame).map((z, i) => {
+					const b = boxToScreen(camera, z.box)
+					// the sides the drag sets, and the one whose value it snapped to
+					const active = gesture._tag === "Spacing" && spacingTargets(gesture.handle, gesture.sides).includes(z.handle)
+					const matched = gesture._tag === "Spacing" && !active && gesture.hit !== null && spacingValue(spacingFrame, z.handle) === gesture.hit
+					// a zone too thin to aim at still gets a bar to grab
+					const bar = spacingBar(spacingFrame, z.handle)
+					const cx = b.x + b.w / 2, cy = b.y + b.h / 2
+					return h.g.key(`${z.handle}-${i}`).children(
+						(active || b.w * b.h > 0) && h.rect.attrs({ x: String(round(b.x, 1)), y: String(round(b.y, 1)), width: String(round(Math.max(0, b.w), 1)), height: String(round(Math.max(0, b.h), 1)), fill: "currentColor", opacity: active || matched ? "0.2" : "0.08" }),
+						h.rect.attrs({
+							x: String(round(bar === "v" ? cx - 3 : cx - 9, 1)), y: String(round(bar === "v" ? cy - 9 : cy - 3, 1)), width: bar === "v" ? "6" : "18", height: bar === "v" ? "18" : "6", rx: "3",
+							fill: active || matched ? "currentColor" : "white", stroke: "currentColor", "stroke-width": "1.5",
+							"data-handle": z.handle, ...sx(styles.handle, bar === "v" ? handleStyles.e : handleStyles.n),
+						}),
+						h.rect.attrs({
+							x: String(round(bar === "v" ? cx - 6 : cx - 12, 1)), y: String(round(bar === "v" ? cy - 12 : cy - 6, 1)), width: bar === "v" ? "12" : "24", height: bar === "v" ? "24" : "12", fill: "transparent",
+							"data-handle": z.handle, ...sx(styles.handle, bar === "v" ? handleStyles.e : handleStyles.n),
+						}),
+					)
+				})),
+				gesture._tag === "Linking" && h.g.key("linking").attrs(sx(overlayTone.selection)).children((() => {
+					const from = live.byId.get(gesture.from)
+					if (from === undefined) return null
+					const a = toScreen(camera, { x: from.x + from.w, y: from.y + from.h / 2 })
+					const target = gesture.to === null ? undefined : live.byId.get(gesture.to)
+					const b = target === undefined ? toScreen(camera, gesture.current) : toScreen(camera, { x: target.x, y: target.y + Math.min(target.h / 2, 80) })
+					return [
+						target !== undefined && h.polygon.attrs({ points: polygon(cornersOnScreen(camera, box(target.x, target.y, target.w, target.h), 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+						h.path.attrs({ d: connectorPath(a, b, "curved").d, fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": target === undefined ? "4 3" : "none" }),
+					]
+				})()),
+				peers.map((peer) => h.g.key(`peer-sel-${peer.id}`).children((peer.selection ?? []).map((id) => {
+					const s = live.byId.get(id)
+					if (s === undefined) return null
+					return h.polygon.key(id).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: peer.color, "stroke-width": "1.5" })
+				}))),
+				proposals.length > 0 && h.g.key("proposals").attrs(sx(overlayTone.agent)).children(proposals.map((s) =>
+					h.polygon.key(s.id).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)), fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "6 4" }))),
+				(props.marks ?? []).length > 0 && h.g.key("marks").children((props.marks ?? []).map((mark) => {
+					const s = live.byId.get(mark.id)
+					return s === undefined ? null : h.polygon.key(mark.id).attrs({ "data-mark": mark.tone, points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2", ...sx(markTone[mark.tone]) })
+				})),
+				generating.size > 0 && h.g.key("generating").attrs(sx(overlayTone.agent)).children([...generating].map((id) => {
+					const s = live.byId.get(id)
+					return s === undefined ? null : h.polygon.key(id).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)), fill: "none", stroke: "currentColor", "stroke-width": "2", ...sx(styles.generating) })
+				})),
+				dropShape !== undefined && h.polygon.key("drop").attrs({ points: polygon(cornersOnScreen(camera, box(dropShape.x, dropShape.y, dropShape.w, dropShape.h), 0)), fill: "none", stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.selection) }),
+				h.g.key("hover").attrs(sx(overlayTone.selection)).children(
+					hover !== undefined && h.polygon.attrs({ points: polygon(cornersOnScreen(camera, isConnector(hover) ? boundsOf(live, hover) : box(hover.x, hover.y, hover.w, hover.h), isConnector(hover) ? 0 : hover.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "1.5" }),
+					marqueeHits.map((s) => h.polygon.key(`mq-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "1" })),
+					selection.length > 1 && selection.map((id) => {
+						const s = live.byId.get(id)
+						return s === undefined ? null : h.polygon.key(`each-${id}`).attrs({ points: polygon(cornersOnScreen(camera, boundsOf(live, s), 0)), fill: "none", stroke: "currentColor", "stroke-width": "1" })
+					}),
+				),
+				selBox !== null && gesture._tag !== "Marquee" && h.g.key("sel").attrs(sx(selectionShape?.kind === "component" || selectionShape?.kind === "instance" ? overlayTone.component : overlayTone.selection)).children(
+					singleConnector
+						? (() => {
+							const [a, b] = connectorEnds(live, selectionShape)
+							return [a, b].map((p, i) => {
+								const s = toScreen(camera, p)
+								return h.circle.key(`end-${i}`).attrs({ cx: String(s.x), cy: String(s.y), r: "4.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5" })
+							})
+						})()
+						: SelectionBox(h, camera, selBox, selRotation, {
+							resizable: showHandles,
+							rotatable: showHandles && selection.some((id) => { const s = live.byId.get(id); return s !== undefined && !isConnector(s) }),
+							link: mode === "prototype" && selection.length === 1 && gesture._tag === "Idle",
+						}),
+				),
+				marqueeArea !== null && h.rect.key("marquee").attrs({
+					...(() => { const b = boxToScreen(camera, marqueeArea); return { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) } })(),
+					fill: "rgb(11 132 243 / 0.08)", stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.selection),
+				}),
+				gesture._tag === "Creating" && (() => {
+					const b = boxToScreen(camera, boxFromPoints(gesture.start, gesture.current))
+					const a = toScreen(camera, gesture.start), z = toScreen(camera, gesture.current)
+					// the shapes an arrow will attach to light up as it reaches them
+					const bound = [gesture.from, gesture.to].flatMap((id) => { const s = id === null ? undefined : live.byId.get(id); return s === undefined ? [] : [s] })
+					return h.g.key("creating").attrs(sx(overlayTone.selection)).children(
+						bound.map((s) => h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" })),
+						gesture.kind === "line" || gesture.kind === "arrow"
+							? h.line.attrs({ x1: String(a.x), y1: String(a.y), x2: String(z.x), y2: String(z.y), stroke: "currentColor", "stroke-width": "1.5" })
+							: gesture.kind === "diamond"
+								? h.polygon.attrs({ points: polygon([{ x: b.x + b.w / 2, y: b.y }, { x: b.x + b.w, y: b.y + b.h / 2 }, { x: b.x + b.w / 2, y: b.y + b.h }, { x: b.x, y: b.y + b.h / 2 }]), fill: "none", stroke: "currentColor", "stroke-width": "1.5" })
+							: gesture.kind === "ellipse"
+								? h.ellipse.attrs({ cx: String(b.x + b.w / 2), cy: String(b.y + b.h / 2), rx: String(b.w / 2), ry: String(b.h / 2), fill: "none", stroke: "currentColor", "stroke-width": "1.5" })
+								: h.rect.attrs({ x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h), fill: "none", stroke: "currentColor", "stroke-width": "1.5" }),
+					)
+				})(),
+				h.g.key("guides").attrs(sx(overlayTone.guide)).children(GuideLines(h, camera, guides, gaps)),
+				gesture._tag === "Moving" && gesture.started && gesture.slot !== null && (() => {
+					const a = toScreen(camera, gesture.slot.from), z = toScreen(camera, gesture.slot.to)
+					return h.line.key("slot").attrs({ x1: String(a.x), y1: String(a.y), x2: String(z.x), y2: String(z.y), stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "data-tone": "slot", ...sx(overlayTone.selection) })
+				})(),
+				h.g.key("measures").attrs(sx(overlayTone.measure)).children(MeasureLines(h, camera, allMeasures)),
+				gesture._tag === "Penning" && PenPreview(h, camera, gesture.nodes, model.pointer, gesture.dragging),
+				gesture._tag === "PathEditing" && (() => {
+					const s = live.byId.get(gesture.id)
+					return s?.path === undefined ? null : PathNodes(h, camera, s, gesture.drag?.nodes ?? s.path.nodes, s.path.closed, gesture.active)
+				})(),
+				(gesture._tag === "Lasering" || model.trail.length > 0) && h.path.key("laser").attrs({
+					d: inkPath((gesture._tag === "Lasering" ? gesture.points : model.trail).map(([x, y]) => { const s = toScreen(camera, { x, y }); return [s.x, s.y] as const })),
+					fill: "none", stroke: canvasColor.laser, "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round", opacity: gesture._tag === "Lasering" ? "0.9" : "0",
+				}),
+			),
+			// labels: frame names, the size pill, gap and distance values
+			(props.guides !== undefined || guiding !== null) && h.svg.key("guides").attrs({ "aria-hidden": "true", ...sx(styles.overlay, overlayTone.guide) }).children(
+				shownGuides.map((g, i) => {
+					const at = round(guideOnScreen(camera, g), 1)
+					const line = g.axis === "x" ? { x1: String(at), y1: "0", x2: String(at), y2: "100%" } : { x1: "0", y1: String(at), x2: "100%", y2: String(at) }
+					return h.g.key(`g-${i}`).children(
+						h.line.attrs({ ...line, stroke: "currentColor", "stroke-width": "1" }),
+						edit && props.tool === "select" && h.line.attrs({ ...line, stroke: "transparent", "stroke-width": "7", ...sx(g.axis === "x" ? styles.guideX : styles.guideY) }),
+					)
+				}),
+			),
+			props.rulers === true && Rulers(h, camera, model.size, guiding),
+			h.div.key("labels").attrs(sx(styles.layer)).children(
+				frameLabels.map((f) => {
+					const at = toScreen(camera, { x: f.x, y: f.y })
+					const width = f.w * camera.zoom
+					if (width < 24) return null
+					const selected = props.selection.includes(f.id)
+					const busy = generating.has(f.id)
+					return h.div.key(`label-${f.id}`).attrs({
+						"data-shape": f.id, "data-label": "",
+						...sx(styles.label, selected && styles.labelSelected, (f.kind === "component" || f.componentSet === true) && styles.labelComponent, busy && styles.labelAgent,
+							dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y - 20, 1)}px)`), dyn.max(px(width))),
+					}).children(busy ? t(h, "viewport.generatingName", { name: f.name }) : (f.componentSet === true ? `❖ ${f.name}` : (f.kind === "component" ? `◇ ${f.name}` : f.name)))
+				}),
+				sizePill !== null && h.div.key("pill").attrs({ ...sx(styles.pill, (selectionShape?.kind === "component" || selectionShape?.kind === "instance") && styles.pillComponent, dyn.at(`translate(${round(sizePill.box.x + sizePill.box.w / 2, 1)}px, ${round(sizePill.box.y, 1)}px)`)) }).children(sizePill.label),
+				gesture._tag === "Spacing" && (() => {
+					const zone = spacingFrame === undefined ? undefined : spacingZones(live, spacingFrame).find((z) => z.handle === gesture.handle)
+					if (zone === undefined) return null
+					const mid = boxToScreen(camera, zone.box)
+					return h.div.key("spacing-value").attrs(sx(styles.pill, styles.pillGuide, styles.pillCenter, dyn.at(`translate(${round(mid.x + mid.w / 2, 1)}px, ${round(mid.y + mid.h / 2, 1)}px)`))).children(t(h, spacingLabel(gesture.handle, gesture.sides), { value: formatSize(gesture.value) }))
+				})(),
+				gaps.map((g, i) => {
+					const mid = toScreen(camera, g.axis === "x" ? { x: (g.from + g.to) / 2, y: g.at } : { x: g.at, y: (g.from + g.to) / 2 })
+					return h.div.key(`gap-${i}`).attrs(sx(styles.pill, styles.pillGuide, styles.pillCenter, dyn.at(`translate(${round(mid.x, 1)}px, ${round(mid.y, 1)}px)`))).children(formatSize(g.size))
+				}),
+				allMeasures.map((m, i) => {
+					const mid = measureLabelAt(m, toScreen(camera, m.axis === "x" ? { x: (m.from + m.to) / 2, y: m.at } : { x: m.at, y: (m.from + m.to) / 2 }), labelSize(formatSize(m.size)), sizePill?.box ?? null)
+					return h.div.key(`measure-${i}`).attrs(sx(styles.pill, styles.pillMeasure, styles.pillCenter, dyn.at(`translate(${round(mid.x, 1)}px, ${round(mid.y, 1)}px)`))).children(formatSize(m.size))
+				}),
+				peers.filter((peer) => peer.cursor !== undefined && peer.cursor !== null).map((peer) => {
+					const at = peer.cursor!
+					return h.div.key(`cursor-${peer.id}`).attrs(sx(styles.cursor)).onMount(GlideCursor({ x: at.x, y: at.y, cx: camera.x, cy: camera.y, zoom: camera.zoom })).children(
+						h.svg.attrs({ width: "18", height: "20", viewBox: "0 0 18 20", "aria-hidden": "true" }).children(
+							h.path.attrs({ d: "M1.5 1.5 L1.5 16 L5.6 12.2 L8.4 18.4 L11 17.2 L8.3 11.2 L14 11 Z", fill: peer.color, stroke: "white", "stroke-width": "1.4", "stroke-linejoin": "round" }),
+						),
+						h.span.attrs(sx(styles.cursorTag, dyn.tint(deepen(peer.color)))).children(peer.name),
+					)
+				}),
+			),
+			// pins and the text editor take the pointer themselves
+			h.div.key("pins").attrs(sx(styles.layer)).children(
+				// a frame narrower on screen than Keep and Discard leaves them to the host's own bar
+				...proposals.filter((s) => s.w * camera.zoom >= REVIEW_MIN_PX).map((s) => {
+					const at = toScreen(camera, { x: s.x + s.w, y: s.y + s.h })
+					return h.div.key(`review-${s.id}`).attrs({ role: "group", "data-canvas-ui": "", "aria-label": t(h, "viewport.reviewName", { name: s.name }), ...sx(styles.review, dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px)`)) }).children(
+						h.button.key("discard").attrs({ type: "button", "aria-label": t(h, "viewport.discardName", { name: s.name }), ...sx(styles.reviewButton) }).on("click", CanvasViewportMessage.ReviewedProposal({ id: s.id, keep: false })).children(t(h, "viewport.discard")),
+						h.button.key("keep").attrs({ type: "button", "aria-label": t(h, "viewport.keepName", { name: s.name }), ...sx(styles.reviewButton, styles.reviewKeep) }).on("click", CanvasViewportMessage.ReviewedProposal({ id: s.id, keep: true })).children(t(h, "viewport.keep")),
+					)
+				}),
+				...pins.map((pin) => {
+					const at = toScreen(camera, pin)
+					const initials = pin.author.split(/\s+/u).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase()
+					const count = countLabel(h, pin.count, "comment")
+					return h.button.key(`pin-${pin.id}`).attrs({
+						type: "button",
+						"data-canvas-ui": "",
+						"aria-label": withNotes(h, t(h, "viewport.pinLabel", { author: pin.author, preview: pin.preview ?? t(h, "viewport.comment"), count }), [pin.resolved === true && t(h, "viewport.resolved")]),
+						"aria-pressed": props.activePin === pin.id ? "true" : "false",
+						// the initials are drawn: the pin is named by its comment
+						"data-initials": initials,
+						// content color: a pin without a person's color takes the default blue
+						...sx(styles.pin, styles.pinInitials, dyn.tint(deepen(pin.color ?? "#3d7eff")), props.activePin === pin.id && styles.pinActive, pin.resolved && styles.pinResolved, dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px)`)),
+					}).on("click", CanvasViewportMessage.ClickedPin({ id: pin.id }))
+				}),
+				editingShape !== undefined && (() => {
+					const s = live.byId.get(editingShape.id) ?? editingShape
+					const conn = isConnector(s)
+					const font = s.font ?? (conn ? { ...defaultFont, lineHeight: 1.25 } : defaultFont)
+					// a label types at its connector's middle, over the line
+					const mid = conn ? (() => { const [a, b] = connectorEnds(live, s); return routePath(a, b, s.route, connectorVia(s)).mid })() : null
+					const lines = Math.max(1, model.draft.split("\n").length)
+					const box0 = mid === null
+						? { x: s.x, y: s.y, w: Math.max(s.w, 40), h: Math.max(s.h, font.size * font.lineHeight) }
+						: { x: mid.x - 110, y: mid.y - (lines * font.size * 1.25) / 2, w: 220, h: lines * font.size * 1.25 }
+					const at = toScreen(camera, { x: box0.x, y: box0.y })
+					const textColor = s.kind === "sticky" ? inkOn(s.fills?.[0]?.color ?? defaultSticky)
+						: conn ? toCss(s.strokes?.[0]?.color ?? defaultInk) : toCss(s.fills?.[0]?.color ?? defaultInk)
+					return h.textarea.key(`editor-${s.id}`).ref(DraftRef).attrs({
+						"data-canvas-ui": "",
+						"aria-label": s.kind === "sticky" ? t(h, "viewport.noteText") : (conn ? t(h, "viewport.label") : t(h, "viewport.text")),
+						spellcheck: "false",
+						rows: "1",
+						...sx(
+							styles.editor, s.kind === "sticky" && styles.editorSticky, conn && styles.editorLabel,
+							dyn.place("0px", "0px", px(box0.w), px(box0.h)),
+							dyn.at(`translate(${round(at.x, 1)}px, ${round(at.y, 1)}px) scale(${camera.zoom})`),
+							dyn.type(`${font.family}, Inter, ui-sans-serif, system-ui, sans-serif`, px(font.size), String(font.weight), String(font.lineHeight), px(font.letterSpacing), s.kind === "sticky" || conn ? "center" : font.align, textColor),
+							s.kind === "text" && decoOf(font),
+							// a note's text sits in its middle, as it does once typed: the caret starts where the words will be
+							s.kind === "sticky" && dyn.padTop(px(Math.max(16, (box0.h - stickyTextHeight(s, model.draft)) / 2))),
+						) }).value(model.draft)
+						.on("input", ({ value }) => CanvasViewportMessage.UpdatedDraft({ text: value }))
+						.on("blur", () => CanvasViewportMessage.FinishedDraft())
+						.on("keydown", ({ key, meta, ctrl }) => key === "Escape" || (key === "Enter" && (meta || ctrl)) || ((meta || ctrl) && textBarKeys.has(key.toLowerCase()) && showsTextBar(props, s))
+							? CanvasViewportMessage.PressedDraftKey({ key, mod: meta || ctrl }) : undefined, { preventDefault: true })
+				})(),
+			),
+			// the text bar, over the text being typed
+			h.div.key("type").attrs(sx(styles.layer)).children(
+				showsTextBar(props, editingShape) && (() => {
+					const s = live.byId.get(editingShape.id) ?? editingShape
+					const top = toScreen(camera, { x: s.x, y: s.y })
+					const bottom = toScreen(camera, { x: s.x, y: s.y + Math.max(s.h, (s.font ?? defaultFont).size * (s.font ?? defaultFont).lineHeight) })
+					// above the text, or under it when the top of the view is too close; kept inside the view
+					const y = top.y - TEXT_BAR_H - 8 >= 8 ? top.y - TEXT_BAR_H - 8 : bottom.y + 8
+					const x = Math.max(8, Math.min(top.x, model.size.w - TEXT_BAR_W - 8))
+					return h.div.key(`text-bar-${s.id}`).attrs({ "data-canvas-ui": "", ...sx(styles.textBar, dyn.at(`translate(${round(x, 1)}px, ${round(y, 1)}px)`)) }).children(
+						TextBar(h, { shape: s, onPress: CanvasViewportMessage.PressedTextBar(), onFormat: (action) => CanvasViewportMessage.PickedTextFormat({ action }) }),
+					)
+				})()
+			),
+			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome) }).children(
+				mini !== null && h.svg.key("minimap").attrs({ role: "img", "aria-label": t(h, "viewport.minimap"), "data-minimap": "", viewBox: `0 0 176 120`, ...sx(styles.minimap) })
+					.children(
+						top.filter((s) => s.hidden !== true).map((s) => {
+							const b = boundsOf(index, s)
+							return h.rect.key(s.id).attrs({ x: String((b.x - mini.x) * miniScale), y: String((b.y - mini.y) * miniScale), width: String(Math.max(1, b.w * miniScale)), height: String(Math.max(1, b.h * miniScale)), rx: "1", fill: "currentColor", opacity: "0.18" })
+						}),
+						h.rect.key("view").attrs({ x: String((view.x - mini.x) * miniScale), y: String((view.y - mini.y) * miniScale), width: String(view.w * miniScale), height: String(view.h * miniScale), fill: "none", stroke: "currentColor", "stroke-width": "1.5", ...sx(overlayTone.selection) }),
+					),
+				h.div.key("zoom").attrs({ role: "group", "aria-label": t(h, "viewport.zoom"), ...sx(styles.zoom) }).children(
+					h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomOut"), title: t(h, "viewport.zoomOut"), ...sx(styles.zoomButton) }).on("click", CanvasViewportMessage.ClickedZoomOut()).children("−"),
+					h.div.attrs(sx(styles.zoomLevel)).children(Menu(h, {
+						props: {
+							label: zoomLabel(camera.zoom),
+							emphasis: "ghost",
+							size: "sm",
+							align: "end",
+							entries: [
+								{ _tag: "Item", value: "in", label: t(h, "viewport.zoomIn"), shortcut: "mod+=" },
+								{ _tag: "Item", value: "out", label: t(h, "viewport.zoomOut"), shortcut: "mod+-" },
+								{ _tag: "Separator" },
+								{ _tag: "Item", value: "fit", label: t(h, "viewport.zoomToFit"), shortcut: "shift+1" },
+								{ _tag: "Item", value: "selection", label: t(h, "viewport.zoomToSelection"), shortcut: "shift+2", disabled: props.selection.length === 0 },
+								{ _tag: "Separator" },
+								{ _tag: "Item", value: "0.5", label: "50%" },
+								{ _tag: "Item", value: "1", label: "100%", shortcut: "shift+0" },
+								{ _tag: "Item", value: "2", label: "200%" },
+							],
+						},
+						onEmit: (event) => (event._tag === "RequestedPick" ? CanvasViewportMessage.PickedZoom({ value: event.value }) : undefined),
+					})),
+					h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomIn"), title: t(h, "viewport.zoomIn"), ...sx(styles.zoomButton) }).on("click", CanvasViewportMessage.ClickedZoomIn()).children("+"),
+				),
+			),
+			h.div.key("status").attrs({ role: "status", ...sx(visuallyHidden) }).children(announce),
+		))
+	},
+})
+
+/** The size presets frames offer, by device. */
+export const framePresets = [
+	{ value: "phone", label: "Phone", w: 390, h: 844 },
+	{ value: "phone-small", label: "Phone small", w: 360, h: 640 },
+	{ value: "tablet", label: "Tablet", w: 834, h: 1194 },
+	{ value: "laptop", label: "Laptop", w: 1280, h: 832 },
+	{ value: "desktop", label: "Desktop", w: 1440, h: 1024 },
+	{ value: "slide", label: "Slide 16:9", w: 1920, h: 1080 },
+] as const
+
+/** A size preset's name in the reader's language: "Phone", or "Telefon" under German labels. */
+export const framePresetLabel = (from: object, preset: (typeof framePresets)[number]) => t(from, `viewport.device.${preset.value}`)
+
+export {
+	CanvasMode, CanvasPeer, CanvasPin, CanvasTool, CanvasViewportEvents, CanvasViewportProps, CanvasWire, DrawStyle,
+} from "./Viewport.core.ts"
+export { round as roundCanvas }
+export { pickTarget } from "./Hit.ts"
+export { inkSize, labelBox, stickyHeight } from "./Sketch.ts"
+export type { Box, Point }
