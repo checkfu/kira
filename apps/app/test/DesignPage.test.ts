@@ -17,12 +17,14 @@ import {
 	framedOnView,
 	holderFor,
 	homeFor,
+	TOOL_KEYS,
 	widthFitted,
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track, TypeWords } from "../src/design/Stage.ts"
 import { FocusRow } from "../src/design/SidePanel.ts"
+import { DESIGN_KEYS } from "../src/design/Keys.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -164,6 +166,24 @@ const corners = (value: string) =>
 	)
 
 /** A layer's row in the layers list, by the start of its name. */
+/** The codes of the keys a binding names that are not a letter or a digit. */
+const KEY_CODES = new Map([
+	["[", "BracketLeft"],
+	["]", "BracketRight"],
+	["=", "Equal"],
+	["-", "Minus"],
+	[".", "Period"],
+	[",", "Comma"],
+	["backspace", "Backspace"],
+	["escape", "Escape"],
+	["enter", "Enter"],
+	["left", "ArrowLeft"],
+	["right", "ArrowRight"],
+	["up", "ArrowUp"],
+	["down", "ArrowDown"],
+	["f2", "F2"],
+])
+
 const layerRow = (name: string) =>
 	HtmlLocator.role("button", { name: new RegExp(`^${name}`) }).pipe(
 		Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
@@ -776,6 +796,10 @@ describe("a design file's page", () => {
 			// the new text is selected: the inspector shows its words
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
+			// the new text opens to be written in; left as it is, as Escape leaves it
+			const fresh =
+				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
 			yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Backspace")
 			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -884,6 +908,10 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 			yield* page.press("t")
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+			// the new text opens to be written in; left as it is, as Escape leaves it
+			const fresh =
+				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
 			yield* page.press("r")
 			yield* page.press("o")
 			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
@@ -2134,6 +2162,55 @@ describe("a design file's page", () => {
 				`${picked} ${over}`,
 			)
 		}
+	})
+
+	it("lets no key on the canvas act while a text is open for writing, every binding without ⌘ checked", async () => {
+		const { board, layer } = seeded()
+		const before = JSON.stringify(read(board))
+		// every binding pressed without ⌘ or ctrl, a key added later too: as the keyboard sends it
+		const pressable = DESIGN_KEYS.flatMap(({ keys }) => {
+			const parts = keys.split("+")
+			const key = parts.at(-1) ?? ""
+			if (parts.includes("mod")) {
+				return []
+			}
+			const code =
+				KEY_CODES.get(key) ??
+				(/^[a-z]$/u.test(key)
+					? `Key${key.toUpperCase()}`
+					: /^\d$/u.test(key)
+						? `Digit${key}`
+						: undefined)
+			return code === undefined
+				? []
+				: [
+						{
+							keys,
+							// a named key is sent as its code says it: Backspace, ArrowLeft
+							key: key.length === 1 ? key : code,
+							code,
+							shift: parts.includes("shift"),
+							alt: parts.includes("alt"),
+						},
+					]
+		})
+		assert.isAbove(pressable.length, 20)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+			yield* page.expectMount(TypeWords({ layer: "title" }))
+			for (const each of pressable) {
+				yield* page.keydown(canvas, each.key, { code: each.code, shift: each.shift, alt: each.alt })
+			}
+			// the tools' letters are the page's too, heard wherever focus is but a field
+			for (const { key } of TOOL_KEYS) {
+				yield* page.press(key)
+			}
+			// still open for writing: no key closed it or picked another layer
+			yield* page.expectMount(TypeWords({ layer: "title" }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(JSON.stringify(read(board)), before)
 	})
 
 	it("opens a text just added to be written in, so the first words typed are its own", async () => {
