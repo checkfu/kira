@@ -38,6 +38,13 @@ export const HOSTED_HARNESS = "pi"
 export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineHarness.literals])
 export type CodeHarness = typeof CodeHarness.Type
 
+/** A coding agent's name as people know it. */
+export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
+	pi: "Pi",
+	"claude-code": "Claude Code",
+	codex: "Codex",
+}
+
 /**
  * What is said where a session or a bot is asked for and this workspace has no host: what is
  * missing and what to set, since on a new board whoever reads it is whoever runs it.
@@ -113,6 +120,40 @@ export type CodeState = typeof CodeState.Type
  */
 export const CodeStartFailed = StartFailed
 export type CodeStartFailed = typeof CodeStartFailed.Type
+
+/**
+ * Why a session did not start, in sentences its person can act on: the one place that words
+ * it, for the session's page and for what its person is told. On the host: the host said no,
+ * could not be reached, or no longer has what the project names. On a machine (`on` names the
+ * tool and the machine): the tool is not there, the folder is not there, or something else.
+ */
+export const startFailedWords = (
+	why: CodeStartFailed | HostedStartFailed,
+	on: { readonly tool: string; readonly machine: string },
+): string => {
+	const there =
+		"The Kira connector's output on that machine says more. Fix it there, then start a new session."
+	switch (why) {
+		case "refused": {
+			return "The agent host wouldn't start this run. The model may not be available to your keys."
+		}
+		case "settings": {
+			return "The project's environment or secrets aren't on the agent host any more. Check the project's settings, then try again."
+		}
+		case "unreachable": {
+			return "The agents' host could not be reached. Try again in a moment."
+		}
+		case "tool_missing": {
+			return `${on.tool} is not installed on ${on.machine}, or the connector there cannot find it. ${there}`
+		}
+		case "folder_missing": {
+			return `The folder this session was to start in is not there on ${on.machine}. ${there}`
+		}
+		case "other": {
+			return `${on.tool} could not start on ${on.machine}. ${there}`
+		}
+	}
+}
 
 /** How a running session's coding agent stands: every word of `CodeState` but the last. */
 export const CodeStanding = Schema.Literals(["working", "waiting", "idle"])

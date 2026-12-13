@@ -267,6 +267,28 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect("its person's own Stop rests it by their hand: they are not told it is ready", () =>
+		Effect.gen(function* () {
+			const { board, ask } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.stood(SESSION, "working", 4)
+			const told = () =>
+				board.notices
+					.inbox(ADA)
+					.entries.filter((entry) => entry.subjectType === "code_session")
+					.map((entry) => [entry.excerpt, entry.count])
+			assert.strictEqual(yield* ask(ADA, "POST", `/api/code/sessions/${SESSION}/interrupt`), 204)
+			// it rests at once, by her doing, and the host saying so after is no change
+			assert.strictEqual(standingIn(board.code.get(SESSION)?.life ?? { _tag: "Starting" }), "idle")
+			board.code.stood(SESSION, "idle", 5)
+			assert.deepStrictEqual(told(), [])
+			// what it does after she speaks again is news as ever
+			board.code.stood(SESSION, "working", 6)
+			board.code.stood(SESSION, "idle", 7)
+			assert.strictEqual(told().length, 1)
+		}),
+	)
+
 	it.effect(
 		"keeps that a run has ended when the host says so, whoever reads: by its event, or the run gone",
 		() =>

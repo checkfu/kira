@@ -26,7 +26,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
-import { atMessage, automationHref, inboxHref, noticeHref } from "./routes.ts"
+import { atMessage, automationHref, codeSessionHref, inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -58,6 +58,8 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		automation_off: "It turned itself off",
 		triggers_dropped: "It let triggers go",
 		bot_said: `${who} answered on its own`,
+		// a session says what happened in Kira's own words, not a person's: a browser notice may too
+		session: notice.excerpt ?? "It changed how it stands",
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
 		status: `${who}${via} changed its status`,
@@ -81,9 +83,12 @@ const rowOf = (
 ): InboxItem => {
 	const issue = notice.subjectType === "issue" && notice.number !== null
 	const via = notice.via === null ? null : nameOf(actors, notice.via)
-	// an automation, or a bot doing what it does on its own, tells in its own words
+	// an automation, a bot doing what it does on its own, or a coding session tells in its own words
 	const told =
-		(notice.subjectType === "automation" || notice.subjectType === "bot") && notice.excerpt !== null
+		(notice.subjectType === "automation" ||
+			notice.subjectType === "bot" ||
+			notice.subjectType === "code_session") &&
+		notice.excerpt !== null
 	return {
 		id: String(notice.id),
 		title: notice.title,
@@ -100,11 +105,13 @@ const rowOf = (
 		href:
 			notice.subjectType === "automation"
 				? automationHref(notice.subject)
-				: notice.subjectType === "bot" && notice.path !== null
-					? notice.path
-					: !isSubjectType(notice.subjectType) && notice.path !== null
+				: notice.subjectType === "code_session"
+					? codeSessionHref(notice.subject)
+					: notice.subjectType === "bot" && notice.path !== null
 						? notice.path
-						: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
+						: !isSubjectType(notice.subjectType) && notice.path !== null
+							? notice.path
+							: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
 		at: new Date(notice.at).toISOString(),
 		read: notice.state !== "unread",
 	}

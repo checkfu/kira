@@ -9,8 +9,24 @@ import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makePullRequests } from "./PullRequests.ts"
-import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
-import type { CodeSession, EndedWhy, NewHostedSession } from "./CodeSessions.ts"
+import {
+	codeSessionType,
+	HARNESS_LABELS,
+	makeCodeSessions,
+	startFailedWords,
+} from "./CodeSessions.ts"
+import type {
+	CodeSession,
+	CodeSessionField,
+	CodeStanding,
+	CodeStartFailed,
+	CodeState,
+	EndedWhy,
+	HostedStartFailed,
+	NewHostedSession,
+} from "./CodeSessions.ts"
+import { standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
@@ -427,9 +443,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	 * A session ended: if it worked on an issue whose delegate lives in Kira, opened no pull
 	 * request that fixes the issue, and no other session on the issue is going, the bot no
 	 * longer has it. The clear is a line of history of its own, so it can be put back, and the
-	 * assignee is told. A person who delegated it to another bot meanwhile keeps that.
+	 * assignee is told. A person who delegated it to another bot meanwhile keeps that. Answers
+	 * whom it told on the issue, null for nobody.
 	 */
-	const sessionEnded = (session: CodeSession, at: number): void => {
+	const sessionEnded = (session: CodeSession, at: number): string | null => {
 		const issue = session.issue === null ? undefined : issues.get(session.issue)
 		if (
 			issue === undefined ||
@@ -443,7 +460,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				.some((line) => line.field === "delegate" && line.at > session.createdAt) ||
 			pullRequests.fixing(issue.id).some((change) => change.session === session.id)
 		) {
-			return
+			return null
 		}
 		const name = hosted.get(issue.delegate)?.name ?? "its bot"
 		records.edit(
@@ -468,7 +485,52 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				at,
 			)
 		}
+		return issue.assignee
 	}
+	/** What a session's person is told, in words: why it did not start is said with it. */
+	const toldWords = (told: Told, now: CodeSession): string => {
+		if (told !== "not_started" || now.life._tag !== "NotStarted") {
+			return TOLD_WORDS[told]
+		}
+		const machine =
+			now.machine === null
+				? undefined
+				: machines.of(now.owner, { revoked: true }).find((each) => each.id === now.machine)
+		return `${TOLD_WORDS.not_started} ${startFailedWords(now.life.why, {
+			tool: HARNESS_LABELS[now.harness],
+			machine: machine?.name ?? "its machine",
+		})}`
+	}
+	/**
+	 * Tells a session's person how it came to stand, when they should hear (CodeTold.ts): it rests
+	 * with something to read, needs them, or is over. One notice per session, a cause per time; a
+	 * change that changes nothing tells nobody.
+	 */
+	const tell = (was: CodeSession | undefined, now: CodeSession, at: number, by: Doer): void => {
+		if (was === undefined) {
+			return
+		}
+		const told = toldOf(standOf(was.life, was.endedWhy), standOf(now.life, now.endedWhy), by)
+		if (told !== null) {
+			notices.fromCode(
+				{
+					person: now.owner,
+					session: now.id,
+					said: toldWords(told, now),
+					key: `code:${now.id}:${told}:${at}`,
+				},
+				at,
+			)
+		}
+	}
+	/** A change to how a session stands, and its person told of it in the same write. */
+	const telling = (id: string, at: number, by: Doer, change: () => CodeSession): CodeSession =>
+		sql.atomically(() => {
+			const was = code.get(id)
+			const now = change()
+			tell(was, now, at, by)
+			return now
+		})
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
@@ -565,10 +627,50 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				sql.atomically(() => {
 					const was = code.get(id)
 					const ended = code.finished(id, at, why)
-					if (was?.life._tag !== "Ended" && ended.life._tag === "Ended") {
-						sessionEnded(ended, at)
+					const onIssue =
+						was?.life._tag !== "Ended" && ended.life._tag === "Ended"
+							? sessionEnded(ended, at)
+							: null
+					// one notice for one ending: its owner, told on the issue that the session ended and
+					// what that meant there, is not told again by the session itself
+					if (onIssue !== ended.owner) {
+						tell(was, ended, at, "host")
 					}
 					return ended
+				}),
+			/**
+			 * How a hosted session's agent stands (see CodeSessions.ts), and its person told when it
+			 * came to rest or needs them. `by` is whose doing it was: one its person stopped on its
+			 * page rests by their own hand, and they are not told of it.
+			 */
+			stood: (id: string, standing: CodeStanding, at: number, by: Doer = "host"): CodeSession =>
+				telling(id, at, by, () => code.stood(id, standing, at)),
+			/** A machine's word on its session (see CodeSessions.ts), and its person told as above. */
+			told: (
+				id: string,
+				state: CodeState,
+				actor: Actor,
+				at: number,
+				why?: CodeStartFailed,
+			): CodeSession => telling(id, at, "host", () => code.told(id, state, actor, at, why)),
+			/** Its run did not start (see CodeSessions.ts), and its person told. */
+			fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
+				telling(id, actor.at, "host", () => code.fail(id, failure, actor, key)),
+			/** An edit (see CodeSessions.ts); one its person looked over has told them what it had to. */
+			edit: (
+				id: string,
+				field: CodeSessionField,
+				was: Value,
+				to: Value,
+				actor: Actor,
+				key: string,
+			): CodeSession =>
+				sql.atomically(() => {
+					const edited = code.edit(id, field, was, to, actor, key)
+					if (field === "reviewed" && to === true) {
+						notices.codeLookedOver(edited.owner, id)
+					}
+					return edited
 				}),
 			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
 			issueBrief: (issue: string, startedBy: string) => {

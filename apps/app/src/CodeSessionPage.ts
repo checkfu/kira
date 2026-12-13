@@ -1,5 +1,11 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
-import { branchOf, HOSTED_SLOTS, isLive, standingIn } from "@kira/board/CodeSessions"
+import {
+	branchOf,
+	HOSTED_SLOTS,
+	isLive,
+	standingIn,
+	startFailedWords,
+} from "@kira/board/CodeSessions"
 import { cloneRoot, repoName } from "@kira/board/Projects"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
@@ -12,7 +18,6 @@ import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeed,
-	failureWords,
 	isWorking,
 	RetryCode,
 	EndCode,
@@ -53,6 +58,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
+import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
@@ -432,6 +438,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	CodeReviewed: { error: Schema.NullOr(Schema.String) },
 })
 
+/** A start that failed on the host names no tool and no machine. */
+const ON_THE_HOST = { tool: "Its agent", machine: "its machine" }
+
 /** How a message or a stop ended, as the session page hears it. */
 const sent = Command.match({
 	onSuccess: () => CodeSessionMessage.CodeSent({ error: null }),
@@ -666,6 +675,8 @@ export const CodeSessionPage = Html.component({
 			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changesOpen = model.changesOpen && changes.files.length > 0
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
+				// in front of its person, what it tells them is read as it comes
+				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
 				h.header.attrs(sx(styles.header)).children(
 					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
 					project !== undefined &&
@@ -819,8 +830,8 @@ export const CodeSessionPage = Html.component({
 												// would read as nothing having happened
 												text:
 													retry === "failed again"
-														? `Tried again just now: ${failureWords(card.life.why)}`
-														: failureWords(card.life.why),
+														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST)}`
+														: startFailedWords(card.life.why, ON_THE_HOST),
 												...(card.prompt === null || card.owner !== me?.email
 													? {}
 													: {

@@ -2,6 +2,7 @@ import { branchOf, runIn } from "@kira/board/CodeSessions"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
+import type { Doer } from "@kira/board/CodeTold"
 import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
@@ -15,9 +16,16 @@ import { recovering } from "./Recover.ts"
  * kept on the session as a reading. One the board refuses (the session ended,
  * or is not on the host) is left: a reading is never worth a failure.
  */
-export const stand = (board: Board, id: string, standing: CodeStanding, at: number): void => {
+export const stand = (
+	board: Board,
+	id: string,
+	standing: CodeStanding,
+	at: number,
+	/** whose doing it was: the host's word, or the session's own person on its page */
+	by: Doer = "host",
+): void => {
 	try {
-		board.code.stood(id, standing, at)
+		board.code.stood(id, standing, at, by)
 	} catch (error) {
 		if (!isRefused(error)) {
 			throw error

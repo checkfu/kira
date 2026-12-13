@@ -2,6 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
+import { startFailedWords } from "@kira/board/CodeSessions"
 import { EndCode, RetryCode, saidBy, turnsOf } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -9,7 +10,7 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
@@ -236,6 +237,21 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toExist()
 			yield* page.expect(HtmlLocator.role("article", { name: "Your prompt" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+
+	it("in front of its person reads what the session told them, in the words the page itself says", async () => {
+		const { board, layer } = hosted(BEA, true)
+		const told = () =>
+			board.notices.inbox(BEA).entries.map((entry) => [entry.subject, entry.excerpt, entry.state])
+		const why = startFailedWords("refused", { tool: "Pi", machine: "its machine" })
+		assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "unread"]])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			// one function words it: the page and the notice say the same
+			yield* page.expect(Locator.text(why)).toExist()
+			yield* TestHost.settle
+			assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "read"]])
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 

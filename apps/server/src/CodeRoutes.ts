@@ -188,9 +188,17 @@ export const makeCodeRoutes = (
 			yield* checkfu.message(run, body.text)
 			return HttpServerResponse.empty({ status: 204 })
 		})
+	/**
+	 * Its owner stops its turn. Once the host has taken the stop the session rests, and the board
+	 * keeps that now, as its owner's doing: a rest they brought about is not news to them, and the
+	 * host saying the same a moment later changes nothing.
+	 */
 	const interrupt = (id: string): Answer =>
 		Effect.gen(function* () {
 			yield* checkfu.interrupt(yield* Effect.flatMap(sessionOf(id), runOf))
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() => stand(board, id, "idle", at, "owner"))
+			yield* told
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
