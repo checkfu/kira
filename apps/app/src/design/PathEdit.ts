@@ -116,6 +116,48 @@ export const reshaped = (
 	return { content: written, box: { x: minX - was.x, y: minY - was.y, width, height } }
 }
 
+/** A drawing's path whose points are being moved, in the stage's pixels. */
+export interface PointsShown {
+	readonly path: string
+	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
+}
+
+/** A drawing's points as their sheet shows them: in the stage's pixels, where it is drawn. */
+export const pointsShown = (
+	model: {
+		readonly pathPoints: {
+			readonly layer: string
+			readonly closed: boolean
+			readonly points: ReadonlyArray<PenPoint>
+		} | null
+		readonly selected: string | null
+		readonly box: {
+			readonly x: number
+			readonly y: number
+			readonly width: number
+			readonly height: number
+		} | null
+	},
+	layers: ReadonlyArray<{ readonly id: string; readonly content: string }>,
+): PointsShown | null => {
+	const editing = model.pathPoints
+	const layer = layers.find((each) => each.id === editing?.layer)
+	const read = layer === undefined ? undefined : pathIn(layer.content)
+	const box = model.box
+	if (editing === null || editing.layer !== model.selected || read === undefined || box === null) {
+		return null
+	}
+	const across = box.width / read.box.width
+	const down = box.height / read.box.height
+	const onStage = editing.points.map((point) => ({
+		x: box.x + (point.x - read.box.x) * across,
+		y: box.y + (point.y - read.box.y) * down,
+		hx: point.hx * across,
+		hy: point.hy * down,
+	}))
+	return { path: pathOf(onStage, editing.closed), points: onStage.map(({ x, y }) => ({ x, y })) }
+}
+
 /** What moving points tells the page: a point pressed, the pointer since then, in the stage's pixels. */
 export const pointMessages = {
 	PointPressed: { index: Schema.Int },

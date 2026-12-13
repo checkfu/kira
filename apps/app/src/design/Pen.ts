@@ -107,6 +107,60 @@ export const drawingOf = (
 	)
 }
 
+export interface PenShown {
+	readonly path: string
+	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
+	/** the handles of the point being pulled out, end to end */
+	readonly handle: {
+		readonly x1: number
+		readonly y1: number
+		readonly x2: number
+		readonly y2: number
+	} | null
+	/** a press now would close the path on its first point */
+	readonly closing: boolean
+}
+
+/** The pen's path as its sheet shows it: in the stage's pixels, with a line on to the pointer. */
+export const penShown = (
+	pen: {
+		readonly points: ReadonlyArray<PenPoint>
+		readonly at: { readonly x: number; readonly y: number } | null
+		readonly held: boolean
+	},
+	camera: { readonly x: number; readonly y: number; readonly zoom: number },
+): PenShown => {
+	const onStage = (point: PenPoint): PenPoint => ({
+		x: (point.x - camera.x) * camera.zoom,
+		y: (point.y - camera.y) * camera.zoom,
+		hx: point.hx * camera.zoom,
+		hy: point.hy * camera.zoom,
+	})
+	const points = pen.points.map(onStage)
+	const [first] = points
+	const last = points.at(-1)
+	const at = pen.held ? null : pen.at
+	const closing =
+		first !== undefined &&
+		at !== null &&
+		points.length > 2 &&
+		Math.hypot(first.x - at.x, first.y - at.y) <= CLOSE_REACH
+	return {
+		path: pathOf(at === null ? points : [...points, { ...at, hx: 0, hy: 0 }], false),
+		points,
+		handle:
+			last === undefined || (last.hx === 0 && last.hy === 0)
+				? null
+				: {
+						x1: last.x - last.hx,
+						y1: last.y - last.hy,
+						x2: last.x + last.hx,
+						y2: last.y + last.hy,
+					},
+		closing,
+	}
+}
+
 type PenMessage =
 	| {
 			readonly _tag: "PenPressed"

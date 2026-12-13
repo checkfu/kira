@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { CarryFonts } from "./Fonts.ts"
 import { penMessages, PenTrack } from "./Pen.ts"
+import type { PenShown } from "./Pen.ts"
 import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -17,6 +18,7 @@ import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
 import { computedOf } from "./Computed.ts"
 import { distances } from "./Measure.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
+import type { PointsShown } from "./PathEdit.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
 
@@ -139,26 +141,6 @@ export const stageMessages = {
 } as const
 
 /** A path being drawn with the pen, in the stage's own pixels: what the pen's sheet shows. */
-/** A drawing's path whose points are being moved, in the stage's pixels. */
-export interface PointsShown {
-	readonly path: string
-	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
-}
-
-export interface PenShown {
-	readonly path: string
-	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
-	/** the handles of the point being pulled out, end to end */
-	readonly handle: {
-		readonly x1: number
-		readonly y1: number
-		readonly x2: number
-		readonly y2: number
-	} | null
-	/** a press now would close the path on its first point */
-	readonly closing: boolean
-}
-
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
 type Edge = typeof Edge.Type
 
