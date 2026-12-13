@@ -80,12 +80,16 @@ describe("Code's sidebar", () => {
 				for (const [id, title] of [
 					["h1", "Live one"],
 					["h2", "Over one"],
+					["h3", "To look over"],
 				] as const) {
 					board.code.host({ id, title, project: null, prompt: title }, bea, `k${id}`, null)
 					board.code.attach(id, `run_${id}`, bea, `a${id}`)
 				}
 				board.code.stood("h1", "waiting", 3)
 				board.code.finished("h2", 4, "finished")
+				board.code.finished("h3", 4, "finished")
+				// looked over: it waits in the closed group
+				board.code.edit("h2", "reviewed", false, true, person(BEA, 5), "r2")
 			},
 			[],
 			["sonnet"],
@@ -93,6 +97,8 @@ describe("Code's sidebar", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.expect(Locator.text("Live one")).toExist()
+			// one not looked over yet stays in sight even with the group closed, marked unread
+			yield* page.expect(Locator.text("To look over")).toExist()
 			const ended = HtmlLocator.role("button", { name: /Ended/u })
 			yield* page.expect(ended).toHaveAttribute("aria-expanded", "false")
 			yield* page.expect(Locator.text("Over one")).toBeAbsent()

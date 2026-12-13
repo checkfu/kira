@@ -71,6 +71,7 @@ describe("how a session reads", () => {
 			askedIn: null,
 			issue: null,
 			endedWhy: null,
+			reviewed: false,
 			archived: false,
 			createdAt: 0,
 			updatedAt: 0,
@@ -91,6 +92,38 @@ describe("how a session reads", () => {
 		} as const
 		assert.strictEqual(rowOf(hosted, 120_000).branch, "Claude Sonnet 5.5")
 		assert.strictEqual(rowOf({ ...hosted, model: null }, 120_000).branch, "Pi")
+	})
+})
+
+describe("a session to look over", () => {
+	it("is marked unread in your list once it ended, until you looked it over; never someone else's", () => {
+		const base = {
+			id: "code_1",
+			owner: "ada@example.com",
+			title: "Go",
+			project: null,
+			harness: "pi",
+			model: null,
+			machine: null,
+			askedIn: null,
+			issue: null,
+			endedWhy: "finished",
+			reviewed: false,
+			archived: false,
+			createdAt: 0,
+			updatedAt: 0,
+		} as const
+		const over = {
+			...base,
+			life: { _tag: "Hosted", run: "r1", ended: true, standing: null },
+		} as const
+		assert.isTrue(rowOf(over, 0).unread)
+		assert.isUndefined(rowOf({ ...over, reviewed: true }, 0).unread)
+		assert.isUndefined(rowOf(over, 0, "Ada").unread)
+		assert.isUndefined(
+			rowOf({ ...base, life: { _tag: "Hosted", run: "r1", ended: false, standing: null } }, 0)
+				.unread,
+		)
 	})
 })
 

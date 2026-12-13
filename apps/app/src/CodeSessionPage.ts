@@ -25,6 +25,7 @@ import {
 	BotNames,
 	Bots,
 	CodeGet,
+	EditCode,
 	failureText,
 	GetMe,
 	liveProjectsOf,
@@ -204,6 +205,8 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	reviewed: { color: color.fg },
+	reviewButton: { marginInlineStart: space.sm },
 	endedLink: {
 		color: color.fg,
 		textDecoration: { default: "none", ":hover": "underline" },
@@ -247,6 +250,9 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	ConfirmedEnd: {},
 	CodeEnded: { error: Schema.NullOr(Schema.String) },
 	ToggledChanges: {},
+	/** Its person says they have looked it over, or takes that back. */
+	ClickedReviewed: { to: Schema.Boolean },
+	CodeReviewed: { error: Schema.NullOr(Schema.String) },
 })
 
 /** How a message or a stop ended, as the session page hears it. */
@@ -363,6 +369,17 @@ export const CodeSessionPage = Html.component({
 						),
 					),
 				CodeEnded: ({ error }) => $.evolve({ error }),
+				ClickedReviewed: ({ to }) =>
+					$.evolve({ error: null }).run(
+						EditCode.make({ id: $.props.id, field: "reviewed", was: !to, to }).pipe(
+							Command.match({
+								onSuccess: () => CodeSessionMessage.CodeReviewed({ error: null }),
+								onFailure: (failure) =>
+									CodeSessionMessage.CodeReviewed({ error: failureText(failure) }),
+							}),
+						),
+					),
+				CodeReviewed: ({ error }) => $.evolve({ error }),
 			}),
 		head: ($) => {
 			const card = sessionOf($.queries.detail)
@@ -659,6 +676,14 @@ export const CodeSessionPage = Html.component({
 										? "Start a new session"
 										: `Start another on ${issueKey(prefix, worksOn)}`,
 								),
+							// its person says they looked it over: the sidebar stops marking it
+							card !== undefined &&
+								card.owner === me?.email && [
+									h.span.attrs(sx(styles.reviewed)).children(card.reviewed ? " · Reviewed" : ""),
+									Button(h, { size: "sm", emphasis: "ghost", style: styles.reviewButton })
+										.on("click", CodeSessionMessage.ClickedReviewed({ to: !card.reviewed }))
+										.children(card.reviewed ? "Undo" : "Mark reviewed"),
+								],
 						),
 					// only once the session is read: before, whether it ended or whose it is is unknown
 					!ended &&

@@ -169,6 +169,7 @@ describe("code sessions", () => {
 					ended_why: null,
 					asked_by: null,
 					thread: null,
+					reviewed: 0,
 				}),
 			),
 		)
@@ -255,6 +256,29 @@ describe("code sessions", () => {
 			code.edit("h2", "archived", false, true, ada(7), "k7")
 			code.start(NEW, claude, "k8")
 			assert.deepStrictEqual(waiting(), [])
+		})
+
+		it("is looked over by its person once it has ended, and that can be undone", () => {
+			const { code, records } = board()
+			code.host(HOSTED, ada(1), "k1")
+			// not before it ran and ended
+			refused("BadInput", () => code.edit("h1", "reviewed", false, true, ada(2), "r1"))
+			code.attach("h1", "run_1", ada(3), "k3")
+			refused("BadInput", () => code.edit("h1", "reviewed", false, true, ada(4), "r2"))
+			code.finished("h1", 5, "finished")
+			// a bot may not say so for its person, nor anyone else for its owner
+			refused("PeopleOnly", () => code.edit("h1", "reviewed", false, true, claude, "r3"))
+			refused("NotYours", () => code.edit("h1", "reviewed", false, true, bob, "r4"))
+			assert.isFalse(code.get("h1")?.reviewed)
+			assert.isTrue(code.edit("h1", "reviewed", false, true, ada(6), "r5").reviewed)
+			assert.isTrue(
+				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.reviewed,
+			)
+			// a change like any other: in its history, and put back by undo
+			const line = records.history("code_session", "h1").find((each) => each.field === "reviewed")
+			assert.strictEqual(line?.now, true)
+			records.undo(line?.seq ?? 0, ada(7), "u1")
+			assert.isFalse(code.get("h1")?.reviewed)
 		})
 
 		it("is said to have ended once the host says so, and stays so; only one with a run", () => {

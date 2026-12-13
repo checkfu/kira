@@ -91,7 +91,7 @@ export const CodeSessionFields = {
 	title: CodeTitle,
 	project: Schema.NullOr(Id),
 }
-export const CodeSessionField = Schema.Literals(["title", "project", "archived"])
+export const CodeSessionField = Schema.Literals(["title", "project", "archived", "reviewed"])
 export type CodeSessionField = typeof CodeSessionField.Type
 
 /**
@@ -233,6 +233,8 @@ export const CodeSession = Schema.Struct({
 	askedIn: Schema.NullOr(Schema.String),
 	/** The issue it works on, when it was started from one; null otherwise. */
 	issue: Schema.NullOr(Id),
+	/** Whether its person has looked over what it did, once it ended (ReviewedOnlyOnceEnded). */
+	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
 	endedWhy: Schema.NullOr(EndedWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
@@ -298,12 +300,13 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	checkfu: Schema.NullOr(HostedRun),
 	failure: Schema.NullOr(HostedStartFailed),
 	archived: Flag,
+	reviewed: Flag,
 })
 const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, reviewed, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -378,7 +381,7 @@ const ownedBy = (owner: Value, actor: Actor) => {
 export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
-	fields: CodeSessionFields,
+	fields: { ...CodeSessionFields, reviewed: Schema.Boolean },
 	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
 	check: (field, value) => {
 		if (
@@ -389,7 +392,23 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 			throw refusal("NotFound", "There is no project like that to put this in.")
 		}
 	},
-	mayChange: (record, actor) => ownedBy(record["owner"] ?? null, actor),
+	mayChange: (record, actor, field) => {
+		ownedBy(record["owner"] ?? null, actor)
+		// what a person looked over is theirs to say: not a bot's, even for them
+		if (field === "reviewed" && actor.kind !== "person") {
+			throw refusal("PeopleOnly", "Only its person says they have looked a session over.")
+		}
+	},
+	// looked over only once it is over: a session that ran, and ended
+	checkChange: (before, field, to) => {
+		if (
+			field === "reviewed" &&
+			to === true &&
+			!(before["state"] === "ended" && (before["checkfu"] !== null || before["terminal"] !== null))
+		) {
+			throw refusal("BadInput", "A session is looked over once it has ended.")
+		}
+	},
 })
 
 export const makeCodeSessions = (
@@ -413,7 +432,7 @@ export const makeCodeSessions = (
 			said(`code session ${row.id} was left out: it has no terminal, yet its state is "${state}"`)
 			return []
 		}
-		return [{ ...row, life, archived: row.archived === 1 }]
+		return [{ ...row, life, archived: row.archived === 1, reviewed: row.reviewed === 1 }]
 	}
 	const read = (id: string): CodeSession | undefined => {
 		const [row] = rows(
