@@ -7,7 +7,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
-import { makeAutomationRunner, spentOf } from "../src/AutomationRunner.ts"
+import { FOLLOW_EVERY, makeAutomationRunner, spentOf } from "../src/AutomationRunner.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { CheckfuRun } from "../src/Checkfu.ts"
 
@@ -152,6 +152,25 @@ const parentOn = (board: ReturnType<typeof setUp>["board"]) => {
 }
 
 describe("running automations on Checkfu", () => {
+	// The workspace's one alarm asks each clock when it is due and tends those due by now. A run
+	// that is going is read again FOLLOW_EVERY after the last pass, not after whenever it is asked:
+	// asked at the ring, "15 seconds from now" is never due, and the run would be read never again.
+	it.effect(
+		"is due to read a going run again a while after its last pass, however often it is asked",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner } = setUp()
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+				const after = runner.nextDue(1000)
+				assert.isNotNull(after)
+				// asked again later, it is still due at the same moment: by then it is due
+				assert.strictEqual(runner.nextDue(after ?? 0), after)
+				assert.isAtMost(after ?? Infinity, 1000 + FOLLOW_EVERY)
+			}),
+	)
+
 	it.effect("sends it, starts its run keyed by the run's id, and mirrors it to its end", () =>
 		Effect.gen(function* () {
 			const { board, runner, asked, runs } = setUp()
@@ -164,8 +183,10 @@ describe("running automations on Checkfu", () => {
 				'run aut_1 a1.1 {"run":"a1.1","automation":"a1","cause":{"kind":"manual"},"for":"ada@example.com","outside":false}',
 			])
 			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
-			// going: read again soon
-			assert.strictEqual(runner.nextDue(50), 50 + 15_000)
+			// going: read again soon after this pass
+			const due = runner.nextDue(50)
+			assert.isNotNull(due)
+			assert.isAtMost(due ?? Infinity, 200 + 15_000)
 			runs.set("cr_a1.1", {
 				id: "cr_a1.1",
 				status: "waiting",

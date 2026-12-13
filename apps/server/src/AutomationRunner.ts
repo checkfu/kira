@@ -92,6 +92,10 @@ export const makeAutomationRunner = (
 	checkfu: Calls | undefined,
 	now: () => number,
 ) => {
+	// When the last pass ran. Runs going are read again FOLLOW_EVERY after it: counted from the time
+	// of asking, the moment would slide each time the alarm asked, and never come due. Kept in
+	// memory: a workspace that slept reads them at once.
+	let passedAt = 0
 	/** When the next pass is due: now with anything to send or start, soon with runs going. */
 	const nextDue = (at: number): number | null => {
 		if (checkfu === undefined) {
@@ -106,14 +110,15 @@ export const makeAutomationRunner = (
 		) {
 			return at
 		}
-		return work.follow.length > 0 ? at + FOLLOW_EVERY : null
+		return work.follow.length > 0 ? passedAt + FOLLOW_EVERY : null
 	}
 
 	const pass: Effect.Effect<void> = Effect.gen(function* () {
 		if (checkfu === undefined) {
 			return
 		}
-		board.automations.tidy(now())
+		passedAt = now()
+		board.automations.tidy(passedAt)
 		for (const each of board.automations.work().send) {
 			if ("problems" in each.translated) {
 				board.automations.unsendable(each.id, each.translated.problems, now())
