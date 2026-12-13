@@ -44,6 +44,7 @@ import {
 	boardStyle,
 	styleOf,
 	styleRows,
+	styleTargets,
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
@@ -422,7 +423,9 @@ export const Board = Html.component({
 			const shape = index.byId.get(id)
 			return shape === undefined ? [] : [shape]
 		})
-		const rows = styleRows(tool, selected)
+		// what a pick in the Style panel changes: the selection and the words its shapes hold
+		const reached = styleTargets(m.canvas.shapes, m.canvas.selection)
+		const rows = styleRows(tool, selected, reached)
 		const step = (
 			label: string,
 			icon: IconName,
@@ -486,7 +489,7 @@ export const Board = Html.component({
 				rows.any &&
 				(tool === "select" ? selected.length > 0 : DRAWS.has(tool)) &&
 				BoardStylePanel(h, {
-					value: styleOf(m.style, selected),
+					value: styleOf(m.style, selected, reached),
 					rows,
 					selected: topmost(index, m.canvas.selection).length,
 					grouped: selected.some((shape) => shape.kind === "group" || shape.kind === "frame"),

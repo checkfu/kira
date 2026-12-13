@@ -1,0 +1,144 @@
+import { assert, describe, it } from "vitest"
+import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import { shapePaths } from "../src/ui/uicontext/components/canvas/Sketch.ts"
+import {
+	applyPick,
+	boardStyle,
+	styleOf,
+	styleRows,
+	styleTargets,
+} from "../src/ui/uicontext/components/whiteboard/style.ts"
+import type { StylePick } from "../src/ui/uicontext/components/whiteboard/style.ts"
+
+// Three picks in the whiteboard's Style panel: how hand-drawn a stroke is, sharp or round corners,
+// and where words sit in their line. Each sets what the next shape takes and changes what is picked.
+
+const shape = (id: string, kind: Shape["kind"], extra: Partial<Shape> = {}): Shape => ({
+	id,
+	kind,
+	name: id,
+	parent: null,
+	x: 0,
+	y: 0,
+	w: 100,
+	h: 80,
+	...extra,
+})
+
+const font = {
+	family: "hand",
+	size: 20,
+	weight: 400,
+	lineHeight: 1.3,
+	letterSpacing: 0,
+	align: "left" as const,
+}
+const box = shape("box", "rect", { radius: 8 })
+const label = shape("label", "text", {
+	parent: "box",
+	text: "Login",
+	font: { ...font, align: "center" },
+})
+const words = shape("words", "text", { text: "Note", font })
+const arrow = shape("arrow", "arrow")
+const ring = shape("ring", "ellipse")
+
+// what a pick changes, shape by shape
+const patched = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, pick: StylePick) =>
+	applyPick(boardStyle, shapes, ids, pick).changes.flatMap((change) =>
+		change._tag === "Patch" ? change.patches.map((each) => [each.id, each.patch] as const) : [],
+	)
+
+// a box's hand-drawn outline at a roughness
+const of = (roughness: number) => shapePaths(box, true, roughness).stroke
+
+// the three rows, shown or not, for what is picked or the tool in hand
+const rows = (selected: ReadonlyArray<Shape>, tool = "select") => {
+	const r = styleRows(tool, selected)
+	return [r.roughness, r.edges, r.align]
+}
+
+describe("how hand-drawn", () => {
+	it("is set on shapes, lines and arrows, not on words", () => {
+		assert.deepStrictEqual(
+			patched([box, arrow, words], ["box", "arrow", "words"], { _tag: "roughness", roughness: 2 }),
+			[
+				["box", { roughness: 2 }],
+				["arrow", { roughness: 2 }],
+			],
+		)
+	})
+
+	it("is what the next shape takes, and what the panel reads back", () => {
+		assert.strictEqual(
+			applyPick(boardStyle, [], [], { _tag: "roughness", roughness: 0 }).style.roughness,
+			0,
+		)
+		assert.strictEqual(styleOf(boardStyle, [{ ...box, roughness: 2 }]).roughness, 2)
+		// a shape from before there was a choice reads as the middle one
+		assert.strictEqual(styleOf(boardStyle, [box]).roughness, 1)
+	})
+
+	it("draws a stroke straighter with none and wilder with a lot", () => {
+		assert.notStrictEqual(of(0), of(1))
+		assert.notStrictEqual(of(2), of(1))
+	})
+})
+
+describe("sharp or round", () => {
+	it("rounds a box's corners or squares them, and leaves other shapes", () => {
+		assert.deepStrictEqual(
+			patched([box, ring], ["box", "ring"], { _tag: "edges", edges: "sharp" }),
+			[["box", { radius: 0 }]],
+		)
+		assert.deepStrictEqual(
+			patched([{ ...box, radius: 0 }], ["box"], { _tag: "edges", edges: "round" }),
+			[["box", { radius: 8 }]],
+		)
+	})
+
+	it("reads back from a box's corners", () => {
+		assert.strictEqual(styleOf(boardStyle, [box]).edges, "round")
+		assert.strictEqual(styleOf(boardStyle, [{ ...box, radius: 0 }]).edges, "sharp")
+	})
+})
+
+describe("text align", () => {
+	it("moves the words of a text, and of a box through its words", () => {
+		const changes = patched([box, label, words], ["box", "words"], {
+			_tag: "align",
+			align: "right",
+		})
+		assert.deepStrictEqual(
+			changes.map(([id, patch]) => [id, patch.font?.align]),
+			[
+				["label", "right"],
+				["words", "right"],
+			],
+		)
+	})
+
+	it("is offered for a box holding words, and reads back from them", () => {
+		const reached = styleTargets([box, label], ["box"])
+		assert.strictEqual(styleRows("select", [box], reached).align, true)
+		assert.strictEqual(styleOf(boardStyle, [box], reached).align, "center")
+		// a bare box has no words to align
+		assert.strictEqual(styleRows("select", [box], styleTargets([box], ["box"])).align, false)
+	})
+
+	it("reads back from the words", () => {
+		assert.strictEqual(styleOf(boardStyle, [label]).align, "center")
+		assert.strictEqual(styleOf(boardStyle, [words]).align, "left")
+	})
+})
+
+describe("the rows the panel shows", () => {
+	it("offers each pick where it applies", () => {
+		assert.deepStrictEqual(rows([box]), [true, true, false])
+		assert.deepStrictEqual(rows([ring]), [true, false, false])
+		assert.deepStrictEqual(rows([arrow]), [true, false, false])
+		assert.deepStrictEqual(rows([words]), [false, false, true])
+		assert.deepStrictEqual(rows([], "rect"), [true, true, false])
+		assert.deepStrictEqual(rows([], "text"), [false, false, true])
+	})
+})

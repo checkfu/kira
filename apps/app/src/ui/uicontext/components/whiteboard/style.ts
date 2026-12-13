@@ -61,6 +61,9 @@ export type StylePick =
 	| { readonly _tag: "endHead"; readonly head: ArrowHead }
 	| { readonly _tag: "sticky"; readonly color: string }
 	| { readonly _tag: "opacity"; readonly opacity: number }
+	| { readonly _tag: "roughness"; readonly roughness: number }
+	| { readonly _tag: "edges"; readonly edges: "sharp" | "round" }
+	| { readonly _tag: "align"; readonly align: "left" | "center" | "right" }
 
 export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 	switch (pick._tag) {
@@ -76,6 +79,9 @@ export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
 		case "endHead": return { ...style, endHead: pick.head }
 		case "sticky": return { ...style, sticky: pick.color }
 		case "opacity": return { ...style, opacity: pick.opacity }
+		case "roughness": return { ...style, roughness: pick.roughness }
+		case "edges": return { ...style, edges: pick.edges }
+		case "align": return { ...style, align: pick.align }
 	}
 }
 
@@ -125,6 +131,12 @@ const patchFor = (s: Shape, pick: StylePick): ShapePatch | null => {
 			return s.kind === "sticky" ? { fills: [{ id: `${s.id}-f`, color: pick.color }] } : null
 		case "opacity":
 			return { opacity: pick.opacity }
+		case "roughness":
+			return outlined(s) || isConnector(s) ? { roughness: pick.roughness } : null
+		case "edges":
+			return s.kind === "rect" ? { radius: pick.edges === "round" ? 8 : 0 } : null
+		case "align":
+			return textual(s) ? { font: { ...(s.font ?? defaultFont), align: pick.align } } : null
 	}
 }
 
@@ -137,10 +149,14 @@ export const applyPick = (style: DrawStyle, shapes: ReadonlyArray<Shape>, ids: R
 	return { style: withPick(style, pick), changes: patches.length === 0 ? [] : [patch(patches)] }
 }
 
-/** The style the panel shows: the first selected shape's, over the board's. */
-export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>): DrawStyle => {
+/**
+ * The style the panel shows: the first selected shape's, over the board's. `reached` is what a pick
+ * would change (`styleTargets`): a box's words give the alignment shown for the box.
+ */
+export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected): DrawStyle => {
 	const s = selected[0]
 	if (s === undefined) return style
+	const words = textual(s) ? s : reached.find(textual)
 	const stroke = s.kind === "text" ? s.fills?.[0]?.color : s.strokes?.[0]?.color
 	return {
 		...style,
@@ -156,11 +172,17 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>): DrawS
 		endHead: isConnector(s) ? s.endHead ?? (s.kind === "arrow" ? "arrow" : "none") : style.endHead,
 		sticky: s.kind === "sticky" ? s.fills?.[0]?.color ?? style.sticky : style.sticky,
 		opacity: s.opacity ?? 1,
+		roughness: outlined(s) || isConnector(s) ? s.roughness ?? 1 : style.roughness,
+		edges: s.kind === "rect" ? ((s.radius ?? 0) > 0 ? "round" : "sharp") : style.edges,
+		align: words === undefined ? style.align : words.font?.align === "center" || words.font?.align === "right" ? words.font.align : "left",
 	}
 }
 
-/** Which rows of the Style panel apply: to what's selected, or to what the tool draws. */
-export const styleRows = (tool: string, selected: ReadonlyArray<Shape>) => {
+/**
+ * Which rows of the Style panel apply: to what's selected, or to what the tool draws. `reached` is
+ * what a pick would change (`styleTargets`): a box holding words offers their alignment.
+ */
+export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected) => {
 	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
 	if (selected.length === 0) {
 		if (["rect", "ellipse", "diamond"].includes(tool)) kinds.add("rect")
@@ -178,6 +200,9 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>) => {
 		font: has("text", "sticky", "arrow", "line"),
 		arrow: has("arrow", "line"),
 		sticky: has("sticky"),
+		roughness: has("rect", "ellipse", "diamond", "arrow", "line"),
+		edges: has("rect"),
+		align: has("text", "sticky") || reached.some(textual),
 		any: kinds.size > 0,
 	}
 }
