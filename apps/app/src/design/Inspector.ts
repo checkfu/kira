@@ -575,6 +575,10 @@ export const Inspector = <M>(
 					.children("Add shadow"),
 		)
 	}
+	const unreadFill = () => {
+		const now = shared(layer, ["background-image"])
+		return now !== "" && readGradient(now) === undefined && FILL_IMAGE.exec(now) === null
+	}
 	// a picture filling the layer: one of the design's files, sized to cover or fit it
 	const imageFill = () => {
 		const now = shared(layer, ["background-image"])
@@ -909,7 +913,10 @@ export const Inspector = <M>(
 			layer.kind === "text" && tint("Color", ["color"]),
 			layer.kind !== "text" && gradient(),
 			layer.kind === "frame" && imageFill(),
-			layer.kind !== "text" && field("Gradient or image", ["background-image"], true),
+			// a background neither the gradient nor the picture reads is written as CSS
+			layer.kind !== "text" &&
+				unreadFill() &&
+				field("Gradient or image", ["background-image"], true),
 			layer.kind === "image" &&
 				choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
 			layer.kind === "image" && field("Position", ["object-position"]),
