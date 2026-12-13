@@ -597,8 +597,11 @@ export const ThreadPanel = Html.component({
 					where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`,
 				props: {
 					label: replying ? "Write a reply" : "Write in the thread",
-					// Reply goes straight to the field: on a phone, no second tap to start typing
-					autoFocus: replying,
+					// Reply goes straight to the field: on a phone, no second tap to start typing. So does
+					// a channel nobody has written in: the only thing to do there is say the first thing
+					autoFocus:
+						replying ||
+						(where === "top" && AsyncResult.isSuccess(h.queries.thread) && messages.length === 0),
 					agentId: `thread:${h.props.homeType}:${h.props.home}${where === "reply" ? ":reply" : ""}`,
 					placeholder: replying
 						? "Reply…"
