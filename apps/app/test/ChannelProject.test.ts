@@ -5,7 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ChatPage } from "../src/ChatPage.ts"
+import { ChatPage, mirroredFrom } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
@@ -36,6 +36,30 @@ const TheChannel = Html.component({
 						ToastProvider(h, {
 							props: {},
 							view: () => ChatPage(h, { key: "page", props: { id: "c1" } }),
+						}),
+				}),
+		}),
+})
+
+/** A channel's page, for a channel whose id the test learns once its world is made. */
+const AChannel = Html.component({
+	name: "AChannel",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ChatPage(h, { key: "page", props: { id: h.props.id } }),
 						}),
 				}),
 		}),
@@ -219,6 +243,42 @@ describe("a channel's listener", () => {
 				.toBeAbsent()
 			assert.strictEqual(board.channels.get("c1")?.listener, null)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a channel mirrored from outside", () => {
+	const CLAUDE = `agent_${"c".repeat(32)}`
+	it("has no listener and no new thread of a member's, only replies, and says where it comes from", async () => {
+		let id = ""
+		const { layer } = world((made) => {
+			made.bots.connect(CLAUDE, "Claude Code", person(BEA, 2))
+			id = made.bridge.channel("chat", "C1", "general", 3)
+			made.bridge.message({
+				system: "chat",
+				id: "M1",
+				channel: "C1",
+				from: { id: "U1", name: "Sam" },
+				sentAt: 4,
+				body: "Ship it today",
+			})
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AChannel, { id })
+			yield* page.expect(Locator.text("Ship it today")).toExist()
+			yield* page
+				.expect(Locator.text("Mirrored from Chat: new messages come from there.", { exact: false }))
+				.toExist()
+			yield* page.expect(HtmlLocator.label("About")).toExist()
+			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Write in the thread")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
+			yield* page.expect(HtmlLocator.label("Write a reply")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names where it comes from by the system its bridge gives", () => {
+		assert.strictEqual(mirroredFrom("chat:C1"), "Chat")
+		assert.strictEqual(mirroredFrom(":C1"), "outside")
 	})
 })
 
