@@ -395,6 +395,7 @@ const typing = (
 				leaving: null,
 				error: null,
 				title: null,
+				titleSent: null,
 				spot: null,
 				comment: null,
 				clash: {},
@@ -420,6 +421,36 @@ const seeded = () =>
 	world((board) => {
 		board.docs.create({ id: "d", title: "Plan", text: "One.\n\nTwo.\n" }, person(BEA, 2), "k1")
 	})
+
+describe("a doc's title", () => {
+	it("is saved when typing in it stops, with the reader still in the field", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
+			const title = HtmlLocator.label("Title")
+			yield* page.type(title, "Plan, renamed")
+			// not yet: the reader may still be typing
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Plan")
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Plan, renamed")
+			yield* page.expect(title).toHaveValue("Plan, renamed")
+			// and typing on is saved against the title just sent, not refused as changed
+			yield* page.type(title, "Plan, renamed twice")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Plan, renamed twice")
+			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
 
 describe("leaving a doc with words not yet saved", () => {
 	it("waits for the save, then goes where the reader was going", async () => {

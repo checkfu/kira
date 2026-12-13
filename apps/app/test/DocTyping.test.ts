@@ -76,6 +76,7 @@ const typing = (
 				leaving: null,
 				error: null,
 				title: null,
+				titleSent: null,
 				spot: null,
 				comment: null,
 				clash: {},
