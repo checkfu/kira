@@ -11,6 +11,7 @@ import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 import { WhiteboardRead } from "../src/Whiteboards.ts"
 import { DocInFull } from "../src/DoorSchemas.ts"
+import { Doc } from "../src/Docs.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
 // the one before: a field an answer gained reads as its default when that answer lacks it.
@@ -229,6 +230,19 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(answer, before)
 		// with no `same`, a page that named its count takes what it was sent
 		assert.isUndefined(answer.same)
+	})
+
+	it("reads a doc from before it counted its edits as counting none: the page goes by its digest", () => {
+		const { edits } = Doc.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ edits }))({}), { edits: 0 })
+	})
+
+	it("reads a channel from before direct conversations as one everybody reads", () => {
+		const { direct, members } = Channel.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ direct, members }))({}), {
+			direct: false,
+			members: [],
+		})
 	})
 
 	it("reads a doc at the door from before a whiteboard's shapes were read there", () => {

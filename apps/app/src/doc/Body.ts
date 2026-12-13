@@ -302,6 +302,8 @@ export const DocBody = Html.component({
 		text: Schema.String,
 		/** the digest of `text`, as the board has it */
 		body: Schema.String,
+		/** how many times the board's text has changed: it only goes up (Docs.ts, `edits`) */
+		edits: Schema.optional(Schema.Int),
 		archived: Schema.Boolean,
 		/** archived itself, not put away with a doc above it: it can be restored here */
 		restorable: Schema.Boolean,
@@ -330,6 +332,8 @@ export const DocBody = Html.component({
 		agreed: Schema.Record(Schema.String, Schema.String),
 		/** every digest this page has had: the board showing another means someone else edited */
 		known: Schema.Array(Schema.String),
+		/** the board's edit count the last read was asked at: one that failed is not asked again for it */
+		asked: Schema.Int,
 		/** the board answered that the reader's text met a newer one: said once, quietly */
 		met: Schema.Boolean,
 		/** where the text here stands against the board: clean, unsent, or with one ask on its way */
@@ -401,6 +405,7 @@ export const DocBody = Html.component({
 		owners: {},
 		agreed: {},
 		known: [$.props.body],
+		asked: 0,
 		met: false,
 		sync: CLEAN,
 		tick: 0,
@@ -424,8 +429,12 @@ export const DocBody = Html.component({
 		const sync = $.model.sync
 		const typed = unsent(sync)
 		// the items are read when the page opens, and again whenever the board's text is one this
-		// page has not had: someone else edited it
-		const unread = $.model.held === null || !$.model.known.includes($.props.body)
+		// page has not had (someone else edited it), or has changed more times than the page holds:
+		// a revert brings back a text the page had, by its digest, and only the count says so
+		const unread =
+			$.model.held === null ||
+			!$.model.known.includes($.props.body) ||
+			(($.props.edits ?? 0) > $.model.held.seq && ($.props.edits ?? 0) > $.model.asked)
 		return [
 			// this page is on the doc for as long as it shows it, and hears who else is
 			!$.props.archived &&
@@ -442,8 +451,10 @@ export const DocBody = Html.component({
 				),
 			unread &&
 				!onItsWay(sync) &&
-				Subscription.make("doc-read", `${$.model.held === null}:${$.props.body}`, () =>
-					Stream.succeed(DocBodyMessage.ReadDue()),
+				Subscription.make(
+					"doc-read",
+					`${$.model.held === null}:${$.props.body}:${$.props.edits ?? 0}`,
+					() => Stream.succeed(DocBodyMessage.ReadDue()),
 				),
 			// the title, the same: saved when typing in it stops
 			$.model.title !== null &&
@@ -689,7 +700,10 @@ export const DocBody = Html.component({
 			ReadDue: () =>
 				onItsWay($.model.sync)
 					? $.model
-					: $.evolve({ sync: (sync) => moved(sync, { _tag: "ReadSent" }) }).run(
+					: $.evolve({
+							sync: (sync) => moved(sync, { _tag: "ReadSent" }),
+							asked: $.props.edits ?? 0,
+						}).run(
 							EditDocBody.make({
 								id: $.props.id,
 								since: $.model.held?.seq ?? 0,

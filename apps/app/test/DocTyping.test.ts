@@ -68,6 +68,7 @@ const typing = (
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
 				known,
+				asked: 0,
 				met: false,
 				sync: UNSENT,
 				tick: 1,
