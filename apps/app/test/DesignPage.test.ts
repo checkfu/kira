@@ -720,12 +720,12 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			const edits = HtmlLocator.role("region", { name: "Changed by bots" })
-			yield* page.expect(Locator.inside(edits, Locator.text("Changed text"))).toExist()
+			yield* page.expect(Locator.inside(edits, Locator.text("A text reworded"))).toExist()
 			yield* page
 				.expect(Locator.inside(edits, Locator.text("Claude for Bea", { exact: false })))
 				.toExist()
 			yield* page.click(
-				Locator.inside(edits, HtmlLocator.role("button", { name: /^Undo Changed text, / })),
+				Locator.inside(edits, HtmlLocator.role("button", { name: /^Undo A text reworded, / })),
 			)
 			yield* page.expect(Locator.inside(edits, Locator.text("Undone"))).toExist()
 			// Versions names the bot by its app, not its id

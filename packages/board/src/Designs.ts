@@ -318,7 +318,7 @@ export const AgentEdit = Schema.Struct({
 	/** the person it worked for */
 	for: Schema.NullOr(Schema.String),
 	at: Schema.Int,
-	/** what it did to the layers, by name: "Added Hero and Card · changed Title" */
+	/** what it did to the layers, by name: "Hero and Card added · Title moved and recoloured" */
 	what: Schema.String,
 	/** something has undone it since */
 	undone: Schema.Boolean,
@@ -347,58 +347,108 @@ const FIELDS = [
 	"link",
 ] as const
 
-const sameLayer = (one: Layer, other: Layer) =>
-	FIELDS.every((field) => one[field] === other[field]) &&
-	one.styles.size === other.styles.size &&
-	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
+/** What can happen to a layer between two versions, in a designer's words, in the order said. */
+const EDIT_WORDS = [
+	"added",
+	"deleted",
+	"moved",
+	"resized",
+	"recoloured",
+	"reworded",
+	"changed",
+] as const
+type EditWord = (typeof EDIT_WORDS)[number]
+
+/** Where a layer sits: in its frame, on the page, and against its neighbours. */
+const PLACE_PROP =
+	/^(?:left|top|right|bottom|inset(?:-.+)?|translate|position|margin(?:-.+)?|grid-(?:row|column)(?:-.+)?|align-self|order|z-index)$/u
+/** How big it is. */
+const SIZE_PROP = /^(?:(?:min-|max-)?(?:width|height)|flex-(?:grow|shrink|basis)|aspect-ratio)$/u
+/** What colour it is. */
+const COLOUR_PROP = /^(?:background(?:-.+)?|fill|stroke|.*-color|color)$/u
+
+/** The layer's own fields that say where it sits. */
+const PLACE_FIELDS = ["page", "parent", "place"] as const
+
+/** What became of a layer that was there before and is there still, in the words said. */
+const changesOf = (before: Layer, after: Layer): ReadonlyArray<EditWord> => {
+	const words = new Set<EditWord>()
+	for (const field of FIELDS) {
+		if (before[field] !== after[field]) {
+			words.add(
+				PLACE_FIELDS.some((each) => each === field)
+					? "moved"
+					: field === "content" && after.kind === "text"
+						? "reworded"
+						: "changed",
+			)
+		}
+	}
+	for (const prop of new Set([...before.styles.keys(), ...after.styles.keys()])) {
+		if (before.styles.get(prop) !== after.styles.get(prop)) {
+			words.add(
+				PLACE_PROP.test(prop)
+					? "moved"
+					: SIZE_PROP.test(prop)
+						? "resized"
+						: COLOUR_PROP.test(prop)
+							? "recoloured"
+							: "changed",
+			)
+		}
+	}
+	return EDIT_WORDS.filter((word) => words.has(word))
+}
+
+/** Names in a list: "Hero", "Hero and Card", "Hero, Card and Title", or the `most` first and how many more. */
+const listed = (names: ReadonlyArray<string>, most = NAMED) => {
+	const shown = names.slice(0, most)
+	const more = names.length - shown.length
+	return more > 0
+		? `${shown.join(", ")} and ${more} more`
+		: shown.length === 1
+			? shown.join("")
+			: `${shown.slice(0, -1).join(", ")} and ${shown.at(-1) ?? ""}`
+}
 
 /**
- * What taking a canvas from one version to the next did to its layers, by name, in words: the
- * layers added, deleted and changed. "An edit" when either version is no longer kept, or when
- * only pages, tokens or fonts changed.
+ * What taking a canvas from one version to the next did to its layers, by name, in a designer's
+ * words: each layer added, deleted, moved, resized, recoloured, reworded (a text's words) or
+ * otherwise changed, those that changed alike named together: "Hero added · Title and Card
+ * moved and recoloured". An unnamed layer is named by its kind. "An edit" when either version
+ * is no longer kept, or when only pages, tokens or fonts changed.
  */
 export const editWords = (was: Canvas | undefined, now: Canvas | undefined): string => {
 	if (was === undefined || now === undefined) {
 		return "An edit"
 	}
-	const done = {
-		Added: [] as Array<string>,
-		Deleted: [] as Array<string>,
-		Changed: [] as Array<string>,
-	}
+	const alike = new Map<string, { words: ReadonlyArray<EditWord>; names: Array<string> }>()
 	for (const after of now.layers.values()) {
 		const before = was.layers.get(after.id)
-		const name = after.name === "" ? after.kind : after.name
-		if (before === undefined || (before.deleted && !after.deleted)) {
-			if (!after.deleted) {
-				done.Added.push(name)
-			}
-		} else if (after.deleted && !before.deleted) {
-			done.Deleted.push(name)
-		} else if (!after.deleted && !sameLayer(before, after)) {
-			done.Changed.push(name)
+		const words: ReadonlyArray<EditWord> =
+			before === undefined || (before.deleted && !after.deleted)
+				? after.deleted
+					? []
+					: ["added"]
+				: after.deleted
+					? before.deleted
+						? []
+						: ["deleted"]
+					: changesOf(before, after)
+		if (words.length > 0) {
+			const said = words.join(" ")
+			const group = alike.get(said) ?? { words, names: [] }
+			group.names.push(after.name === "" ? `a ${after.kind}` : after.name)
+			alike.set(said, group)
 		}
 	}
-	const parts = Object.entries(done).flatMap(([verb, names]) => {
-		if (names.length === 0) {
-			return []
-		}
-		const shown = names.slice(0, NAMED)
-		const more = names.length - shown.length
-		const listed =
-			more > 0
-				? `${shown.join(", ")} and ${more} more`
-				: shown.length === 1
-					? shown.join("")
-					: `${shown.slice(0, -1).join(", ")} and ${shown.at(-1) ?? ""}`
-		return [{ verb, listed }]
-	})
-	if (parts.length === 0) {
-		return "An edit"
-	}
-	return parts
-		.map(({ verb, listed }, index) => `${index === 0 ? verb : verb.toLowerCase()} ${listed}`)
+	const rank = (words: ReadonlyArray<EditWord>) =>
+		words.map((word) => String(EDIT_WORDS.indexOf(word))).join("")
+	const said = [...alike.values()]
+		.toSorted((one, other) => rank(one.words).localeCompare(rank(other.words)))
+		.map(({ words, names }) => `${listed(names)} ${listed(words, EDIT_WORDS.length)}`)
 		.join(" · ")
+	return said === "" ? "An edit" : `${said.charAt(0).toUpperCase()}${said.slice(1)}`
 }
 
 /** How many versions of a canvas are kept: an older line of its history can no longer be undone. */
