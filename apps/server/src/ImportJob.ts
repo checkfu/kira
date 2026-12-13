@@ -211,6 +211,13 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 					}
 					const state = yield* stateOf(id)
 					const failures = state.failures + 1
+					// the source's failure in its own fixed words (never the key or a record's text):
+					// without this line a source that keeps failing leaves no trace until it gives up
+					yield* Effect.logWarning("import source failed", {
+						import: id,
+						why: failure.why,
+						failures,
+					})
 					const wait = BACK_OFF[failures - 1]
 					if (wait !== undefined) {
 						yield* store.put(jobName(id), { ...state, failures })

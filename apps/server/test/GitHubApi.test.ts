@@ -25,6 +25,11 @@ const github = (pages: ReadonlyMap<string, object>) => {
 		agent: string | null
 	}> = []
 	vi.stubGlobal("fetch", (input: Request | string | URL, init?: RequestInit) => {
+		// as the Workers runtime does: it takes "follow" and "manual", and throws on any other
+		// before a request is made. A test that lets "error" through pins what cannot run.
+		if (init?.redirect !== undefined && init.redirect !== "follow" && init.redirect !== "manual") {
+			return Promise.reject(new TypeError(`Invalid redirect value: ${init.redirect}`))
+		}
 		const request = new Request(input, init)
 		const url = new URL(request.url)
 		sent.push({
@@ -35,7 +40,11 @@ const github = (pages: ReadonlyMap<string, object>) => {
 		})
 		const body = pages.get(`${url.pathname}${url.search}`)
 		return Promise.resolve(
-			body === undefined ? new Response("{}", { status: 404 }) : Response.json(body),
+			body === undefined
+				? new Response("{}", { status: 404 })
+				: body instanceof Response
+					? body.clone()
+					: Response.json(body),
 		)
 	})
 	return sent
@@ -85,7 +94,7 @@ describe("the import's key for GitHub", () => {
 
 describe("GitHub's API", () => {
 	it.effect(
-		"reads a public repository with no token, from api.github.com alone, refusing redirects",
+		"reads a public repository with no token, from api.github.com alone, following no redirect",
 		() =>
 			Effect.gen(function* () {
 				const sent = github(
@@ -109,10 +118,32 @@ describe("GitHub's API", () => {
 				)
 				for (const each of sent) {
 					assert.strictEqual(new URL(each.url).host, "api.github.com")
-					assert.strictEqual(each.redirect, "error")
+					assert.strictEqual(each.redirect, "manual")
 					assert.strictEqual(each.auth, null)
 					assert.strictEqual(each.agent, "kira-import")
 				}
+			}),
+	)
+
+	it.effect(
+		"a redirect is said as a failure, and the token is not sent on to where it points",
+		() =>
+			Effect.gen(function* () {
+				const sent = github(
+					new Map<string, object>([
+						[
+							"/repos/acme/app",
+							new Response(null, { status: 302, headers: { location: "https://elsewhere.test/" } }),
+						],
+					]),
+				)
+				const source = githubApi(githubKey(["acme/app"], "ghp_secret"))
+				const failed = yield* Effect.flip(source?.teams ?? Effect.succeed([]))
+				assert.strictEqual(failed.why, "GitHub answered 302.")
+				assert.deepStrictEqual(
+					sent.map((each) => new URL(each.url).host),
+					["api.github.com"],
+				)
 			}),
 	)
 
