@@ -63,6 +63,7 @@ import {
 	readFailed,
 	prefixShown,
 	Bots,
+	ALL_LABELS,
 	LabelsOf,
 	botsOf,
 } from "./Kira.ts"
@@ -278,7 +279,7 @@ export const IssuesPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		labels: { query: LabelsOf, args: () => ({}) },
+		labels: { query: LabelsOf, args: () => ALL_LABELS },
 	},
 }).make({
 	init: ($) => ({
