@@ -44,6 +44,24 @@ const setUp = () => {
 }
 
 describe("connecting an app a person allowed", () => {
+	it.effect("reads a door from before, which named the bot's id `agent`", () =>
+		Effect.gen(function* () {
+			const { board, ask } = setUp()
+			const answer = yield* ask({ agent: APP, client: "Claude" }, ADA)
+			assert.strictEqual(answer.status, 200)
+			assert.strictEqual(board.bots.of(ADA)[0]?.id, APP)
+		}),
+	)
+
+	it.effect("refuses a request that names no bot", () =>
+		Effect.gen(function* () {
+			const { board, ask } = setUp()
+			const answer = yield* ask({ client: "Claude" }, ADA)
+			assert.strictEqual(answer.status, 403)
+			assert.strictEqual(board.bots.of(ADA).length, 0)
+		}),
+	)
+
 	it.effect("connects it for that person, with what they chose", () =>
 		Effect.gen(function* () {
 			const { board, ask } = setUp()

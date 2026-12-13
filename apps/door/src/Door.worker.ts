@@ -11,6 +11,7 @@ import {
 	BOT_KEY_HEADER,
 	SIGNED_OUT_HEADER,
 } from "@kira/board/Handlers"
+import { CONNECT_PATH, connectBody } from "@kira/board/Connect"
 import { hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
@@ -311,11 +312,11 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	}
 	const agent = `agent_${newWaitingId().slice(0, 32)}`
 	const connected = await env.KIRA.fetch(
-		new Request("https://kira.internal/door/connect", {
+		new Request(`https://kira.internal${CONNECT_PATH}`, {
 			method: "POST",
 			headers: { [ACTOR_HEADER]: person, "Content-Type": "application/json" },
-			body: JSON.stringify({
-				agent,
+			body: connectBody({
+				bot: agent,
 				client: waiting.client.name,
 				mayWrite: waiting.answer.mayWrite ?? true,
 				trusted: waiting.answer.trusted ?? false,
