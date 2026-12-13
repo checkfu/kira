@@ -36,7 +36,7 @@ import { EmojiMark } from "./Emoji.ts"
 import { File, FileHome } from "./Files.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
-import { Starred, StarType } from "./Stars.ts"
+import { StarredList, StarType } from "./Stars.ts"
 import { NewView, View, ViewField } from "./Views.ts"
 import {
 	ErrorField,
@@ -1206,7 +1206,7 @@ export class ChannelPurge extends Rpc.make("ChannelPurge", {
 
 /** What the caller starred, in the order they starred it. */
 export class Stars extends Rpc.make("Stars", {
-	success: Schema.Array(Starred),
+	success: StarredList,
 	error: Refused,
 }) {}
 
