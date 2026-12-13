@@ -306,6 +306,38 @@ describe("code sessions", () => {
 			)
 		})
 
+		it("says which are queued: exactly those tending will not start yet, in the list and alone", () => {
+			const { code } = board()
+			const host = (id: string, at: number) =>
+				code.host({ id, title: id, prompt: "Go" }, person(ADA, at), `k${id}`)
+			host("a1", 1)
+			code.attach("a1", "run_a1", ada(1), "ra1")
+			host("a2", 2)
+			code.attach("a2", "run_a2", ada(2), "ra2")
+			for (const [n, id] of ["a3", "a4", "a5"].entries()) {
+				host(id, n + 3)
+			}
+			const queued = (owner: string | null) =>
+				code
+					.list(owner, {}, { take: 20 })
+					.entries.filter((each) => each.waitsForSlot)
+					.map((each) => each.id)
+					.sort()
+			assert.deepStrictEqual(queued(ADA), ["a4", "a5"])
+			assert.deepStrictEqual(queued(null), ["a4", "a5"])
+			assert.deepStrictEqual(
+				code.unstarted(10).map((each) => each.id),
+				["a3"],
+			)
+			assert.deepStrictEqual(
+				["a1", "a3", "a4"].map((id) => code.waitsForSlot(id)),
+				[false, false, true],
+			)
+			// one ends: the oldest queued is next, and only it
+			code.finished("a1", 9, "finished")
+			assert.deepStrictEqual(queued(ADA), ["a5"])
+		})
+
 		it("starts exactly one in a pass for a person with two going and three waiting", () => {
 			const { code } = board()
 			const host = (id: string, at: number) =>
