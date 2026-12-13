@@ -26,6 +26,7 @@ const TheBoard = Html.component({
 					mark: 1,
 					sending: false,
 					peers: [],
+					pins: [],
 					locked: h.props.locked,
 					prefix: "t",
 				},

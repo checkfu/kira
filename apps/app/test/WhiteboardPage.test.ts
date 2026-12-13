@@ -80,4 +80,34 @@ describe("a whiteboard's page", () => {
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("counts the comments on its shapes and shows them, pinned, when asked", async () => {
+		const { board, layer } = seeded()
+		board.messages.post(
+			{
+				id: "c1",
+				homeType: "doc",
+				home: "w",
+				body: "Say when, too",
+				spot: { quote: "Ship it", at: 0, item: "n1", place: { page: "board", x: 160, y: 40 } },
+			},
+			person(BEA, 9),
+			"k9",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const comments = HtmlLocator.role("button", { name: "Comments 1" })
+			yield* page.expect(comments).toExist()
+			yield* page.expect(Locator.text("Say when, too")).toBeAbsent()
+			yield* page.click(comments)
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("complementary", { name: "Comments" }),
+						Locator.text("Say when, too"),
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

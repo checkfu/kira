@@ -30,6 +30,7 @@ import {
 import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
 import {
 	CanvasPeer,
+	CanvasPin,
 	CanvasTool,
 	CanvasViewport,
 	CanvasViewportEvents,
@@ -252,6 +253,10 @@ export const BoardEvents = UiSchema.TaggedEnum({
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	/** a picture could not be put on the board, and why */
 	Refused: { reason: Schema.String },
+	/** the shapes picked changed */
+	Selected: { ids: Schema.Array(Schema.String) },
+	/** a comment's pin was pressed */
+	OpenedPin: { id: Schema.String },
 	/** one step of this person's, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
@@ -289,6 +294,8 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** changes of this person's are on their way: the board's scene waits for them */
 		sending: Schema.Boolean,
+		/** the open comments, each pinned where its shape is */
+		pins: Schema.Array(CanvasPin),
 		/** the others here, each where they point */
 		peers: Schema.Array(CanvasPeer),
 		/** it can be looked at and not changed */
@@ -341,7 +348,11 @@ export const Board = Html.component({
 		// a step taken: kept here, and said as what changed
 		const stepped = (canvas: CanvasState, more: Partial<typeof m> = {}) => {
 			const changes = changesBetween(settled(m.canvas.shapes), settled(canvas.shapes))
-			const next = $.evolve({ ...more, canvas })
+			const moved =
+				canvas.selection.length !== m.canvas.selection.length ||
+				canvas.selection.some((id, at) => id !== m.canvas.selection[at])
+			const kept = $.evolve({ ...more, canvas })
+			const next = moved ? kept.emit(BoardEvents.Selected({ ids: [...canvas.selection] })) : kept
 			return changes.length === 0
 				? next
 				: next.emit(BoardEvents.Changed({ changes: [...forBoard(changes)] }))
@@ -389,7 +400,11 @@ export const Board = Html.component({
 			RequestedCanvas: ({ event }) => {
 				switch (event._tag) {
 					case "RequestedSelect":
-						return $.evolve({ canvas: { ...m.canvas, selection: [...event.ids] } })
+						return $.evolve({ canvas: { ...m.canvas, selection: [...event.ids] } }).emit(
+							BoardEvents.Selected({ ids: [...event.ids] }),
+						)
+					case "RequestedOpenPin":
+						return $.set(m).emit(BoardEvents.OpenedPin({ id: event.id }))
 					case "RequestedTool":
 						// a locked tool stays picked after drawing
 						return m.toolLocked && event.tool === "select" && m.canvas.tool !== "select"
@@ -555,6 +570,7 @@ export const Board = Html.component({
 						tool,
 						can: locked ? [] : ["edit"],
 						peers: h.props.peers,
+						pins: h.props.pins,
 						uploads: true,
 						image: m.image,
 						reportPointer: true,
