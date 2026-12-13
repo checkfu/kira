@@ -284,7 +284,7 @@ export const makeCodeRoutes = (
 			if (!waiting.some((each) => each.id === ask)) {
 				return yield* new Answered({
 					status: 409,
-					message: "It no longer waits on that: it was answered, or its turn moved on.",
+					message: "It is no longer waiting on this: it was answered, or its turn moved on.",
 				})
 			}
 			const why = body.why?.trim() ?? ""
