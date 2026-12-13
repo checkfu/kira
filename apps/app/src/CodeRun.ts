@@ -192,6 +192,74 @@ export class EndCode extends Command.Service<EndCode>()("kira/EndCode", {
 	)
 }
 
+/** A tool call a session's turn stopped to ask a yes for: the host's id for it, the tool, its input as text. */
+export const CodeAsk = Schema.Struct({
+	id: Schema.String,
+	tool: Schema.String,
+	input: Schema.String,
+})
+export type CodeAsk = typeof CodeAsk.Type
+
+/** What a session's turn waits on a yes for, whose session it is, and whether the reader answers. */
+export class CodeAsks extends Query.Service<CodeAsks>()("kira/CodeAsks", {
+	args: { id: Schema.String },
+	success: Schema.Struct({
+		asks: Schema.Array(CodeAsk),
+		owner: Schema.String,
+		answerable: Schema.Boolean,
+	}),
+	/** the server's words for why not */
+	error: Schema.String,
+	staleTime: "5 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/code/sessions/${id}/asks`),
+						Schema.Struct({
+							asks: Schema.Array(CodeAsk),
+							owner: Schema.String,
+							answerable: Schema.Boolean,
+						}),
+					),
+		),
+	)
+}
+
+/** A session's owner allows or denies one thing its turn waits on; a no may say why. */
+export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/AnswerCodeAsk", {
+	args: {
+		id: Schema.String,
+		ask: Schema.String,
+		allow: Schema.Boolean,
+		why: Schema.NullOr(Schema.String),
+	},
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	// the session works again: its page, its row and what it waits on say so at once
+	invalidates: () => [CodeAsks, CodeSessions, TeamCodeSessions, CodeGet],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, ask, allow, why }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/code/sessions/${id}/asks/${encodeURIComponent(ask)}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe(why === null ? { allow } : { allow, why }),
+						),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}
+
 /** What ending a session costs, said before it is done. */
 export const END_WORDS =
 	"Its agent stops for good, and its workspace on the host is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
@@ -223,6 +291,7 @@ export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
 export const CodeCommands = Layer.mergeAll(
 	SendCode.layer,
 	EndCode.layer,
+	AnswerCodeAsk.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 
