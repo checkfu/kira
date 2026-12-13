@@ -34,13 +34,27 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
 import { Tasks } from "./Tasks.ts"
+import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
 // told, or remove it. What it changed in Kira is under Sessions, like any bot's.
 
 const BotMessage = UiSchema.TaggedEnum({
-	Sent: { text: Schema.String },
+	Sent: { text: Schema.String, files: Schema.Array(Schema.String) },
+	/** the files picked in the composer changed: `ids` are those still there, `added` the new ones */
+	Attached: {
+		ids: Schema.Array(Schema.String),
+		added: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
+	},
+	/** files went ahead of a chat about to begin: the id to start it with, and its first message */
+	Held: {
+		id: Schema.NullOr(Schema.String),
+		text: Schema.String,
+		error: Schema.NullOr(Schema.String),
+	},
 	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	ClickedEdit: { instructions: Schema.String },
 	TypedInstructions: { value: Schema.String },
@@ -124,6 +138,13 @@ const withDraft = (mode: Mode, draft: string | null): Mode => {
 /** Where a chat's start or the question about removing leaves the page: at rest, or at its draft. */
 const settled = (mode: Mode): Mode => withDraft(IDLE, draftOf(mode))
 
+/** A chat's start, as the page hears of it. */
+const started = Command.match({
+	onSuccess: (chat: BotChat) => BotMessage.Started({ id: chat.id, error: null }),
+	onFailure: (failure: typeof Failure.Type) =>
+		BotMessage.Started({ id: null, error: failureText(failure) }),
+})
+
 /** One bot of the caller's, by id. */
 export const BotHome = Html.component({
 	name: "HostedBot",
@@ -132,6 +153,10 @@ export const BotHome = Html.component({
 		mode: Mode,
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
+		/** the files picked in the composer, by its ids for them, until the chat starts */
+		held: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -142,7 +167,7 @@ export const BotHome = Html.component({
 		connected: { query: Bots, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ mode: IDLE, error: null }),
+	init: () => ({ mode: IDLE, error: null, held: [] }),
 	head: ({ props, queries }) => {
 		const bot = Option.getOrElse(AsyncResult.value(queries.bots), () => []).find(
 			(each) => each.id === props.id,
@@ -154,18 +179,35 @@ export const BotHome = Html.component({
 		/** an ask goes out: the page moves, and what the last ask said is cleared */
 		const asking = (next: Mode) => $.evolve({ mode: next, error: null })
 		return BotMessage.match(message, {
-			Sent: ({ text }) =>
+			Sent: ({ text, files }) => {
 				// one chat at a time, and none from under the question
-				mode._tag === "Starting" || mode._tag === "ConfirmingRemove"
-					? $.model
-					: asking({ _tag: "Starting", draft: draftOf(mode) }).run(
-							StartBotChat.make({ bot: $.props.id, text }).pipe(
+				if (mode._tag === "Starting" || mode._tag === "ConfirmingRemove") {
+					return $.model
+				}
+				const picked = files.flatMap(
+					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
+				)
+				const starting = asking({ _tag: "Starting", draft: draftOf(mode) })
+				// files go ahead of the chat, so its first message says where they are
+				return picked.length === 0
+					? starting.run(StartBotChat.make({ bot: $.props.id, text }).pipe(started))
+					: starting.run(
+							HoldForNewChat.make({ text, files: picked }).pipe(
 								Command.match({
-									onSuccess: (chat: BotChat) => BotMessage.Started({ id: chat.id, error: null }),
-									onFailure: (failure: typeof Failure.Type) =>
-										BotMessage.Started({ id: null, error: failureText(failure) }),
+									onSuccess: (held: { readonly id: string; readonly text: string }) =>
+										BotMessage.Held({ id: held.id, text: held.text, error: null }),
+									onFailure: (error: string) => BotMessage.Held({ id: null, text, error }),
 								}),
 							),
+						)
+			},
+			Attached: ({ ids, added }) =>
+				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
+			Held: ({ id, text, error }) =>
+				id === null
+					? $.evolve({ mode: mode._tag === "Starting" ? settled(mode) : mode, error })
+					: $.evolve({ held: [] }).run(
+							StartBotChat.make({ bot: $.props.id, text, id }).pipe(started),
 						),
 			Started: ({ id, error }) => {
 				const next = mode._tag === "Starting" ? settled(mode) : mode
@@ -294,9 +336,21 @@ export const BotHome = Html.component({
 										? "This bot is paused. Turn it back on under Connected."
 										: null,
 							hints: false,
+							// files picked, pasted or dropped go ahead of the chat, for the bot to read
+							attachments: true,
 						},
 						onEmit: (event) =>
-							event._tag === "Sent" ? BotMessage.Sent({ text: event.text }) : undefined,
+							event._tag === "Sent"
+								? BotMessage.Sent({
+										text: event.text,
+										files: (event.files ?? []).map((file) => file.id),
+									})
+								: event._tag === "Attached"
+									? BotMessage.Attached({
+											ids: (event.files ?? []).map((file) => file.id),
+											added: event.added ?? [],
+										})
+									: undefined,
 					}),
 					!ready &&
 						bot.state === "making" &&

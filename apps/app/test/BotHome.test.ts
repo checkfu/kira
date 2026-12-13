@@ -13,6 +13,7 @@ import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome } from "../src/bots/Bot.ts"
+import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -125,6 +126,53 @@ describe("what a bot remembers", () => {
 				}),
 			),
 		)
+	})
+})
+
+describe("a chat started with files", () => {
+	it("sends them ahead of the chat, then starts it under their id, saying where they are", () => {
+		const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" })
+		const composer = `new-chat:${MAX}`
+		scene((s) => {
+			s.childEmit(Composer, composer, {
+				_tag: "Attached",
+				names: ["report.pdf"],
+				files: [{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null }],
+				added: [{ id: "f1", file }],
+			})
+				.childEmit(Composer, composer, {
+					_tag: "Sent",
+					text: "Sum this up",
+					mode: null,
+					queued: false,
+					files: [
+						{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
+					],
+				})
+				.expectExact(
+					HoldForNewChat.make({ text: "Sum this up", files: [file] }).pipe(
+						Command.match({
+							onSuccess: (_: { readonly id: string; readonly text: string }) => "held",
+							onFailure: (_: string) => "failed",
+						}),
+					),
+				)
+				.resolve(HoldForNewChat, {
+					id: CHAT,
+					text: "Sum this up\n\nAttached:\n- /mnt/session/uploads/a/report.pdf",
+				})
+				.expectExact(
+					StartBotChat.make({
+						bot: MAX,
+						text: "Sum this up\n\nAttached:\n- /mnt/session/uploads/a/report.pdf",
+						id: CHAT,
+					}).pipe(asked),
+				)
+				// what the server says when the chat can't start is shown, as for any chat
+				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "Not now." }))
+				.expect(Locator.text("Not now."))
+				.toExist()
+		})
 	})
 })
 

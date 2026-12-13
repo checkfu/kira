@@ -120,6 +120,7 @@ export const makeBotTending = (
 					vault: waiting.vault,
 					title: waiting.chat.title,
 					text: waiting.first,
+					files: waiting.files,
 				})
 				.pipe(Effect.timeout(ASK_FOR))
 			const at = yield* Clock.currentTimeMillis
