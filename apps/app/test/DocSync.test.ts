@@ -1,3 +1,4 @@
+import { refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import type { Board } from "@kira/board/Board"
 import { Effect, Layer } from "effect"
@@ -13,7 +14,7 @@ import { DIRTY as UNSENT, moved, onItsWay, savedWords, unsent, writing } from ".
 import type { Sync, SyncMove } from "../src/doc/Sync.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
-import { EditDocBody } from "../src/Kira.ts"
+import { EditDocBody, SaveDoc } from "../src/Kira.ts"
 import { BEA, world } from "./world.ts"
 
 // Where a doc's text stands against the board, one state at a time: first as a table of every
@@ -612,5 +613,60 @@ describe("words still unsent when a save is answered", () => {
 			text,
 			`One.\n\nTwo.\n\n${added.map((_, at) => `Line ${at}.`).join("\n\n")}\n`,
 		)
+	})
+})
+
+describe("leaving while an earlier version is being brought back", () => {
+	it("is let go when the version does not come back, and never happens later", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		// the board refuses the version, three seconds after it is asked
+		const refusing = SaveDoc.toLayer(
+			Effect.succeed(() =>
+				Effect.sleep("3 seconds").pipe(
+					Effect.andThen(Effect.fail(refusal("Changed", "This doc changed. Read it again."))),
+				),
+			),
+		)
+		const at = await Effect.gen(function* () {
+			// the text here says what the board has: once the wait is over there is nothing to send
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			const router = yield* Router.Router
+			const before = router.location().url
+			page.root.send(DocBodyMessage.PickedVersion({ text: "An earlier one.\n" }))
+			yield* TestHost.settle
+			// the reader moves away while it is on its way: the move waits
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			assert.strictEqual(router.location().url, before)
+			// it does not come back: the page says why, and the reader is still here
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("This doc changed. Read it again.")).toExist()
+			assert.strictEqual(router.location().url, before)
+			// they type on, and that save goes through: it takes them nowhere
+			const blocks = page.root.model()?.blocks ?? []
+			page.root.send(
+				DocBodyMessage.ChangedBlocks({
+					blocks: blocks.map((block, index) =>
+						index === 0 ? retyped(block, "One, typed.") : block,
+					),
+				}),
+			)
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			return { before, after: router.location().url }
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), refusing]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+		assert.strictEqual(at.after, at.before)
 	})
 })
