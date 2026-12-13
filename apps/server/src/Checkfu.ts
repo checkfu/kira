@@ -350,6 +350,7 @@ export const botSystem = (bot: BotOnHost) =>
 		"Some changes wait for your person's yes: say what you asked for and carry on with what you can.",
 		"When they want something done regularly or later (a reminder, a daily summary), set yourself a task with TaskAdd, not an automation: each time it comes round a new chat with you starts, and they hear your answer in their inbox.",
 		"Keep what you should remember between chats in your memory doc (whoami gives it).",
+		"For work on code, start a coding session on Kira's host for them (CodeStart with harness pi), follow it with get (code), and steer it with CodeSay. Kira tells you in this chat when one you started stops: then tell them what came of it.",
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
@@ -372,7 +373,8 @@ export interface HostTurn {
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
 	/** a ready turn that waits on its person: a question, or a yes */
-	readonly asks: boolean
+	readonly asks: boolean /** when its run last started or stopped a turn, as the host said */
+	readonly at?: number
 }
 
 /** A picture sent with a message: its kind and its bytes, in base64. */
@@ -668,6 +670,7 @@ export const makeCheckfu = (
 						asks:
 							status?.type === "session.status_idle" &&
 							status.stop_reason?.type === "requires_action",
+						...(status?.created_at === undefined ? {} : { at: Date.parse(status.created_at) }),
 					}
 				},
 			)
