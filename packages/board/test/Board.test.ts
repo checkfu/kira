@@ -907,6 +907,33 @@ describe("stars", () => {
 	})
 })
 
+describe("a starred doc", () => {
+	it("is listed by its title, put away with its doc, and gone with a purged one", () => {
+		const { docs, stars } = board()
+		docs.create({ id: "top", title: "Handbook", text: "" }, ada(), "d1")
+		docs.create({ id: "in", title: "Time off", text: "", home: "doc:top" }, ada(), "d2")
+		docs.create({ id: "pic", kind: "design", title: "Logo", text: "" }, ada(), "d3")
+		stars.star("doc", "in", ada())
+		assert.deepStrictEqual(
+			stars.of(ADA).map((star) => [star.type, star.id, star.title, star.number, star.archived]),
+			[["doc", "in", "Time off", null, false]],
+		)
+		// a design or a whiteboard opens elsewhere: only docs are starred as docs
+		refused("NotFound", () => stars.star("doc", "pic", ada()))
+		refused("NotFound", () => stars.star("doc", "nope", ada()))
+		// archiving the doc above puts it away with it, and its star with it
+		docs.edit("top", "archived", false, true, ada(), "a1")
+		assert.deepStrictEqual(
+			stars.of(ADA).map((star) => star.archived),
+			[true],
+		)
+		docs.edit("top", "archived", true, false, ada(), "a2")
+		docs.edit("in", "archived", false, true, ada(), "a3")
+		docs.purge("in", ada(), "a4")
+		assert.deepStrictEqual(stars.of(ADA), [])
+	})
+})
+
 describe("purging an issue", () => {
 	it("erases its words from the row, search, history and its thread", () => {
 		const { issues, messages, history, backup } = board()

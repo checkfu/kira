@@ -29,6 +29,7 @@ import {
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
+import { StarButton } from "../Stars.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
@@ -901,6 +902,9 @@ export const DocBody = Html.component({
 							.children(Avatar(h, who, 20)),
 					),
 				),
+			// a doc of one's own to come back to: listed in the Home sidebar's Favorites
+			!props.archived &&
+				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
 			!props.archived &&
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", DocBodyMessage.ClickedNewInside())
