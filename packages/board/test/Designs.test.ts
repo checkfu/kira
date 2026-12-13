@@ -393,6 +393,40 @@ describe("a design file", () => {
 		assert.notStrictEqual(redone.line, undone.line)
 	})
 
+	it("redoes an undone add after someone else added beside it: both stand", () => {
+		const made = board()
+		const live = () =>
+			made.designs
+				.edit("f", 0, [], ada(99))
+				.layers.filter((each) => !each.deleted)
+				.map((each) => each.id)
+				.toSorted()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], ada(21))
+		const undone = made.undoLast(ada(30), 0, "undo-1")
+		assert.deepStrictEqual(live(), ["card"])
+		// someone else adds a text of their own to the same frame
+		made.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o7",
+					_tag: "AddLayer",
+					layer: "theirs",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					content: "Theirs",
+				},
+			],
+			person("bea@example.com", 31),
+		)
+		const redone = made.undo(undone.line ?? 0, ada(32), "redo-1")
+		assert.deepStrictEqual(live(), ["card", "theirs", "title"])
+		assert.isUndefined(redone.left)
+	})
+
 	it("shares values by name: tokens told, changed, gone, undone and backed up", () => {
 		const made = board()
 		const tokens = (since = 0) =>
