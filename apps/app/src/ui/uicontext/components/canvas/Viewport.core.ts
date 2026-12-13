@@ -627,6 +627,18 @@ export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, m
 		const name = namedByText(shape) && textName(text) !== "" ? { name: textName(text) } : {}
 		return { model: next, events: [change([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])] }
 	}
+	/** On a whiteboard, words started in a bare box, ellipse or diamond: centred, held by the shape. */
+	const startLabel = (shape: Shape, labels: number, base: CanvasViewportModel): Result | null => {
+		if (props.sketch === undefined || !edit || (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond") || labels > 0 || isLocked(index, shape)) return null
+		const id = idAt(0)
+		const size = props.drawStyle?.fontSize ?? 20
+		const lh = Math.ceil(size * 1.3)
+		const label = newShape(props, "text", id, { x: shape.x + 8, y: Math.round(shape.y + shape.h / 2 - lh / 2), w: Math.max(20, shape.w - 16), h: lh }, {
+			parent: shape.id, name: "Label",
+			font: { ...defaultFont, size, lineHeight: 1.3, align: "center", ...(props.drawStyle?.font !== undefined && { family: props.drawStyle.font }) },
+		})
+		return { model: { ...base, counter: m.counter + 1, editing: id, draft: "", gesture: idle }, events: [change([create([label])]), select([shape.id])], focusDraft: true }
+	}
 	const startEditing = (id: string): Result => {
 		const found = index.byId.get(id)
 		// a box with one label edits the label: flowchart shapes are a shape and its text
@@ -800,16 +812,8 @@ export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, m
 				if (shape.kind === "text" || shape.kind === "sticky" || (!isContainer(shape) && labels.length === 1) || (isConnector(shape) && props.sketch !== undefined)) return startEditing(pick)
 				if (shape.kind === "path" && editablePath(pick) !== undefined) return startPathEdit(pick)
 				// on a whiteboard, double-clicking a bare shape starts its label
-				if (props.sketch !== undefined && edit && (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") && labels.length === 0 && !isLocked(index, shape)) {
-					const id = idAt(0)
-					const size = props.drawStyle?.fontSize ?? 20
-					const lh = Math.ceil(size * 1.3)
-					const label = newShape(props, "text", id, { x: shape.x + 8, y: Math.round(shape.y + shape.h / 2 - lh / 2), w: Math.max(20, shape.w - 16), h: lh }, {
-						parent: shape.id, name: "Label",
-						font: { ...defaultFont, size, lineHeight: 1.3, align: "center", ...(props.drawStyle?.font !== undefined && { family: props.drawStyle.font }) },
-					})
-					return { ...out({ ...pre, counter: m.counter + 1, editing: id, draft: "", gesture: idle }, [change([create([label])]), select([shape.id])]), focusDraft: true }
-				}
+				const labelled = startLabel(shape, labels.length, pre)
+				if (labelled !== null) return { ...labelled, events: [...preEvents, ...labelled.events] }
 				if (isContainer(shape) && props.selection.includes(pick)) {
 					const inner = pickTarget(index, message.target, pick, false)
 					return out({ ...pre, scope: pick }, inner === null ? [] : [select([inner])])
@@ -1131,6 +1135,12 @@ export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, m
 				return { model: { ...m, scope: null }, events: ids.length > 0 ? [select([])] : [] }
 			}
 			if (g._tag !== "Idle") return none
+			// Enter on one picked bare shape starts its words, as a double-click on it does
+			if (shortcut === "enter" && ids.length === 1) {
+				const shape = index.byId.get(ids[0]!)
+				const labelled = shape === undefined ? null : startLabel(shape, (index.children.get(shape.id) ?? []).filter((c) => c.kind === "text").length, m)
+				if (labelled !== null) return labelled
+			}
 			switch (shortcut) {
 				case "shift+0": return moved(zoomCenter(1))
 				case "shift+1": { const c = fit("all"); return c === null ? none : moved(c) }
