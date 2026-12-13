@@ -5,6 +5,7 @@ import { Command } from "effect/ui"
 import { describe, it } from "vitest"
 import { Details, DetailsEvents } from "../src/doc/Details.ts"
 import type { TextEdit } from "@kira/board/Docs"
+import { Refused } from "@kira/board/Refused"
 import { ReadDocVersion, UndoChange } from "../src/Kira.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
@@ -163,5 +164,53 @@ describe("a doc's details", () => {
 				}),
 			),
 		)
+	})
+
+	it("compares a doc's first edit with nothing before it: one text is read, not two", () => {
+		const first = [edit({ was: null })]
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Details, { ...doc, body: "then", top: false }), (s) => {
+					s.loaded("projects", [])
+						.loaded("edits", first)
+						.loaded("people", [member("ben@example.com", "Ben")])
+						.loaded("bots", [])
+						.loaded("named", [])
+						.expectMount(DialogFrame({}))
+						.click(HtmlLocator.role("button", { name: /· Ben$/u }))
+						.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "then" }).pipe(asked))
+						.resolve(ReadDocVersion, "One.\n\nTwo.\n")
+						// nothing before it to read: the comparison is drawn at once, all of it added
+						.expect(Locator.text("It added 2 and took out 0."))
+						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("says one thing at a time: a failure takes the place of what a revert said", () => {
+		scene({ ...doc, top: false }, (s) => {
+			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
+				.expectExact(UndoChange.make({ seq: 1 }).pipe(asked))
+				.resolve(UndoChange, { type: "doc", record: "doc_a", left: 1 })
+				.expect(Locator.text("Reverted. 1 block changed since was left as it is."))
+				.toExist()
+				// comparing an edit whose text cannot be read: the failure is what is said now
+				.click(HtmlLocator.role("button", { name: /· Ada$/u }))
+				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "now" }).pipe(asked))
+				.fail(ReadDocVersion, new Refused({ tag: "NotFound", message: "Gone." }))
+				.expect(Locator.text("That version couldn't be read. Try again in a moment."))
+				.toExist()
+				.expect(Locator.text("Reverted. 1 block changed since was left as it is."))
+				.toBeAbsent()
+				// and the next ask takes the failure down
+				.click(HtmlLocator.role("button", { name: /· Ben$/u }))
+				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "then" }).pipe(asked))
+				.expect(Locator.text("That version couldn't be read. Try again in a moment."))
+				.toBeAbsent()
+				.resolve(ReadDocVersion, "One.\n\nTwo, as it was.\n\nThree.\n")
+				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "first" }).pipe(asked))
+				.resolve(ReadDocVersion, "One.\n\nTwo.\n\nThree.\n")
+		})
 	})
 })
