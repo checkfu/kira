@@ -1314,6 +1314,19 @@ export const inlineShortcut = (blocks: ReadonlyArray<Block>, caret: Point, makeI
 	const block = blocks[index]
 	if (block === undefined || block.type === "code" || !isTextBlock(block)) return null
 	const before = offsetText(block.content).slice(0, caret.offset)
+	// `[words](address)` becomes the words, linked, once its bracket closes: only an address a page may
+	// follow, and not `![…](…)`, which is a picture
+	const link = before.endsWith(")") ? /\[([^[\]]+)\]\(([^()\s]+)\)$/u.exec(before) : null
+	if (link !== null) {
+		const [whole, words = "", address = ""] = link
+		const open = before.length - whole.length
+		const href = safeHref(address)
+		if (href !== undefined && before[open - 1] !== "!" && !words.includes(MENTION_CHAR)) {
+			const linked = slice(block.content, open + 1, open + 1 + words.length).map((inline) => ({ ...inline, href }))
+			const content = [...slice(block.content, 0, open), ...linked, ...slice(block.content, caret.offset)]
+			return { blocks: replaceAt(blocks, index, 1, withContent(block, content)), caret: { block: block.id, offset: open + words.length } }
+		}
+	}
 	// `$x^2$` becomes an equation in the line; a price like "$5-$6" has no letters or LaTeX in it and stays
 	if (before.endsWith("$") && before.length > 2) {
 		const close = before.length - 1
