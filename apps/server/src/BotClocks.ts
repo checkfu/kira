@@ -1,6 +1,8 @@
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
-import type { Checkfu } from "./Checkfu.ts"
+import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import { isGone } from "./CodeRuns.ts"
+import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How often a chat a task started is asked after, until its bot has answered. */
@@ -128,27 +130,48 @@ export const makeBotClocks = (
 					if (follow.archived) {
 						return stopWaiting
 					}
+					/**
+					 * The host could not be asked or told. It is tried again next time, and said, unless
+					 * trying again cannot help: the host no longer has the run, or this has been waited on
+					 * too long. Then its bot stops waiting, so one follow that can never be finished does
+					 * not hold a place among those asked after for ever.
+					 */
+					const orGiveUp = <A>(work: Effect.Effect<A, CheckfuError>) =>
+						work.pipe(
+							Effect.catch((error) =>
+								Effect.andThen(
+									Effect.logWarning(
+										`bots: the coding session ${follow.code} could not be followed: ${error.message}`,
+									),
+									isGone(error) || waited > CODE_WAIT_MOST ? stopWaiting : Effect.void,
+								),
+							),
+						)
 					if (follow.failure !== null) {
-						return tell({ failure: follow.failure })
+						return orGiveUp(tell({ failure: follow.failure }))
 					}
 					if (follow.run === null) {
 						return waited > CODE_START_MOST ? stopWaiting : Effect.void
 					}
-					return checkfu
-						.latest(follow.run)
-						.pipe(
-							Effect.flatMap((turn) =>
-								turn.turn !== "working" &&
-								(turn.at === undefined || turn.at > follow.startedAt) &&
-								(turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
-									? tell({ said: turn.said })
-									: waited > CODE_WAIT_MOST
-										? stopWaiting
-										: Effect.void,
+					return orGiveUp(
+						checkfu
+							.latest(follow.run)
+							.pipe(
+								Effect.flatMap((turn) =>
+									turn.turn !== "working" &&
+									(turn.at === undefined || turn.at > follow.startedAt) &&
+									(turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
+										? tell({ said: turn.said })
+										: waited > CODE_WAIT_MOST
+											? stopWaiting
+											: Effect.void,
+								),
 							),
-						)
-					// a host that can't be reached is asked again next time
-				}).pipe(Effect.ignore),
+					)
+					// one follow that dies is said, and leaves the others to be asked after
+				}).pipe(
+					recovering(`bots: following the coding session ${follow.code} failed`, undefined, "Warn"),
+				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
 	return [tasks, heard, code]
