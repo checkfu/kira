@@ -36,7 +36,8 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { ago } from "./Dates.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
-import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
+import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -198,6 +199,57 @@ export const ThreadEvents = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 })
 
+/**
+ * The message the panel is sending, one state at a time: none; one on its way, with the session
+ * it is also for and its words when its person chose to tell its agent; one the board refused,
+ * with why; or one that is in the thread. What is to be told exists only while the message is on
+ * its way: it is told once the message is posted, and dropped if it is refused.
+ */
+const Send = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Pending", {
+		request: Schema.String,
+		telling: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+	}),
+	Schema.TaggedStruct("Refused", { request: Schema.String, reason: Schema.String }),
+	Schema.TaggedStruct("Accepted", { request: Schema.String }),
+])
+type Send = typeof Send.Type
+
+const IDLE: Send = { _tag: "Idle" }
+
+/** What the composer is shown of its request: nothing asked, on its way, refused with why, or done. */
+const outcomeOf = (send: Send): Outcome | null => {
+	switch (send._tag) {
+		case "Idle": {
+			return null
+		}
+		case "Pending": {
+			return pending(send.request)
+		}
+		case "Refused": {
+			return refused(send.request, send.reason)
+		}
+		case "Accepted": {
+			return accepted(send.request)
+		}
+	}
+}
+
+/** The session a message on its way is also for, with its words; null in every other state. */
+const tellingOf = (send: Send) => {
+	switch (send._tag) {
+		case "Pending": {
+			return send.telling
+		}
+		case "Idle":
+		case "Refused":
+		case "Accepted": {
+			return null
+		}
+	}
+}
+
 const told = Command.match({
 	onSuccess: () => ThreadMessage.Told({ error: null }),
 	onFailure: (error: string) => ThreadMessage.Told({ error }),
@@ -247,7 +299,9 @@ export const ThreadPanel = Html.component({
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
 		editing: Schema.NullOr(Schema.Struct({ id: Schema.String, body: Schema.String })),
-		outcome: Schema.NullOr(Outcome),
+		/** the message on its way, if one is, and what came of the last */
+		send: Send,
+		/** why the last thing asked did not happen, or what a posted reply's telling came to */
 		error: Schema.NullOr(Schema.String),
 		/** the files picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
@@ -257,8 +311,6 @@ export const ThreadPanel = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** in a doc: settled threads are shown too */
 		resolvedShown: Schema.Boolean,
-		/** the session a reply on its way is also for, and its words: told once the reply is posted */
-		telling: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 	}),
 	message: ThreadMessage,
 	events: ThreadEvents,
@@ -279,12 +331,11 @@ export const ThreadPanel = Html.component({
 	init: () => ({
 		replyTo: null,
 		editing: null,
-		outcome: null,
+		send: IDLE,
 		error: null,
 		held: [],
 		picking: null,
 		resolvedShown: false,
-		telling: null,
 	}),
 	subscriptions: ($) => {
 		const home = $.props.home
@@ -334,9 +385,12 @@ export const ThreadPanel = Html.component({
 				return words.trim() === "" && uploads.length === 0
 					? $.model
 					: $.evolve({
-							outcome: pending(request),
+							send: {
+								_tag: "Pending",
+								request,
+								telling: tell === undefined ? null : { id: tell.id, text: words.trim() },
+							},
 							error: null,
-							telling: tell === undefined ? null : { id: tell.id, text: words.trim() },
 						}).run(
 							PostMessage.make({
 								message: {
@@ -357,17 +411,16 @@ export const ThreadPanel = Html.component({
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			Posted: ({ request, reason }) => {
 				if (reason !== null) {
-					return $.evolve({ outcome: refused(request, reason), telling: null })
+					return $.evolve({ send: { _tag: "Refused", request, reason } })
 				}
+				// the reply is in the thread: now its words go to the session too
+				const telling = tellingOf($.model.send)
 				const posted = $.evolve({
-					outcome: accepted(request),
+					send: { _tag: "Accepted", request },
 					// in a channel the open thread stays open beside it; elsewhere the reply is done
 					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
 					held: [],
-					telling: null,
 				}).emit(ThreadEvents.Posted())
-				// the reply is in the thread: now its words go to the session too
-				const telling = $.model.telling
 				return telling === null
 					? posted
 					: posted.run(SendCode.make({ id: telling.id, text: telling.text }).pipe(told))
@@ -552,7 +605,7 @@ export const ThreadPanel = Html.component({
 						: h.props.homeType === "channel"
 							? "Message the channel…"
 							: "Leave a comment…",
-					outcome: model.outcome,
+					outcome: outcomeOf(model.send),
 					hints: false,
 					mentionables: mentionablesOf(namedIn(h.queries)),
 					attachments: true,
