@@ -59,7 +59,12 @@ export const tracksWritten = (typed: string): string => {
 		: value
 }
 
+/** How a grid's columns or rows are typed, said where its field shows nothing typed. */
+const TRACKS_HINT = "3, or 200px 1fr"
+
 const styles = stylex.create({
+	/** a choice showing what the layer is drawn with, nothing being stored: greyed as a hint is */
+	drawn: { color: color.muted },
 	root: {
 		width: 248,
 		flexShrink: 0,
@@ -254,6 +259,8 @@ export const Inspector = <M>(
 		readonly parent: Layer | undefined
 		/** the size the selected layer is drawn at now, in its own pixels; null before it is measured */
 		readonly drawn: { readonly width: number; readonly height: number } | null
+		/** what the selected layer is drawn with, by property: shown greyed where nothing is stored */
+		readonly computed?: Readonly<Record<string, string>>
 		/** for an instance, its component while it is there, and the texts it may give words */
 		readonly component: Layer | undefined
 		readonly texts: ReadonlyArray<Layer>
@@ -407,6 +414,11 @@ export const Inspector = <M>(
 			h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
 		)
 	}
+	// what the layer is drawn with where every one of `props` agrees, or nothing
+	const drawnAs = (props: ReadonlyArray<string>) => {
+		const first = options.computed?.[props[0] ?? ""] ?? ""
+		return props.every((prop) => (options.computed?.[prop] ?? "") === first) ? first : ""
+	}
 	const field = (label: string, props: ReadonlyArray<string>, wide = false) =>
 		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			// a number's caption is dragged sideways to change it
@@ -420,6 +432,7 @@ export const Inspector = <M>(
 				.key(`${layer.id}:${props[0] ?? label}:${shared(layer, props)}`)
 				.attrs({
 					value: shared(layer, props),
+					placeholder: drawnAs(props) || undefined,
 					disabled: locked ? "" : undefined,
 					spellcheck: "false",
 				})
@@ -433,7 +446,9 @@ export const Inspector = <M>(
 				.key(`${layer.id}:${prop}:${shared(layer, [prop])}`)
 				.attrs({
 					value: tracksShown(shared(layer, [prop])),
-					placeholder: "3, or 200px 1fr",
+					// what it is drawn with, greyed; the hint for typing moves to its title then
+					placeholder: drawnAs([prop]) || TRACKS_HINT,
+					title: drawnAs([prop]) === "" ? undefined : TRACKS_HINT,
 					disabled: locked ? "" : undefined,
 					spellcheck: "false",
 				})
@@ -468,6 +483,7 @@ export const Inspector = <M>(
 					.attrs({
 						"aria-label": label,
 						value,
+						placeholder: drawnAs(props) || undefined,
 						disabled: locked ? "" : undefined,
 						spellcheck: "false",
 					})
@@ -849,9 +865,11 @@ export const Inspector = <M>(
 		const now = shared(layer, props)
 		// a value written some other way stays a choice, so picking does not lose it unseen
 		const values = now === "" || given.includes(now) ? given : [now, ...given]
+		// nothing stored: the choice left empty says, greyed, what the layer is drawn with
+		const drawn = now === "" ? drawnAs(props) : ""
 		return h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			label,
-			Select(h, { style: styles.control })
+			Select(h, { style: [styles.control, drawn !== "" && styles.drawn] })
 				.key(`${layer.id}:${prop}:${now}`)
 				// named by its caption alone: the label around it would also say every option
 				.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
@@ -861,7 +879,7 @@ export const Inspector = <M>(
 						h.option
 							.key(value)
 							.attrs({ value, selected: now === value ? "" : undefined })
-							.children(value === "" ? "—" : value),
+							.children(value === "" ? drawn || "—" : value),
 					),
 				),
 		)

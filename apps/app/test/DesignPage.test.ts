@@ -11,7 +11,8 @@ import { anchors, DesignPage, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
-import { drawingSrc } from "../src/design/Stage.ts"
+import { computedOf } from "../src/design/Computed.ts"
+import { drawingSrc, Track } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -195,6 +196,44 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(title()?.styles, { color: "red", "font-size": "32px" })
 		assert.strictEqual(title()?.content, "Goodbye")
+	})
+
+	it("shows, greyed, what a layer is drawn with where nothing is stored", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			// the stage says what the browser draws the text with
+			yield* page.mounted(Track, {
+				_tag: "Computed",
+				values: { "line-height": "30px", "font-size": "20px", "font-family": "Inter, sans-serif" },
+			})
+			// a field nothing stores shows it as its placeholder; a stored one keeps its value
+			yield* page.expect(HtmlLocator.label("Line height")).toHaveValue("")
+			yield* page.expect(HtmlLocator.label("Line height")).toHaveAttribute("placeholder", "30px")
+			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("20px")
+			// a choice left empty names it in place of a dash
+			yield* page.expect(HtmlLocator.role("option", { name: "Inter, sans-serif" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("reads only the inspector's properties as drawn, leaving out those that say nothing", () => {
+		const drawn = new Map([
+			["width", "123.4567px"],
+			["line-height", "normal"],
+			["opacity", "1"],
+			["position", "static"],
+			["font-weight", "400"],
+			["background-color", "rgba(0, 0, 0, 0)"],
+			["color", "rgb(255, 0, 0)"],
+			["padding-top", "0px"],
+			["cursor", "pointer"],
+		])
+		assert.deepStrictEqual(computedOf({ getPropertyValue: (prop) => drawn.get(prop) ?? "" }), {
+			width: "123.46px",
+			"font-weight": "400",
+			color: "rgb(255, 0, 0)",
+		})
 	})
 
 	it("picks a text's font from stacks every browser draws, and keeps one written otherwise", async () => {
