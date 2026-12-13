@@ -98,15 +98,15 @@ const styles = stylex.create({
 	},
 })
 
-export interface ProseOptions<M> {
+export interface ProseOptions<M, R = never> {
 	/**
 	 * Views for more Markdown nodes, or in place of Prose's own, merged over them: CitedProse turns
 	 * `[n]` markers in `Text` into chips this way. Everything not replaced keeps Prose's elements and
 	 * styles.
 	 */
-	readonly views?: Partial<Markdown.Views<M>>
+	readonly views?: Partial<Markdown.Views<M, R>>
 	/** what text the parser doesn't accept shows as, in place of the text itself */
-	readonly plain?: (text: string) => View.Content<M> | string
+	readonly plain?: (text: string) => View.Content<M, R> | string
 	/** styles laid over Prose's own, such as a larger reading size in a conversation */
 	readonly style?: Style
 }
@@ -114,7 +114,7 @@ export interface ProseOptions<M> {
 /** Prose's own views, which `options.views` are merged over. */
 // Text from people and agents can be in any language: each block takes the direction of its own first
 // letters (`dir="auto"`), so a Hebrew reply reads right to left inside an English page and back.
-export const proseViews = <M>(): Partial<Markdown.Views<M>> => ({
+export const proseViews = <M, R = never>(): Partial<Markdown.Views<M, R>> => ({
 	Paragraph: (h, _p, content) => h.p.attrs({ dir: "auto", ...sx(styles.p) }).children(...content),
 	// every level is an h3, so text from people and agents never outranks the page's own headings
 	Heading: (h, heading, content) =>
@@ -192,7 +192,11 @@ const REFUSED_LINK = /!?\[([^\]]*)\]\(\s*<?(?!(?:https?|mailto|tel):)[a-z][a-z0-
  */
 const parse = (text: string) => attempt(text) ?? attempt(text.replaceAll(REFUSED_LINK, "$1"))
 
-export const Prose = <M>(h: Html.H<M>, text: string, options: ProseOptions<M> = {}) => {
+/**
+ * Views that need services, such as a live chip in a word, pass them through: `R` is what they
+ * need.
+ */
+export const Prose = <M, R = never>(h: Html.H<M>, text: string, options: ProseOptions<M, R> = {}) => {
 	const document = parse(text)
 	if (document === null) {
 		return h.div
@@ -201,5 +205,5 @@ export const Prose = <M>(h: Html.H<M>, text: string, options: ProseOptions<M> = 
 	}
 	return h.div
 		.attrs(sx(styles.prose, styles.flow, options.style))
-		.children(...Markdown.viewBlocks(h, document, { views: { ...proseViews<M>(), ...options.views } }))
+		.children(...Markdown.viewBlocks<M, R>(h, document, { views: { ...proseViews<M, R>(), ...options.views } }))
 }
