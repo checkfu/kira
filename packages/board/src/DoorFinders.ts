@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import type { Board } from "./Board.ts"
 import { HOSTED_HARNESS, NO_HOST } from "./CodeSessions.ts"
+import type { CodeHarness, MachineHarness } from "./CodeSessions.ts"
 import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import { refusal } from "./Refused.ts"
@@ -59,12 +60,12 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	 * in words, never guessed: a machine with the host's harness or with no tool, a model or
 	 * an issue with a machine's tool, the host where there is none.
 	 */
-	const onHost = <Harness extends string>(given: {
-		readonly harness?: Harness | undefined
+	const onHost = (given: {
+		readonly harness?: CodeHarness | undefined
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
 		readonly issue?: string | undefined
-	}): Exclude<Harness, typeof HOSTED_HARNESS> | null => {
+	}): MachineHarness | null => {
 		const harness = given.harness
 		if (harness !== undefined && harness !== HOSTED_HARNESS) {
 			if (given.issue !== undefined) {
@@ -79,7 +80,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 					`A model is for a session on Kira's host (leave harness out). On a machine its coding tool picks its own: leave model out.`,
 				)
 			}
-			return harness as Exclude<Harness, typeof HOSTED_HARNESS>
+			return harness
 		}
 		if (given.machine !== undefined) {
 			throw refusal(

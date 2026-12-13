@@ -37,8 +37,6 @@ export const BEA = "bea@example.com"
  */
 export const world = (
 	seed: (board: Board) => void = () => {},
-	/** The machines whose line is up. The board does not know: a line is held outside it, so a test says. */
-	up: ReadonlyArray<string> = [],
 	/** The models the agents' host can run. None, as here by default, is a workspace with no host set up. */
 	models: ReadonlyArray<string> = [],
 	/** What the host has for a project to pick, where there is one. */
@@ -48,6 +46,8 @@ export const world = (
 	} = { environments: [], vaults: [] },
 	/** The public door's address, where the app knows it. */
 	door: string | null = null,
+	/** The machines whose line is up. The board does not know: a line is held outside it, so a test says. */
+	up: ReadonlyArray<string> = [],
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))

@@ -30,6 +30,14 @@ const joined = () => {
 	board.bots.connect(AGENT, "Claude", person("ada@example.com", 2))
 	return board
 }
+/** The same, on a workspace with an agents' host: there a session can start. */
+const hostedClientOf = (board: Board) =>
+	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+		Effect.provide(
+			Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+		),
+	)
+
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
@@ -369,16 +377,9 @@ describe("the server's answers", () => {
 			board.people.invite("bob@example.com", person("ada@example.com", 3))
 			board.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
 			const BOB = { headers: { [ACTOR_HEADER]: "bob@example.com" } }
-			const api = yield* clientOf(board)
-			const session = {
-				id: "s1",
-				title: "Fix login",
-				prompt: "Fix it",
-				machine: `machine_${"a".repeat(32)}`,
-				harness: "claude-code",
-			} as const
-			board.machines.connect({ id: session.machine, name: "Studio" }, person("ada@example.com", 4))
-			const started = yield* api.CodeStart({ session, key: "k1" }, CLAUDE)
+			const api = yield* hostedClientOf(board)
+			const session = { id: "s1", title: "Fix login", prompt: "Fix it" } as const
+			const started = yield* api.CodeHost({ session, key: "k1" }, CLAUDE)
 			assert.strictEqual(started.owner, "ada@example.com")
 			yield* api.CodeEdit(
 				{ id: "s1", field: "title", was: "Fix login", to: "Sign-in", key: "k2" },
@@ -407,6 +408,23 @@ describe("the server's answers", () => {
 			// one its person asked for themselves carries no mark
 			board.code.host({ id: "s9", title: "Mine", prompt: "Go" }, person("ada@example.com", 5), "k9")
 			assert.deepStrictEqual((yield* api.CodeGet({ id: "s9" }, ADA)).outside, [])
+		}),
+	)
+
+	it.effect("a person starts a session on a machine of their own", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const machine = `machine_${"a".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, person("ada@example.com", 4))
+			const session = { id: "s1", title: "Fix login", machine, harness: "claude-code" } as const
+			const started = yield* api.CodeStart({ session, key: "k1" }, ADA)
+			assert.deepStrictEqual(
+				[started.owner, started.machine, started.life],
+				["ada@example.com", machine, { _tag: "Starting" }],
+			)
+			// until its machine starts its terminal there is none to reach
+			assert.strictEqual(yield* refusedTag(api.CodeTerminal({ id: "s1" }, ADA)), "Unavailable")
 		}),
 	)
 
@@ -627,10 +645,8 @@ describe("the server's answers", () => {
 	it.effect("a person starts a session from a standing message, which then shows it", () =>
 		Effect.gen(function* () {
 			const board = joined()
-			const api = yield* clientOf(board)
+			const api = yield* hostedClientOf(board)
 			const ada = person("ada@example.com", 4)
-			const machine = `machine_${"d".repeat(32)}`
-			board.machines.connect({ id: machine, name: "Studio" }, ada)
 			board.channels.create({ id: "c1", title: "general" }, ada, "c1")
 			for (const id of ["m1", "m2"]) {
 				yield* api.MessagePost(
@@ -645,10 +661,7 @@ describe("the server's answers", () => {
 				["Fix the login bug", { words: "Ada in # general", path: "/chat/c1" }],
 			)
 			const start = (id: string, askedIn: string) =>
-				api.CodeStart(
-					{ session: { id, title: id, machine, harness: "codex" }, key: `s:${id}`, askedIn },
-					ADA,
-				)
+				api.CodeHost({ session: { id, title: id, prompt: "Go" }, key: `s:${id}`, askedIn }, ADA)
 			assert.strictEqual((yield* start("s1", "m1")).askedIn, "m1")
 			assert.deepStrictEqual(
 				(yield* api.Thread({ homeType: "channel", home: "c1" }, ADA)).map(
@@ -738,16 +751,11 @@ describe("the server's answers", () => {
 	it.effect("a session says where it was talked about: the messages that name it", () =>
 		Effect.gen(function* () {
 			const board = joined()
-			const api = yield* clientOf(board)
+			const api = yield* hostedClientOf(board)
 			const ada = person("ada@example.com", 4)
-			const machine = `machine_${"d".repeat(32)}`
-			board.machines.connect({ id: machine, name: "Studio" }, ada)
 			board.channels.create({ id: "c1", title: "general" }, ada, "c1")
 			for (const id of ["code_one", "code_one_more"]) {
-				yield* api.CodeStart(
-					{ session: { id, title: id, machine, harness: "codex" }, key: `s:${id}` },
-					ADA,
-				)
+				yield* api.CodeHost({ session: { id, title: id, prompt: "Go" }, key: `s:${id}` }, ADA)
 			}
 			const say = (id: string, body: string) =>
 				api.MessagePost({ message: { id, homeType: "channel", home: "c1", body }, key: id }, ADA)
@@ -779,8 +787,6 @@ describe("the server's answers", () => {
 			const board = joined()
 			const api = yield* clientOf(board)
 			const ada = person("ada@example.com", 4)
-			const machine = `machine_${"c".repeat(32)}`
-			board.machines.connect({ id: machine, name: "Studio" }, ada)
 			yield* api.IssueFile({ issue: { id: "t", title: "Login" }, key: "k1" }, ADA)
 			for (const id of ["m1", "m2"]) {
 				yield* api.MessagePost(
@@ -789,7 +795,7 @@ describe("the server's answers", () => {
 				)
 			}
 			const start = (id: string, askedIn: string | null) =>
-				board.code.start({ id, title: id, machine, harness: "codex" }, ada, `s:${id}`, askedIn)
+				board.code.host({ id, title: id, prompt: "Go" }, ada, `s:${id}`, askedIn)
 			start("first", "m1")
 			start("second", "m1")
 			start("unasked", null)

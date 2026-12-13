@@ -56,7 +56,7 @@ const flag = (args: ReadonlyArray<string>, name: string) => {
 const now = Clock.currentTimeMillis
 
 /** Each coding tool's command where a model was named for it; the others keep their usual one. */
-const commandsOf = (args: ReadonlyArray<string>): Record<string, ReadonlyArray<string>> => {
+const commandsOf = (args: ReadonlyArray<string>) => {
 	const claude = flag(args, "--claude-model")
 	const codex = flag(args, "--codex-model")
 	return {

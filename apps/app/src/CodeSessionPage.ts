@@ -8,7 +8,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CodeEvent } from "@kira/board/CodeFeed"
-import { modelLabel } from "./Code.ts"
+import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeed,
@@ -39,7 +39,6 @@ import type { Failure } from "./kira/Client.ts"
 import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
-import { harnessLabel } from "./Code.ts"
 import { RunsOnMachine, SessionTerminal } from "./SessionTerminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -79,9 +78,9 @@ const startOf = (
 		case "Waiting":
 		case "Idle":
 		case "Ended":
-		// on a machine: it has its terminal, or had
 		case "Terminal":
 		case "Closed": {
+			// on the host its run is there; on a machine it has its terminal, or had
 			return "running"
 		}
 		case "NotStarted": {

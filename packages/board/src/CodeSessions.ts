@@ -1110,9 +1110,9 @@ export const makeCodeSessions = (
 						case "Starting":
 							records.set("code_session", id, "terminal", terminal, actor, key)
 							return id
-						// it was said not to have started: there is no terminal to give it now
+						// said not to have started: there is no terminal to give it now. One on the
+						// host was refused above, having no machine.
 						case "NotStarted":
-						// one on the host was refused above, having no machine
 						case "Started":
 						case "Working":
 						case "Waiting":

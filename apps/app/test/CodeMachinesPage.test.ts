@@ -67,6 +67,9 @@ describe("The Machines screen", () => {
 					person(ADA, 4),
 				)
 			},
+			[],
+			undefined,
+			undefined,
 			[STUDIO],
 		)
 		await Effect.gen(function* () {

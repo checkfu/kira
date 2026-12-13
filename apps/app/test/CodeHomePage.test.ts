@@ -15,12 +15,12 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // Code's home on a real board in memory, driven as a person drives it: what is
-// typed there becomes a session in the board, on the person's own machine.
-
-const STUDIO = `machine_${"a".repeat(32)}`
+// typed there becomes a session in the board, on the agents' host.
 
 /** The door's address, which the server gives and the board does not: none, as in local dev. */
 const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
+
+const STUDIO = `machine_${"a".repeat(32)}`
 
 /** Code's home as the shell draws it: under the words, the clock and the toasts. */
 const Home = Html.component({
@@ -101,7 +101,6 @@ const seeded = (repo: string | null) =>
 				board.projects.edit("p1", "vaults", null, "vault_gh", person(BEA, 4), "k3")
 			}
 		},
-		[],
 		["sonnet"],
 	)
 
@@ -109,8 +108,36 @@ const seeded = (repo: string | null) =>
 const steps = (name: string) => HtmlLocator.role("listitem", { name })
 
 describe("Code's home", () => {
-	it("starts a session on the agents' host where there is one: no machine, the first model", async () => {
-		const { board, layer } = world(undefined, [], ["sonnet"])
+	it("starts a session on the person's own machine, and the board holds it after", async () => {
+		const { board, layer } = world(
+			(board) => {
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+			},
+			[],
+			undefined,
+			undefined,
+			[STUDIO],
+		)
+		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			yield* page.type(prompt, "Fix the login bug")
+			yield* page.keydown(prompt, "Enter")
+			// its answer takes the person to the session
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
+		assert.deepStrictEqual(
+			[session?.owner, session?.machine, session?.harness, session?.life],
+			[BEA, STUDIO, "claude-code", { _tag: "Starting" }],
+		)
+		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
+		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
+	})
+
+	it("starts a session on the agents' host where there is one, on its first model", async () => {
+		const { board, layer } = world(undefined, ["sonnet"])
 		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
@@ -158,7 +185,6 @@ describe("Code's home", () => {
 					board.projects.create({ id: `p${n}`, title: `Project ${n}` }, person(BEA, n), `k${n}`)
 				}
 			},
-			[],
 			["sonnet"],
 		)
 		await Effect.gen(function* () {
@@ -192,36 +218,10 @@ describe("Code's home", () => {
 		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
 	})
 
-	it("starts a session on the person's own machine, and the board holds it after", async () => {
-		const { board, layer } = world(
-			(board) => {
-				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
-			},
-			[STUDIO],
-		)
-		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
-		const at = await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.type(prompt, "Fix the login bug")
-			yield* page.keydown(prompt, "Enter")
-			// its answer takes the person to the session
-			const router = yield* Router.Router
-			return router.location().url
-		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
-		const [session] = board.code.list(BEA, {}, { take: 10 }).entries
-		assert.deepStrictEqual(
-			[session?.owner, session?.machine, session?.harness, session?.life],
-			[BEA, STUDIO, "claude-code", { _tag: "Starting" }],
-		)
-		assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the login bug")
-		assert.strictEqual(at, codeSessionHref(session?.id ?? ""))
-	})
-
 	it("starts from a message: its words are in the field, and the board keeps where the session came from", async () => {
 		const { board, layer } = world(
 			(board) => {
 				const bea = person(BEA, 2)
-				board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
 				board.channels.create({ id: "c1", title: "general" }, bea, "c1")
 				board.messages.post(
 					{ id: "m1", homeType: "channel", home: "c1", body: "Fix the login bug" },
@@ -229,7 +229,7 @@ describe("Code's home", () => {
 					"m1",
 				)
 			},
-			[STUDIO],
+			["sonnet"],
 		)
 		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
 		await Effect.gen(function* () {
@@ -252,12 +252,7 @@ describe("Code's home", () => {
 	})
 
 	it("says so when the message is gone, and starts from nothing", async () => {
-		const { layer } = world(
-			(board) => {
-				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
-			},
-			[STUDIO],
-		)
+		const { layer } = world(undefined, ["sonnet"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(FromMessage, {})
 			yield* page
@@ -288,11 +283,7 @@ describe("Code's home", () => {
 				.expect(steps("Let GitHub tell Kira about pull requests (optional): to do"))
 				.toHaveText(/says "Fixes KIR-12"/u)
 			yield* page.expect(steps("Start your first session: to do")).toExist()
-		}).pipe(
-			Effect.scoped,
-			Effect.provide([world(undefined, [], []).layer, door]),
-			Effect.runPromise,
-		)
+		}).pipe(Effect.scoped, Effect.provide([world(undefined).layer, door]), Effect.runPromise)
 		// no host, and a machine of the person's own: somewhere to run one, so that step is done
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
@@ -306,8 +297,10 @@ describe("Code's home", () => {
 					(board) => {
 						board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
 					},
-					[STUDIO],
 					[],
+					undefined,
+					undefined,
+					[STUDIO],
 				).layer,
 				door,
 			]),
@@ -341,7 +334,6 @@ describe("Code's home", () => {
 					4,
 				)
 			},
-			[],
 			["sonnet"],
 		)
 		await Effect.gen(function* () {
@@ -360,7 +352,6 @@ describe("Code's home", () => {
 					null,
 				)
 			},
-			[],
 			["sonnet"],
 		)
 		await Effect.gen(function* () {
