@@ -176,6 +176,29 @@ describe("a bot's tasks", () => {
 })
 
 describe("a bot setting its own tasks at the door", () => {
+	it("is told where its person's clock is, once they started a chat from their browser", () => {
+		const b = board()
+		const door = makeDoor(b)
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01door`,
+		}
+		assert.isNull(door.whoami(call).timezone)
+		b.hosted.startChat(
+			{ id: "chat_00000011", bot: MAX, text: "Hi", zone: "America/Los_Angeles" },
+			person(ADA, 5),
+		)
+		assert.strictEqual(door.whoami(call).timezone, "America/Los_Angeles")
+		// a zone the clock doesn't know is not kept, and the chat starts all the same
+		const chat = b.hosted.startChat(
+			{ id: "chat_00000012", bot: MAX, text: "Hi again", zone: "Mars/Olympus" },
+			person(ADA, 6),
+		)
+		assert.strictEqual(chat.id, "chat_00000012")
+		assert.strictEqual(door.whoami(call).timezone, "America/Los_Angeles")
+	})
+
 	it("sets, changes and stops a task for its person, and whoami lists them", () => {
 		const b = board()
 		const door = makeDoor(b)

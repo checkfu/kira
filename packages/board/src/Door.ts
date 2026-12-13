@@ -550,7 +550,11 @@ export const makeDoor = (board: Board, hosted = false) => {
 				// a bot that lives in Kira: what it does on its own for its person, on a schedule
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
-					: { tasks: board.tasks.of(call.actor.by, person).map(taskLine) }),
+					: {
+							tasks: board.tasks.of(call.actor.by, person).map(taskLine),
+							// where its person's clock is, once Kira knows: the zone to set tasks in
+							timezone: board.hosted.zoneOf(person),
+						}),
 			}
 		},
 

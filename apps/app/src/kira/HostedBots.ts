@@ -98,7 +98,11 @@ export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBot
 			(client, _keyed, newId) =>
 				({ bot, text }) =>
 					UiRpc.wrap(
-						Effect.flatMap(newId("chat"), (id) => client.BotChatStart({ chat: { id, bot, text } })),
+						Effect.flatMap(newId("chat"), (id) =>
+							client.BotChatStart({
+								chat: { id, bot, text, zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+							}),
+						),
 					),
 		),
 	)
