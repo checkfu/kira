@@ -1,0 +1,141 @@
+import { Schema } from "effect"
+import { Command, Router, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { EditDoc, failureText } from "../Kira.ts"
+import { AppRoute } from "../routes.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+
+// What is done to a design or a whiteboard as a file, from its own page: it is named, and it
+// is archived or brought back. The menu gives way to a field while the name is typed: Enter or
+// leaving the field keeps the name, Escape leaves it as it was.
+
+/** The menu, or the name being typed in its place. */
+const Naming = UiSchema.TaggedEnum({
+	Menu: {},
+	Typing: {},
+})
+
+const FileMenuMessage = UiSchema.TaggedEnum({
+	Picked: { value: Schema.String },
+	Named: { name: Schema.String },
+	Canceled: {},
+	/** the board took the change, or said why not */
+	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** the file is archived: its list is shown */
+	Went: {},
+})
+
+/** What the name typed asks: nothing when it is empty or the same, else the new name. */
+export const renamed = (was: string, typed: string): string | null => {
+	const to = typed.trim()
+	return to === "" || to === was ? null : to
+}
+
+const styles = stylex.create({
+	name: { width: 200, maxWidth: "40vw", boxSizing: "border-box" },
+})
+
+export const FileMenu = Html.component({
+	name: "FileMenu",
+	props: Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		archived: Schema.Boolean,
+		/** which list the file is one of: where the page goes once it is archived */
+		list: Schema.Literals(["designs", "whiteboards"]),
+	}),
+	model: Schema.Struct({ naming: Naming }),
+	message: FileMenuMessage,
+}).make({
+	init: () => ({ naming: Naming.Menu() }),
+	update: ($, message) => {
+		const settled = Command.match({
+			onSuccess: () => FileMenuMessage.Settled({ reason: null }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				FileMenuMessage.Settled({ reason: failureText(failure) }),
+		})
+		return FileMenuMessage.match(message, {
+			Picked: ({ value }) =>
+				value === "rename"
+					? $.evolve({ naming: Naming.Typing() })
+					: value === "archive"
+						? $.set($.model).run(
+								EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+									Command.match({
+										onSuccess: () => FileMenuMessage.Went(),
+										onFailure: (failure) =>
+											FileMenuMessage.Settled({ reason: failureText(failure) }),
+									}),
+								),
+							)
+						: value === "restore"
+							? $.set($.model).run(
+									EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
+										settled,
+									),
+								)
+							: $.model,
+			Named: ({ name }) => {
+				const to = renamed($.props.title, name)
+				return to === null
+					? $.evolve({ naming: Naming.Menu() })
+					: $.evolve({ naming: Naming.Menu() }).run(
+							EditDoc.make({ id: $.props.id, field: "title", was: $.props.title, to }).pipe(
+								settled,
+							),
+						)
+			},
+			Canceled: () => $.evolve({ naming: Naming.Menu() }),
+			Settled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.set($.model).send(
+							ToastProvider,
+							showToast({ id: "file:refused", title: reason, variant: "danger" }),
+						),
+			Went: () =>
+				$.set($.model).run(
+					Router.push(
+						AppRoute,
+						$.props.list === "designs" ? AppRoute.Designs() : AppRoute.Whiteboards(),
+					).pipe(Command.as(FileMenuMessage.Settled({ reason: null }))),
+				),
+		})
+	},
+	view: (h, model) =>
+		Naming.match(model.naming, {
+			Typing: () =>
+				Input(h, { style: styles.name })
+					.key("name")
+					.attrs({
+						"aria-label": "Name",
+						value: h.props.title,
+						maxlength: "256",
+						autofocus: "",
+					})
+					.on("change", ({ value }) => FileMenuMessage.Named({ name: value }))
+					.on("keydown", ({ key }) => (key === "Escape" ? FileMenuMessage.Canceled() : undefined)),
+			Menu: () =>
+				Menu(h, {
+					key: "file",
+					props: {
+						label: "File",
+						emphasis: "ghost",
+						size: "sm",
+						align: "end",
+						entries: h.props.archived
+							? [{ _tag: "Item" as const, value: "restore", label: "Bring back from the archive" }]
+							: [
+									{ _tag: "Item" as const, value: "rename", label: "Rename" },
+									{ _tag: "Separator" as const },
+									{ _tag: "Item" as const, value: "archive", label: "Archive" },
+								],
+					},
+					onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
+				}),
+		}),
+})

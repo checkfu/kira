@@ -28,6 +28,7 @@ import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { FileMenu } from "../design/FileMenu.ts"
 import { Board } from "./Board.ts"
 import {
 	answered,
@@ -292,6 +293,16 @@ export const WhiteboardPage = Html.component({
 					{ label: file?.title ?? "Whiteboard" },
 				],
 				actions: [
+					file !== undefined &&
+						FileMenu(h, {
+							key: `file:${file.id}`,
+							props: {
+								id: file.id,
+								title: file.title,
+								archived: file.archived === true,
+								list: "whiteboards",
+							},
+						}),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", WhiteboardPageMessage.ClickedComments())
