@@ -61,9 +61,7 @@ export const presentingOf = (mode: Mode) => (mode._tag === "Presenting" ? mode :
  *   nothing to keep.
  */
 export const leaving = (mode: Mode): "keep-path" | "nothing" =>
-	mode._tag === "Drawing" && mode.pen.frame !== null && mode.pen.points.length >= 2
-		? "keep-path"
-		: "nothing"
+	mode._tag === "Drawing" && mode.pen.points.length >= 2 ? "keep-path" : "nothing"
 
 /** The mode once the typing of `layer` ends: Idle, unless something else has started since. */
 export const typed = (mode: Mode, layer: string): Mode =>
