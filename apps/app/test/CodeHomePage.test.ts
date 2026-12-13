@@ -263,6 +263,47 @@ describe("Code's home", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
+	it("lists what waits on the person first, apart from the rest", async () => {
+		const { layer } = world(
+			(board) => {
+				for (const [id, title, standing] of [
+					["code_a", "Pick a queue library", "waiting"],
+					["code_b", "Split the billing module", "working"],
+					["code_c", "Finish the date upgrade", "idle"],
+				] as const) {
+					board.code.host({ id, title, prompt: "Go" }, person(BEA, 2), `k${id}`)
+					board.code.attach(id, `run_${id}`, person(BEA, 2), `a${id}`)
+					board.code.stood(id, standing, 3)
+				}
+				// one whose start failed is theirs to try again
+				board.code.host(
+					{ id: "code_d", title: "Add a dark theme", prompt: "Go" },
+					person(BEA, 2),
+					"kd",
+				)
+				board.code.fail("code_d", "unreachable", person(BEA, 3), "fd")
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			const waiting = HtmlLocator.role("navigation", { name: "Sessions waiting on you" })
+			const recent = HtmlLocator.role("navigation", { name: "Recent sessions" })
+			yield* page.expect(waiting).toHaveText(/^Waiting on you/u)
+			for (const words of [
+				"Pick a queue libraryNeeds you",
+				"Finish the date upgradeReady for you",
+				"Add a dark themeDidn't start",
+			]) {
+				yield* page.expect(waiting).toHaveText(new RegExp(words, "u"))
+				yield* page.expect(recent).toHaveText(new RegExp(`^(?!.*${words})`, "su"))
+			}
+			// one at work waits on nobody: it is with the rest
+			yield* page.expect(recent).toHaveText(/Split the billing moduleWorking/u)
+			yield* page.expect(waiting).toHaveText(/^(?!.*Split the billing module)/su)
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
 	it("before any session, says what it takes, each step ticking itself, then gives way", async () => {
 		// no host, no repository
 		await Effect.gen(function* () {

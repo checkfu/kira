@@ -265,11 +265,17 @@ const PlaceLine = <M>(h: Html.H<M>, said: PlaceSaid, above: boolean) =>
 			),
 	)
 
-/** What the page says under a session that ended with its terminal. */
-export const machineEndedWords = (place: Place): string => {
+/**
+ * What the page says under a session that ended with its terminal. `pushable`: its work is on a
+ * branch of its own with something changed, which the page names over its terminal; then this
+ * says where the way to push it is, not the branch again.
+ */
+export const machineEndedWords = (place: Place, pushable = false): string => {
 	switch (place?._tag) {
 		case "Worktree": {
-			return `This session ended with its terminal. Its work is kept on its machine, on branch ${place.branch}. `
+			return pushable
+				? "This session ended with its terminal. Changes says how to push its work and open a pull request. "
+				: `This session ended with its terminal. Its work is kept on its machine, on branch ${place.branch}. `
 		}
 		case "Cleared": {
 			return "This session ended with its terminal, having changed nothing. "

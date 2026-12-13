@@ -1,12 +1,6 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
-import {
-	branchOf,
-	HOSTED_SLOTS,
-	isLive,
-	standingIn,
-	startFailedWords,
-} from "@kira/board/CodeSessions"
-import { cloneRoot, repoName } from "@kira/board/Projects"
+import { HOSTED_SLOTS, isLive, standingIn, startFailedWords } from "@kira/board/CodeSessions"
+import { cloneRoot } from "@kira/board/Projects"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -61,7 +55,7 @@ import { changesOf } from "./CodeChanges.ts"
 import { WorkFiles, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
-import { carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
+import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
@@ -670,7 +664,10 @@ export const CodeSessionPage = Html.component({
 					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 			const root =
 				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
-			const turns = turnsOf(model.events, model.preview, root)
+			const turns = turnsOf(model.events, model.preview, root).map((turn, index) =>
+				// the first turn is what it was asked: without what Kira told it of an earlier session
+				index === 0 ? { ...turn, prompt: askedFirst(turn.prompt) } : turn,
+			)
 			const history = Option.getOrElse(
 				Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
 				() => [],
@@ -706,7 +703,9 @@ export const CodeSessionPage = Html.component({
 			const working = onMachine
 				? starting || (card !== undefined && standingIn(card.life) === "working")
 				: isWorking(turns) || starting
-			const prompt = card?.prompt ?? ""
+			// what its person asked: the lines Kira adds for one that carries a session on are in
+			// its header, as the link to that session
+			const prompt = askedFirst(card?.prompt ?? "")
 			const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
 			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 			const person =
@@ -800,20 +799,6 @@ export const CodeSessionPage = Html.component({
 						h.a
 							.attrs({ href: codeSessionHref(earlier.id), ...sx(styles.chip) })
 							.children(`Carries on from ${earlier.title}`),
-					// its own branch on the project's repository: there once the agent has pushed
-					card !== undefined &&
-						project !== undefined &&
-						project.repo !== null &&
-						run === "running" &&
-						h.a
-							.attrs({
-								href: `${project.repo}/tree/${branchOf(card.id)}`,
-								target: "_blank",
-								rel: "noreferrer",
-								"aria-label": `Its branch on ${repoName(project.repo)}, once pushed`,
-								...sx(styles.chip),
-							})
-							.children(FrameIcon(h, "branch", 12), repoName(project.repo)),
 					pull !== undefined &&
 						h.a
 							.attrs({
@@ -1021,7 +1006,13 @@ export const CodeSessionPage = Html.component({
 				h.div.attrs(sx(styles.dock)).children(
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					// how its work lands: said once it rests or is over, never over an agent at work
-					card !== undefined && !working && LandingLine(h, landing, ask, "dock", { asked }),
+					// once, too: the open Changes panel says it over the files. And on a machine only
+					// there: its two commands would take the terminal's room, most of a phone's screen
+					card !== undefined &&
+						!working &&
+						!changesOpen &&
+						!onMachine &&
+						LandingLine(h, landing, ask, "dock", { asked }),
 					// over for good: nothing more is said to it, and a new session is where to go on
 					ended &&
 						h.div
@@ -1030,7 +1021,7 @@ export const CodeSessionPage = Html.component({
 								h.p.attrs(sx(styles.endedWords)).children(
 									// a terminal's screen is its machine's: what it changed is in its folder there
 									onMachine
-										? machineEndedWords(card?.place ?? null)
+										? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
 										: `${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
 									// its owner can go on from it: the same ask, told of this session
 									carryOn._tag === "Offered" && [
