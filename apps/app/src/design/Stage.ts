@@ -9,6 +9,7 @@ import { CarryFonts } from "./Fonts.ts"
 import { penMessages, PenTrack } from "./Pen.ts"
 import type { PenShown } from "./Pen.ts"
 import { panBy, wheelZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
+import { touch } from "../ui/uicontext/components/Touch.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { pinchBetween } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -1204,8 +1205,6 @@ export const drawingSrc = (markup: string): string => {
 	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(named)}`
 }
 
-const COARSE = "@media (pointer: coarse)"
-
 const styles = stylex.create({
 	handles: { position: "absolute", pointerEvents: "none" },
 	// a speech mark at a layer's corner, the count of what is open on it
@@ -1309,16 +1308,6 @@ const styles = stylex.create({
 		pointerEvents: "auto",
 		touchAction: "none",
 		backgroundColor: "transparent",
-	},
-	// The corner and the turn handle are drawn 10px wide, which a pointer can hit and a finger
-	// cannot: a touch beside the corner carried the layer, or picked the frame behind it. Where
-	// the pointer is a finger they answer from 12px further out all round; drawn the same.
-	reach: {
-		"::after": {
-			content: '""',
-			position: "absolute",
-			inset: { default: 0, [COARSE]: -12 },
-		},
 	},
 	right: { top: 0, bottom: 8, right: -4, width: 8, cursor: "ew-resize" },
 	bottom: { left: 0, right: 8, bottom: -4, height: 8, cursor: "ns-resize" },
@@ -1646,13 +1635,20 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({ "data-handle": "bottom", ...sx(styles.handle, styles.bottom) })
 							.onMount(DragBottom().pipe(Mount.map(options.to))),
 						h.div
-							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner, styles.reach) })
+							.attrs({
+								"data-handle": "corner",
+								// The corner and the turn handle are drawn 10px wide, which a pointer can hit
+								// and a finger cannot: a touch beside the corner carried the layer, or picked
+								// the frame behind it. Where the pointer is a finger they answer from a
+								// finger's width around their middle; drawn the same.
+								...sx(touch.target, styles.handle, styles.corner),
+							})
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
 						h.div
 							.attrs({
 								"data-handle": "turn",
 								title: "Turn, or with shift by 15°",
-								...sx(styles.handle, styles.turn, styles.reach),
+								...sx(touch.target, styles.handle, styles.turn),
 							})
 							.onMount(DragTurn().pipe(Mount.map(options.to))),
 					),
