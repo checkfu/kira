@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -14,6 +15,7 @@ export const Sessions = Html.component({
 	name: "BotSessions",
 	model: Schema.Struct({}),
 	message: Schema.Never,
+	reads: { locale: localeSource },
 	queries: {
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
