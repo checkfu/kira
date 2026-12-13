@@ -127,7 +127,16 @@ describe("an automation's page", () => {
 			// the web step's path is filled in at run time: it starts on ask
 			const policy = HtmlLocator.label("post: each run")
 			yield* page.expect(policy).toHaveValue("ask")
+			yield* page.expect(HtmlLocator.role("option", { name: "Allow unless marked" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Ask every time" })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Off" })).toExist()
 			yield* page.change(policy, "always")
+			// its words may come from outside, so always says what it gives up
+			yield* page
+				.expect(HtmlLocator.role("alert"))
+				.toHaveText(
+					"Always allow sends it even when its words came from outside Kira, with nobody asked.",
+				)
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
 			assert.isTrue(board.automations.get("a1")?.on)
