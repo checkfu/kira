@@ -1,10 +1,19 @@
-import type { BotTask } from "@kira/board/BotTasks"
+import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AddBotTask, BotTasks, EditBotTask, RemoveBotTask, settledAs } from "../Kira.ts"
+import {
+	AddBotTask,
+	BotTaskRuns,
+	BotTasks,
+	EditBotTask,
+	readFailed,
+	RemoveBotTask,
+	RunBotTask,
+	settledAs,
+} from "../Kira.ts"
 import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -57,6 +66,8 @@ const TasksMessage = UiSchema.TaggedEnum({
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
 	ClickedRemove: { id: Schema.String },
+	ClickedRun: { id: Schema.String },
+	ClickedHistory: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
 })
@@ -72,6 +83,7 @@ const styles = stylex.create({
 	},
 	task: {
 		display: "flex",
+		flexWrap: "wrap",
 		alignItems: "center",
 		gap: 12,
 		paddingBlock: 10,
@@ -81,7 +93,14 @@ const styles = stylex.create({
 		borderColor: color.line,
 		borderRadius: 8,
 	},
-	words: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
+	words: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minWidth: 0,
+		flexGrow: 1,
+		flexBasis: 0,
+	},
 	prompt: {
 		fontSize: text.base,
 		color: color.fg,
@@ -89,9 +108,78 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
+	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
+	runs: { flexBasis: "100%" },
+	runList: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 4,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	when: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" },
 	actions: { display: "flex", justifyContent: "flex-end" },
+})
+
+/** How a time a task ran went, in a few words. */
+const runWords = (state: TaskRunState): string => {
+	switch (state) {
+		case "waiting":
+			return "waiting for its answer"
+		case "answered":
+			return "answered"
+		case "failed":
+			return "didn't start"
+	}
+}
+
+/** The latest times one task ran, each a link to the chat it started. */
+const TaskRuns = Html.component({
+	name: "BotTaskRuns",
+	props: Schema.Struct({ task: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: { runs: { query: BotTaskRuns, args: ({ props }) => ({ id: props.task }) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const runs = Option.getOrElse(AsyncResult.value(h.queries.runs), () => [])
+		return h.div.attrs(sx(styles.runs)).children(
+			runs.length === 0 &&
+				h.p
+					.attrs(sx(part.hint))
+					.children(
+						readFailed(h.queries.runs)
+							? "Its history couldn't be read. Try again in a moment."
+							: AsyncResult.isInitial(h.queries.runs)
+								? "Reading its history…"
+								: "It hasn't run yet.",
+					),
+			runs.length > 0 &&
+				h.ul.attrs({ "aria-label": "The times it ran", ...sx(styles.runList) }).children(
+					runs.map((run) =>
+						h.li
+							.key(run.chat)
+							.attrs(sx(part.hint))
+							.children(
+								h.a.attrs({ href: botChatHref(run.chat) }).children(
+									new Date(run.at).toLocaleString([], {
+										weekday: "short",
+										month: "short",
+										day: "numeric",
+										hour: "2-digit",
+										minute: "2-digit",
+									}),
+								),
+								` · ${runWords(run.state)}`,
+							),
+					),
+				),
+		)
+	},
 })
 
 /** One bot's tasks, and a form to set another. */
@@ -104,11 +192,13 @@ export const Tasks = Html.component({
 		days: Schema.String,
 		adding: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
+		/** the task whose history is shown, if any */
+		open: Schema.NullOr(Schema.String),
 	}),
 	message: TasksMessage,
 	queries: { tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) } },
 }).make({
-	init: () => ({ prompt: "", time: "09:00", days: "1-5", adding: false, error: null }),
+	init: () => ({ prompt: "", time: "09:00", days: "1-5", adding: false, error: null, open: null }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
 		return TasksMessage.match(message, {
@@ -134,6 +224,10 @@ export const Tasks = Html.component({
 				$.evolve({ error: null }).run(EditBotTask.make({ id, edit: { paused } }).pipe(settled)),
 			ClickedRemove: ({ id }) =>
 				$.evolve({ error: null }).run(RemoveBotTask.make({ id }).pipe(settled)),
+			// its history opens with it, so the run just asked for is seen starting
+			ClickedRun: ({ id }) =>
+				$.evolve({ error: null, open: id }).run(RunBotTask.make({ id }).pipe(settled)),
+			ClickedHistory: ({ id }) => $.evolve({ open: (open) => (open === id ? null : id) }),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
@@ -173,17 +267,26 @@ export const Tasks = Html.component({
 														: "",
 												),
 										),
-									task.lastChat !== null &&
-										h.a
-											.attrs({ href: botChatHref(task.lastChat), ...sx(part.hint) })
-											.children("Last answer"),
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }))
-										.children(task.paused ? "Resume" : "Pause"),
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
-										.on("click", TasksMessage.ClickedRemove({ id: task.id }))
-										.children("Remove"),
+									h.div.attrs(sx(styles.buttons)).children(
+										task.runs > 0 &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-expanded": model.open === task.id ? "true" : "false" })
+												.on("click", TasksMessage.ClickedHistory({ id: task.id }))
+												.children(model.open === task.id ? "Hide history" : "History"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Run now: ${task.prompt}` })
+											.on("click", TasksMessage.ClickedRun({ id: task.id }))
+											.children("Run now"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }))
+											.children(task.paused ? "Resume" : "Pause"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
+											.on("click", TasksMessage.ClickedRemove({ id: task.id }))
+											.children("Remove"),
+									),
+									model.open === task.id &&
+										TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
 								),
 						),
 					),

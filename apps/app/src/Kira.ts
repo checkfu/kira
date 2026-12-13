@@ -305,6 +305,8 @@ export {
 	BotTasks,
 	AddBotTask,
 	EditBotTask,
+	RunBotTask,
+	BotTaskRuns,
 	RemoveBotTask,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"

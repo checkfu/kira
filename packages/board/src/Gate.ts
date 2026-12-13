@@ -172,6 +172,9 @@ export const REACH = {
 	BotTaskAdd: { act: ["TaskAdd"] },
 	BotTaskEdit: { act: ["TaskChange"] },
 	BotTaskRemove: { act: ["TaskRemove"] },
+	// run now is its person's, on a screen: a bot that could run its own tasks at will has no schedule
+	BotTaskRun: { person: "ChatWithBot" },
+	BotTaskRuns: "read",
 	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },
 	MessageImport: { person: "ImportIssue" },

@@ -152,6 +152,22 @@ export class EditBotTask extends UiRpc.CommandService<EditBotTask>()("kira/EditB
 	invalidates: () => [BotTasks],
 }) {}
 
+/** Runs a task now: its chat starts, and the answer comes to the inbox. */
+export class RunBotTask extends UiRpc.CommandService<RunBotTask>()("kira/RunBotTask", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTaskRun",
+	invalidates: () => [BotTasks, BotTaskRuns, BotChats],
+}) {}
+
+/** The latest times a task ran, newest first. */
+export class BotTaskRuns extends UiRpc.QueryService<BotTaskRuns>()("kira/BotTaskRuns", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTaskRuns",
+	staleTime: "30 seconds",
+}) {}
+
 /** Takes a task away. */
 export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/RemoveBotTask", {
 	group: Api,
@@ -174,5 +190,7 @@ export const HostedBotsData = pipe(
 	and(refreshed(BotTasks)),
 	and(held(AddBotTask)),
 	and(held(EditBotTask)),
+	and(held(RunBotTask)),
+	and(refreshed(BotTaskRuns)),
 	and(held(RemoveBotTask)),
 )

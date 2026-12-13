@@ -175,8 +175,11 @@ describe("the clocks of bots that live in Kira", () => {
 				board.hosted.unstarted(5).map((waiting) => waiting.chat.title),
 				["Named in chat"],
 			)
-			// woken for it: the alarm goes back to the task's nine, and nothing more starts
-			assert.strictEqual(at, NINE)
+			// woken for it, once: what's next is asking whether it answered, well before the task's nine
+			assert.isAbove(at ?? 0, MONDAY_8)
+			assert.isBelow(at ?? Infinity, NINE)
+			yield* scheduler.wake
+			assert.strictEqual(starts(), 1)
 		}),
 	)
 

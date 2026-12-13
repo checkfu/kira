@@ -1,7 +1,7 @@
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
-import { BotTask, BotTaskChanges, NewBotTask, TaskId } from "./BotTasks.ts"
+import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
@@ -282,6 +282,20 @@ export class BotTaskAdd extends Rpc.make("BotTaskAdd", {
 export class BotTaskEdit extends Rpc.make("BotTaskEdit", {
 	payload: { id: TaskId, edit: BotTaskChanges },
 	success: BotTask,
+	error: Refused,
+}) {}
+
+/** Runs a task now: a chat starts with its words, and its person hears the answer in their inbox. */
+export class BotTaskRun extends Rpc.make("BotTaskRun", {
+	payload: { id: TaskId },
+	success: BotTask,
+	error: Refused,
+}) {}
+
+/** The latest times a task ran, newest first. */
+export class BotTaskRuns extends Rpc.make("BotTaskRuns", {
+	payload: { id: TaskId },
+	success: Schema.Array(TaskRun),
 	error: Refused,
 }) {}
 
@@ -1745,6 +1759,8 @@ export const Api = RpcGroup.make(
 	BotTasks,
 	BotTaskAdd,
 	BotTaskEdit,
+	BotTaskRun,
+	BotTaskRuns,
 	BotTaskRemove,
 	Pulse,
 	IssueList,
