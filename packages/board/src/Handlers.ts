@@ -180,16 +180,25 @@ export const handlers = (
 			),
 		)
 	return Api.of({
+		// Read under the same guard as every other read: a database that can't answer is
+		// Unavailable, which the screen words and tries again, where a throw here failed the
+		// first call every page makes.
 		Me: (_, { headers }) =>
-			Effect.zipWith(signedIn(headers), Clock.currentTimeMillis, (email, at) => ({
-				email,
-				// a name only once they have joined: an invited person's row holds their address as a
-				// placeholder, and a screen that took it for a name would never offer them Join
-				name: ((known) => (known?.state === "active" ? known.name : null))(board.people.get(email)),
-				prefix: board.settings.prefix(),
-				mayJoin: board.people.mayJoin(email, at),
-				claiming: board.people.claiming(),
-			})),
+			Effect.flatMap(Effect.zip(signedIn(headers), Clock.currentTimeMillis), ([email, at]) =>
+				unavailable("Me")(
+					run(() => ({
+						email,
+						// a name only once they have joined: an invited person's row holds their address as a
+						// placeholder, and a screen that took it for a name would never offer them Join
+						name: ((known) => (known?.state === "active" ? known.name : null))(
+							board.people.get(email),
+						),
+						prefix: board.settings.prefix(),
+						mayJoin: board.people.mayJoin(email, at),
+						claiming: board.people.claiming(),
+					})),
+				),
+			),
 		Join: ({ name, prefix }, { headers }) =>
 			Effect.gen(function* () {
 				const email = yield* signedIn(headers)

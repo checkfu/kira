@@ -80,6 +80,27 @@ describe("the server's answers", () => {
 			}),
 	)
 
+	it.effect(
+		"Me, the first read a page makes, is Unavailable too when the database can't answer",
+		() =>
+			Effect.gen(function* () {
+				const sql = memory()
+				const board = makeBoard(sql)
+				board.people.join("ada@example.com", "Ada", person("ada@example.com", 1))
+				const api = yield* clientOf(board)
+				assert.strictEqual((yield* api.Me(undefined, ADA)).name, "Ada")
+				sql.run("DROP TABLE settings")
+				const logged: Array<string> = []
+				const tag = yield* refusedTag(api.Me(undefined, ADA)).pipe(
+					Effect.provide(
+						Logger.layer([Logger.make(({ message }) => logged.push(JSON.stringify(message)))]),
+					),
+				)
+				assert.strictEqual(tag, "Unavailable")
+				assert.isTrue(logged.some((line) => line.includes("Me could not be read")))
+			}),
+	)
+
 	it.effect("a command that fails mid-way fails that call only, and writes nothing", () =>
 		Effect.gen(function* () {
 			const sql = memory()
