@@ -1574,4 +1574,10 @@ ALTER TABLE code_sessions ADD COLUMN asked_by TEXT;
 ALTER TABLE code_sessions ADD COLUMN thread TEXT;
 CREATE INDEX code_sessions_seat ON code_sessions (thread, asked_by, owner) WHERE thread IS NOT NULL;
 `,
+	`
+-- The counter an issue's number came from (Issues.ts ISSUE_COUNTER), kept beside the number
+-- wherever the issue goes, so a team's own counter is a new key later. Every issue so far
+-- counted on the workspace's one key.
+ALTER TABLE issues ADD COLUMN counter TEXT NOT NULL DEFAULT 'issue';
+`,
 ]
