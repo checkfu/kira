@@ -1261,6 +1261,32 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// a redo that would change only what someone has taken away since changes nothing seen:
+	// it is refused, never said to be done
+	it("refuses a redo whose layer someone took away since", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* TestHost.settle
+			yield* page.click(layerRow("Card"))
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "o9", _tag: "SetLayer", layer: "title", slot: "deleted", value: "1" }],
+				person("ann@example.com", 50),
+			)
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Couldn't redo")).toExist()
+			yield* page.expect(Locator.text("Redone")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("knows an earlier version from the newest", () => {
 		assert.strictEqual(earlierShown([]), false)
 		assert.strictEqual(
