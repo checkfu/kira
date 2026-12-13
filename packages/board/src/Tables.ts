@@ -1697,4 +1697,16 @@ UPDATE docs SET words = substr(coalesce((
 ALTER TABLE code_sessions ADD COLUMN named_at INTEGER;
 CREATE INDEX code_sessions_named ON code_sessions (bot, named_at) WHERE named_at IS NOT NULL;
 `,
+	`
+-- Files a person gave a chat before it started: each already on the host, placed in the chat's
+-- session when it starts. Kept by the person who sent it, so no one adds to another's chat.
+CREATE TABLE bot_chat_files (
+	chat TEXT NOT NULL,
+	person TEXT NOT NULL,
+	file TEXT NOT NULL,
+	path TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (chat, file)
+) STRICT;
+`,
 ]

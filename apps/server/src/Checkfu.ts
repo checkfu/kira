@@ -1061,6 +1061,8 @@ export const makeCheckfu = (
 			readonly vault: string
 			readonly title: string
 			readonly text: string
+			/** files already on the host, each placed in the session's uploads at its path */
+			readonly files?: ReadonlyArray<{ readonly file: string; readonly path: string }>
 		}) =>
 			Effect.gen(function* () {
 				const environment_id = yield* botEnvironmentId
@@ -1074,6 +1076,15 @@ export const makeCheckfu = (
 							title: options.title,
 							metadata: { kira_chat: options.kiraId },
 							vault_ids: [options.vault],
+							...((options.files ?? []).length > 0
+								? {
+										resources: (options.files ?? []).map(({ file, path }) => ({
+											type: "file",
+											file_id: file,
+											mount_path: path,
+										})),
+									}
+								: {}),
 							initial_events: [userMessage(options.text)],
 						}),
 					),
@@ -1257,7 +1268,8 @@ export const makeCheckfu = (
 			 * only, in the session's uploads. Answers with where the agent finds it.
 			 */
 			attach: (
-				session: string,
+				/** The session to place it in, or null for a chat that hasn't begun: kept for its start. */
+				session: string | null,
 				file: { readonly name: string; readonly type: string; readonly bytes: Uint8Array },
 				/** A folder of its own under the uploads, so two files of one name both fit. */
 				folder: string,
@@ -1273,16 +1285,18 @@ export const makeCheckfu = (
 						),
 					)
 					const mount = `${folder}/${file.name}`
-					yield* send(
-						HttpClientRequest.post(`/v1/sessions/${session}/resources`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({
-								type: "file",
-								file_id: stored.id,
-								mount_path: mount,
-							}),
-						),
-					)
-					return { path: `${UPLOADS}/${mount}` }
+					if (session !== null) {
+						yield* send(
+							HttpClientRequest.post(`/v1/sessions/${session}/resources`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({
+									type: "file",
+									file_id: stored.id,
+									mount_path: mount,
+								}),
+							),
+						)
+					}
+					return { file: stored.id, mount, path: `${UPLOADS}/${mount}` }
 				}),
 			/**
 			 * A link to watch and use the browser a session's agent drives, for a while. A bearer

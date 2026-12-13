@@ -13,6 +13,7 @@ import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
+import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
@@ -139,6 +140,8 @@ export const world = (
 		),
 		// sending to a session, ending it, starting it again, as the app wires them
 		Layer.provideMerge(CodeCommands.pipe(Layer.provide(client))),
+		// files sent ahead of a new chat: there is no server here, so it fails if asked
+		Layer.provideMerge(HoldForNewChat.layer),
 		Layer.provide(SecureRandom.layerWebCrypto),
 		// what goes round the board (uploads, a terminal's line, telling a session) has no server
 		// here: it fails if asked

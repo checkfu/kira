@@ -150,9 +150,19 @@ describe("tending bots that live in Kira", () => {
 					vault: "vlt_1",
 					title: "Hi",
 					text: "Hi",
+					files: [],
 				},
 			])
 			assert.strictEqual(board.hosted.chat("chat_00000001")?.run, "sesn_1")
+			// a chat whose person sent files ahead of it starts with them
+			board.hosted.holdFile(
+				{ chat: "chat_00000005", file: "file_1", path: "abc/report.pdf" },
+				person(ADA, 4),
+			)
+			board.hosted.startChat({ id: "chat_00000005", bot: MAX, text: "Read it" }, person(ADA, 5))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(started[1]?.files, [{ file: "file_1", path: "abc/report.pdf" }])
 		}),
 	)
 
@@ -413,7 +423,11 @@ describe("a bot on the host", () => {
 				{ name: "Q3 report.pdf", type: "application/pdf", bytes: new TextEncoder().encode("%PDF") },
 				"abc",
 			)
-			assert.deepStrictEqual(placed, { path: "/mnt/session/uploads/abc/Q3 report.pdf" })
+			assert.deepStrictEqual(placed, {
+				file: "file_1",
+				mount: "abc/Q3 report.pdf",
+				path: "/mnt/session/uploads/abc/Q3 report.pdf",
+			})
 			assert.deepStrictEqual(sent, [
 				{
 					url: "/v1/files?filename=Q3+report.pdf&content_type=application%2Fpdf&expires_in_seconds=7776000",

@@ -80,6 +80,7 @@ const NOT_MOVES = {
 	chats: "a read",
 	ownChat: "a read of the caller's chat",
 	unstarted: "a read: the chats that wait for a run",
+	holdFile: "a file is kept for a chat about to begin: nothing of the bot",
 	startChat: "a chat with it begins: nothing of the bot",
 	say: "its person says something in a chat",
 	attach: "a chat's run started",

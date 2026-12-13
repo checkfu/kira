@@ -98,18 +98,20 @@ export const makeBotRoutes = (
 	checkfu: Checkfu,
 	told: Effect.Effect<void> = Effect.void,
 ) => {
+	/** The member calling, on a screen. */
+	const actorOf = Effect.gen(function* () {
+		const request = yield* HttpServerRequest
+		const email = yield* Effect.mapError(
+			Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+			() => new Answered({ status: 401, message: "Signed out" }),
+		)
+		const at = yield* Clock.currentTimeMillis
+		return yield* askBoard(() => board.bots.admit(email, null, "screen", at))
+	})
+
 	/** The member calling, and their own chat. */
 	const chatOf = (id: string) =>
-		Effect.gen(function* () {
-			const request = yield* HttpServerRequest
-			const email = yield* Effect.mapError(
-				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
-				() => new Answered({ status: 401, message: "Signed out" }),
-			)
-			const at = yield* Clock.currentTimeMillis
-			const actor = yield* askBoard(() => board.bots.admit(email, null, "screen", at))
-			return yield* askBoard(() => board.hosted.ownChat(id, actor))
-		})
+		Effect.flatMap(actorOf, (actor) => askBoard(() => board.hosted.ownChat(id, actor)))
 
 	const feed = (id: string): Answer =>
 		Effect.gen(function* () {
@@ -209,8 +211,16 @@ export const makeBotRoutes = (
 	 */
 	const attach = (id: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(chatOf(id), runOf)
 			const request = yield* HttpServerRequest
+			const actor = yield* actorOf
+			// a chat that hasn't begun: the file is kept for its start. One that has takes it now.
+			const begun = board.hosted.chat(id) !== undefined
+			const run = begun
+				? yield* Effect.flatMap(
+						askBoard(() => board.hosted.ownChat(id, actor)),
+						runOf,
+					)
+				: null
 			const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
 			const name = yield* Effect.try({
 				try: () => fileNameOf(decodeURIComponent(sent)),
@@ -248,6 +258,11 @@ export const makeBotRoutes = (
 				{ name, type: type === "" ? "application/octet-stream" : type, bytes },
 				folder,
 			)
+			if (run === null) {
+				yield* askBoard(() =>
+					board.hosted.holdFile({ chat: id, file: placed.file, path: placed.mount }, actor),
+				)
+			}
 			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
 		})
 

@@ -1,3 +1,4 @@
+import { SecureRandom } from "effect/crypto"
 import { Command, Query } from "effect/ui"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Stream } from "effect"
@@ -71,6 +72,69 @@ export const withAttached = (text: string, paths: ReadonlyArray<string>) =>
 		? text
 		: `${text}${text.trim() === "" ? "" : "\n\n"}Attached:\n${paths.map((path) => `- ${path}`).join("\n")}`
 
+/** Gives one file to a chat, begun or not: where its bot finds it. */
+const give = (http: HttpClient.HttpClient, chat: string, file: globalThis.File) =>
+	Effect.flatMap(
+		Effect.promise(() => file.arrayBuffer()),
+		(bytes) =>
+			call(
+				http,
+				HttpClientRequest.post(`/api/bots/chats/${chat}/files`).pipe(
+					HttpClientRequest.setHeader("x-file-name", encodeURIComponent(file.name)),
+					HttpClientRequest.bodyUint8Array(
+						new Uint8Array(bytes),
+						file.type === "" ? "application/octet-stream" : file.type,
+					),
+				),
+				Schema.Struct({ path: Schema.String }),
+			).pipe(Effect.map(({ path }) => path)),
+	)
+
+/** The first of these too big for a chat, said as the server would. */
+const tooBig = (files: ReadonlyArray<globalThis.File>) => {
+	const big = files.find((file) => file.size > FILE_BYTES_MOST)
+	return big === undefined ? undefined : `${big.name} is too big: a chat takes files up to 20 MB.`
+}
+
+/**
+ * Gives files to a chat that is about to begin: its id made here, each file sent ahead of it, so
+ * the chat's first message can say where they are. Answers with the id to start the chat with
+ * and the message to start it with. Pictures go as files too: a first message is words alone.
+ */
+export class HoldForNewChat extends Command.Service<HoldForNewChat>()("kira/HoldForNewChat", {
+	args: { text: Schema.String, files: Schema.Array(Schema.instanceOf(globalThis.File)) },
+	success: Schema.Struct({ id: Schema.String, text: Schema.String }),
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.all([
+				Effect.service(HttpClient.HttpClient),
+				Effect.service(SecureRandom.SecureRandom),
+			]),
+			([http, random]) =>
+				({ text, files }) =>
+					Effect.gen(function* () {
+						const big = tooBig(files)
+						if (big !== undefined) {
+							return yield* Effect.fail(big)
+						}
+						const id = `chat_${(yield* random.uuidV4()).replaceAll("-", "")}`
+						const paths: Array<string> = []
+						for (const file of files) {
+							paths.push(yield* give(http, id, file))
+						}
+						// a chat is named for its first line: files alone still say what is asked
+						return {
+							id,
+							text: withAttached(text.trim() === "" ? "Take a look at these." : text, paths),
+						}
+					}),
+		),
+	)
+}
+
 /**
  * Sends a message to a chat's bot, or (with no text) stops its turn. Pictures picked go in the
  * message, for the bot to see; any other file is given to the bot to read first, and the message
@@ -100,30 +164,16 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 							).pipe(Effect.asVoid)
 						: Effect.gen(function* () {
 								const others = files.filter((file) => !file.type.startsWith("image/"))
-								const big = others.find((file) => file.size > FILE_BYTES_MOST)
+								const big = tooBig(others)
 								if (big !== undefined) {
-									return yield* Effect.fail(
-										`${big.name} is too big: a chat takes files up to 20 MB.`,
-									)
+									return yield* Effect.fail(big)
 								}
 								const pictures = yield* picturesOf(
 									files.filter((file) => file.type.startsWith("image/")),
 								)
 								const paths: Array<string> = []
 								for (const file of others) {
-									const bytes = new Uint8Array(yield* Effect.promise(() => file.arrayBuffer()))
-									const placed = yield* call(
-										http,
-										HttpClientRequest.post(`/api/bots/chats/${id}/files`).pipe(
-											HttpClientRequest.setHeader("x-file-name", encodeURIComponent(file.name)),
-											HttpClientRequest.bodyUint8Array(
-												bytes,
-												file.type === "" ? "application/octet-stream" : file.type,
-											),
-										),
-										Schema.Struct({ path: Schema.String }),
-									)
-									paths.push(placed.path)
+									paths.push(yield* give(http, id, file))
 								}
 								yield* call(
 									http,
