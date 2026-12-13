@@ -1,5 +1,5 @@
-import { Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { Effect, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import {
@@ -12,6 +12,8 @@ import {
 	copyShapes,
 	pasteCanvas,
 } from "../ui/uicontext/components/canvas/Editor.ts"
+import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
+import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { canRedo, canUndo } from "../ui/uicontext/components/canvas/History.ts"
 import {
 	AlignEdge,
@@ -62,6 +64,42 @@ const DRAWS: ReadonlySet<string> = new Set([
 	"text",
 	"sticky",
 ])
+
+/** A file's name from a whiteboard's title: its letters and digits, dashes between. */
+export const fileName = (title: string) =>
+	title
+		.trim()
+		.toLowerCase()
+		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+		.replaceAll(/^-|-$/gu, "") || "whiteboard"
+
+const Picture = { svg: Schema.String, w: Schema.Finite, h: Schema.Finite, scale: Schema.Finite }
+
+/** Saves the picture as a PNG file. */
+const SavePicture = Command.make(
+	"whiteboard/SavePicture",
+	{ args: { ...Picture, file: Schema.String }, mode: "switch" },
+	(args) =>
+		downloadExport({ ...args, format: "png" }).pipe(
+			Effect.match({
+				onSuccess: () => BoardMessage.Pictured({ how: "saved", ok: true }),
+				onFailure: () => BoardMessage.Pictured({ how: "saved", ok: false }),
+			}),
+		),
+)
+
+/** Puts the picture on the clipboard as a PNG. */
+const CopyPicture = Command.make(
+	"whiteboard/CopyPicture",
+	{ args: Picture, mode: "switch" },
+	(args) =>
+		copyExport(args).pipe(
+			Effect.match({
+				onSuccess: () => BoardMessage.Pictured({ how: "copied", ok: true }),
+				onFailure: () => BoardMessage.Pictured({ how: "copied", ok: false }),
+			}),
+		),
+)
 
 /** Tools not offered yet: pictures and the pointer for presenting come with their own pieces. */
 const LEFT_OUT: ReadonlyArray<CanvasTool> = ["image", "laser"]
@@ -124,6 +162,9 @@ const BoardMessage = UiSchema.TaggedEnum({
 	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
 	PickedArrange: { action: Arrange },
 	ClickedUndo: {},
+	/** a picture of the board asked for: a file, or on the clipboard */
+	ClickedPicture: { how: Schema.Literals(["saved", "copied"]) },
+	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	ClickedRedo: {},
 	/** the board's scene, read again */
 	Told: {},
@@ -132,6 +173,8 @@ const BoardMessage = UiSchema.TaggedEnum({
 export const BoardEvents = UiSchema.TaggedEnum({
 	/** where this person points on the board, in its own measure; null off it */
 	Pointed: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	/** a picture of the board was saved or copied, or could not be */
+	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	/** one step of this person's, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
@@ -154,6 +197,7 @@ const styles = stylex.create({
 		overflow: "auto",
 	},
 	steps: { position: "absolute", insetBlockEnd: 12, insetInlineStart: 12 },
+	picture: { position: "absolute", insetBlockStart: 12, insetInlineEnd: 12 },
 })
 
 export const Board = Html.component({
@@ -222,6 +266,25 @@ export const Board = Html.component({
 		}
 		const prefix = `${$.props.prefix}-${m.canvas.made}`
 		return BoardMessage.match(message, {
+			// what is picked, or the whole board when nothing is; on white, as ink is drawn for
+			ClickedPicture: ({ how }) => {
+				const { shapes, selection } = $.model.canvas
+				const out = sceneToSvg(
+					shapes,
+					{ sketch: true, background: "#FFFFFF", padding: 24 },
+					selection.length === 0 ? undefined : selection,
+				)
+				if (out === null) {
+					return $.model
+				}
+				const picture = { svg: out.svg, w: out.w, h: out.h, scale: 2 }
+				return $.set($.model).run(
+					how === "saved"
+						? SavePicture.make({ ...picture, file: `${fileName($.props.label)}.png` })
+						: CopyPicture.make(picture),
+				)
+			},
+			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
 			// the board's scene replaces this one when nothing of this person's is on its way; the
 			// undo steps stay, each a whole scene as it was
 			Told: () =>
@@ -387,6 +450,23 @@ export const Board = Html.component({
 						step("Undo", "undo", BoardMessage.ClickedUndo(), !canUndo(m.canvas.history)),
 						step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
 					),
+			// a picture of what is picked, or of the whole board: there for anyone who can see it
+			h.div
+				.attrs({ role: "group", "aria-label": "Picture", ...sx(chrome.island, styles.picture) })
+				.children(
+					step(
+						"Save as picture",
+						"download",
+						BoardMessage.ClickedPicture({ how: "saved" }),
+						m.canvas.shapes.length === 0,
+					),
+					step(
+						"Copy as picture",
+						"duplicate",
+						BoardMessage.ClickedPicture({ how: "copied" }),
+						m.canvas.shapes.length === 0,
+					),
+				),
 		)
 	},
 })

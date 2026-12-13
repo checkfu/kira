@@ -20,6 +20,7 @@ import { whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { Board } from "./Board.ts"
@@ -35,6 +36,8 @@ const Spot = Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
 
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
+	/** a picture of the board was saved or copied, or could not be */
+	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	/** where this person points on the board; null off it */
 	Aimed: { at: Schema.NullOr(Spot) },
 	/** that was said to the others */
@@ -125,6 +128,21 @@ export const WhiteboardPage = Html.component({
 					PointAt.make({ id: $.props.id, at }).pipe(Command.as(WhiteboardPageMessage.Said())),
 				),
 			Said: () => $.model,
+			Pictured: ({ how, ok }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({
+						id: `picture:${how}`,
+						title: ok
+							? how === "saved"
+								? "Saved as a picture"
+								: "Copied as a picture"
+							: how === "saved"
+								? "Couldn't save the picture"
+								: "Couldn't copy the picture",
+						variant: ok ? "success" : "danger",
+					}),
+				),
 			PointedBy: ({ from, tab, at }) => {
 				const spot = Option.getOrNull(readSpot(at))
 				return $.evolve({
@@ -213,7 +231,9 @@ export const WhiteboardPage = Html.component({
 						onEmit: (event) =>
 							event._tag === "Changed"
 								? WhiteboardPageMessage.Changed({ changes: event.changes })
-								: WhiteboardPageMessage.Aimed({ at: event.at }),
+								: event._tag === "Pictured"
+									? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
+									: WhiteboardPageMessage.Aimed({ at: event.at }),
 					}),
 				model.error !== null &&
 					h.div
