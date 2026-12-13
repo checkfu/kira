@@ -7,7 +7,6 @@ import { AsyncResult } from "effect/reactivity"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
-import { ConnectMachine } from "./CodeConnect.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
 import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
@@ -38,7 +37,6 @@ const machineOf = (mine: ReadonlyArray<Mine>, picked: string | null) =>
 const styles = stylex.create({
 	tools: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
-	connect: { display: "flex", flexDirection: "column", gap: space.md },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
@@ -224,7 +222,7 @@ const modelsOf = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown
 const hosted = (picked: boolean | null, models: ReadonlyArray<string>) =>
 	models.length > 0 && picked !== false
 
-/** The composer a session starts from, or how to connect a machine when none of yours is online. */
+/** The composer a session starts from, or that nothing starts until the agents' host is connected. */
 export const StartSession = Html.component({
 	name: "StartSession",
 	props: Schema.Struct({
@@ -338,19 +336,11 @@ export const StartSession = Html.component({
 			) {
 				return h.div
 			}
+			// sessions run on the agents' host: until it is connected there is nothing to start
 			if (machine === undefined) {
-				return h.div
-					.attrs(sx(styles.connect))
-					.children(
-						h.p
-							.attrs({ role: "status", ...sx(styles.note) })
-							.children(
-								mine.length === 0
-									? "A session runs on a computer of your own, on the coding tools signed in there. Connect one to start."
-									: `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the Kira connector there to start a session, or connect another computer.`,
-							),
-						ConnectMachine(h, { key: "connect", props: {} }),
-					)
+				return h.p
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children("Sessions start once the agents' host is connected: see Getting started.")
 			}
 			const from = h.props.from
 			return h.div.children(
