@@ -1,0 +1,21 @@
+# What the door does not offer, reviewed (KIR-128). The suite fails a run when one of these
+# starts passing, so this list stays true.
+server:
+  # the door asks its clients nothing back: no sampling, no elicitation
+  - tools-call-sampling
+  - tools-call-elicitation
+  - elicitation-sep1034-defaults
+  - elicitation-sep1330-enums
+  # it sends no notifications: no logs, no progress, no resource updates, no streams to resume
+  - logging-set-level
+  - tools-call-with-logging
+  - tools-call-with-progress
+  - resources-subscribe
+  - resources-unsubscribe
+  - server-sse-polling
+  # it makes no sessions (each call stands alone), so the suite only warns here
+  - server-sse-multiple-streams
+  # no completions: it has no prompts or resources of its own to complete
+  - completion-complete
+  # for unauthenticated servers on localhost; the door is behind sign-in on HTTPS
+  - dns-rebinding-protection

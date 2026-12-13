@@ -141,7 +141,12 @@ export const withOlderRevisions = <E, R>(
 					accept: "application/json, text/event-stream",
 					[PROTOCOL_HEADER]: CURRENT,
 					"mcp-method": called,
-					...(called === "tools/call" ? headerName(given?.["name"]) : {}),
+					// 2026 names what a call is for in a header too: a tool or prompt, or a resource's address
+					...(called === "tools/call" || called === "prompts/get"
+						? headerName(given?.["name"])
+						: called === "resources/read"
+							? headerName(given?.["uri"])
+							: {}),
 				}
 				const asked = ServerRequest.fromWeb(
 					new Request(new URL(request.url, "http://kira").href, {
