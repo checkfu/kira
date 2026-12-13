@@ -58,11 +58,11 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
-import { WorkFiles, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
+import { WorkFiles, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
-import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
+import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
 import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -795,7 +795,10 @@ export const CodeSessionPage = Html.component({
 							.children(
 								work._tag === "unread"
 									? "Changes"
-									: [`Changes, ${changed} ${changed === 1 ? "file" : "files"}`, DiffStat(h, total)],
+									: [
+											`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
+											WorkLines(h, total),
+										],
 							),
 					// its owner ends a run on the host for good; a machine's session ends on its machine
 					card !== undefined &&

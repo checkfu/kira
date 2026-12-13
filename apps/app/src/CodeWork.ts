@@ -3,6 +3,7 @@ import type { SessionWork } from "@kira/board/MachineWords"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { DiffStat } from "./ui/uicontext/components/DiffStat.ts"
+import type { DiffStatOptions } from "./ui/uicontext/components/DiffStat.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -18,21 +19,23 @@ type Place = CodeSession["place"]
  * - `none`: nothing to open: its machine has not said, or it changed nothing.
  * - `unread`: it works in a folder that is not a worktree of its own, so there is nothing to
  *   compare with, and the panel says so.
+ *
+ * Where it works is said once, above its terminal: the panel does not say the path again.
  * - `files`: the files its work changed.
  */
 export type WorkShown =
 	| { readonly _tag: "none" }
-	| { readonly _tag: "unread"; readonly path: string }
-	| { readonly _tag: "files"; readonly work: SessionWork; readonly path: string | null }
+	| { readonly _tag: "unread" }
+	| { readonly _tag: "files"; readonly work: SessionWork }
 
 export const workShown = (place: Place, work: SessionWork | null): WorkShown => {
 	if (place?._tag === "Folder") {
-		return { _tag: "unread", path: place.path }
+		return { _tag: "unread" }
 	}
 	if (work === null || work.files.length === 0) {
 		return { _tag: "none" }
 	}
-	return { _tag: "files", work, path: place?._tag === "Worktree" ? place.path : null }
+	return { _tag: "files", work }
 }
 
 /** How many files it changed, the ones past what a reading holds too. */
@@ -68,15 +71,26 @@ export const workNote = (shown: WorkShown): string => {
 			return ""
 		}
 		case "unread": {
-			return `It works in ${shown.path} itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine.`
+			return "It works in its folder itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine."
 		}
 		case "files": {
-			return `What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only.${
-				shown.path === null ? "" : ` Open a file on its machine, in ${shown.path}`
-			}${shown.work.more > 0 ? ` There are ${shown.work.more} more files than shown.` : ""}`
+			return `What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. To read a change, open the file on its machine.${
+				shown.work.more > 0 ? ` There are ${shown.work.more} more files than shown.` : ""
+			}`
 		}
 	}
 }
+
+/** What became of a file, beside its path: a renamed one says what it was called. */
+const kindWords = (file: SessionWork["files"][number]): string =>
+	file.kind === "renamed" && file.from !== undefined ? `renamed from ${file.from}` : KIND[file.kind]
+
+/**
+ * A change's size with no count that is zero: "+12 −3", "−40", and nothing at all for a
+ * change of no lines (a file only renamed), where "+0 −0" would read as a count.
+ */
+export const WorkLines = <M>(h: Html.H<M>, lines: DiffStatOptions) =>
+	lines.additions === 0 && lines.deletions === 0 ? false : DiffStat(h, { ...lines, hideZero: true })
 
 const styles = stylex.create({
 	list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
@@ -97,6 +111,8 @@ const styles = stylex.create({
 	},
 	gone: { textDecorationLine: "line-through", color: color.muted },
 	kind: { flexShrink: 0, fontSize: font.xs, color: color.muted },
+	// an old name is a path too: it gives way and breaks anywhere, never the row
+	was: { flexShrink: 1, minWidth: 0, overflowWrap: "anywhere", textAlign: "end" },
 })
 
 /** The files a session's work changed, one to a row: its path, what became of it, its lines. */
@@ -111,10 +127,12 @@ export const WorkFiles = <M>(h: Html.H<M>, work: SessionWork) =>
 						h.span
 							.attrs(sx(styles.path, file.kind === "removed" && styles.gone))
 							.children(file.path),
-						h.span.attrs(sx(styles.kind)).children(KIND[file.kind]),
+						h.span
+							.attrs(sx(styles.kind, file.kind === "renamed" && styles.was))
+							.children(kindWords(file)),
 						file.lines === null
 							? h.span.attrs(sx(styles.kind)).children("not counted")
-							: DiffStat(h, { additions: file.lines.added, deletions: file.lines.removed }),
+							: WorkLines(h, { additions: file.lines.added, deletions: file.lines.removed }),
 					),
 			),
 		)

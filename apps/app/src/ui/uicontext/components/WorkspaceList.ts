@@ -174,7 +174,9 @@ const styles = stylex.create({
 	glyph: { display: "grid", placeItems: "center", gridRow: "1", color: color.faint },
 	title: { gridRow: "1", gridColumn: "2", minWidth: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	titleUnread: { fontWeight: `calc(${weight.semibold} + 50)` },
-	stat: { gridRow: "1", gridColumn: "3", display: "flex", alignItems: "center", gap: space.xs },
+	// at the row's end, as the time under it is: the column is as wide as the wider of the two,
+	// so a dot at its start stood further left beside "13m" than beside "2h"
+	stat: { gridRow: "1", gridColumn: "3", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: space.xs },
 	sub: { gridRow: "2", gridColumn: "2", display: "flex", alignItems: "center", gap: space.xs, minWidth: 0, fontSize: font.xs, color: color.faint, whiteSpace: "nowrap" },
 	owner: { flexShrink: 0, maxWidth: "50%", overflow: "hidden", textOverflow: "ellipsis", color: color.muted },
 	subText: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
