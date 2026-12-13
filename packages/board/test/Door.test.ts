@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { DoorShapeEdit } from "../src/WhiteboardDoor.ts"
 import { assert, describe, it } from "vitest"
-import { Acts } from "../src/DoorSchemas.ts"
+import { Acts, NEXT_STEP } from "../src/DoorSchemas.ts"
 import { makeBoard } from "../src/Board.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
@@ -52,7 +52,9 @@ const approvalIn = (work: () => void): string => {
 		Result.isFailure(result) ? result.failure.refused : "answered",
 		"NeedsApproval",
 	)
-	return /approval (\S+),/u.exec(Result.isFailure(result) ? result.failure.reason : "")?.[1] ?? ""
+	return (
+		/approval ([^\s),]+)/u.exec(Result.isFailure(result) ? result.failure.reason : "")?.[1] ?? ""
+	)
 }
 
 /** A batch of new issues, every other one with a key of its own. */
@@ -65,6 +67,15 @@ const batch = (from: number, count: number) => ({
 })
 
 describe("the door", () => {
+	// A bot that lives in Kira sent its person to the inbox, with an id and a link, for a yes its
+	// chat now shows: where a yes is given is said, for a bot in Kira and one outside alike.
+	it("tells an agent whose change waits where its person answers it", () => {
+		assert.include(
+			NEXT_STEP.get("NeedsApproval") ?? "",
+			"in their chat with you if you live in Kira",
+		)
+	})
+
 	// A bot drafting an automation from plain words wrote steps that could not see one another's
 	// answers, and a budget of 0 that stops every run: describe says how to do both.
 	it("tells a bot drafting an automation how a step reads an earlier one's answer, and what a budget does", () => {

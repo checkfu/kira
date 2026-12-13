@@ -291,8 +291,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				machine === undefined
-					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`
-					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
+					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them (approval ${approval.id}). They answer it in their inbox, or in their chat with you if you live in Kira: tell them in a line.`
+					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}). They answer it in their inbox, or in their chat with you if you live in Kira: tell them in a line.`,
 			)
 		}
 		if (command === "CodeSay") {
@@ -332,7 +332,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it speaks in their coding session (approval ${approval.id}, ${call.link("/inbox")}). Tell them.`,
+				`This waits for ${whose}'s yes in Kira: it speaks in their coding session (approval ${approval.id}). They answer it in their inbox, or in their chat with you if you live in Kira: tell them in a line.`,
 			)
 		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
@@ -358,7 +358,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`This waits for a person's yes: you have made or archived ${allowed} issues and projects today (approval ${approval.id}, ${call.link("/inbox")}).`,
+			`This waits for a person's yes: you have made or archived ${allowed} issues and projects today (approval ${approval.id}). A person answers it in their inbox, or in their chat with you if you live in Kira.`,
 		)
 	}
 	/**
@@ -403,7 +403,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`These wait for a person's yes, all together: they would take you past ${allowed} issues and projects made or archived today (approval ${approval.id}, ${call.link("/inbox")}).`,
+			`These wait for a person's yes, all together: they would take you past ${allowed} issues and projects made or archived today (approval ${approval.id}). A person answers it in their inbox, or in their chat with you if you live in Kira.`,
 		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
