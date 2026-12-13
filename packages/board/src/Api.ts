@@ -859,6 +859,11 @@ export const Undone = Schema.Struct({
 	type: Schema.String,
 	record: Schema.String,
 	left: Schema.optional(Schema.Int),
+	/**
+	 * The line of history the undo wrote, when it wrote one: undoing that line is a redo. A board
+	 * from before, or an undo written as many lines, leaves it out.
+	 */
+	line: Schema.optional(Schema.Int),
 })
 
 export class Undo extends Rpc.make("Undo", {
