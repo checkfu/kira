@@ -1,3 +1,5 @@
+import { admitRpc } from "./Gate.ts"
+import type { Rpc } from "./Gate.ts"
 import { outwardOf } from "./Automations.ts"
 import type { TraceStep } from "./Automations.ts"
 import { Clock, Effect, Option } from "effect"
@@ -151,6 +153,17 @@ export const handlers = (
 			return yield* run(() => board.bots.admit(email, bot, bot === null ? "screen" : "mcp", at))
 		})
 	/**
+	 * The gate (Gate.ts), which every RPC but Me, Join and BackupRestore passes: a member, then
+	 * whether this one may send it. A refusal of its own is noted in the gate log.
+	 */
+	const gate = (name: Rpc, headers: Headers.Headers) =>
+		Effect.tap(member(headers), (actor) =>
+			Effect.tapError(
+				run(() => admitRpc(name, actor, (bot) => board.bots.get(bot)?.mayWrite)),
+				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
+			),
+		)
+	/**
 	 * A read: for members only. Someone not let in is refused, as an answer
 	 * the screen can word, not a defect.
 	 */
@@ -162,11 +175,11 @@ export const handlers = (
 		}
 		return message
 	}
-	const read = <A>(name: string, headers: Headers.Headers, work: (actor: Actor) => A) =>
-		Effect.flatMap(member(headers), (actor) => unavailable(name)(run(() => work(actor))))
+	const read = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
+		Effect.flatMap(gate(name, headers), (actor) => unavailable(name)(run(() => work(actor))))
 	/** A command: by a member, who is written into history. */
-	const change = <A>(name: string, headers: Headers.Headers, work: (actor: Actor) => A) =>
-		Effect.flatMap(member(headers), (actor) =>
+	const change = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
+		Effect.flatMap(gate(name, headers), (actor) =>
 			Effect.tapError(
 				run(() => work(actor)),
 				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
@@ -593,7 +606,7 @@ export const handlers = (
 		AutomationTurnOff: ({ id, key }, { headers }) =>
 			change("AutomationTurnOff", headers, (actor) => board.automations.turnOff(id, actor, key)),
 		AutomationsPaused: (_, { headers }) =>
-			Effect.map(member(headers), () => board.automations.pausing()),
+			read("AutomationsPaused", headers, () => board.automations.pausing()),
 		AutomationsPause: ({ paused, key }, { headers }) =>
 			change("AutomationsPause", headers, (actor) => ({
 				paused: board.automations.pause(paused, actor, key),
@@ -613,14 +626,12 @@ export const handlers = (
 		AutomationRunsListed: (_, { headers }) =>
 			read("AutomationRunsListed", headers, () => board.automations.runsListed()),
 		AutomationRunTrace: ({ run: id }, { headers }) =>
-			Effect.flatMap(member(headers), (actor) =>
-				Effect.map(
-					Effect.flatMap(
-						run(() => board.automations.traced(id, actor)),
-						stepsOf,
-					),
-					(steps) => ({ steps }),
+			Effect.map(
+				Effect.flatMap(
+					read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
+					stepsOf,
 				),
+				(steps) => ({ steps }),
 			),
 		AutomationRunStop: ({ run, key }, { headers }) =>
 			change("AutomationRunStop", headers, (actor) => {
