@@ -67,6 +67,37 @@ const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 const bodyOf = (delivered: string): Schema.Json =>
 	Option.getOrElse(readJson(delivered), () => delivered)
 
+/**
+ * What a run is started with, its trigger's body on the host: what was delivered, field by field,
+ * so `{{trigger.body.title}}` reads as a person writes it, and whole as `body`; then Kira's own
+ * fields, last, so nothing delivered can say it is a different run or came from inside.
+ */
+export const runInput = (
+	run: {
+		readonly id: string
+		readonly automation: string
+		readonly cause: Schema.Json
+		readonly forPerson: string
+		readonly outside: boolean
+	},
+	delivered: string | null,
+) => {
+	const body = delivered === null ? null : bodyOf(delivered)
+	const fields: Readonly<Record<string, Schema.Json>> =
+		typeof body !== "object" || body === null || Array.isArray(body)
+			? {}
+			: Object.fromEntries(Object.entries(body))
+	return {
+		...fields,
+		run: run.id,
+		automation: run.automation,
+		cause: run.cause,
+		for: run.forPerson,
+		outside: run.outside,
+		...(body === null ? {} : { body }),
+	}
+}
+
 /** Refused outright: asking again will not change the answer. */
 const refused = (error: CheckfuError) =>
 	error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429
@@ -219,14 +250,8 @@ export const makeAutomationRunner = (
 			}
 		}
 		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
-			const input = {
-				run: run.id,
-				automation: run.automation,
-				cause: run.cause,
-				for: run.forPerson,
-				outside: run.outside,
-				...(delivered === null ? {} : { body: bodyOf(delivered) }),
-			}
+			// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing
+			const input = runInput(run, delivered)
 			// a retry continues the run it retries from the step that failed
 			const queued = yield* Effect.result(
 				retrying === null

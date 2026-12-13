@@ -16,7 +16,7 @@ import { Issue } from "../src/Issues.ts"
 import { ViewChosen } from "../src/Views.ts"
 import { Message } from "../src/Messages.ts"
 import { CanvasEdited, CanvasVersion, LayerTold } from "../src/Designs.ts"
-import { AutomationRun } from "../src/Automations.ts"
+import { AutomationRun, conditionsOf, Definition, startsOn } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 import { WhiteboardRead } from "../src/Whiteboards.ts"
@@ -261,6 +261,20 @@ describe("an answer from the version before", () => {
 		const { dry } = AutomationRun.fields
 		const read = Schema.decodeSync(Schema.Struct({ dry }))
 		assert.deepStrictEqual(read({}), { dry: false })
+	})
+
+	// an event trigger saved before it said which change starts it: every change, as it meant then
+	it("reads an event trigger from before which change started it as any change", () => {
+		const stored =
+			'{"trigger":{"kind":"event","on":"issue","fields":{"priority":"urgent"}},"start":"a","steps":{"a":{"kind":"agent","prompt":"Go.","next":null}},"bot":"agent_1","budget":50}'
+		const { trigger } = Schema.decodeSync(Schema.fromJsonString(Definition))(stored)
+		assert.ok(trigger.kind === "event")
+		assert.strictEqual(trigger.when, undefined)
+		assert.deepStrictEqual(conditionsOf(trigger), [{ field: "priority", is: "urgent" }])
+		assert.deepStrictEqual(
+			["created", "title", "priority"].map((field) => startsOn(trigger.when, field)),
+			[true, true, true],
+		)
 	})
 
 	it("reads an automation from before queues as having no queue", () => {
