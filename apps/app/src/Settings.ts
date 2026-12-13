@@ -315,7 +315,9 @@ const InView = Mount.make(
 	{ args: { current: Schema.Boolean } },
 	(node: HTMLElement, args, changes) => {
 		const show = (current: boolean) => {
-			if (current) node.scrollIntoView({ block: "nearest", inline: "center" })
+			if (current) {
+				node.scrollIntoView({ block: "nearest", inline: "center" })
+			}
 		}
 		show(args.current)
 		return Stream.runForEach(changes, ({ current }) => Effect.sync(() => show(current))).pipe(

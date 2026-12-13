@@ -40,7 +40,7 @@ describe("starting an import from GitHub", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
-			yield* page.click(HtmlLocator.role("radio", { name: "GitHub issues" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
 			const start = HtmlLocator.role("button", { name: "Start" })
 			// nothing named yet: nothing to start
 			yield* page.expect(start).toHaveAttribute("disabled", "")
