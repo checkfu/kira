@@ -406,8 +406,8 @@ export const handlers = (
 			),
 		DesignRestore: ({ id, mark, key }, { headers }) =>
 			change("DesignRestore", headers, (actor) => board.designs.restore(id, mark, actor, key)),
-		WhiteboardGet: ({ id }, { headers }) =>
-			read("WhiteboardGet", headers, () => board.whiteboards.read(id)),
+		WhiteboardGet: ({ id, since }, { headers }) =>
+			read("WhiteboardGet", headers, () => board.whiteboards.read(id, since)),
 		WhiteboardChange: ({ id, changes, key }, { headers }) =>
 			change("WhiteboardChange", headers, (actor) =>
 				board.whiteboards.change(id, changes, actor, key),

@@ -59,6 +59,8 @@ export const WhiteboardRead = Schema.Struct({
 	/** each shape after the one it is inside, the shapes inside one parent bottom to top */
 	shapes: Schema.Array(Shape),
 	mark: Schema.Int,
+	/** true when the reader holds this count already: no shapes are sent, and what it holds stands */
+	same: Schema.optionalKey(Schema.Boolean),
 })
 export type WhiteboardRead = typeof WhiteboardRead.Type
 
@@ -247,9 +249,15 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 			id,
 		)
 	const whiteboards = {
-		/** A whiteboard's shapes in paint order, and the count of its steps. */
-		read: (id: string): WhiteboardRead => {
+		/**
+		 * A whiteboard's shapes in paint order, and the count of its steps. A reader that says
+		 * the count it holds is sent no shapes when that is still the count.
+		 */
+		read: (id: string, since?: number): WhiteboardRead => {
 			const found = file(id)
+			if (since === found.canvas) {
+				return { shapes: [], mark: found.canvas, same: true }
+			}
 			const shapes = new Map<string, Shape>()
 			const inside = new Map<string, Array<string>>()
 			for (const row of rows(

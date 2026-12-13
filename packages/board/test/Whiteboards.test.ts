@@ -95,6 +95,9 @@ describe("a whiteboard", () => {
 			"one",
 		)
 		assert.deepStrictEqual(step, { mark: 1 })
+		// a reader that holds this count is sent no shapes; one that holds an older count, all
+		assert.deepStrictEqual(made.whiteboards.read("w", 1), { shapes: [], mark: 1, same: true })
+		assert.strictEqual(made.whiteboards.read("w", 0).shapes.length, 4)
 		const read = made.whiteboards.read("w")
 		assert.strictEqual(read.mark, 1)
 		assert.deepStrictEqual(

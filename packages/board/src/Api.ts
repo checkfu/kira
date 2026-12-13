@@ -583,9 +583,12 @@ export class DesignRestore extends Rpc.make("DesignRestore", {
 	error: Refused,
 }) {}
 
-/** A whiteboard's shapes in paint order, and the count of its steps. */
+/**
+ * A whiteboard's shapes in paint order, and the count of its steps. With `since`, the count the
+ * caller holds, it answers `same` and no shapes when nothing has changed.
+ */
 export class WhiteboardGet extends Rpc.make("WhiteboardGet", {
-	payload: { id: Id },
+	payload: { id: Id, since: Schema.optional(Schema.Int) },
 	success: WhiteboardRead,
 	error: Refused,
 }) {}
