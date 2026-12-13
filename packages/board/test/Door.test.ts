@@ -1563,29 +1563,23 @@ describe("the door", () => {
 		assert.strictEqual(theirs?.tag, "NotAllowedHere")
 		assert.include(theirs?.message ?? "", "is a draw")
 
-		// nor may an agent take off what could not come back: a person's ink, or a shape holding some
-		const remove = (shapes: ReadonlyArray<string>, key: string) =>
-			act({ command: "WhiteboardRemove", input: { whiteboard: id, shapes }, key }, call)
-		const inked = refusedBy(() => remove(["start", "ink"], "r1"))
-		assert.strictEqual(inked?.tag, "NotAllowedHere")
-		assert.include(inked?.message ?? "", "The shape ink is a draw")
-		board.whiteboards.change(
-			id,
-			[{ _tag: "Reparent", ids: ["ink"], parent: "start", before: null }],
-			person(ADA, 31),
-			"nest",
+		// taking off a person's ink is allowed, since an undo brings it back as it was
+		const kept = board.whiteboards.shape(id, "ink")
+		act(
+			{ command: "WhiteboardRemove", input: { whiteboard: id, shapes: ["ink"] }, key: "r1" },
+			call,
 		)
-		const holding = refusedBy(() => remove(["start"], "r2"))
-		assert.strictEqual(holding?.tag, "NotAllowedHere")
-		assert.include(holding?.message ?? "", "The shape start holds ink, a draw")
-		assert.strictEqual(refusedBy(() => remove(["group"], "r3"))?.tag, "NotAllowedHere")
-		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.length, 5)
-		board.whiteboards.change(
-			id,
-			[{ _tag: "Reparent", ids: ["ink"], parent: null, before: null }],
-			person(ADA, 32),
-			"unnest",
+		assert.isUndefined(board.whiteboards.shape(id, "ink"))
+		const off =
+			board
+				.history("doc", id)
+				.filter((line) => line.field === "canvas")
+				.at(-1)?.seq ?? 0
+		assert.include(
+			act({ command: "Undo", input: { change: off }, key: "r2" }, call).done,
+			"1 shape put back",
 		)
+		assert.deepStrictEqual(board.whiteboards.shape(id, "ink"), kept)
 
 		// into a group, then under another on the board
 		act(

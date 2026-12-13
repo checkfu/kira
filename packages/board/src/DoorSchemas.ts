@@ -1082,7 +1082,7 @@ export const Acts = {
 		}),
 	},
 	WhiteboardRemove: {
-		does: "Take shapes off a whiteboard, each with everything inside it. Only a rect, ellipse, diamond, text, sticky, line or arrow, and only when everything inside it is one too: pen strokes, pictures, frames and groups are a person's to take off. One already gone is passed over. Undone by Undo: the shapes come back where they were.",
+		does: "Take shapes off a whiteboard, each with everything inside it, of any kind. One already gone is passed over. Undone by Undo: the shapes come back where they were, with what was inside them.",
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(Schema.String).check(
