@@ -116,6 +116,72 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("keeps the rows written when they could not be sent, and starts empty when opened anew", async () => {
+		// nothing takes uploads here, so the paste cannot begin
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const dialog = HtmlLocator.role("dialog", { name: "Paste rows" })
+			const bring = HtmlLocator.role("button", { name: "Bring them in" })
+			const written = "Name\tSize\nDraw\t2\nShip\t4"
+			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+			// nothing written, nothing to bring in
+			yield* page.expect(bring).toBeDisabled()
+			yield* page.type(HtmlLocator.label("Rows"), written)
+			yield* page.click(bring)
+			yield* TestHost.settle
+			// not begun: nothing says it was, the rows are still written, and they can be sent again
+			yield* page.expect(Locator.text("Bringing in")).toBeAbsent()
+			yield* page.expect(Locator.text("2 rows into Name, Size.")).toExist()
+			yield* page
+				.expect(
+					Locator.inside(dialog, Locator.tag("button").pipe(Locator.and(Locator.attr("disabled")))),
+				)
+				.toBeAbsent()
+			// shut and opened again, it starts empty
+			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+			yield* page.expect(Locator.text("2 rows into Name, Size.")).toBeAbsent()
+			yield* page.expect(bring).toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("renames a field in a form with a name and nothing else, and shuts it on Cancel", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const form = HtmlLocator.role("dialog", { name: "Rename field" })
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rename field" }))
+			yield* page.expect(HtmlLocator.label("Field name")).toHaveValue("Size")
+			// a rename chooses no kind
+			yield* page.expect(HtmlLocator.label("Kind")).toBeAbsent()
+			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Cancel" })))
+			// adding one after a rename was left starts empty, with its kind to choose
+			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
+			yield* page.expect(HtmlLocator.label("Field name")).toHaveValue("")
+			yield* page.expect(HtmlLocator.label("Kind")).toExist()
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("dialog", { name: "Add a field" }),
+					HtmlLocator.role("button", { name: "Cancel" }),
+				),
+			)
+			// renamed for real
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rename field" }))
+			yield* page.type(HtmlLocator.label("Field name"), "Points")
+			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Rename" })))
+			yield* TestHost.settle
+			assert.strictEqual(
+				board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.name,
+				"Points",
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a row, adds a field of a kind, and retires and restores a field", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
