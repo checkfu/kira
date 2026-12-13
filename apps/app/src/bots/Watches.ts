@@ -49,7 +49,8 @@ const styles = stylex.create({
 		gap: 2,
 		minWidth: 0,
 		flexGrow: 1,
-		flexBasis: 0,
+		// wide enough to read: on a narrow screen the buttons go under the words, not beside them
+		flexBasis: 220,
 	},
 	prompt: {
 		fontSize: text.base,
