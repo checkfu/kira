@@ -66,6 +66,20 @@ export const revisionFor = (asked: unknown): string =>
 const headerName = (name: unknown) =>
 	typeof name === "string" && /^[\u0020-\u007e]{1,200}$/u.test(name) ? { "mcp-name": name } : {}
 
+/**
+ * What the door serves, as an older app is told it: not logging, whose logging/setLevel is gone
+ * from 2026 and so is never answered here, nor completions, for the prompts and resources the
+ * door has none of.
+ */
+const servedBefore = (capabilities: Schema.Json | undefined): Schema.Json => {
+	if (!isJsonObject(capabilities)) {
+		return { tools: { listChanged: false } }
+	}
+	return Object.fromEntries(
+		Object.entries(capabilities).filter(([name]) => name !== "logging" && name !== "completions"),
+	)
+}
+
 /** The fields only a 2026 answer has, taken off for an older app. */
 const older = (result: Readonly<Record<string, Schema.Json>>): Schema.Json => {
 	const { resultType: _type, ttlMs: _ttl, cacheScope: _scope, _meta, ...rest } = result
@@ -151,6 +165,11 @@ export const withOlderRevisions = <E, R>(
 		if (method === "initialize") {
 			const found = yield* ask("server/discover", {})
 			const result = found.reply._tag === "Some" ? found.reply.value.result : undefined
+			// the door's own refusal, such as an origin it doesn't take, is answered as it said it
+			const error = found.reply._tag === "Some" ? found.reply.value.error : undefined
+			if (result === undefined && error !== undefined) {
+				return answer({ jsonrpc: "2.0", id, error }, found.status)
+			}
 			if (result === undefined) {
 				return refused(id, NOT_ANSWERED, "Kira couldn't say what it serves just now. Try again.")
 			}
@@ -164,7 +183,7 @@ export const withOlderRevisions = <E, R>(
 				id,
 				result: {
 					protocolVersion: revisionFor(params?.["protocolVersion"]),
-					capabilities: result["capabilities"] ?? { tools: { listChanged: false } },
+					capabilities: servedBefore(result["capabilities"]),
 					serverInfo,
 					...(typeof result["instructions"] === "string"
 						? { instructions: result["instructions"] }

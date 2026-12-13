@@ -30,7 +30,7 @@ import type { Board } from "@kira/board/Board"
 import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
 import type { CallerHeaders } from "@kira/board/Handlers"
 import { Status } from "@kira/board/Issues"
-import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
+import { McpProtocol, McpServer, Prompt, Tool, Toolkit } from "effect/ai"
 import * as Clock from "effect/Clock"
 import { SecureRandom } from "effect/crypto"
 import * as Effect from "effect/Effect"
@@ -252,9 +252,12 @@ const ActMany = Tool.make("act_many", {
 	description:
 		"Run up to 100 commands (see describe) one after another. Each stands alone: a refused command answers why, the rest still run, and nothing is rolled back. Answers one short line per command, in the order sent, with its index: what it did and the issue's key or project's name, or why it was refused. Sending the list again is safe only for commands that carry a `key`: those run once; a command without one runs again.",
 	parameters: Schema.Struct({ commands: Schema.Array(OneCommand) }),
-	success: Schema.Array(ActLine),
+	// an output schema has an object root, so the lines are its one field; the text an agent
+	// reads is the list itself, as it has always been
+	success: Schema.Struct({ lines: Schema.Array(ActLine) }),
 	failure: DoorRefused,
 	failureMode: "return",
+	toModelOutput: ({ lines }) => [Prompt.makePart("text", { text: JSON.stringify(lines) })],
 })
 	.annotate(Tool.Destructive, false)
 	.annotate(Tool.OpenWorld, false)
@@ -451,7 +454,7 @@ export const doorHandlers = (
 			),
 		describe: () => Effect.succeed(door.describe()),
 		act: (given) => answer((caller) => told(caller, door.act(given, caller))),
-		act_many: (given) => answer((caller) => door.actMany(given, caller)),
+		act_many: (given) => answer((caller) => ({ lines: door.actMany(given, caller) })),
 		approvals: () =>
 			answerRead("approvals", (caller) => told(caller, { approvals: door.approvals(caller) })),
 		activity: (given) =>
