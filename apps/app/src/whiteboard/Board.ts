@@ -16,7 +16,12 @@ import {
 } from "../ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
-import { canRedo, canUndo, storeImages } from "../ui/uicontext/components/canvas/History.ts"
+import {
+	canRedo,
+	canUndo,
+	emptyHistory,
+	storeImages,
+} from "../ui/uicontext/components/canvas/History.ts"
 import {
 	AlignEdge,
 	alignChanges,
@@ -378,8 +383,9 @@ export const Board = Html.component({
 				)
 			},
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
-			// the board's scene replaces this one when nothing of this person's is on its way; the
-			// undo steps stay, each a whole scene as it was
+			// the board's scene replaces this one when nothing of this person's is on its way. An
+			// undo step is a whole scene as it was: once someone else has changed the board, going
+			// back to one would take their work away, so the steps are let go then
 			Told: () =>
 				$.props.sending || $.props.mark === m.mark
 					? m
@@ -387,6 +393,10 @@ export const Board = Html.component({
 							mark: $.props.mark,
 							canvas: {
 								...m.canvas,
+								history:
+									changesBetween(settled(m.canvas.shapes), $.props.shapes).length === 0
+										? m.canvas.history
+										: emptyHistory,
 								// a picture still on its way here is not the board's yet: it stays
 								shapes: [
 									...$.props.shapes,
