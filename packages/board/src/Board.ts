@@ -69,7 +69,7 @@ import { migrate, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { makeIssues, numberIn, issueType } from "./Issues.ts"
+import { issueType, makeIssues, namesAnIssueHere, prefixHere } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
@@ -741,7 +741,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 */
 		search: (text: string, take: number) => {
 			const words = text.trim()
-			const byNumber = numberIn(words) !== undefined
+			// a bare number or this workspace's own key names an issue, and only that; any other word
+			// with letters and digits (a build, "Q3", "v2", a ticket elsewhere) is looked for everywhere
+			const byNumber = namesAnIssueHere(words, prefixHere(sql))
 			return {
 				issues: issues.list({ text: words }, { take }).entries,
 				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
