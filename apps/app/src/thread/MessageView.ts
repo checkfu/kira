@@ -133,6 +133,11 @@ export interface Shown {
 	readonly picking: string | null
 	/** the shell's shared time, for "5m ago" */
 	readonly now: number | null
+	/**
+	 * Whether a message offers to start a Code session with its words. A comment on a doc, a
+	 * design or a whiteboard does not: it is about what is on the page, not work for the code.
+	 */
+	readonly offersCode: boolean
 }
 
 const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
@@ -183,7 +188,7 @@ const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) =
 export const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
-	{ actors, people, me, editing, prefix, picking, now }: Shown,
+	{ actors, people, me, editing, prefix, picking, now, offersCode }: Shown,
 	isReply: boolean,
 	canReply: boolean,
 	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
@@ -317,7 +322,8 @@ export const messageView = (
 									)
 									.children(resolved ? "Reopen" : "Resolve"),
 							// a message's words as a Code session's first
-							!message.archived &&
+							offersCode &&
+								!message.archived &&
 								message.body.trim() !== "" &&
 								ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),
 							mine &&

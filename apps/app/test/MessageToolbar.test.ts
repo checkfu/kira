@@ -15,31 +15,36 @@ import { BEA, StageMessage, world } from "./world.ts"
 // the message's top edge until wanted, so a thread reads as words. With no emoji yet the picker is
 // in that toolbar too; once there are some, it follows their chips.
 
-const General = Html.component({
-	name: "General",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
-								ThreadPanel(h, {
-									key: "thread",
-									props: { homeType: "channel", home: "c1", archived: false },
-								}),
-						}),
-				}),
-		}),
-})
+/** A thread on its page: a channel's messages, or the comments on a doc, a design or a whiteboard. */
+const threadOn = (homeType: "channel" | "doc", home: string) =>
+	Html.component({
+		name: "ThreadOn",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () =>
+									ThreadPanel(h, {
+										key: "thread",
+										props: { homeType, home, archived: false },
+									}),
+							}),
+					}),
+			}),
+	})
+
+const General = threadOn("channel", "c1")
+const Comments = threadOn("doc", "doc_a")
 
 const message = (author: string) => HtmlLocator.role("article", { name: `${author}'s message` })
 const toolbar = (author: string) =>
@@ -87,6 +92,26 @@ describe("a message's actions", () => {
 					Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Add a reaction" })),
 				)
 				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offer a Code session on a message, and not on a comment about a page", async () => {
+		const { layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, bea, "k1")
+			made.messages.post(
+				{ id: "m1", homeType: "doc", home: "doc_a", body: "Looks right" },
+				bea,
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Comments, {})
+			yield* page.expect(Locator.text("Looks right")).toExist()
+			yield* page
+				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Reply" })))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Start a session" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
