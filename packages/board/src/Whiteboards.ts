@@ -277,6 +277,19 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 			return { shapes: under(TOP), mark: found.canvas }
 		},
 
+		/** One shape of a whiteboard as it is kept, if it is there. */
+		shape: (id: string, shape: string): Shape | undefined => {
+			file(id)
+			const kept = rows(
+				sql,
+				Schema.Struct({ shape: Schema.String }),
+				"SELECT shape FROM whiteboard_shapes WHERE doc = ? AND id = ?",
+				id,
+				shape,
+			)[0]
+			return kept === undefined ? undefined : parseShape(kept.shape)
+		},
+
 		/**
 		 * Changes a whiteboard's shapes: every change of the call, in order, or none of them.
 		 * Sent again with the same key it does nothing. Answers the count of its steps after.

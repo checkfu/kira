@@ -1,0 +1,204 @@
+import { Schema } from "effect"
+import { refusal } from "./Refused.ts"
+import type { Shape } from "./Whiteboards.ts"
+
+/**
+ * What an agent draws on a whiteboard at the door: a few plain shapes, described here, and
+ * written in the fields the whiteboard's screen draws from. Everything else on a whiteboard
+ * (pen ink, pictures, frames and groups) is a person's to draw; the door reads those as they
+ * are kept and changes none of them.
+ */
+
+/** The kinds an agent draws. */
+export const DOOR_KINDS = ["rect", "ellipse", "diamond", "text", "sticky", "line", "arrow"] as const
+export const DoorKind = Schema.Literals(DOOR_KINDS)
+export type DoorKind = typeof DoorKind.Type
+
+/** The most shapes one Draw call makes. */
+export const DRAW_SHAPES = 200
+
+/** The most shapes a read answers with. */
+export const READ_SHAPES = 500
+
+/** The longest one field of a shape reads, as JSON, before it is left out. */
+const READ_FIELD = 2000
+
+/** How far out a shape may sit, either way: far past any screen. */
+const REACH = 1_000_000
+
+const Place = Schema.Finite.check(Schema.isBetween({ minimum: -REACH, maximum: REACH }))
+const Size = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: REACH }))
+const Color = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).annotate({
+	description: 'A CSS color, such as "#1F6FEB"',
+})
+const ShapeId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))
+
+/** One end of a line or an arrow: a point, and the shape it is attached to, if one. */
+const End = Schema.Struct({
+	x: Place,
+	y: Place,
+	shape: Schema.optional(ShapeId.annotate({ description: "The id of a shape this end is on" })),
+})
+
+/** The fields an agent may set on a shape it drew, or change later. */
+const settable = {
+	name: Schema.optional(
+		Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
+			description: "What the shape is called in the list of shapes",
+		}),
+	),
+	x: Schema.optional(Place.annotate({ description: "Its left edge. Not for a line or an arrow" })),
+	y: Schema.optional(Place.annotate({ description: "Its top edge. Not for a line or an arrow" })),
+	w: Schema.optional(Size.annotate({ description: "Its width. Not for a line or an arrow" })),
+	h: Schema.optional(Size.annotate({ description: "Its height. Not for a line or an arrow" })),
+	text: Schema.optional(
+		Schema.String.check(Schema.isMaxLength(10_000)).annotate({
+			description: "The words in it: a text's, a sticky note's, or a label inside a shape",
+		}),
+	),
+	fill: Schema.optional(Color),
+	stroke: Schema.optional(Color),
+	from: Schema.optional(End.annotate({ description: "Where a line or an arrow starts" })),
+	to: Schema.optional(End.annotate({ description: "Where a line or an arrow ends" })),
+}
+
+/** A shape as an agent draws it. */
+export const DoorShape = Schema.Struct({
+	id: Schema.optional(
+		ShapeId.annotate({
+			description: "Left out, one is made. One already on the whiteboard is refused",
+		}),
+	),
+	kind: DoorKind,
+	into: Schema.optional(
+		ShapeId.annotate({ description: "The id of a frame or a group to draw it inside" }),
+	),
+	...settable,
+})
+export type DoorShape = typeof DoorShape.Type
+
+/** The fields of a shape an agent changes: the ones named are set, the rest left as they are. */
+export const DoorShapeEdit = Schema.Struct(settable)
+export type DoorShapeEdit = typeof DoorShapeEdit.Type
+
+const CONNECTORS: ReadonlySet<string> = new Set(["line", "arrow"])
+const NAMES = new Map<string, string>([
+	["rect", "Rectangle"],
+	["ellipse", "Ellipse"],
+	["diamond", "Diamond"],
+	["text", "Text"],
+	["sticky", "Sticky note"],
+	["line", "Line"],
+	["arrow", "Arrow"],
+])
+
+/** Whether a kept shape is of a kind an agent may change. */
+export const isDoorKind = (kind: unknown): boolean =>
+	typeof kind === "string" && DOOR_KINDS.some((each) => each === kind)
+
+/** The box around a connector's two ends. */
+const boxOf = (
+	from: { readonly x: number; readonly y: number },
+	to: { readonly x: number; readonly y: number },
+) => ({
+	x: Math.min(from.x, to.x),
+	y: Math.min(from.y, to.y),
+	w: Math.abs(to.x - from.x),
+	h: Math.abs(to.y - from.y),
+})
+
+/** An end as it is kept: its point, and the shape it is on when it is on one. */
+const endOf = (end: {
+	readonly x: number
+	readonly y: number
+	readonly shape?: string | undefined
+}) => ({
+	x: end.x,
+	y: end.y,
+	...(end.shape === undefined ? {} : { shape: end.shape }),
+})
+
+/** A color as the one paint of a shape's fills or strokes. */
+const paint = (id: string, slot: string, color: string) => [{ id: `${id}-${slot}`, color }]
+
+/**
+ * The fields a set of an agent's values writes on a shape of this kind, as the screen keeps
+ * them. A line or an arrow is placed by its ends and its box follows; any other by its box.
+ */
+const written = (id: string, kind: string, set: DoorShapeEdit, whole: boolean): Shape => {
+	const connector = CONNECTORS.has(kind)
+	if (connector) {
+		if (set.x !== undefined || set.y !== undefined || set.w !== undefined || set.h !== undefined) {
+			throw refusal(
+				"BadInput",
+				`A ${kind} is placed by its ends: give from and to, not x, y, w or h.`,
+			)
+		}
+		if (
+			whole
+				? set.from === undefined || set.to === undefined
+				: (set.from === undefined) !== (set.to === undefined)
+		) {
+			throw refusal("BadInput", `A ${kind} has both ends: give from and to together.`)
+		}
+	} else {
+		if (set.from !== undefined || set.to !== undefined) {
+			throw refusal(
+				"BadInput",
+				`Only a line or an arrow has ends: place a ${kind} by x, y, w and h.`,
+			)
+		}
+		if (
+			whole &&
+			(set.x === undefined || set.y === undefined || set.w === undefined || set.h === undefined)
+		) {
+			throw refusal("BadInput", `A ${kind} needs x, y, w and h.`)
+		}
+	}
+	return {
+		...(set.name === undefined ? {} : { name: set.name }),
+		...(set.x === undefined ? {} : { x: set.x }),
+		...(set.y === undefined ? {} : { y: set.y }),
+		...(set.w === undefined ? {} : { w: set.w }),
+		...(set.h === undefined ? {} : { h: set.h }),
+		...(set.text === undefined ? {} : { text: set.text }),
+		...(set.fill === undefined ? {} : { fills: paint(id, "fill", set.fill) }),
+		...(set.stroke === undefined ? {} : { strokes: paint(id, "stroke", set.stroke) }),
+		...(set.from === undefined || set.to === undefined
+			? {}
+			: { from: endOf(set.from), to: endOf(set.to), ...boxOf(set.from, set.to) }),
+	}
+}
+
+/** A shape an agent drew, as the whiteboard keeps it. */
+export const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
+	const { id: _, kind, into, ...set } = drawn
+	return {
+		id,
+		kind,
+		parent: into ?? null,
+		name: NAMES.get(kind) ?? kind,
+		...written(id, kind, set, true),
+	}
+}
+
+/** What an agent's change of a shape of this kind sets on it. */
+export const patchFromDoor = (id: string, kind: string, set: DoorShapeEdit): Shape =>
+	written(id, kind, set, false)
+
+/**
+ * A whiteboard's shapes as a read answers them: as they are kept, the first of them, with any
+ * field too long to read (a pen stroke's points, a picture held in its address) left out and
+ * said so in its place.
+ */
+export const shapesForDoor = (shapes: ReadonlyArray<Shape>) => ({
+	shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
+		Object.fromEntries(
+			Object.entries(shape).map(([field, value]) => {
+				const length = JSON.stringify(value).length
+				return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
+			}),
+		),
+	),
+	more: Math.max(0, shapes.length - READ_SHAPES),
+})
