@@ -1,0 +1,299 @@
+import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
+import type { Doc } from "@kira/board/Docs"
+import { Command } from "effect/ui"
+import { Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { AttachFiles, failureText } from "../Kira.ts"
+import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
+import { issueKey } from "../Issue.ts"
+import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
+import { arranged } from "./Stage.ts"
+import type { Layer } from "./Stage.ts"
+import { labelOf } from "./Layers.ts"
+
+// What a design's page starts new layers from and reads out of the file and its canvas: all
+// plain functions of what they are given.
+
+export type Change = typeof CanvasChange.Type
+/** A style set on a layer, or taken off it. */
+export type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
+
+/** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
+export const SCREEN = {
+	width: "390px",
+	"min-height": "844px",
+	display: "flex",
+	"flex-direction": "column",
+	"background-color": "#ffffff",
+	color: "#111111",
+	"font-family": "Inter, system-ui, sans-serif",
+	"box-sizing": "border-box",
+	"overflow-x": "hidden",
+	"overflow-y": "hidden",
+}
+
+/** What each kind starts as inside a frame. */
+export const STARTS = {
+	frame: {
+		kind: "frame",
+		name: "Frame",
+		content: "",
+		styles: {
+			display: "flex",
+			"flex-direction": "column",
+			"row-gap": "8px",
+			"column-gap": "8px",
+			"padding-top": "16px",
+			"padding-right": "16px",
+			"padding-bottom": "16px",
+			"padding-left": "16px",
+			"min-height": "64px",
+			"box-sizing": "border-box",
+			"background-color": "#f4f4f5",
+		},
+	},
+	text: {
+		kind: "text",
+		name: "",
+		content: "Text",
+		styles: { "font-size": "16px", "line-height": "1.4", "white-space": "pre-wrap" },
+	},
+	box: {
+		kind: "frame",
+		name: "Rectangle",
+		content: "",
+		styles: {
+			width: "120px",
+			height: "120px",
+			"flex-shrink": "0",
+			"box-sizing": "border-box",
+			"background-color": "#d4d4d8",
+		},
+	},
+	// a rectangle with every corner rounded all the way: an ellipse in whatever size it is given
+	ellipse: {
+		kind: "frame",
+		name: "Ellipse",
+		content: "",
+		styles: {
+			width: "120px",
+			height: "120px",
+			"flex-shrink": "0",
+			"box-sizing": "border-box",
+			"background-color": "#d4d4d8",
+			"border-top-left-radius": "50%",
+			"border-top-right-radius": "50%",
+			"border-bottom-right-radius": "50%",
+			"border-bottom-left-radius": "50%",
+		},
+	},
+} as const
+
+/** The other layers picked with the selected one: none once another is selected. */
+export const alsoOf = (model: {
+	readonly selected: string | null
+	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
+}): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
+
+/** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
+export const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
+
+/** The file's text styles, by name, without the deleted. */
+export const textStylesOf = (canvas: CanvasEdited | undefined) =>
+	(canvas?.textStyles ?? [])
+		.filter((style) => !style.deleted)
+		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
+
+/** The type a new text style starts with: what a text shows with nothing set. */
+export const PLAIN_TYPE: typeof TextStyleValue.Type = {
+	fontFamily: "system-ui, sans-serif",
+	fontSize: "16px",
+	fontWeight: "400",
+	lineHeight: "1.5",
+	letterSpacing: "0",
+}
+
+/** A text's type as a style: each part it sets, and the plain one for each it leaves alone. */
+export const typeOf = (styles: Readonly<Record<string, string>>): typeof TextStyleValue.Type => ({
+	fontFamily: styles["font-family"] ?? PLAIN_TYPE.fontFamily,
+	fontSize: styles["font-size"] ?? PLAIN_TYPE.fontSize,
+	fontWeight: styles["font-weight"] ?? PLAIN_TYPE.fontWeight,
+	lineHeight: styles["line-height"] ?? PLAIN_TYPE.lineHeight,
+	letterSpacing: styles["letter-spacing"] ?? PLAIN_TYPE.letterSpacing,
+})
+
+/** The frames a link may go to, page by page, named with their page when there are more pages. */
+export const linkTargets = (
+	pages: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+	layers: ReadonlyArray<Layer>,
+) =>
+	pages.flatMap((page) =>
+		arranged(layers, page.id).tops.map((frame) => ({
+			id: frame.id,
+			name: pages.length > 1 ? `${page.name} / ${labelOf(frame)}` : labelOf(frame),
+		})),
+	)
+
+/** A frame a link may go to: one that is there, straight on a page. */
+export const linkTarget = (layers: ReadonlyArray<Layer>, id: string) =>
+	layers.find(
+		(layer) => layer.id === id && !layer.deleted && layer.kind === "frame" && layer.parent === null,
+	)
+
+/** The file's tokens, by name, without the deleted. */
+export const tokensOf = (canvas: CanvasEdited | undefined) =>
+	(canvas?.tokens ?? [])
+		.filter((token) => !token.deleted)
+		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
+
+/**
+ * Stores a picked file as one of the design's files, then tells which file it became, or
+ * why it could not be stored.
+ */
+export const storedAs = <A>(
+	design: string,
+	file: { readonly name: string; readonly type: string; readonly uri: string },
+	told: (file: string | null, reason: string | null) => A,
+) =>
+	AttachFiles.make({ homeType: "doc", home: design, files: [file] }).pipe(
+		Command.match({
+			onSuccess: (stored) => told(stored[0]?.id ?? null, null),
+			onFailure: (failure) => told(null, failureText(failure)),
+		}),
+	)
+
+/** The tools' letters, as the shortcuts list names them (Keys.ts). */
+export const TOOL_KEYS = [
+	{ key: "f", kind: "frame" },
+	{ key: "t", kind: "text" },
+	{ key: "r", kind: "box" },
+	{ key: "o", kind: "ellipse" },
+] as const
+
+/**
+ * The camera with a point of the page brought to the middle of the stage, at the same zoom,
+ * when the point is out of sight; as it is when the point shows already, or before the stage
+ * has said its size.
+ */
+export const centredOn = (
+	camera: Camera,
+	view: { readonly width: number; readonly height: number } | null,
+	point: { readonly x: number; readonly y: number },
+): Camera => {
+	if (view === null) {
+		return camera
+	}
+	const x = (point.x - camera.x) * camera.zoom
+	const y = (point.y - camera.y) * camera.zoom
+	return x >= 0 && x <= view.width && y >= 0 && y <= view.height
+		? camera
+		: {
+				...camera,
+				x: point.x - view.width / (2 * camera.zoom),
+				y: point.y - view.height / (2 * camera.zoom),
+			}
+}
+
+/**
+ * What the header says a design file is in, then the file: its project, then what it sits
+ * under (a doc or an issue), each a link. A file in neither is under Designs, the list of them.
+ */
+export const designTrail = (file: {
+	readonly title: string
+	readonly project: { readonly id: string; readonly title: string } | undefined
+	readonly under:
+		| { readonly type: "doc"; readonly id: string; readonly title: string }
+		| { readonly type: "issue"; readonly number: number; readonly title: string }
+		| null
+	readonly prefix: string
+}): ReadonlyArray<{ readonly label: string; readonly href?: string }> => {
+	const above = [
+		...(file.project === undefined
+			? []
+			: [{ label: file.project.title, href: projectHref(file.project.id) }]),
+		...(file.under === null
+			? []
+			: file.under.type === "doc"
+				? [{ label: file.under.title, href: docHref(file.under.id) }]
+				: [
+						{
+							label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
+							href: issueHref(file.prefix, file.under),
+						},
+					]),
+	]
+	return [
+		...(above.length === 0 ? [{ label: "Designs", href: designsHref() }] : above),
+		{ label: file.title },
+	]
+}
+
+/**
+ * The frames of these layers that place nothing by offsets yet, made to: each a SetStyle that
+ * makes it the origin of the left and top of what is in it.
+ */
+export const anchors = (
+	layers: ReadonlyArray<{
+		readonly id: string
+		readonly parent: string | null
+		readonly styles: Readonly<Record<string, string>>
+	}>,
+	picked: ReadonlyArray<string>,
+): ReadonlyArray<Change> => {
+	const byId = new Map(layers.map((each) => [each.id, each]))
+	const frames = new Set(picked.flatMap((id) => byId.get(id)?.parent ?? []))
+	return [...frames].flatMap((frame) => {
+		const position = byId.get(frame)?.styles.position ?? "static"
+		return position === "static"
+			? [{ _tag: "SetStyle" as const, layer: frame, prop: "position", value: "relative" }]
+			: []
+	})
+}
+
+/**
+ * The left and top of each layer placed by offsets, moved by so many pixels. A layer in its
+ * frame's flow, or one whose offset isn't in pixels, is left where it is.
+ */
+export const nudged = (
+	layers: ReadonlyArray<{
+		readonly id: string
+		readonly locked: boolean
+		readonly styles: Readonly<Record<string, string>>
+	}>,
+	by: { readonly x: number; readonly y: number },
+): ReadonlyArray<StyleChange> =>
+	layers.flatMap((layer) => {
+		const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
+		if (!placed || layer.locked) {
+			return []
+		}
+		return (
+			[
+				["left", by.x],
+				["top", by.y],
+			] as const
+		).flatMap(([prop, step]) => {
+			// one still at its place in the flow (no offset yet) has nothing to move from
+			const px = /^(-?\d+(?:\.\d+)?)px$/u.exec(layer.styles[prop] ?? "")
+			return step === 0 || px === null
+				? []
+				: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${Number(px[1]) + step}px` }]
+		})
+	})
+
+/** What a refused change says. */
+export const REFUSED = new Map([
+	["BadImage", "That file isn't attached to this design."],
+	["BadStyle", "That value can't be used there."],
+	["BadValue", "That value can't be used there."],
+	["NotThere", "That layer is gone."],
+	["Changed", "Someone changed that first. Try again."],
+])
+
+export const readFile = (queries: {
+	readonly file: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>
+}) => Option.getOrUndefined(AsyncResult.value(queries.file))?.doc
+
+export const readCanvas = (queries: {
+	readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown>
+}) => Option.getOrUndefined(AsyncResult.value(queries.canvas))
