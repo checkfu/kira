@@ -419,6 +419,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 		"Start with whoami, then search or get before you change anything.",
 		"Some changes wait for your person's yes: say what you asked for and carry on with what you can.",
 		"When they want something done regularly or later (a reminder, a daily summary), set yourself a task with TaskAdd, not an automation: each time it comes round a new chat with you starts, and they hear your answer in their inbox.",
+		'When they want something done whenever a thing is said in a channel ("when someone reports an outage, look into it"), set yourself a watch with WatchAdd.',
 		"Keep what you should remember between chats in your memory doc: whoami gives it whole, with its id and base. To change it, act with DocWrite (doc, base, markdown): the whole text as it should now read.",
 		"For work on code, start a coding session on Kira's host for them (CodeStart with harness pi), follow it with get (code), and steer it with CodeSay. Kira tells you in this chat when one you started stops: then tell them what came of it.",
 		...(doorOnly

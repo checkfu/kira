@@ -1181,6 +1181,24 @@ export const Acts = {
 			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
 		}),
 	},
+	WatchAdd: {
+		does: "Only for a bot that lives in Kira: start on something for the person you act for when a person's message in a channel says a word or phrase, in any case. Each time one does, a new chat with you starts with the prompt and what was said, and they hear what you answered in their inbox. Use it when they ask you to act when something is mentioned or reported. Messages bots write start nothing. whoami lists your watches.",
+		input: Schema.Struct({
+			phrase: Schema.String.annotate({
+				description: 'What a message must say, such as "outage": 2 to 80 characters',
+			}),
+			prompt: Schema.String.annotate({
+				description:
+					"What you are asked each time, written to yourself: what to look at and what to tell them",
+			}),
+		}),
+	},
+	WatchRemove: {
+		does: "Stop one of your watches for good (from whoami). The chats it started stay.",
+		input: Schema.Struct({
+			watch: Schema.String.annotate({ description: "The watch's id, from whoami" }),
+		}),
+	},
 	AutomationCreate: {
 		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({
@@ -1284,6 +1302,8 @@ export const COMMANDS = [
 	"TaskAdd",
 	"TaskChange",
 	"TaskRemove",
+	"WatchAdd",
+	"WatchRemove",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
@@ -1364,7 +1384,8 @@ export interface DoorCall {
 			| "code"
 			| "say"
 			| "automation"
-			| "task",
+			| "task"
+			| "watch",
 	) => string
 }
 

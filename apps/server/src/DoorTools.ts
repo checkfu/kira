@@ -89,6 +89,19 @@ const Whoami = Tool.make("whoami", {
 					"Only for a bot that lives in Kira: what it does on its own for its person, on a schedule. TaskAdd, TaskChange and TaskRemove change them.",
 			}),
 		),
+		watches: Schema.optional(
+			Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					prompt: Schema.String,
+					phrase: Schema.String,
+					paused: Schema.Boolean,
+				}),
+			).annotate({
+				description:
+					"Only for a bot that lives in Kira: what it starts on for its person when a message in a channel says a phrase. WatchAdd and WatchRemove change them.",
+			}),
+		),
 		timezone: Schema.optional(
 			Schema.NullOr(Schema.String).annotate({
 				description:
@@ -216,9 +229,32 @@ const Get = Tool.make("get", {
 	.annotate(Tool.Idempotent, true)
 	.annotate(Tool.OpenWorld, false)
 
+/**
+ * What describe answers: all the commands, or the one named, in any case. A name that is no
+ * command's answers with them all, so a wrong guess still finds the right one.
+ */
+export const describeOf = <
+	D extends { readonly commands: ReadonlyArray<{ readonly name: string }> },
+>(
+	whole: D,
+	command: string | undefined,
+): D => {
+	const wanted = command?.trim().toLowerCase() ?? ""
+	const one = whole.commands.filter((each) => each.name.toLowerCase() === wanted)
+	return one.length === 0 ? whole : { ...whole, commands: one }
+}
+
 const Describe = Tool.make("describe", {
 	description:
-		"List the commands act can run, with what each takes, and every refusal a call can answer with, in the words it uses.",
+		"List the commands act can run, with what each takes, and every refusal a call can answer with, in the words it uses. Name one command to read that one alone: far shorter than the whole list.",
+	parameters: Schema.Struct({
+		command: Schema.optional(
+			Schema.String.annotate({
+				description:
+					'One command\'s name, such as "IssueFile": only it is listed. Leave out for all.',
+			}),
+		),
+	}),
 	success: Schema.Struct({
 		commands: Schema.Array(
 			Schema.Struct({ name: Schema.String, does: Schema.String, input: Schema.Unknown }),
@@ -470,7 +506,7 @@ export const doorHandlers = (
 			Effect.flatMap(readingOf(given.code), (reading) =>
 				answerRead("get", (caller) => told(caller, door.get(given, caller, reading))),
 			),
-		describe: () => Effect.succeed(door.describe()),
+		describe: (given) => Effect.succeed(describeOf(door.describe(), given.command)),
 		act: (given) => answer((caller) => told(caller, door.act(given, caller))),
 		act_many: (given) => answer((caller) => ({ lines: door.actMany(given, caller) })),
 		approvals: () =>
