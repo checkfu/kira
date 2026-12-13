@@ -20,7 +20,7 @@ import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/F
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part } from "./parts.ts"
+import { part, HOST_UNREACHABLE_BOTS } from "./parts.ts"
 import { Templates } from "./Templates.ts"
 
 // The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
@@ -153,6 +153,8 @@ export const Yours = Html.component({
 		// the host's models, read and none: this workspace has no host (one that cannot be reached
 		// fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
+		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
+		const unreachable = AsyncResult.isFailure(h.queries.models)
 		const form = h.form
 			.attrs({
 				"aria-label": "Make a bot",
@@ -283,14 +285,19 @@ export const Yours = Html.component({
 						"Bots that live in Kira: each is yours, runs on Kira's agents host, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
 				// with no host there is nothing to make a bot on: said, where the form would only be refused
-				...(hostless
-					? [...yours, h.p.attrs({ role: "status", ...sx(part.lede) }).children(NO_HOST)]
+				...(hostless || unreachable
+					? [
+							...yours,
+							h.p
+								.attrs({ role: "status", ...sx(part.lede) })
+								.children(unreachable ? HOST_UNREACHABLE_BOTS : NO_HOST),
+						]
 					: // with none yet, making the first one is what the page is for
 						bots.length > 0
 						? [...yours, form]
 						: [form, ...yours]),
 				// what teammates offer to copy: nothing where there is no host to make a copy on
-				!hostless && Templates(h, { key: "templates", props: {} }),
+				!hostless && !unreachable && Templates(h, { key: "templates", props: {} }),
 			),
 		)
 	},
