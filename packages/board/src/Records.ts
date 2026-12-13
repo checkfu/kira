@@ -31,6 +31,16 @@ export interface RecordType {
 	 * change's own line is its history, and undoing it runs this again.
 	 */
 	readonly follow?: (record: Row, field: string, to: Value) => void
+	/**
+	 * A field whose change can still be undone once it has moved on: `over` answers the value
+	 * that puts back what one line changed while keeping what came after it (a design's canvas,
+	 * part by part), or undefined when none of it can be put back. Without it, such an undo is
+	 * refused as Changed.
+	 */
+	readonly undoOver?: {
+		readonly field: string
+		readonly over: (record: Row, was: Value, now: Value, key: string) => Value | undefined
+	}
 	/** Columns only the server sets, through `set`: facts it learned, such as a run's id. */
 	readonly facts?: ReadonlyArray<string>
 	/**
@@ -361,7 +371,22 @@ export const makeRecords = (
 				Schema.is(Value)(line.now) &&
 				line.field !== "purged"
 			) {
-				change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+				const record = existing(type, line.record)
+				const current = record[line.field]
+				if (
+					type.undoOver?.field === line.field &&
+					current !== undefined &&
+					current !== stored(line.now)
+				) {
+					// moved on since: put back what this line changed, keeping what came after
+					const over = type.undoOver.over(record, line.was, line.now, key)
+					if (over === undefined) {
+						throw refusal("Changed")
+					}
+					change(type, line.record, line.field, current, over, actor, key, seq)
+				} else {
+					change(type, line.record, line.field, line.now, line.was, actor, key, seq)
+				}
 			} else {
 				throw refusal("CannotUndo")
 			}
