@@ -1,0 +1,376 @@
+import { Schema } from "effect"
+import { BotId } from "./Bots.ts"
+import { nextSlot, parseCron } from "./Cron.ts"
+import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
+import type { HostedBots } from "./HostedBots.ts"
+import type { Notices } from "./Notices.ts"
+import { emailOf } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { Flag, rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Email } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+/**
+ * What a bot that lives in Kira does on its own, on a schedule: "every weekday at 9, tell me
+ * what's due". Each time comes round it starts a chat with the task's words, as if its person
+ * had said them; once the bot has answered, its person hears of it in their inbox, with the
+ * answer's first lines. A missed time is not caught up.
+ *
+ * Its person makes one on a screen, or asks the bot to, which makes it at the door: only the bot
+ * the task is for, and only for its own person.
+ */
+
+/** The shortest a task waits between two times: anything sooner is refused. */
+export const TASK_EVERY_LEAST = 15 * 60_000
+/** How many tasks a bot keeps for its person. */
+export const TASKS_MOST = 20
+/** How much of an answer an inbox line keeps. */
+const NOTICE_MOST = 600
+
+export const TaskId = Schema.String.check(Schema.isPattern(/^task_[0-9a-z_]{4,120}$/u))
+
+const Prompt = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST))
+const CronLine = Schema.String.check(Schema.isMinLength(9), Schema.isMaxLength(100))
+const Zone = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))
+
+export const NewBotTask = Schema.Struct({
+	id: TaskId,
+	bot: BotId,
+	/** What the bot is asked each time. */
+	prompt: Prompt,
+	/** When, as a cron line ("0 9 * * 1-5"), in `timezone`. */
+	cron: CronLine,
+	timezone: Zone,
+})
+export type NewBotTask = typeof NewBotTask.Type
+
+export const BotTaskChanges = Schema.Struct({
+	prompt: Schema.optional(Prompt),
+	cron: Schema.optional(CronLine),
+	timezone: Schema.optional(Zone),
+	paused: Schema.optional(Schema.Boolean),
+})
+export type BotTaskChanges = typeof BotTaskChanges.Type
+
+export const BotTask = Schema.Struct({
+	id: TaskId,
+	bot: BotId,
+	person: Email,
+	prompt: Prompt,
+	cron: CronLine,
+	timezone: Zone,
+	paused: Schema.Boolean,
+	/** When it next runs; null while paused. */
+	nextAt: Schema.NullOr(Schema.Int),
+	/** The chat its last time started, to read what the bot said. */
+	lastChat: Schema.NullOr(Schema.String),
+	runs: Schema.Int,
+	createdAt: Schema.Int,
+})
+export type BotTask = typeof BotTask.Type
+
+/** A chat started by a task, with its run on the host, whose bot's answer its person hasn't heard. */
+export interface UnheardChat {
+	readonly chat: string
+	readonly run: string
+	readonly startedAt: number
+}
+
+const TaskRow = Schema.Struct({
+	id: TaskId,
+	bot: BotId,
+	person: Email,
+	prompt: Prompt,
+	cron: CronLine,
+	timezone: Zone,
+	paused: Flag,
+	nextAt: Schema.NullOr(Schema.Int),
+	lastChat: Schema.NullOr(Schema.String),
+	runs: Schema.Int,
+	createdAt: Schema.Int,
+})
+const TASK_SELECT = `SELECT id, bot, person, prompt, cron, timezone, paused, next_at AS nextAt,
+	last_chat AS lastChat, runs, created_at AS createdAt FROM bot_tasks`
+const shownTask = (row: typeof TaskRow.Type): BotTask => ({ ...row, paused: row.paused === 1 })
+
+/** When a schedule next comes round after `after`; refused when it never does, or too often. */
+export const nextOf = (cron: string, timezone: string, after: number): number => {
+	const parsed = parseCron(cron)
+	if (parsed === undefined) {
+		throw refusal("BadInput", `"${cron}" isn't a schedule: five fields, such as "0 9 * * 1-5".`)
+	}
+	const first = nextSlot(parsed, timezone, after)
+	if (first === undefined) {
+		throw refusal("BadInput", `"${cron}" in ${timezone} never comes round.`)
+	}
+	const second = nextSlot(parsed, timezone, first)
+	if (second !== undefined && second - first < TASK_EVERY_LEAST) {
+		throw refusal("BadInput", "A task runs at most every 15 minutes.")
+	}
+	return first
+}
+
+/** Two FNV-1a hashes of a text, as base 36: a short name for it that a chat's id has room for. */
+const shortOf = (text: string) => {
+	let one = 0x81_1c_9d_c5
+	let two = 0x01_00_01_93
+	for (let index = 0; index < text.length; index += 1) {
+		const code = text.charCodeAt(index)
+		one = Math.imul(one ^ code, 0x01_00_01_93) >>> 0
+		two = Math.imul(two ^ code, 0x81_1c_9d_c5) >>> 0
+	}
+	return `${one.toString(36)}${two.toString(36)}`
+}
+
+/** A chat a task starts at one time: the same task at the same time is the same chat. */
+export const taskChatId = (task: string, slot: number) =>
+	`chat_${shortOf(task)}t${Math.floor(slot / 60_000).toString(36)}`
+
+export const makeBotTasks = (
+	sql: Sql,
+	hosted: Pick<HostedBots, "get">,
+	notices: Pick<Notices, "fromBot">,
+	beat: () => void = () => undefined,
+) => {
+	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
+
+	/**
+	 * Who may set a bot's tasks: its person on a screen, or the bot itself acting for its person.
+	 * Answers with the person.
+	 */
+	const allowed = (bot: string, actor: Actor): string => {
+		const found = hosted.get(bot)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		const itself = actor.kind === "agent" && actor.by === bot && actor.for === found.owner
+		const its = actor.kind === "person" && emailOf(actor.by) === found.owner
+		if (!itself && !its) {
+			throw refusal(actor.kind === "agent" ? "PeopleOnly" : "NotYours")
+		}
+		return found.owner
+	}
+	const ownTask = (id: string, actor: Actor) => {
+		const found = task(id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		allowed(found.bot, actor)
+		return found
+	}
+
+	return {
+		get: (id: string): BotTask | undefined => {
+			const found = task(id)
+			return found === undefined ? undefined : shownTask(found)
+		},
+
+		/** Sets a bot a task. Made again with the same id, it answers with the task. */
+		add: (input: NewBotTask, actor: Actor): BotTask =>
+			sql.atomically(() => {
+				if (!Schema.is(NewBotTask)(input)) {
+					throw refusal("BadInput")
+				}
+				const person = allowed(input.bot, actor)
+				const before = task(input.id)
+				if (before !== undefined) {
+					if (before.bot !== input.bot) {
+						throw refusal("IdTaken")
+					}
+					return shownTask(before)
+				}
+				const [{ count = 0 } = {}] = rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					"SELECT count(*) AS count FROM bot_tasks WHERE bot = ?",
+					input.bot,
+				)
+				if (count >= TASKS_MOST) {
+					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} tasks.`)
+				}
+				const next = nextOf(input.cron, input.timezone, actor.at)
+				sql.run(
+					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, next_at, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					input.id,
+					input.bot,
+					person,
+					input.prompt,
+					input.cron.trim(),
+					input.timezone,
+					next,
+					actor.at,
+					actor.at,
+				)
+				const made = task(input.id)
+				if (made === undefined) {
+					throw refusal("NotFound")
+				}
+				return shownTask(made)
+			}),
+
+		/** Changes a task's words or schedule, or pauses it. */
+		edit: (id: string, edit: BotTaskChanges, actor: Actor): BotTask =>
+			sql.atomically(() => {
+				if (!Schema.is(BotTaskChanges)(edit)) {
+					throw refusal("BadInput")
+				}
+				const before = ownTask(id, actor)
+				const cron = edit.cron?.trim() ?? before.cron
+				const timezone = edit.timezone ?? before.timezone
+				const paused = edit.paused ?? before.paused === 1
+				const next = paused ? null : nextOf(cron, timezone, actor.at)
+				sql.run(
+					`UPDATE bot_tasks SET prompt = ?, cron = ?, timezone = ?, paused = ?, next_at = ?, updated_at = ?
+					WHERE id = ?`,
+					edit.prompt ?? before.prompt,
+					cron,
+					timezone,
+					paused ? 1 : 0,
+					next,
+					actor.at,
+					id,
+				)
+				const after = task(id)
+				return after === undefined ? shownTask(before) : shownTask(after)
+			}),
+
+		/** Takes a task away. The chats it started stay. */
+		remove: (id: string, actor: Actor): void => {
+			ownTask(id, actor)
+			sql.run("DELETE FROM bot_tasks WHERE id = ?", id)
+		},
+
+		/** A bot's tasks for its person, soonest first. */
+		of: (bot: string, person: string): ReadonlyArray<BotTask> =>
+			rows(
+				sql,
+				TaskRow,
+				`${TASK_SELECT} WHERE bot = ? AND person = ? ORDER BY paused, next_at, created_at`,
+				bot,
+				emailOf(person),
+			).map(shownTask),
+
+		/** When the soonest task comes round; null when none will. */
+		nextDue: (): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT MIN(next_at) AS at FROM bot_tasks WHERE paused = 0",
+			)[0]?.at ?? null,
+
+		/**
+		 * Starts the chat of each task whose time has come, and moves it on to its next time after
+		 * `now`. A task whose bot is gone, paused or not made yet skips this time. Answers with the
+		 * chats started; the server starts their runs as it does any chat's.
+		 */
+		due: (now: number, take = 20): ReadonlyArray<string> =>
+			sql.atomically(() => {
+				const started: Array<string> = []
+				const ready = rows(
+					sql,
+					TaskRow,
+					`${TASK_SELECT} WHERE paused = 0 AND next_at <= ? ORDER BY next_at LIMIT ?`,
+					now,
+					take,
+				)
+				for (const each of ready) {
+					const slot = each.nextAt ?? now
+					let next: number | null
+					try {
+						next = nextOf(each.cron, each.timezone, Math.max(now, slot))
+					} catch {
+						// a schedule that no longer comes round (its zone went away): it stops
+						next = null
+					}
+					const bot = hosted.get(each.bot)
+					const chat = taskChatId(each.id, slot)
+					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
+					if (runs) {
+						sql.run(
+							`INSERT OR IGNORE INTO bot_chats (id, bot, person, title, first, task, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+							chat,
+							each.bot,
+							each.person,
+							titleOf(each.prompt),
+							each.prompt,
+							each.id,
+							now,
+							now,
+						)
+						started.push(chat)
+					}
+					sql.run(
+						`UPDATE bot_tasks SET next_at = ?, paused = ?, runs = runs + ?, last_chat = COALESCE(?, last_chat)
+						WHERE id = ?`,
+						next,
+						next === null ? 1 : 0,
+						runs ? 1 : 0,
+						runs ? chat : null,
+						each.id,
+					)
+				}
+				if (ready.length > 0) {
+					beat()
+				}
+				return started
+			}),
+
+		/** Whether any chat a task started still waits to be heard: started yet or not, not refused. */
+		listening: (): boolean =>
+			rows(
+				sql,
+				Schema.Struct({ one: Schema.Int }),
+				"SELECT 1 AS one FROM bot_chats WHERE task IS NOT NULL AND told = 0 AND failure IS NULL LIMIT 1",
+			).length > 0,
+
+		/** Chats tasks started whose runs began and whose answer their person hasn't heard. */
+		unheard: (take = 20): ReadonlyArray<UnheardChat> =>
+			rows(
+				sql,
+				Schema.Struct({ chat: Schema.String, run: Schema.String, startedAt: Schema.Int }),
+				`SELECT id AS chat, run, created_at AS startedAt FROM bot_chats
+				WHERE task IS NOT NULL AND run IS NOT NULL AND told = 0 ORDER BY created_at LIMIT ?`,
+				take,
+			),
+
+		/**
+		 * The bot answered a chat a task started: its person hears of it, with what it said. Told
+		 * once; `said` null when it said nothing, or it couldn't be read before giving up.
+		 */
+		told: (chat: string, said: string | null, at: number): void => {
+			sql.atomically(() => {
+				const [found] = rows(
+					sql,
+					Schema.Struct({ bot: BotId, person: Email, told: Flag }),
+					"SELECT bot, person, told FROM bot_chats WHERE id = ?",
+					chat,
+				)
+				if (found === undefined || found.told === 1) {
+					return
+				}
+				sql.run("UPDATE bot_chats SET told = 1, standing = 'idle' WHERE id = ?", chat)
+				const text = (said ?? "").trim()
+				notices.fromBot(
+					{
+						person: found.person,
+						bot: found.bot,
+						chat,
+						said:
+							text === ""
+								? "It finished without saying anything."
+								: text.length > NOTICE_MOST
+									? `${text.slice(0, NOTICE_MOST - 1)}…`
+									: text,
+						key: `bot_chat:${chat}`,
+					},
+					at,
+				)
+			})
+			beat()
+		},
+	}
+}
+export type BotTasks = ReturnType<typeof makeBotTasks>

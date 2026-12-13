@@ -55,6 +55,7 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		regressed: "It came back after it was resolved",
 		automation_off: "It turned itself off",
 		triggers_dropped: "It let triggers go",
+		bot_said: `${who} answered on its own`,
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
 		status: `${who}${via} changed its status`,
@@ -78,7 +79,9 @@ const rowOf = (
 ): InboxItem => {
 	const issue = notice.subjectType === "issue" && notice.number !== null
 	const via = notice.via === null ? null : nameOf(actors, notice.via)
-	const told = notice.subjectType === "automation" && notice.excerpt !== null
+	// an automation, or a bot doing what it does on its own, tells in its own words
+	const told =
+		(notice.subjectType === "automation" || notice.subjectType === "bot") && notice.excerpt !== null
 	return {
 		id: String(notice.id),
 		title: notice.title,
@@ -95,9 +98,11 @@ const rowOf = (
 		href:
 			notice.subjectType === "automation"
 				? automationHref(notice.subject)
-				: !isSubjectType(notice.subjectType) && notice.path !== null
+				: notice.subjectType === "bot" && notice.path !== null
 					? notice.path
-					: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
+					: !isSubjectType(notice.subjectType) && notice.path !== null
+						? notice.path
+						: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
 		at: new Date(notice.at).toISOString(),
 		read: notice.state !== "unread",
 	}

@@ -64,6 +64,7 @@ const TABLES = [
 	"bot_mentions",
 	"hosted_bots",
 	"bot_chats",
+	"bot_tasks",
 	"changes",
 ] as const
 

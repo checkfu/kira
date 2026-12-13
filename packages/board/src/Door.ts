@@ -4,6 +4,7 @@ import { botsIn } from "./BotMentions.ts"
 import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
+import type { BotTask } from "./BotTasks.ts"
 import { personOnly } from "./People.ts"
 import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
@@ -93,6 +94,16 @@ const MAKES_OR_ARCHIVES: ReadonlySet<Command> = new Set([
 const memoryLine = (
 	doc: { readonly id: string; readonly body: string; readonly text: string } | undefined,
 ) => (doc === undefined ? null : { id: doc.id, base: doc.body, text: doc.text })
+
+/** A bot's task as whoami gives it: enough to change or remove it. */
+const taskLine = (task: BotTask) => ({
+	id: task.id,
+	prompt: task.prompt,
+	cron: task.cron,
+	timezone: task.timezone,
+	paused: task.paused,
+	next: task.nextAt === null ? null : new Date(task.nextAt).toISOString(),
+})
 
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
@@ -543,6 +554,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 						call.actor.at,
 					),
 				),
+				// a bot that lives in Kira: what it does on its own for its person, on a schedule
+				...(board.hosted.get(call.actor.by) === undefined
+					? {}
+					: { tasks: board.tasks.of(call.actor.by, person).map(taskLine) }),
 			}
 		},
 
