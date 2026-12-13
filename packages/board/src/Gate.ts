@@ -159,6 +159,7 @@ export const REACH = {
 	BotSet: { person: "ChangeBot" },
 	// a bot that lives in Kira is its person's to make, change and talk to: never another bot's
 	HostedBots: "read",
+	HostedBotsShared: "read",
 	HostedBotMake: { person: "MakeBot" },
 	HostedBotEdit: { person: "ChangeBot" },
 	HostedBotRemove: { person: "DisconnectBot" },

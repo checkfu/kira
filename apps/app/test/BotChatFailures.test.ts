@@ -38,7 +38,7 @@ const page = (failed: boolean) => {
 	const { chat, bots } = chatOf(failed)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
-		s.loaded("chat", chat).loaded("bots", bots),
+		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []),
 	)
 }
 
@@ -103,6 +103,7 @@ describe("a chat's feed", () => {
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
 					s.loaded("chat", chat)
 						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
 						.loaded("files", [])
 						.subscription(FEED, broke)
 						.expect(Locator.text(CHAT_FEED_BROKEN))
