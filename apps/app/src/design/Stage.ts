@@ -13,6 +13,8 @@ import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { linesOf, snapped } from "./Snap.ts"
+import type { Guide } from "./Snap.ts"
 
 // The canvas of a design file: its top frames side by side on a plane the camera moves over.
 // A layer is drawn as the element it is, with the styles it holds, and laid out by the
@@ -35,6 +37,14 @@ const Where = Schema.Literals(["before", "after", "inside"])
 export type Where = typeof Where.Type
 
 /** What the stage tells the page: what was pressed, how the wheel moved, which key. */
+/** A guide drawn where a carried layer snapped, in the stage's pixels. */
+export const GuideLine = Schema.Struct({
+	x1: Schema.Finite,
+	y1: Schema.Finite,
+	x2: Schema.Finite,
+	y2: Schema.Finite,
+})
+
 export const stageMessages = {
 	/** a press on a layer, or on the empty canvas (null) */
 	PressedLayer: { layer: Schema.NullOr(Schema.String), shift: Schema.Boolean },
@@ -80,6 +90,8 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
 	},
+	/** where a carried layer snapped, drawn as lines across its frame; none once let go */
+	Guided: { lines: Schema.Array(GuideLine) },
 	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
 	Marquee: { box: Schema.NullOr(Box) },
 	/** the drag on the empty canvas was let go: the frames on the page it touched, in their order */
@@ -327,6 +339,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 							y: event.clientY,
 							far: false,
 							from: placedAt(layer),
+							snap: layer === null || placedAt(layer) === null ? null : snapsOf(layer),
 						}
 					}
 				}
@@ -341,23 +354,76 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					y: number
 					far: boolean
 					from: { x: number; y: number } | null
+					snap: ReturnType<typeof snapsOf>
 				} | null = null
+				// What a carried layer may snap to: its frame's edges and center, and those of the
+				// layers beside it, all where they are drawn when the drag starts.
+				const snapsOf = (layer: Element) => {
+					const stage = node.getBoundingClientRect()
+					const boxOf = (element: Element) => {
+						const rect = element.getBoundingClientRect()
+						return {
+							x: rect.left - stage.left,
+							y: rect.top - stage.top,
+							width: rect.width,
+							height: rect.height,
+						}
+					}
+					const frame = layer.parentElement?.closest("[data-layer]")
+					if (frame === null || frame === undefined) {
+						return null
+					}
+					const lines = [
+						frame,
+						...[...frame.children].filter(
+							(each) => each !== layer && each.hasAttribute("data-layer"),
+						),
+					].map((each) => linesOf(boxOf(each)))
+					return {
+						box: boxOf(layer),
+						frame: boxOf(frame),
+						xs: lines.flatMap((each) => each.xs),
+						ys: lines.flatMap((each) => each.ys),
+					}
+				}
+				let guided = "[]"
+				const guide = (lines: ReadonlyArray<Guide>) => {
+					const said = JSON.stringify(lines)
+					if (said !== guided) {
+						guided = said
+						offer(StageMessage.Guided({ lines }))
+					}
+				}
 				const moved = (
 					event: PointerEvent,
 					phase: "start" | "move" | "end",
 					held: NonNullable<typeof press>,
-				) =>
-					held.from === null
-						? undefined
-						: offer(
-								StageMessage.MovedLayer({
-									layer: held.layer,
-									phase,
-									dx: event.clientX - held.x,
-									dy: event.clientY - held.y,
-									from: held.from,
-								}),
-							)
+				) => {
+					if (held.from === null) {
+						return
+					}
+					const dx = event.clientX - held.x
+					const dy = event.clientY - held.y
+					// alt carries it freely, without snapping
+					const snap =
+						held.snap === null || event.altKey
+							? null
+							: snapped(
+									{ ...held.snap.box, x: held.snap.box.x + dx, y: held.snap.box.y + dy },
+									held.snap,
+									held.snap.frame,
+								)
+					guide(phase === "end" || snap === null ? [] : snap.guides)
+					offer(
+						StageMessage.MovedLayer({
+							layer: held.layer,
+							phase,
+							dx: dx + (snap?.dx ?? 0),
+							dy: dy + (snap?.dy ?? 0),
+							from: held.from,
+						}),
+					)
+				}
 				let marked = ""
 				let sweep: { x: number; y: number; far: boolean } | null = null
 				const swept = (event: PointerEvent, held: { x: number; y: number }) => {
@@ -761,6 +827,16 @@ const styles = stylex.create({
 		touchAction: "none",
 	},
 	penLines: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" },
+	guides: {
+		position: "absolute",
+		inset: 0,
+		width: "100%",
+		height: "100%",
+		pointerEvents: "none",
+		overflow: "visible",
+		stroke: "#f43f5e",
+		strokeWidth: 1,
+	},
 	marquee: {
 		position: "absolute",
 		pointerEvents: "none",
@@ -962,6 +1038,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		/** the box being drawn around frames to pick them; null when none is */
 		readonly marquee: Box | null
+		/** where the layer being carried snapped, in the stage's pixels */
+		readonly guides: ReadonlyArray<Guide>
 		/** the path the pen is drawing; null when the pen is put away */
 		readonly pen: PenShown | null
 		readonly to: (message: StageMessage) => M
@@ -1104,6 +1182,20 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						h.div
 							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
+					),
+			options.guides.length > 0 &&
+				h.svg
+					.key("guides")
+					.attrs({ "aria-hidden": "true", ...sx(styles.guides) })
+					.children(
+						options.guides.map((line, at) =>
+							h.line.key(String(at)).attrs({
+								x1: String(line.x1),
+								y1: String(line.y1),
+								x2: String(line.x2),
+								y2: String(line.y2),
+							}),
+						),
 					),
 			options.marquee !== null &&
 				h.div
