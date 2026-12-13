@@ -32,6 +32,9 @@ export interface Alarm {
 /** RETRY_AFTER: how soon the alarm rings again for a clock still due after it ran: one that failed. */
 export const RETRY_AFTER = 60_000
 
+/** OTHER_AFTER: the soonest the alarm rings again, after a ring, for the other user's wake. */
+export const OTHER_AFTER = 1000
+
 export interface Scheduler {
 	/** A clock may be due sooner than the alarm is set for: the alarm moves earlier, never later. */
 	readonly wake: Effect.Effect<void>
@@ -96,12 +99,14 @@ export const makeScheduler = (
 				}
 			}
 			// a clock still due is one that failed: it waits RETRY_AFTER. The other user's wake is
-			// not this scheduler's to put off: at once, on a new moment (not the one being rung)
+			// not this scheduler's to put off for long, but one still overdue after its own pass
+			// on this ring (a row it left where it was) must not ring again at once, for ever:
+			// OTHER_AFTER later at the soonest. A step a second late costs nothing; a loop costs.
 			const mine = yield* earliest(now)
 			const theirs = yield* other
 			const next = sooner(
 				mine === null ? null : Math.max(mine, now + RETRY_AFTER),
-				theirs === null ? null : Math.max(theirs, now + 1),
+				theirs === null ? null : Math.max(theirs, now + OTHER_AFTER),
 			)
 			yield* next === null ? alarm.clear : alarm.set(next)
 		}),

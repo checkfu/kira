@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
-import { makeScheduler, RETRY_AFTER } from "../src/Scheduler.ts"
+import { makeScheduler, OTHER_AFTER, RETRY_AFTER } from "../src/Scheduler.ts"
 import type { Alarm, Clock } from "../src/Scheduler.ts"
 
 // The one alarm, shared: each clock says when it is next due, and the scheduler sets the alarm
@@ -143,8 +143,25 @@ describe("the scheduler", () => {
 			// an import's step, armed for now by the step that just ran in this same ring
 			const scheduler = makeScheduler(store.alarm, [], Effect.succeed(NOW))
 			yield* scheduler.ring
-			assert.strictEqual(store.at(), NOW + 1)
+			assert.strictEqual(store.at(), NOW + OTHER_AFTER)
 		}),
+	)
+
+	it.effect(
+		"an overdue wake the ring did not clear rings again no sooner than a second later",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const store = memoryAlarm()
+				// a row long overdue that its own pass left where it was: ring after ring
+				const scheduler = makeScheduler(store.alarm, [], Effect.succeed(NOW - 600_000))
+				yield* scheduler.ring
+				assert.strictEqual(store.at(), NOW + OTHER_AFTER)
+				assert.isAtLeast(OTHER_AFTER, 1000)
+				yield* TestClock.setTime(NOW + OTHER_AFTER)
+				yield* scheduler.ring
+				assert.strictEqual(store.at(), NOW + 2 * OTHER_AFTER)
+			}),
 	)
 
 	it.effect(

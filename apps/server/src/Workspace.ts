@@ -354,6 +354,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					],
 					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as
 					// they read it themselves. Their tables are made at their first schedule.
+					// (If their own pass fails on a ring, this object's alarm handler is not run on
+					// that ring: the alarm stands as they left it until the runtime rings it again,
+					// and the scheduler's ring follows then.)
 					Effect.sync(() => {
 						const tables = storage.sql
 							.exec<{ name: string }>(
