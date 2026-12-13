@@ -189,5 +189,12 @@ export const makeBotClocks = (
 		tend: (now) =>
 			Effect.suspend(() => (board.tasks.wakeNamed(now).length > 0 ? started : Effect.void)),
 	}
-	return [tasks, heard, code, named]
+	/** Watches: a chat starts when a person's message in a channel says a watch's phrase. */
+	const said: Clock = {
+		name: "bot watches",
+		nextDue: (now) => Effect.sync(() => board.watches.due(now)),
+		tend: (now) =>
+			Effect.suspend(() => (board.watches.wake(now).length > 0 ? started : Effect.void)),
+	}
+	return [tasks, heard, code, named, said]
 }

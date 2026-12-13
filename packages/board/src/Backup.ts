@@ -72,6 +72,7 @@ export const TABLES = [
 	"bot_mentions",
 	"hosted_bots",
 	"bot_tasks",
+	"bot_watches",
 	"bot_code",
 	"connections",
 	"connection_tools",
