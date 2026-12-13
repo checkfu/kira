@@ -8,7 +8,8 @@ import { ImportTracker } from "../src/ImportTracker.ts"
 import { StartExportImport, StartImport } from "../src/Kira.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { StageMessage, world } from "./world.ts"
+import { person } from "@kira/board/Values"
+import { BEA, StageMessage, world } from "./world.ts"
 
 // The Import section's start, for GitHub's issues: what the screen sends to start one.
 
@@ -112,5 +113,26 @@ describe("starting an import from GitHub", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(sent, ["chat"])
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, exports)), Effect.runPromise)
+	})
+})
+
+describe("an import whose source is not answering", () => {
+	it("says so while the job waits to try again, and not once the source answers", async () => {
+		const WHY = "GitHub couldn't be read. Kira will try again shortly."
+		const { board, layer } = world((board) => {
+			board.imports.start("import1", "github", person(BEA, 5))
+			board.imports.waiting("import1", WHY)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(Locator.text(WHY)).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Stop" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.imports.waiting("import1", null)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Stop" })).toExist()
+			yield* page.expect(Locator.text(WHY)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
