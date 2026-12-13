@@ -1,0 +1,205 @@
+import { type Camera, toScreen, toWorld } from "./Camera.ts"
+import { type Box, center, containsPoint, elbowPoints, intersects, nearSegment, type Point, rotatePoint } from "./Geometry.ts"
+import { hitsOutlines, outlinesOf } from "./Path.ts"
+import { ancestorsOf, connectorEnds, connectorVia, type HandleName, isConnector, isHidden, isLocked, type SceneIndex, type Shape, boundsOf } from "./Scene.ts"
+
+// What a point on the canvas lands on, from the scene alone: the shape under a pointer or a finger,
+// the selection handle under it, and what a marquee takes. No host is involved, so the browser, a
+// phone and a test pick exactly the same thing.
+
+/** Whether a top-level frame acts as a board: its children are picked directly. */
+export const isBoard = (shape: Shape) => (shape.kind === "frame" || shape.kind === "component") && (shape.parent ?? null) === null
+
+/** A point in a shape's own frame: its turn undone, and every turned parent's before it. */
+const local = (index: SceneIndex, shape: Shape, point: Point): Point =>
+	[...ancestorsOf(index, shape.id)].reverse().concat(shape).reduce((p, s) => {
+		const turn = s.rotation ?? 0
+		return turn === 0 || isConnector(s) ? p : rotatePoint(p, center(s), -turn)
+	}, point)
+
+const nearPolyline = (p: Point, points: ReadonlyArray<Point>, r: number) => {
+	if (points.length === 1) return Math.hypot(p.x - points[0]!.x, p.y - points[0]!.y) <= r
+	for (let i = 1; i < points.length; i++) if (nearSegment(p, points[i - 1]!, points[i]!, r)) return true
+	return false
+}
+
+/** A curved connector's path, as the points it passes through. */
+const curve = (a: Point, b: Point): ReadonlyArray<Point> => {
+	const dx = Math.max(40, Math.abs(b.x - a.x) / 2) * Math.sign(b.x - a.x || 1)
+	const c1 = { x: a.x + dx, y: a.y }, c2 = { x: b.x - dx, y: b.y }
+	return Array.from({ length: 17 }, (_, i) => {
+		const t = i / 16, u = 1 - t
+		return {
+			x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+			y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
+		}
+	})
+}
+
+/** The points a connector's line runs through, in world units. */
+export const connectorLine = (index: SceneIndex, shape: Shape): ReadonlyArray<Point> => {
+	const [a, b] = connectorEnds(index, shape)
+	if (shape.route === "curved") return curve(a, b)
+	if (shape.route === "elbow") {
+		const via = connectorVia(shape)
+		if (via !== undefined) return elbowPoints(a, via, b)
+		if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
+			const mx = (a.x + b.x) / 2
+			return [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b]
+		}
+		const my = (a.y + b.y) / 2
+		return [a, { x: a.x, y: my }, { x: b.x, y: my }, b]
+	}
+	return [a, b]
+}
+
+/**
+ * Whether a world point lands on a shape itself, not counting what it holds. A line, an arrow or a
+ * stroke of ink takes points within `reach` world units of it, so a thin line stays easy to hit.
+ */
+export const hitsShape = (index: SceneIndex, shape: Shape, point: Point, reach: number): boolean => {
+	if (isConnector(shape)) return nearPolyline(point, connectorLine(index, shape), Math.max(reach, (shape.strokeWidth ?? 2) / 2))
+	const p = local(index, shape, point)
+	if (shape.kind === "draw") {
+		const width = (shape.strokeWidth ?? 2) * (shape.highlight === true ? 4 : 1)
+		return nearPolyline(p, (shape.points ?? []).map(([x, y]) => ({ x: shape.x + x, y: shape.y + y })), Math.max(reach, width / 2))
+	}
+	if (shape.kind === "path" && shape.path !== undefined) {
+		const filled = (shape.fills ?? []).some((f) => f.visible !== false)
+		return hitsOutlines(outlinesOf(shape), { x: p.x - shape.x, y: p.y - shape.y }, Math.max(reach, (shape.strokeWidth ?? 1) / 2), filled, shape.fillRule)
+	}
+	const rx = shape.w / 2, ry = shape.h / 2
+	const dx = p.x - (shape.x + rx), dy = p.y - (shape.y + ry)
+	if (shape.kind === "ellipse") return rx > 0 && ry > 0 && (dx * dx) / ((rx + reach) * (rx + reach)) + (dy * dy) / ((ry + reach) * (ry + reach)) <= 1
+	if (shape.kind === "diamond") return Math.abs(dx) / (rx + reach) + Math.abs(dy) / (ry + reach) <= 1
+	return containsPoint({ x: shape.x, y: shape.y, w: shape.w, h: shape.h }, p)
+}
+
+/** Whether a clipping frame around the shape cuts the point off. */
+const clippedAt = (index: SceneIndex, shape: Shape, point: Point) =>
+	ancestorsOf(index, shape.id).some((a) => a.clip === true && !containsPoint({ x: a.x, y: a.y, w: a.w, h: a.h }, local(index, a, point)))
+
+export interface HitOptions {
+	/** the camera's zoom: how far a screen pixel reaches in the world */
+	readonly zoom: number
+	/** how far from a thin line still hits it, in screen pixels: 4 for a mouse, 12 for a finger */
+	readonly slop?: number
+}
+
+/**
+ * The deepest shape under a world point, the one drawn on top: what a press lands on before the
+ * selection rules apply (`pickTarget`). Hidden shapes and what a clipping frame hides are skipped;
+ * locked shapes are found, so the rules can refuse them.
+ */
+export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): string | null => {
+	const reach = (options.slop ?? 4) / options.zoom
+	const visit = (parent: string | null): string | null => {
+		const kids = index.children.get(parent) ?? []
+		for (let i = kids.length - 1; i >= 0; i--) {
+			const shape = kids[i]!
+			if (shape.hidden === true) continue
+			const inner = visit(shape.id)
+			if (inner !== null) return inner
+			if (hitsShape(index, shape, point, reach) && !clippedAt(index, shape, point)) return shape.id
+		}
+		return null
+	}
+	return visit(null)
+}
+
+/**
+ * The shape a click on `leafId` selects: inside the entered container, its child; Mod picks the leaf;
+ * otherwise the topmost shape, or a board's child. A board's empty area picks nothing.
+ */
+export const pickTarget = (index: SceneIndex, leafId: string | null, scope: string | null, deep: boolean): string | null => {
+	if (leafId === null) return null
+	const leaf = index.byId.get(leafId)
+	if (leaf === undefined || isLocked(index, leaf)) return null
+	const chain = [leaf, ...ancestorsOf(index, leaf.id)]
+	if (deep) return leaf.id
+	if (scope !== null) {
+		const at = chain.findIndex((s) => s.id === scope)
+		if (at > 0) return chain[at - 1]!.id
+		if (at === 0) return null
+	}
+	const root = chain[chain.length - 1]!
+	if (isBoard(root)) {
+		if (chain.length > 1) {
+			const child = chain[chain.length - 2]!
+			// a component set is a board whose components are boards of their own
+			if (root.componentSet === true && chain.length > 2) return chain[chain.length - 3]!.id
+			return child.id
+		}
+		return (index.children.get(root.id) ?? []).length === 0 ? root.id : null
+	}
+	return root.id
+}
+
+/** What a press at a world point selects, by the same rules as a click: `shapeAt`, then `pickTarget`. */
+export const pickAt = (index: SceneIndex, point: Point, options: HitOptions & { readonly scope?: string | null; readonly deep?: boolean }) =>
+	pickTarget(index, shapeAt(index, point, options), options.scope ?? null, options.deep ?? false)
+
+/** The shapes a marquee in `scope` can select: the scope's children, or the page's (boards open up). */
+export const marqueeCandidates = (index: SceneIndex, scope: string | null): ReadonlyArray<Shape> =>
+	(index.children.get(scope) ?? []).filter((s) => !isHidden(index, s) && !isLocked(index, s))
+
+/** What a marquee over `area` (world units) selects in `scope`: every candidate it touches. */
+export const shapesIn = (index: SceneIndex, area: Box, scope: string | null = null): ReadonlyArray<string> =>
+	marqueeCandidates(index, scope).filter((s) => intersects(boundsOf(index, s), area)).map((s) => s.id)
+
+/** A selection box's corners on screen, clockwise from the top left, turned with it. */
+export const cornersOnScreen = (camera: Camera, b: Box, rotation: number): readonly [Point, Point, Point, Point] => {
+	const c = center(b)
+	const at = (p: Point) => toScreen(camera, rotatePoint(p, c, rotation))
+	return [at({ x: b.x, y: b.y }), at({ x: b.x + b.w, y: b.y }), at({ x: b.x + b.w, y: b.y + b.h }), at({ x: b.x, y: b.y + b.h })]
+}
+
+/** Where each of a selection box's eight handles is on screen. */
+export const handlePoints = (camera: Camera, b: Box, rotation: number): Readonly<Record<HandleName, Point>> => {
+	const [nw, ne, se, sw] = cornersOnScreen(camera, b, rotation)
+	const mid = (a: Point, z: Point) => ({ x: (a.x + z.x) / 2, y: (a.y + z.y) / 2 })
+	return { nw, ne, se, sw, n: mid(nw, ne), e: mid(ne, se), s: mid(se, sw), w: mid(sw, nw) }
+}
+
+export interface HandleOptions {
+	readonly resizable: boolean
+	readonly rotatable: boolean
+	/** how far from a handle still grabs it, in screen pixels: 6 for a mouse, 22 for a finger */
+	readonly reach?: number
+}
+
+/**
+ * The selection handle under a screen point: a corner, then an edge, then the rotate zone just
+ * beyond a corner. Null when the point misses them all, so the press falls to the shapes.
+ */
+export const handleAt = (camera: Camera, b: Box, rotation: number, screen: Point, options: HandleOptions): HandleName | "rotate" | null => {
+	const reach = options.reach ?? 6
+	const at = handlePoints(camera, b, rotation)
+	const near = (p: Point, r: number) => Math.hypot(screen.x - p.x, screen.y - p.y) <= r
+	const corners = ["nw", "ne", "se", "sw"] as const
+	if (options.resizable) {
+		const hit = corners.find((name) => near(at[name], reach))
+		if (hit !== undefined) return hit
+		const edges: ReadonlyArray<readonly [HandleName, Point, Point]> = [["n", at.nw, at.ne], ["e", at.ne, at.se], ["s", at.se, at.sw], ["w", at.sw, at.nw]]
+		// a small box keeps its edges for moving: only a box wide enough on screen gives them up, and a
+		// thin one takes a press inside it as a move, not a resize from the edge
+		const len = (a: Point, z: Point) => Math.hypot(z.x - a.x, z.y - a.y)
+		const inside = containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))
+		const edge = edges.find(([name, a, z]) => {
+			const across = name === "n" || name === "s" ? len(at.ne, at.se) : len(at.nw, at.ne)
+			return len(a, z) > reach * 4 && (!inside || across > reach * 4) && nearSegment(screen, a, z, reach / 2 + 2)
+		})
+		if (edge !== undefined) return edge[0]
+	}
+	// the rotate zones lie outside the box: a press inside it moves
+	if (options.rotatable && !containsPoint(b, rotatePoint(toWorld(camera, screen), center(b), -rotation))) {
+		const c = toScreen(camera, center(b))
+		const turn = corners.find((name) => {
+			const p = at[name]
+			const len = Math.hypot(p.x - c.x, p.y - c.y) || 1
+			return near({ x: p.x + ((p.x - c.x) / len) * (reach + 4), y: p.y + ((p.y - c.y) / len) * (reach + 4) }, reach + 4)
+		})
+		if (turn !== undefined) return "rotate"
+	}
+	return null
+}
