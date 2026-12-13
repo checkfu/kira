@@ -12,7 +12,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { hostless, RUNS_WAIT, stateOf } from "./AutomationsPage.ts"
+import { hostNotice, stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
@@ -35,6 +35,7 @@ import {
 } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { nowOf, nowSource } from "./Now.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { automationsHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -273,7 +274,7 @@ export const AutomationPage = Html.component({
 		steps: Schema.NullOr(Schema.String),
 	}),
 	message: AutomationPageMessage,
-	reads: { now: nowSource },
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
 		door: { query: GetDoor, args: () => ({}) },
@@ -552,7 +553,8 @@ export const AutomationPage = Html.component({
 						.children("A try sends nothing outside, but its agent steps still spend model time."),
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
-				hostless(h.queries.models) && InlineNotice(h, { tone: "info", text: RUNS_WAIT }),
+				hostNotice(h.queries.models) !== null &&
+					InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models) ?? "" }),
 				model.asked._tag === "Failed" &&
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
 				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),

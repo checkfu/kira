@@ -22,6 +22,9 @@ import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/d
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
+/** Said wherever something waits on the agents' host and its read failed: one is set up, and did not answer. */
+export const HOST_UNREACHED = "The agents' host could not be reached"
+
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
 // on a model the workspace's keys can run, or on a machine of your own with a coding tool signed
 // in there. With no host set up and no machine online, this says what to do: connect a machine,
@@ -361,7 +364,7 @@ export const StartSession = Html.component({
 							h.p
 								.attrs(sx(styles.note))
 								.children(
-									"The agents' host could not be reached, so a session cannot start there now. Reload to try again.",
+									`${HOST_UNREACHED}, so a session cannot start there now. Reload to try again.`,
 								),
 							h.p
 								.attrs(sx(styles.note))

@@ -20,6 +20,9 @@ import type { HostThing } from "../src/CodeRun.ts"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
+/** The models read of a world whose agents' host is set up and does not answer. */
+export const UNREACHED = "unreached"
+
 /** The person every test world starts with: joined, and the one signed in. */
 export const BEA = "bea@example.com"
 
@@ -38,8 +41,11 @@ export const BEA = "bea@example.com"
  */
 export const world = (
 	seed: (board: Board) => void = () => {},
-	/** The models the agents' host can run. None, as here by default, is a workspace with no host set up. */
-	models: ReadonlyArray<string> = [],
+	/**
+	 * The models the agents' host can run. None, as here by default, is a workspace with no host
+	 * set up; UNREACHED is one set up that did not answer, so the read fails.
+	 */
+	models: ReadonlyArray<string> | typeof UNREACHED = [],
 	/** What the host has for a project to pick, where there is one. */
 	host: {
 		readonly environments: ReadonlyArray<HostThing>
@@ -124,8 +130,10 @@ export const world = (
 		Layer.provideMerge(
 			CodeModels.toLayer(
 				Effect.succeed(() =>
-					// as the server answers: none where no host is set up
-					Effect.succeed(models),
+					// as the server answers: none where no host is set up, a failure where it did not answer
+					models === UNREACHED
+						? Effect.fail("The agents' host did not answer.")
+						: Effect.succeed(models),
 				),
 			),
 		),
