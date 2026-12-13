@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { ALL_BUILT_ON } from "../src/Docs.ts"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
@@ -859,8 +860,10 @@ describe("a design file", () => {
 				}
 				made.designs.change("f", [restyle], ada(40), "k-mine")
 				const [edit] = made.designs.agentEdits("f", ADA)
+				// in words that say what stands, not to look again: trying again finds the same
+				assert.throws(() => made.undo(edit?.seq ?? 0, ada(50), "k-undo"), ALL_BUILT_ON)
 				assert.strictEqual(
-					refusedAs(() => made.undo(edit?.seq ?? 0, ada(50), "k-undo")),
+					refusedAs(() => made.undo(edit?.seq ?? 0, ada(50), "k-undo-2")),
 					"Changed",
 				)
 				const layers = made.designs.edit("f", 0, [], ada(51)).layers.filter((one) => !one.deleted)
