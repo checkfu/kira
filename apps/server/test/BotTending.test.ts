@@ -70,6 +70,8 @@ const setUp = (
 	options: {
 		readonly door?: string | null
 		readonly make?: () => Effect.Effect<{ agent: string; vault: string }, CheckfuError>
+		/** How the host answers for a teammate's key: its vault, or a refusal. */
+		readonly teammateKey?: () => Effect.Effect<string, CheckfuError>
 		/** The board the tending is given, in place of the true one: for a board that throws. */
 		readonly given?: (board: Board) => Board
 	} = {},
@@ -85,6 +87,8 @@ const setUp = (
 	const updated: Array<[string, BotOnHost]> = []
 	const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
 	const held: Array<Effect.Effect<void>> = []
+	const teammates: Array<{ bot: string; life: string; key: string }> = []
+	const dropped: Array<string> = []
 	const checkfu = {
 		makeBot: (_bot: BotOnHost, _door: string, key: string) => {
 			keys.push(key)
@@ -98,6 +102,12 @@ const setUp = (
 			started.push(chat)
 			return Effect.succeed("sesn_1")
 		},
+		makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
+			teammates.push({ bot: bot.kiraId, life, key })
+			// as the host does: the same life, the same vault; a new life, a new vault
+			return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
+		},
+		dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
 	}
 	const tend = makeBotTending(
 		options.given?.(board) ?? board,
@@ -113,7 +123,7 @@ const setUp = (
 					land,
 				),
 	)
-	return { board, keys, updated, started, tend, land }
+	return { board, keys, updated, started, teammates, dropped, tend, land }
 }
 
 describe("tending bots that live in Kira", () => {
@@ -244,6 +254,128 @@ describe("tending bots that live in Kira", () => {
 			assert.deepStrictEqual(keys, [])
 		}),
 	)
+})
+
+describe("tending a bot its person shares", () => {
+	const BEN = "ben@example.com"
+	/** Max made and shared, and Ben, a teammate, starting a chat with it. */
+	const sharedWithBen = (options: Parameters<typeof setUp>[0] = {}) =>
+		Effect.gen(function* () {
+			const made = setUp(options)
+			yield* made.tend
+			yield* made.land
+			made.board.people.invite(BEN, person(ADA, 3))
+			made.board.people.join(BEN, "Ben", person(BEN, 3))
+			made.board.hosted.edit(MAX, { shared: true }, person(ADA, 4))
+			made.board.hosted.startChat({ id: "chat_0123456789ab", bot: MAX, text: "Hi" }, person(BEN, 5))
+			return made
+		})
+
+	it.effect("makes a teammate a key of their own, then starts their chat with it alone", () =>
+		Effect.gen(function* () {
+			const { board, teammates, started, tend, land } = yield* sharedWithBen()
+			yield* tend
+			yield* land
+			const [asked] = teammates
+			assert.strictEqual(asked?.bot, MAX)
+			assert.match(asked?.key ?? "", /^kbt_[0-9a-f]{64}$/u)
+			// the host is told the key row's life: nothing of the teammate's address, plain or digested
+			assert.match(asked?.life ?? "", /^key-\d+-\d+$/u)
+			assert.notInclude(JSON.stringify(teammates), BEN)
+			assert.notInclude(JSON.stringify(teammates), (yield* digestOf(BEN)).slice(0, 16))
+			assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(asked?.key ?? "")), {
+				bot: MAX,
+				person: BEN,
+			})
+			assert.deepStrictEqual(
+				started.map((chat) => [chat.kiraId, chat.vault]),
+				[["chat_0123456789ab", `vlt_${asked?.life}`]],
+			)
+			yield* tend
+			yield* land
+			assert.strictEqual(teammates.length, 1)
+		}),
+	)
+
+	it.effect(
+		"shows a key the host wouldn't make on the teammate's chat, and asks again on a retry",
+		() =>
+			Effect.gen(function* () {
+				let refuse = true
+				const { board, teammates, started, tend, land } = yield* sharedWithBen({
+					teammateKey: () =>
+						refuse
+							? Effect.fail(new CheckfuError({ status: 500, message: "no room" }))
+							: Effect.succeed("vlt_ben"),
+				})
+				yield* tend
+				yield* land
+				assert.strictEqual(
+					board.hosted.chat("chat_0123456789ab")?.failure,
+					"The host answered: no room",
+				)
+				// not asked again on every change
+				yield* tend
+				yield* land
+				assert.strictEqual(teammates.length, 1)
+				refuse = false
+				board.hosted.retryChat("chat_0123456789ab", person(BEN, 9))
+				yield* tend
+				yield* land
+				assert.strictEqual(teammates.length, 2)
+				assert.deepStrictEqual(
+					started.map((chat) => chat.vault),
+					["vlt_ben"],
+				)
+				// the same life asked again: the same vault on the host
+				assert.strictEqual(teammates[0]?.life, teammates[1]?.life)
+			}),
+	)
+
+	it.effect("deletes a teammate's vault on the host once their key goes", () =>
+		Effect.gen(function* () {
+			const { board, dropped, teammates, tend, land } = yield* sharedWithBen()
+			yield* tend
+			yield* land
+			board.hosted.edit(MAX, { shared: false }, person(ADA, 10))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(dropped, [`vlt_${teammates[0]?.life}`])
+			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+		}),
+	)
+
+	for (const order of ["the old vault dropped first", "the old vault dropped with the new key"]) {
+		it.effect(`gives a teammate back a new vault, never the one being dropped: ${order}`, () =>
+			Effect.gen(function* () {
+				const { board, teammates, dropped, started, tend, land } = yield* sharedWithBen()
+				yield* tend
+				yield* land
+				const old = `vlt_${teammates[0]?.life}`
+				board.removePerson(BEN, person(ADA, 10), "gone")
+				if (order === "the old vault dropped first") {
+					yield* tend
+					yield* land
+				}
+				board.people.invite(BEN, person(ADA, 11))
+				board.people.join(BEN, "Ben", person(BEN, 12))
+				board.hosted.startChat({ id: "chat_0123456789ac", bot: MAX, text: "Back" }, person(BEN, 13))
+				yield* tend
+				yield* land
+				const [, again] = teammates
+				assert.notStrictEqual(again?.life, teammates[0]?.life)
+				assert.deepStrictEqual(dropped, [old])
+				// the new key lives in the new vault, which nothing drops
+				assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(again?.key ?? "")), {
+					bot: MAX,
+					person: BEN,
+				})
+				assert.strictEqual(started.at(-1)?.vault, `vlt_${again?.life}`)
+				assert.notStrictEqual(started.at(-1)?.vault, old)
+				assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+			}),
+		)
+	}
 })
 
 describe("a bot on the host", () => {
