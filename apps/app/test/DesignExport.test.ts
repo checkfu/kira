@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { pictureOf, storedIn } from "../src/design/Export.ts"
+import { heldWithin, pageOf, pictureOf, storedIn } from "../src/design/Export.ts"
 import { fontsIn } from "../src/design/Fonts.ts"
 
 const HTML =
@@ -62,5 +62,46 @@ describe("a layer as a picture", () => {
 		)
 		assert.notInclude(picture, "Bad")
 		assert.notInclude(picture, "/api/files/")
+	})
+})
+
+describe("a layer as a page of HTML and CSS", () => {
+	const FROM = "https://kira.example"
+	const TWO =
+		'<div><img alt="A" src="/api/files/file_a1"><div style="background-image: url(&quot;/api/files/file_b2&quot;)"></div></div>'
+
+	it("is a page of its own that holds its pictures and fonts and fetches nothing", () => {
+		const page = pageOf(
+			TWO,
+			"Card <one>",
+			new Map([
+				["/api/files/file_a1", "data:image/png;base64,QQ=="],
+				["/api/files/file_b2", "data:image/png;base64,Qg=="],
+			]),
+			[{ family: "Brand", data: "data:font/woff2;base64,AAAA" }],
+			FROM,
+		)
+		assert.isTrue(page.startsWith("<!DOCTYPE html>"))
+		assert.include(page, "<title>Card &lt;one&gt;</title>")
+		assert.include(page, 'src="data:image/png;base64,QQ=="')
+		assert.include(page, "url(&quot;data:image/png;base64,Qg==&quot;)")
+		assert.include(page, '@font-face { font-family: "Brand"')
+		assert.notInclude(page, "/api/files/")
+		assert.notInclude(page, "too large")
+	})
+
+	it("reads a picture past the cap from Kira, and says so", () => {
+		const held = heldWithin(
+			[
+				["/api/files/file_a1", "x".repeat(6)],
+				["/api/files/file_b2", "y".repeat(6)],
+			],
+			10,
+		)
+		assert.deepStrictEqual([...held.keys()], ["/api/files/file_a1"])
+		const page = pageOf(TWO, "Card", held, [], FROM)
+		assert.include(page, 'src="xxxxxx"')
+		assert.include(page, "url(&quot;https://kira.example/api/files/file_b2&quot;)")
+		assert.include(page, "One picture was too large to hold in this file")
 	})
 })
