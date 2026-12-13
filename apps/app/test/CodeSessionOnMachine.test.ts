@@ -227,6 +227,17 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(HtmlLocator.role("list", { name: "Files this session changed" }))
 				.toBeAbsent()
+			// how it lands: its branch is on its machine, with the two commands to run there
+			yield* page
+				.expect(HtmlLocator.role("status", { name: "How it lands" }))
+				.toHaveText(
+					/Its work is on branch kira\/code_one on its machine\. Kira never pushes from a person's machine.*git -C '\/Users\/bea\/\.config\/kira\/worktrees\/shop-code_one' push -u origin kira\/code_one.*gh pr create --fill --head kira\/code_one/su,
+				)
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy the push command" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Copy the pull request command" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
 			yield* page.click(open)
 			for (const name of [
 				"src/login.ts, changed",
