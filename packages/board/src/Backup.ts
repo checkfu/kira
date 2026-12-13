@@ -12,7 +12,7 @@ import type { Sql } from "./Sql.ts"
  * The index a search reads is not in it: the database rebuilds it as rows go in, from each
  * doc's title, text and words.
  */
-const TABLES = [
+export const TABLES = [
 	"settings",
 	"counters",
 	"people",
@@ -71,6 +71,54 @@ const TABLES = [
 	"bot_code",
 	"changes",
 ] as const
+
+/** The indexes a search reads: each a table of its own and the five the database keeps under it. */
+const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_words"].flatMap(
+	(index) => ["", "_config", "_content", "_data", "_docsize", "_idx"].map((part) => index + part),
+)
+
+/**
+ * The tables a backup leaves out, each with why. Every table the workspace has is in TABLES or
+ * here (Backup.test.ts): a new one is put in the backup or named here, never forgotten.
+ */
+export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: string }> = [
+	...WORD_INDEXES.map((table) => ({
+		table,
+		why: "a search index: the database rebuilds it as the rows it reads go in",
+	})),
+	{ table: "migrations", why: "which changes to the tables have run: the database's own count" },
+	{ table: "sqlite_sequence", why: "the database's own counters" },
+	{ table: "amended", why: "retry bookkeeping for a field's current run of saves, not content" },
+	{ table: "approvals", why: "a held command waiting for a yes: not history" },
+	{ table: "refusals", why: "the gate's log of refused commands: not history" },
+	{ table: "beats", why: "a count of readings that moved, for open pages: it starts again" },
+	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },
+	{ table: "code_says", why: "words waiting to be sent to a host: gone once sent" },
+	{
+		table: "deliveries_seen",
+		why: "which deliveries were taken, so a replay does nothing: thirty days of bookkeeping",
+	},
+	{ table: "design_ops", why: "the ids of ops a canvas applied, so one sent again does nothing" },
+	{ table: "doc_heads", why: "a doc's open sitting: its counters begin again from the text" },
+	{ table: "doc_items", why: "a doc's blocks, made again from its text when it is next edited" },
+	{ table: "doc_ops", why: "the ops of a doc's open sitting: they go when the next begins" },
+	// Left out since before this list was kept, and not yet decided: each holds something a
+	// person or a host gave the workspace, so whether a backup should carry it is an open question.
+	{
+		table: "design_versions",
+		why: "not decided: the kept versions of a canvas, which undoing a design edit reads",
+	},
+	{
+		table: "connections",
+		why: "not decided: the outside servers a bot was given (no credential is here)",
+	},
+	{ table: "connection_tools", why: "not decided: the tools a person confirmed on a connection" },
+	{ table: "standing_approvals", why: "not decided: a bot's standing yes for a tool" },
+	{ table: "standing_uses", why: "not decided: the uses of a standing yes" },
+	{ table: "code_changes", why: "not decided: pull requests as the code host told of them" },
+	{ table: "code_change_checks", why: "not decided: a pull request's checks, as told" },
+	{ table: "code_change_fixes", why: "not decided: the issues a pull request says it fixes" },
+]
 
 const Cell = Schema.Union([Schema.String, Schema.Finite, Schema.Null])
 const Row = Schema.Record(Schema.String, Cell)
