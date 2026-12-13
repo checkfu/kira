@@ -114,6 +114,8 @@ export const WhiteboardPage = Html.component({
 		here: Schema.Array(Schema.String),
 		/** where each other page here points */
 		points: Schema.Array(Schema.Struct({ from: Schema.String, tab: Schema.Finite, at: Spot })),
+		/** the shape last asked to be shown, and how many times one has been */
+		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
 	}),
@@ -146,6 +148,7 @@ export const WhiteboardPage = Html.component({
 		commenting: false,
 		comment: null,
 		selected: [],
+		shown: null,
 		here: [],
 		points: [],
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
@@ -169,11 +172,20 @@ export const WhiteboardPage = Html.component({
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ commenting: (open) => !open, comment: null }),
 			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
-			OpenedComment: ({ id, show }) =>
-				$.evolve({
-					comment: (open) => (open === id && !show ? null : id),
+			// from the comments, its shape is picked and brought into view too
+			OpenedComment: ({ id, show }) => {
+				const closing = $.model.comment === id && !show
+				const shape = Option.getOrElse(AsyncResult.value($.queries.thread), () => []).find(
+					(message) => message.id === id,
+				)?.spot?.item
+				return $.evolve({
+					comment: closing ? null : id,
 					commenting: (open) => open || show,
-				}),
+					...(show || closing || shape === undefined
+						? {}
+						: { shown: { shape, asked: ($.model.shown?.asked ?? 0) + 1 } }),
+				})
+			},
 			CanceledComment: () => $.evolve({ comment: null }),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
@@ -326,6 +338,7 @@ export const WhiteboardPage = Html.component({
 								cursor: point.at,
 							})),
 							locked: file?.archived === true,
+							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
 							prefix: model.prefix,
 						},
 						onEmit: (event) =>
