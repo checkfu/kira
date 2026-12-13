@@ -199,6 +199,24 @@ describe("chat's own page", () => {
 })
 
 describe("a channel's page", () => {
+	it("reads as a conversation: what was said scrolls in its own region, the composer under it", async () => {
+		const { layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Ship it?" },
+				person(BEA, 3),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Messages in the channel" }))
+				.toHaveText(/Ship it\?/u)
+			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("mutes it for the reader, and sets the project it is about", async () => {
 		const { board, layer } = world((made) => {
 			made.projects.create({ id: "p1", title: "Billing" }, person(BEA, 2), "p1")

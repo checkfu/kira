@@ -42,6 +42,7 @@ const styles = stylex.create({
 		gap: space.lg,
 	},
 	topic: { margin: 0, fontSize: font.sm, color: color.muted },
+	conversation: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	// the channel's settings: one quiet row of small fields above what was said, wrapping when narrow
 	settings: {
 		display: "flex",
@@ -320,9 +321,10 @@ export const ChatPage = Html.component({
 							.children(channel.archived ? "Restore" : "Archive"),
 					],
 				},
+				// the conversation takes the height that is left, and scrolls itself above its composer
 				PageColumn(
 					h,
-					{ width: "reading", style: styles.column },
+					{ width: "reading", fills: true, style: styles.column },
 					channel.description !== "" && h.p.attrs(sx(styles.topic)).children(channel.description),
 					h.div
 						.attrs({ role: "group", "aria-label": "Channel settings", ...sx(styles.settings) })
@@ -397,15 +399,17 @@ export const ChatPage = Html.component({
 							.children("This channel is archived. Restore it to post in it again."),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					ThreadPanel(h, {
-						key: `channel:${channel.id}`,
-						props: {
-							homeType: "channel",
-							home: channel.id,
-							archived: channel.archived,
-							repliesOnly: channel.bridged !== null,
-						},
-					}),
+					h.div.attrs(sx(styles.conversation)).children(
+						ThreadPanel(h, {
+							key: `channel:${channel.id}`,
+							props: {
+								homeType: "channel",
+								home: channel.id,
+								archived: channel.archived,
+								repliesOnly: channel.bridged !== null,
+							},
+						}),
+					),
 				),
 			)
 		},
