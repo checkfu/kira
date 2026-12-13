@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { DescriptionOn } from "../src/DescriptionOn.ts"
+import { DESCRIPTION_MET, DescriptionOn } from "../src/DescriptionOn.ts"
 import { only } from "../src/ui/uicontext/components/Emit.ts"
 import { filePickerLayer } from "../src/ui/uicontext/components/FilePicker.core.ts"
 import { BEA, world } from "./world.ts"
@@ -13,7 +13,13 @@ import { BEA, world } from "./world.ts"
 // A record's description is read, or edited: these follow it from one to the other and back,
 // on a page that keeps what it is told to write as the record's page does.
 
-const StageMessage = UiSchema.TaggedEnum({ Changed: { description: Schema.String } })
+const StageMessage = UiSchema.TaggedEnum({
+	Changed: { description: Schema.String },
+	/** someone else, on another page, wrote the description */
+	OtherWrote: {},
+})
+
+const THEIRS = "Words by someone else"
 
 /** A description over a text the stage keeps, with how many times it was told to write. */
 const stage = (text: string) =>
@@ -26,10 +32,12 @@ const stage = (text: string) =>
 		update: ($, message) =>
 			StageMessage.match(message, {
 				Changed: ({ description }) => $.evolve({ text: description, writes: $.model.writes + 1 }),
+				OtherWrote: () => $.evolve({ text: THEIRS }),
 			}),
 		view: (h, model) =>
 			h.div.children(
 				h.output.attrs({ "aria-label": "Writes" }).children(String(model.writes)),
+				h.output.attrs({ "aria-label": "Kept" }).children(model.text),
 				DescriptionOn(h, {
 					key: "description",
 					props: { homeType: "issue", home: "i1", text: model.text },
@@ -48,6 +56,8 @@ const made = () =>
 const field = Locator.tag("textarea").pipe(Locator.and(Locator.attr("aria-label", "Description")))
 const read = Locator.attr("title", "Edit description")
 const writes = HtmlLocator.label("Writes")
+
+const kept = HtmlLocator.label("Kept")
 
 /** The world's services, and a file picker with nothing to pick from, as a browser has. */
 const services = () => Layer.merge(made().layer, filePickerLayer({}))
@@ -99,5 +109,60 @@ describe("a description", () => {
 			yield* page.blur(field)
 			yield* page.expect(writes).toHaveText("1")
 			yield* page.expect(read).toHaveText(/First words/u)
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
+})
+
+describe("a description two people have open", () => {
+	it("typed in, then changed by the other: leaving does not replace theirs, and says so", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("Old words"), {})
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.type(field, "Mine")
+			// on their own page: this reader's field keeps the keyboard
+			page.root.send(StageMessage.OtherWrote())
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DESCRIPTION_MET)).toExist()
+			// leaving the field writes nothing: the other's words are still the ones kept
+			yield* page.blur(field)
+			yield* page.expect(writes).toHaveText("0")
+			yield* page.expect(kept).toHaveText(THEIRS)
+			yield* page.expect(field).toHaveValue("Mine")
+			// the reader chooses theirs to go in: written once, and read again
+			yield* page.click(HtmlLocator.role("button", { name: "Save mine" }))
+			yield* page.expect(writes).toHaveText("1")
+			yield* page.expect(kept).toHaveText("Mine")
+			yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
+			yield* page.expect(read).toHaveText(/Mine/u)
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
+
+	it("the reader can let theirs go and see the other's", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("Old words"), {})
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.type(field, "Mine")
+			// on their own page: this reader's field keeps the keyboard
+			page.root.send(StageMessage.OtherWrote())
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Show theirs" }))
+			yield* page.expect(writes).toHaveText("0")
+			yield* page.expect(read).toHaveText(/Words by someone else/u)
+			yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
+
+	it("open but not typed in: the other's words just show, and nothing is asked", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("Old words"), {})
+			yield* page.click(read)
+			yield* TestHost.settle
+			// on their own page: this reader's field keeps the keyboard
+			page.root.send(StageMessage.OtherWrote())
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue(THEIRS)
+			yield* page.expect(Locator.text(DESCRIPTION_MET)).toBeAbsent()
+			yield* page.blur(field)
+			yield* page.expect(writes).toHaveText("0")
+			yield* page.expect(read).toHaveText(/Words by someone else/u)
 		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
 })

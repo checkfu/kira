@@ -10,7 +10,9 @@ import { FilesOf } from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { text } from "./text.stylex.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -23,6 +25,8 @@ const styles = stylex.create({
 	read: { minHeight: 120, cursor: "text", outline: "none" },
 	// the description and the files are two parts of the page: its own spacing sets them apart
 	parts: { display: "contents" },
+	met: { display: "flex", flexDirection: "column", gap: 8 },
+	metChoices: { display: "flex", gap: 8 },
 })
 
 const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
@@ -32,6 +36,9 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String, caret: Schema.NullOr(Schema.Int) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Int) },
 	Left: {},
+	/** the words kept changed under what was typed: the reader's go in their place, or are let go */
+	KeptMine: {},
+	TookTheirs: {},
 	Attached: { files: Schema.Array(Stored) },
 	Noop: {},
 })
@@ -50,6 +57,8 @@ const Mode = Schema.Union([
 	Schema.TaggedStruct("Editing", {
 		typed: Schema.NullOr(Schema.String),
 		caret: Schema.NullOr(Schema.Int),
+		/** the words kept when the editing began: what is typed was typed over these */
+		from: Schema.String,
 	}),
 ])
 type Mode = typeof Mode.Type
@@ -67,6 +76,17 @@ const typedIn = (mode: Mode): string | null => {
 		}
 	}
 }
+
+/**
+ * Someone else changed the description while this reader was typing in it: what they typed was
+ * typed over words that are no longer the ones kept. Writing it would replace the other's whole.
+ */
+export const metOthers = (mode: Mode, kept: string): boolean =>
+	mode._tag === "Editing" && mode.typed !== null && mode.from !== kept && mode.typed !== kept
+
+/** Said while the reader's words and someone else's newer ones are both there. */
+export const DESCRIPTION_MET =
+	"This description changed while you were typing. Your words are here and not saved: saving them replaces the other change."
 
 const Field = Html.ref("DescriptionOn.field", "textarea")
 
@@ -101,22 +121,42 @@ export const DescriptionOn = Html.component({
 			Began: () =>
 				$.model.mode._tag === "Editing"
 					? $.evolve({})
-					: $.evolve({ mode: { _tag: "Editing", typed: null, caret: null } }).run(
-							HtmlCommand.focus(Field, () => DescriptionMessage.Noop()),
-						),
-			Typed: ({ text: typed, caret }) => $.evolve({ mode: { _tag: "Editing", typed, caret } }),
+					: $.evolve({
+							mode: { _tag: "Editing", typed: null, caret: null, from: $.props.text },
+						}).run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop())),
+			Typed: ({ text: typed, caret }) =>
+				$.evolve({
+					mode: {
+						_tag: "Editing",
+						typed,
+						caret,
+						from: $.model.mode._tag === "Editing" ? $.model.mode.from : $.props.text,
+					},
+				}),
 			// the caret is kept for where a picture goes, and one only goes in while editing
 			MovedCaret: ({ caret }) =>
 				$.model.mode._tag === "Editing"
 					? $.evolve({ mode: { ...$.model.mode, caret } })
 					: $.evolve({}),
 			Left: () => {
+				// the other's words are not replaced by leaving the field: the reader is asked
+				if (metOthers($.model.mode, $.props.text)) {
+					return $.evolve({})
+				}
 				const change = descriptionChange($.props.text, typedIn($.model.mode) ?? undefined)
 				const left = $.evolve({ mode: VIEWING })
 				return change === undefined
 					? left
 					: left.emit(DescriptionEvents.Changed({ description: change }))
 			},
+			KeptMine: () => {
+				const change = descriptionChange($.props.text, typedIn($.model.mode) ?? undefined)
+				const left = $.evolve({ mode: VIEWING })
+				return change === undefined
+					? left
+					: left.emit(DescriptionEvents.Changed({ description: change }))
+			},
+			TookTheirs: () => $.evolve({ mode: VIEWING }),
 			Attached: ({ files }) => {
 				const pictures = files.filter((file) => file.type.startsWith("image/"))
 				const mode = $.model.mode
@@ -125,7 +165,7 @@ export const DescriptionOn = Html.component({
 				}
 				const now = mode.typed ?? $.props.text
 				const next = withPictures(now, mode.caret ?? now.length, pictures.map(pictureMarkdown))
-				return $.evolve({ mode: { _tag: "Editing", typed: next.text, caret: next.caret } })
+				return $.evolve({ mode: { ...mode, typed: next.text, caret: next.caret } })
 			},
 			Noop: () => $.evolve({}),
 		}),
@@ -141,6 +181,23 @@ export const DescriptionOn = Html.component({
 				.map((file) => file.id),
 		)
 		return h.div.attrs(sx(styles.parts)).children(
+			metOthers(model.mode, h.props.text) &&
+				h.div
+					.key("met")
+					.attrs({ role: "status", ...sx(styles.met) })
+					.children(
+						InlineNotice(h, { tone: "info", text: DESCRIPTION_MET }),
+						h.div
+							.attrs(sx(styles.metChoices))
+							.children(
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", DescriptionMessage.KeptMine())
+									.children("Save mine"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", DescriptionMessage.TookTheirs())
+									.children("Show theirs"),
+							),
+					),
 			model.mode._tag === "Editing" || shown === ""
 				? h.textarea
 						.key("field")
