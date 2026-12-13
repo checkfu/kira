@@ -17,10 +17,18 @@ describe("the tracker's API", () => {
 		assert.strictEqual(trackerApi(new URL("http://tracker.example.com/graphql"))(KEY), undefined)
 	})
 
-	it.effect("sends the key to its own address alone, refusing redirects, and reads a page", () =>
+	it.effect("sends the key to its own address alone, following no redirect, and reads a page", () =>
 		Effect.gen(function* () {
 			const sent: Array<{ url: string; redirect: string | undefined; key: string | null }> = []
 			vi.stubGlobal("fetch", (input: Request | string | URL, init?: RequestInit) => {
+				// as the Workers runtime does: "follow" and "manual" only, and a throw on any other
+				if (
+					init?.redirect !== undefined &&
+					init.redirect !== "follow" &&
+					init.redirect !== "manual"
+				) {
+					return Promise.reject(new TypeError(`Invalid redirect value: ${init.redirect}`))
+				}
 				const request = new Request(input, init)
 				sent.push({
 					url: request.url,
@@ -42,7 +50,7 @@ describe("the tracker's API", () => {
 			assert.isDefined(source)
 			const people = yield* source?.people ?? Effect.succeed([])
 			assert.deepStrictEqual(people, [{ id: "u1", name: "Ada", email: "ada@example.com" }])
-			assert.deepStrictEqual(sent, [{ url: ENDPOINT.href, redirect: "error", key: KEY }])
+			assert.deepStrictEqual(sent, [{ url: ENDPOINT.href, redirect: "manual", key: KEY }])
 		}),
 	)
 

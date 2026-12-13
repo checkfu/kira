@@ -164,8 +164,11 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 			return yield* HttpClientResponse.schemaBodyJson(Schema.Unknown)(response)
 		}).pipe(
 			Effect.provide(FetchHttpClient.layer),
-			// the token goes to this one host: a redirect is refused, never followed
-			Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+			// the token goes to this one host: a redirect is never followed. It comes back as its
+			// own 3xx answer, which is said above like any answer that is not the body asked for.
+			// ("error" would say the same, but the Workers runtime takes only "follow" and
+			// "manual", and throws on it before any request is made.)
+			Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
 			// what failed is said in fixed words: an error's own text could hold the request
 			Effect.mapError((error) =>
 				error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
