@@ -531,6 +531,12 @@ export const handlers = (
 			change("ConnectionReconnect", headers, (actor) =>
 				board.connections.reconnect(id, actor, key),
 			),
+		StandingList: ({ connection }, { headers }) =>
+			read("StandingList", headers, () => board.standing.list(connection)),
+		StandingGrant: ({ standing, key }, { headers }) =>
+			change("StandingGrant", headers, (actor) => board.standing.grant(standing, actor, key)),
+		StandingRevoke: ({ id, key }, { headers }) =>
+			change("StandingRevoke", headers, (actor) => board.standing.revoke(id, actor, key)),
 		ConnectionDisconnect: ({ id, key }, { headers }) =>
 			change("ConnectionDisconnect", headers, (actor) =>
 				board.connections.disconnect(id, actor, key),

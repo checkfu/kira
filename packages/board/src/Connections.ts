@@ -552,6 +552,15 @@ export const makeConnections = (sql: Sql, records: Records) => {
 							actor,
 							key,
 						)
+						// its standing approvals go with it
+						for (const { id: standing } of rows(
+							sql,
+							Schema.Struct({ id: Schema.String }),
+							"SELECT id FROM standing_approvals WHERE connection = ? AND state = 'active'",
+							id,
+						)) {
+							records.set("standing", standing, "state", "revoked", actor, `${key}:${standing}`)
+						}
 						sql.run(
 							"UPDATE connection_tools SET archived = 1, updated_at = ? WHERE connection = ?",
 							actor.at,

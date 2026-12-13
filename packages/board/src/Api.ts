@@ -1,3 +1,4 @@
+import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId } from "./BotTasks.ts"
@@ -983,6 +984,27 @@ export class ConnectionDisconnect extends Rpc.make("ConnectionDisconnect", {
 	error: Refused,
 }) {}
 
+/** A connection's standing approvals, active first. */
+export class StandingList extends Rpc.make("StandingList", {
+	payload: { connection: Id },
+	success: Schema.Array(Standing),
+	error: Refused,
+}) {}
+
+/** Lets a bot use one tool without asking, within the fields fixed, for so many uses. People only. */
+export class StandingGrant extends Rpc.make("StandingGrant", {
+	payload: { standing: NewStanding, key: Key },
+	success: Standing,
+	error: Refused,
+}) {}
+
+/** Takes a standing approval back. People only. */
+export class StandingRevoke extends Rpc.make("StandingRevoke", {
+	payload: { id: Id, key: Key },
+	success: Standing,
+	error: Refused,
+}) {}
+
 /** Mutes a channel for the caller, or stops: muted, it tells them only of a mention. Personal state. */
 export class ChannelMute extends Rpc.make("ChannelMute", {
 	payload: { id: Id, on: Schema.Boolean },
@@ -1725,6 +1747,9 @@ export const Api = RpcGroup.make(
 	ToolPolicySet,
 	ConnectionReconnect,
 	ConnectionDisconnect,
+	StandingList,
+	StandingGrant,
+	StandingRevoke,
 	ChannelPurge,
 	ChannelMute,
 	ProjectChannels,
