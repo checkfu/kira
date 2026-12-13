@@ -12,6 +12,7 @@ import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
+import { PointTrack } from "../src/design/PathEdit.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -839,6 +840,60 @@ describe("a design file's page", () => {
 			read(board).find((each) => each.id === "mark")?.content,
 			// the wider stroke gets room: half its change on every side
 			'<svg viewBox="-1 -1 12 12" stroke="#2563eb" stroke-width="4" fill="#fde68a"><path d="M0 0h10"/></svg>',
+		)
+	})
+
+	it("puts a point on a drawing's path and takes it away, leaving the drawing", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content:
+						'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L18 2 L18 18"/></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		const drawn = () => read(board).find((each) => each.id === "mark")?.content
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.click(HtmlLocator.role("button", { name: "Path" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 100, y: 100, width: 20, height: 20 },
+				lie: { width: 20, height: 20, turn: 0 },
+			})
+			yield* page.keydown(canvas, "Enter")
+			const points = HtmlLocator.role("application", { name: "Points" })
+			yield* page.expect(points).toExist()
+			// a press on its first stretch, half way along: a point there, written when let go
+			yield* page.mounted(PointTrack, { _tag: "PointAdded", x: 110, y: 103 })
+			yield* page.mounted(PointTrack, { _tag: "PointReleased" })
+			assert.strictEqual(
+				drawn(),
+				'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L10 2 L18 2 L18 18"/></svg>',
+			)
+			// the canvas's own Backspace stands down while the points are open: the drawing stays
+			yield* page.keydown(canvas, "Backspace")
+			yield* page.expect(points).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Path" })).toExist()
+			// the points' Backspace takes away the point last pressed
+			yield* page.mounted(PointTrack, { _tag: "PointDeleted" })
+			yield* page.expect(points).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			drawn(),
+			'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L18 2 L18 18"/></svg>',
 		)
 	})
 

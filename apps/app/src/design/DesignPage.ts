@@ -68,7 +68,7 @@ import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, PenPoint, penShown } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
-import { pathIn, pointsShown, reshaped } from "./PathEdit.ts"
+import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
 	arranged,
@@ -598,6 +598,8 @@ const DesignPageMade = Html.component({
 				points: Schema.Array(PenPoint),
 				/** the point being carried, and where it was when pressed */
 				held: Schema.NullOr(Schema.Struct({ index: Schema.Int, from: PenPoint })),
+				/** the point last pressed: the one a delete takes away */
+				current: Schema.NullOr(Schema.Int),
 			}),
 		),
 		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
@@ -781,8 +783,24 @@ const DesignPageMade = Html.component({
 				: $.evolve({
 						selected: id,
 						also: { with: id, layers: [] },
-						pathPoints: { layer: id, closed: read.closed, points: [...read.points], held: null },
+						pathPoints: {
+							layer: id,
+							closed: read.closed,
+							points: [...read.points],
+							held: null,
+							current: null,
+						},
 					})
+		}
+		// the points as they are now, written: the path, and the drawing fit around it in place
+		const writePoints = (editing: NonNullable<typeof $.model.pathPoints>, layer: Layer) => {
+			const shaped = reshaped(layer.content, editing.points, editing.closed)
+			const after = pathIn(shaped.content)
+			const changes = refitted(layer, shaped.content, shaped.box)
+			return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
+				pathPoints:
+					after === undefined ? null : { ...editing, points: [...after.points], held: null },
+			})
 		}
 		const pick = (layer: string | null, shift: boolean) => {
 			const picked =
@@ -1372,7 +1390,45 @@ const DesignPageMade = Html.component({
 				const from = editing?.points[index]
 				return editing === null || from === undefined
 					? $.model
-					: $.evolve({ pathPoints: { ...editing, held: { index, from } } })
+					: $.evolve({ pathPoints: { ...editing, held: { index, from }, current: index } })
+			},
+			// a point more, where the path comes nearest the press: carried until let go, then written
+			PointAdded: ({ x, y }) => {
+				const editing = $.model.pathPoints
+				const layer = layers.find((each) => each.id === editing?.layer)
+				const read = layer === undefined ? undefined : pathIn(layer.content)
+				const { box, lie } = $.model
+				const at =
+					read === undefined || box === null || lie === null
+						? undefined
+						: inDrawing(lie, box, read.box, x, y)
+				const more =
+					editing === null || at === undefined
+						? undefined
+						: withPoint(editing.points, editing.closed, at)
+				const from = more?.points[more.index]
+				return editing === null || more === undefined || from === undefined
+					? $.model
+					: $.evolve({
+							pathPoints: {
+								...editing,
+								points: [...more.points],
+								held: { index: more.index, from },
+								current: more.index,
+							},
+						})
+			},
+			// the point last pressed, taken away and written; a path keeps enough points to be one
+			PointDeleted: () => {
+				const editing = $.model.pathPoints
+				const layer = layers.find((each) => each.id === editing?.layer)
+				const fewer =
+					editing === null || editing.current === null
+						? undefined
+						: withoutPoint(editing.points, editing.closed, editing.current)
+				return editing === null || layer === undefined || fewer === undefined
+					? $.model
+					: writePoints({ ...editing, points: [...fewer], current: null }, layer)
 			},
 			// carried in the drawing's own units: the stage's pixels over how big it is drawn
 			PointDragged: ({ dx, dy }) => {
@@ -1409,16 +1465,7 @@ const DesignPageMade = Html.component({
 			PointReleased: () => {
 				const editing = $.model.pathPoints
 				const layer = layers.find((each) => each.id === editing?.layer)
-				if (editing === null || layer === undefined) {
-					return $.model
-				}
-				const shaped = reshaped(layer.content, editing.points, editing.closed)
-				const after = pathIn(shaped.content)
-				const changes = refitted(layer, shaped.content, shaped.box)
-				return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
-					pathPoints:
-						after === undefined ? null : { ...editing, points: [...after.points], held: null },
-				})
+				return editing === null || layer === undefined ? $.model : writePoints(editing, layer)
 			},
 			PointsDone: () => $.evolve({ pathPoints: null }),
 			OpenedText: ({ layer }) =>
@@ -1448,6 +1495,11 @@ const DesignPageMade = Html.component({
 					? $.model
 					: addLayer(kind),
 			PressedStageKey: (pressed) => {
+				// while a drawing's points are open their sheet answers the keys: Backspace there
+				// takes a point away, and must not take the layer with it
+				if ($.model.pathPoints !== null) {
+					return $.model
+				}
 				switch (actionOf(pressed)) {
 					case "group":
 						return selected === undefined ? $.model : group()

@@ -7,7 +7,7 @@ import { Mount } from "effect/ui"
 import { lookOf, viewBoxOf } from "./Drawing.ts"
 import { pathOf } from "./Pen.ts"
 import type { PenPoint } from "./Pen.ts"
-import { onStage } from "./Turn.ts"
+import { along, onStage } from "./Turn.ts"
 import type { Lie } from "./Turn.ts"
 
 const NUMBER = String.raw`-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?`
@@ -118,10 +118,122 @@ export const reshaped = (
 	return { content: written, box: { x: minX - was.x, y: minY - was.y, width, height } }
 }
 
+/** How many samples of a stretch of path are tried to find the place nearest a press. */
+const SAMPLES = 24
+
+/** Where a stretch of path is, and which way it runs, a share `t` of the way along it. */
+const along3 = (from: PenPoint, to: PenPoint, t: number) => {
+	const u = 1 - t
+	const [ax, ay, bx, by] = [from.x + from.hx, from.y + from.hy, to.x - to.hx, to.y - to.hy]
+	const place = (p0: number, p1: number, p2: number, p3: number) =>
+		u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3
+	const run = (p0: number, p1: number, p2: number, p3: number) =>
+		3 * u * u * (p1 - p0) + 6 * u * t * (p2 - p1) + 3 * t * t * (p3 - p2)
+	return {
+		x: place(from.x, ax, bx, to.x),
+		y: place(from.y, ay, by, to.y),
+		dx: run(from.x, ax, bx, to.x),
+		dy: run(from.y, ay, by, to.y),
+	}
+}
+
+/** To a hundredth, and never a negative nothing. */
+const hundredth = (value: number) => Math.round(value * 100) / 100 || 0
+
+/** The points with one more, and which it is. */
+export interface Added {
+	readonly points: ReadonlyArray<PenPoint>
+	readonly index: number
+}
+
+/**
+ * The path with a point more, on it where it comes nearest `at`. On a straight stretch nothing
+ * else changes. On a curve the new point leans the way the curve ran there; a point keeps one
+ * handle for both its sides, so its neighbours stay as they were and the curve near it may shift
+ * a little. Undefined for a path with no stretch to put it on.
+ */
+export const withPoint = (
+	points: ReadonlyArray<PenPoint>,
+	closed: boolean,
+	at: { readonly x: number; readonly y: number },
+): Added | undefined => {
+	const stretches = points.length - (closed && points.length > 2 ? 0 : 1)
+	let best: { index: number; point: PenPoint; far: number } | undefined
+	for (let index = 0; index < stretches; index += 1) {
+		const from = points[index]
+		const to = points[(index + 1) % points.length]
+		if (from === undefined || to === undefined) {
+			continue
+		}
+		const straight = from.hx === 0 && from.hy === 0 && to.hx === 0 && to.hy === 0
+		for (let step = 1; step < SAMPLES; step += 1) {
+			const t = step / SAMPLES
+			const on = along3(from, to, t)
+			const far = Math.hypot(on.x - at.x, on.y - at.y)
+			if (best === undefined || far < best.far) {
+				const lean = straight ? 0 : Math.min(t, 1 - t) / 3
+				best = {
+					index: index + 1,
+					far,
+					point: {
+						x: hundredth(on.x),
+						y: hundredth(on.y),
+						hx: hundredth(on.dx * lean),
+						hy: hundredth(on.dy * lean),
+					},
+				}
+			}
+		}
+	}
+	return best === undefined
+		? undefined
+		: {
+				points: [...points.slice(0, best.index), best.point, ...points.slice(best.index)],
+				index: best.index,
+			}
+}
+
+/** The path without one of its points; undefined when too few would be left to be a path. */
+export const withoutPoint = (
+	points: ReadonlyArray<PenPoint>,
+	closed: boolean,
+	index: number,
+): ReadonlyArray<PenPoint> | undefined =>
+	index < 0 || index >= points.length || points.length <= (closed ? 3 : 2)
+		? undefined
+		: points.filter((_, at) => at !== index)
+
+interface Placed {
+	readonly x: number
+	readonly y: number
+	readonly width: number
+	readonly height: number
+}
+
+/** A place on the stage as a place in the drawing's own units, however the drawing is turned. */
+export const inDrawing = (
+	lie: Lie,
+	box: Placed,
+	drawn: Placed,
+	x: number,
+	y: number,
+): { readonly x: number; readonly y: number } | undefined => {
+	if (lie.width === 0 || lie.height === 0) {
+		return undefined
+	}
+	const by = along(lie, x - (box.x + box.width / 2), y - (box.y + box.height / 2))
+	return {
+		x: drawn.x + drawn.width / 2 + (by.dx * drawn.width) / lie.width,
+		y: drawn.y + drawn.height / 2 + (by.dy * drawn.height) / lie.height,
+	}
+}
+
 /** A drawing's path whose points are being moved, in the stage's pixels. */
 export interface PointsShown {
 	readonly path: string
 	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
+	/** the point last pressed: the one a delete takes away */
+	readonly current: number | null
 }
 
 /** A drawing's points as their sheet shows them: in the stage's pixels, where it is drawn. */
@@ -131,6 +243,7 @@ export const pointsShown = (
 			readonly layer: string
 			readonly closed: boolean
 			readonly points: ReadonlyArray<PenPoint>
+			readonly current: number | null
 		} | null
 		readonly selected: string | null
 		readonly box: {
@@ -170,7 +283,11 @@ export const pointsShown = (
 		const handle = onStage(lie, { x: 0, y: 0 }, point.hx * across, point.hy * down)
 		return { ...at, hx: handle.x, hy: handle.y }
 	})
-	return { path: pathOf(shown, editing.closed), points: shown.map(({ x, y }) => ({ x, y })) }
+	return {
+		path: pathOf(shown, editing.closed),
+		points: shown.map(({ x, y }) => ({ x, y })),
+		current: editing.current,
+	}
 }
 
 /** What moving points tells the page: a point pressed, the pointer since then, in the stage's pixels. */
@@ -178,7 +295,11 @@ export const pointMessages = {
 	PointPressed: { index: Schema.Int },
 	PointDragged: { dx: Schema.Finite, dy: Schema.Finite },
 	PointReleased: {},
-	/** a press away from every point, or Enter or Escape: done moving points */
+	/** a press on the path between its points, in the stage's pixels: a point more there, carried */
+	PointAdded: { x: Schema.Finite, y: Schema.Finite },
+	/** Backspace or Delete: the point last pressed is taken away */
+	PointDeleted: {},
+	/** a press away from the path, or Enter or Escape: done moving points */
 	PointsDone: {},
 } as const
 
@@ -186,9 +307,14 @@ type PointMessage =
 	| { readonly _tag: "PointPressed"; readonly index: number }
 	| { readonly _tag: "PointDragged"; readonly dx: number; readonly dy: number }
 	| { readonly _tag: "PointReleased" }
+	| { readonly _tag: "PointAdded"; readonly x: number; readonly y: number }
+	| { readonly _tag: "PointDeleted" }
 	| { readonly _tag: "PointsDone" }
 
-/** The points' sheet: a press on a point carries it, a press anywhere else is done. */
+/**
+ * The points' sheet: a press on a point carries it, a press on the path between them puts a point
+ * there and carries that, Backspace takes the last one pressed away, a press anywhere else is done.
+ */
 export const PointTrack = Mount.makeStream("Design.PointTrack", {}, (node: HTMLElement) =>
 	Stream.callback<PointMessage>((queue) => {
 		const offer = (message: PointMessage) => Queue.offerUnsafe(queue, message)
@@ -198,19 +324,24 @@ export const PointTrack = Mount.makeStream("Design.PointTrack", {}, (node: HTMLE
 				return
 			}
 			event.preventDefault()
-			const index = Number(
-				document
-					.elementFromPoint(event.clientX, event.clientY)
-					?.closest("[data-point]")
-					?.getAttribute("data-point") ?? Number.NaN,
-			)
-			if (!Number.isInteger(index)) {
+			const under = document.elementFromPoint(event.clientX, event.clientY)
+			const index = Number(under?.closest("[data-point]")?.getAttribute("data-point") ?? Number.NaN)
+			if (!Number.isInteger(index) && (under?.closest("[data-path]") ?? null) === null) {
 				offer({ _tag: "PointsDone" })
 				return
 			}
 			held = { x: event.clientX, y: event.clientY }
 			node.setPointerCapture(event.pointerId)
-			offer({ _tag: "PointPressed", index })
+			if (Number.isInteger(index)) {
+				offer({ _tag: "PointPressed", index })
+			} else {
+				const sheet = node.getBoundingClientRect()
+				offer({
+					_tag: "PointAdded",
+					x: event.clientX - sheet.left,
+					y: event.clientY - sheet.top,
+				})
+			}
 		}
 		const onMove = (event: PointerEvent) => {
 			if (held !== null) {
@@ -228,6 +359,10 @@ export const PointTrack = Mount.makeStream("Design.PointTrack", {}, (node: HTMLE
 				event.preventDefault()
 				event.stopPropagation()
 				offer({ _tag: "PointsDone" })
+			} else if (event.key === "Backspace" || event.key === "Delete") {
+				event.preventDefault()
+				event.stopPropagation()
+				offer({ _tag: "PointDeleted" })
 			}
 		}
 		return Effect.acquireRelease(
