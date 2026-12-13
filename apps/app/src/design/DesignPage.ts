@@ -2253,10 +2253,14 @@ const DesignPageMade = Html.component({
 						tops.length === 0 &&
 						h.div.attrs(sx(styles.empty)).children(
 							h.p.children("Nothing on this page yet."),
+							// a phone looks, presents and comments: what it would add has nowhere to be styled
+							!locked && h.p.attrs(sx(styles.phoneOnly)).children("Add to it on a wider screen."),
 							!locked &&
-								Button(h, { size: "sm" })
-									.on("click", DesignPageMessage.ClickedAdd({ kind: "frame" }))
-									.children("Add a frame"),
+								h.span.attrs(sx(styles.wideOnly)).children(
+									Button(h, { size: "sm" })
+										.on("click", DesignPageMessage.ClickedAdd({ kind: "frame" }))
+										.children("Add a frame"),
+								),
 						),
 					h.div.attrs({ role: "group", "aria-label": "Zoom", ...sx(styles.zoom) }).children(
 						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
