@@ -662,7 +662,7 @@ describe("automations", () => {
 						: 0,
 					EVENT_TEXT_MOST + 1,
 				)
-				// Kira's bookkeeping is left out: SEEN, an issue's body led with it
+				// only the fields a person would name: SEEN, an issue's body led with Kira's bookkeeping
 				for (const field of [
 					"original",
 					"status_before",

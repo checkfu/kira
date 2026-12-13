@@ -839,22 +839,92 @@ const EVENT_TABLES: ReadonlyMap<string, string> = new Map([
 ])
 
 /**
- * A record's columns that are Kira's own bookkeeping, not anything a person would name, so an event
- * run isn't given them: how it sorts, what it was before an archive or a move, the counter it was
- * numbered from, a mirror's marks. SEEN: an issue's event body led with original, status_before,
- * archived_with, old_key, counter and two ranks.
+ * The fields of each record an event run is given: what a person would name, as its page and the
+ * door show it. Listed, not left out, so a column added later stays Kira's own until it is named
+ * here. SEEN: an issue's whole row led with original, status_before, archived_with, old_key,
+ * counter and two ranks.
  */
-const BOOKKEEPING: ReadonlySet<string> = new Set([
-	"original",
-	"status_before",
-	"archived_with",
-	"old_key",
-	"counter",
-	"placeholder",
-	"mirror_edited_at",
-	"mirror_deleted_at",
+const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+	[
+		"issue",
+		new Set([
+			"id",
+			"number",
+			"title",
+			"description",
+			"status",
+			"priority",
+			"assignee",
+			"project",
+			"parent",
+			"delegate",
+			"archived",
+			"created_at",
+			"updated_at",
+		]),
+	],
+	[
+		"project",
+		new Set([
+			"id",
+			"title",
+			"description",
+			"status",
+			"priority",
+			"lead",
+			"start",
+			"target",
+			"repo",
+			"archived",
+			"created_at",
+			"updated_at",
+		]),
+	],
+	[
+		"doc",
+		new Set([
+			"id",
+			"title",
+			"text",
+			"kind",
+			"home",
+			"project",
+			"created_by",
+			"archived",
+			"created_at",
+			"updated_at",
+		]),
+	],
+	[
+		"row",
+		new Set([
+			"id",
+			"table_id",
+			"cells",
+			"assignee",
+			"created_by",
+			"archived",
+			"created_at",
+			"updated_at",
+		]),
+	],
+	[
+		"message",
+		new Set([
+			"id",
+			"home_type",
+			"home",
+			"parent",
+			"author",
+			"by",
+			"body",
+			"resolved",
+			"archived",
+			"created_at",
+			"updated_at",
+		]),
+	],
 ])
-const isBookkeeping = (field: string): boolean => BOOKKEEPING.has(field) || field.endsWith("_rank")
 
 /** How far back the latest missed slot is looked for first: two days, then from the last one taken. */
 const LATEST_FROM = 2 * 24 * 60 * 60 * 1000
@@ -1333,12 +1403,12 @@ export const makeAutomations = (
 	/**
 	 * What an event run is given as its trigger's body: the record as it is after the change, the
 	 * field that changed ("created" for a new one), and for an issue its key and its labels by
-	 * name. A long text is cut, and Kira's bookkeeping is left out.
+	 * name. A long text is cut, and only the fields a person would name are given.
 	 */
 	const eventBody = (line: Line, record: EventRow | undefined): string => {
 		const fields = Object.fromEntries(
 			Object.entries(record ?? {})
-				.filter(([field]) => !isBookkeeping(field))
+				.filter(([field]) => EVENT_FIELDS.get(line.type)?.has(field) === true)
 				.map(([field, value]) => [
 					field,
 					typeof value === "string" && value.length > EVENT_TEXT_MOST
