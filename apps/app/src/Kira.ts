@@ -41,6 +41,8 @@ export {
 	People,
 	Bots,
 	BotNames,
+	CONTACTS_A_READ,
+	Contacts,
 	RefusalsOf,
 	DisconnectBot,
 	InvitePerson,

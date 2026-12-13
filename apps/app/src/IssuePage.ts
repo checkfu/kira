@@ -39,6 +39,8 @@ import {
 	actorsOf,
 	Bots,
 	BotNames,
+	CONTACTS_A_READ,
+	Contacts,
 	peopleOf,
 	People,
 	archiveIssue,
@@ -158,6 +160,8 @@ export const IssuePage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
+		// the people outside the team, by name: who wrote what an import brought in
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 		// the thread's count, in the side panel (the thread itself reads the same)
 		thread: {
 			query: Thread,
@@ -319,7 +323,7 @@ export const IssuePage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.people),
-							actorsOf(h.queries.people, h.queries.bots, h.queries.named),
+							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
 							activityOf(h.queries.detail),
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
