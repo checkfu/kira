@@ -61,8 +61,9 @@ import { treeDrag } from "./LayerTree.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
+import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
-import type { Layer } from "./Stage.ts"
+import type { Layer, PenShown } from "./Stage.ts"
 import {
 	byPlace,
 	colorsIn,
@@ -253,6 +254,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
+	/** the pen taken up, or put away */
+	ToggledPen: {},
 	/** a tool's letter, pressed with focus anywhere but in a field */
 	PressedTool: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
@@ -487,6 +490,46 @@ export const anchors = (
 	})
 }
 
+/** The pen's path as its sheet shows it: in the stage's pixels, with a line on to the pointer. */
+const penShown = (
+	pen: {
+		readonly points: ReadonlyArray<PenPoint>
+		readonly at: { readonly x: number; readonly y: number } | null
+		readonly held: boolean
+	},
+	camera: { readonly x: number; readonly y: number; readonly zoom: number },
+): PenShown => {
+	const onStage = (point: PenPoint): PenPoint => ({
+		x: (point.x - camera.x) * camera.zoom,
+		y: (point.y - camera.y) * camera.zoom,
+		hx: point.hx * camera.zoom,
+		hy: point.hy * camera.zoom,
+	})
+	const points = pen.points.map(onStage)
+	const [first] = points
+	const last = points.at(-1)
+	const at = pen.held ? null : pen.at
+	const closing =
+		first !== undefined &&
+		at !== null &&
+		points.length > 2 &&
+		Math.hypot(first.x - at.x, first.y - at.y) <= CLOSE_REACH
+	return {
+		path: pathOf(at === null ? points : [...points, { ...at, hx: 0, hy: 0 }], false),
+		points,
+		handle:
+			last === undefined || (last.hx === 0 && last.hy === 0)
+				? null
+				: {
+						x1: last.x - last.hx,
+						y1: last.y - last.hy,
+						x2: last.x + last.hx,
+						y2: last.y + last.hy,
+					},
+		closing,
+	}
+}
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadImage", "That file isn't attached to this design."],
@@ -574,6 +617,19 @@ export const DesignPage = Html.component({
 		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 		/** what this page last told the others it is dragging a layer to; null when nothing */
 		gesture: Schema.NullOr(GestureSchema),
+		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
+		pen: Schema.NullOr(
+			Schema.Struct({
+				points: Schema.Array(PenPoint),
+				/** the frame its first point was put in, and where that frame's inside starts */
+				frame: Schema.NullOr(
+					Schema.Struct({ id: Schema.String, x: Schema.Finite, y: Schema.Finite }),
+				),
+				/** where the pointer is, with its button up; null off the stage */
+				at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+				held: Schema.Boolean,
+			}),
+		),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -589,9 +645,13 @@ export const DesignPage = Html.component({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
 		// the tools by their letters, as the page's keys: a field typed in keeps them
-		pageKeys(
-			TOOL_KEYS.map(({ key, kind }) => ({ key, message: DesignPageMessage.PressedTool({ kind }) })),
-		),
+		pageKeys([
+			...TOOL_KEYS.map(({ key, kind }) => ({
+				key,
+				message: DesignPageMessage.PressedTool({ kind }),
+			})),
+			{ key: "p", message: DesignPageMessage.ToggledPen() },
+		]),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
@@ -624,6 +684,7 @@ export const DesignPage = Html.component({
 		points: [],
 		aim: null,
 		gesture: null,
+		pen: null,
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -770,16 +831,33 @@ export const DesignPage = Html.component({
 			)
 		// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
 		const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
-			$.evolve({ error: null }).run(
-				PasteCanvas.make({ id: $.props.id, home, html }).pipe(
-					Command.match({
-						onSuccess: (done) =>
-							DesignPageMessage.Added({ layer: done.layers[0] ?? null, reason: null }),
-						onFailure: (failure) =>
-							DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
-					}),
-				),
+			$.evolve({ error: null }).run(pasting(home, html))
+		const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
+			PasteCanvas.make({ id: $.props.id, home, html }).pipe(
+				Command.match({
+					onSuccess: (done) =>
+						DesignPageMessage.Added({ layer: done.layers[0] ?? null, reason: null }),
+					onFailure: (failure) =>
+						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
+				}),
 			)
+		// the path drawn, as a drawing in the frame its first point was put in; the pen is put away
+		const endPen = (closed: boolean) => {
+			const pen = $.model.pen
+			if (pen === null || pen.frame === null || pen.points.length < 2) {
+				return $.evolve({ pen: null })
+			}
+			const frame = layers.find((each) => each.id === pen.frame?.id)
+			const drawn = pasting({ parent: pen.frame.id }, drawingOf(pen.points, closed, pen.frame))
+			// what is placed by offsets in a frame is placed from its corner
+			return (
+				frame !== undefined && (frame.styles.position ?? "static") === "static"
+					? edit([{ _tag: "SetStyle", layer: frame.id, prop: "position", value: "relative" }]).run(
+							drawn,
+						)
+					: $.evolve({ error: null }).run(drawn)
+			).evolve({ pen: null })
+		}
 		const shownPage = () => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			return pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1389,6 +1467,84 @@ export const DesignPage = Html.component({
 					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
 				])
 			},
+			ToggledPen: () =>
+				$.evolve({
+					pen:
+						$.model.pen !== null || readFile($.queries)?.archived === true
+							? null
+							: { points: [], frame: null, at: null, held: false },
+				}),
+			PenPressed: ({ x, y, frame }) => {
+				const pen = $.model.pen
+				if (pen === null) {
+					return $.model
+				}
+				const camera = $.model.camera
+				const [first] = pen.points
+				// a press on the first point closes the path
+				if (
+					first !== undefined &&
+					pen.points.length > 2 &&
+					Math.hypot(
+						(first.x - camera.x) * camera.zoom - x,
+						(first.y - camera.y) * camera.zoom - y,
+					) <= CLOSE_REACH
+				) {
+					return endPen(true)
+				}
+				const into =
+					pen.frame ??
+					(frame === null
+						? null
+						: {
+								id: frame.id,
+								x: (frame.left + frame.borderLeft * camera.zoom) / camera.zoom + camera.x,
+								y: (frame.top + frame.borderTop * camera.zoom) / camera.zoom + camera.y,
+							})
+				if (into === null) {
+					return $.evolve({ error: "Start a path inside a frame." })
+				}
+				const point = { x: x / camera.zoom + camera.x, y: y / camera.zoom + camera.y, hx: 0, hy: 0 }
+				return $.evolve({
+					error: null,
+					pen: { ...pen, frame: into, points: [...pen.points, point], held: true },
+				})
+			},
+			PenDragged: ({ x, y }) => {
+				const pen = $.model.pen
+				const last = pen?.points.at(-1)
+				if (pen === null || last === undefined || !pen.held) {
+					return $.model
+				}
+				const camera = $.model.camera
+				const handle = {
+					hx: x / camera.zoom + camera.x - last.x,
+					hy: y / camera.zoom + camera.y - last.y,
+				}
+				return $.evolve({
+					pen: { ...pen, points: [...pen.points.slice(0, -1), { ...last, ...handle }] },
+				})
+			},
+			PenReleased: () =>
+				$.model.pen === null ? $.model : $.evolve({ pen: { ...$.model.pen, held: false } }),
+			PenHovered: ({ at }) =>
+				$.model.pen === null ? $.model : $.evolve({ pen: { ...$.model.pen, at } }),
+			PenKey: ({ key }) => {
+				const pen = $.model.pen
+				if (pen === null) {
+					return $.model
+				}
+				if (key === "Backspace") {
+					const points = pen.points.slice(0, -1)
+					return $.evolve({
+						pen: { ...pen, points, frame: points.length === 0 ? null : pen.frame },
+					})
+				}
+				// Enter keeps what is drawn; Escape too, and puts the pen away when nothing is
+				return pen.points.length > 1
+					? endPen(false)
+					: $.evolve({ pen: key === "Escape" ? null : pen })
+			},
 			MovedLayer: ({ layer, phase, dx, dy, from }) => {
 				const zoom = $.model.camera.zoom
 				const left = Math.round(from.x + dx / zoom)
@@ -1698,6 +1854,15 @@ export const DesignPage = Html.component({
 							selected !== undefined && add("text", "Add text", "type", "T"),
 							selected !== undefined && add("box", "Add rectangle", "square", "R"),
 							selected !== undefined && add("ellipse", "Add ellipse", "circle", "O"),
+							page !== undefined &&
+								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+									.attrs({
+										"aria-label": "Pen",
+										title: "Pen  P",
+										"aria-pressed": model.pen === null ? "false" : "true",
+									})
+									.on("click", DesignPageMessage.ToggledPen())
+									.children(FrameIcon(h, "pencil")),
 							selected !== undefined &&
 								h.label
 									.attrs({
@@ -1914,6 +2079,7 @@ export const DesignPage = Html.component({
 						pins: model.pins,
 						tokens: tokensOf(canvas),
 						fonts: fontsOf(canvas),
+						pen: model.pen === null ? null : penShown(model.pen, model.camera),
 						to: (message) => message,
 					},
 					model.error !== null &&
