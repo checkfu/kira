@@ -52,7 +52,7 @@ const AgentBody = Schema.Struct({
 					Schema.Struct({
 						name: Schema.String,
 						enabled: Schema.Boolean,
-						permission_policy: Schema.Struct({ type: Schema.String }),
+						permission_policy: Schema.optionalKey(Schema.Struct({ type: Schema.String })),
 					}),
 				),
 			}),
@@ -328,6 +328,8 @@ describe("a bot on the host", () => {
 							configs: [
 								{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
 								{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+								// off: it waits for a yes nobody in a bot's chat can give
+								{ name: "send_channel_message", enabled: false },
 							],
 						},
 					],

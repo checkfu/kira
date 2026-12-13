@@ -63,6 +63,11 @@ describe("a bot's watches", () => {
 		assert.strictEqual(waiting?.chat.person, ADA)
 		assert.strictEqual(waiting?.chat.title, "Look into it and tell me.")
 		assert.match(waiting?.first ?? "", /^Look into it and tell me\.\n\nKira here, not your person/u)
+		// what it finds is for its person: it posts where everyone reads only if the watch says to
+		assert.match(
+			waiting?.first ?? "",
+			/\n\nWhat you say when you finish is what your person reads in their inbox: answer here, in words, with no tool\. Do not post in a channel or reply to the message unless what you are asked above says to\.$/u,
+		)
 		assert.include(
 			waiting?.first,
 			`- ${BOB} in #ops (message ${said}): There is an OUTAGE in billing!`,
