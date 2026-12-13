@@ -22,7 +22,7 @@ describe("a design's keys", () => {
 			// pressed together with "+", lower case, and never "++": the list splits on "+"
 			assert.match(
 				each,
-				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\]]|backspace|escape|left|right|up|down)$/u,
+				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\]]|backspace|escape|enter|left|right|up|down)$/u,
 			)
 		}
 	})

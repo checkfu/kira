@@ -28,6 +28,7 @@ export type DesignAction =
 	| "zoomReset"
 	| "fitAll"
 	| "fitSelected"
+	| "editPoints"
 	| "addFrame"
 	| "addText"
 	| "addBox"
@@ -127,6 +128,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyO",
 	},
 	{ keys: "p", label: "Draw a path with the pen" },
+	{
+		keys: "enter",
+		label: "Move the points of the selected drawing",
+		action: "editPoints",
+		matches: (pressed) => plain(pressed) && pressed.key === "Enter",
+	},
 	...(
 		[
 			["left", "nudgeLeft"],
