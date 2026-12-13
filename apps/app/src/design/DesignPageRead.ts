@@ -222,6 +222,17 @@ export const centredOn = (
  * What the header says a design file is in, then the file: its project, then what it sits
  * under (a doc or an issue), each a link. A file in neither is under Designs, the list of them.
  */
+/**
+ * Whether the version shown is not the newest kept: someone brought an earlier one back. What
+ * was made after it is not on the canvas, and is still in the list to bring back.
+ */
+export const earlierShown = (
+	versions: ReadonlyArray<{ readonly mark: number; readonly shown: boolean }>,
+): boolean => {
+	const shown = versions.find((each) => each.shown)
+	return shown !== undefined && versions.some((each) => each.mark > shown.mark)
+}
+
 export const designTrail = (file: {
 	readonly title: string
 	readonly project: { readonly id: string; readonly title: string } | undefined

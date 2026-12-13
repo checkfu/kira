@@ -413,7 +413,12 @@ export class RereadCanvas extends Command.Service<RereadCanvas>()("kira/RereadCa
 	args: { id: Id },
 	success: Schema.Void,
 }) {
-	static readonly layer = this.toLayer(Effect.succeed((args) => Canvas.invalidate(args)))
+	// its versions with it: what someone else did may be a version brought back
+	static readonly layer = this.toLayer(
+		Effect.succeed((args) =>
+			Effect.all([Canvas.invalidate(args), CanvasVersions.invalidate(args)], { discard: true }),
+		),
+	)
 }
 
 /** This file's services, design files. */
