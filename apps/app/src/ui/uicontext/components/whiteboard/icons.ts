@@ -67,6 +67,17 @@ const paths = {
 	plus: "M12 5v14M5 12h14",
 	follow: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
 	download: "M12 4v11m-5-5 5 5 5-5M4 20h16",
+	/** how hand-drawn: a clean stroke, a wavering one, a wild one */
+	smooth: "M4 15c4-6 12-6 16 0",
+	wobbly: "M4 15c2-5 5-6 8-5s5 0 8 5",
+	wild: "M4 16c1-6 3-8 5-5s3-6 5-4 3 4 6 5M5 13c3-5 6-3 9-4s4 2 6 5",
+	/** corners */
+	sharp: "M5 19V5h14",
+	round: "M5 19v-8a6 6 0 0 1 6-6h8",
+	/** where words sit in their line */
+	textLeft: "M4 6h16M4 12h10M4 18h14",
+	textCenter: "M4 6h16M7 12h10M5 18h14",
+	textRight: "M4 6h16M10 12h10M6 18h14",
 } as const
 
 export type IconName = keyof typeof paths

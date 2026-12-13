@@ -868,7 +868,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 		const label = text === "" ? null : labelBox(text, size)
 		return h.svg.key(s.id).attrs({ ...attrs, ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(s.opacity !== undefined && s.opacity < 1 && { opacity: String(s.opacity) }) }).children(
 			h.path.attrs({ d: path.d, fill: "none", stroke: "transparent", "stroke-width": String(Math.max(12, width + 10)), ...sx(styles.hit) }),
-			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, a, b, s.route, 1, via) : path.d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
+			h.path.attrs({ d: sketch === true ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d, fill: "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round", ...(dash !== undefined && { "stroke-dasharray": dash }) }),
 			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
 			label !== null && h.g.key("label").children(
 				h.rect.attrs({ x: String(round(path.mid.x - label.w / 2)), y: String(round(path.mid.y - label.h / 2)), width: String(round(label.w)), height: String(round(label.h)), rx: "4", ...(ground === null ? sx(styles.labelHalo) : { fill: ground, ...sx(styles.labelHit) }) }),
@@ -909,7 +909,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 	}
 	// a whiteboard draws boxes, ellipses and diamonds as paths: hand-drawn, hatched or both
 	if ((s.kind === "rect" || s.kind === "ellipse" || s.kind === "diamond") && (board || s.kind === "diamond" || (s.fillStyle ?? "solid") !== "solid")) {
-		const paths = shapePaths(s, sketch === true)
+		const paths = shapePaths(s, sketch === true, s.roughness ?? 1)
 		const fill = visiblePaints(s.fills)[0]
 		const ink = visiblePaints(s.strokes)[0]
 		const width = s.strokeWidth ?? (ink === undefined ? 0 : 1)

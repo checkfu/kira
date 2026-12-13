@@ -109,6 +109,12 @@ export const DrawStyle = /* @__PURE__ */ Schema.Struct({
 	/** what new arrows start and end in */
 	startHead: Schema.optional(ArrowHead),
 	endHead: Schema.optional(ArrowHead),
+	/** how hand-drawn new strokes are: 0 none, 1 some (when not set), 2 a lot */
+	roughness: Schema.optional(Schema.Number),
+	/** new boxes' corners: round when not set */
+	edges: Schema.optional(Schema.Literals(["sharp", "round"])),
+	/** where new text sits in its line: left when not set */
+	align: Schema.optional(Schema.Literals(["left", "center", "right"])),
 })
 export type DrawStyle = typeof DrawStyle.Type
 
@@ -522,6 +528,8 @@ const resizeTurned = (from: Box, rotation: number, handle: HandleName, dx: numbe
 export const defaultFont: TextStyle = { family: "Inter", size: 16, weight: 400, lineHeight: 1.4, letterSpacing: 0, align: "left" }
 
 const faded = (style: DrawStyle | undefined) => (style?.opacity !== undefined && style.opacity < 1 ? { opacity: style.opacity } : {})
+/** a roughness other than the middle one, carried by the new shape */
+const roughened = (style: DrawStyle | undefined) => (style?.roughness !== undefined && style.roughness !== 1 ? { roughness: style.roughness } : {})
 
 /** A new shape from a creation drag, styled by the draw style or the design defaults. */
 const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Box, extra: Partial<Shape> = {}): Shape => {
@@ -537,11 +545,11 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 			return style === undefined
 				? { ...base, fills: [{ id: `${id}-f`, color: "#D9D9D9" }], ...extra }
 				: {
-					...base, fills: style.fill === null ? [] : [{ id: `${id}-f`, color: style.fill }], strokes: [{ id: `${id}-s`, color: style.stroke }], strokeWidth: style.strokeWidth, dash: style.dash, radius: kind === "rect" ? 8 : 0,
+					...base, fills: style.fill === null ? [] : [{ id: `${id}-f`, color: style.fill }], strokes: [{ id: `${id}-s`, color: style.stroke }], strokeWidth: style.strokeWidth, dash: style.dash, radius: kind === "rect" && style.edges !== "sharp" ? 8 : 0, ...roughened(style),
 					...(style.fillStyle !== undefined && style.fillStyle !== "solid" && { fillStyle: style.fillStyle }), ...faded(style), ...extra,
 				}
 		case "text":
-			return { ...base, ...(extra.text !== undefined && textName(extra.text) !== "" && { name: textName(extra.text) }), text: "", fills: [{ id: `${id}-f`, color: style?.stroke ?? defaultInk }], font: { ...defaultFont, size: style?.fontSize ?? 16, ...(style?.font !== undefined && { family: style.font }) }, ...faded(style), ...extra }
+			return { ...base, ...(extra.text !== undefined && textName(extra.text) !== "" && { name: textName(extra.text) }), text: "", fills: [{ id: `${id}-f`, color: style?.stroke ?? defaultInk }], font: { ...defaultFont, size: style?.fontSize ?? 16, ...(style?.font !== undefined && { family: style.font }), ...(style?.align !== undefined && { align: style.align }) }, ...faded(style), ...extra }
 		case "sticky":
 			return { ...base, name: "Sticky", text: "", fills: [{ id: `${id}-f`, color: style?.sticky ?? defaultSticky }], font: { ...defaultFont, size: 18, lineHeight: 1.35, ...(style?.font !== undefined && { family: style.font }) }, ...extra }
 		case "image":
@@ -551,6 +559,7 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 				...base, strokes: [{ id: `${id}-s`, color: style?.stroke ?? defaultInk }], strokeWidth: style?.strokeWidth ?? 2, dash: style?.dash ?? "solid",
 				...((kind === "arrow" || kind === "line") && style?.startHead !== undefined && { startHead: style.startHead }),
 				...((kind === "arrow" || kind === "line") && style?.endHead !== undefined && { endHead: style.endHead }),
+				...((kind === "arrow" || kind === "line") && roughened(style)),
 				...faded(style), ...extra,
 			}
 	}
