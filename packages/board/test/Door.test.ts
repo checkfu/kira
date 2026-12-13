@@ -1109,6 +1109,31 @@ describe("the door", () => {
 			call,
 		)
 		const page = () => get({ doc: id }, call).doc?.pages?.[0]?.html ?? ""
+		// a comment on a layer is pinned to it, and quotes what the layer says
+		act(
+			{
+				command: "MessagePost",
+				input: { doc: id, layer: named("One"), body: "Bolder?" },
+				key: "cm1",
+			},
+			call,
+		)
+		// (a drawn <p> is named p, and a layer's name is what the app quotes too)
+		assert.deepStrictEqual(board.messages.thread("doc", id)[0]?.spot, {
+			quote: "p",
+			at: 0,
+			item: named("One"),
+		})
+		// a layer the design does not have, and a layer named on a reply
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{ command: "MessagePost", input: { doc: id, layer: "nope", body: "?" }, key: "cm2" },
+					call,
+				),
+			),
+			"NotFound",
+		)
 		// the same page as an outline: a line a layer, each with the id the commands take
 		const outline = get({ doc: id }, call).doc?.pages?.[0]?.outline ?? ""
 		assert.include(outline, `#${named("One")}`)
