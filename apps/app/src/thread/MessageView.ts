@@ -7,7 +7,7 @@ import type { Html } from "effect/ui/html"
 import { CodeChip, SessionPullChip, withCodeChips } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
 import type { Actor } from "../Issue.ts"
-import { withKeyLinks } from "../KeyLinks.ts"
+import { withLinks } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { mentionedBotsOf, mentionRuns, typedMentions } from "../Mentions.ts"
 import { OutsideMark } from "../Outside.ts"
@@ -258,7 +258,7 @@ export const messageView = (
 										: h.span.children(
 												// a Code session's or machine's address draws as a chip with its state
 												...withCodeChips(h, run.text, `${message.id}:${at}`, (words) =>
-													withKeyLinks(h, words, prefix),
+													withLinks(h, words, prefix),
 												),
 											),
 								),
