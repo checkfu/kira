@@ -1,5 +1,8 @@
 import type { BotChat } from "@kira/board/HostedBots"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
+import { ago } from "../Dates.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -97,6 +100,7 @@ export const BotHome = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: BotMessage,
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
@@ -243,33 +247,26 @@ export const BotHome = Html.component({
 							.attrs(sx(part.hint))
 							.children("It's still being made: a chat started now begins once it's ready."),
 				),
-				h.section
-					.attrs({ "aria-label": "Chats", ...sx(styles.section) })
-					.children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("Chats"),
-						chats.length === 0
-							? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
-							: h.ul
-									.attrs(sx(part.list))
-									.children(
-										chats.map((chat) =>
-											h.li
-												.key(chat.id)
-												.children(
-													h.a
-														.attrs({ href: botChatHref(chat.id), ...sx(part.row) })
-														.children(
-															h.span
-																.attrs(sx(part.rowText))
-																.children(
-																	h.span.attrs(sx(part.label)).children(chat.title),
-																	h.span.attrs(sx(part.hint)).children(chatState(chat)),
-																),
-														),
-												),
+				h.section.attrs({ "aria-label": "Chats", ...sx(styles.section) }).children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("Chats"),
+					chats.length === 0
+						? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
+						: h.ul.attrs(sx(part.list)).children(
+								chats.map((chat) =>
+									h.li.key(chat.id).children(
+										h.a.attrs({ href: botChatHref(chat.id), ...sx(part.row) }).children(
+											h.span.attrs(sx(part.rowText)).children(
+												h.span.attrs(sx(part.label)).children(chat.title),
+												// how it stands and when it last moved: the newest is first
+												h.span
+													.attrs(sx(part.hint))
+													.children(`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}`),
+											),
 										),
 									),
-					),
+								),
+							),
+				),
 				h.section
 					.attrs({ "aria-label": "On its own", ...sx(styles.section) })
 					.children(
