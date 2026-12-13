@@ -18,6 +18,7 @@ import {
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
 import type { Records } from "./Records.ts"
+import { withWords } from "./Instances.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -468,9 +469,46 @@ export const makeDesigns = (
 				const stem = stemOf(key)
 				let made = 0
 				const ops: Array<Op> = []
+				opened(sql, id)
+				const canvas = canvasOf(sql, id)
 				const add = (layer: Drawn, into: Home, place: string): string => {
 					made += 1
 					const name = `${stem}${made}`
+					const component =
+						layer.instance === undefined ? undefined : canvas.layers.get(layer.instance.of)
+					if (layer.instance !== undefined && component?.component === true && !component.deleted) {
+						// an instance of a component this design has is one again: its own styles are those
+						// it was drawn with that the component's differ from, its own words likewise
+						ops.push(
+							{
+								_tag: "AddLayer",
+								id: `add:${name}`,
+								layer: name,
+								kind: "frame",
+								home: into,
+								place,
+								name: layer.name,
+								content: [...layer.instance.words].reduce(
+									(content, [text, words]) =>
+										canvas.layers.get(text)?.content === words
+											? content
+											: withWords(content, text, words),
+									"",
+								),
+								styles: Object.fromEntries(
+									[...layer.styles].filter(([prop, value]) => component.styles.get(prop) !== value),
+								),
+							},
+							{
+								_tag: "SetLayer",
+								id: `master:${name}`,
+								layer: name,
+								slot: "master",
+								value: component.id,
+							},
+						)
+						return name
+					}
 					ops.push({
 						_tag: "AddLayer",
 						id: `add:${name}`,
@@ -489,8 +527,7 @@ export const makeDesigns = (
 					}
 					return name
 				}
-				opened(sql, id)
-				let last = layersIn(canvasOf(sql, id), home).at(-1)?.place ?? ""
+				let last = layersIn(canvas, home).at(-1)?.place ?? ""
 				const tops = drawn.map((layer) => {
 					last = placeBetween(last, null)
 					return add(layer, home, last)

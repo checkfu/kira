@@ -1,6 +1,7 @@
 import {
 	checkStyle,
 	CONTENT_LIMIT,
+	DRAWN_APART,
 	layersIn,
 	loadsNothing,
 	NAME_LIMIT,
@@ -611,6 +612,47 @@ export interface Drawn {
 	readonly content: string
 	readonly styles: ReadonlyMap<string, string>
 	readonly inside: ReadonlyArray<Drawn>
+	/**
+	 * A frame written as an instance (data-instance-of): the component it was drawn as, and its
+	 * words for each of the component's texts, by the text's id. Drawn where that component is,
+	 * it is an instance again; anywhere else it is the copy `inside` holds.
+	 */
+	readonly instance?: {
+		readonly of: string
+		readonly words: ReadonlyMap<string, string>
+	}
+}
+
+/**
+ * The words an instance was drawn with, from the texts written inside it: each under the
+ * instance's id, the drawn-apart mark and the component text's id. Texts of an instance nested
+ * deeper are that instance's, and left out.
+ */
+const instanceWords = (element: Element, instance: string): ReadonlyMap<string, string> => {
+	const words = new Map<string, string>()
+	const visit = (each: Element) => {
+		const id = each.attrs.get("data-layer") ?? ""
+		const text = id.startsWith(`${instance}${DRAWN_APART}`)
+			? id.slice(instance.length + DRAWN_APART.length)
+			: ""
+		if (each.attrs.get("data-kind") === "text" && text !== "" && !text.includes(DRAWN_APART)) {
+			const written = onlyWords(each)
+			if (written !== undefined) {
+				words.set(text, written)
+			}
+		}
+		for (const child of each.children) {
+			if (child._tag !== "Words") {
+				visit(child)
+			}
+		}
+	}
+	for (const child of element.children) {
+		if (child._tag !== "Words") {
+			visit(child)
+		}
+	}
+	return words
 }
 
 export interface Read {
@@ -745,7 +787,18 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		if (text !== undefined && text !== "") {
 			return [{ kind: "text", name, content: text.slice(0, CONTENT_LIMIT), styles, inside: [] }]
 		}
-		return [{ kind: "frame", name, content: "", styles, inside: element.children.flatMap(draw) }]
+		const of = element.attrs.get("data-instance-of") ?? ""
+		const id = element.attrs.get("data-layer") ?? ""
+		return [
+			{
+				kind: "frame",
+				name,
+				content: "",
+				styles,
+				inside: element.children.flatMap(draw),
+				...(of === "" ? {} : { instance: { of, words: instanceWords(element, id) } }),
+			},
+		]
 	}
 	const draw = (node: Node): ReadonlyArray<Drawn> =>
 		node._tag === "Words" ? loose(node.text) : layer(node)

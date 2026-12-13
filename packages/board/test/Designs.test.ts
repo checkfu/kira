@@ -556,6 +556,56 @@ describe("a design file", () => {
 		assert.throws(() => made.designs.paste("f", { parent: "card" }, "   ", ada(25), "p2"))
 	})
 
+	it("pastes a copied instance as an instance where its component is, and as a copy elsewhere", () => {
+		const made = board()
+		made.docs.create({ id: "g", kind: "design", title: "Elsewhere" }, ada(11), "create-g")
+		const use: Op = {
+			id: "o3",
+			_tag: "AddLayer",
+			layer: "use",
+			kind: "frame",
+			home: { page: FIRST_PAGE },
+			place: "j",
+			styles: { "padding-top": "4px" },
+		}
+		made.designs.edit(
+			"f",
+			0,
+			[
+				frame,
+				title,
+				use,
+				{ id: "o4", _tag: "SetLayer", layer: "card", slot: "component", value: "1" },
+				{ id: "o5", _tag: "SetLayer", layer: "use", slot: "master", value: "card" },
+				{ id: "o6", _tag: "SetLayer", layer: "use", slot: "content", value: '{"title":"Hi"}' },
+			],
+			ada(20),
+		)
+		const html = made.designs.html("f")[0]?.html ?? ""
+		const copied = /<div data-layer="use"[\s\S]*?<\/div>\s*<\/div>/u.exec(html)?.[0] ?? ""
+		assert.include(copied, 'data-instance-of="card"')
+		const pasted = made.designs.paste("f", { page: FIRST_PAGE }, copied, ada(21), "p1")
+		const again = made.designs
+			.edit("f", 0, [], ada(22))
+			.layers.find((layer) => layer.id === pasted.layers[0])
+		// an instance again: its own words and style, holding nothing of its own
+		assert.strictEqual(again?.master, "card")
+		assert.strictEqual(again?.content, '{"title":"Hi"}')
+		assert.deepStrictEqual(again?.styles, { "padding-top": "4px" })
+		assert.isFalse(
+			made.designs.edit("f", 0, [], ada(23)).layers.some((layer) => layer.parent === again?.id),
+		)
+		// in a design without that component it is a plain copy, its words as they were drawn
+		const there = made.designs.paste("g", { page: FIRST_PAGE }, copied, ada(24), "p2")
+		const layers = made.designs.edit("g", 0, [], ada(25)).layers
+		const top = layers.find((layer) => layer.id === there.layers[0])
+		assert.strictEqual(top?.master, null)
+		assert.deepStrictEqual(
+			layers.filter((layer) => layer.parent === top?.id).map((layer) => layer.content),
+			["Hi"],
+		)
+	})
+
 	it("hides and locks a layer, writes a hidden one as hidden, and brings a version back with both", () => {
 		const made = board()
 		made.designs.edit("f", 0, [frame, title], ada(20))
