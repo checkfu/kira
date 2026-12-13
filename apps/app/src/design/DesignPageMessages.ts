@@ -136,6 +136,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ToggledEachSide: { label: Schema.String },
 	/** the side's list of versions opened or closed */
 	ToggledVersions: { open: Schema.Boolean },
+	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
+	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
 })

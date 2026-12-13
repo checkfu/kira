@@ -22,6 +22,7 @@ import {
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
+import { FocusRow } from "../src/design/SidePanel.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -779,6 +780,26 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(inCard(), ["Hello there"])
+	})
+
+	it("goes along the layers list with up and down, picking each row and focusing it", async () => {
+		const { layer } = seeded()
+		const row = layerRow
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(row("Card"))
+			// down: the row under it, the text inside the card, is picked and takes the focus
+			yield* page.keydown(row("Card"), "ArrowDown")
+			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(row("Card")).toHaveAttribute("aria-pressed", "false")
+			yield* page.expectMount(row("Hello there"), FocusRow({ want: true }))
+			// the last row: down goes nowhere, and the key is not the canvas's
+			yield* page.keydown(row("Hello there"), "ArrowDown")
+			yield* page.expect(row("Hello there")).toHaveAttribute("aria-pressed", "true")
+			yield* page.keydown(row("Hello there"), "ArrowUp")
+			yield* page.expect(row("Card")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expectMount(row("Card"), FocusRow({ want: true }))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("answers the canvas's keys on a layer picked in the layers list", async () => {
