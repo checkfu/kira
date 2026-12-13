@@ -22,6 +22,8 @@ import { answeringFault } from "./Recover.ts"
  *   GET  /api/bots/chats/:id/feed        the chat's feed (server-sent events), after ?after=
  *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
  *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
+ *   GET  /api/bots/chats/:id/files       the files the bot left for its person
+ *   GET  /api/bots/chats/:id/files/:file one of them, to download
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
  *
@@ -31,7 +33,7 @@ import { answeringFault } from "./Recover.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"follow" | "message" | "interrupt" | "liveView" | "attach"
+	"follow" | "message" | "interrupt" | "liveView" | "attach" | "outputs" | "fileBytes"
 >
 
 /** The most pictures one message takes, and all their bytes together in base64: what the host takes. */
@@ -54,6 +56,8 @@ const MessageRequest = Schema.Struct({
 })
 const CHAT_ROUTE =
 	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files)$/u
+
+const FILE_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/files\/([0-9A-Za-z_-]{1,200})$/u
 
 /** The biggest file a chat takes. */
 export const FILE_BYTES_MOST = 20 * 1024 * 1024
@@ -247,7 +251,50 @@ export const makeBotRoutes = (
 			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
 		})
 
+	/** The files the chat's bot left for its person: what it saved under its outputs. */
+	const made = (id: string): Answer =>
+		Effect.gen(function* () {
+			const files = yield* checkfu.outputs(yield* Effect.flatMap(chatOf(id), runOf))
+			return HttpServerResponse.jsonUnsafe({ files }, { headers: { "cache-control": "no-store" } })
+		})
+
+	/**
+	 * One of those files, to download. Only a file the chat's bot left there, so an id is no key to
+	 * anything else on the host. Always saved, never shown: what a bot wrote is not run as a page
+	 * of Kira's.
+	 */
+	const download = (id: string, file: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const found = (yield* checkfu.outputs(run)).find((each) => each.id === file)
+			if (found === undefined) {
+				return yield* new Answered({ status: 404, message: "No such file" })
+			}
+			const bytes = yield* checkfu.fileBytes(found.id)
+			return HttpServerResponse.stream(
+				bytes.pipe(
+					Stream.catchCause((cause) =>
+						Stream.fromEffect(
+							Effect.logWarning(`bots: the download of ${found.name} broke`, cause),
+						).pipe(Stream.drain),
+					),
+				),
+				{
+					contentType: "application/octet-stream",
+					headers: {
+						"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(found.name)}`,
+						"x-content-type-options": "nosniff",
+						"cache-control": "private, no-store",
+					},
+				},
+			)
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
+		const [, chat = "", file] = FILE_ROUTE.exec(path) ?? []
+		if (file !== undefined) {
+			return method === "GET" ? download(chat, file) : undefined
+		}
 		const [, id = "", action] = CHAT_ROUTE.exec(path) ?? []
 		if (action === "feed" && method === "GET") {
 			return feed(id)
@@ -257,6 +304,9 @@ export const makeBotRoutes = (
 		}
 		if (action === "files" && method === "POST") {
 			return attach(id)
+		}
+		if (action === "files" && method === "GET") {
+			return made(id)
 		}
 		if (action === "live" && method === "POST") {
 			return live(id)

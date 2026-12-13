@@ -387,7 +387,7 @@ describe("a bot on the host", () => {
 					Effect.sync(() => {
 						const url = new URL(request.url)
 						for (const [key, value] of request.urlParams.params) {
-							url.searchParams.set(key, value)
+							url.searchParams.set(key, Redacted.isRedacted(value) ? Redacted.value(value) : value)
 						}
 						sent.push({
 							url: `${url.pathname}${url.search}`,

@@ -1,4 +1,4 @@
-import { Command } from "effect/ui"
+import { Command, Query } from "effect/ui"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
@@ -22,6 +22,45 @@ export class ChatFeed extends Context.Service<
 		})),
 	)
 }
+
+/** A file a chat's bot left for its person. */
+export const BotFile = Schema.Struct({ id: Schema.String, name: Schema.String, size: Schema.Int })
+export type BotFile = typeof BotFile.Type
+
+/** Where a file a chat's bot made is downloaded from. */
+export const botFileHref = (chat: string, file: string) => `/api/bots/chats/${chat}/files/${file}`
+
+/**
+ * The files a chat's bot left for its person. Read again after each turn that ended: `turns`
+ * is how many have, and is only there to ask again.
+ */
+export class BotChatFiles extends Query.Service<BotChatFiles>()("kira/BotChatFiles", {
+	args: { id: Schema.String, turns: Schema.Int },
+	success: Schema.Array(BotFile),
+	error: Schema.String,
+	staleTime: "1 minute",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/bots/chats/${id}/files`),
+						Schema.Struct({ files: Schema.Array(BotFile) }),
+					).pipe(Effect.map(({ files }) => files)),
+		),
+	)
+}
+
+/** A file's size in a word: bytes, KB or MB. */
+export const sizeWord = (bytes: number) =>
+	bytes < 1024
+		? `${bytes} B`
+		: bytes < 1024 * 1024
+			? `${Math.round(bytes / 1024)} KB`
+			: `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
 /** The biggest file a chat takes: the server checks it again. */
 const FILE_BYTES_MOST = 20 * 1024 * 1024

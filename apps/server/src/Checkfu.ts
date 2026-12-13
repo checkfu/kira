@@ -427,6 +427,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 					"For a page that needs clicking, typing or signing in, use your browser: your person can watch it from the chat, and take over to sign in.",
 				]),
 		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
+		"To give your person a file (a report, a spreadsheet, a picture), save it under /mnt/session/outputs: it shows in the chat for them to download when your turn ends. Say its name.",
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
@@ -471,6 +472,13 @@ export interface HostTurn {
 	readonly asks: boolean /** when its run last started or stopped a turn, as the host said */
 	readonly at?: number
 }
+
+/** The files a session's agent saved for its person. */
+const Outputs = Schema.Struct({
+	files: Schema.Array(
+		Schema.Struct({ id: Schema.String, filename: Schema.String, size_bytes: Schema.Int }),
+	),
+})
 
 /** Where a session's agent finds the files its person attached, read only. */
 export const UPLOADS = "/mnt/session/uploads"
@@ -1224,6 +1232,25 @@ export const makeCheckfu = (
 				once?: string,
 			) => post(session, [userMessage(text, pictures)], once),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
+			/**
+			 * The files a session's agent left for its person, as last recorded: what it saved under
+			 * its outputs by the end of a turn.
+			 */
+			outputs: (session: string) =>
+				json(Outputs, HttpClientRequest.get(`/v1/sessions/${session}/outputs`)).pipe(
+					Effect.map(({ files }) =>
+						files.map((file) => ({ id: file.id, name: file.filename, size: file.size_bytes })),
+					),
+				),
+			/** A file's bytes, as the host streams them. */
+			fileBytes: (file: string) =>
+				send(HttpClientRequest.get(`/v1/files/${encodeURIComponent(file)}/content`)).pipe(
+					Effect.map((response) =>
+						response.stream.pipe(
+							Stream.mapError((error) => new CheckfuError({ status: 502, message: error.message })),
+						),
+					),
+				),
 			/**
 			 * Gives a session's agent a file to read: kept on the host for a while, and placed, read
 			 * only, in the session's uploads. Answers with where the agent finds it.

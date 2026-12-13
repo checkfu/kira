@@ -43,7 +43,11 @@ const setUp = () => {
 	board.hosted.attach(CHAT, "sesn_1", 5)
 	const sent: Array<{ run: string; text: string; pictures: ReadonlyArray<Picture> }> = []
 	const attached: Array<{ run: string; name: string; type: string; size: number }> = []
+	/** What the host says the chat's bot left for its person, and those files' bytes. */
+	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
 	const routes = makeBotRoutes(board, {
+		outputs: () => Effect.succeed(left),
+		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
 		attach: (run, file, folder) =>
 			Effect.sync(() => {
 				attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
@@ -178,7 +182,7 @@ describe("a chat's messages", () => {
 												[FILE_NAME_HEADER]: encodeURIComponent(name),
 												"content-type": type,
 											},
-											body: bytes,
+											body: new Blob([bytes.slice()]),
 										}),
 									),
 								),
@@ -208,6 +212,51 @@ describe("a chat's messages", () => {
 				)
 				assert.strictEqual((yield* send(BEN, "report.pdf", pdf)).status, 404)
 				assert.strictEqual(attached.length, 2)
+			}),
+	)
+
+	it.effect(
+		"list the files the bot left for its person, and hand over one of them, only to save",
+		() =>
+			Effect.gen(function* () {
+				const { routes } = setUp()
+				const get = (who: string, path: string) =>
+					Option.match(routes(path, "GET"), {
+						onNone: () => Effect.succeed({ status: 0, body: "", headers: new Headers() }),
+						onSome: (answered) =>
+							Effect.flatMap(
+								Effect.provideService(
+									answered,
+									HttpServerRequest.HttpServerRequest,
+									HttpServerRequest.fromWeb(
+										new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+									),
+								),
+								(response) =>
+									Effect.promise(async () => {
+										const web = HttpServerResponse.toWeb(response)
+										return { status: web.status, body: await web.text(), headers: web.headers }
+									}),
+							),
+					})
+				const files = `/api/bots/chats/${CHAT}/files`
+				assert.deepStrictEqual(
+					yield* Effect.map(get(ADA, files), (listed) => listed.body),
+					'{"files":[{"id":"file_out1","name":"sorted report.csv","size":12}]}',
+				)
+				const one = yield* get(ADA, `${files}/file_out1`)
+				assert.deepStrictEqual([one.status, one.body], [200, "bytes of file_out1"])
+				// saved, never shown: a file a bot wrote is not a page of Kira's
+				assert.strictEqual(one.headers.get("content-type"), "application/octet-stream")
+				assert.strictEqual(
+					one.headers.get("content-disposition"),
+					"attachment; filename*=UTF-8''sorted%20report.csv",
+				)
+				assert.strictEqual(one.headers.get("x-content-type-options"), "nosniff")
+				// a file the bot didn't leave here is not found, whatever is on the host; nor someone else's chat
+				assert.strictEqual((yield* get(ADA, `${files}/file_other`)).status, 404)
+				assert.strictEqual((yield* get(BEN, files)).status, 404)
+				assert.strictEqual((yield* get(BEN, `${files}/file_out1`)).status, 404)
 			}),
 	)
 
