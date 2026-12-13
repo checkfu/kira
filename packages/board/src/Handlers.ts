@@ -406,6 +406,12 @@ export const handlers = (
 			),
 		DesignRestore: ({ id, mark, key }, { headers }) =>
 			change("DesignRestore", headers, (actor) => board.designs.restore(id, mark, actor, key)),
+		WhiteboardGet: ({ id }, { headers }) =>
+			read("WhiteboardGet", headers, () => board.whiteboards.read(id)),
+		WhiteboardChange: ({ id, changes, key }, { headers }) =>
+			change("WhiteboardChange", headers, (actor) =>
+				board.whiteboards.change(id, changes, actor, key),
+			),
 		DocPurge: ({ id, key }, { headers }) =>
 			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
 

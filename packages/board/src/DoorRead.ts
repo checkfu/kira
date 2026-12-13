@@ -354,7 +354,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		// answered by the rule the board refuses by, so it never says yes where a write is refused
 		...(doc.kind === "doc" ? { writable: board.docs.writable(doc.id, call.actor) } : {}),
 		updatedAt: new Date(doc.updatedAt).toISOString(),
-		url: call.link(`/${doc.kind === "design" ? "design" : "doc"}/${doc.id}`),
+		url: call.link(`/${doc.kind}/${doc.id}`),
 	})
 
 	/** Where a message was said, as the door names it and as a person opens it; undefined once that is gone. */

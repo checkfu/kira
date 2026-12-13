@@ -130,6 +130,10 @@ export const REACH = {
 		notYet:
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",
 	},
+	WhiteboardGet: "read",
+	WhiteboardChange: {
+		notYet: "a whiteboard is drawn on in the app for now: the door has no commands for its shapes",
+	},
 	DocEdit: { act: ["DocRename", "DocMove", "DocSetProject", "DocArchive", "DocRestore"] },
 	DocSave: { act: ["DocWrite"] },
 	// a bot writes the text whole or block by block; the board turns either into ops on the same items

@@ -1,6 +1,5 @@
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { DocKind } from "@kira/board/Docs"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText } from "./Kira.ts"
@@ -41,11 +40,14 @@ const KINDS = {
 	},
 } as const
 
+/** The kinds this screen lists: a whiteboard has its own. */
+const Listed = Schema.Literals(["doc", "design"])
+
 /** Docs (or design files) with none open: where to start. With none yet it says so, and starts the first. */
 export const DocsPage = Html.component({
 	name: "DocsPage",
 	reads: { locale: localeSource },
-	props: Schema.Struct({ kind: DocKind }),
+	props: Schema.Struct({ kind: Listed }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DocsPageMessage,
 	queries: { docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) } },
