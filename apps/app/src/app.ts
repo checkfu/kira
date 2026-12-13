@@ -639,7 +639,8 @@ export const app = createApp({
 									// a phone's bar: the sections it has no room for, Settings and the account
 									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),
-									UndoKey(h, { key: "undo-key" }),
+									// a whiteboard's canvas takes back its own steps: the key is its own there
+									route._tag !== "Whiteboard" && UndoKey(h, { key: "undo-key" }),
 									Settings(h, {
 										key: "settings",
 										props: {
