@@ -60,10 +60,16 @@ const STATES = {
 		false,
 	],
 	// it has its run, and nothing has said yet how its agent stands: a run just started works
-	Started: [{ _tag: "Started", run: "r1" }, "working", "working", null, true],
+	Started: [{ _tag: "Started", run: "r1" }, "working", "working", "working", true],
 	// how its agent stood when the server last saw
 	Working: [{ _tag: "Working", run: "r1" }, "working", "working", "working", true],
-	Waiting: [{ _tag: "Waiting", run: "r1" }, "needs_you", "waits_on_them", "needs its person", true],
+	Waiting: [
+		{ _tag: "Waiting", run: "r1" },
+		"needs_you",
+		"waits_on_them",
+		"waiting on its person",
+		true,
+	],
 	Idle: [{ _tag: "Idle", run: "r1" }, "ready_for_you", "at_rest", "idle", true],
 	Ended: [{ _tag: "Ended", run: "r1" }, "ended", "ended", "ended", false],
 	// on a machine: the same marks and words as on the host
@@ -71,7 +77,7 @@ const STATES = {
 		{ _tag: "Terminal", terminal: "t7", standing: "waiting" },
 		"needs_you",
 		"waits_on_them",
-		"needs its person",
+		"waiting on its person",
 		true,
 	],
 	Closed: [{ _tag: "Closed", terminal: "t7" }, "ended", "ended", "ended", false],
@@ -80,7 +86,7 @@ const STATES = {
 		Extract<CodeLife, { readonly _tag: Tag }>,
 		Standing,
 		Standing,
-		string | null,
+		string,
 		boolean,
 	]
 }

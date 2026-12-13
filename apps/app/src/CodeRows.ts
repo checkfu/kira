@@ -1,4 +1,5 @@
-import { isGoing, isOver } from "@kira/board/CodeSessions"
+import { branchOf, isGoing, isOver } from "@kira/board/CodeSessions"
+import { repoName } from "@kira/board/Projects"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -270,41 +271,25 @@ export const rowOf = (
 	age: ageOf(session.updatedAt, now),
 })
 
-/** A session's life in a word or two, as a chip says it beside the session's name. */
-export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string | null => {
-	switch (life._tag) {
-		case "Starting": {
-			return "starting"
-		}
-		case "NotStarted": {
-			return "didn't start"
-		}
-		// it has its run, and nothing has said yet how its agent stands
-		case "Started": {
-			return null
-		}
-		case "Working": {
-			return "working"
-		}
-		case "Waiting": {
-			return "needs its person"
-		}
-		case "Idle": {
-			return "idle"
-		}
-		case "Ended": {
-			return endedWord(why).toLowerCase()
-		}
-		// on a machine: the same words for how its agent stands
-		case "Terminal": {
-			return life.standing === null
-				? null
-				: life.standing === "waiting"
-					? "needs its person"
-					: life.standing
-		}
-		case "Closed": {
-			return "ended"
-		}
-	}
-}
+/**
+ * How a session stands in a word or two, beside its name in a chip or a byline: the list's own
+ * words, lowercase. Said of the session whoever reads it: one that waits, waits on its person.
+ */
+export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string =>
+	wordsOf(standingOf({ life, endedWhy: why }, true))
+
+/** A standing's words as running text says them: the list's, lowercase. */
+export const wordsOf = (standing: Standing): string => SHOWN[standing].word.toLowerCase()
+
+/**
+ * Where a session's work goes, as far as Kira knows: on the host, its project's repository and
+ * the branch that is the session's own. Null with no repository; and on a machine, where the
+ * work is in a folder the machine keeps and Kira is not told which.
+ */
+export const worksIn = (
+	session: Pick<CodeSessionListed, "id" | "machine">,
+	repo: string | null | undefined,
+): { readonly repo: string; readonly branch: string; readonly href: string } | null =>
+	session.machine !== null || repo === null || repo === undefined
+		? null
+		: { repo: repoName(repo), branch: branchOf(session.id), href: repo }

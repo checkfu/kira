@@ -20,11 +20,13 @@ import {
 	FEED_GONE,
 	feedPlan,
 	retryOf,
+	stateWord,
 } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
+import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A hosted session's page on a real board in memory. The host is not here, so no feed
@@ -229,6 +231,13 @@ describe("A session that could not be read", () => {
 	})
 })
 
+/** A session as the byline reads it: its life, why it ended, and whether it is queued. */
+const of = (life: CodeLife, endedWhy: EndedWhy | null = null, waitsForSlot = false) => ({
+	life,
+	endedWhy,
+	waitsForSlot,
+})
+
 describe("A hosted session's page", () => {
 	it("says the agent is starting, shows what was asked, and names its model", async () => {
 		const { layer } = hosted(BEA, false)
@@ -253,6 +262,88 @@ describe("A hosted session's page", () => {
 			yield* TestHost.settle
 			assert.deepStrictEqual(told(), [["code_one", `Didn't start. ${why}`, "read"]])
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+
+	it("names what it runs on in its header: its project, the repository and its own branch, and its model", async () => {
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			const bea = person(BEA, Date.now())
+			board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "p1r")
+			board.code.edit("code_one", "project", null, "p1", bea, "e1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("link", { name: "Web" })).toExist()
+			const where = HtmlLocator.role("link", {
+				name: "Works in acme/web, on its own branch kira/code_one, on GitHub",
+			})
+			yield* page.expect(where).toHaveAttribute("href", "https://github.com/acme/web")
+			yield* page.expect(where).toHaveText("acme/web · kira/code_one")
+			yield* page.expect(Locator.text("Sonnet")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("names no repository or branch for a session whose project has none", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /Works in/u })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("says how it stands in the list's own words, with what the page knows of its feed", () => {
+		const idle = of({ _tag: "Idle", run: "r1" })
+		const waiting = of({ _tag: "Waiting", run: "r1" })
+		assert.deepStrictEqual(
+			[
+				// over: why, as the list says it
+				stateWord(of({ _tag: "Ended", run: "r1" }, "failed"), false, false, true),
+				stateWord(of({ _tag: "Ended", run: "r1" }, "finished"), false, false, false),
+				stateWord(of({ _tag: "Closed", terminal: "t1" }), false, false, true),
+				// not begun
+				stateWord(of({ _tag: "Starting" }), false, true, true),
+				stateWord(of({ _tag: "Starting" }, null, true), false, true, true),
+				stateWord(of({ _tag: "NotStarted", why: "refused" }), false, false, true),
+				// a start being tried again is work
+				stateWord(of({ _tag: "NotStarted", why: "refused" }), false, true, true),
+				// the feed says it is at work, whatever the server last heard
+				stateWord(idle, false, true, false),
+				// before its turns are read, the server's word; once read and quiet, it rests
+				stateWord(waiting, false, false, true),
+				stateWord(waiting, false, false, false),
+				// someone else's waits on them, and rests for them
+				stateWord(waiting, true, false, true),
+				stateWord(idle, true, false, false),
+				// on a machine: what its machine last said
+				stateWord(of({ _tag: "Terminal", terminal: "t1", standing: null }), false, false, true),
+				stateWord(of({ _tag: "Terminal", terminal: "t1", standing: "idle" }), false, false, true),
+			],
+			[
+				"failed",
+				"finished",
+				"ended",
+				"starting",
+				"queued",
+				"didn't start",
+				"working",
+				"working",
+				"needs you",
+				"ready for you",
+				"waiting on its person",
+				"idle",
+				"terminal open",
+				"ready for you",
+			],
+		)
 	})
 
 	it("says it waits for one of its person's running sessions to end, not that it is stuck", async () => {
@@ -1185,7 +1276,9 @@ describe("a session the host cannot say more of", () => {
 				.toExist()
 				.expect(reading)
 				.toBeAbsent()
-				.expect(Locator.text("This session failed: its run went away on the host."))
+				.expect(
+					Locator.text("This session failed: it stopped running on the host before it finished."),
+				)
 				.toExist()
 		})
 	})

@@ -4,7 +4,6 @@ import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { standingIn } from "@kira/board/CodeSessions"
-import { harnessLabel } from "./Code.ts"
 import { lifeWords } from "./CodeRows.ts"
 import { pullStanding } from "./IssuePullRequests.ts"
 import { CodeGet, Machines, TeamCodeSessions } from "./Kira.ts"
@@ -131,7 +130,7 @@ export const CodeChip = Html.component({
 					session === undefined
 						? ""
 						: [
-								lifeWords(session.life, session.endedWhy) ?? harnessLabel(session.harness),
+								lifeWords(session.life, session.endedWhy),
 								where === undefined ? null : `on ${where}`,
 							]
 								.filter((word) => typeof word === "string" && word !== "")

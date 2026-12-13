@@ -82,7 +82,7 @@ export const IssueCodeSessions = Html.component({
 										h.span.attrs(sx(quietList.title)).children(session.title || "Session"),
 										h.span
 											.attrs(sx(quietList.state))
-											.children(lifeWords(session.life, session.endedWhy) ?? ""),
+											.children(lifeWords(session.life, session.endedWhy)),
 									),
 							),
 					),
