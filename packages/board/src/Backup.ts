@@ -9,6 +9,9 @@ import type { Sql } from "./Sql.ts"
  * the backup, the way to move a workspace, and how one made by an older
  * version of Kira is brought in.
  *
+ * No key, token or secret is in it: a connection's credential lives in its bot's vault on the
+ * host, never in a table here (Backup.test.ts names every column a connection's tables have).
+ *
  * The index a search reads is not in it: the database rebuilds it as rows go in, from each
  * doc's title, text and words.
  */
@@ -46,6 +49,7 @@ export const TABLES = [
 	"design_fonts",
 	"design_text_styles",
 	"design_heads",
+	"design_versions",
 	"whiteboard_shapes",
 	"whiteboard_steps",
 	"data_tables",
@@ -69,6 +73,13 @@ export const TABLES = [
 	"hosted_bots",
 	"bot_tasks",
 	"bot_code",
+	"connections",
+	"connection_tools",
+	"standing_approvals",
+	"standing_uses",
+	"code_changes",
+	"code_change_checks",
+	"code_change_fixes",
 	"changes",
 ] as const
 
@@ -78,7 +89,8 @@ const WORD_INDEXES = ["doc_words", "issue_words", "message_words", "project_word
 )
 
 /**
- * The tables a backup leaves out, each with why. Every table the workspace has is in TABLES or
+ * The tables a backup leaves out, each with why: indexes, the database's own, and bookkeeping
+ * that begins again. What people made or set up is never here. Every table the workspace has is in TABLES or
  * here (Backup.test.ts): a new one is put in the backup or named here, never forgotten.
  */
 export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: string }> = [
@@ -102,22 +114,6 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "doc_heads", why: "a doc's open sitting: its counters begin again from the text" },
 	{ table: "doc_items", why: "a doc's blocks, made again from its text when it is next edited" },
 	{ table: "doc_ops", why: "the ops of a doc's open sitting: they go when the next begins" },
-	// Left out since before this list was kept, and not yet decided: each holds something a
-	// person or a host gave the workspace, so whether a backup should carry it is an open question.
-	{
-		table: "design_versions",
-		why: "not decided: the kept versions of a canvas, which undoing a design edit reads",
-	},
-	{
-		table: "connections",
-		why: "not decided: the outside servers a bot was given (no credential is here)",
-	},
-	{ table: "connection_tools", why: "not decided: the tools a person confirmed on a connection" },
-	{ table: "standing_approvals", why: "not decided: a bot's standing yes for a tool" },
-	{ table: "standing_uses", why: "not decided: the uses of a standing yes" },
-	{ table: "code_changes", why: "not decided: pull requests as the code host told of them" },
-	{ table: "code_change_checks", why: "not decided: a pull request's checks, as told" },
-	{ table: "code_change_fixes", why: "not decided: the issues a pull request says it fixes" },
 ]
 
 const Cell = Schema.Union([Schema.String, Schema.Finite, Schema.Null])
