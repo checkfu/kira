@@ -73,6 +73,7 @@ export const TABLES = [
 	"notice_causes",
 	"bot_mentions",
 	"hosted_bots",
+	"hosted_bot_keys",
 	"bot_tasks",
 	"bot_watches",
 	"bot_code",
@@ -108,6 +109,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "refusals", why: "the gate's log of refused commands: not history" },
 	{ table: "beats", why: "a count of readings that moved, for open pages: it starts again" },
 	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },
+	{
+		table: "hosted_vaults_gone",
+		why: "teammates' vaults the server has still to drop on the host: a chore, not content",
+	},
 	{ table: "code_says", why: "words waiting to be sent to a host: gone once sent" },
 	{
 		table: "bot_chat_files",

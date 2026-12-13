@@ -6,6 +6,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
+import { ownWork } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 // A suggestion is a batch of block edits held instead of applied: a bot says what it would
@@ -137,7 +138,16 @@ export const suggestionType = (sql: Sql): RecordType => ({
 	},
 	// its maker takes it back, or a person does for them
 	mayChange: (record, actor) => {
-		if (actor.kind !== "person" && actor.by !== record["by"]) {
+		if (
+			actor.kind !== "person" &&
+			!ownWork(
+				{
+					by: String(record["by"]),
+					for: typeof record["author"] === "string" ? record["author"] : null,
+				},
+				actor,
+			)
+		) {
 			throw refusal("NotYours", "Only a person, or whoever made the suggestion, takes it back.")
 		}
 	},
@@ -209,7 +219,7 @@ export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
 			sql.atomically(() => {
 				const before = get(given.id)
 				if (before !== undefined) {
-					if (before.by === actor.by && before.doc === given.doc) {
+					if (ownWork({ by: before.by, for: before.author }, actor) && before.doc === given.doc) {
 						return before
 					}
 					throw refusal("IdTaken")
@@ -329,7 +339,10 @@ export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
 		reject: (id: string, i: number, actor: Actor): Suggestion =>
 			sql.atomically(() => {
 				const suggestion = existing(id)
-				if (actor.kind !== "person" && actor.by !== suggestion.by) {
+				if (
+					actor.kind !== "person" &&
+					!ownWork({ by: suggestion.by, for: suggestion.author }, actor)
+				) {
 					throw refusal(
 						"NotYours",
 						"Only a person, or whoever made the suggestion, rejects its changes.",
@@ -347,7 +360,7 @@ export const makeSuggestions = (sql: Sql, docs: Docs, records: Records) => {
 		withdraw: (id: string, actor: Actor): Suggestion =>
 			sql.atomically(() => {
 				const suggestion = existing(id)
-				if (actor.by !== suggestion.by) {
+				if (!ownWork({ by: suggestion.by, for: suggestion.author }, actor)) {
 					throw refusal("NotYours", "Only whoever made a suggestion withdraws it.")
 				}
 				if (suggestion.state === "settled") {

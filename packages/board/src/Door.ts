@@ -32,6 +32,7 @@ import {
 	COMMANDS,
 	MANY,
 	NEXT_STEP,
+	PERSONS_ONLY,
 	decode,
 	mentionsWaiting,
 	saidOf,
@@ -556,14 +557,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 				marked: call.actor.outside === true,
 				// messages that name it and it has not read
 				mentions: mentionsOf(call),
-				// its own memory, whole: what it chose to keep from one session to the next
-				memory: memoryLine(
-					board.docs.remember(
-						call.actor.by,
-						board.bots.get(call.actor.by)?.client ?? "Bot",
-						call.actor.at,
-					),
-				),
+				// its own memory, whole: what it chose to keep from one session to the next. A shared
+				// bot's is its person's: in a teammate's chat it brings none of it
+				memory: board.hosted.teammate(call.actor.by, person)
+					? null
+					: memoryLine(
+							board.docs.remember(
+								call.actor.by,
+								board.bots.get(call.actor.by)?.client ?? "Bot",
+								call.actor.at,
+							),
+						),
 				// a bot that lives in Kira: what it does on its own for its person, on a schedule
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
@@ -853,6 +857,17 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const result: Done =
 				ran === undefined
 					? noting(given.command, call, () => {
+							// a shared bot in a teammate's chat acts for them, and never sets up what runs later
+							// as its person's
+							if (
+								PERSONS_ONLY.has(given.command) &&
+								board.hosted.teammate(call.actor.by, call.actor.for ?? call.actor.by)
+							) {
+								throw refusal(
+									"NotYours",
+									`${board.botName(call.actor.by) ?? "This bot"} is shared with you by its person: only they set its tasks, watches and automations.`,
+								)
+							}
 							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
 							admitCommand(
 								given.command,

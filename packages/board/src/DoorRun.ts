@@ -1448,7 +1448,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				const start = Date.parse(`${utcDayOf(call.actor.at)}T00:00:00.000Z`)
 				const ran = undoLines(
 					board.records,
-					board.standingBy(call.actor.by, start, start + 86_400_000),
+					// what it changed for the person it acts for now: a shared bot's other people's are theirs
+					board
+						.standingBy(call.actor.by, start, start + 86_400_000)
+						.filter((line) => line.for === call.actor.for),
 					call.actor,
 					key,
 				)
@@ -1463,7 +1466,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				if (
 					call.actor.kind === "agent" &&
 					line !== undefined &&
-					(line.by !== call.actor.by || utcDayOf(line.at) !== utcDayOf(call.actor.at))
+					(line.by !== call.actor.by ||
+						// a shared bot's change for another person is that person's to undo
+						line.for !== call.actor.for ||
+						utcDayOf(line.at) !== utcDayOf(call.actor.at))
 				) {
 					throw refusal(
 						"NotYours",

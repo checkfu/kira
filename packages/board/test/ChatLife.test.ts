@@ -76,6 +76,13 @@ const NOT_MOVES = {
 	ownChat: "a read of the caller's chat",
 	unstarted: "a read: the chats that wait for a run",
 	holdFile: "keeps a file for a chat that hasn't begun: no chat is there to move",
+	sharedWith: "a read: the bots teammates share",
+	keysWanted: "a read: teammates' keys the server has to make",
+	keyMade: "a teammate's door key was made: their key's own life, not the bot's or a chat's",
+	keyFailed: "a teammate's key wasn't made: their key's own life, not the bot's or a chat's",
+	vaultsGone: "a read: host vaults of keys that went",
+	vaultDropped: "a chore done on the host",
+	teammate: "a read: whether a person is a teammate of a bot",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

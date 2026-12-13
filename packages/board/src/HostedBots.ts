@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { BotId, ClientName, MAY_ACT_NOW } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { Bot } from "./Bots.ts"
@@ -47,6 +47,8 @@ export const HostedBotChanges = Schema.Struct({
 	model: Schema.optional(Schema.NullOr(Model)),
 	/** Whether teammates may copy it as a template. */
 	offered: Schema.optional(Schema.Boolean),
+	/** Whether every member may chat with it, each in chats of their own, it acting for them. */
+	shared: Schema.optional(Schema.Boolean),
 })
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
@@ -73,6 +75,8 @@ export const HostedBot = Schema.Struct({
 	paused: Schema.Boolean,
 	/** Whether its person offers it to teammates as a template to copy. */
 	offered: Schema.Boolean,
+	/** Whether its person shares it: every member chats with it in chats of their own. */
+	shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type HostedBot = typeof HostedBot.Type
 
@@ -276,9 +280,10 @@ const BotRow = Schema.Struct({
 	mayWrite: Flag,
 	offered: Flag,
 	paused: Flag,
+	shared: Flag,
 })
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
-	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -351,6 +356,7 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	mayWrite: row.mayWrite === 1,
 	paused: row.paused === 1,
 	offered: row.offered === 1,
+	shared: row.shared === 1,
 })
 
 const ChatRow = Schema.Struct({
@@ -389,6 +395,20 @@ export const makeHostedBots = (
 			throw refusal("NotFound")
 		}
 		if (found.owner !== emailOf(actor.by)) {
+			throw refusal("NotYours")
+		}
+		return found
+	}
+	/**
+	 * A bot a member may chat with: their own, or one its person shares, whose every teammate
+	 * chats with it in chats of their own. Changing it stays its person's (`own`).
+	 */
+	const mayChat = (id: string, actor: Actor) => {
+		const found = live(id)
+		if (found === undefined) {
+			throw refusal("NotFound")
+		}
+		if (found.owner !== emailOf(actor.by) && (found.shared !== 1 || !people.has(actor.by))) {
 			throw refusal("NotYours")
 		}
 		return found
@@ -487,6 +507,10 @@ export const makeHostedBots = (
 				if (edit.offered !== undefined) {
 					sql.run("UPDATE hosted_bots SET offered = ? WHERE bot = ?", edit.offered ? 1 : 0, id)
 				}
+				// unshared, every teammate's key goes in this write (a trigger), and their chats rest
+				if (edit.shared !== undefined) {
+					sql.run("UPDATE hosted_bots SET shared = ? WHERE bot = ?", edit.shared ? 1 : 0, id)
+				}
 				return get(id) ?? shownBot(before)
 			}),
 
@@ -507,6 +531,15 @@ export const makeHostedBots = (
 				sql,
 				BotRow,
 				`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
+				emailOf(person),
+			).map(shownBot),
+
+		/** The bots teammates share, to anyone but their own person: newest first. */
+		sharedWith: (person: string): ReadonlyArray<HostedBot> =>
+			rows(
+				sql,
+				BotRow,
+				`${BOT_SELECT} WHERE h.shared = 1 AND b.owner <> ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
 			).map(shownBot),
 
@@ -589,10 +622,77 @@ export const makeHostedBots = (
 				sql,
 				Schema.Struct({ bot: BotId, person: Email }),
 				`SELECT h.bot, b.owner AS person FROM hosted_bots h JOIN bots b ON b.id = h.bot
-				WHERE h.key_digest = ? AND b.connected = 1`,
+				WHERE h.key_digest = ?1 AND b.connected = 1
+				UNION ALL
+				-- a teammate's key acts for that teammate, only while the bot is shared and both are members
+				SELECT k.bot, k.person FROM hosted_bot_keys k
+				JOIN hosted_bots h ON h.bot = k.bot JOIN bots b ON b.id = k.bot
+				JOIN people p ON p.email = k.person JOIN people o ON o.email = b.owner
+				WHERE k.key_digest = ?1 AND h.shared = 1 AND b.connected = 1
+					AND p.state = 'active' AND o.state = 'active'
+				LIMIT 1`,
 				keyDigest,
 			)
 			return found
+		},
+
+		/**
+		 * Teammates' door keys still to make on the host, oldest first: a key and a vault each, for a
+		 * shared bot the host has made. The server's work, as `work` is for bots.
+		 */
+		keysWanted: (take: number): ReadonlyArray<{ readonly bot: string; readonly person: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ bot: BotId, person: Email }),
+				`SELECT k.bot, k.person FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
+				JOIN bots b ON b.id = k.bot
+				WHERE k.key_digest IS NULL AND k.failure IS NULL AND h.shared = 1 AND b.connected = 1
+					AND h.agent IS NOT NULL
+				ORDER BY k.created_at, k.bot, k.person LIMIT ?`,
+				take,
+			),
+
+		/** A teammate's key was made on the host: the vault holding it, and its digest. Once. */
+		keyMade: (bot: string, person: string, made: { vault: string; keyDigest: string }) => {
+			sql.run(
+				`UPDATE hosted_bot_keys SET vault = ?, key_digest = ?, failure = NULL
+				WHERE bot = ? AND person = ? AND key_digest IS NULL`,
+				made.vault,
+				made.keyDigest,
+				bot,
+				emailOf(person),
+			)
+			beat()
+		},
+
+		/** The host would not make a teammate's key: their chats say why until it is tried again. */
+		keyFailed: (bot: string, person: string, why: string) => {
+			sql.run(
+				"UPDATE hosted_bot_keys SET failure = ? WHERE bot = ? AND person = ? AND key_digest IS NULL",
+				why,
+				bot,
+				emailOf(person),
+			)
+			beat()
+		},
+
+		/** Vaults of keys that went, for the server to drop on the host; `vaultDropped` when done. */
+		vaultsGone: (take: number): ReadonlyArray<string> =>
+			rows(
+				sql,
+				Schema.Struct({ vault: Schema.String }),
+				"SELECT vault FROM hosted_vaults_gone ORDER BY vault LIMIT ?",
+				take,
+			).map((row) => row.vault),
+
+		vaultDropped: (vault: string) => {
+			sql.run("DELETE FROM hosted_vaults_gone WHERE vault = ?", vault)
+		},
+
+		/** Whether a person chats with this bot as a teammate, not as its person. */
+		teammate: (bot: string, person: string): boolean => {
+			const found = row(bot)
+			return found !== undefined && found.owner !== emailOf(person)
 		},
 
 		chat,
@@ -657,7 +757,16 @@ export const makeHostedBots = (
 					}
 					return before
 				}
-				own(input.bot, actor)
+				const bot = mayChat(input.bot, actor)
+				// a teammate's chat waits for a door key of their own: asked for here, made by the server
+				if (bot.owner !== emailOf(actor.by)) {
+					sql.run(
+						"INSERT OR IGNORE INTO hosted_bot_keys (bot, person, created_at) VALUES (?, ?, ?)",
+						input.bot,
+						emailOf(actor.by),
+						actor.at,
+					)
+				}
 				// a zone the clock doesn't know is not kept; the chat starts all the same
 				if (input.zone !== undefined && isZone(input.zone)) {
 					sql.run(
@@ -703,8 +812,9 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				ChatRow,
-				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE b.connected = 1)
-				AND owner = ? ORDER BY updated_at DESC, id LIMIT ?`,
+				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
+					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
+				AND owner = ?1 ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
 			).map(shownChat),
@@ -712,10 +822,13 @@ export const makeHostedBots = (
 		/** A chat its person may talk in: theirs, with a bot still here. */
 		ownChat: (id: string, actor: Actor): BotChat => {
 			const found = chat(id)
+			const bot = found === undefined ? undefined : live(found.bot)
 			if (
 				found === undefined ||
+				bot === undefined ||
 				found.person !== emailOf(actor.by) ||
-				live(found.bot) === undefined
+				// a teammate talks with a bot only while its person shares it
+				(bot.owner !== found.person && bot.shared !== 1)
 			) {
 				throw refusal("NotFound")
 			}
@@ -734,9 +847,13 @@ export const makeHostedBots = (
 					model: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.created_at AS createdAt,
-					c.updated_at AS updatedAt, c.prompt AS first, h.agent, h.vault, h.model
+					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
+					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
+				LEFT JOIN hosted_bot_keys k ON k.bot = c.bot AND k.person = c.owner
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
+					-- a teammate's chat starts on their own key, never its person's: once it is made
+					AND (c.owner = b.owner OR (h.shared = 1 AND k.key_digest IS NOT NULL AND k.vault IS NOT NULL))
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
 			).map(({ first, agent, vault, model, ...found }) => ({
