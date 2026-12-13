@@ -133,7 +133,7 @@ export const rowOf = (
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
-	// the model says what runs it; an old session from a person's machine, its coding tool
+	// on the host the model says what runs it; on a machine, its coding tool
 	branch:
 		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
 	href: codeSessionHref(session.id),

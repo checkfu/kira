@@ -4,25 +4,35 @@ import * as stylex from "@stylexjs/stylex"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
 import { repoName, vaultsOf } from "@kira/board/Projects"
-import { modelLabel } from "./Code.ts"
+import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
-import { failureText, liveProjectsOf, Projects } from "./Kira.ts"
+import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
 import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// Starting a session: what to ask and in which project. It runs on the agents' host, on a model
-// the workspace's keys can run. With no host set up, this says so.
+// Starting a session: what to ask, in which project, and where it runs: on the agents' host,
+// on a model the workspace's keys can run, or on a machine of your own with a coding tool signed
+// in there. With no host set up and no machine online, this says how to connect one.
 
-/** The one agent the picker names: the host's. */
+/** The "Runs on" choice that is no machine. */
 const HOST = "host"
+
+type Mine = { readonly id: string; readonly name: string; readonly online: boolean }
+
+/** The machine a session starts on: the one picked while it is online, or your first online one. */
+const machineOf = (mine: ReadonlyArray<Mine>, picked: string | null) =>
+	mine.find((machine) => machine.online && machine.id === picked) ??
+	mine.find((machine) => machine.online)
 
 const styles = stylex.create({
 	tools: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
@@ -32,7 +42,7 @@ const styles = stylex.create({
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
 })
 
-/** What a session is filed under and what runs it, in a composer's tools: the project, the model. */
+/** Where a session starts and what runs it, in a composer's tools: the machine, the project, the tool. */
 const pickers = <M>(
 	h: Html.H<M>,
 	options: {
@@ -42,41 +52,107 @@ const pickers = <M>(
 			readonly repo: string | null
 		}>
 		readonly project: string | null
-		readonly picked: (model: string) => M
+		readonly harness: MachineHarness
+		readonly picked: (choice: { readonly harness: string; readonly model: string }) => M
 		readonly pickedProject: (project: string | null) => M
-		/** The models the host can run. */
+		/** The caller's own machines, and which are reachable now. */
+		readonly machines: ReadonlyArray<Mine>
+		/** The machine to run on; null when it runs on the host. */
+		readonly machine: Mine | null
+		readonly pickedMachine: (machine: string) => M
+		/** The models the host can run; none when no host is set up. */
 		readonly models: ReadonlyArray<string>
-		/** The model picked; null takes the first. */
+		/** The model picked, when it runs on the host. */
 		readonly model: string | null
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
+		Menu(h, {
+			key: "where",
+			props: {
+				label: options.machine?.name ?? "Kira's host",
+				title: "Runs on",
+				emphasis: "ghost",
+				size: "sm",
+				entries: [
+					{
+						_tag: "Radio",
+						group: "where",
+						label: "Runs on",
+						value: options.machine?.id ?? HOST,
+						options: [
+							...(options.models.length === 0
+								? []
+								: [
+										{
+											value: HOST,
+											label: "Kira's host",
+											description: "In the cloud, on the workspace's model keys",
+										},
+									]),
+							...options.machines.map((machine) => ({
+								value: machine.id,
+								label: machine.name,
+								description: machine.online
+									? "Your machine, on the coding tools signed in there"
+									: "Your machine · offline",
+								...(machine.online ? {} : { disabled: true }),
+							})),
+						],
+					},
+				],
+			},
+			onEmit: only({
+				RequestedPickRadio: ({ value }) => options.pickedMachine(value),
+			}),
+		}),
 		EnvironmentPicker(h, {
 			key: "project",
 			allowNone: true,
 			value: options.project,
-			// each says the repository its sessions work on; all run in one place
-			environments: options.projects.map((p) => ({
-				id: p.id,
-				name: p.title,
-				repo: p.repo === null ? "No repository" : repoName(p.repo),
-				location: "cloud" as const,
-			})),
-			showWhere: false,
-			devices: [],
+			// the project a session is filed under: it runs on the machine picked, like any other
+			// each says the repository its sessions work on; on Kira's host all run in one place
+			environments: options.projects.map((p) => {
+				const repo = p.repo === null ? "No repository" : repoName(p.repo)
+				return options.machine === null
+					? { id: p.id, name: p.title, repo, location: "cloud" as const }
+					: {
+							id: p.id,
+							name: p.title,
+							repo,
+							location: "device" as const,
+							device: options.machine.id,
+						}
+			}),
+			showWhere: options.machine !== null,
+			devices: options.machine === null ? [] : [options.machine],
 			onChange: options.pickedProject,
 		}),
-		AgentPicker(h, {
-			key: "model",
-			models: options.models.map((id) => ({ id, name: modelLabel(id) })),
-			value: {
-				harness: HOST,
-				model: options.model ?? options.models[0] ?? "",
-				effort: "default",
-				fast: false,
-			},
-			onChange: (choice) => options.picked(choice.model),
-		}),
+		options.machine === null
+			? AgentPicker(h, {
+					key: "model",
+					models: options.models.map((id) => ({ id, name: modelLabel(id) })),
+					value: {
+						harness: HOST,
+						model: options.model ?? options.models[0] ?? "",
+						effort: "default",
+						fast: false,
+					},
+					onChange: (choice) => options.picked(choice),
+				})
+			: AgentPicker(h, {
+					key: "agent",
+					agents: HARNESSES.map((x) => ({ id: x.id, name: x.label })),
+					// the tool picks its own model on the machine: the button names the tool
+					models: [{ id: options.harness, name: harnessLabel(options.harness) }],
+					value: {
+						harness: options.harness,
+						model: options.harness,
+						effort: "default",
+						fast: false,
+					},
+					onChange: (choice) => options.picked(choice),
+				}),
 	)
 
 /** A message a session starts from: its words, and who wrote it and where, as a thread says it. */
@@ -103,7 +179,8 @@ export type StartIssue = typeof StartIssue.Type
 
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
-	PickedModel: { model: Schema.String },
+	PickedAgent: { harness: Schema.String, model: Schema.String },
+	PickedMachine: { machine: Schema.String },
 	Sent: { text: Schema.String, request: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
@@ -123,9 +200,27 @@ const answered = Command.match({
 		StartSessionMessage.Answered({ id: null, error: failureText(failure) }),
 })
 
+/** Your own machines, and which are reachable now. Only they run your sessions. */
+const mineOf = (queries: {
+	readonly me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>
+	readonly machines: AsyncResult.AsyncResult<
+		ReadonlyArray<Mine & { readonly owner: string }>,
+		unknown
+	>
+}): ReadonlyArray<Mine> => {
+	const me = Option.getOrUndefined(AsyncResult.value(queries.me))
+	return Option.getOrElse(AsyncResult.value(queries.machines), () => [])
+		.filter((machine) => machine.owner === me?.email)
+		.map(({ id, name, online }) => ({ id, name, online }))
+}
+
 /** The models the host can run; none while unread, or when no host is set up. */
 const modelsOf = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(models), (): ReadonlyArray<string> => [])
+
+/** Whether a session runs on the host: it was picked, or nothing was and there is one. */
+const hosted = (picked: boolean | null, models: ReadonlyArray<string>) =>
+	models.length > 0 && picked !== false
 
 /** The composer a session starts from, or that nothing starts until the agents' host is connected. */
 export const StartSession = Html.component({
@@ -141,6 +236,11 @@ export const StartSession = Html.component({
 	// the pickers' words: Kira's, from the shell
 	reads: { locale: localeSource },
 	model: Schema.Struct({
+		harness: MachineHarness,
+		/** the machine picked; null takes your first online one */
+		machine: Schema.NullOr(Schema.String),
+		/** whether it runs on the host; null takes the host when there is one */
+		host: Schema.NullOr(Schema.Boolean),
 		/** the host's model picked; null takes its first */
 		model: Schema.NullOr(Schema.String),
 		outcome: Schema.NullOr(Outcome),
@@ -148,12 +248,17 @@ export const StartSession = Html.component({
 	message: StartSessionMessage,
 	events: StartSessionEvents,
 	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		machines: { query: Machines, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 	},
 })
 	.make({
 		init: () => ({
+			harness: "claude-code" as const,
+			machine: null,
+			host: null,
 			model: null,
 			outcome: null,
 		}),
@@ -161,26 +266,54 @@ export const StartSession = Html.component({
 			StartSessionMessage.match(message, {
 				PickedProject: ({ project }) =>
 					$.set($.model).emit(StartSessionEvents.PickedProject({ project })),
-				PickedModel: ({ model }) => $.evolve({ model }),
+				PickedAgent: ({ harness, model }) =>
+					harness === HOST
+						? $.evolve({ model })
+						: Schema.is(MachineHarness)(harness)
+							? $.evolve({ harness })
+							: $.model,
+				PickedMachine: ({ machine }) =>
+					machine === HOST ? $.evolve({ host: true }) : $.evolve({ machine, host: false }),
 				Sent: ({ text, request }) => {
-					const model = $.model.model ?? modelsOf($.queries.models)[0]
-					// sent with no host: only a session from an issue shows a composer then
-					return model === undefined
-						? $.evolve({
-								outcome: refused(
-									request,
-									"A session from an issue runs on the agents' host, and none is set up here.",
-								),
-							})
-						: $.evolve({ outcome: pending(request) }).run(
-								HostCode.make({
-									prompt: text,
-									project: $.props.project,
-									model,
-									askedIn: $.props.from?.id ?? null,
-									issue: $.props.issue?.id ?? null,
-								}).pipe(answered),
-							)
+					const models = modelsOf($.queries.models)
+					const issue = $.props.issue ?? null
+					// a session from an issue runs on the host, which tells it the issue
+					if (issue !== null || hosted($.model.host, models)) {
+						const model = $.model.model ?? models[0]
+						return model === undefined
+							? issue === null
+								? $.model
+								: $.evolve({
+										outcome: refused(
+											request,
+											"A session from an issue runs on the agents' host, and none is set up here.",
+										),
+									})
+							: $.evolve({ outcome: pending(request) }).run(
+									HostCode.make({
+										prompt: text,
+										project: $.props.project,
+										model,
+										askedIn: $.props.from?.id ?? null,
+										issue: issue?.id ?? null,
+									}).pipe(answered),
+								)
+					}
+					const machine = machineOf(mineOf($.queries), $.model.machine)
+					if (machine === undefined) {
+						return $.evolve({
+							outcome: refused(request, "None of your machines is online to run this."),
+						})
+					}
+					return $.evolve({ outcome: pending(request) }).run(
+						StartCode.make({
+							prompt: text,
+							project: $.props.project,
+							machine: machine.id,
+							harness: $.model.harness,
+							askedIn: $.props.from?.id ?? null,
+						}).pipe(answered),
+					)
 				},
 				Answered: ({ id, error }) => {
 					const request = $.model.outcome?.request ?? ""
@@ -190,14 +323,21 @@ export const StartSession = Html.component({
 				},
 			}),
 		view: (h, model) => {
+			const mine = mineOf(h.queries)
 			const models = modelsOf(h.queries.models)
 			const issue = h.props.issue ?? null
-			// until the host's models are read there is nothing to offer or to ask for
-			if (AsyncResult.isInitial(h.queries.models)) {
+			const onHost = issue !== null || hosted(model.host, models)
+			const machine = onHost ? null : machineOf(mine, model.machine)
+			// until your machines and the host's models are read there is nothing to offer or to ask for
+			if (
+				!AsyncResult.isSuccess(h.queries.machines) ||
+				!AsyncResult.isSuccess(h.queries.me) ||
+				AsyncResult.isInitial(h.queries.models)
+			) {
 				return h.div
 			}
 			// sessions run on the agents' host: until it is connected there is nothing to start
-			if (issue === null && models.length === 0) {
+			if (machine === undefined) {
 				return (
 					h.p
 						.attrs({ role: "status", ...sx(styles.note) })
@@ -258,32 +398,41 @@ export const StartSession = Html.component({
 						tools: pickers(h, {
 							projects: liveProjectsOf(h.queries.projects),
 							project: h.props.project,
-							picked: (id) => StartSessionMessage.PickedModel({ model: id }),
+							harness: model.harness,
+							picked: (choice) => StartSessionMessage.PickedAgent(choice),
 							pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
+							machines: mine,
+							machine,
 							models,
 							model: model.model,
+							pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
 						}),
 					},
 				}),
 				// said before the first word is typed: a session is the team's to read
 				h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
-					[
-						`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`,
-						// a project with a repository or vaults: starting lets the session push there, with their secrets
-						...liveProjectsOf(h.queries.projects).flatMap((project) =>
-							project.id === h.props.project
-								? [
-										...(project.repo === null ? [] : [pushesTo(project.repo)]),
-										...(project.vaults === null
-											? []
-											: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
-									]
-								: [],
-						),
-					].join(" "),
+					onHost
+						? [
+								`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`,
+								// a project with a repository or vaults: starting lets the session push there, with their secrets
+								...liveProjectsOf(h.queries.projects).flatMap((project) =>
+									project.id === h.props.project
+										? [
+												...(project.repo === null ? [] : [pushesTo(project.repo)]),
+												...(project.vaults === null
+													? []
+													: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+											]
+										: [],
+								),
+							].join(" ")
+						: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
 				),
 			)
 		},
 	})
 	// its ids come from the browser's crypto, which the app's own layer keeps to itself
-	.pipe(Component.provide(HostCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))
+	.pipe(
+		Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
+		Component.provide(HostCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
+	)

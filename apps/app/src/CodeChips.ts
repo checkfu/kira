@@ -13,7 +13,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A Code session's address written in a message draws as a chip: its name, and how
+// A Code session's or a machine's address written in a message draws as a chip: its name, and how
 // it stands right now. So a thread can point at a session and everyone sees whether it is working,
 // waiting on its person, or over, without opening it.
 
