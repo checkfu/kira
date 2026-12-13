@@ -250,7 +250,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("status", { name: "Reading the session" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("status", { name: "Ended" }))
-				.toHaveText(/This session has ended\. What it said and changed stays here\./u)
+				.toHaveText(/This session finished\. What it said and changed stays here\./u)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Start a new session" }))
 				.toHaveAttribute("href", "/code")
@@ -414,9 +414,9 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* page.expect(end).toBeAbsent()
-				// one that has ended says so where it says how it stands
+				// one that has ended says why where it says how it stands
 				if (run === "ended") {
-					yield* page.expect(Locator.text("ended")).toExist()
+					yield* page.expect(Locator.text("finished")).toExist()
 					yield* page.expect(Locator.text("ready for you")).toBeAbsent()
 				}
 			}).pipe(
