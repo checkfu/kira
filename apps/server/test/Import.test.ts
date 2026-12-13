@@ -258,6 +258,38 @@ describe("an import's start", () => {
 	)
 })
 
+describe("an import whose start dies after its key is held", () => {
+	it.effect("lets the key go: nothing else ever would", () =>
+		Effect.gen(function* () {
+			const { board, job, kept, rowsJob } = setUp()
+			const { source } = scripted()
+			const route = makeImportRoutes(
+				board,
+				job,
+				() => Option.some(source),
+				() => Effect.die("the scheduler is gone"),
+				rowsJob,
+			)
+			const exit = yield* Effect.exit(
+				Effect.provideService(
+					route,
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request("http://kira/api/imports/start", {
+							method: "POST",
+							headers: { "content-length": String(Buffer.byteLength(BODY)), [ACTOR_HEADER]: ADA },
+							body: BODY,
+						}),
+					),
+				),
+			)
+			// the fault is not hidden, and the key is not left behind
+			assert.strictEqual(exit._tag, "Failure")
+			assert.isFalse(kept.has(keyName("i1")))
+		}),
+	)
+})
+
 describe("an import's job", () => {
 	it.effect(
 		"offers, waits for the person's say, then reads every page once and lets the key go",

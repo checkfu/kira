@@ -55,6 +55,9 @@ const notInTime = new CheckfuError({
 	message: `The host did not answer within ${HOST_ANSWERS_WITHIN}.`,
 })
 
+/** How many pages of a list are followed: 100 items a page. */
+export const PAGES_MOST = 50
+
 const Page = <S extends Schema.Top>(item: S) =>
 	Schema.Struct({ data: Schema.Array(item), next_page: Schema.NullOr(Schema.String) })
 
@@ -554,7 +557,9 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const items: Array<S["Type"]> = []
 				let page: string | null = null
+				let pages = 0
 				do {
+					pages += 1
 					const request = HttpClientRequest.get(path).pipe(
 						HttpClientRequest.setUrlParams({ ...params, limit: "100" }),
 						page === null ? (r) => r : HttpClientRequest.setUrlParam("page", page),
@@ -565,7 +570,14 @@ export const makeCheckfu = (
 					} = yield* json(Page(item), request)
 					items.push(...result.data)
 					page = result.next_page
-				} while (page !== null)
+				} while (page !== null && pages < PAGES_MOST)
+				if (page !== null) {
+					// a host that always names a next page would be read for ever: what was read is
+					// answered, and it is said that there was more
+					yield* Effect.logWarning(
+						`host: ${path} has more than ${PAGES_MOST} pages; the rest were not read`,
+					)
+				}
 				return items
 			})
 

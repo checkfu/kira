@@ -122,18 +122,22 @@ export const makeImportRoutes = (
 			return say(409, "That import has already started.")
 		}
 		yield* job.begin(body.id, body.key)
-		if (body.source === TABLE_ROWS) {
-			// every row is checked before any is written: a bad file is refused whole, its first bad row named
-			const checked = yield* rows.check(body.id)
-			if (checked.why !== null) {
-				board.imports.finish(body.id, { why: checked.why }, at)
-				yield* job.forget(body.id)
-				return say(400, checked.why)
+		// From here the key is held. If the rest dies, nothing would ever let it go (its end a day
+		// on is only scheduled at the last step): it is let go here, and the fault goes on up.
+		return yield* Effect.gen(function* () {
+			if (body.source === TABLE_ROWS) {
+				// every row is checked before any is written: a bad file is refused whole, its first bad row named
+				const checked = yield* rows.check(body.id)
+				if (checked.why !== null) {
+					board.imports.finish(body.id, { why: checked.why }, at)
+					yield* job.forget(body.id)
+					return say(400, checked.why)
+				}
+				// rows ask nobody's say: starting it was the person's
+				board.imports.confirm(body.id, {}, [], admitted)
+				board.imports.progress(body.id, 0, checked.total)
 			}
-			// rows ask nobody's say: starting it was the person's
-			board.imports.confirm(body.id, {}, [], admitted)
-			board.imports.progress(body.id, 0, checked.total)
-		}
-		yield* started(body.id)
-		return HttpServerResponse.jsonUnsafe(board.imports.get(body.id) ?? outcome)
+			yield* started(body.id)
+			return HttpServerResponse.jsonUnsafe(board.imports.get(body.id) ?? outcome)
+		}).pipe(Effect.onError(() => job.forget(body.id)))
 	})
