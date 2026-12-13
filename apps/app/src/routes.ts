@@ -203,8 +203,6 @@ export const automationHref = (id: string) =>
 	AppRoute.print(AppRoute.Automation({ params: { id } }))
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
 
-/** A machine on the machines page: an address to link and to talk about. */
-
 export const codeSessionHref = (id: string) =>
 	AppRoute.print(AppRoute.CodeSession({ params: { id } }))
 

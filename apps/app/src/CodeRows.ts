@@ -88,7 +88,7 @@ export const readingOf = (
 		case "Ended": {
 			return { status: "stopped", activity: "Ended" }
 		}
-		// how its agent stood when the server last saw, as a machine's says how its agent stands
+		// how its agent stood when the server last saw
 		case "Hosted": {
 			return life.ended
 				? { status: "stopped", activity: endedWord(why) }
@@ -128,7 +128,7 @@ export const rowOf = (
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
-	// on the host the model says what runs it; on a machine, its coding tool
+	// the model says what runs it; an old session from a person's machine, its coding tool
 	branch:
 		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
 	href: codeSessionHref(session.id),
