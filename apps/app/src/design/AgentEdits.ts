@@ -22,6 +22,27 @@ const AgentEditsMessage = UiSchema.TaggedEnum({
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
 
+/**
+ * What was last asked of the board from here, an undo or a mark seen: nothing out, one out, or
+ * the last one refused and why. A new ask clears the refusal.
+ */
+export const Ask = UiSchema.TaggedEnum({
+	Idle: {},
+	Busy: {},
+	Failed: { error: Schema.String },
+})
+
+type Ask = typeof Ask.Type
+
+const busy = (ask: Ask) => ask._tag === "Busy"
+
+/** The state a new ask moves to, or null when one is already out: it is dropped. */
+export const begun = (ask: Ask): Ask | null => (busy(ask) ? null : Ask.Busy())
+
+/** The state an ask's answer moves to: nothing out, or refused and why. */
+export const ended = (error: string | null): Ask =>
+	error === null ? Ask.Idle() : Ask.Failed({ error })
+
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: 4 },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
@@ -41,7 +62,7 @@ export const AgentEdits = Html.component({
 		/** the canvas can't be changed here: nothing is offered to undo */
 		locked: Schema.Boolean,
 	}),
-	model: Schema.Struct({ busy: Schema.Boolean, error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({ ask: Ask }),
 	message: AgentEditsMessage,
 	queries: {
 		edits: { query: CanvasAgentEdits, args: ({ props }) => ({ id: props.id }) },
@@ -49,20 +70,23 @@ export const AgentEdits = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ busy: false, error: null }),
+	init: () => ({ ask: Ask.Idle() }),
 	update: ($, message) =>
 		AgentEditsMessage.match(message, {
-			ClickedUndo: ({ seq }) =>
-				$.model.busy
+			// one ask at a time: a press while one is out is dropped
+			ClickedUndo: ({ seq }) => {
+				const ask = begun($.model.ask)
+				return ask === null
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(UndoChange.make({ seq }).pipe(settled)),
-			ClickedSeen: ({ at }) =>
-				$.model.busy
+					: $.evolve({ ask }).run(UndoChange.make({ seq }).pipe(settled))
+			},
+			ClickedSeen: ({ at }) => {
+				const ask = begun($.model.ask)
+				return ask === null
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(
-							SeeAgentEdits.make({ id: $.props.id, at }).pipe(settled),
-						),
-			Settled: ({ error }) => $.evolve({ busy: false, error }),
+					: $.evolve({ ask }).run(SeeAgentEdits.make({ id: $.props.id, at }).pipe(settled))
+			},
+			Settled: ({ error }) => $.evolve({ ask: ended(error) }),
 		}),
 	view: (h, model) => {
 		const edits = Option.getOrElse(
@@ -84,13 +108,15 @@ export const AgentEdits = Html.component({
 			h.div.attrs(sx(styles.headed)).children(
 				h.h2.attrs(sx(side.heading)).children("Changed by bots"),
 				Button(h, { size: "sm", emphasis: "ghost" })
-					.attrs({ disabled: model.busy ? "" : undefined })
+					.attrs({ disabled: busy(model.ask) ? "" : undefined })
 					.on("click", AgentEditsMessage.ClickedSeen({ at: newest }))
 					.children("Mark seen"),
 			),
-			model.error === null
-				? h.div.attrs({ hidden: "" })
-				: InlineNotice(h, { tone: "danger", text: model.error }),
+			Ask.match(model.ask, {
+				Idle: () => h.div.attrs({ hidden: "" }),
+				Busy: () => h.div.attrs({ hidden: "" }),
+				Failed: ({ error }) => InlineNotice(h, { tone: "danger", text: error }),
+			}),
 			h.ul.attrs(sx(side.list)).children(
 				edits.map((edit) =>
 					h.li
@@ -116,7 +142,7 @@ export const AgentEdits = Html.component({
 									: Button(h, { size: "sm", emphasis: "ghost" })
 											.attrs({
 												"aria-label": `Undo ${edit.what}, ${shortWhen(edit.at)}`,
-												disabled: model.busy ? "" : undefined,
+												disabled: busy(model.ask) ? "" : undefined,
 											})
 											.on("click", AgentEditsMessage.ClickedUndo({ seq: edit.seq }))
 											.children("Undo"),
