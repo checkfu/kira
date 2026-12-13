@@ -220,6 +220,13 @@ export const storedAs = <A>(
 	)
 
 /** The tools' letters, as the shortcuts list names them (Keys.ts). */
+/** The ways to save the layer picked as a file, as the File menu and the layer's actions offer them. */
+export const SAVES = [
+	{ value: "png", label: "Save as PNG" },
+	{ value: "svg", label: "Save as SVG" },
+	{ value: "html", label: "Save as HTML" },
+] as const
+
 export const TOOL_KEYS = [
 	{ key: "f", kind: "frame" },
 	{ key: "t", kind: "text" },
