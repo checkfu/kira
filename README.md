@@ -83,6 +83,23 @@ The first call opens your browser. Cloudflare Access signs you in, and Kira asks
 
 On the page that asks, you choose whether it may change things or only read, and whether you trust it. What a bot you don't trust writes is marked as from outside, and the issues it files wait in Triage. Bots → Connected lists your bots, where you can pause one, change those choices, or disconnect it. Bots → Sessions shows what each changed, a day at a time, and can put it back.
 
+## Sessions on your own machine
+
+Code can run a session on a computer of yours instead of on the agents' host. That computer runs the connector, a small program in this repository (`apps/connector`), which lets Kira show and steer the coding sessions there. The coding tools run as you, on the sign-ins that machine already has (Claude Code, Codex), so no API key is needed and Kira is never given one.
+
+Code → Machines shows the two commands to copy: one installs herdr-core, which keeps the terminals alive on that machine, and one connects it. From a clone of this repository, the second is:
+
+```sh
+bun apps/connector/src/main.ts connect <door URL>
+```
+
+It prints an address to open in a browser; you sign in and say yes, and the machine is listed under Machines, where it can be disconnected. After that, `bun apps/connector/src/main.ts run` uses the sign-in it kept.
+
+- Sessions start in the folder the connector was run from, or the one named with `--dir <folder>`. `--name <name>` names the machine.
+- `bun apps/connector/src/main.ts folder "<project name>" <folder>` keeps a folder on that machine for one project: its sessions start there.
+- `--claude-model <model>` and `--codex-model <model>` start that tool on that model, a cheaper one say. Left out, each tool picks its own.
+- A container is connected the same way: run the same commands inside it, with the coding tools signed in there. Its browser is on another computer, so the sign-in ends on a page that will not open: paste that page's address back into the connector, as it asks.
+
 ## How it is built
 
 - `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: issues, projects, people, bots, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what a bot can ask and do.
