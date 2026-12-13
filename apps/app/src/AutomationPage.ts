@@ -12,6 +12,7 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
+import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
@@ -85,6 +86,18 @@ const styles = stylex.create({
 		borderBlockEnd: `1px solid ${color.line}`,
 	},
 	stepWords: { display: "flex", flexDirection: "column", gap: 2, fontSize: font.sm },
+	// a step as it reads in order: its line, then what it fills in and what is wrong with it
+	step: {
+		listStyle: "none",
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		paddingBlock: space.xs,
+		fontSize: font.sm,
+	},
+	stepLine: { display: "flex", alignItems: "baseline", gap: space.sm, minWidth: 0 },
+	via: { flexShrink: 0, color: color.muted, fontStyle: "italic" },
+	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	actions: { display: "flex", gap: space.sm },
 	editor: {
 		minBlockSize: 280,
@@ -93,6 +106,16 @@ const styles = stylex.create({
 		borderRadius: corner.control,
 	},
 })
+
+/** A step sits further in for each branch, loop or path it is in: four levels at most. */
+const indent = stylex.create({
+	d0: { paddingInlineStart: 0 },
+	d1: { paddingInlineStart: 20 },
+	d2: { paddingInlineStart: 40 },
+	d3: { paddingInlineStart: 60 },
+	d4: { paddingInlineStart: 80 },
+})
+const DEPTH = [indent.d0, indent.d1, indent.d2, indent.d3, indent.d4]
 
 /** How a trigger reads. */
 const triggerWords = (trigger: Trigger): string => {
@@ -570,23 +593,52 @@ export const AutomationPage = Html.component({
 									latest.problems.length > 0 &&
 										InlineNotice(h, {
 											tone: "danger",
-											text: `It can't be turned on yet: ${latest.problems
-												.map((problem) =>
-													problem.step === null ? problem.why : `${problem.step}: ${problem.why}`,
-												)
-												.join(" ")}`,
+											// what is wrong with a step is said on the step, below
+											text: `It can't be turned on yet: ${
+												latest.problems
+													.filter((problem) => problem.step === null)
+													.map((problem) => problem.why)
+													.join(" ") ||
+												`${latest.problems.length} ${latest.problems.length === 1 ? "step needs" : "steps need"} fixing.`
+											}`,
 										}),
+									h.p
+										.attrs(sx(styles.note))
+										.children(`Starts ${triggerWords(latest.definition.trigger)}.`),
 									h.ol.attrs({ "aria-label": "Steps", ...sx(styles.list) }).children(
-										Object.entries(latest.definition.steps).map(([name, step]) =>
-											h.li
+										stepsInOrder(latest.definition).map(({ name, step, depth, via }) => {
+											const filled = filledIn(step)
+											const wrong = latest.problems.filter((problem) => problem.step === name)
+											return h.li
 												.key(name)
-												.attrs(sx(styles.item))
+												.attrs({
+													"aria-label": name,
+													...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
+												})
 												.children(
-													h.span.attrs(sx(styles.name)).children(name),
-													h.span.attrs(sx(styles.kind)).children(step.kind),
-													h.span.attrs(sx(styles.summary)).children(stepWords(step)),
-												),
-										),
+													h.span
+														.attrs(sx(styles.stepLine))
+														.children(
+															via !== null && h.span.attrs(sx(styles.via)).children(`${via} →`),
+															h.span.attrs(sx(styles.name)).children(name),
+															h.span.attrs(sx(styles.kind)).children(step.kind),
+															h.span.attrs(sx(styles.summary)).children(stepWords(step)),
+														),
+													h.span
+														.attrs(sx(styles.note))
+														.children(
+															filled.length === 0
+																? "Every input is fixed"
+																: `Filled in at run time: ${filled.join(", ")}`,
+														),
+													wrong.map((problem, at) =>
+														h.p
+															.key(String(at))
+															.attrs({ role: "alert", ...sx(styles.problem) })
+															.children(problem.why),
+													),
+												)
+										}),
 									),
 									h.div.attrs(sx(styles.actions)).children(
 										Button(h, { size: "sm", emphasis: "ghost" })
