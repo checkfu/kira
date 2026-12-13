@@ -1,4 +1,5 @@
 import { shownOutput } from "@kira/board/AutomationGraph"
+import { ranStep } from "@kira/board/AutomationTrace"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
@@ -91,13 +92,25 @@ export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
 			onSome: (output) => [{ step: step.node, would: output.would_send ?? null }],
 		}),
 	)
-/** A run's steps as a person reads them: what went wrong at each, and what it gave back, shown safely. */
+/**
+ * A run's steps as the host ran them: what went wrong at each, what it gave back, shown safely, how
+ * long it took and which way it went. The host keeps no step's filled-in input, so none is given.
+ */
 export const traceOf = (run: CheckfuRun): ReadonlyArray<TraceStep> =>
-	run.steps.map((step) => ({
-		step: step.node,
-		failed: step.error?.message ?? null,
-		output: step.output === undefined ? null : shownOutput(step.output),
-	}))
+	run.steps.map((step) => {
+		const tokens = (step.input_tokens ?? 0) + (step.guard?.input_tokens ?? 0)
+		return ranStep({
+			step: step.node,
+			failed: step.error?.message ?? null,
+			output: step.output === undefined ? null : shownOutput(step.output),
+			tookMs:
+				step.started_at === undefined || step.finished_at === undefined
+					? null
+					: Math.max(0, Math.round(step.finished_at - step.started_at)),
+			tokens: tokens > 0 ? Math.round(tokens) : null,
+			went: step.exit ?? null,
+		})
+	})
 /** The step a run failed at: the last one that says what went wrong. */
 export const failedStep = (run: CheckfuRun): string | undefined =>
 	run.steps.findLast((step) => step.error !== undefined)?.node
