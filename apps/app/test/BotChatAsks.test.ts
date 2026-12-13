@@ -123,6 +123,9 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 
 	// The same held command is a card in the Inbox too: answered there first, the chat's card
 	// shows it settled at its next read, and the bot is told nothing for it.
+	// In this world LiveIssues reads again on any pulse it is sent, so this passes even without the
+	// board's beat; ApprovalLife.test.ts pins the beat. In the app the workspace's socket sends a
+	// pulse only when its number grows, so without the beat the card would wait for a timed read.
 	it("shows one answered in the Inbox as settled, and tells the bot nothing for it", async () => {
 		const { board, layer, pulse } = seeded()
 		await Effect.gen(function* () {
