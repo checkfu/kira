@@ -138,8 +138,8 @@ const moved = (state: State, move: Move) => {
  *   Updating or Live again when resumed.
  * - Pausing or resuming a bot that is not Ready changes nothing a person sees until it is.
  * - Disconnected, it is gone from here.
- * - One cell to know: the host making a bot that had already been marked failed leaves it
- *   Failed (now "made before") until its person tries again.
+ * - The host making a bot that was marked failed makes it Ready: that it exists there outranks
+ *   an older "couldn't". (A bot made before that failed since keeps its failure: `made` is once.)
  */
 const TABLE = {
 	Making: {
@@ -159,7 +159,7 @@ const TABLE = {
 		"make again": "Failed, never made",
 		"edit: its instructions": "Failed, never made",
 		"edit: only its look": "Failed, never made",
-		"made: the host made it": "Failed, made before",
+		"made: the host made it": "Ready: Live",
 		"heard: the host has its latest": "Failed, never made",
 		"heard: the host has what it was before": "Failed, never made",
 		"failed: the host said no": "Failed, never made",
@@ -257,6 +257,25 @@ describe("the life of a bot that lives here", () => {
 				)
 			}
 		}
+	})
+
+	it("reads ready on its person's page once the host has made it, whatever was said before", () => {
+		const board = withBot()
+		board.hosted.failed(MAX, "The host could not be reached", 20)
+		assert.deepStrictEqual(
+			[board.hosted.get(MAX)?.state, board.hosted.get(MAX)?.failure],
+			["failed", "The host could not be reached"],
+		)
+		// the host did make it: the answer that it couldn't came first, or was wrong
+		board.hosted.made(MAX, HOST, 21)
+		const [listed] = board.hosted.of(ADA)
+		assert.deepStrictEqual([listed?.state, listed?.failure], ["ready", null])
+		// and a chat with it may start, with nothing for its person to retry
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ada(22))
+		assert.deepStrictEqual(
+			board.hosted.unstarted(10).map((waiting) => waiting.chat.id),
+			[CHAT],
+		)
 	})
 
 	it("answers a page one word for it, as before: making, failed or ready", () => {
