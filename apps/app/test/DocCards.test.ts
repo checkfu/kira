@@ -3,8 +3,10 @@ import {
 	cardActionOf,
 	cardIssueOf,
 	cardNumbers,
+	cardRowIds,
 	docIdOf,
 	issueNumberOf,
+	rowIdOf,
 	withCards,
 	withoutCards,
 } from "../src/DocCards.ts"
@@ -174,5 +176,38 @@ describe("an issue's card in a doc", () => {
 			],
 		)
 		assert.strictEqual(toMarkdown(withoutCards(drawn)), text)
+	})
+})
+
+describe("a row's card in a doc", () => {
+	it("draws a line that is only a row's link as that row's card, kept as the line", () => {
+		assert.strictEqual(rowIdOf("/row/r1", ORIGIN), "r1")
+		assert.strictEqual(rowIdOf(`${ORIGIN}/row/i1-r1001`, ORIGIN), "i1-r1001")
+		assert.isUndefined(rowIdOf("https://other.example/row/r1", ORIGIN))
+		assert.isUndefined(rowIdOf("/row/r1/more", ORIGIN))
+		const text = "[Write the post](/row/r1)\n\n[old](/row/gone)\n\nSee [it](/row/r1)."
+		const blocks = fromMarkdown(text)
+		assert.deepStrictEqual(cardRowIds(blocks, ORIGIN), ["r1", "gone"])
+		// till the rows are read, the lines stay links
+		assert.deepStrictEqual(
+			withCards(blocks, ORIGIN, { issues: undefined, docs: undefined }, keyOf).map((b) => b.type),
+			["paragraph", "paragraph", "paragraph"],
+		)
+		const rows = new Map([["r1", { title: "Write the post", detail: "Launch tasks · On it" }]])
+		const drawn = withCards(blocks, ORIGIN, { issues: undefined, docs: undefined, rows }, keyOf)
+		assert.deepStrictEqual(
+			drawn.map((block) => [
+				block.type,
+				block.embed?.kind,
+				block.embed?.title,
+				block.embed?.detail,
+			]),
+			[
+				["embed", "Row", "Write the post", "Launch tasks · On it"],
+				["embed", "Row", "This row is gone", undefined],
+				["paragraph", undefined, undefined, undefined],
+			],
+		)
+		assert.strictEqual(toMarkdown(withoutCards(drawn)), toMarkdown(blocks))
 	})
 })

@@ -70,6 +70,8 @@ import {
 	RowField,
 	TableField_,
 	RowOpen,
+	RowCard,
+	ROW_CARDS_A_READ,
 } from "./DataTables.ts"
 import { Channel, ChannelField, ChannelListed, NewChannel, ThreadMine } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
@@ -1325,6 +1327,13 @@ export class RowList extends Rpc.make("RowList", {
 	error: Refused,
 }) {}
 
+/** Rows as their cards in a doc show them, by id: a row that is gone is left out. */
+export class RowCards extends Rpc.make("RowCards", {
+	payload: { ids: Schema.Array(Id).check(Schema.isMaxLength(ROW_CARDS_A_READ)) },
+	success: Schema.Array(RowCard),
+	error: Refused,
+}) {}
+
 /** One row, with its table and its history: what a row's own page shows beside its thread. */
 export class RowGet extends Rpc.make("RowGet", {
 	payload: { id: Id },
@@ -1714,6 +1723,7 @@ export const Api = RpcGroup.make(
 	QuestionAsk,
 	TableList,
 	RowsOpen,
+	RowCards,
 	TableGet,
 	TableCreate,
 	TableEdit,

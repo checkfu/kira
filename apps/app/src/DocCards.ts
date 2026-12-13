@@ -31,6 +31,17 @@ export const docIdOf = (href: string, origin: string): string | undefined => {
 	return DOC_PATH.exec(path)?.[1]
 }
 
+/** A row's address in this app. */
+const ROW_PATH = /^\/row\/([^/?#\s]{1,200})$/u
+
+/** The id of the row an address is the page of, when it is this workspace's own. */
+export const rowIdOf = (href: string, origin: string): string | undefined => {
+	const trimmed = href.trim()
+	const path = trimmed.startsWith(`${origin}/`) ? trimmed.slice(origin.length) : trimmed
+	const found = ROW_PATH.exec(path)?.[1]
+	return found === undefined ? undefined : decodeURIComponent(found)
+}
+
 /** A line that is a link and nothing else: one run of plain text, all of it the link. */
 export const soleLink = (
 	block: Block,
@@ -56,9 +67,13 @@ const linked = (block: Block, origin: string) => {
 		return { kind: "issue" as const, number, href: only.href, label: only.label }
 	}
 	const doc = docIdOf(only.href, origin)
-	return doc === undefined
+	if (doc !== undefined) {
+		return { kind: "doc" as const, doc, href: only.href, label: only.label }
+	}
+	const row = rowIdOf(only.href, origin)
+	return row === undefined
 		? undefined
-		: { kind: "doc" as const, doc, href: only.href, label: only.label }
+		: { kind: "row" as const, row, href: only.href, label: only.label }
 }
 
 /** The number of the issue a block is the card of, when it is one. */
@@ -79,6 +94,23 @@ export const cardNumbers = (
 		}),
 	),
 ]
+
+/** The rows a doc's lines name as cards, each once: what one read fetches. */
+export const cardRowIds = (blocks: ReadonlyArray<Block>, origin: string): ReadonlyArray<string> => [
+	...new Set(
+		blocks.flatMap((block) => {
+			const found = linked(block, origin)
+			return found?.kind === "row" ? [found.row] : []
+		}),
+	),
+]
+
+/** A row as its card shows it. */
+export interface CardRow {
+	readonly title: string
+	/** its table, and its status when it has one: "Launch tasks · On it" */
+	readonly detail: string
+}
 
 /** An issue as its card shows it. */
 export interface CardIssue {
@@ -134,6 +166,7 @@ export const withCards = (
 	known: {
 		readonly issues: ReadonlyMap<number, CardIssue> | undefined
 		readonly docs: ReadonlyMap<string, CardDoc> | undefined
+		readonly rows?: ReadonlyMap<string, CardRow> | undefined
 	},
 	keyOf: (number: number) => string,
 	/** the card whose statuses are offered: its block */
@@ -176,6 +209,17 @@ export const withCards = (
 					issue?.change === undefined
 						? undefined
 						: cardActions(issue.change.status, open === block.id),
+			})
+		}
+		if (found.kind === "row") {
+			if (known.rows === undefined) {
+				return block
+			}
+			const row = known.rows.get(found.row)
+			return card({
+				kind: "Row",
+				title: row?.title ?? "This row is gone",
+				detail: row?.detail,
 			})
 		}
 		if (known.docs === undefined) {

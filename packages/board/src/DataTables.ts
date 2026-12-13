@@ -171,6 +171,21 @@ export const RowOpen = Schema.Struct({
 })
 export type RowOpen = typeof RowOpen.Type
 
+/** A row as its card in a doc shows it. */
+export const RowCard = Schema.Struct({
+	id: Id,
+	/** its first text cell; empty when it has none */
+	name: Schema.String,
+	tableTitle: Schema.String,
+	/** its first status field's choice, if it has one */
+	status: Schema.NullOr(Schema.String),
+	archived: Schema.Boolean,
+})
+export type RowCard = typeof RowCard.Type
+
+/** The most rows one read of cards answers. */
+export const ROW_CARDS_A_READ = 50
+
 /** The most rows one person's open work lists. */
 export const ROWS_OPEN_SHOWN = 200
 
@@ -780,6 +795,34 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/** Rows as their cards show them, by id; a row that is gone is left out. */
+		cardsOf: (ids: ReadonlyArray<string>): ReadonlyArray<RowCard> =>
+			rows(
+				sql,
+				Schema.Struct({ ...RowRow.fields, tableTitle: Schema.String, fields: Schema.String }),
+				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, r.archived,
+					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
+					t.title AS tableTitle, t.fields
+				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
+				WHERE r.id IN (SELECT value FROM json_each(?))`,
+				JSON.stringify(ids.slice(0, ROW_CARDS_A_READ)),
+			).map((each) => {
+				const fields = fieldsOf(each.fields)
+				const row = shownRow(each, fields)
+				const first = (kind: FieldKind) => {
+					const field = fields.find((one) => one.kind === kind && !one.retired)
+					const value = field === undefined ? undefined : row.cells[field.id]
+					return typeof value === "string" ? value : null
+				}
+				return {
+					id: row.id,
+					name: first("text") ?? "",
+					tableTitle: each.tableTitle,
+					status: first("status"),
+					archived: row.archived,
+				}
+			}),
 
 		/**
 		 * A person's open rows: assigned to them, not archived, in a table not archived, whose first
