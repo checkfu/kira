@@ -176,10 +176,16 @@ const named = (call: ToolCall): ToolCall =>
 			}
 		: call
 
+/** What the page says, once, while its chat's feed is broken and asked for less often. */
+export const CHAT_FEED_BROKEN =
+	"Can't hear this chat right now. Kira keeps trying, less often the longer it takes."
+
 const ChatMessage = UiSchema.TaggedEnum({
 	GotEvent: { event: CodeEvent },
 	GotPreview: { id: Schema.String, text: Schema.String },
 	LostFeed: { reason: Schema.String },
+	/** its feed, which had broken, is back */
+	MendedFeed: {},
 	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String) },
 	Attached: {
 		ids: Schema.Array(Schema.String),
@@ -281,17 +287,19 @@ export const BotChatPage = Html.component({
 						? Stream.empty
 						: Stream.unwrap(
 								Effect.map(Effect.service(ChatFeed), (feed) =>
-									feed.follow(id).pipe(
-										Stream.map((item) =>
-											item._tag === "Event"
-												? ChatMessage.GotEvent({ event: item.event })
-												: item._tag === "Preview"
-													? ChatMessage.GotPreview({ id: item.id, text: item.text })
-													: ChatMessage.LostFeed({
-															reason: "Lost the connection to this chat. Reload to try again.",
-														}),
+									feed
+										.follow(id)
+										.pipe(
+											Stream.map((item) =>
+												item._tag === "Event"
+													? ChatMessage.GotEvent({ event: item.event })
+													: item._tag === "Preview"
+														? ChatMessage.GotPreview({ id: item.id, text: item.text })
+														: item._tag === "Broken"
+															? ChatMessage.LostFeed({ reason: CHAT_FEED_BROKEN })
+															: ChatMessage.MendedFeed(),
+											),
 										),
-									),
 								),
 							),
 				),
@@ -309,6 +317,7 @@ export const BotChatPage = Html.component({
 							}),
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
+				MendedFeed: () => $.evolve({ lost: null }),
 				SentMessage: ({ text, files }) => {
 					const pictures = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],

@@ -1,9 +1,9 @@
 import { Command, Query, UiRpc } from "effect/ui"
-import { Context, Effect, Layer, Ref, Schedule, Schema, Stream } from "effect"
+import { Context, Data, Effect, Layer, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import type { CodeEvent } from "@kira/board/CodeFeed"
-import { CodeFeedItem, pathIn } from "@kira/board/CodeFeed"
+import type { CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
+import { CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -232,63 +232,157 @@ export const failureWords = (failure: "refused" | "unreachable" | "settings") =>
 		? "The agent host wouldn't start this run. The model may not be available to your keys."
 		: failure === "settings"
 			? "The project's environment or secrets aren't on the agent host any more. Check the project's settings, then try again."
-			: "Couldn't reach the agent host to start this run."
-
-/** What the screen hears from a session: the feed's items, or that it can't reach the session. */
-export type CodeFeedNews = CodeFeedItem | { readonly _tag: "Lost" }
+			: "The agents' host could not be reached. Try again in a moment."
 
 /**
- * Follows a session: stored events first, then live ones. The server ends a feed after a few
- * minutes, so it reconnects from the last event it saw; when the server can't be reached a few times
- * running, it says the feed is lost.
+ * What the screen hears from a session: the feed's items, that the feed broke and is being
+ * asked for less often (said once, however long it stays broken), or that it is back.
  */
+export type CodeFeedNews = CodeFeedItem | { readonly _tag: "Broken" } | { readonly _tag: "Mended" }
+
+/**
+ * How a feed is read. A session that is going is followed `live`: the server ends each answer
+ * after a few minutes, and it is asked again from the last event seen. One that is over is read
+ * `whole`, once: nothing more will be said in it.
+ */
+export type FeedRead = "live" | "whole"
+
+/**
+ * Where following a feed stands between asks: about to ask for the first time; asking a second
+ * after each answer, as a feed that works is; asking after a wait that doubles, as one that
+ * broke is; or read whole, and not asked again.
+ */
+export type Asking =
+	| { readonly _tag: "Opening" }
+	| { readonly _tag: "Steady" }
+	| { readonly _tag: "Backing"; readonly wait: number }
+	| { readonly _tag: "Read" }
+
+/** How long to wait before the next ask of a feed that works, and of one that just broke. */
+const ASK_AGAIN = 1000
+/** The longest wait between asks of a feed that stays broken. */
+const ASK_AGAIN_MOST = 60_000
+
+/** How long to wait before asking, standing here. */
+const waitOf = (asking: Asking): number => {
+	switch (asking._tag) {
+		case "Opening":
+		case "Read": {
+			return 0
+		}
+		case "Steady": {
+			return ASK_AGAIN
+		}
+		case "Backing": {
+			return asking.wait
+		}
+	}
+}
+
+/** Where following stands next, and what the screen is told of getting there. */
+const stood = (next: Asking, says: "Broken" | "Mended" | null) => ({ next, says })
+
+/**
+ * Where following stands after what an ask did: it said something (`heard`), it ended as the
+ * server ends a feed (`ended`), or it broke: the server could not be reached, or said the host
+ * would not give the feed. And what to tell the screen, if anything: a break once, at its
+ * first; that it is back, once it is.
+ */
+export const afterAsk = (read: FeedRead, asking: Asking, asked: "heard" | "ended" | "broke") => {
+	const broken = asking._tag === "Backing"
+	switch (asked) {
+		case "broke": {
+			return broken
+				? stood({ _tag: "Backing", wait: Math.min(asking.wait * 2, ASK_AGAIN_MOST) }, null)
+				: stood({ _tag: "Backing", wait: ASK_AGAIN }, "Broken")
+		}
+		case "heard": {
+			return stood({ _tag: "Steady" }, broken ? "Mended" : null)
+		}
+		case "ended": {
+			return stood(
+				read === "whole" ? { _tag: "Read" } : { _tag: "Steady" },
+				broken ? "Mended" : null,
+			)
+		}
+	}
+}
+
+/** Follows a session's feed: see `feedAt`. */
 export class CodeFeed extends Context.Service<
 	CodeFeed,
-	{ readonly follow: (id: string) => Stream.Stream<CodeFeedNews> }
+	{ readonly follow: (id: string, read: FeedRead) => Stream.Stream<CodeFeedNews> }
 >()("kira/CodeFeed") {
 	static readonly layer = Layer.effect(
 		CodeFeed,
 		Effect.map(Effect.service(HttpClient.HttpClient), (client) => ({
-			follow: (id: string) => feedAt(client, `/api/code/sessions/${id}/feed`),
+			follow: (id: string, read: FeedRead) => feedAt(client, `/api/code/sessions/${id}/feed`, read),
 		})),
 	)
 }
 
+/** The server's word, as a feed's last line, that the host would not give it. */
+class FeedBroke extends Data.TaggedError("FeedBroke")<{ readonly status: number }> {}
+
 /**
  * Follows a feed the server keeps of a run on the agents' host, at its path: stored events first,
- * then live ones, reconnecting from the last event seen. A coding session's and a chat with a bot's
- * are the same shape.
+ * then live ones, asking again from the last event seen. A coding session's and a chat with a
+ * bot's are the same shape. A feed that breaks is asked for again after a wait that doubles, up
+ * to a minute, for as long as the page is open: `afterAsk` is the whole rule.
  */
 export const feedAt = (
 	client: HttpClient.HttpClient,
 	path: string,
+	read: FeedRead,
 ): Stream.Stream<CodeFeedNews> => {
 	const http = client.pipe(HttpClient.filterStatusOk)
-	const once = (after: Ref.Ref<number>) =>
-		Stream.unwrap(
-			Effect.gen(function* () {
-				const from = yield* Ref.get(after)
-				const response = yield* http.get(path, { urlParams: { after: String(from) } })
-				return response.stream.pipe(
-					Stream.decodeText,
-					Stream.pipeThroughChannel(Sse.decodeDataSchema(CodeFeedItem)),
-					Stream.map(({ data }) => data),
-					Stream.tap((item) =>
-						item._tag === "Event"
-							? Ref.update(after, (seen) => Math.max(seen, item.event.seq))
-							: Effect.void,
-					),
-				)
-			}),
-		)
 	return Stream.unwrap(
-		Effect.map(Ref.make(0), (after) =>
-			once(after).pipe(
-				Stream.repeat(Schedule.spaced("1 second")),
-				Stream.retry(Schedule.max([Schedule.exponential("1 second"), Schedule.recurs(5)])),
-			),
-		),
-	).pipe(Stream.catchCause(() => Stream.succeed<CodeFeedNews>({ _tag: "Lost" })))
+		Effect.gen(function* () {
+			const after = yield* Ref.make(0)
+			const asking = yield* Ref.make<Asking>({ _tag: "Opening" })
+			/** Where following stands after this, and what the screen is told of it. */
+			const said = (asked: "heard" | "ended" | "broke") =>
+				Ref.modify(asking, (from) => {
+					const { next, says } = afterAsk(read, from, asked)
+					return [says === null ? [] : [{ _tag: says }], next] as const
+				})
+			const ask = Stream.unwrap(
+				Effect.gen(function* () {
+					yield* Effect.sleep(waitOf(yield* Ref.get(asking)))
+					const from = yield* Ref.get(after)
+					const response = yield* http.get(path, { urlParams: { after: String(from) } })
+					return response.stream.pipe(
+						Stream.decodeText,
+						Stream.pipeThroughChannel(Sse.decodeDataSchema(CodeFeedLine)),
+						Stream.mapEffect(({ data }) =>
+							data._tag === "Broke"
+								? Effect.fail(new FeedBroke({ status: data.status }))
+								: Effect.map(
+										Effect.andThen(
+											data._tag === "Event"
+												? Ref.update(after, (seen) => Math.max(seen, data.event.seq))
+												: Effect.void,
+											said("heard"),
+										),
+										(news): ReadonlyArray<CodeFeedNews> => [...news, data],
+									),
+						),
+					)
+				}),
+			).pipe(
+				Stream.concat(Stream.fromEffect(said("ended"))),
+				// a failure only: caught as a cause, the page closing would read as a break too
+				Stream.catch(() => Stream.fromEffect(said("broke"))),
+			)
+			return ask.pipe(
+				Stream.forever,
+				// read whole, a feed is not asked for again: each ask ends by saying how it went,
+				// if only with nothing to tell, so this is looked at after every one
+				Stream.takeUntilEffect(() => Effect.map(Ref.get(asking), (now) => now._tag === "Read")),
+				Stream.flattenIterable,
+			)
+		}),
+	)
 }
 
 /** What the agent did with one message: its replies and its tool calls, in order. */

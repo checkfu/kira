@@ -19,7 +19,8 @@ export class ChatFeed extends Context.Service<
 	static readonly layer = Layer.effect(
 		ChatFeed,
 		Effect.map(Effect.service(HttpClient.HttpClient), (client) => ({
-			follow: (id: string) => feedAt(client, `/api/bots/chats/${id}/feed`),
+			// a chat is not over while its page is open: its feed is followed as it goes
+			follow: (id: string) => feedAt(client, `/api/bots/chats/${id}/feed`, "live"),
 		})),
 	)
 }
