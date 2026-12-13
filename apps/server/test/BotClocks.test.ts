@@ -2,7 +2,10 @@ import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeScheduler } from "../src/Scheduler.ts"
+import type { Alarm } from "../src/Scheduler.ts"
 import {
 	ASK_EVERY,
 	CODE_EVERY,
@@ -102,6 +105,41 @@ describe("the clocks of bots that live in Kira", () => {
 		assert.deepStrictEqual(makeBotClocks(makeBoard(memory()), undefined, Effect.void), [])
 	})
 
+	it.effect(
+		"on the workspace's one alarm, a task's chat starts and its answer reaches the inbox",
+		() =>
+			Effect.gen(function* () {
+				const { board, tasks, heard, code } = setUp()
+				let at: number | null = null
+				const alarm: Alarm = {
+					get: Effect.sync(() => at),
+					set: (to) => Effect.sync(() => void (at = to)),
+					clear: Effect.sync(() => void (at = null)),
+				}
+				const scheduler = makeScheduler(alarm, [tasks, heard, code])
+				/** Lets the alarm ring each time it comes due, up to a moment. */
+				const until = (end: number) =>
+					Effect.gen(function* () {
+						while (at !== null && at <= end) {
+							yield* TestClock.setTime(at)
+							yield* scheduler.ring
+						}
+					})
+				yield* TestClock.setTime(MONDAY_8)
+				yield* scheduler.wake
+				assert.strictEqual(at, NINE)
+				// the task's chat starts at nine; the server attaches its run a moment later
+				yield* until(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				assert.deepStrictEqual(toldOf(board), [])
+				yield* until(NINE + 2 * ASK_EVERY)
+				assert.deepStrictEqual(toldOf(board), ["Nothing is due today."])
+				// nothing left to ask after: the alarm waits for tomorrow's nine
+				assert.strictEqual(at, NINE + 24 * 3_600_000)
+			}),
+	)
+
 	it.effect("starts a task's chat when it is due, and asks after it until the bot answers", () =>
 		Effect.gen(function* () {
 			const { board, tasks, heard, asked, starts } = setUp()
@@ -110,9 +148,10 @@ describe("the clocks of bots that live in Kira", () => {
 			yield* tasks.tend(NINE)
 			assert.strictEqual(starts(), 1)
 			const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
-			// waiting for its run: the answers clock keeps time, though there is nothing to ask yet
-			assert.strictEqual(yield* heard.nextDue(NINE), NINE + ASK_EVERY)
+			// waiting for its run: the answers clock is due at once, then keeps time from when it asked
+			assert.isAtMost((yield* heard.nextDue(NINE)) ?? Infinity, NINE)
 			yield* heard.tend(NINE + ASK_EVERY)
+			assert.strictEqual(yield* heard.nextDue(NINE + ASK_EVERY), NINE + 2 * ASK_EVERY)
 			assert.deepStrictEqual(asked, [])
 			board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
 			yield* heard.tend(NINE + 5 * ASK_EVERY)
@@ -174,7 +213,7 @@ describe("the clocks of bots that live in Kira", () => {
 										},
 						),
 					)
-					assert.strictEqual(yield* code.nextDue(NINE), NINE + CODE_EVERY)
+					assert.isAtMost((yield* code.nextDue(NINE)) ?? Infinity, NINE)
 					yield* code.tend(NINE + CODE_EVERY)
 					assert.deepStrictEqual(told, [])
 					codeDone = true
