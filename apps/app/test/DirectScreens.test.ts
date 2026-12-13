@@ -107,7 +107,12 @@ describe("direct conversations in Chat's sidebar", () => {
 			yield* page.expect(Locator.inside(offered, HtmlLocator.role("button"))).toHaveCount(2)
 			yield* page.type(who, "sa")
 			yield* page.expect(Locator.inside(offered, HtmlLocator.role("button"))).toHaveCount(1)
+			// a person is chosen with a press; the button under them opens it
 			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Sam" }))
+				.toHaveAttribute("aria-pressed", "true")
+			yield* page.click(HtmlLocator.role("button", { name: "Message Sam" }))
 			yield* TestHost.settle
 			const opened = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(opened._tag, "Channel")
@@ -274,5 +279,50 @@ describe("what is new in a conversation", () => {
 			yield* page.expect(Locator.text("On my way")).toExist()
 			yield* page.expect(HtmlLocator.role("separator", { name: "New messages" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("a group conversation", () => {
+	it("is started with everyone chosen, named by them all, and found again by the same set", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			const open = HtmlLocator.role("button", { name: /^(Message|Choose)/u })
+			// nobody chosen yet: nothing to open
+			yield* page.expect(open).toHaveAttribute("disabled", "")
+			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			// a press again takes them out; and back in
+			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			yield* page.expect(open).toHaveText("Message Sam")
+			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			// what is typed finds others; the chosen stay
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Who to write to" }), "zz")
+			yield* page.expect(HtmlLocator.role("button", { name: "Sam" })).toExist()
+			yield* page.expect(open).toHaveText("Message Sam and Cy")
+			yield* page.click(open)
+			yield* TestHost.settle
+			const started = yield* Router.currentRoute(AppRoute)
+			const id = started._tag === "Channel" ? started.params.id : ""
+			assert.deepStrictEqual(
+				board.channels
+					.list(BEA)
+					.find((each) => each.id === id)
+					?.members.toSorted(),
+				[BEA, CY, SAM].toSorted(),
+			)
+			yield* page
+				.expect(Locator.inside(directs, HtmlLocator.role("link", { name: /^Cy and Sam/u })))
+				.toHaveAttribute("href", `/chat/${id}`)
+			// the same set again opens the same conversation
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
+			yield* page.click(open)
+			yield* TestHost.settle
+			const again = yield* Router.currentRoute(AppRoute)
+			assert.strictEqual(again._tag === "Channel" ? again.params.id : "", id)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

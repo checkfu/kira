@@ -7,6 +7,7 @@ import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CreateChannel, directName, homeLabel, StartDirect } from "./Chat.ts"
 import type { MessageFound } from "@kira/board/Messages"
+import { DIRECT_MOST } from "@kira/board/Channels"
 import type { ChannelListed } from "@kira/board/Channels"
 import type { Found } from "@kira/board/Api"
 import {
@@ -38,6 +39,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -112,6 +114,9 @@ const styles = stylex.create({
 	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
 	// the people a new direct conversation may be with, under the field naming them
 	pick: { display: "flex", flexDirection: "column", gap: 2 },
+	// a person chosen: a check at the row's end
+	chosen: { display: "flex", marginInlineStart: "auto", color: color.fg },
+	open: { inlineSize: "100%" },
 	pickRow: {
 		inlineSize: "100%",
 		textAlign: "start",
@@ -123,6 +128,8 @@ const styles = stylex.create({
 
 /** The most people the field that starts a direct conversation offers at once. */
 const PICKED_MOST = 8
+/** The most others a direct conversation has, as the board takes it. */
+const DIRECT_OTHERS_MOST = DIRECT_MOST - 1
 
 /** How many letters before a message is looked for: fewer finds nearly everything. */
 const FIND_FROM = 2
@@ -193,7 +200,10 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	ClickedWrite: {},
 	TypedWho: { who: Schema.String },
 	PressedWhoKey: { key: Schema.String },
-	PickedPerson: { email: Schema.String },
+	/** a person offered, chosen for the conversation or taken out of it */
+	ToggledPerson: { email: Schema.String },
+	/** start it with everyone chosen; with nobody chosen yet, with this person */
+	Opened: { first: Schema.NullOr(Schema.String) },
 	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
 
@@ -210,6 +220,7 @@ const directGroup = <M>(
 		readonly current: string | null
 		readonly writing: boolean
 		readonly who: string
+		readonly chosen: ReadonlyArray<string>
 		readonly busy: boolean
 		readonly failed: string | null
 	},
@@ -217,16 +228,23 @@ const directGroup = <M>(
 	const { me, people } = given
 	const latest = [...given.directs].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
 	const typed = given.who.trim().toLowerCase()
-	const offered = people
-		.filter(
-			(person) =>
-				person.email !== me &&
-				(person.state ?? "active") === "active" &&
-				(typed === "" ||
-					person.name.toLowerCase().includes(typed) ||
-					person.email.toLowerCase().includes(typed)),
-		)
-		.slice(0, PICKED_MOST)
+	const { chosen } = given
+	// the people chosen stay at the top whatever is typed; under them, who the words find
+	const offered = [
+		...chosen.flatMap((email) => people.filter((person) => person.email === email)),
+		...people
+			.filter(
+				(person) =>
+					person.email !== me &&
+					!chosen.includes(person.email) &&
+					(person.state ?? "active") === "active" &&
+					(typed === "" ||
+						person.name.toLowerCase().includes(typed) ||
+						person.email.toLowerCase().includes(typed)),
+			)
+			.slice(0, PICKED_MOST),
+	]
+	const first = offered.find((person) => !chosen.includes(person.email))
 	return h.nav.attrs({ "aria-label": "Direct messages", ...sx(sidebar.group) }).children(
 		h.h3.attrs(sx(sidebar.groupName)).children("Direct messages"),
 		latest.map((direct) => {
@@ -276,8 +294,8 @@ const directGroup = <M>(
 						.value(given.who)
 						.on("input", ({ value }) => ChatSidebarMessage.TypedWho({ who: value }))
 						.on("keydown", ({ key }) =>
-							key === "Enter" && offered[0] !== undefined
-								? ChatSidebarMessage.PickedPerson({ email: offered[0].email })
+							key === "Enter"
+								? ChatSidebarMessage.Opened({ first: first?.email ?? null })
 								: ChatSidebarMessage.PressedWhoKey({ key }),
 						),
 				),
@@ -293,17 +311,36 @@ const directGroup = <M>(
 									.key(person.email)
 									.attrs({
 										type: "button",
+										"aria-pressed": chosen.includes(person.email) ? "true" : "false",
 										disabled: given.busy ? "" : undefined,
 										...sx(sidebar.link, styles.pickRow),
 									})
-									.on("click", ChatSidebarMessage.PickedPerson({ email: person.email }))
+									.on("click", ChatSidebarMessage.ToggledPerson({ email: person.email }))
 									.children(
 										h.span
 											.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
 											.children(Avatar(h, { id: person.email, name: person.name }, 16)),
 										h.span.attrs(sx(styles.name)).children(person.name),
+										chosen.includes(person.email) &&
+											h.span
+												.attrs({ "aria-hidden": "true", ...sx(styles.chosen) })
+												.children(FrameIcon(h, "check", 14)),
 									),
 							),
+				),
+			// starts it with everyone chosen: one person, or a group of up to eight others
+			h.div
+				.key("open")
+				.attrs(sx(styles.form))
+				.children(
+					Button(h, { size: "sm", tone: "primary", style: styles.open })
+						.attrs({ disabled: chosen.length === 0 || given.busy ? "" : undefined })
+						.on("click", ChatSidebarMessage.Opened({ first: null }))
+						.children(
+							chosen.length === 0
+								? "Choose who to write to"
+								: `Message ${directName(chosen, me, people)}`,
+						),
 				),
 			given.failed !== null &&
 				h.p
@@ -339,6 +376,8 @@ export const ChatSidebar = Html.component({
 		writing: Schema.Boolean,
 		/** the words the people it may be with are found by */
 		who: Schema.String,
+		/** the people chosen for it so far, by address */
+		chosen: Schema.Array(Schema.String),
 	}),
 	message: ChatSidebarMessage,
 	queries: {
@@ -361,7 +400,15 @@ export const ChatSidebar = Html.component({
 	},
 })
 	.make({
-		init: () => ({ adding: false, name: "", asked: IDLE, query: "", writing: false, who: "" }),
+		init: () => ({
+			adding: false,
+			name: "",
+			asked: IDLE,
+			query: "",
+			writing: false,
+			who: "",
+			chosen: [],
+		}),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
 				ClickedNew: () => $.evolve({ adding: true, asked: withoutFailure }),
@@ -396,12 +443,26 @@ export const ChatSidebar = Html.component({
 				ClickedWrite: () => $.evolve({ writing: true, adding: false, asked: withoutFailure }),
 				TypedWho: ({ who }) => $.evolve({ who, asked: withoutFailure }),
 				PressedWhoKey: ({ key }) =>
-					key === "Escape" ? $.evolve({ writing: false, who: "", asked: withoutFailure }) : $.model,
-				PickedPerson: ({ email }) =>
-					isBusy($.model.asked)
+					key === "Escape"
+						? $.evolve({ writing: false, who: "", chosen: [], asked: withoutFailure })
+						: $.model,
+				ToggledPerson: ({ email }) =>
+					$.evolve({
+						asked: withoutFailure,
+						// the board takes up to eight others
+						chosen: (chosen) =>
+							chosen.includes(email)
+								? chosen.filter((each) => each !== email)
+								: chosen.length >= DIRECT_OTHERS_MOST
+									? chosen
+									: [...chosen, email],
+					}),
+				Opened: ({ first }) => {
+					const others = $.model.chosen.length > 0 ? $.model.chosen : first === null ? [] : [first]
+					return isBusy($.model.asked) || others.length === 0
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
-								StartDirect.make({ with: [email] }).pipe(
+								StartDirect.make({ with: others }).pipe(
 									Command.match({
 										onSuccess: (channel) =>
 											ChatSidebarMessage.Started({ id: channel.id, error: null }),
@@ -409,12 +470,13 @@ export const ChatSidebar = Html.component({
 											ChatSidebarMessage.Started({ id: null, error: failureText(failure) }),
 									}),
 								),
-							),
+							)
+				},
 				// the conversation opens at once, a new one or the one there was
 				Started: ({ id, error }) =>
 					id === null
 						? $.evolve({ asked: ended(error) })
-						: $.evolve({ writing: false, asked: IDLE, who: "" }).run(
+						: $.evolve({ writing: false, asked: IDLE, who: "", chosen: [] }).run(
 								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
 									Command.as(ChatSidebarMessage.Navigated()),
 								),
@@ -533,6 +595,7 @@ export const ChatSidebar = Html.component({
 					current: h.props.current,
 					writing: model.writing,
 					who: model.who,
+					chosen: model.chosen,
 					busy: isBusy(model.asked),
 					failed: model.writing ? failed : null,
 				}),
