@@ -123,6 +123,8 @@ const SignalToken = Schema.Struct({ token: Schema.String })
 export const CheckfuRun = Schema.Struct({
 	id: Schema.String,
 	status: Schema.String,
+	/** what went wrong with the run as a whole, when it failed */
+	error: Schema.optional(Schema.NullOr(Schema.Struct({ message: Schema.String }))),
 	wait: Schema.optional(
 		Schema.Struct({
 			node: Schema.String,

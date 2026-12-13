@@ -436,6 +436,8 @@ export const AutomationRun = Schema.Struct({
 	depth: Schema.Int,
 	state: Schema.Literals(["queued", "running", "waiting", "ended"]),
 	endedHow: Schema.NullOr(Schema.String),
+	/** Why it failed, in words, when it did and Kira could tell. */
+	why: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdAt: Schema.Int,
 	startedAt: Schema.NullOr(Schema.Int),
 	endedAt: Schema.NullOr(Schema.Int),
@@ -476,7 +478,7 @@ const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
 	dry: row.dry === 1,
 })
 const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
-	outside, dry, result, budget, spent, depth, state, ended_how AS endedHow, created_at AS createdAt,
+	outside, dry, result, budget, spent, depth, state, ended_how AS endedHow, why, created_at AS createdAt,
 	started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
 
 /**
@@ -1960,7 +1962,7 @@ export const makeAutomations = (
 				}),
 				`SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
 					run.for_person AS forPerson, run.outside, run.dry, run.result, run.budget, run.spent, run.depth, run.state,
-					run.ended_how AS endedHow, run.created_at AS createdAt, run.started_at AS startedAt,
+					run.ended_how AS endedHow, run.why, run.created_at AS createdAt, run.started_at AS startedAt,
 					run.ended_at AS endedAt, run.input, was.checkfu_run AS retrying,
 					CASE run.dry WHEN 1 THEN automations.dry_checkfu_id ELSE automations.checkfu_id END AS checkfuId
 				FROM automation_runs AS run
@@ -2314,12 +2316,17 @@ export const makeAutomations = (
 			at: number,
 			forPerson?: string,
 			result?: ReadonlyArray<DryStep>,
+			/** why it failed, in words: kept for a failed run only */
+			why?: string,
 		) =>
 			sql.atomically(() => {
 				const known = runOf(run)
 				const life = lifeOf(run)
 				if (known === undefined || life === undefined || life._tag === "Ended") {
 					return
+				}
+				if (how === "failed" && why !== undefined && why.trim() !== "") {
+					sql.run("UPDATE automation_runs SET why = ? WHERE id = ?", why.trim().slice(0, 500), run)
 				}
 				if (known.dry && result !== undefined) {
 					sql.run("UPDATE automation_runs SET result = ? WHERE id = ?", JSON.stringify(result), run)

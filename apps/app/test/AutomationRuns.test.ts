@@ -44,12 +44,21 @@ describe("the runs page", () => {
 			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
 			made.automations.runNow("a1", person(BEA, 6), "k1")
 			made.automations.runNow("a1", person(BEA, 7), "k2")
-			made.automations.ended("a1.1", "failed", 0, 8)
+			made.automations.ended(
+				"a1.1",
+				"failed",
+				0,
+				8,
+				undefined,
+				undefined,
+				"The host would not start it: bad input",
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRuns, {})
 			yield* page.expect(Locator.text("Queued")).toExist()
-			yield* page.expect(Locator.text("Failed")).toExist()
+			// a failed run says why where it says it failed
+			yield* page.expect(Locator.text("Failed: The host would not start it: bad input")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Morning summary · #2/u }))
 				.toHaveAttribute("href", "/automation/a1")

@@ -294,6 +294,7 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			const run = board.automations.run("a1.1")
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "failed"])
+			assert.strictEqual(run?.why, "The host no longer has this run.")
 			// and the run queued behind it starts: the automation is not stuck behind a ghost
 			yield* runner.pass
 			assert.strictEqual(board.automations.run("a1.2")?.state, "running")
@@ -343,8 +344,46 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			const run = board.automations.run("a1.1")
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "failed"])
+			assert.strictEqual(run?.why, "The host would not start it: bad input")
 			assert.strictEqual(board.automations.get("a1")?.on, true)
 		}),
+	)
+
+	// The reference shows a failed run with its reason. Kira keeps what the host said: the run's own
+	// error, else the step that failed; a run that ended well keeps none.
+	it.effect(
+		"keeps why a run the host failed failed, in the host's words, and none for one that ended well",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, runs } = setUp()
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				runs.set("cr_a1.1", {
+					id: "cr_a1.1",
+					status: "failed",
+					error: { message: "Recovery strike budget exhausted (3 strikes in 15 minutes)." },
+					steps: [{ node: "summarize", error: { message: "The model refused." } }],
+				})
+				yield* runner.pass
+				assert.strictEqual(
+					board.automations.run("a1.1")?.why,
+					"Recovery strike budget exhausted (3 strikes in 15 minutes).",
+				)
+				board.automations.runNow("a1", person(ADA, 11), "k2")
+				yield* runner.pass
+				runs.set("cr_a1.2", {
+					id: "cr_a1.2",
+					status: "failed",
+					steps: [{ node: "summarize", error: { message: "The model refused." } }],
+				})
+				yield* runner.pass
+				assert.strictEqual(board.automations.run("a1.2")?.why, "summarize: The model refused.")
+				board.automations.runNow("a1", person(ADA, 12), "k3")
+				yield* runner.pass
+				runs.set("cr_a1.3", { id: "cr_a1.3", status: "succeeded", steps: [] })
+				yield* runner.pass
+				assert.isNull(board.automations.run("a1.3")?.why)
+			}),
 	)
 
 	it("counts input tokens at the stated rate, rounded up", () => {
