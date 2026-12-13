@@ -6,9 +6,10 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage } from "../src/AutomationPage.ts"
+import { AutomationPage, cronWords } from "../src/AutomationPage.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -267,7 +268,8 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(Locator.text("Starts ")).toExist()
+			// its schedule in words, as the reference says it, never as a cron line
+			yield* page.expect(Locator.text("Starts: every weekday at 9:00 (Europe/London).")).toExist()
 			const summarize = HtmlLocator.role("listitem", { name: "summarize" })
 			const post = HtmlLocator.role("listitem", { name: "post" })
 			const send = HtmlLocator.role("listitem", { name: "send" })
@@ -291,19 +293,39 @@ describe("an automation's page", () => {
 					null,
 				)
 				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
+				made.automations.create({ id: "a1", title: UNTITLED }, person(BEA, 5), "a1")
 			},
 			["a-model"],
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.type(HtmlLocator.label("What it should do"), "Post yesterday's new issues at 9.")
+			yield* page.type(HtmlLocator.label("What it should do"), "post yesterday's new issues at 9.")
 			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Max is drafting it.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
 			const chats = board.hosted.chats(HELPER, BEA)
 			assert.strictEqual(chats.length, 1)
+			// an untitled one is named from the person's own words
+			assert.strictEqual(board.automations.get("a1")?.title, "Post yesterday's new issues at 9")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says a budget of nothing stops any run that spends", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, { ...morning, budget: 0 }, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",
+					),
+				)
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -582,5 +604,47 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text("won't show it again")).toExist()
 			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("an automation's words", () => {
+	it("says a schedule as a person would, and a cron it cannot say as it is", () => {
+		assert.strictEqual(cronWords("0 9 * * 1-5"), "every weekday at 9:00")
+		assert.strictEqual(cronWords("30 8 * * *"), "every day at 8:30")
+		assert.strictEqual(cronWords("0 17 * * 5"), "every Friday at 17:00")
+		assert.strictEqual(cronWords("0 9 * * 1,3"), "every Monday and Wednesday at 9:00")
+		assert.strictEqual(cronWords("0 9 * * 0,6"), "every weekend day at 9:00")
+		assert.strictEqual(cronWords("*/15 * * * *"), "every 15 minutes")
+		assert.strictEqual(cronWords("0 * * * *"), "every hour")
+		assert.strictEqual(cronWords("0 9 1 * *"), "on day 1 of every month at 9:00")
+		assert.strictEqual(cronWords("5 4 * 2 *"), "on the cron schedule 5 4 * 2 *")
+	})
+
+	it("names an untitled one from the person's first words, cut at a word", () => {
+		assert.strictEqual(
+			titleFrom("post yesterday's new issues at 9."),
+			"Post yesterday's new issues at 9",
+		)
+		assert.strictEqual(
+			titleFrom("  \nEvery Monday, list the open bugs.\nThen post them."),
+			"Every Monday, list the open bugs",
+		)
+		assert.strictEqual(
+			titleFrom(
+				"Every weekday morning collect the issues filed overnight and summarize them for the team",
+			),
+			"Every weekday morning collect the issues filed overnight and…",
+		)
+	})
+
+	it("says the bot is drafting it until a newer version is saved, then says which", () => {
+		assert.strictEqual(
+			draftingWords("Max", 0, 0),
+			"Max is drafting it. The draft shows here as a new version when it's saved. ",
+		)
+		assert.strictEqual(
+			draftingWords("Max", 0, 1),
+			"Max saved a draft: version 1. Read it, try it, then turn it on. ",
+		)
 	})
 })

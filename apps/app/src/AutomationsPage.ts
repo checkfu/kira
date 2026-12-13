@@ -30,6 +30,7 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { UNTITLED } from "./PlainWordsDraft.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
@@ -173,7 +174,7 @@ export const AutomationsPage = Html.component({
 		AutomationsMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateAutomation.make({ automation: { title: "Untitled automation" } }).pipe(
+					CreateAutomation.make({ automation: { title: UNTITLED } }).pipe(
 						Command.match({
 							onSuccess: (made) => AutomationsMessage.Created({ id: made.id, reason: null }),
 							onFailure: (failure) =>
