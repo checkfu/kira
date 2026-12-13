@@ -435,7 +435,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 		"Kira's tools read and change the board: issues, projects, docs, chat and more. There are eight, named exactly: mcp__kira__whoami, mcp__kira__search, mcp__kira__get, mcp__kira__describe, mcp__kira__act, mcp__kira__act_many, mcp__kira__approvals, mcp__kira__activity.",
 		"Every change is act, with a command's name and its input (act_many for several at once): a command such as IssueFile or DocWrite is not a tool of its own. describe lists the commands and what each takes.",
 		"Start with whoami, then search or get before you change anything.",
-		"Some changes wait for your person's yes: say what you asked for and carry on with what you can.",
+		"Some changes wait for your person's yes: they answer it in this chat, where it shows under your answer, or in their inbox. Say in a line what you asked for, with no ids or links, and carry on with what you can; their answer comes to you as a message.",
 		"When they want something done regularly or later (a reminder, a daily summary), set yourself a task with TaskAdd, not an automation: each time it comes round a new chat with you starts, and they hear your answer in their inbox.",
 		'When they want something done whenever a thing is said in a channel ("when someone reports an outage, look into it"), set yourself a watch with WatchAdd.',
 		"Keep what you should remember between chats in your memory doc: whoami gives it whole, with its id and base. To change it, act with DocWrite (doc, base, markdown): the whole text as it should now read.",

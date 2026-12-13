@@ -45,6 +45,23 @@ const tagOf = (work: () => void) => {
 	return Result.isFailure(result) ? result.failure.refused : "answered"
 }
 
+/** The words a 21st new issue of the day is held with, asked by a bot in Kira or an agent outside. */
+const heldWords = (hosted: boolean) => {
+	const { act, board, call } = door()
+	const max = `agent_${"a".repeat(32)}`
+	if (hosted) {
+		board.hosted.make({ id: max, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), null)
+	}
+	const asking: DoorCall = hosted ? { ...call, actor: { ...call.actor, by: max } } : call
+	for (let n = 1; n <= 20; n += 1) {
+		act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, asking)
+	}
+	return (
+		refusedBy(() => act({ command: "IssueFile", input: { title: "Issue 21" }, key: "f21" }, asking))
+			?.message ?? ""
+	)
+}
+
 /** The id of the approval a held command asks for. */
 const approvalIn = (work: () => void): string => {
 	const result = answering(work)
@@ -52,7 +69,9 @@ const approvalIn = (work: () => void): string => {
 		Result.isFailure(result) ? result.failure.refused : "answered",
 		"NeedsApproval",
 	)
-	return /approval (\S+),/u.exec(Result.isFailure(result) ? result.failure.reason : "")?.[1] ?? ""
+	return (
+		/approval ([^\s),]+)/u.exec(Result.isFailure(result) ? result.failure.reason : "")?.[1] ?? ""
+	)
 }
 
 /** A batch of new issues, every other one with a key of its own. */
@@ -65,6 +84,17 @@ const batch = (from: number, count: number) => ({
 })
 
 describe("the door", () => {
+	// A bot that lives in Kira sent its person to the inbox with an id and a link, for a yes its chat
+	// shows under its answer; an agent outside Kira has only the link. The door knows which asks.
+	it("says where a held command's yes is given by who asks: a bot in Kira its chat, any other agent the inbox's link", () => {
+		const inKira = heldWords(true)
+		assert.include(inKira, "in this chat, under your answer, or in their inbox")
+		assert.notInclude(inKira, "https://app.example/inbox")
+		const outside = heldWords(false)
+		assert.include(outside, "https://app.example/inbox")
+		assert.notInclude(outside, "this chat")
+	})
+
 	// A bot drafting an automation from plain words wrote steps that could not see one another's
 	// answers, and a budget of 0 that stops every run: describe says how to do both.
 	it("tells a bot drafting an automation how a step reads an earlier one's answer, and what a budget does", () => {
