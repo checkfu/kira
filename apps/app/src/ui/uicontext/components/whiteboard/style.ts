@@ -1,0 +1,183 @@
+import { type ArrowHead, type CanvasChange, descendantsOf, type FillStyle, indexScene, isConnector, patch, type Shape, type ShapePatch } from "../canvas/Scene.ts"
+import { sketchFonts } from "../canvas/Sketch.ts"
+import type { DrawStyle } from "../canvas/Viewport.core.ts"
+
+// The board's style: what the next shape takes, and what a pick in the Style panel changes on the
+// selection. Every pick sets the style and patches the selected shapes it fits, in one undo step, so
+// people set it once and keep drawing. The panel shows the selection's own style while something is
+// selected.
+
+export const strokeColors = [
+	{ name: "Black", color: "#1E1E1E" },
+	{ name: "Red", color: "#E03131" },
+	{ name: "Green", color: "#2F9E44" },
+	{ name: "Blue", color: "#1971C2" },
+	{ name: "Orange", color: "#F08C00" },
+	{ name: "Violet", color: "#7048E8" },
+	{ name: "Grey", color: "#868E96" },
+] as const
+
+export const backgroundColors = [
+	{ name: "Pink", color: "#FFC9C9" },
+	{ name: "Green", color: "#B2F2BB" },
+	{ name: "Blue", color: "#A5D8FF" },
+	{ name: "Yellow", color: "#FFEC99" },
+	{ name: "Violet", color: "#D0BFFF" },
+	{ name: "Grey", color: "#E9ECEF" },
+] as const
+
+export const stickyColors = [
+	{ name: "Yellow", color: "#FFEC99" },
+	{ name: "Green", color: "#B2F2BB" },
+	{ name: "Blue", color: "#A5D8FF" },
+	{ name: "Pink", color: "#FCC2D7" },
+	{ name: "Orange", color: "#FFD8A8" },
+	{ name: "Violet", color: "#D0BFFF" },
+] as const
+
+export const strokeWidths = [{ value: 2, label: "Thin" }, { value: 4, label: "Bold" }, { value: 7, label: "Extra bold" }] as const
+export const fontSizes = [{ value: 16, label: "S" }, { value: 20, label: "M" }, { value: 28, label: "L" }, { value: 40, label: "XL" }] as const
+export const fonts = [
+	{ value: sketchFonts.hand, label: "Hand-drawn" },
+	{ value: sketchFonts.sans, label: "Normal" },
+	{ value: sketchFonts.mono, label: "Code" },
+] as const
+
+export const boardStyle: DrawStyle = {
+	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "curved",
+	fillStyle: "hachure", opacity: 1, font: sketchFonts.hand, startHead: "none", endHead: "arrow",
+}
+
+export type StylePick =
+	| { readonly _tag: "stroke"; readonly color: string }
+	| { readonly _tag: "background"; readonly color: string | null }
+	| { readonly _tag: "fillStyle"; readonly fillStyle: FillStyle }
+	| { readonly _tag: "strokeWidth"; readonly width: number }
+	| { readonly _tag: "dash"; readonly dash: DrawStyle["dash"] }
+	| { readonly _tag: "font"; readonly font: string }
+	| { readonly _tag: "fontSize"; readonly size: number }
+	| { readonly _tag: "route"; readonly route: DrawStyle["route"] }
+	| { readonly _tag: "startHead"; readonly head: ArrowHead }
+	| { readonly _tag: "endHead"; readonly head: ArrowHead }
+	| { readonly _tag: "sticky"; readonly color: string }
+	| { readonly _tag: "opacity"; readonly opacity: number }
+
+export const withPick = (style: DrawStyle, pick: StylePick): DrawStyle => {
+	switch (pick._tag) {
+		case "stroke": return { ...style, stroke: pick.color }
+		case "background": return { ...style, fill: pick.color }
+		case "fillStyle": return { ...style, fillStyle: pick.fillStyle }
+		case "strokeWidth": return { ...style, strokeWidth: pick.width }
+		case "dash": return { ...style, dash: pick.dash }
+		case "font": return { ...style, font: pick.font }
+		case "fontSize": return { ...style, fontSize: pick.size }
+		case "route": return { ...style, route: pick.route }
+		case "startHead": return { ...style, startHead: pick.head }
+		case "endHead": return { ...style, endHead: pick.head }
+		case "sticky": return { ...style, sticky: pick.color }
+		case "opacity": return { ...style, opacity: pick.opacity }
+	}
+}
+
+const outlined = (s: Shape) => s.kind === "rect" || s.kind === "ellipse" || s.kind === "diamond"
+const textual = (s: Shape) => s.kind === "text" || s.kind === "sticky"
+const defaultFont = { family: sketchFonts.hand, size: 20, weight: 400, lineHeight: 1.3, letterSpacing: 0, align: "left" as const }
+
+/** The shapes a pick reaches: the selection, what's inside its groups, and the labels of its shapes. */
+export const styleTargets = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>): ReadonlyArray<Shape> => {
+	const index = indexScene(shapes)
+	const out = new Map<string, Shape>()
+	for (const id of ids) {
+		const s = index.byId.get(id)
+		if (s === undefined) continue
+		const inner = s.kind === "group" ? descendantsOf(index, id) : outlined(s) ? (index.children.get(id) ?? []).filter((c) => c.kind === "text") : []
+		for (const t of [s, ...inner]) if (t.locked !== true && t.kind !== "group" && t.kind !== "frame") out.set(t.id, t)
+	}
+	return [...out.values()]
+}
+
+/** What one pick changes on one shape, or nothing when it doesn't apply. */
+const patchFor = (s: Shape, pick: StylePick): ShapePatch | null => {
+	switch (pick._tag) {
+		case "stroke":
+			if (s.kind === "text") return { fills: [{ id: `${s.id}-f`, color: pick.color }] }
+			return s.kind === "sticky" || s.kind === "image" ? null : { strokes: [{ id: `${s.id}-s`, color: pick.color }] }
+		case "background":
+			return outlined(s) ? { fills: pick.color === null ? [] : [{ id: `${s.id}-f`, color: pick.color }] } : null
+		case "fillStyle":
+			return outlined(s) ? { fillStyle: pick.fillStyle } : null
+		case "strokeWidth":
+			return outlined(s) || isConnector(s) || s.kind === "draw" ? { strokeWidth: pick.width } : null
+		case "dash":
+			return outlined(s) || isConnector(s) ? { dash: pick.dash } : null
+		case "font":
+			return textual(s) || isConnector(s) ? { font: { ...(s.font ?? defaultFont), family: pick.font } } : null
+		case "fontSize":
+			if (s.kind === "text") return { font: { ...(s.font ?? defaultFont), size: pick.size }, h: Math.max(s.h, Math.ceil(pick.size * (s.font?.lineHeight ?? 1.3))) }
+			return isConnector(s) || s.kind === "sticky" ? { font: { ...(s.font ?? defaultFont), size: pick.size } } : null
+		case "route":
+			return isConnector(s) ? { route: pick.route } : null
+		case "startHead":
+			return isConnector(s) ? { startHead: pick.head } : null
+		case "endHead":
+			return isConnector(s) ? { endHead: pick.head } : null
+		case "sticky":
+			return s.kind === "sticky" ? { fills: [{ id: `${s.id}-f`, color: pick.color }] } : null
+		case "opacity":
+			return { opacity: pick.opacity }
+	}
+}
+
+/** The style after a pick, and the changes it makes to the selection as one step. */
+export const applyPick = (style: DrawStyle, shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, pick: StylePick): { readonly style: DrawStyle; readonly changes: ReadonlyArray<CanvasChange> } => {
+	const patches = styleTargets(shapes, ids).flatMap((s) => {
+		const p = patchFor(s, pick)
+		return p === null ? [] : [{ id: s.id, patch: p }]
+	})
+	return { style: withPick(style, pick), changes: patches.length === 0 ? [] : [patch(patches)] }
+}
+
+/** The style the panel shows: the first selected shape's, over the board's. */
+export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>): DrawStyle => {
+	const s = selected[0]
+	if (s === undefined) return style
+	const stroke = s.kind === "text" ? s.fills?.[0]?.color : s.strokes?.[0]?.color
+	return {
+		...style,
+		stroke: stroke ?? style.stroke,
+		fill: outlined(s) ? s.fills?.[0]?.color ?? null : style.fill,
+		fillStyle: outlined(s) ? s.fillStyle ?? "solid" : style.fillStyle,
+		strokeWidth: s.strokeWidth ?? style.strokeWidth,
+		dash: s.dash ?? (outlined(s) || isConnector(s) ? "solid" : style.dash),
+		font: s.font?.family ?? style.font,
+		fontSize: s.font?.size ?? style.fontSize,
+		route: s.route ?? style.route,
+		startHead: isConnector(s) ? s.startHead ?? "none" : style.startHead,
+		endHead: isConnector(s) ? s.endHead ?? (s.kind === "arrow" ? "arrow" : "none") : style.endHead,
+		sticky: s.kind === "sticky" ? s.fills?.[0]?.color ?? style.sticky : style.sticky,
+		opacity: s.opacity ?? 1,
+	}
+}
+
+/** Which rows of the Style panel apply: to what's selected, or to what the tool draws. */
+export const styleRows = (tool: string, selected: ReadonlyArray<Shape>) => {
+	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
+	if (selected.length === 0) {
+		if (["rect", "ellipse", "diamond"].includes(tool)) kinds.add("rect")
+		if (tool === "arrow" || tool === "line") kinds.add("arrow")
+		if (tool === "pen") kinds.add("draw")
+		if (tool === "text") kinds.add("text")
+		if (tool === "sticky") kinds.add("sticky")
+	}
+	const has = (...k: ReadonlyArray<string>) => k.some((x) => (kinds as ReadonlySet<string>).has(x))
+	return {
+		stroke: has("rect", "ellipse", "diamond", "arrow", "line", "draw", "text"),
+		background: has("rect", "ellipse", "diamond"),
+		strokeWidth: has("rect", "ellipse", "diamond", "arrow", "line", "draw"),
+		dash: has("rect", "ellipse", "diamond", "arrow", "line"),
+		font: has("text", "sticky", "arrow", "line"),
+		arrow: has("arrow", "line"),
+		sticky: has("sticky"),
+		any: kinds.size > 0,
+	}
+}

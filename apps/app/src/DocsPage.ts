@@ -38,10 +38,20 @@ const KINDS = {
 		pickHint: "Designs are in the sidebar. Start one there with New design.",
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
+	whiteboard: {
+		heading: "Whiteboards",
+		create: "New whiteboard",
+		none: "No whiteboards yet",
+		pick: "Pick a whiteboard",
+		noneHint:
+			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue.",
+		pickHint: "Whiteboards are in the sidebar. Start one there with New whiteboard.",
+		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
+	},
 } as const
 
-/** The kinds this screen lists: a whiteboard has its own. */
-const Listed = Schema.Literals(["doc", "design"])
+/** The kinds this screen lists. */
+const Listed = Schema.Literals(["doc", "design", "whiteboard"])
 
 /** Docs (or design files) with none open: where to start. With none yet it says so, and starts the first. */
 export const DocsPage = Html.component({

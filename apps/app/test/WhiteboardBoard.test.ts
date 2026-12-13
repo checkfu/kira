@@ -1,0 +1,63 @@
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { describe, it } from "vitest"
+import { Board } from "../src/whiteboard/Board.ts"
+import { world } from "./world.ts"
+
+// The whiteboard's canvas with its bars, by itself: what it offers, locked and not.
+
+const TheBoard = Html.component({
+	name: "TheBoard",
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	props: Schema.Struct({ locked: Schema.Boolean }),
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		h.div.children(
+			Board(h, {
+				key: "board",
+				props: {
+					label: "Roadmap sketch",
+					shapes: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
+					mark: 1,
+					sending: false,
+					locked: h.props.locked,
+					prefix: "t",
+				},
+			}),
+		),
+})
+
+const tool = (name: RegExp) => HtmlLocator.role("button", { name })
+
+describe("a whiteboard's canvas", () => {
+	it("offers its tools, picks one, and shows the look of what it will draw", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false })
+			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist()
+			yield* page.expect(tool(/^Select/u)).toHaveAttribute("aria-pressed", "true")
+			// nothing done yet: no step to take back
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Undo" }))
+				.toHaveAttribute("disabled", "")
+			yield* page.click(tool(/^Rectangle/u))
+			yield* page.expect(tool(/^Rectangle/u)).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool(/^Select/u)).toHaveAttribute("aria-pressed", "false")
+			// pictures come with their own piece, later
+			yield* page.expect(tool(/^Image/u)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers nothing to change it with when it is locked", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: true })
+			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

@@ -1,0 +1,83 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { DocsSidebar } from "../src/DocsSidebar.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A whiteboard on its page, beside the list of them, over a real board.
+
+const File = Html.component({
+	name: "File",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									DocsSidebar(h, {
+										key: "whiteboards",
+										props: { kind: "whiteboard", current: "w" },
+									}),
+									WhiteboardPage(h, { key: "page", props: { id: "w" } }),
+								),
+						}),
+				}),
+		}),
+})
+
+const seeded = () =>
+	world((board) => {
+		board.docs.create({ id: "w", kind: "whiteboard", title: "Launch sketch" }, person(BEA, 2), "k1")
+		board.whiteboards.change(
+			"w",
+			[
+				{
+					_tag: "Create",
+					shapes: [
+						{ id: "n1", kind: "text", name: "Text", x: 40, y: 40, w: 120, h: 24, text: "Ship it" },
+						// a shape of a kind the canvas doesn't know is left out, not the board
+						{ id: "n2", kind: "hologram", name: "?", x: 0, y: 0, w: 1, h: 1 },
+					],
+				},
+			],
+			person(BEA, 3),
+			"k2",
+		)
+	})
+
+describe("a whiteboard's page", () => {
+	it("lists the whiteboard, draws what the board holds, and offers the tools", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("navigation", { name: "Whiteboards" }),
+						HtmlLocator.role("link", { name: "Launch sketch" }),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
