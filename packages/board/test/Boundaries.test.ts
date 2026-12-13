@@ -10,9 +10,8 @@ import { person } from "../src/Values.ts"
 import { channelType } from "../src/Channels.ts"
 import { memory } from "./sqlite.ts"
 
-// What keeps Kira's parts apart, checked over the whole repo on every run. The board is the core;
-// `wire` is the one contract the apps share. An app imports the core and the contract and never
-// another app, by name or by path; the board imports nothing of Kira's. Each rule is shown to
+// What keeps Kira's parts apart, checked over the whole repo on every run. The board is the core.
+// An app imports the core and never another app, by name or by path; the board imports nothing of Kira's. Each rule is shown to
 // catch a planted violation, so a checker that quietly passes everything fails here. Only what
 // ships is held to it: a test may drive two parts together.
 
@@ -25,10 +24,9 @@ type Home = { readonly kind: "app" | "package"; readonly name: string }
 /** What each part may import of Kira's, besides its own files. */
 const MAY_IMPORT = new Map<string, ReadonlyArray<string>>([
 	["package:board", []],
-	["package:wire", ["board"]],
-	["app:app", ["board", "wire"]],
-	["app:server", ["board", "wire"]],
-	["app:door", ["board", "wire"]],
+	["app:app", ["board"]],
+	["app:server", ["board"]],
+	["app:door", ["board"]],
 ])
 
 /** The Kira parts a file's imports reach, by package name or by a path that leaves its home. */
@@ -84,12 +82,11 @@ const sourcesUnder = (dir: string): ReadonlyArray<string> => {
 }
 const homes: ReadonlyArray<Home & { readonly dir: string }> = [
 	{ kind: "package", name: "board", dir: join(ROOT, "packages/board") },
-	{ kind: "package", name: "wire", dir: join(ROOT, "packages/wire") },
 	...APPS.map((name) => ({ kind: "app" as const, name, dir: join(ROOT, "apps", name) })),
 ]
 
 describe("what keeps Kira's parts apart", () => {
-	it("an app imports only the core and the shared contract, never another app; the board imports nothing of Kira's", () => {
+	it("an app imports only the core, never another app; the board imports nothing of Kira's", () => {
 		const found = homes.flatMap((home) =>
 			sourcesUnder(join(home.dir, "src")).flatMap((file) =>
 				breaches(readFileSync(file, "utf8"), file, home).map(

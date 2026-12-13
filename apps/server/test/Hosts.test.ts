@@ -23,7 +23,6 @@ const HOSTED = ["apps/server/src/Workspace.ts"]
 const PACKAGES: ReadonlyArray<readonly [string, string]> = [
 	["@kira/server/", "apps/server/src/"],
 	["@kira/board/", "packages/board/src/"],
-	["@kira/wire/", "packages/wire/src/"],
 ]
 
 const IMPORTS = /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gmu
