@@ -314,8 +314,7 @@ export const CodeSessionPage = Html.component({
 			changesOpen: false,
 		}),
 		subscriptions: ($) => [
-			// a session on a machine has no feed: its terminal is its own line. Until the session
-			// is read nobody knows which it is, so the feed waits for it.
+			// until the session is read nobody knows whether it has a feed, so the feed waits for it
 			Subscription.make("code-feed", feedOf($.props.id, sessionOf($.queries.detail)), (follow) =>
 				follow === null
 					? Stream.empty
@@ -557,7 +556,7 @@ export const CodeSessionPage = Html.component({
 								`Changes, ${changes.files.length} ${changes.files.length === 1 ? "file" : "files"}`,
 								DiffStat(h, total),
 							),
-					// its owner ends a run on the host for good; a machine's session ends on its machine
+					// its owner ends a run on the host for good
 					card !== undefined &&
 						card.owner === me?.email &&
 						!card.archived &&

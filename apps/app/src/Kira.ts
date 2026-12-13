@@ -104,7 +104,6 @@ export {
 } from "./kira/Designs.ts"
 export {
 	CodeGet,
-	Machines,
 	CodeSessions,
 	TeamCodeSessions,
 	CodeListed,

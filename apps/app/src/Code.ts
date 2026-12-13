@@ -1,18 +1,10 @@
-import { Command, UiRpc } from "effect/ui"
-import { Effect, Option, Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { MachineHarness } from "@kira/board/CodeSessions"
-import type { CodeSessionListed } from "@kira/board/CodeSessions"
-import { MachineId } from "@kira/board/Machines"
-import { SecureRandom } from "effect/crypto"
-import { CodeSessions, KiraClient, Machines, TeamCodeSessions, Thread } from "./Kira.ts"
-import { Failure } from "./kira/Client.ts"
+import type { CodeSessionListed, MachineHarness } from "@kira/board/CodeSessions"
 
-// Code's side of the screen: start a session in a terminal on one of your machines, and see how
-// the sessions on machines stand. Kira starts nothing itself and holds none of a tool's sign-ins.
+// Code's side of the screen: what a session and what runs it are called, and how old things are.
 
-/** The coding tools a person runs on their own machine, on their own sign-in there. */
-/** Every agent that can run a session: the host's, or a tool on a machine. */
+/** Every agent a session ran on: the host's, or a tool from when sessions ran on a person's machine. */
 type SessionHarness = "pi" | MachineHarness
 
 const HARNESS_LABELS: Record<SessionHarness, string> = {
@@ -20,9 +12,6 @@ const HARNESS_LABELS: Record<SessionHarness, string> = {
 	"claude-code": "Claude Code",
 	codex: "Codex",
 }
-
-/** The tools to pick from, in the order the board names them. */
-export const HARNESSES = MachineHarness.literals.map((id) => ({ id, label: HARNESS_LABELS[id] }))
 
 /** A coding tool's name as people know it. */
 export const harnessLabel = (harness: SessionHarness) => HARNESS_LABELS[harness]
@@ -34,65 +23,6 @@ export const CodeStarted = Schema.Struct({ id: Schema.String })
 export const titleOf = (prompt: string) => {
 	const line = prompt.trim().split("\n")[0]?.trim() ?? ""
 	return line.length > 80 ? `${line.slice(0, 77).trimEnd()}…` : line || "New session"
-}
-
-/** Start a session in a terminal on one of your machines. Its first words go to its coding agent. */
-export class StartCode extends Command.Service<StartCode>()("kira/StartCode", {
-	args: {
-		prompt: Schema.String,
-		project: Schema.NullOr(Schema.String),
-		machine: MachineId,
-		harness: MachineHarness,
-		/** the message it is started from, when it is: that message then shows the session */
-		askedIn: Schema.NullOr(Schema.String),
-	},
-	success: CodeStarted,
-	error: Failure,
-	// a session started from a message shows under it: the threads read again
-	invalidates: () => [CodeSessions, TeamCodeSessions, Thread],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const client = yield* KiraClient
-			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, machine, harness, askedIn }) =>
-				Effect.gen(function* () {
-					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
-					const key = yield* random.uuidV4()
-					const asked = prompt.trim()
-					yield* client.CodeStart({
-						session: {
-							id,
-							title: titleOf(asked),
-							project,
-							machine,
-							harness,
-							...(asked === "" ? {} : { prompt: asked }),
-						},
-						key,
-						...(askedIn === null ? {} : { askedIn }),
-					})
-					return { id }
-				}).pipe(UiRpc.wrap)
-		}),
-	)
-}
-
-/** Disconnect one of your machines: its sign-in ends, and its sessions close to everyone. */
-export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/RevokeMachine", {
-	args: { id: MachineId },
-	success: Schema.Void,
-	error: Failure,
-	invalidates: () => [Machines, CodeSessions, TeamCodeSessions],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.map(
-			KiraClient,
-			(client) =>
-				({ id }) =>
-					UiRpc.wrap(Effect.asVoid(client.MachineRevoke({ id }))),
-		),
-	)
 }
 
 /** "now", "5m", "3h", "2d" */
