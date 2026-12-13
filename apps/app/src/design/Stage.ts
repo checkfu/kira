@@ -382,8 +382,12 @@ const lieOf = (stage: Element, element: Element) => {
 	}
 }
 
-const DragTurn = dragMount("DesignStage.DragTurn", (point: DragPoint) =>
-	StageMessage.Turned({ phase: point.phase, dx: point.dx, dy: point.dy, shift: point.shift }),
+const DragTurn = dragMount(
+	"DesignStage.DragTurn",
+	(point: DragPoint): StageMessage =>
+		StageMessage.Turned({ phase: point.phase, dx: point.dx, dy: point.dy, shift: point.shift }),
+	// a turn given up keeps nothing, as a carry and a resize
+	{ givenUp: () => StageMessage.GaveUp() },
 )
 type StageMessage = typeof StageMessage.Type
 

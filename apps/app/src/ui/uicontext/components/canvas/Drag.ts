@@ -18,7 +18,11 @@ export interface DragPoint {
 	readonly alt: boolean
 }
 
-export const dragMount = <M>(name: string, toMessage: (point: DragPoint) => M, options: { readonly lock?: boolean } = {}) =>
+export const dragMount = <M>(name: string, toMessage: (point: DragPoint) => M, options: {
+	readonly lock?: boolean
+	/** what to say when the drag is given up (Escape, or the browser took the pointer) instead of ending it where it is; without it a taken pointer ends the drag, as before */
+	readonly givenUp?: () => M
+} = {}) =>
 	Mount.makeStream(name, {}, (node: HTMLElement) =>
 		Stream.callback<M>((queue) =>
 			Effect.acquireRelease(
@@ -67,16 +71,37 @@ export const dragMount = <M>(name: string, toMessage: (point: DragPoint) => M, o
 						start = null
 						if (options.lock === true) document.body.style.removeProperty("cursor")
 					}
+					const giveUp = () => {
+						if (options.givenUp === undefined) return
+						cancelAnimationFrame(frame)
+						frame = 0
+						last = null
+						start = null
+						if (options.lock === true) document.body.style.removeProperty("cursor")
+						Queue.offerUnsafe(queue, options.givenUp())
+					}
+					const taken = (e: PointerEvent) => {
+						if (options.givenUp === undefined) return up(e)
+						if (start !== null && e.pointerId === start.id) giveUp()
+					}
+					const escaped = (e: KeyboardEvent) => {
+						if (e.key !== "Escape" || start === null || options.givenUp === undefined) return
+						// this Escape ends the drag, and nothing else
+						e.stopPropagation()
+						giveUp()
+					}
 					node.addEventListener("pointerdown", down)
 					node.addEventListener("pointermove", move)
 					node.addEventListener("pointerup", up)
-					node.addEventListener("pointercancel", up)
+					node.addEventListener("pointercancel", taken)
+					window.addEventListener("keydown", escaped, true)
 					return () => {
+						window.removeEventListener("keydown", escaped, true)
 						cancelAnimationFrame(frame)
 						node.removeEventListener("pointerdown", down)
 						node.removeEventListener("pointermove", move)
 						node.removeEventListener("pointerup", up)
-						node.removeEventListener("pointercancel", up)
+						node.removeEventListener("pointercancel", taken)
 					}
 				}),
 				(cleanup) => Effect.sync(cleanup),
