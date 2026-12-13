@@ -269,6 +269,10 @@ const madeBy = (sql: Sql, id: string): string | undefined => madeOf(sql, id)?.by
 
 const DAY = 24 * 60 * 60_000
 
+/** What an undo says when everything it would take back has been changed or built on since. */
+export const ALL_BUILT_ON =
+	"Nothing was taken back: everything this change made has been changed or built on since, so it all stays as it is."
+
 /** Whether a writer's session is marked: a bot its person doesn't trust, or one that has read outside words. */
 export const marked = (actor: Actor): boolean => actor.kind === "agent" && actor.outside === true
 
@@ -448,6 +452,10 @@ export const docType = (sql: Sql): RecordType => ({
 				return file !== undefined && attachedTo(sql, "doc", id, file)
 			})
 			if (done.putBack === 0) {
+				if (done.leftAlone > 0) {
+					// not a stale page: trying again finds the same, so say what stands and why
+					throw refusal("Changed", ALL_BUILT_ON)
+				}
 				return undefined
 			}
 			// a mark is never used twice: above every edit count and every mark so far
