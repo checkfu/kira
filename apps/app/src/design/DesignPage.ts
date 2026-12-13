@@ -343,6 +343,12 @@ const DesignPageMade = Html.component({
 		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
 		const untold = () => (saidOf($.model.drag) === null ? [] : [tell(null, $.model.aim)])
 		/** a frame, a text or a rectangle: into the selected frame, or beside the selected layer */
+		// a text just added is open to be written in: its words are picked, so the first key
+		// typed takes their place, and the tools' letters are words there
+		const writing = (kind: string, layer: string) =>
+			kind === "text" && leaving($.model.mode) !== "keep-path"
+				? { mode: Mode.Typing({ layer }) }
+				: {}
 		const addLayer = (kind: typeof Kind.Type) => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -377,7 +383,7 @@ const DesignPageMade = Html.component({
 						content: start.content,
 						styles: start.styles,
 					},
-				]).evolve({ selected: fresh, made })
+				]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
 			}
 			if (frame === undefined) {
 				// only a frame sits straight on a page
@@ -391,15 +397,20 @@ const DesignPageMade = Html.component({
 				})
 			}
 			const start = STARTS[kind]
-			return added({
-				id: $.props.id,
-				kind: start.kind,
-				home: { parent: frame },
-				place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
-				name: start.name,
-				content: start.content,
-				styles: start.styles,
-			})
+			const made = ($.model.made ?? 0) + 1
+			const fresh = `added-${canvas?.seq ?? 0}-${made}-${start.kind}`
+			return edit([
+				{
+					_tag: "AddLayer",
+					layer: fresh,
+					kind: start.kind,
+					home: { parent: frame },
+					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
+					...(start.name === "" ? {} : { name: start.name }),
+					content: start.content,
+					styles: start.styles,
+				},
+			]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
 		}
 		const edit = (changes: ReadonlyArray<Change>) =>
 			$.evolve({ error: null }).run(

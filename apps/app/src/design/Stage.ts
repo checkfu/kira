@@ -1169,7 +1169,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
  * says what it holds when the caret leaves. Escape gives the typing up; Enter with the
  * command key ends it. Its keys stay its own: the canvas does not hear them.
  */
-const TypeWords = Mount.makeStream(
+export const TypeWords = Mount.makeStream(
 	"DesignStage.TypeWords",
 	{ args: { layer: Schema.String } },
 	(node: HTMLElement, { layer }) =>
@@ -1177,19 +1177,19 @@ const TypeWords = Mount.makeStream(
 			const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 			return Effect.acquireRelease(
 				Effect.sync(() => {
-					let given = false
+					// Escape leaves the text as ⌘Enter does, keeping what was typed: words written and then
+					// lost to the key that ends the writing are the surprise; ⌘Z takes them back
 					const onKey = (event: KeyboardEvent) => {
 						event.stopPropagation()
-						if (event.key === "Escape") {
-							given = true
-							node.blur()
-						} else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+						if (
+							event.key === "Escape" ||
+							(event.key === "Enter" && (event.metaKey || event.ctrlKey))
+						) {
 							event.preventDefault()
 							node.blur()
 						}
 					}
-					const onBlur = () =>
-						offer(StageMessage.ClosedText({ layer, content: given ? null : node.innerText }))
+					const onBlur = () => offer(StageMessage.ClosedText({ layer, content: node.innerText }))
 					node.addEventListener("keydown", onKey)
 					node.addEventListener("blur", onBlur)
 					node.focus()

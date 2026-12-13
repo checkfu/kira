@@ -71,7 +71,7 @@ export const TEXT_KEYS = [
 		code: "KeyI",
 		shift: false,
 		alt: false,
-		label: "Italic text, or upright again",
+		label: "Italic text, or upright again (bold is the inspector's Weight)",
 		prop: "font-style",
 		on: "italic",
 		off: "normal",
