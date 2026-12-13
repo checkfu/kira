@@ -88,6 +88,7 @@ const MERGED: ReadonlyArray<string> = [
 	"6c354db30b1f43b2",
 	"fd4a69a421d7e909",
 	"9fbac174e799d870",
+	"f81c13b2db538357",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -225,5 +226,74 @@ describe("migrations", () => {
 				{ id: "code_over", reviewed: 1 },
 			],
 		)
+	})
+
+	// docs gained the words a search finds beyond title and text, and the index holds all three
+	it("find a whiteboard drawn before by the words on its shapes, and docs and designs as before", () => {
+		const sql = memory()
+		const entry = MIGRATIONS.findIndex((each) => each.includes("ADD COLUMN words"))
+		assert.isAbove(entry, 0)
+		migrate(sql, MIGRATIONS.slice(0, entry))
+		for (const [id, kind, title, text] of [
+			["d", "doc", "Launch plan", "Ship the pricing page in March"],
+			["f", "design", "Checkout screens", ""],
+			["w", "whiteboard", "Sketches", ""],
+		] as const) {
+			sql.run(
+				`INSERT INTO docs (id, kind, title, body, text, created_by, created_at, updated_at)
+				VALUES (?, ?, ?, 'digest', ?, 'ada@example.com', 1, 1)`,
+				id,
+				kind,
+				title,
+				text,
+			)
+		}
+		const shapes = [
+			{ id: "a", kind: "sticky", parent: null, text: " Ask Bea about refunds " },
+			{ id: "b", kind: "rect", parent: null, text: "" },
+			{ id: "c", kind: "draw", parent: null, points: "onboarding", text: 7 },
+			{ id: "e", kind: "text", parent: null, text: "Roadmap" },
+		]
+		shapes.forEach((shape, place) => {
+			sql.run(
+				"INSERT INTO whiteboard_shapes (doc, id, parent, place, shape) VALUES ('w', ?, NULL, ?, ?)",
+				shape.id,
+				place,
+				JSON.stringify(shape),
+			)
+		})
+		const found = (word: string) =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM docs WHERE rowid IN (SELECT rowid FROM doc_words WHERE doc_words MATCH ?) ORDER BY id",
+				`"${word}"`,
+			).map((row) => row.id)
+		const asked = ["Launch", "pricing", "Checkout", "Sketches", "refunds", "Roadmap", "onboarding"]
+		const before = asked.map(found)
+		assert.deepStrictEqual(before, [["d"], ["d"], ["f"], ["w"], [], [], []])
+		migrate(sql, MIGRATIONS)
+		// what was found is found; the whiteboard is found by its words too, and only by words
+		assert.deepStrictEqual(asked.map(found), [["d"], ["d"], ["f"], ["w"], ["w"], ["w"], []])
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, words: Schema.String }),
+				"SELECT id, words FROM docs ORDER BY id",
+			),
+			[
+				{ id: "d", words: "" },
+				{ id: "f", words: "" },
+				{ id: "w", words: "Ask Bea about refunds Roadmap" },
+			],
+		)
+		// a doc still follows its title and its text
+		sql.run("UPDATE docs SET title = 'Kickoff plan', text = 'Ship the billing page' WHERE id = 'd'")
+		assert.deepStrictEqual(["Launch", "Kickoff", "pricing", "billing"].map(found), [
+			[],
+			["d"],
+			[],
+			["d"],
+		])
 	})
 })

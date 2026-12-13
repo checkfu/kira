@@ -459,6 +459,72 @@ describe("a whiteboard", () => {
 		assert.deepStrictEqual(made.whiteboards.read("w"), before)
 	})
 
+	it("is found by the words on its shapes, as they are now", () => {
+		const made = board()
+		const found = (text: string) => made.docs.found(text).map((doc) => doc.id)
+		made.whiteboards.change(
+			"w",
+			[
+				create(
+					shape("a", null, { kind: "sticky", text: "Ask Bea about pricing" }),
+					shape("b", null, { kind: "rect", text: "Checkout" }),
+					// words are a shape's text, not whatever else it holds
+					shape("c", null, { kind: "draw", points: "onboarding" }),
+				),
+			],
+			ada(20),
+			"one",
+		)
+		assert.deepStrictEqual(found("pricing"), ["w"])
+		assert.deepStrictEqual(found("Checkout"), ["w"])
+		assert.deepStrictEqual(found("onboarding"), [])
+		// still by its title, and after a rename by both
+		assert.deepStrictEqual(found("Sketches"), ["w"])
+		made.docs.edit("w", "title", "Sketches", "Flows", ada(21), "rename")
+		assert.deepStrictEqual(found("pricing"), ["w"])
+		assert.deepStrictEqual(found("Flows"), ["w"])
+		// reworded, then removed: found by what it says now
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { text: "Ask Bea about refunds" } }] }],
+			ada(22),
+			"two",
+		)
+		assert.deepStrictEqual(found("pricing"), [])
+		assert.deepStrictEqual(found("refunds"), ["w"])
+		made.whiteboards.change("w", [{ _tag: "Remove", ids: ["b"] }], ada(23), "three")
+		assert.deepStrictEqual(found("Checkout"), [])
+		// and an undo brings the words back with the shape
+		made.undo(lastStep(made), ada(24), "u")
+		assert.deepStrictEqual(found("Checkout"), ["w"])
+	})
+
+	it("comes back from a backup whole: its shapes, its steps to undo, and the words it is found by", () => {
+		const made = board()
+		made.whiteboards.change(
+			"w",
+			[create(shape("a", null, { kind: "sticky", text: "Ask Bea about pricing" }), shape("b"))],
+			ada(20),
+			"one",
+		)
+		made.whiteboards.change("w", [{ _tag: "Remove", ids: ["b"] }], ada(21), "two")
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.deepStrictEqual(copy.whiteboards.read("w"), made.whiteboards.read("w"))
+		assert.deepStrictEqual(
+			copy.docs.found("pricing").map((doc) => doc.id),
+			["w"],
+		)
+		// the step taken before the backup is undone on the copy
+		const last =
+			copy
+				.history("doc", "w")
+				.filter((line) => line.field === "canvas")
+				.at(-1)?.seq ?? 0
+		assert.deepInclude(copy.undo(last, ada(30), "u"), { putBack: 1, left: 0 })
+		assert.strictEqual(copy.whiteboards.read("w").shapes.length, 2)
+	})
+
 	it("keeps the newest steps only: an older one, or one that changed too much, says why it cannot be undone", () => {
 		const sql = memory()
 		const made = board(sql)
