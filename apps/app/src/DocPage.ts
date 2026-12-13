@@ -108,6 +108,7 @@ export const DocPage = Html.component({
 					title: doc.title,
 					text: doc.text,
 					body: doc.body,
+					edits: doc.edits,
 					archived: doc.archived || doc.hidden,
 					restorable: doc.archived,
 					by:

@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
 import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
 import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
@@ -76,6 +76,12 @@ export const Doc = Schema.Struct({
 	title: Title,
 	/** The digest of `text`: a save sends it back as what it saw. */
 	body: BodyDigest,
+	/**
+	 * How many times its text has changed, counted by its body (DocBody's seq); 0 before it is
+	 * first opened. It only goes up: a page holding fewer has not read the latest, even when the
+	 * text is back to one it had (a revert). From before it was answered, 0.
+	 */
+	edits: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	text: Schema.String,
 	home: Schema.NullOr(DocHome),
 	/** Its own project at the top; under a doc, its top's. Null under an issue. */
@@ -91,7 +97,9 @@ export type Doc = typeof Doc.Type
 
 /** A doc as a list shows it: no text. */
 export const DocListed = Schema.Struct(
-	Doc.mapFields(({ text: _, body: __, hidden: ___, canvas: ____, ...fields }) => fields).fields,
+	Doc.mapFields(
+		({ text: _, body: __, hidden: ___, canvas: ____, edits: _____, ...fields }) => fields,
+	).fields,
 )
 export type DocListed = typeof DocListed.Type
 
@@ -525,6 +533,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			sql,
 			DocRow,
 			`${TREE} SELECT docs.id, docs.kind, docs.canvas, docs.title, docs.body, docs.text, docs.home, top.project,
+				COALESCE((SELECT seq FROM doc_heads WHERE doc_heads.doc = docs.id), 0) AS edits,
 				docs.created_by AS createdBy, docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
 			FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top WHERE docs.id = ?`,
 			id,

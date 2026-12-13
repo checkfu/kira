@@ -75,6 +75,42 @@ describe("a doc someone else is writing in", () => {
 	})
 })
 
+describe("a doc reverted while it is open", () => {
+	it("shows the revert at the nudge, though its text is one the page had: typing then edits what is there", async () => {
+		const { board, layer, nudge } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("First words.")).toExist()
+			// someone else's edit arrives live
+			const before = board.docs.get("doc_a")
+			board.docs.save(
+				"doc_a",
+				before?.body ?? "",
+				"First words.\n\nA section by Cy.\n",
+				person(CY, 60_000),
+				"k2",
+			)
+			yield* nudge("doc_a")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("A section by Cy.")).toExist()
+			// the reader reverts it: the text, and its digest, are the ones the page opened with
+			const [line] = board.docs.edits("doc_a")
+			board.undo(line?.seq ?? 0, person(BEA, 120_000), "k3")
+			assert.strictEqual(board.docs.get("doc_a")?.body, before?.body)
+			yield* nudge("doc_a")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("A section by Cy.")).toBeAbsent()
+			yield* page.expect(Locator.text("First words.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("a doc's page", () => {
 	it("shows no comments part until asked, then a place to write one", async () => {
 		const { layer } = world((board) => {
