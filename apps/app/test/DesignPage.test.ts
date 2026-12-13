@@ -683,6 +683,9 @@ describe("a design file's page", () => {
 				Locator.inside(edits, HtmlLocator.role("button", { name: /^Undo Changed text, / })),
 			)
 			yield* page.expect(Locator.inside(edits, Locator.text("Undone"))).toExist()
+			// Versions names the bot by its app, not its id
+			const versions = HtmlLocator.role("region", { name: "Versions" })
+			yield* page.expect(Locator.inside(versions, Locator.text("Claude"))).toExist()
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.click(Locator.inside(edits, HtmlLocator.role("button", { name: "Mark seen" })))
 			yield* page.expect(edits).toBeAbsent()

@@ -15,6 +15,7 @@ import {
 	AddLayer,
 	AddPage,
 	AttachFiles,
+	Bots,
 	Canvas,
 	CanvasVersions,
 	ExportLayer,
@@ -646,6 +647,7 @@ export const DesignPage = Html.component({
 		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
 		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
 	},
 }).make({
@@ -1782,6 +1784,9 @@ export const DesignPage = Html.component({
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
 			peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email
+		// who made a version: a person by name, a bot by its app's name
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const byOf = (by: string) => bots.find((bot) => bot.id === by)?.client ?? nameOf(by)
 		const others = model.here
 			.filter((email) => email !== mine)
 			.map((email) => ({ id: email, name: nameOf(email) }))
@@ -2099,12 +2104,12 @@ export const DesignPage = Html.component({
 											// when, and under it who: each whole, however narrow the side
 											h.span
 												.attrs({
-													title: `${nameOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
+													title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
 													...sx(side.rowText),
 												})
 												.children(
 													h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
-													h.span.attrs(sx(side.name, side.rowBy)).children(nameOf(version.by)),
+													h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
 												),
 											version.shown
 												? h.span.attrs(sx(side.rowEnd)).children("Shown")
