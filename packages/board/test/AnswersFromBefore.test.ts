@@ -25,10 +25,10 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { issue: null, pullRequests: [] })
 	})
 
-	it("reads a session from before it said why it ended", () => {
-		const { endedWhy } = CodeGet.successSchema.fields.session.fields
-		const read = Schema.decodeUnknownSync(Schema.Struct({ endedWhy }))
-		assert.deepStrictEqual(read({}), { endedWhy: null })
+	it("reads a session from before it said why it ended, or whether it was looked over", () => {
+		const { endedWhy, reviewed } = CodeGet.successSchema.fields.session.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ endedWhy, reviewed }))
+		assert.deepStrictEqual(read({}), { endedWhy: null, reviewed: false })
 	})
 
 	it("reads a pull request from before its checks", () => {
