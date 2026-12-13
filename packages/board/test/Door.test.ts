@@ -432,7 +432,7 @@ describe("the door", () => {
 			mentions: 0,
 			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
 		})
-		assert.strictEqual(describe().commands.length, 62)
+		assert.strictEqual(describe().commands.length, 63)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {
@@ -1148,6 +1148,81 @@ describe("the door", () => {
 		)
 		act({ command: "DesignSetToken", input: { design: id, token: "brand" }, key: "t3" }, call)
 		assert.notInclude(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", "--brand")
+		// a text style set, used by a text, changed in part, and deleted
+		const heading = {
+			fontFamily: "Inter, sans-serif",
+			fontSize: "32px",
+			fontWeight: "700",
+			lineHeight: "1.2",
+			letterSpacing: "0",
+		}
+		act(
+			{
+				command: "DesignSetTextStyle",
+				input: { design: id, style: "heading", ...heading },
+				key: "ts1",
+			},
+			call,
+		)
+		const text = named("One")
+		act(
+			{
+				command: "DesignChange",
+				input: { design: id, layer: text, textStyle: "heading" },
+				key: "ts2",
+			},
+			call,
+		)
+		act(
+			{
+				command: "DesignSetTextStyle",
+				input: { design: id, style: "heading", fontSize: "40px" },
+				key: "ts3",
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			[
+				layers().find((layer) => layer.id === text)?.textStyle,
+				layers().find((layer) => layer.id === text)?.styles["font-size"],
+			],
+			["heading", "40px"],
+		)
+		const written =
+			get({ doc: id }, call)
+				.doc?.pages?.map((each) => each.html)
+				.join("\n") ?? ""
+		assert.include(
+			written,
+			'[data-text-style="heading"] { font-family: Inter, sans-serif; font-size: 40px;',
+		)
+		assert.include(
+			refusedBy(() =>
+				act(
+					{
+						command: "DesignSetTextStyle",
+						input: { design: id, style: "body", fontSize: "16px" },
+						key: "ts4",
+					},
+					call,
+				),
+			)?.message ?? "",
+			"all five",
+		)
+		act(
+			{ command: "DesignSetTextStyle", input: { design: id, style: "heading" }, key: "ts5" },
+			call,
+		)
+		assert.strictEqual(layers().find((layer) => layer.id === text)?.textStyle, null)
+		assert.strictEqual(
+			refusedBy(() =>
+				act(
+					{ command: "DesignSetTextStyle", input: { design: id, style: "heading" }, key: "ts6" },
+					call,
+				),
+			)?.tag,
+			"NotFound",
+		)
 		// hidden and locked, and shown again
 		act(
 			{

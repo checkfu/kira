@@ -1587,4 +1587,33 @@ ALTER TABLE code_sessions ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0;
 -- sessions that ended before this count as looked over: only those that end after it wait for it
 UPDATE code_sessions SET reviewed = 1 WHERE state = 'ended';
 `,
+	`
+-- A design file's text styles (Canvas.ts): named type its texts share, written through into
+-- each text's styles. Rows like its tokens and fonts, each with the edit count it last changed at;
+-- a layer names the one it uses.
+CREATE TABLE design_text_styles (
+	file TEXT NOT NULL,
+	style TEXT NOT NULL,
+	font_family TEXT NOT NULL,
+	font_size TEXT NOT NULL,
+	font_weight TEXT NOT NULL,
+	line_height TEXT NOT NULL,
+	letter_spacing TEXT NOT NULL,
+	deleted INTEGER NOT NULL DEFAULT 0,
+	seq INTEGER NOT NULL,
+	PRIMARY KEY (file, style)
+) WITHOUT ROWID;
+ALTER TABLE design_layers ADD COLUMN text_style TEXT;
+DROP TRIGGER IF EXISTS docs_removed_canvas;
+CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
+	DELETE FROM design_pages WHERE file = old.id;
+	DELETE FROM design_layers WHERE file = old.id;
+	DELETE FROM design_tokens WHERE file = old.id;
+	DELETE FROM design_fonts WHERE file = old.id;
+	DELETE FROM design_text_styles WHERE file = old.id;
+	DELETE FROM design_ops WHERE file = old.id;
+	DELETE FROM design_heads WHERE file = old.id;
+	DELETE FROM design_versions WHERE file = old.id;
+END;
+`,
 ]

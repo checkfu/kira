@@ -1,5 +1,5 @@
-import { apply } from "./Canvas.ts"
-import type { Canvas, Home, Layer, MayLoad, Op, Page } from "./Canvas.ts"
+import { apply, TEXT_STYLE_PARTS, TEXT_STYLE_PROPS } from "./Canvas.ts"
+import type { Canvas, Home, Layer, MayLoad, Op, Page, TextStyle, TextStyleValue } from "./Canvas.ts"
 
 // Undoing one edit of a canvas that others have edited since.
 //
@@ -16,6 +16,20 @@ const homeOf = (layer: Layer): Home =>
 
 const sameHome = (one: Layer, other: Layer) =>
 	one.parent === other.parent && one.page === other.page && one.place === other.place
+
+const valueOf = (style: TextStyle | undefined): TextStyleValue | null =>
+	style === undefined || style.deleted
+		? null
+		: {
+				fontFamily: style.fontFamily,
+				fontSize: style.fontSize,
+				fontWeight: style.fontWeight,
+				lineHeight: style.lineHeight,
+				letterSpacing: style.letterSpacing,
+			}
+
+const sameValue = (one: TextStyleValue | null, other: TextStyleValue | null) =>
+	JSON.stringify(one) === JSON.stringify(other)
 
 /** A part missing from a version is not there: a layer or page as deleted, a token or font as none. */
 const gone = (layer: Layer): Layer => ({ ...layer, deleted: true })
@@ -36,6 +50,25 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 	const moves: Array<Op> = []
 	const sets: Array<Op> = []
 	const away: Array<Op> = []
+	// a text style goes back before its texts' type, which it writes through; a text's name of
+	// its style goes back after, once its type is what it was
+	const styled: Array<Op> = []
+	const named: Array<Op> = []
+	const restyled = new Set(
+		[...new Set([...was.textStyles.keys(), ...now.textStyles.keys()])].filter(
+			(name) => !sameValue(valueOf(was.textStyles.get(name)), valueOf(now.textStyles.get(name))),
+		),
+	)
+	for (const name of restyled) {
+		styled.push({
+			id: id("text-style"),
+			_tag: "SetTextStyle",
+			style: name,
+			value: valueOf(was.textStyles.get(name)),
+			strict: true,
+			before: valueOf(now.textStyles.get(name)),
+		})
+	}
 	for (const after of now.pages.values()) {
 		const before = was.pages.get(after.id) ?? gonePage(after)
 		for (const slot of ["name", "place"] as const) {
@@ -118,10 +151,31 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 				before: after.master ?? "",
 			})
 		}
+		if (before.textStyle !== after.textStyle) {
+			named.push({
+				id: id("layer"),
+				_tag: "SetLayer",
+				layer: after.id,
+				slot: "textStyle",
+				value: before.textStyle ?? "",
+				strict: true,
+				before: after.textStyle ?? "",
+			})
+		}
+		// the type a restyled text style writes back is not put back a second time
+		const written =
+			before.textStyle !== null &&
+			before.textStyle === after.textStyle &&
+			restyled.has(before.textStyle)
+				? valueOf(was.textStyles.get(before.textStyle))
+				: null
 		for (const prop of new Set([...before.styles.keys(), ...after.styles.keys()])) {
 			const value = before.styles.get(prop) ?? null
 			const held = after.styles.get(prop) ?? null
-			if (value !== held) {
+			const writes =
+				written !== null &&
+				TEXT_STYLE_PARTS.some((part) => TEXT_STYLE_PROPS[part] === prop && written[part] === value)
+			if (value !== held && !writes) {
 				sets.push({
 					id: id("style"),
 					_tag: "SetStyle",
@@ -159,7 +213,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			sets.push({ id: id("font"), _tag: "SetFont", family, file, strict: true, before: held })
 		}
 	}
-	return [...back, ...moves, ...sets, ...away]
+	return [...back, ...moves, ...styled, ...sets, ...named, ...away]
 }
 
 /** An edit undone over later ones: the canvas it leaves, and how many parts went back or stayed. */

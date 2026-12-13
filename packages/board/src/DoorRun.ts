@@ -3,10 +3,10 @@ import { HOSTED_HARNESS } from "./CodeSessions.ts"
 import type { Edit } from "./Body.ts"
 import { digestOf, marked } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
-import { checkTokenValue, TOKEN_NAME } from "./Canvas.ts"
+import { checkTokenValue, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
 import { readStyles } from "./CanvasHtml.ts"
-import { stemOf } from "./Designs.ts"
+import { stemOf, TextStyleValue } from "./Designs.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -698,6 +698,18 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 									value: given.name,
 								},
 							]),
+					// a text's style first: type given with it is changed over the style's
+					...(given.textStyle === undefined
+						? []
+						: [
+								{
+									_tag: "SetLayer" as const,
+									id: `${stemOf(key)}text-style`,
+									layer: given.layer,
+									slot: "textStyle" as const,
+									value: given.textStyle ?? "",
+								},
+							]),
 					...(given.instanceOf === undefined
 						? []
 						: [
@@ -813,6 +825,51 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						given.value === undefined
 							? `Deleted the token ${given.token} of ${design.title}`
 							: `Set the token ${given.token} of ${design.title} to ${given.value}`,
+					doc: design.id,
+				}
+			}
+			case "DesignSetTextStyle": {
+				const given = decode(Acts.DesignSetTextStyle.input, input)
+				const design = findDesign(given.design)
+				if (!TOKEN_NAME.test(given.style)) {
+					throw refusal(
+						"BadInput",
+						"A text style's name is lower case words joined by hyphens, at most 40 letters: heading, body.",
+					)
+				}
+				const held = board.designs
+					.edit(design.id, 0, [], call.actor)
+					.textStyles.find((each) => each.name === given.style && !each.deleted)
+				const parts = TEXT_STYLE_PARTS.filter((part) => given[part] !== undefined)
+				if (parts.length === 0 && held === undefined) {
+					throw refusal("NotFound", `${design.title} has no text style named ${given.style}.`)
+				}
+				const merged = TEXT_STYLE_PARTS.map((part) => [part, given[part] ?? held?.[part]] as const)
+				if (parts.length > 0 && merged.some(([, each]) => each === undefined)) {
+					throw refusal(
+						"BadInput",
+						"A new text style needs all five: fontFamily, fontSize, fontWeight, lineHeight and letterSpacing.",
+					)
+				}
+				const value = parts.length === 0 ? null : decode(TextStyleValue, Object.fromEntries(merged))
+				board.designs.change(
+					design.id,
+					[
+						{
+							_tag: "SetTextStyle",
+							id: `${stemOf(key)}text-style`,
+							style: given.style,
+							value,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done:
+						value === null
+							? `Deleted the text style ${given.style} of ${design.title}`
+							: `Set the text style ${given.style} of ${design.title}`,
 					doc: design.id,
 				}
 			}

@@ -2,7 +2,9 @@ import { assert, describe, it } from "vitest"
 import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { makeBoard } from "../src/Board.ts"
 import { actorOf } from "../src/Bots.ts"
-import { editWords, FIRST_PAGE, mergeTold, VERSIONS } from "../src/Designs.ts"
+import { rows } from "../src/Sql.ts"
+import { Schema } from "effect"
+import { CANVAS_OPS, editWords, FIRST_PAGE, mergeTold, VERSIONS } from "../src/Designs.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -35,6 +37,7 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	component: false,
 	master: null,
 	styles: new Map(),
+	textStyle: null,
 	...extra,
 })
 const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
@@ -42,8 +45,21 @@ const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
 	layers: new Map(layers.map((one) => [one.id, one])),
 	tokens: new Map(),
 	fonts: new Map(),
+	textStyles: new Map(),
 	seen: new Set(),
 })
+
+/** A text taking a text style, or none. */
+const use = (id: string, layer: string, value: string): Op => ({
+	id,
+	_tag: "SetLayer",
+	layer,
+	slot: "textStyle",
+	value,
+})
+/** One layer as the canvas holds it now. */
+const layerOf = (made: ReturnType<typeof makeBoard>, id: string) =>
+	made.designs.edit("f", 0, [], ada(9999)).layers.find((layer) => layer.id === id)
 
 const refusedAs = <A>(work: () => A): string => {
 	try {
@@ -759,6 +775,203 @@ describe("a design file", () => {
 			)
 			assert.strictEqual(editWords(undefined, now), "An edit")
 			assert.strictEqual(editWords(was, was), "An edit")
+		})
+	})
+
+	describe("text styles", () => {
+		const HEADING = {
+			fontFamily: "Inter, sans-serif",
+			fontSize: "32px",
+			fontWeight: "700",
+			lineHeight: "1.2",
+			letterSpacing: "-0.01em",
+		}
+		const setStyle = (id: string, value: typeof HEADING | null): Op => ({
+			id,
+			_tag: "SetTextStyle",
+			style: "heading",
+			value,
+		})
+		const second: Op = { ...title, id: "o2b", layer: "subtitle", place: "j" }
+		it("writes a style's type into each text using it, and every one follows it, undone at once", () => {
+			const sql = memory()
+			const made = makeBoard(sql)
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
+			made.designs.change("f", [frame, title, second, setStyle("s1", HEADING)], ada(20), "k1")
+			made.designs.change(
+				"f",
+				[use("u1", "title", "heading"), use("u2", "subtitle", "heading")],
+				ada(21),
+				"k2",
+			)
+			assert.deepStrictEqual(
+				[layerOf(made, "title")?.textStyle, layerOf(made, "title")?.styles["font-size"]],
+				["heading", "32px"],
+			)
+			// by a bot, so it is a line of its own rather than part of the person's sitting
+			made.designs.change(
+				"f",
+				[setStyle("s2", { ...HEADING, fontSize: "40px" })],
+				actorOf(ADA, `agent_${"c".repeat(32)}`, "mcp", 22),
+				"k3",
+			)
+			assert.deepStrictEqual(
+				["title", "subtitle"].map((id) => layerOf(made, id)?.styles["font-size"]),
+				["40px", "40px"],
+			)
+			// one op, one line of history: undoing it puts the style and both texts back
+			const seq = rows(
+				sql,
+				Schema.Struct({ seq: Schema.Int }),
+				"SELECT seq FROM changes WHERE record = 'f' AND field = 'canvas' ORDER BY seq DESC LIMIT 1",
+			)[0]?.seq
+			made.undo(seq ?? 0, ada(23), "k-undo")
+			assert.deepStrictEqual(
+				["title", "subtitle"].map((id) => [
+					layerOf(made, id)?.styles["font-size"],
+					layerOf(made, id)?.textStyle,
+				]),
+				[
+					["32px", "heading"],
+					["32px", "heading"],
+				],
+			)
+			assert.strictEqual(made.designs.edit("f", 0, [], ada(24)).textStyles[0]?.fontSize, "32px")
+		})
+
+		it("lets go of a text that's given other type, and of every text when the style goes", () => {
+			const made = board()
+			made.designs.change(
+				"f",
+				[
+					frame,
+					title,
+					second,
+					setStyle("s1", HEADING),
+					use("u1", "title", "heading"),
+					use("u2", "subtitle", "heading"),
+				],
+				ada(20),
+				"k1",
+			)
+			// the same size by hand keeps it; another lets it go
+			made.designs.change("f", [style("o9", "font-size", "32px")], ada(21), "k-same")
+			made.designs.change(
+				"f",
+				[{ id: "o10", _tag: "SetStyle", layer: "title", prop: "font-size", value: "18px" }],
+				ada(22),
+				"k-other",
+			)
+			assert.strictEqual(layerOf(made, "title")?.textStyle, null)
+			made.designs.change("f", [setStyle("s2", null)], ada(23), "k-gone")
+			assert.deepStrictEqual(
+				[layerOf(made, "subtitle")?.textStyle, layerOf(made, "subtitle")?.styles["font-size"]],
+				[null, "32px"],
+			)
+			assert.deepStrictEqual(made.designs.edit("f", 0, [], ada(24)).textStyles, [])
+		})
+
+		it("is only for a text, of a style that's there, with type the canvas takes", () => {
+			const made = board()
+			made.designs.change("f", [frame, title, setStyle("s1", HEADING)], ada(20), "k1")
+			assert.strictEqual(
+				refusedAs(() => made.designs.change("f", [use("u1", "card", "heading")], ada(21), "k2")),
+				"BadInput",
+			)
+			assert.strictEqual(
+				refusedAs(() => made.designs.change("f", [use("u2", "title", "nope")], ada(22), "k3")),
+				"BadInput",
+			)
+			assert.strictEqual(
+				refusedAs(() =>
+					made.designs.change(
+						"f",
+						[setStyle("s2", { ...HEADING, fontSize: "url(x)" })],
+						ada(23),
+						"k4",
+					),
+				),
+				"BadInput",
+			)
+		})
+
+		it("writes its name into the page's HTML with its type, and a paste of it uses the style again", () => {
+			const made = board()
+			made.designs.change(
+				"f",
+				[frame, title, setStyle("s1", HEADING), use("u1", "title", "heading")],
+				ada(20),
+				"k1",
+			)
+			const [page] = made.designs.html("f")
+			assert.include(page?.html ?? "", 'data-text-style="heading"')
+			assert.include(
+				page?.html ?? "",
+				'[data-text-style="heading"] { font-family: Inter, sans-serif;',
+			)
+			const [added] = made.designs.paste(
+				"f",
+				{ parent: "card" },
+				`<p data-text-style="heading" style="font-family: Inter, sans-serif; font-size: 32px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em">Again</p>`,
+				ada(21),
+				"k2",
+			).layers
+			assert.strictEqual(layerOf(made, added ?? "")?.textStyle, "heading")
+		})
+
+		it("rewrites no more texts in one call than one call may draw", () => {
+			const made = board()
+			const texts = Array.from({ length: CANVAS_OPS }, (_, index): ReadonlyArray<Op> => [
+				{ ...title, id: `add${index}`, layer: `t${index}`, place: `a${index}` },
+				use(`use${index}`, `t${index}`, "heading"),
+			]).flat()
+			made.designs.change("f", [frame, setStyle("s1", HEADING), ...texts], ada(20), "k1")
+			made.designs.change(
+				"f",
+				[{ ...title, id: "one-more", layer: "extra", place: "z" }],
+				ada(21),
+				"k2",
+			)
+			assert.strictEqual(
+				refusedAs(() =>
+					made.designs.change("f", [use("u-extra", "extra", "heading")], ada(22), "k3"),
+				),
+				"BadInput",
+			)
+			// the style still changes, with all it already has
+			made.designs.change("f", [setStyle("s2", { ...HEADING, fontSize: "40px" })], ada(23), "k4")
+			assert.strictEqual(layerOf(made, "t0")?.styles["font-size"], "40px")
+		})
+
+		it("goes with its design: removing the file clears its pages, layers, tokens, fonts and text styles", () => {
+			const sql = memory()
+			const made = makeBoard(sql)
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
+			made.designs.change(
+				"f",
+				[
+					frame,
+					title,
+					setStyle("s1", HEADING),
+					{ id: "t1", _tag: "SetToken", token: "brand", value: "#3355ff" },
+				],
+				ada(20),
+				"k1",
+			)
+			sql.run("DELETE FROM docs WHERE id = 'f'")
+			const left = [
+				"design_pages",
+				"design_layers",
+				"design_tokens",
+				"design_fonts",
+				"design_text_styles",
+			].map(
+				(table) =>
+					rows(sql, Schema.Struct({ n: Schema.Int }), `SELECT COUNT(*) AS n FROM ${table}`)[0]?.n,
+			)
+			assert.deepStrictEqual(left, [0, 0, 0, 0, 0])
 		})
 	})
 })
