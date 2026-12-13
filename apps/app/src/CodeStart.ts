@@ -344,25 +344,44 @@ export const StartSession = Html.component({
 			}
 			// nowhere to run one: say what a person can do about it, the nearest thing first
 			if (machine === undefined) {
+				const connect = h.div.children(
+					ButtonLink(h, codeMachinesHref(), { size: "sm" }).children(
+						mine.length > 0 ? "Machines" : "Connect a machine",
+					),
+				)
+				const yours =
+					mine.length > 0
+						? `${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the Kira connector there and a session can start on it.`
+						: null
+				// a host is set up and did not answer: that is not a workspace with none
+				if (AsyncResult.isFailure(h.queries.models)) {
+					return h.div
+						.attrs({ role: "status", ...sx(styles.nowhere) })
+						.children(
+							h.p
+								.attrs(sx(styles.note))
+								.children(
+									"The agents' host could not be reached, so a session cannot start there now. Reload to try again.",
+								),
+							h.p
+								.attrs(sx(styles.note))
+								.children(
+									yours ??
+										"Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector.",
+								),
+							connect,
+						)
+				}
 				return h.div
 					.attrs({ role: "status", ...sx(styles.nowhere) })
 					.children(
-						mine.length > 0
-							? h.p
-									.attrs(sx(styles.note))
-									.children(
-										`${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the Kira connector there and a session can start on it.`,
-									)
-							: h.p
-									.attrs(sx(styles.note))
-									.children(
-										"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector, with the coding tools signed in there.",
-									),
-						h.div.children(
-							ButtonLink(h, codeMachinesHref(), { size: "sm" }).children(
-								mine.length > 0 ? "Machines" : "Connect a machine",
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								yours ??
+									"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector, with the coding tools signed in there.",
 							),
-						),
+						connect,
 						h.p
 							.attrs(sx(styles.note))
 							.children(

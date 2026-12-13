@@ -136,6 +136,22 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("with a host that could not be reached, says so, not that there is none", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loadFailed("models", "The agent host answered 404")
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(
+					/^The agents' host could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector\.Connect a machine$/u,
+				)
+				.expect(Locator.text("CHECKFU_URL"))
+				.toBeAbsent()
+				.expectNone()
+		})
+	})
+
 	it("with no host and a machine that is offline, says to run the connector there", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })

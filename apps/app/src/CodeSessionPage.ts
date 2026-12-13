@@ -820,7 +820,10 @@ export const CodeSessionPage = Html.component({
 							.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) })
 							.children(
 								h.p.attrs(sx(styles.endedWords)).children(
-									`${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
+									// a terminal's screen is its machine's: what it changed is in its folder there
+									onMachine
+										? "This session ended with its terminal. What it changed is in its folder on its machine. "
+										: `${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
 									h.a
 										.attrs({
 											href:
