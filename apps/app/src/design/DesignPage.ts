@@ -65,13 +65,13 @@ import { shortWhen, side } from "./SideRows.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
-import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
+import { CLOSE_REACH, drawingOf, PenPoint, penShown } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
-import { viewBoxOf, withStrokeWidth } from "./Drawing.ts"
-import { pathIn, reshaped } from "./PathEdit.ts"
+import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
+import { pathIn, pointsShown, reshaped } from "./PathEdit.ts"
 import { TURN_REACH, turned, turnOf } from "./Turn.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
-import type { Layer, PenShown, PointsShown } from "./Stage.ts"
+import type { Layer } from "./Stage.ts"
 import {
 	byPlace,
 	colorsIn,
@@ -95,6 +95,8 @@ import {
 // what the board answers.
 
 type Change = typeof CanvasChange.Type
+/** A style set on a layer, or taken off it. */
+type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
 const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
@@ -405,14 +407,6 @@ const STARTS = {
 } as const
 
 /** The other layers picked with the selected one: none once another is selected. */
-/** A length written in pixels, as a number; undefined for any other. */
-const pixels = (value: string | undefined) => {
-	const read = /^(-?\d+(?:\.\d+)?)px$/u.exec(value ?? "")
-	return read === null ? undefined : Number(read[1])
-}
-/** Kept to a hundredth of a pixel, so growing and shrinking back comes back to the same. */
-const round = (value: number) => Math.round(value * 100) / 100
-
 const alsoOf = (model: {
 	readonly selected: string | null
 	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
@@ -525,82 +519,6 @@ export const anchors = (
 	})
 }
 
-/** A drawing's points as their sheet shows them: in the stage's pixels, where it is drawn. */
-const pointsShown = (
-	model: {
-		readonly pathPoints: {
-			readonly layer: string
-			readonly closed: boolean
-			readonly points: ReadonlyArray<PenPoint>
-		} | null
-		readonly selected: string | null
-		readonly box: {
-			readonly x: number
-			readonly y: number
-			readonly width: number
-			readonly height: number
-		} | null
-	},
-	layers: ReadonlyArray<Layer>,
-): PointsShown | null => {
-	const editing = model.pathPoints
-	const layer = layers.find((each) => each.id === editing?.layer)
-	const read = layer === undefined ? undefined : pathIn(layer.content)
-	const box = model.box
-	if (editing === null || editing.layer !== model.selected || read === undefined || box === null) {
-		return null
-	}
-	const across = box.width / read.box.width
-	const down = box.height / read.box.height
-	const onStage = editing.points.map((point) => ({
-		x: box.x + (point.x - read.box.x) * across,
-		y: box.y + (point.y - read.box.y) * down,
-		hx: point.hx * across,
-		hy: point.hy * down,
-	}))
-	return { path: pathOf(onStage, editing.closed), points: onStage.map(({ x, y }) => ({ x, y })) }
-}
-
-/** The pen's path as its sheet shows it: in the stage's pixels, with a line on to the pointer. */
-const penShown = (
-	pen: {
-		readonly points: ReadonlyArray<PenPoint>
-		readonly at: { readonly x: number; readonly y: number } | null
-		readonly held: boolean
-	},
-	camera: { readonly x: number; readonly y: number; readonly zoom: number },
-): PenShown => {
-	const onStage = (point: PenPoint): PenPoint => ({
-		x: (point.x - camera.x) * camera.zoom,
-		y: (point.y - camera.y) * camera.zoom,
-		hx: point.hx * camera.zoom,
-		hy: point.hy * camera.zoom,
-	})
-	const points = pen.points.map(onStage)
-	const [first] = points
-	const last = points.at(-1)
-	const at = pen.held ? null : pen.at
-	const closing =
-		first !== undefined &&
-		at !== null &&
-		points.length > 2 &&
-		Math.hypot(first.x - at.x, first.y - at.y) <= CLOSE_REACH
-	return {
-		path: pathOf(at === null ? points : [...points, { ...at, hx: 0, hy: 0 }], false),
-		points,
-		handle:
-			last === undefined || (last.hx === 0 && last.hy === 0)
-				? null
-				: {
-						x1: last.x - last.hx,
-						y1: last.y - last.hy,
-						x2: last.x + last.hx,
-						y2: last.y + last.hy,
-					},
-		closing,
-	}
-}
-
 /**
  * The left and top of each layer placed by offsets, moved by so many pixels. A layer in its
  * frame's flow, or one whose offset isn't in pixels, is left where it is.
@@ -612,7 +530,7 @@ export const nudged = (
 		readonly styles: Readonly<Record<string, string>>
 	}>,
 	by: { readonly x: number; readonly y: number },
-): ReadonlyArray<Change> =>
+): ReadonlyArray<StyleChange> =>
 	layers.flatMap((layer) => {
 		const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
 		if (!placed || layer.locked) {
@@ -1525,40 +1443,13 @@ export const DesignPage = Html.component({
 			PointReleased: () => {
 				const editing = $.model.pathPoints
 				const layer = layers.find((each) => each.id === editing?.layer)
-				const read = layer === undefined ? undefined : pathIn(layer.content)
-				if (editing === null || layer === undefined || read === undefined) {
+				if (editing === null || layer === undefined) {
 					return $.model
 				}
 				const shaped = reshaped(layer.content, editing.points, editing.closed)
-				const width = pixels(layer.styles.width)
-				const height = pixels(layer.styles.height)
-				const left = pixels(layer.styles.left)
-				const top = pixels(layer.styles.top)
-				const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
-				const across = width === undefined ? undefined : width / read.box.width
-				const down = height === undefined ? undefined : height / read.box.height
-				const style = (prop: string, value: number | undefined) =>
-					value === undefined
-						? []
-						: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${round(value)}px` }]
 				const after = pathIn(shaped.content)
-				return edit([
-					{ _tag: "SetLayer", layer: layer.id, slot: "content", value: shaped.content },
-					...style("width", across === undefined ? undefined : shaped.box.width * across),
-					...style("height", down === undefined ? undefined : shaped.box.height * down),
-					...style(
-						"left",
-						placed && left !== undefined && across !== undefined
-							? left + shaped.box.x * across
-							: undefined,
-					),
-					...style(
-						"top",
-						placed && top !== undefined && down !== undefined
-							? top + shaped.box.y * down
-							: undefined,
-					),
-				]).evolve({
+				const changes = refitted(layer, shaped.content, shaped.box)
+				return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
 					pathPoints:
 						after === undefined ? null : { ...editing, points: [...after.points], held: null },
 				})
@@ -1847,50 +1738,18 @@ export const DesignPage = Html.component({
 			// The drawing grows by half the stroke's change on every side, and its layer with it,
 			// so the stroke isn't cut off and the drawing stays the same size and in the same place.
 			Stroked: ({ width }) => {
-				if (selected === undefined || selected.kind !== "vector") {
+				const box = selected === undefined ? undefined : viewBoxOf(selected.content)
+				if (selected === undefined || selected.kind !== "vector" || box === undefined) {
 					return $.model
 				}
 				const set = withStrokeWidth(selected.content, width)
-				if (set.content === selected.content) {
-					return $.model
-				}
-				const box = viewBoxOf(selected.content)
-				const placed =
-					selected.styles.position === "absolute" || selected.styles.position === "fixed"
-				const sides = [
-					["width", "left", box?.width],
-					["height", "top", box?.height],
-				] as const
-				const grown = sides.flatMap(([size, offset, units]) => {
-					const now = pixels(selected.styles[size])
-					if (set.by === 0 || units === undefined || now === undefined) {
-						return []
-					}
-					const by = (set.by * now) / units
-					const at = pixels(selected.styles[offset])
-					return [
-						{
-							_tag: "SetStyle" as const,
-							layer: selected.id,
-							prop: size,
-							value: `${round(now + 2 * by)}px`,
-						},
-						...(placed && at !== undefined
-							? [
-									{
-										_tag: "SetStyle" as const,
-										layer: selected.id,
-										prop: offset,
-										value: `${round(at - by)}px`,
-									},
-								]
-							: []),
-					]
+				const changes = refitted(selected, set.content, {
+					x: -set.by,
+					y: -set.by,
+					width: box.width + 2 * set.by,
+					height: box.height + 2 * set.by,
 				})
-				return edit([
-					{ _tag: "SetLayer", layer: selected.id, slot: "content", value: set.content },
-					...grown,
-				])
+				return changes.length === 0 ? $.model : edit(changes)
 			},
 			// a style set in the inspector goes on every layer picked, as one edit
 			Styled: ({ props, value }) => {
@@ -1994,31 +1853,25 @@ export const DesignPage = Html.component({
 				const left = Math.round(from.x + dx / zoom)
 				const top = Math.round(from.y + dy / zoom)
 				// the layers picked with it, placed by offsets in pixels and not locked, go as far
-				const along = ($.model.selected === layer ? alsoOf($.model) : []).flatMap((id) => {
-					const each = layers.find((one) => one.id === id)
-					const x = pixels(each?.styles.left)
-					const y = pixels(each?.styles.top)
-					const placed = each?.styles.position === "absolute" || each?.styles.position === "fixed"
-					return each === undefined ||
-						each.locked ||
-						!placed ||
-						id === layer ||
-						x === undefined ||
-						y === undefined
-						? []
-						: [
-								{
-									layer: id,
-									styles: {
-										left: `${Math.round(x + dx / zoom)}px`,
-										top: `${Math.round(y + dy / zoom)}px`,
-									},
-								},
-							]
-				})
+				const along = nudged(
+					$.model.selected === layer
+						? layers.filter((each) => each.id !== layer && alsoOf($.model).includes(each.id))
+						: [],
+					{ x: Math.round(dx / zoom), y: Math.round(dy / zoom) },
+				)
+				const carried = [...new Set(along.map((change) => change.layer))].map((id) => ({
+					layer: id,
+					styles: Object.fromEntries(
+						along.flatMap((change) =>
+							change._tag === "SetStyle" && change.layer === id
+								? [[change.prop, change.value ?? ""]]
+								: [],
+						),
+					),
+				}))
 				if (phase !== "end") {
 					const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
-					return $.evolve({ gesture, carried: along }).run(tell(gesture, $.model.aim))
+					return $.evolve({ gesture, carried }).run(tell(gesture, $.model.aim))
 				}
 				const was = layers.find((each) => each.id === layer)?.styles ?? {}
 				const placed = [
@@ -2032,14 +1885,7 @@ export const DesignPage = Html.component({
 						prop,
 						value,
 					})),
-					...along.flatMap((each) =>
-						Object.entries(each.styles).map(([prop, value]) => ({
-							_tag: "SetStyle" as const,
-							layer: each.layer,
-							prop,
-							value,
-						})),
-					),
+					...along,
 				]
 				return (changes.length === 0 ? $.evolve({}) : edit(changes))
 					.evolve({ gesture: null, carried: [] })

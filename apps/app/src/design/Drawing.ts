@@ -1,6 +1,7 @@
 // A drawing's look: the stroke, its width and the fill set on its outermost svg element, which
 // every shape in it takes unless it sets its own. Only that one element's attributes are read and
 // written; the markup inside is left as it was.
+import type { CanvasChange } from "@kira/board/Designs"
 
 /** The attributes the inspector shows for a drawing. */
 export const LOOKS = ["stroke", "stroke-width", "fill"] as const
@@ -116,4 +117,56 @@ export const withStrokeWidth = (content: string, value: string): Stroked => {
 		content: `${start}${attributes.replace(VIEW_BOX, ` viewBox="${grown}"`)}${end}${set.slice(whole.length)}`,
 		by,
 	}
+}
+
+type Change = typeof CanvasChange.Type
+
+/** A length written in pixels, as a number; undefined for any other. */
+const pixels = (value: string | undefined) => {
+	const read = /^(-?\d+(?:\.\d+)?)px$/u.exec(value ?? "")
+	return read === null ? undefined : Number(read[1])
+}
+
+/** Kept to a hundredth of a pixel, so growing and shrinking back comes back to the same. */
+const round = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * The changes that give a drawing new content whose viewBox is now `box`, said in its old
+ * viewBox's units from that one's corner, and its layer the size and place to match: drawn at
+ * the same scale, the part that stayed in the same place. Sizes and offsets not in pixels stay.
+ */
+export const refitted = (
+	layer: {
+		readonly id: string
+		readonly content: string
+		readonly styles: Readonly<Record<string, string>>
+	},
+	content: string,
+	box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+): ReadonlyArray<Change> => {
+	const was = viewBoxOf(layer.content)
+	const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
+	const sides = [
+		["width", "left", was?.width, box.x, box.width],
+		["height", "top", was?.height, box.y, box.height],
+	] as const
+	const styled = sides.flatMap(([size, offset, units, from, span]) => {
+		const now = pixels(layer.styles[size])
+		const at = pixels(layer.styles[offset])
+		if (units === undefined || now === undefined) {
+			return []
+		}
+		const scale = now / units
+		const style = (prop: string, value: number, old: number) =>
+			round(value) === old
+				? []
+				: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${round(value)}px` }]
+		return [
+			...style(size, span * scale, now),
+			...(placed && at !== undefined ? style(offset, at + from * scale, at) : []),
+		]
+	})
+	return content === layer.content && styled.length === 0
+		? []
+		: [{ _tag: "SetLayer", layer: layer.id, slot: "content", value: content }, ...styled]
 }
