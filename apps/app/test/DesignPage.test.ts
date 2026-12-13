@@ -112,6 +112,7 @@ const plain = (id: string, kind: "frame" | "text", parent: string | null, place:
 	component: false,
 	master: null,
 	textStyle: null,
+	link: null,
 	styles: {},
 })
 

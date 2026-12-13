@@ -710,6 +710,17 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 									value: given.textStyle ?? "",
 								},
 							]),
+					...(given.linkTo === undefined
+						? []
+						: [
+								{
+									_tag: "SetLayer" as const,
+									id: `${stemOf(key)}link`,
+									layer: given.layer,
+									slot: "link" as const,
+									value: given.linkTo ?? "",
+								},
+							]),
 					...(given.instanceOf === undefined
 						? []
 						: [

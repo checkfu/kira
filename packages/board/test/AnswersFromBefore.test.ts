@@ -61,6 +61,12 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { component: false, master: null })
 	})
 
+	it("reads a layer from before links", () => {
+		const { link } = LayerTold.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ link }))
+		assert.deepStrictEqual(read({}), { link: null })
+	})
+
 	it("reads a canvas from before text styles", () => {
 		const { textStyles } = CanvasEdited.fields
 		const { textStyle } = LayerTold.fields

@@ -60,6 +60,8 @@ export interface Layer {
 	readonly styles: ReadonlyMap<string, string>
 	/** a text's text style, by name: its five longhands are written through into `styles` */
 	readonly textStyle: string | null
+	/** where a click on it goes when the design is presented: a frame straight on a page, or null */
+	readonly link: string | null
 }
 
 /**
@@ -193,7 +195,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | "master" | "textStyle" | FlagSlot
+			readonly slot: "name" | "content" | "master" | "textStyle" | "link" | FlagSlot
 			readonly value: string
 	  } & Strict<string>)
 	| ({
@@ -641,6 +643,30 @@ const anyDrawsItself = (canvas: Canvas, layer: string): boolean => {
  * frame that is there, the instance is a frame with no layers of its own, and drawing the
  * component never comes back to the instance or to what holds it.
  */
+/**
+ * Why a layer may not link to `target`: it links only to another frame that sits straight on a
+ * page. A link stays when its frame later goes or moves; what presents it follows it only while
+ * it is a frame on a page (`linkedFrame`).
+ */
+const linkRefused = (canvas: Canvas, layer: Layer, target: string): Refusal | undefined => {
+	const frame = canvas.layers.get(target)
+	if (frame === undefined || frame.deleted) {
+		return "NotThere"
+	}
+	if (frame.id === layer.id) {
+		return "BadValue"
+	}
+	return frame.kind === "frame" && frame.parent === null ? undefined : "NotAFrame"
+}
+
+/** The frame a layer's link goes to, while it is one straight on a page. */
+export const linkedFrame = (canvas: Canvas, layer: Layer): Layer | undefined => {
+	const frame = layer.link === null ? undefined : canvas.layers.get(layer.link)
+	return frame !== undefined && !frame.deleted && frame.kind === "frame" && frame.parent === null
+		? frame
+		: undefined
+}
+
 const masterRefused = (canvas: Canvas, layer: Layer, master: string): Refusal | undefined => {
 	const component = canvas.layers.get(master)
 	if (layer.kind !== "frame") {
@@ -781,6 +807,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					page: op.home.page ?? null,
 					parent: op.home.parent ?? null,
 					textStyle: null,
+					link: null,
 					place: op.place,
 					name,
 					content,
@@ -836,7 +863,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					? (layer.master ?? "")
 					: slot === "textStyle"
 						? (layer.textStyle ?? "")
-						: layer[slot]
+						: slot === "link"
+							? (layer.link ?? "")
+							: layer[slot]
 			if (op.strict === true && was !== op.before) {
 				return refuse("Changed")
 			}
@@ -885,6 +914,12 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 								styles: writtenThrough(layer.styles, value),
 							}),
 						)
+			}
+			if (slot === "link") {
+				const refused = op.value === "" ? undefined : linkRefused(canvas, layer, op.value)
+				return refused === undefined
+					? applied(withLayer(canvas, op.id, { ...layer, link: op.value === "" ? null : op.value }))
+					: refuse(refused)
 			}
 			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
 				return refuse("BadValue")

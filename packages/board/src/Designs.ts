@@ -100,6 +100,7 @@ const CHANGES = {
 			"content",
 			"master",
 			"textStyle",
+			"link",
 			"deleted",
 			"hidden",
 			"locked",
@@ -205,6 +206,8 @@ export const LayerTold = Schema.Struct({
 	styles: Schema.Record(Schema.String, Schema.String),
 	// and before text styles
 	textStyle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	// and before links
+	link: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 
 /** A token of the file: a value its layers share by name. */
@@ -340,6 +343,8 @@ const FIELDS = [
 	"locked",
 	"component",
 	"master",
+	"textStyle",
+	"link",
 ] as const
 
 const sameLayer = (one: Layer, other: Layer) =>
@@ -694,6 +699,22 @@ export const makeDesigns = (
 							layer: name,
 							slot: "textStyle",
 							value: style.name,
+						})
+					}
+					// a layer drawn with a link to a frame this design has on a page links there again
+					const target = layer.link === undefined ? undefined : canvas.layers.get(layer.link)
+					if (
+						target !== undefined &&
+						!target.deleted &&
+						target.kind === "frame" &&
+						target.parent === null
+					) {
+						ops.push({
+							_tag: "SetLayer",
+							id: `link:${name}`,
+							layer: name,
+							slot: "link",
+							value: target.id,
 						})
 					}
 					let last = ""

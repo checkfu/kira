@@ -38,6 +38,7 @@ const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => (
 	master: null,
 	styles: new Map(),
 	textStyle: null,
+	link: null,
 	...extra,
 })
 const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
@@ -60,6 +61,15 @@ const use = (id: string, layer: string, value: string): Op => ({
 /** One layer as the canvas holds it now. */
 const layerOf = (made: ReturnType<typeof makeBoard>, id: string) =>
 	made.designs.edit("f", 0, [], ada(9999)).layers.find((layer) => layer.id === id)
+
+/** A layer linked to a frame, or "" for none. */
+const link = (id: string, layer: string, value: string): Op => ({
+	id,
+	_tag: "SetLayer",
+	layer,
+	slot: "link",
+	value,
+})
 
 const refusedAs = <A>(work: () => A): string => {
 	try {
@@ -972,6 +982,89 @@ describe("a design file", () => {
 					rows(sql, Schema.Struct({ n: Schema.Int }), `SELECT COUNT(*) AS n FROM ${table}`)[0]?.n,
 			)
 			assert.deepStrictEqual(left, [0, 0, 0, 0, 0])
+		})
+	})
+
+	describe("prototype links", () => {
+		const second: Op = { ...frame, id: "o-next", layer: "next", place: "j" }
+
+		it("links a layer to another frame on a page, and takes the link off, undone as any edit", () => {
+			const sql = memory()
+			const made = makeBoard(sql)
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
+			made.designs.change("f", [frame, title, second], ada(20), "k1")
+			// by a bot, so it is a line of its own
+			made.designs.change(
+				"f",
+				[link("l1", "title", "next")],
+				actorOf(ADA, `agent_${"c".repeat(32)}`, "mcp", 21),
+				"k2",
+			)
+			assert.strictEqual(layerOf(made, "title")?.link, "next")
+			const seq = rows(
+				sql,
+				Schema.Struct({ seq: Schema.Int }),
+				"SELECT seq FROM changes WHERE record = 'f' AND field = 'canvas' ORDER BY seq DESC LIMIT 1",
+			)[0]?.seq
+			made.undo(seq ?? 0, ada(22), "k-undo")
+			assert.strictEqual(layerOf(made, "title")?.link, null)
+			made.designs.change("f", [link("l2", "card", "next")], ada(23), "k3")
+			made.designs.change("f", [link("l3", "card", "")], ada(24), "k4")
+			assert.strictEqual(layerOf(made, "card")?.link, null)
+		})
+
+		it("goes only to another frame straight on a page that is there", () => {
+			const made = board()
+			made.designs.change("f", [frame, title, second], ada(20), "k1")
+			for (const [key, target] of [
+				["k-none", "nope"],
+				["k-self", "card"],
+				["k-text", "title"],
+			] as const) {
+				assert.strictEqual(
+					refusedAs(() => made.designs.change("f", [link(key, "card", target)], ada(21), key)),
+					"BadInput",
+				)
+			}
+			made.designs.change(
+				"f",
+				[{ id: "gone", _tag: "SetLayer", layer: "next", slot: "deleted", value: "1" }],
+				ada(22),
+				"k-gone",
+			)
+			assert.strictEqual(
+				refusedAs(() => made.designs.change("f", [link("l9", "card", "next")], ada(23), "k5")),
+				"BadInput",
+			)
+		})
+
+		it("is written into the page's HTML while its frame is there, and a paste of it links again", () => {
+			const made = board()
+			made.designs.change("f", [frame, title, second, link("l1", "title", "next")], ada(20), "k1")
+			const html = () =>
+				made.designs
+					.html("f")
+					.map((page) => page.html)
+					.join("\n")
+			assert.include(html(), 'data-link="next"')
+			const [added] = made.designs.paste(
+				"f",
+				{ parent: "card" },
+				'<p data-link="next">Go on</p><p data-link="nope">Nowhere</p>',
+				ada(21),
+				"k2",
+			).layers
+			assert.strictEqual(layerOf(made, added ?? "")?.link, "next")
+			// a link to a frame that went stays, and is not written while the frame is gone
+			made.designs.change(
+				"f",
+				[{ id: "gone", _tag: "SetLayer", layer: "next", slot: "deleted", value: "1" }],
+				ada(22),
+				"k3",
+			)
+			assert.notInclude(html(), "data-link")
+			assert.strictEqual(layerOf(made, "title")?.link, "next")
 		})
 	})
 })

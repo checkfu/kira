@@ -37,6 +37,7 @@ const LayerRow = Schema.Struct({
 	master: Schema.NullOr(Schema.String),
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 	textStyle: Schema.NullOr(Schema.String),
+	link: Schema.NullOr(Schema.String),
 	seq: Schema.Int,
 })
 const TokenRow = Schema.Struct({
@@ -77,7 +78,7 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 		sql,
 		LayerRow,
 		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles,
-			text_style AS textStyle, seq
+			text_style AS textStyle, link, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
@@ -223,13 +224,14 @@ const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
 
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles, text_style, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles, text_style, link, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
 			component = excluded.component, master = excluded.master,
-			styles = excluded.styles, text_style = excluded.text_style, seq = excluded.seq`,
+			styles = excluded.styles, text_style = excluded.text_style,
+			link = excluded.link, seq = excluded.seq`,
 		file,
 		layer.id,
 		kind,
@@ -245,6 +247,7 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: numbe
 		layer.master,
 		JSON.stringify(Object.fromEntries(layer.styles)),
 		layer.textStyle,
+		layer.link,
 		seq,
 	)
 
@@ -295,6 +298,10 @@ const Version = Schema.fromJsonString(
 				styles: Schema.Record(Schema.String, Schema.String),
 				// nor text styles, before a file had any
 				textStyle: Schema.NullOr(Schema.String).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed(null)),
+				),
+				// nor links, before a layer could have one
+				link: Schema.NullOr(Schema.String).pipe(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
 			}),
@@ -395,6 +402,7 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.component === other.component &&
 	one.master === other.master &&
 	one.textStyle === other.textStyle &&
+	one.link === other.link &&
 	one.styles.size === other.styles.size &&
 	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
 

@@ -1148,6 +1148,25 @@ describe("the door", () => {
 		)
 		act({ command: "DesignSetToken", input: { design: id, token: "brand" }, key: "t3" }, call)
 		assert.notInclude(get({ doc: id }, call).doc?.pages?.[0]?.html ?? "", "--brand")
+		// a layer linked to the other frame, and the link taken off
+		act(
+			{
+				command: "DesignChange",
+				input: { design: id, layer: named("One"), linkTo: first },
+				key: "ln1",
+			},
+			call,
+		)
+		assert.strictEqual(layers().find((layer) => layer.content === "One")?.link, first)
+		act(
+			{
+				command: "DesignChange",
+				input: { design: id, layer: named("One"), linkTo: null },
+				key: "ln2",
+			},
+			call,
+		)
+		assert.strictEqual(layers().find((layer) => layer.content === "One")?.link, null)
 		// a text style set, used by a text, changed in part, and deleted
 		const heading = {
 			fontFamily: "Inter, sans-serif",
