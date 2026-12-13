@@ -1,4 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { ago } from "./Dates.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
@@ -67,15 +70,24 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
-	rowName: { flexShrink: 0, fontWeight: weight.medium },
+	// a long name gives way last, after the description, so the time and count stay on the row
+	rowName: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontWeight: weight.medium,
+	},
 	rowTopic: {
 		flexGrow: 1,
+		flexShrink: 1000,
 		minWidth: 0,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		color: color.muted,
 	},
+	when: { flexShrink: 0, fontSize: font.meta, color: color.faint },
 	count: {
 		flexShrink: 0,
 		minInlineSize: 18,
@@ -107,6 +119,8 @@ export const ChatPage = Html.component({
 	props: Schema.Struct({ id: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: ChatPageMessage,
+	// its labels in the reader's language, and the shell's shared time for "5m ago"
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
@@ -227,6 +241,7 @@ export const ChatPage = Html.component({
 			const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const live = channels.filter((each) => !each.archived)
+			const now = nowOf(h)
 			if (h.props.id === null && live.length > 0) {
 				// Chat's own page lists the channels: at phone width there is no sidebar beside it
 				return Page(
@@ -247,10 +262,16 @@ export const ChatPage = Html.component({
 										h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
 										h.span.attrs(sx(styles.rowName)).children(each.title),
 										h.span.attrs(sx(styles.rowTopic)).children(each.description),
-										each.unread > 0 &&
-											h.span
-												.attrs({ "aria-label": `${each.unread} new`, ...sx(styles.count) })
-												.children(String(each.unread)),
+										// when it was last talked in, as the sidebar cannot say
+										each.lastAt !== null &&
+											h.span.attrs(sx(styles.when)).children(ago(each.lastAt, now)),
+										// a muted channel shows no count, as in the sidebar: it waits until you look
+										each.muted
+											? h.span.attrs(sx(styles.when)).children("Muted")
+											: each.unread > 0 &&
+													h.span
+														.attrs({ "aria-label": `${each.unread} new`, ...sx(styles.count) })
+														.children(String(each.unread)),
 									),
 							),
 						),
