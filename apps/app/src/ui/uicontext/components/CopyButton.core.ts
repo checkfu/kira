@@ -46,6 +46,10 @@ export const CopyButtonProps = /* @__PURE__ */ Schema.Struct({
 	emphasis: Schema.optionalKey(Schema.Literals(["outline", "ghost"])),
 	/** a square button with a copy glyph, for a row with no room for words; `label` names it and shows on hover */
 	iconOnly: Schema.optionalKey(Schema.Boolean),
+	/** with `iconOnly`, the glyph: "link" for an address, "copy" by default */
+	glyph: Schema.optionalKey(Schema.Literals(["copy", "link"])),
+	/** with `iconOnly`, a round outlined button, beside a record's other round buttons in its page's bar */
+	round: Schema.optionalKey(Schema.Boolean),
 })
 
 const CopyButtonDefinition = /* @__PURE__ */ Component.define({
