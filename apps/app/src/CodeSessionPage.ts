@@ -196,6 +196,11 @@ const styles = stylex.create({
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	endedLine: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.md,
+		rowGap: space.sm,
 		margin: 0,
 		paddingBlock: space.md,
 		paddingInline: space.lg,
@@ -206,8 +211,14 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
+	endedWords: { flex: "1 1 20rem", margin: 0 },
+	review: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.sm,
+		marginInlineStart: "auto",
+	},
 	reviewed: { color: color.fg },
-	reviewButton: { marginInlineStart: space.sm },
 	endedLink: {
 		color: color.fg,
 		textDecoration: { default: "none", ":hover": "underline" },
@@ -679,28 +690,35 @@ export const CodeSessionPage = Html.component({
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					// over for good: nothing more is said to it, and a new session is where to go on
 					ended &&
-						h.p.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) }).children(
-							`${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
-							h.a
-								.attrs({
-									href:
-										worksOn === null ? codeHref() : codeFromIssueHref(issueKey(prefix, worksOn)),
-									...sx(styles.endedLink),
-								})
-								.children(
-									worksOn === null
-										? "Start a new session"
-										: `Start another on ${issueKey(prefix, worksOn)}`,
+						h.div
+							.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) })
+							.children(
+								h.p.attrs(sx(styles.endedWords)).children(
+									`${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
+									h.a
+										.attrs({
+											href:
+												worksOn === null
+													? codeHref()
+													: codeFromIssueHref(issueKey(prefix, worksOn)),
+											...sx(styles.endedLink),
+										})
+										.children(
+											worksOn === null
+												? "Start a new session"
+												: `Start another on ${issueKey(prefix, worksOn)}`,
+										),
 								),
-							// its person says they looked it over: the sidebar stops marking it
-							card !== undefined &&
-								card.owner === me?.email && [
-									h.span.attrs(sx(styles.reviewed)).children(card.reviewed ? " · Reviewed" : ""),
-									Button(h, { size: "sm", emphasis: "ghost", style: styles.reviewButton })
-										.on("click", CodeSessionMessage.ClickedReviewed({ to: !card.reviewed }))
-										.children(card.reviewed ? "Undo" : "Mark reviewed"),
-								],
-						),
+								// its person says they looked it over: the sidebar stops marking it
+								card !== undefined &&
+									card.owner === me?.email &&
+									h.div.attrs(sx(styles.review)).children(
+										card.reviewed && h.span.attrs(sx(styles.reviewed)).children("Reviewed"),
+										Button(h, { size: "sm", emphasis: card.reviewed ? "ghost" : "outline" })
+											.on("click", CodeSessionMessage.ClickedReviewed({ to: !card.reviewed }))
+											.children(card.reviewed ? "Undo" : "Mark reviewed"),
+									),
+							),
 					// only once the session is read: before, whether it ended or whose it is is unknown
 					!ended &&
 						card !== undefined &&
