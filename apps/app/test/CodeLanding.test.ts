@@ -1,0 +1,246 @@
+import type { PullRequest } from "@kira/board/PullRequests"
+import { assert, describe, it } from "vitest"
+import {
+	askForPull,
+	compareHref,
+	landingAsk,
+	landingOf,
+	landingWords,
+	machineCommands,
+} from "../src/CodeLanding.ts"
+import type { Landing, LandingFacts } from "../src/CodeLanding.ts"
+
+// How a session's work lands is one state, worked out from what the page already holds. Each
+// way of landing has a row here: what makes it, what the page says of it, and what its person
+// can ask of its agent about it.
+
+const REPO = "https://github.com/acme/web"
+
+const pull = (state: PullRequest["state"], failing: ReadonlyArray<string> = []): PullRequest => ({
+	id: "pr_1",
+	repo: "acme/web",
+	number: 7,
+	title: "Make login work",
+	url: `${REPO}/pull/7`,
+	state,
+	session: "code_one",
+	checks:
+		failing.length === 0
+			? null
+			: {
+					state: "failing",
+					runs: [
+						...failing.map((name) => ({ name, state: "failed" as const, url: null })),
+						{ name: "build", state: "passed" as const, url: null },
+					],
+				},
+	outside: true,
+})
+
+const hosted = { id: "code_one", machine: null, place: null }
+const onMachine = (place: LandingFacts["session"]["place"]) => ({
+	id: "code_one",
+	machine: "machine_1",
+	place,
+})
+const WORKTREE = {
+	_tag: "Worktree",
+	path: "/w/web-code_one",
+	branch: "kira/code_one",
+	base: "abc",
+} as const
+const withVault = { repo: REPO, vaults: "vault_1" }
+
+/** Each way of landing: the facts that make it, what the page says, what its owner may ask at rest. */
+interface Row {
+	readonly facts: LandingFacts
+	readonly tag: Landing["_tag"]
+	readonly words: RegExp | null
+	readonly ask: "None" | "Pull" | "Checks"
+}
+
+const ROWS = {
+	"on the host, nothing changed": {
+		facts: { session: hosted, project: withVault, changed: 0, pulls: [] },
+		tag: "NothingYet",
+		words: null,
+		ask: "None",
+	},
+	"on the host, work and no repository": {
+		facts: { session: hosted, project: { repo: null }, changed: 2, pulls: [] },
+		tag: "NoRepository",
+		words: /^Its project has no repository, so there is no branch for this work to land on\./u,
+		ask: "None",
+	},
+	"on the host, work and no project": {
+		facts: { session: hosted, project: null, changed: 2, pulls: [] },
+		tag: "NoRepository",
+		words: /^Its project has no repository/u,
+		ask: "None",
+	},
+	"on the host, work, a repository and no vault": {
+		facts: { session: hosted, project: { repo: REPO, vaults: null }, changed: 2, pulls: [] },
+		tag: "CannotPush",
+		words:
+			/^Its work is on its branch kira\/code_one, and its agent cannot open a pull request: this project gives its sessions no vault/u,
+		ask: "None",
+	},
+	"on the host, work, a repository and a vault": {
+		facts: { session: hosted, project: withVault, changed: 2, pulls: [] },
+		tag: "BranchOnly",
+		words: /^Its work is on its branch kira\/code_one\. No pull request is open for it\.$/u,
+		ask: "Pull",
+	},
+	"a pull request open": {
+		facts: { session: hosted, project: withVault, changed: 2, pulls: [pull("open")] },
+		tag: "Open",
+		words: /^Pull request #7 is open\.$/u,
+		ask: "None",
+	},
+	"a pull request open, checks failing": {
+		facts: {
+			session: hosted,
+			project: withVault,
+			changed: 2,
+			pulls: [pull("open", ["lint", "test"])],
+		},
+		tag: "Open",
+		words: /^Pull request #7 is open, checks failing\.$/u,
+		ask: "Checks",
+	},
+	"a pull request merged": {
+		// the code host's word stands, whatever Kira knows of the project now
+		facts: { session: hosted, project: null, changed: 0, pulls: [pull("merged")] },
+		tag: "Merged",
+		words: /^Pull request #7 was merged\.$/u,
+		ask: "None",
+	},
+	"a pull request closed": {
+		facts: { session: hosted, project: withVault, changed: 2, pulls: [pull("closed")] },
+		tag: "Closed",
+		words: /^Pull request #7 was closed without merging\.$/u,
+		ask: "None",
+	},
+	"on a machine, before its machine said where": {
+		facts: { session: onMachine(null), project: withVault, changed: 0, pulls: [] },
+		tag: "NothingYet",
+		words: null,
+		ask: "None",
+	},
+	"on a machine, in a folder itself": {
+		facts: {
+			session: onMachine({ _tag: "Folder", path: "/home/bea/web" }),
+			project: withVault,
+			changed: 0,
+			pulls: [],
+		},
+		tag: "NoRepository",
+		// the page already says it works in that folder
+		words: null,
+		ask: "None",
+	},
+	"on a machine, a worktree left as found": {
+		facts: {
+			session: onMachine({ _tag: "Cleared", branch: "kira/code_one" }),
+			project: withVault,
+			changed: 0,
+			pulls: [],
+		},
+		tag: "NothingYet",
+		words: null,
+		ask: "None",
+	},
+	"on a machine, a worktree with nothing changed yet": {
+		facts: { session: onMachine(WORKTREE), project: withVault, changed: 0, pulls: [] },
+		tag: "NothingYet",
+		words: null,
+		ask: "None",
+	},
+	"on a machine, a worktree with work": {
+		facts: { session: onMachine(WORKTREE), project: null, changed: 3, pulls: [] },
+		tag: "BranchOnly",
+		words:
+			/^Its work is on branch kira\/code_one on its machine\. Kira never pushes from a person's machine: to push it and open a pull request, run these there\.$/u,
+		// Kira never pushes from a person's machine, and its agent is typed to in its terminal
+		ask: "None",
+	},
+	"on a machine, its pull request open": {
+		facts: { session: onMachine(WORKTREE), project: null, changed: 3, pulls: [pull("open")] },
+		tag: "Open",
+		words: /^Pull request #7 is open\.$/u,
+		ask: "None",
+	},
+} satisfies Readonly<Record<string, Row>>
+
+describe("How a session's work lands", () => {
+	it("is one state from what the page holds, said in one sentence: a row for each", () => {
+		for (const [name, row] of Object.entries<Row>(ROWS)) {
+			const landing = landingOf(row.facts)
+			assert.strictEqual(landing._tag, row.tag, name)
+			const words = landingWords(landing)
+			if (row.words === null) {
+				assert.strictEqual(words, null, name)
+			} else {
+				assert.match(words ?? "", row.words, name)
+			}
+		}
+	})
+
+	it("has a row for every way of landing", () => {
+		const tags: ReadonlyArray<Landing["_tag"]> = [
+			"NoRepository",
+			"NothingYet",
+			"CannotPush",
+			"BranchOnly",
+			"Open",
+			"Merged",
+			"Closed",
+		]
+		assert.deepStrictEqual(
+			tags.filter((tag) => !Object.values<Row>(ROWS).some((row) => row.tag === tag)),
+			[],
+		)
+	})
+
+	it("lets only its owner ask, only of an agent on the host that is there and at rest", () => {
+		for (const [name, row] of Object.entries<Row>(ROWS)) {
+			const landing = landingOf(row.facts)
+			const listening = row.facts.session.machine === null
+			assert.strictEqual(
+				landingAsk(landing, { owner: true, listening, id: "code_one" }, null)._tag,
+				row.ask,
+				name,
+			)
+			// someone else's, or one at work or over: nothing to press
+			assert.strictEqual(
+				landingAsk(landing, { owner: false, listening, id: "code_one" }, null)._tag,
+				"None",
+				name,
+			)
+			assert.strictEqual(
+				landingAsk(landing, { owner: true, listening: false, id: "code_one" }, null)._tag,
+				"None",
+				name,
+			)
+		}
+	})
+
+	it("asks for the pull request in words its agent can act on, naming the issue it fixes", () => {
+		assert.strictEqual(
+			askForPull("kira/code_one", "KIR-12"),
+			'Open a pull request for your branch kira/code_one against the repository\'s default branch. Commit and push what is left first. Give it a title and a description that say what changed and why, and write "Fixes KIR-12" in the description. If you cannot (there is no `gh`, or it is not signed in), say exactly what is missing and stop.',
+		)
+		assert.notMatch(askForPull("kira/code_one", null), /Fixes/u)
+	})
+
+	it("gives the code host's page for a branch, and a machine's two commands", () => {
+		assert.strictEqual(
+			compareHref(REPO, "kira/code_one"),
+			"https://github.com/acme/web/compare/kira/code_one?expand=1",
+		)
+		assert.deepStrictEqual(machineCommands("/w/web-code_one", "kira/code_one"), [
+			"git -C '/w/web-code_one' push -u origin kira/code_one",
+			"(cd '/w/web-code_one' && gh pr create --fill --head kira/code_one)",
+		])
+	})
+})

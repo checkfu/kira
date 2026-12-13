@@ -3,7 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { startFailedWords } from "@kira/board/CodeSessions"
-import { EndCode, RetryCode, saidBy, turnsOf } from "../src/CodeRun.ts"
+import { EndCode, RetryCode, saidBy, SendCode, turnsOf } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -1413,5 +1413,167 @@ describe("a session the host cannot say more of", () => {
 				.toExist()
 			yield* page.expect(Locator.text("Wait for the agent to start.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+})
+
+const LANDING_HEAD = "d".repeat(40)
+/** A feed of one turn that changed a file and came to rest, and what was posted to the server. */
+const rested = () => {
+	const posted: Array<{ readonly id: string; readonly text: string | null }> = []
+	const events = [
+		raw(1, "user.message", "Fix the login bug", null),
+		raw(2, "session.status_running", "", null),
+		{
+			...raw(3, "agent.tool_use", "src/login.ts", "edit"),
+			kind: "write",
+			change: {
+				path: "src/login.ts",
+				edits: [{ before: "", after: "one\n" }],
+				whole: true,
+				cut: false,
+			},
+		},
+		raw(4, "session.status_idle", "end_turn", null),
+	]
+	const client = HttpClient.make((request) => {
+		const url = new URL(request.url, "http://kira")
+		const after = Number(url.searchParams.get("after") ?? "0")
+		const body = events
+			.flatMap((event) =>
+				event.seq > after ? [`data: ${JSON.stringify({ _tag: "Event", event })}\n\n`] : [],
+			)
+			.join("")
+		return Effect.succeed(
+			HttpClientResponse.fromWeb(
+				request,
+				new Response(body, { headers: { "content-type": "text/event-stream" } }),
+			),
+		)
+	}).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+	// what the page sends its agent, as the server would be asked it
+	const sends = SendCode.toLayer(
+		Effect.succeed((asked: { readonly id: string; readonly text: string | null }) =>
+			Effect.sync(() => {
+				posted.push(asked)
+			}),
+		),
+	)
+	return { client, posted, sends }
+}
+/** Its project, with a repository; with a vault or without. */
+const inProject =
+	(vaults: string | null, owner: string = BEA) =>
+	(board: Board) => {
+		const bea = person(BEA, 2)
+		board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+		board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "p1r")
+		if (vaults !== null) {
+			board.projects.edit("p1", "vaults", null, vaults, bea, "p1v")
+		}
+		board.code.edit("code_one", "project", null, "p1", person(owner, 3), "e1")
+	}
+describe("How a hosted session's work lands", () => {
+	const lands = HtmlLocator.role("status", { name: "How it lands" })
+
+	it("says its work is on its branch with no pull request, and one press asks its agent for one", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client, posted, sends } = rested()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(lands)
+				.toHaveText(/Its work is on its branch kira\/code_one\. No pull request is open for it\./u)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open it yourself on acme/web" }))
+				.toHaveAttribute("href", "https://github.com/acme/web/compare/kira/code_one?expand=1")
+			yield* page.click(HtmlLocator.role("button", { name: "Open a pull request" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				posted.map((each) => each.id),
+				["code_one"],
+			)
+			assert.match(posted[0]?.text ?? "", /^Open a pull request for your branch kira\/code_one /u)
+			// asked, and not yet answered: nothing to press twice
+			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("offers no press that cannot work: no vault, someone else's session", async () => {
+		for (const [owner, vaults, words] of [
+			[
+				BEA,
+				null,
+				/its agent cannot open a pull request: this project gives its sessions no vault/u,
+			],
+			[ADA, "vault_1", /No pull request is open for it\./u],
+		] as const) {
+			const { layer } = hosted(owner, false, "running", inProject(vaults, owner))
+			const { client, sends } = rested()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(lands).toHaveText(words)
+				yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
+				// the code host's own page is there for whoever may use it
+				yield* page
+					.expect(HtmlLocator.role("link", { name: "Open it yourself on acme/web" }))
+					.toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
+				Effect.runPromise,
+			)
+		}
+	})
+
+	it("shows its pull request once one is open, and asks its agent to fix the checks that fail by name", async () => {
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			inProject("vault_1")(board)
+			board.pullRequests.seen(
+				{
+					repo: "acme/web",
+					number: 7,
+					title: "Make login work",
+					url: "https://github.com/acme/web/pull/7",
+					state: "open",
+					body: "",
+					branch: "kira/code_one",
+					head: LANDING_HEAD,
+				},
+				3,
+			)
+			board.pullRequests.checked(
+				{
+					repo: "acme/web",
+					sha: LANDING_HEAD,
+					name: "lint",
+					status: "completed",
+					conclusion: "failure",
+					url: "https://github.com/acme/web/runs/1",
+				},
+				4,
+			)
+		})
+		const { client, posted, sends } = rested()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(lands).toHaveText(/Pull request #7 is open, checks failing\./u)
+			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Ask it to fix the checks" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				posted.map((each) => each.text),
+				[
+					"These checks are failing on your pull request #7: lint. Find out why, fix it on your branch kira/code_one, and push.",
+				],
+			)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([Layer.merge(layer, sends), Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
 	})
 })

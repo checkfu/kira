@@ -60,6 +60,7 @@ import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
 import { WorkFiles, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
+import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
@@ -114,6 +115,12 @@ const Action = Schema.Union([
 	Schema.TaggedStruct("Retrying", { from: Schema.Int }),
 	/** asking its owner whether to end it */
 	Schema.TaggedStruct("ConfirmingEnd", {}),
+	/**
+	 * Its person pressed to ask its agent about landing (the pull request, a fix for its
+	 * checks), and nothing has come back yet: `heard` is how many events the page held then.
+	 * Until its feed says more there is nothing to press again.
+	 */
+	Schema.TaggedStruct("Asking", { heard: Schema.Int }),
 ])
 type Action = typeof Action.Type
 
@@ -442,6 +449,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
 	SentMessage: { text: Schema.String },
+	/** Its person pressed to ask its agent about landing: sent as their message. */
+	AskedAgent: { text: Schema.String },
 	RequestedStop: {},
 	CodeSent: { error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
@@ -551,9 +560,19 @@ export const CodeSessionPage = Html.component({
 					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
 						SendCode.make({ id: $.props.id, text }).pipe(sent),
 					),
+				AskedAgent: ({ text }) =>
+					$.evolve({
+						error: null,
+						latest: (sends) => String(Number(sends || "0") + 1),
+						action: { _tag: "Asking", heard: $.model.events.length },
+					}).run(SendCode.make({ id: $.props.id, text }).pipe(sent)),
 				RequestedStop: () =>
 					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
-				CodeSent: ({ error }) => $.evolve({ error }),
+				// an ask about landing that was not sent can be pressed again
+				CodeSent: ({ error }) =>
+					error !== null && $.model.action._tag === "Asking"
+						? $.evolve({ error, action: IDLE })
+						: $.evolve({ error }),
 				ClickedRetry: () =>
 					$.evolve({
 						error: null,
@@ -709,6 +728,35 @@ export const CodeSessionPage = Html.component({
 					: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
 			const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
 			const changesOpen = model.changesOpen && (changed > 0 || work._tag === "unread")
+			// how its work lands, and the one thing its person can ask of its agent about that
+			const landing =
+				card === undefined
+					? ({ _tag: "NothingYet" } as const)
+					: landingOf({
+							session: card,
+							project: project ?? null,
+							changed,
+							pulls: detail?.pullRequests ?? [],
+						})
+			const ask = landingAsk(
+				landing,
+				{
+					owner: card !== undefined && card.owner === me?.email,
+					// an agent on the host that is there, at rest: one at work is left to it
+					listening:
+						card !== undefined &&
+						!onMachine &&
+						!ended &&
+						!card.archived &&
+						run === "running" &&
+						!working &&
+						// one it was just asked, and has not answered: nothing to press twice
+						!(model.action._tag === "Asking" && model.action.heard === model.events.length),
+					id: h.props.id,
+				},
+				worksOn === null ? null : issueKey(prefix, worksOn),
+			)
+			const asked = (text: string) => CodeSessionMessage.AskedAgent({ text })
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
@@ -931,12 +979,14 @@ export const CodeSessionPage = Html.component({
 					h.aside
 						.attrs({ "aria-label": "Changes", ...sx(styles.changes) })
 						.children(
+							LandingLine(h, landing, ask, "panel", { asked }),
 							h.p.attrs(sx(styles.note)).children(workNote(work)),
 							work._tag === "files" && WorkFiles(h, work.work),
 						),
 				changesOpen &&
 					work._tag === "none" &&
 					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						LandingLine(h, landing, ask, "panel", { asked }),
 						h.p
 							.attrs(sx(styles.note))
 							.children(
@@ -958,6 +1008,8 @@ export const CodeSessionPage = Html.component({
 					),
 				h.div.attrs(sx(styles.dock)).children(
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+					// how its work lands: said once it rests or is over, never over an agent at work
+					card !== undefined && !working && LandingLine(h, landing, ask, "dock", { asked }),
 					// over for good: nothing more is said to it, and a new session is where to go on
 					ended &&
 						h.div
