@@ -372,6 +372,18 @@ export const DESIGN_KEYS: ReadonlyArray<ShellShortcut> = BINDINGS.map(({ keys, l
 	label,
 }))
 
+/** The actions of the tools' letters: the page answers them, wherever focus is but a field. */
+const TOOL_ACTIONS: ReadonlySet<string> = new Set(["addFrame", "addText", "addBox", "addEllipse"])
+
+/**
+ * Whether a layer's row answers a key itself, as the canvas would: the tools' letters it leaves
+ * to the page, since a key a row answers is kept from the page.
+ */
+export const heardOnRow = (pressed: Pressed): boolean => {
+	const action = actionOf(pressed)
+	return action !== undefined && !TOOL_ACTIONS.has(action)
+}
+
 /** What a key pressed on the canvas asks for, if anything. */
 export const actionOf = (pressed: Pressed): DesignAction | undefined =>
 	BINDINGS.find((binding) => binding.matches?.(pressed) === true)?.action
