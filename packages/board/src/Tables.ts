@@ -1564,4 +1564,14 @@ CREATE INDEX standing_uses_of ON standing_uses (standing, at);
 -- or refused. Null before it ends, and for one that ended before this was kept.
 ALTER TABLE code_sessions ADD COLUMN ended_why TEXT;
 `,
+	`
+-- A session's seat: the bot that started it, the thread it was asked in, and the person it is
+-- for. A seat holds one session at a time, so asking again there reaches the one already
+-- working rather than starting another; a person's own sessions, asked in no thread, have none.
+-- Sessions from before keep no seat. The board keeps the rule, not an index, so no old pair of
+-- sessions can stop this from running.
+ALTER TABLE code_sessions ADD COLUMN asked_by TEXT;
+ALTER TABLE code_sessions ADD COLUMN thread TEXT;
+CREATE INDEX code_sessions_seat ON code_sessions (thread, asked_by, owner) WHERE thread IS NOT NULL;
+`,
 ]

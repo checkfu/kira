@@ -326,6 +326,13 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					given.askedIn !== undefined && board.messages.get(given.askedIn) !== undefined
 						? given.askedIn
 						: null
+				// asked again in the thread of a session it started for this person: that one is still at it
+				const sitting = board.code.seated(call.actor, askedIn)
+				if (sitting !== undefined) {
+					return {
+						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
+					}
+				}
 				// asked of the finders, which refuse what does not go together; the harness then says which
 				onHost(given)
 				if (given.harness === HOSTED_HARNESS) {
