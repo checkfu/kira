@@ -1,11 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
+import type * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
+import * as Stream from "effect/Stream"
+import { TestClock } from "effect/testing"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
-import { changeOf, covers, makeCheckfu } from "../src/Checkfu.ts"
+import { changeOf, CheckfuError, covers, makeCheckfu } from "../src/Checkfu.ts"
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
 
@@ -168,4 +172,95 @@ describe("what a tool call did to a file", () => {
 		const long = changeOf({ path: "a.ts", content: "x".repeat(CHANGE_TEXT_MOST + 5) })
 		assert.deepStrictEqual([long?.edits[0]?.after.length, long?.cut], [CHANGE_TEXT_MOST, true])
 	})
+})
+
+/** A host whose answer to each path is given: never, at once, or its headers and then a slow body. */
+const slow = (
+	answer: (path: string, request: HttpClientRequest.HttpClientRequest) => Effect.Effect<Response>,
+) =>
+	Layer.succeed(
+		HttpClient.HttpClient,
+		HttpClient.make((request) =>
+			Effect.map(answer(new URL(request.url).pathname, request), (response) =>
+				HttpClientResponse.fromWeb(request, response),
+			),
+		),
+	)
+const client = (layer: Layer.Layer<HttpClient.HttpClient>) =>
+	makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer)
+
+describe("a host that does not answer", () => {
+	it.effect("fails the call as a host failure once its time is up, where it hung for ever", () =>
+		Effect.gen(function* () {
+			const checkfu = yield* client(slow(() => Effect.never))
+			const asking = yield* Effect.forkChild(Effect.result(checkfu.latest("sesn_1")))
+			yield* TestClock.adjust("44 seconds")
+			assert.isUndefined(asking.pollUnsafe())
+			yield* TestClock.adjust("2 seconds")
+			const result = yield* Fiber.join(asking)
+			// a typed failure, the kind every caller already handles: not a defect, not a hang
+			assert.isTrue(result._tag === "Failure" && result.failure instanceof CheckfuError)
+			assert.deepStrictEqual(result._tag === "Failure" ? result.failure.status : null, 504)
+		}),
+	)
+
+	it.effect("fails a call whose answer begins and never finishes", () =>
+		Effect.gen(function* () {
+			// headers at once, and a body that never ends
+			const checkfu = yield* client(
+				slow(() => Effect.succeed(new Response(new ReadableStream({ start: () => undefined })))),
+			)
+			const asking = yield* Effect.forkChild(Effect.result(checkfu.latest("sesn_1")))
+			yield* TestClock.adjust("46 seconds")
+			const result = yield* Fiber.join(asking)
+			assert.deepStrictEqual(
+				result._tag === "Failure" ? [result.failure._tag, result.failure.status] : null,
+				["CheckfuError", 504],
+			)
+		}),
+	)
+
+	it.effect("does not cut a stream of events that began in time, however long it runs", () =>
+		Effect.gen(function* () {
+			const encoder = new TextEncoder()
+			const line = (n: number) =>
+				encoder.encode(
+					`data: ${JSON.stringify({ id: `e${n}`, seq: n, type: "session.status_running" })}\n\n`,
+				)
+			// one event at once, the next two minutes on: far past the limit for an answer
+			const held = new Set<ReadableStreamDefaultController<Uint8Array>>()
+			const body = new ReadableStream<Uint8Array>({
+				start: (controller) => {
+					controller.enqueue(line(1))
+					held.add(controller)
+				},
+			})
+			const checkfu = yield* client(
+				slow(() =>
+					Effect.succeed(new Response(body, { headers: { "content-type": "text/event-stream" } })),
+				),
+			)
+			const reading = yield* Effect.forkChild(
+				Effect.result(Stream.runCollect(checkfu.follow("sesn_1", 0))),
+			)
+			yield* TestClock.adjust("2 minutes")
+			assert.isUndefined(reading.pollUnsafe())
+			for (const controller of held) {
+				controller.enqueue(line(2))
+				controller.close()
+			}
+			const result = yield* Fiber.join(reading)
+			assert.strictEqual(result._tag, "Success")
+		}),
+	)
+
+	it.effect("leaves a call that answers in time as it was", () =>
+		Effect.gen(function* () {
+			const checkfu = yield* client(
+				slow(() => Effect.succeed(Response.json({ data: [], next_page: null }))),
+			)
+			const turn = yield* checkfu.latest("sesn_1")
+			assert.deepStrictEqual([turn.turn, turn.said], ["working", null])
+		}),
+	)
 })

@@ -2,6 +2,7 @@ import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
+import * as Cause from "effect/Cause"
 import * as Config from "effect/Config"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -28,6 +29,19 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly status: number
 	readonly message: string
 }> {}
+
+/**
+ * How long the host has to answer any one request: to begin its answer, and, for an answer
+ * read whole, to finish it. No tighter than the 45 seconds the longest callers (starting a run,
+ * making a bot) already allowed themselves; it is here so every other call has a limit too.
+ */
+export const HOST_ANSWERS_WITHIN = "45 seconds"
+
+/** The host did not answer in time: a failure like any other from it, to be tried again. */
+const notInTime = new CheckfuError({
+	status: 504,
+	message: `The host did not answer within ${HOST_ANSWERS_WITHIN}.`,
+})
 
 const Page = <S extends Schema.Top>(item: S) =>
 	Schema.Struct({ data: Schema.Array(item), next_page: Schema.NullOr(Schema.String) })
@@ -473,15 +487,22 @@ export const makeCheckfu = (
 	Effect.gen(function* () {
 		const base = settings.url.trim().replace(/\/+$/u, "")
 		const key = settings.key
+		// Every request has HOST_ANSWERS_WITHIN to begin its answer (its headers). A stream of
+		// events begins at once and then runs as long as it likes: only its beginning is timed.
 		const http = (yield* HttpClient.HttpClient).pipe(
 			HttpClient.mapRequest((request) =>
 				request.pipe(HttpClientRequest.prependUrl(base), HttpClientRequest.bearerToken(key)),
 			),
+			HttpClient.timeout(HOST_ANSWERS_WITHIN),
 		)
 
 		const send = (request: HttpClientRequest.HttpClientRequest) =>
 			http.execute(request).pipe(
-				Effect.mapError((error) => new CheckfuError({ status: 502, message: error.message })),
+				Effect.mapError((error) =>
+					error.reason._tag === "TransportError" && Cause.isTimeoutError(error.reason.cause)
+						? notInTime
+						: new CheckfuError({ status: 502, message: error.message }),
+				),
 				Effect.filterOrElse((response) => response.status < 300, failed),
 			)
 
@@ -496,6 +517,11 @@ export const makeCheckfu = (
 						? error
 						: new CheckfuError({ status: 502, message: `Unexpected answer: ${error.message}` }),
 				),
+				// an answer that begins and then never finishes is timed too, as one whole
+				Effect.timeoutOrElse({
+					duration: HOST_ANSWERS_WITHIN,
+					orElse: () => Effect.fail(notInTime),
+				}),
 			)
 
 		/** Every item of a list, following its pages. */
