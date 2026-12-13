@@ -39,6 +39,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	ClickedReply: { id: Schema.String },
 	CanceledReply: {},
 	ClickedEdit: { id: Schema.String, body: Schema.String },
+	/** ↑ in an empty box: edit the last message I said there, at the top or in the thread open */
+	PressedEditLast: { parent: Schema.NullOr(Schema.String) },
 	TypedEdit: { body: Schema.String },
 	CanceledEdit: {},
 	SavedEdit: { id: Schema.String, was: Schema.String },
