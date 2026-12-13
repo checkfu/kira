@@ -2,7 +2,7 @@ import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
-import type { AutomationNotice, InboxNotice } from "@kira/board/Notices"
+import type { InboxNotice } from "@kira/board/Notices"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Head, UiSchema } from "effect/ui"
@@ -14,7 +14,6 @@ import {
 	BotNames,
 	GetMe,
 	InboxOf,
-	MarkAutomationNotice,
 	MarkNotice,
 	People,
 	prefixShown,
@@ -54,6 +53,8 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		mention: `${who}${via} mentioned you`,
 		assigned: `${who}${via} assigned it to you`,
 		regressed: "It came back after it was resolved",
+		automation_off: "It turned itself off",
+		triggers_dropped: "It let triggers go",
 		lead: `${who}${via} finished the last open issue`,
 		update: `${who}${via} posted an update`,
 		status: `${who}${via} changed its status`,
@@ -77,34 +78,30 @@ const rowOf = (
 ): InboxItem => {
 	const issue = notice.subjectType === "issue" && notice.number !== null
 	const via = notice.via === null ? null : nameOf(actors, notice.via)
+	const told = notice.subjectType === "automation" && notice.excerpt !== null
 	return {
 		id: String(notice.id),
 		title: notice.title,
-		summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
-		...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
+		// an automation says why outright: "It turned itself off: 3 runs in a row failed."
+		...(told
+			? { summary: `${notice.excerpt}${notice.count > 1 ? ` · ${notice.count} new` : ""}` }
+			: {
+					summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
+					...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
+				}),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
 		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
 		// of subject added since this page was loaded opens where the server says.
 		href:
-			!isSubjectType(notice.subjectType) && notice.path !== null
-				? notice.path
-				: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
+			notice.subjectType === "automation"
+				? automationHref(notice.subject)
+				: !isSubjectType(notice.subjectType) && notice.path !== null
+					? notice.path
+					: `${noticeHref(shows, String(notice.id))}${atMessage(notice.message)}`,
 		at: new Date(notice.at).toISOString(),
 		read: notice.state !== "unread",
 	}
 }
-
-/** What an automation told this person, as a row: its id marked apart, linking to the automation. */
-const AUTOMATION_ROW = "automation:"
-const automationRowOf = (notice: AutomationNotice): InboxItem => ({
-	id: `${AUTOMATION_ROW}${notice.id}`,
-	title: notice.title,
-	// it says why outright: "It turned itself off: 3 runs in a row failed."
-	summary: notice.why,
-	href: automationHref(notice.automation),
-	at: new Date(notice.at).toISOString(),
-	read: notice.state !== "unread",
-})
 
 const InboxPageMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
@@ -141,11 +138,7 @@ export const InboxPage = Html.component({
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxPageMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
-			item.startsWith(AUTOMATION_ROW)
-				? MarkAutomationNotice.make({ id: Number(item.slice(AUTOMATION_ROW.length)), state }).pipe(
-						marked,
-					)
-				: MarkNotice.make({ id: Number(item), state }).pipe(marked)
+			MarkNotice.make({ id: Number(item), state }).pipe(marked)
 		return InboxPageMessage.match(message, {
 			// the row is a link: the page it names opens on its own
 			Opened: ({ item }) => $.run(mark(item, "read")),
@@ -209,11 +202,7 @@ export const InboxPage = Html.component({
 									key: "inbox",
 									props: {
 										label: "Inbox",
-										// what automations told them goes in among the rest, newest first, under All
-										items: [
-											...shown.map((notice) => rowOf(notice, prefix, actors, shows)),
-											...(shows === "all" ? (inbox?.automations ?? []).map(automationRowOf) : []),
-										].toSorted((one, other) => other.at.localeCompare(one.at)),
+										items: shown.map((notice) => rowOf(notice, prefix, actors, shows)),
 										current: h.props.open,
 										// the shell's shared time; before its first reading the list goes without
 										...(now === null ? {} : { now: new Date(now).toISOString() }),
