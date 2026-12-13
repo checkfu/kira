@@ -74,7 +74,11 @@ const host = (
 const start = (
 	repo: string | undefined,
 	layer: Layer.Layer<HttpClient.HttpClient>,
-	more: { readonly environment?: string; readonly vaults?: ReadonlyArray<string> } = {},
+	more: {
+		readonly environment?: string
+		readonly vaults?: ReadonlyArray<string>
+		readonly asks?: "never" | "commands_and_files"
+	} = {},
 ) =>
 	Effect.flatMap(
 		makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer),
@@ -188,6 +192,54 @@ describe("the agent a coding session runs as", () => {
 			assert.notInclude(agents[0] ?? "", '"tools"')
 			assert.strictEqual(made.length, 1)
 		}),
+	)
+
+	it.effect(
+		"for a session that asks, is a second one of its provider's, that asks before commands and file changes",
+		() =>
+			Effect.gen(function* () {
+				const { agents, layer } = host([])
+				yield* start(undefined, layer, { asks: "commands_and_files" })
+				assert.strictEqual(agents.length, 1)
+				const asking = agents[0] ?? ""
+				for (const tool of ["bash", "write", "edit", "delete", "copy_file"]) {
+					assert.include(
+						asking,
+						`{"name":"${tool}","permission_policy":{"type":"always_ask"}}`,
+						tool,
+					)
+				}
+				// reading and searching go on without a yes
+				assert.notInclude(asking, '"name":"read"')
+				assert.include(asking, '{"name":"send_channel_message","enabled":false}')
+				assert.include(asking, '"kira_asks":"commands_and_files"')
+			}),
+	)
+
+	it.effect("that asks is made only when a session first chooses it", () =>
+		Effect.gen(function* () {
+			const { agents, layer } = host([])
+			yield* start(undefined, layer)
+			assert.strictEqual(agents.length, 1)
+			assert.notInclude(agents[0] ?? "", "always_ask")
+			assert.notInclude(agents[0] ?? "", "kira_asks")
+		}),
+	)
+
+	it.effect(
+		"that asks, on a host that cannot make it, is refused in words, never made without",
+		() =>
+			Effect.gen(function* () {
+				const { agents, made, layer } = host([], true)
+				const error = yield* Effect.flip(start(undefined, layer, { asks: "commands_and_files" }))
+				assert.instanceOf(error, CheckfuError)
+				assert.include(
+					error instanceof CheckfuError ? error.message : "",
+					"can't stop to ask before commands or file changes",
+				)
+				assert.strictEqual(agents.length, 0)
+				assert.strictEqual(made.length, 0)
+			}),
 	)
 })
 

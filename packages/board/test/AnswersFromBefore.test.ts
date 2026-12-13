@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
 import { Channel, ChannelListed } from "../src/Channels.ts"
-import { CodeSessionListed } from "../src/CodeSessions.ts"
+import { CodeSessionListed, startFailedWords } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
 import { Issue } from "../src/Issues.ts"
 import { ViewChosen } from "../src/Views.ts"
@@ -36,6 +36,23 @@ describe("an answer from the version before", () => {
 			waitsForSlot: false,
 			outside: [],
 		})
+	})
+
+	it("reads a reason a session did not start that came after this version as unknown, in general words", () => {
+		const { life } = CodeGet.successSchema.fields.session.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ life }))
+		assert.deepStrictEqual(read({ life: { _tag: "NotStarted", why: "a_reason_from_later" } }), {
+			life: { _tag: "NotStarted", why: "unknown" },
+		})
+		assert.deepStrictEqual(read({ life: { _tag: "NotStarted", why: "asks" } }), {
+			life: { _tag: "NotStarted", why: "asks" },
+		})
+		assert.include(startFailedWords("unknown", { tool: "", machine: "" }), "didn't start")
+	})
+
+	it("reads a session from before it could ask as never asking", () => {
+		const { asks } = CodeGet.successSchema.fields.session.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ asks }))({}), { asks: "never" })
 	})
 
 	it("reads a session from before it said why it ended, or whether it was looked over", () => {

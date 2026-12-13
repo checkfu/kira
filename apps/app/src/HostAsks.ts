@@ -23,6 +23,39 @@ const styles = stylex.create({
 	ask: { display: "flex", flexDirection: "column", gap: 6 },
 })
 
+/**
+ * What a call to one of the host's tools does, in words: what the agent wants to do, and what
+ * the line under it is. A tool not named here is said by its name.
+ */
+/** What a call does: what the agent wants to do, and the label of the line under it. */
+export interface Doing {
+	readonly wants: string
+	readonly label: string
+}
+
+export const doingOf = (tool: string): Doing => {
+	switch (tool) {
+		case "bash": {
+			return { wants: "run a command", label: "Runs" }
+		}
+		case "write": {
+			return { wants: "write a file", label: "Writes" }
+		}
+		case "edit": {
+			return { wants: "edit a file", label: "Edits" }
+		}
+		case "delete": {
+			return { wants: "delete a file", label: "Deletes" }
+		}
+		case "copy_file": {
+			return { wants: "copy a file", label: "Copies" }
+		}
+		default: {
+			return { wants: `use ${tool}`, label: "With" }
+		}
+	}
+}
+
 const CHOICES = [
 	{ id: "allow", label: "Allow", answered: "Allowed", primary: true },
 	{ id: "deny", label: "Deny", answered: "Denied", dismiss: true },
@@ -142,11 +175,12 @@ export const HostAsks = Html.component({
 								key: `approval:${ask.id}`,
 								props: {
 									id: ask.id,
-									title: `${agent} wants to use ${ask.tool}`,
-									fields: [{ label: "Runs", value: readingOf(ask.input), kind: "code" }],
+									title: `${agent} wants to ${doingOf(ask.tool).wants}`,
+									fields: [
+										{ label: doingOf(ask.tool).label, value: readingOf(ask.input), kind: "code" },
+									],
 									digest: ask.id,
 									actor: { id: h.props.session, name: agent, kind: "agent" },
-									tool: ask.tool,
 									choices: CHOICES,
 									can: read.answerable ? ["answer"] : [],
 									whoMayAnswer: `Only ${person}: it's their session`,

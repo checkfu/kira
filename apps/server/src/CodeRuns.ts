@@ -7,7 +7,7 @@ import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import { CheckfuError } from "./Checkfu.ts"
+import { CANT_ASK, CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 import { recovering } from "./Recover.ts"
 
@@ -321,6 +321,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(repo === null ? {} : { repo }),
 				...(environment === null ? {} : { environment }),
 				...(vaults.length === 0 ? {} : { vaults }),
+				...(session.asks === "never" ? {} : { asks: session.asks }),
 				text: brief === "" ? prompt : `${brief}${BRIEF_END}${prompt}`,
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
@@ -362,7 +363,11 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		yield* Effect.logWarning("Code: Checkfu did not start a run", started.failure)
 		board.code.fail(
 			session.id,
-			started.failure._tag === "SettingsGone" ? "settings" : startFailureOf(started.failure),
+			started.failure._tag === "SettingsGone"
+				? "settings"
+				: started.failure._tag === "CheckfuError" && started.failure.message.startsWith(CANT_ASK)
+					? "asks"
+					: startFailureOf(started.failure),
 			actor,
 			`run:${attempt}:${board.history("code_session", session.id).length}:failed`,
 		)

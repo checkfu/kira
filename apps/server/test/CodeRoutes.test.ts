@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
 import type { HostAsk } from "../src/Checkfu.ts"
-import { keepingEnd, makeCodeRoutes } from "../src/CodeRoutes.ts"
+import { keepingEnd, makeCodeRoutes, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -50,7 +50,16 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
 		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 		follow,
-		message: (run, text) => Effect.sync(() => void sent.push(`${run}: ${text}`)),
+		// as the host does: no message while the turn waits on a yes
+		message: (run, text) =>
+			waiting.length > 0
+				? Effect.fail(
+						new CheckfuError({
+							status: 409,
+							message: '{"error":{"type":"conflict_error","code":"session_awaiting_action"}}',
+						}),
+					)
+				: Effect.sync(() => void sent.push(`${run}: ${text}`)),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
 		end: (run) =>
 			run === "cf_gone"
@@ -293,6 +302,21 @@ describe("Code's routes", () => {
 				[204, 400, 404, 204],
 			)
 			assert.deepStrictEqual(sent, ["cf_1: hello", "cf_1: stop"])
+		}),
+	)
+
+	it.effect("says a message waits on the yes first, in words, while its turn asks", () =>
+		Effect.gen(function* () {
+			const { board, sent, ask, waiting } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			waiting.push({ id: "sevt_1", tool: "bash", input: "ls" })
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			// the host's conflict, as Kira's own: not a fault of the host's
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "and also" }), 409)
+			assert.deepStrictEqual(sent, [])
+			waiting.length = 0
+			assert.strictEqual(yield* ask(ADA, "POST", messages, { text: "and also" }), 204)
+			assert.include(WAITS_ON_A_YES, "allow or deny")
 		}),
 	)
 

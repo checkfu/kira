@@ -174,6 +174,7 @@ describe("code sessions", () => {
 					place: null,
 					work: null,
 					shown: null,
+					asks: "never",
 				}),
 			),
 		)
@@ -857,5 +858,27 @@ describe("what is said to a hosted session", () => {
 		board.code.finished("code_s", 50, "finished")
 		refused("BadInput", () => board.code.say("code_s", { id: "say_e", text: "hi" }, ada(51), "e"))
 		assert.deepStrictEqual(board.code.unsaid(10), [])
+	})
+})
+
+describe("what a session stops to ask its person before", () => {
+	it("is nothing unless chosen, the same on the host and on a machine", () => {
+		const made = board()
+		made.code.host({ id: "code_a", title: "A", project: null, prompt: "Do A" }, ada(2), "a", null)
+		made.code.start({ ...NEW, id: "code_m" }, ada(3), "m")
+		assert.strictEqual(made.code.get("code_a")?.asks, "never")
+		assert.strictEqual(made.code.get("code_m")?.asks, "never")
+	})
+
+	it("is kept as chosen for a session on the host, and said in its history", () => {
+		const made = board()
+		const started = made.code.host(
+			{ id: "code_b", title: "B", project: null, prompt: "Do B", asks: "commands_and_files" },
+			ada(2),
+			"b",
+			null,
+		)
+		assert.strictEqual(started.asks, "commands_and_files")
+		assert.strictEqual(made.code.get("code_b")?.asks, "commands_and_files")
 	})
 })

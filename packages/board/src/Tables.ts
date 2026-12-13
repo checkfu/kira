@@ -1835,4 +1835,9 @@ CREATE TABLE labels (
 CREATE UNIQUE INDEX labels_name ON labels (lower(name)) WHERE archived = 0;
 ALTER TABLE issues ADD COLUMN labels TEXT NOT NULL DEFAULT '[]';
 `,
+	// what a session on the host stops to ask its person before: 'never', as every one before, or
+	// 'commands_and_files'
+	`
+ALTER TABLE code_sessions ADD COLUMN asks TEXT NOT NULL DEFAULT 'never';
+`,
 ]

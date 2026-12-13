@@ -1,4 +1,5 @@
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
+import type { CodeAsks } from "@kira/board/CodeSessions"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
@@ -443,6 +444,22 @@ const codeTools = [
 		configs: [{ name: "send_channel_message", enabled: false }],
 	},
 ]
+/**
+ * A coding session's agent that stops to ask its person before each command it runs and each
+ * file it writes, edits, copies or deletes. Reading and searching go on without asking.
+ */
+const askingCodeTools = [
+	{
+		type: "agent_toolset",
+		configs: [
+			{ name: "send_channel_message", enabled: false },
+			...(["bash", "write", "edit", "delete", "copy_file"] as const).map((name) => ({
+				name,
+				permission_policy: { type: "always_ask" as const },
+			})),
+		],
+	},
+]
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"
 
@@ -491,6 +508,9 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 const doorTools = botTools.slice(0, 1)
 
 /** Asks again another way when the host refused a request as one it can't read. */
+/** How the host's no to an agent that stops to ask begins: the start's failure is kept so. */
+export const CANT_ASK = "The agents' host can't stop to ask before commands or file changes"
+
 const orWhenUnread = <A, B>(
 	ask: Effect.Effect<A, CheckfuError>,
 	otherwise: () => Effect.Effect<B, CheckfuError>,
@@ -654,10 +674,12 @@ export const makeCheckfu = (
 		const agents = new Map<string, string>()
 		let environment: string | undefined
 
-		const agentFor = (model: string) =>
+		// A session that asks runs on a second agent of its provider's, made only when one first
+		// chooses to: a workspace that never does makes nothing new on the host.
+		const agentFor = (model: string, asks: CodeAsks = "never") =>
 			Effect.gen(function* () {
 				const provider = providerOf(model)
-				const key = provider
+				const key = asks === "never" ? provider : `${provider}:${asks}`
 				const known = agents.get(key)
 				if (known !== undefined) {
 					return known
@@ -667,7 +689,8 @@ export const makeCheckfu = (
 						!agent.archived_at &&
 						agent.metadata?.["kira"] === "code" &&
 						agent.metadata["kira_harness"] === HOSTED_HARNESS &&
-						agent.metadata["kira_provider"] === provider,
+						agent.metadata["kira_provider"] === provider &&
+						(agent.metadata["kira_asks"] ?? "never") === asks,
 				)
 				if (existing !== undefined) {
 					agents.set(key, existing.id)
@@ -677,12 +700,13 @@ export const makeCheckfu = (
 				const credential = (yield* all("/v1/provider_credentials", Credential)).find(
 					(c) => c.provider === provider && !c.revoked_at,
 				)
-				const make = (tools: typeof codeTools | undefined) =>
+				const make = (tools: typeof codeTools | typeof askingCodeTools | undefined) =>
 					json(
 						Created,
 						HttpClientRequest.post("/v1/agents").pipe(
 							HttpClientRequest.bodyJsonUnsafe({
-								name: `Kira Code (${provider})`,
+								name:
+									asks === "never" ? `Kira Code (${provider})` : `Kira Code (${provider}, asks)`,
 								harness: HOSTED_HARNESS,
 								model:
 									credential === undefined
@@ -690,12 +714,30 @@ export const makeCheckfu = (
 										: { id: model, provider_credential_id: credential.id },
 								system: SYSTEM,
 								...(tools === undefined ? {} : { tools }),
-								metadata: { kira: "code", kira_harness: HOSTED_HARNESS, kira_provider: provider },
+								metadata: {
+									kira: "code",
+									kira_harness: HOSTED_HARNESS,
+									kira_provider: provider,
+									...(asks === "never" ? {} : { kira_asks: asks }),
+								},
 							}),
 						),
 					)
-				// an older host that cannot read tools named so makes it as before, with its defaults
-				const created = yield* orWhenUnread(make(codeTools), () => make(undefined))
+				// an older host that cannot read tools named so makes it as before, with its defaults;
+				// one asked to stop for a yes it can't give is refused in words instead
+				const created =
+					asks === "never"
+						? yield* orWhenUnread(make(codeTools), () => make(undefined))
+						: yield* make(askingCodeTools).pipe(
+								Effect.mapError((error) =>
+									error.status === 400
+										? new CheckfuError({
+												status: 400,
+												message: `${CANT_ASK}: ${error.message}`,
+											})
+										: error,
+								),
+							)
 				agents.set(key, created.id)
 				return created.id
 			})
@@ -786,9 +828,11 @@ export const makeCheckfu = (
 			readonly environment?: string | undefined
 			/** The host's vaults whose secrets it gets. */
 			readonly vaults?: ReadonlyArray<string> | undefined
+			/** What it stops to ask its person before; nothing when left out. */
+			readonly asks?: CodeAsks | undefined
 		}) =>
 			Effect.gen(function* () {
-				const agent = yield* agentFor(options.model)
+				const agent = yield* agentFor(options.model, options.asks)
 				const environment_id = options.environment ?? (yield* environmentId)
 				const access = options.repo === undefined ? undefined : yield* accessTo(options.repo)
 				const vaultIds = [
