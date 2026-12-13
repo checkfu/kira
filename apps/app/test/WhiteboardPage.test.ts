@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -133,6 +133,35 @@ describe("a whiteboard's page", () => {
 				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("w")?.archived, true)
+	})
+
+	it("shows what someone else drew when the workspace nudges it, before any pulse", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			board.whiteboards.change(
+				"w",
+				[
+					{
+						_tag: "Create",
+						shapes: [
+							{ id: "n9", kind: "text", name: "Text", x: 40, y: 90, w: 120, h: 24, text: "By Cy" },
+						],
+					},
+				],
+				person("cy@example.com", 60_000),
+				"k9",
+			)
+			// a nudge for another whiteboard reads nothing here
+			yield* nudge("other")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("By Cy")).toBeAbsent()
+			// no pulse and no time passing: the nudge alone brings it
+			yield* nudge("w")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("By Cy")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("counts the comments on its shapes and shows them, pinned, when asked", async () => {
