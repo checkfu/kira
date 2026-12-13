@@ -164,6 +164,7 @@ export const REACH = {
 	HostedBotRemove: { person: "DisconnectBot" },
 	HostedBotRetry: { person: "ChangeBot" },
 	BotChats: "read",
+	BotChatsMine: "read",
 	BotChatGet: "read",
 	BotChatStart: { person: "ChatWithBot" },
 	BotChatRetry: { person: "ChatWithBot" },

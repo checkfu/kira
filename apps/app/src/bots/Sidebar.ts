@@ -1,0 +1,373 @@
+import type { BotChat, HostedBot } from "@kira/board/HostedBots"
+import { chatLifeOf } from "@kira/board/HostedBots"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { ageOf } from "../Code.ts"
+import { BotChatsMine, HostedBots } from "../Kira.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
+import { sidebar, sidebarHeading, sidebarLink } from "../Sidebar.ts"
+import { text } from "../text.stylex.ts"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { WorkspaceGlyph } from "../ui/uicontext/components/WorkspaceList.ts"
+import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
+
+// The Bots sidebar: a way to make a bot, then your bots. Each bot is a row with its face, its name
+// and what it last did; a plus beside it starts a session with it. The bot that is open shows the
+// sessions you have had with it under its name. At the foot, the pages about every bot in the
+// workspace: what they changed, what was refused, which are connected.
+
+/** The most sessions shown under the open bot: the rest are on the bot's own page. */
+export const SESSIONS_SHOWN = 8
+
+const styles = stylex.create({
+	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, flexGrow: 1 },
+	scroll: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minHeight: 0,
+		flexGrow: 1,
+		overflowY: "auto",
+		marginBlockStart: space.sm,
+	},
+	// the same quiet line every sidebar says when it has nothing to list
+	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	// a bot: its row, and a plus beside it that the row leaves room for
+	bot: { position: "relative", display: "flex", flexDirection: "column", gap: 2 },
+	botRow: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		minHeight: 44,
+		paddingBlock: 4,
+		paddingInlineStart: 6,
+		paddingInlineEnd: 36,
+		borderRadius: 6,
+		color: color.fg,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	face: {
+		flexShrink: 0,
+		display: "grid",
+		placeItems: "center",
+		width: 28,
+		height: 28,
+		borderRadius: 8,
+		backgroundColor: color.selected,
+		fontSize: 16,
+		lineHeight: 1,
+	},
+	words: { display: "flex", flexDirection: "column", minWidth: 0, flexGrow: 1, gap: 1 },
+	line: { display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 },
+	name: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: text.base,
+		fontWeight: 500,
+	},
+	preview: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: font.meta,
+		color: color.muted,
+	},
+	needs: { color: color.warning },
+	bad: { color: color.danger },
+	age: {
+		flexShrink: 0,
+		fontSize: font.meta,
+		color: color.faint,
+		fontVariantNumeric: "tabular-nums",
+	},
+	// starts a session with the bot: over the row's end, a target of its own
+	plus: {
+		position: "absolute",
+		insetBlockStart: 8,
+		insetInlineEnd: 4,
+		display: "grid",
+		placeItems: "center",
+		width: 28,
+		height: 28,
+		borderRadius: 6,
+		color: { default: color.muted, ":hover": color.fg },
+		backgroundColor: { default: "transparent", ":hover": color.selected },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	sessions: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		margin: 0,
+		padding: 0,
+		paddingInlineStart: 18,
+		listStyle: "none",
+	},
+	session: { fontWeight: 400 },
+	mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 14, height: 14 },
+	dot: { width: 5, height: 5, borderRadius: 999, backgroundColor: color.faint },
+	title: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	foot: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		paddingBlock: space.sm,
+		borderTopWidth: 1,
+		borderTopStyle: "solid",
+		borderTopColor: color.line,
+	},
+})
+
+/** How a session stands, as the list's marks say it; null when it rests and nothing needs saying. */
+export const sessionStanding = (
+	chat: Pick<BotChat, "run" | "failure" | "standing">,
+): { readonly status: WorkspaceStatus; readonly words: string } | null => {
+	switch (chatLifeOf(chat)._tag) {
+		case "Starting": {
+			return { status: "setup", words: "Starting" }
+		}
+		case "NotStarted": {
+			return { status: "stopped", words: "Didn't start" }
+		}
+		case "Working": {
+			return { status: "running", words: "Working" }
+		}
+		case "Waiting": {
+			return { status: "waiting", words: "Needs you" }
+		}
+		case "Resting": {
+			return null
+		}
+	}
+}
+
+/** A bot as its row shows it: what it is doing or last did, in a few words, and when. */
+export interface BotListed {
+	readonly bot: HostedBot
+	/** its sessions with the reader, newest first */
+	readonly sessions: ReadonlyArray<BotChat>
+	readonly preview: string
+	readonly tone: "plain" | "needs" | "bad"
+	/** when it last moved, as epoch milliseconds; null with no session yet */
+	readonly at: number | null
+}
+
+/**
+ * Your bots as the sidebar lists them, in the order given. A bot says first what needs its person
+ * (it could not be made, a session waits on them), then what it is doing, then what it last did.
+ */
+export const botsListed = (
+	bots: ReadonlyArray<HostedBot>,
+	chats: ReadonlyArray<BotChat>,
+): ReadonlyArray<BotListed> =>
+	bots.map((bot) => {
+		const sessions = chats.filter((chat) => chat.bot === bot.id)
+		// the sessions its list shows speak for it: an old one far down the bot's own page does not
+		const stands = sessions.slice(0, SESSIONS_SHOWN).map(sessionStanding)
+		const at = sessions[0]?.updatedAt ?? null
+		const say = (preview: string, tone: BotListed["tone"] = "plain"): BotListed => ({
+			bot,
+			sessions,
+			preview,
+			tone,
+			at,
+		})
+		if (bot.state === "failed") {
+			return say("Needs a look", "bad")
+		}
+		if (stands.some((each) => each?.status === "waiting")) {
+			return say("Needs you", "needs")
+		}
+		if (stands.some((each) => each?.status === "running" || each?.status === "setup")) {
+			return say("Working")
+		}
+		if (bot.paused) {
+			return say("Paused")
+		}
+		return say(sessions[0]?.title || "No sessions yet")
+	})
+
+export const BotsSidebar = Html.component({
+	name: "BotsSidebar",
+	// the pieces' words: Kira's, from the shell
+	reads: { locale: localeSource, now: nowSource },
+	props: Schema.Struct({
+		/** the bot whose own page is open, if one is */
+		bot: Schema.NullOr(Schema.String),
+		/** the open session, if one is */
+		chat: Schema.NullOr(Schema.String),
+		/** which of the section's other pages is open, if one is */
+		page: Schema.NullOr(Schema.Literals(["new", "changes", "refused", "connected", "connections"])),
+	}),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: {
+		bots: { query: HostedBots, args: () => ({}) },
+		chats: { query: BotChatsMine, args: () => ({}) },
+	},
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		const now = nowOf(h)
+		// the open bot: the one whose page is open, or the one the open session is with
+		const open = h.props.bot ?? chats.find((chat) => chat.id === h.props.chat)?.bot ?? null
+		return h.div.attrs(sx(styles.root)).children(
+			sidebarHeading(h, "Bots"),
+			sidebarLink(h, {
+				href: AppRoute.print(AppRoute.BotsYours()),
+				current: h.props.page === "new",
+				icon: "pencil",
+				label: "New bot",
+			}),
+			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
+				h.h3.attrs(sx(sidebar.groupName)).children("Your bots"),
+				bots.length === 0 &&
+					AsyncResult.isSuccess(h.queries.bots) &&
+					h.p.attrs(sx(styles.empty)).children("No bots yet. Make one to start."),
+				h.ul.attrs(sx(styles.list)).children(
+					botsListed(bots, chats).map(({ bot, sessions, preview, tone, at }) =>
+						h.li
+							.key(bot.id)
+							.attrs(sx(styles.bot))
+							.children(
+								h.a
+									.attrs({
+										href: hostedBotHref(bot.id),
+										"aria-current": h.props.bot === bot.id ? "page" : undefined,
+										...sx(styles.botRow, h.props.bot === bot.id && sidebar.current),
+									})
+									.children(
+										h.span.attrs({ "aria-hidden": "true", ...sx(styles.face) }).children(bot.emoji),
+										h.span
+											.attrs(sx(styles.words))
+											.children(
+												h.span
+													.attrs(sx(styles.line))
+													.children(
+														h.span.attrs(sx(styles.name)).children(bot.name),
+														at !== null && h.span.attrs(sx(styles.age)).children(ageOf(at, now)),
+													),
+												h.span
+													.attrs(
+														sx(
+															styles.preview,
+															tone === "needs" && styles.needs,
+															tone === "bad" && styles.bad,
+														),
+													)
+													.children(preview),
+											),
+									),
+								h.a
+									.attrs({
+										href: hostedBotHref(bot.id),
+										"aria-label": `New session with ${bot.name}`,
+										title: "New session",
+										...sx(styles.plus),
+									})
+									.children(FrameIcon(h, "plus", 15)),
+								open === bot.id &&
+									sessions.length > 0 &&
+									h.ul
+										.attrs({ "aria-label": `Sessions with ${bot.name}`, ...sx(styles.sessions) })
+										.children(
+											sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
+												const stands = sessionStanding(chat)
+												return h.li.key(chat.id).children(
+													h.a
+														.attrs({
+															href: botChatHref(chat.id),
+															"aria-current": h.props.chat === chat.id ? "page" : undefined,
+															...sx(
+																sidebar.link,
+																styles.session,
+																h.props.chat === chat.id && sidebar.current,
+															),
+														})
+														.children(
+															h.span
+																.attrs(sx(styles.mark))
+																.children(
+																	stands === null
+																		? h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
+																		: WorkspaceGlyph(h, stands.status),
+																),
+															h.span.attrs(sx(styles.title)).children(chat.title || "Session"),
+															h.span
+																.attrs(sx(styles.age))
+																.children(stands?.words ?? ageOf(chat.updatedAt, now)),
+														),
+												)
+											}),
+											sessions.length > SESSIONS_SHOWN &&
+												h.li.key(":all").children(
+													h.a
+														.attrs({
+															href: hostedBotHref(bot.id),
+															...sx(sidebar.link, styles.session),
+														})
+														.children(`All ${sessions.length} sessions`),
+												),
+										),
+							),
+					),
+				),
+			),
+			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
+				sidebarLink(h, {
+					href: AppRoute.print(AppRoute.Bots()),
+					current: h.props.page === "changes",
+					icon: "clock",
+					label: "Sessions",
+				}),
+				sidebarLink(h, {
+					href: AppRoute.print(AppRoute.BotsRefused()),
+					current: h.props.page === "refused",
+					icon: "alert",
+					label: "Refused",
+				}),
+				sidebarLink(h, {
+					href: AppRoute.print(AppRoute.BotsConnected()),
+					current: h.props.page === "connected",
+					icon: "plug",
+					label: "Connected",
+				}),
+				sidebarLink(h, {
+					href: AppRoute.print(AppRoute.BotsConnections()),
+					current: h.props.page === "connections",
+					icon: "link",
+					label: "Connections",
+				}),
+			),
+		)
+	},
+})

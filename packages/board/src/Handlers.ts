@@ -260,6 +260,8 @@ export const handlers = (
 			}),
 		HostedBotRetry: ({ id }, { headers }) =>
 			change("HostedBotRetry", headers, (actor) => board.hosted.retry(id, actor)),
+		BotChatsMine: (_, { headers }) =>
+			read("BotChatsMine", headers, (actor) => board.hosted.chatsOf(actor.for ?? actor.by)),
 		BotChats: ({ bot }, { headers }) =>
 			read("BotChats", headers, (actor) => board.hosted.chats(bot, actor.for ?? actor.by)),
 		BotChatGet: ({ id }, { headers }) =>
