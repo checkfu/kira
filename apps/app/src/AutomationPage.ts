@@ -42,6 +42,7 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
+import { GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -274,6 +275,8 @@ export const AutomationPage = Html.component({
 	message: AutomationPageMessage,
 	reads: { now: nowSource },
 	queries: {
+		// where a webhook is delivered: the public door, since sign-in stands in front of the app
+		door: { query: GetDoor, args: () => ({}) },
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -398,7 +401,12 @@ export const AutomationPage = Html.component({
 				detail === undefined
 					? $.model
 					: $.evolve({ asked: BUSY, address: null }).run(
-							MakeAutomationHook.make({ id: detail.automation.id }).pipe(
+							MakeAutomationHook.make({
+								id: detail.automation.id,
+								door: Option.getOrNull(
+									Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
+								),
+							}).pipe(
 								Command.match({
 									onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
 									onFailure: (failure: typeof Failure.Type) =>

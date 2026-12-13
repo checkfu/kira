@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { GITHUB_HOOK_MOST } from "@kira/board/HookSecret"
 import { GITHUB_HOOK_PATH } from "@kira/board/ScreensDoor"
 import * as Clock from "effect/Clock"
 import * as Config from "effect/Config"
@@ -23,8 +24,8 @@ import { answer, headerOf, readDelivery, signedBy } from "./SignedDoor.ts"
  */
 export { GITHUB_HOOK_PATH }
 
-/** The most a delivery may weigh. */
-export const HOOK_BODY_MOST = 1_000_000
+/** The most a delivery may weigh: the door turns away a heavier one before it gets here. */
+export const HOOK_BODY_MOST = GITHUB_HOOK_MOST
 
 /** The workspace's webhook secret, when it was given one. */
 export const hookSecret = Effect.map(

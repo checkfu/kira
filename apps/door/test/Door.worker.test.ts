@@ -153,3 +153,65 @@ describe("the door, to a bot that lives in Kira", () => {
 		assert.deepStrictEqual(sent, [])
 	})
 })
+
+describe("a webhook from outside, at the door", () => {
+	const SECRET = "a".repeat(64)
+
+	it("hands a signed delivery to the workspace as it came, naming nobody", async () => {
+		const { sent, ask } = setUp()
+		const answer = await ask("/api/code/github", {
+			method: "POST",
+			headers: {
+				"content-length": "17",
+				"content-type": "application/json",
+				"x-hub-signature-256": "sha256=abc",
+				"x-github-delivery": "d1",
+				"x-github-event": "pull_request",
+				[ACTOR_HEADER]: "ada@example.com",
+				[AGENT_HEADER]: "agent_1",
+				authorization: "Bearer made-up",
+				cookie: "session=1",
+			},
+			body: '{"action":"open"}',
+		})
+		assert.strictEqual(await answer.text(), "the server answered")
+		const [forwarded] = sent
+		assert.strictEqual(new URL(forwarded?.url ?? "").pathname, "/api/code/github")
+		assert.strictEqual(forwarded?.method, "POST")
+		// its bytes and its signature are what the workspace checks
+		assert.strictEqual(await forwarded?.text(), '{"action":"open"}')
+		assert.strictEqual(forwarded?.headers.get("x-hub-signature-256"), "sha256=abc")
+		assert.strictEqual(forwarded?.headers.get("x-github-delivery"), "d1")
+		for (const name of [ACTOR_HEADER, AGENT_HEADER, "authorization", "cookie"]) {
+			assert.isNull(forwarded?.headers.get(name), name)
+		}
+	})
+
+	it("hands on an automation's delivery at its address", async () => {
+		const { sent, ask } = setUp()
+		const path = `/api/hooks/automation/a1/${SECRET}`
+		await ask(path, { method: "POST", headers: { "content-length": "2" }, body: "hi" })
+		assert.strictEqual(new URL(sent[0]?.url ?? "").pathname, path)
+		assert.strictEqual(await sent[0]?.text(), "hi")
+	})
+
+	it("turns away what it can without the workspace, which hears nothing", async () => {
+		const { sent, ask } = setUp()
+		const signed = { "x-hub-signature-256": "sha256=abc", "content-length": "2" }
+		const tries: ReadonlyArray<readonly [string, RequestInit, number]> = [
+			["/api/code/github", { method: "GET" }, 405],
+			["/api/code/github", { method: "POST", headers: { "content-length": "2" }, body: "hi" }, 401],
+			[
+				"/api/code/github",
+				{ method: "POST", headers: { ...signed, "content-length": "1000001" }, body: "hi" },
+				413,
+			],
+			[`/api/hooks/automation/a1/${SECRET}`, { method: "GET" }, 405],
+			["/api/hooks/automation/a1/short", { method: "POST", headers: signed, body: "hi" }, 404],
+		]
+		for (const [path, init, status] of tries) {
+			assert.strictEqual((await ask(path, init)).status, status, `${init.method} ${path}`)
+		}
+		assert.lengthOf(sent, 0)
+	})
+})
