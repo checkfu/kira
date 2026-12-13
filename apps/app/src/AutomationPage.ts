@@ -273,8 +273,14 @@ export const causeWords = (cause: Cause): string => {
 			return "Run by hand"
 		case "schedule":
 			return "On schedule"
-		case "event":
-			return `A ${cause.type} changed`
+		case "event": {
+			// SEEN: "A issue changed" for a run on a label put on
+			const which = an(cause.type)
+			const said = `${which.charAt(0).toUpperCase()}${which.slice(1)}`
+			return cause.field === "created"
+				? `${said} was ${Object.entries(MADE).find(([type]) => type === cause.type)?.[1] ?? "added"}`
+				: `${said}'s ${cause.field} changed`
+		}
 		case "webhook":
 			return "Its webhook"
 		case "email":

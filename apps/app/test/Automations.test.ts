@@ -6,7 +6,13 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage, cronWords, stepWords, triggerWords } from "../src/AutomationPage.ts"
+import {
+	AutomationPage,
+	causeWords,
+	cronWords,
+	stepWords,
+	triggerWords,
+} from "../src/AutomationPage.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
@@ -701,6 +707,22 @@ describe("an automation's words", () => {
 	})
 
 	// SEEN: "When a issue changes" for a trigger waiting on a label, and "kira · act" for a post
+	// SEEN: "A issue changed" for a run on a label put on
+	it("says what started a run on a change: which record, and made or which field", () => {
+		assert.strictEqual(
+			causeWords({ kind: "event", type: "issue", record: "t1", field: "labels" }),
+			"An issue's labels changed",
+		)
+		assert.strictEqual(
+			causeWords({ kind: "event", type: "issue", record: "t1", field: "created" }),
+			"An issue was filed",
+		)
+		assert.strictEqual(
+			causeWords({ kind: "event", type: "message", record: "m1", field: "created" }),
+			"A message was posted",
+		)
+	})
+
 	it("says every condition a trigger holds, and what a step does and where", () => {
 		assert.strictEqual(
 			triggerWords({ kind: "event", on: "issue", fields: { priority: "urgent", done: false } }),

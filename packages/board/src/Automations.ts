@@ -5,6 +5,7 @@ import { graphOf } from "./AutomationGraph.ts"
 import type { Translated } from "./AutomationGraph.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
+import { prefixHere } from "./Issues.ts"
 import { personOnly } from "./People.ts"
 import type { Line, Notices } from "./Notices.ts"
 import type { Approvals } from "./Approvals.ts"
@@ -161,6 +162,9 @@ export type EventCondition = typeof EventCondition.Type
 
 /** The most conditions an event trigger holds. */
 export const CONDITIONS_MOST = 20
+
+/** The longest text of a record an event run is given; past it, it is cut. */
+export const EVENT_TEXT_MOST = 4000
 
 /** Every condition of an event trigger: its fields, each as "is", then its conditions. */
 export const conditionsOf = (trigger: {
@@ -848,6 +852,23 @@ export const automationsActor = (at: number): Actor => ({
 })
 
 /** A definition as stored and digested: its fields in the schema's order. */
+/** `{{nodes.<step>.output}}` alone, as a person or bot writes what a step gave back. */
+const WHOLE_OUTPUT = /\{\{\s*nodes\.([A-Za-z0-9_-]+)\.output\s*\}\}/gu
+
+const readDefinition = Schema.decodeUnknownSync(Definition)
+
+/**
+ * A definition whose texts take what an agent step answered by its words: an agent step gives
+ * back `{text}`, and its whole output in a text reads as that JSON.
+ */
+export const withAgentWords = (definition: Definition): Definition => {
+	const text = JSON.stringify(definition)
+	const said = text.replaceAll(WHOLE_OUTPUT, (whole, id: string) =>
+		definition.steps[id]?.kind === "agent" ? `{{nodes.${id}.output.text}}` : whole,
+	)
+	return said === text ? definition : readDefinition(JSON.parse(said))
+}
+
 const canonicalText = (definition: Definition): string =>
 	JSON.stringify(Schema.encodeSync(Definition)(definition))
 
@@ -1283,6 +1304,37 @@ export const makeAutomations = (
 			label,
 			label,
 		)[0]?.id
+	/** A label's name from its id; the id for one that is gone. */
+	const labelNameOf = (label: string): string =>
+		rows(
+			sql,
+			Schema.Struct({ name: Schema.String }),
+			"SELECT name FROM labels WHERE id = ?",
+			label,
+		)[0]?.name ?? label
+	/**
+	 * What an event run is given as its trigger's body: the record as it is after the change, the
+	 * field that changed ("created" for a new one), and for an issue its key and its labels by
+	 * name. A long text is cut.
+	 */
+	const eventBody = (line: Line, record: EventRow | undefined): string => {
+		const fields = Object.fromEntries(
+			Object.entries(record ?? {}).map(([field, value]) => [
+				field,
+				typeof value === "string" && value.length > EVENT_TEXT_MOST
+					? `${value.slice(0, EVENT_TEXT_MOST)}…`
+					: value,
+			]),
+		)
+		const issue =
+			line.type === "issue" && record !== undefined
+				? {
+						key: `${prefixHere(sql)}-${String(record["number"])}`,
+						labels: listOf(record["labels"]).map((label) => labelNameOf(String(label))),
+					}
+				: {}
+		return JSON.stringify({ type: line.type, change: line.field, ...fields, ...issue })
+	}
 	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
 	const withLabelIds = (definition: Definition): Definition => {
 		const { trigger } = definition
@@ -1489,7 +1541,8 @@ export const makeAutomations = (
 				if (was !== automation.latest) {
 					throw refusal("Changed")
 				}
-				const definition = withLabelIds(asked)
+				// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
+				const definition = withAgentWords(withLabelIds(asked))
 				const text = canonicalText(definition)
 				const digest = digestOf(text)
 				const problems = problemsOf(definition, {
@@ -1729,6 +1782,8 @@ export const makeAutomations = (
 							// one run for each change: an ask that writes several fields of a record at
 							// once writes them all at the same moment
 							key: `event:${line.type}:${line.record}:${line.actor.at}`,
+							// SEEN: a run on a new bug had no title or key to reply to
+							input: eventBody(line, record),
 							cause: { kind: "event", type: line.type, record: line.record, field: line.field },
 							outside: line.actor.outside === true,
 						},

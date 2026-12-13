@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
-import { NO_APPS, TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
+import { EVENT_TEXT_MOST, NO_APPS, TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -626,6 +626,70 @@ describe("automations", () => {
 				made.automations.turnOn("a1", 1, saved.digest, {}, ada(13), "on")
 				fileBug(made)
 				assert.strictEqual(made.automations.runs("a1").length, 1)
+			})
+
+			// SEEN: a run on a new bug had no title or key to reply to
+			it("gives the run the record as it is after the change, an issue's key and labels by name", () => {
+				const made = board()
+				made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...morning,
+						trigger: { kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					},
+					ada(11),
+					"d1",
+				)
+				made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+				made.issues.file({ id: "n1", title: "Crash", description: "x".repeat(5000) }, ada(20), "n1")
+				made.issues.edit("n1", "labels", "[]", '["l_bug"]', ada(21), "n1l")
+				const input = made.automations.work().start[0]?.input ?? "{}"
+				const body: unknown = JSON.parse(input)
+				assert.deepInclude(body, {
+					type: "issue",
+					change: "labels",
+					id: "n1",
+					title: "Crash",
+					key: "KIR-1",
+					labels: ["Bug"],
+				})
+				assert.strictEqual(
+					typeof body === "object" && body !== null && "description" in body
+						? String(body.description).length
+						: 0,
+					EVENT_TEXT_MOST + 1,
+				)
+			})
+
+			// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
+			it("keeps what an agent step gave back as its words, and anything else's whole", () => {
+				const made = board()
+				made.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...morning,
+						steps: {
+							summarize: { kind: "agent", prompt: "Summarize.", next: "post" },
+							post: {
+								kind: "agent",
+								prompt: "Post {{ nodes.summarize.output }} and {{nodes.call.output}}.",
+								next: "call",
+							},
+							call: { kind: "web", method: "GET", url: "https://hooks.example.com/x", next: null },
+						},
+					},
+					ada(11),
+					"d1",
+				)
+				const post = made.automations.version("a1", 1)?.definition.steps["post"]
+				assert.strictEqual(
+					post?.kind === "agent" ? post.prompt : "",
+					"Post {{nodes.summarize.output.text}} and {{nodes.call.output}}.",
+				)
 			})
 
 			it("says a new issue never has labels yet", () => {
