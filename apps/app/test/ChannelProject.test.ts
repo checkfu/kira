@@ -366,8 +366,15 @@ describe("a channel's listener", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			// both settings sit in one quiet row above what was said
-			const settings = HtmlLocator.role("group", { name: "Channel settings" })
+			// its settings are in its details, closed until a button in the header opens them: the page
+			// is for what was said
+			const details = HtmlLocator.role("dialog", { name: "Channel details" })
+			const settings = Locator.inside(
+				details,
+				HtmlLocator.role("group", { name: "Channel settings" }),
+			)
+			yield* page.expect(details).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
 			yield* page.expect(Locator.inside(settings, HtmlLocator.label("About"))).toExist()
 			yield* page.expect(Locator.inside(settings, HtmlLocator.label("Listener"))).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Nobody" })).toExist()
