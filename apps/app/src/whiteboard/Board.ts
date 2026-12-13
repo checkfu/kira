@@ -436,7 +436,9 @@ export const Board = Html.component({
 				.disabled(off)
 				.on("click", message)
 				.children(Icon(h, icon))
-		return h.div.attrs(sx(styles.root)).children(
+		// the canvas's keys (undo, Delete, the arrows) are heard with one of the bars focused too:
+		// a tool just clicked would otherwise keep them until the canvas is pressed again
+		return h.div.attrs({ "data-canvas-keys": "", ...sx(styles.root) }).children(
 			h.div.attrs(sx(styles.canvas)).children(
 				CanvasViewport(h, {
 					key: "canvas",
