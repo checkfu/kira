@@ -325,6 +325,36 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("saves the layer picked from the File menu too, and says to pick one when none is", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const file = HtmlLocator.role("button", { name: "File" })
+			yield* page.click(file)
+			yield* page
+				.expect(
+					HtmlLocator.role("menuitem", { name: "Pick a frame to save it as a picture or HTML" }),
+				)
+				.toHaveAttribute("aria-disabled", "true")
+			yield* page.click(file)
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			yield* page.click(file)
+			for (const name of ["Save as PNG", "Save as SVG", "Save as HTML"]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+			}
+			yield* page
+				.expect(
+					HtmlLocator.role("menuitem", { name: "Pick a frame to save it as a picture or HTML" }),
+				)
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("copies the selected layer as a React component from its actions", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {

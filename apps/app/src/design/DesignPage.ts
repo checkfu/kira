@@ -19,6 +19,7 @@ import {
 	storedAs,
 	textStylesOf,
 	tokensOf,
+	SAVES,
 	TOOL_KEYS,
 	typeOf,
 	earlierShown,
@@ -2019,7 +2020,27 @@ const DesignPageMade = Html.component({
 					file !== undefined &&
 						FileMenu(h, {
 							key: `file:${file.id}`,
-							props: { id: file.id, title: file.title, archived: locked, list: "designs" },
+							props: {
+								id: file.id,
+								title: file.title,
+								archived: locked,
+								list: "designs",
+								// a picture or the HTML of the layer picked, where a file is saved from
+								exports:
+									selected === undefined || model.box === null
+										? [
+												{
+													value: "none",
+													label: "Pick a frame to save it as a picture or HTML",
+													disabled: true,
+												},
+											]
+										: SAVES.map((each) => ({ ...each, disabled: false })),
+							},
+							onEmit: ({ value }) =>
+								value === "png" || value === "svg" || value === "html"
+									? DesignPageMessage.ClickedExport({ as: value })
+									: undefined,
 						}),
 					tops.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })
@@ -2069,24 +2090,11 @@ const DesignPageMade = Html.component({
 														{ _tag: "Separator" as const },
 													]),
 											{ _tag: "Item" as const, value: "react", label: "Copy as React" },
-											{
+											...SAVES.map((each) => ({
 												_tag: "Item" as const,
-												value: "png",
-												label: "Save as PNG",
+												...each,
 												disabled: model.box === null,
-											},
-											{
-												_tag: "Item" as const,
-												value: "svg",
-												label: "Save as SVG",
-												disabled: model.box === null,
-											},
-											{
-												_tag: "Item" as const,
-												value: "html",
-												label: "Save as HTML",
-												disabled: model.box === null,
-											},
+											})),
 										],
 									},
 									onEmit: only({

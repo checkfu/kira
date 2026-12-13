@@ -29,6 +29,20 @@ const FileMenuMessage = UiSchema.TaggedEnum({
 	Went: {},
 })
 
+/** A way to save the file the page offers: its value comes back to the page when picked. */
+const FileExport = Schema.Struct({
+	value: Schema.String,
+	label: Schema.String,
+	disabled: Schema.Boolean,
+})
+
+const exportsOf = (props: {
+	readonly exports?: ReadonlyArray<typeof FileExport.Type> | undefined
+}) => props.exports ?? []
+
+/** What the menu tells the page: one of its ways to save was picked. */
+const FileMenuEvents = UiSchema.TaggedEnum({ PickedExport: { value: Schema.String } })
+
 /** What the name typed asks: nothing when it is empty or the same, else the new name. */
 export const renamed = (was: string, typed: string): string | null => {
 	const to = typed.trim()
@@ -47,7 +61,10 @@ export const FileMenu = Html.component({
 		archived: Schema.Boolean,
 		/** which list the file is one of: where the page goes once it is archived */
 		list: Schema.Literals(["designs", "whiteboards"]),
+		/** the page's ways to save what it shows, under the name: a picture, its HTML */
+		exports: Schema.optional(Schema.Array(FileExport)),
 	}),
+	events: FileMenuEvents,
 	model: Schema.Struct({ naming: Naming }),
 	message: FileMenuMessage,
 }).make({
@@ -60,25 +77,27 @@ export const FileMenu = Html.component({
 		})
 		return FileMenuMessage.match(message, {
 			Picked: ({ value }) =>
-				value === "rename"
-					? $.evolve({ naming: Naming.Typing() })
-					: value === "archive"
-						? $.set($.model).run(
-								EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
-									Command.match({
-										onSuccess: () => FileMenuMessage.Went(),
-										onFailure: (failure) =>
-											FileMenuMessage.Settled({ reason: failureText(failure) }),
-									}),
-								),
-							)
-						: value === "restore"
+				exportsOf($.props).some((each) => each.value === value)
+					? $.emit(FileMenuEvents.PickedExport({ value }))
+					: value === "rename"
+						? $.evolve({ naming: Naming.Typing() })
+						: value === "archive"
 							? $.set($.model).run(
-									EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
-										settled,
+									EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+										Command.match({
+											onSuccess: () => FileMenuMessage.Went(),
+											onFailure: (failure) =>
+												FileMenuMessage.Settled({ reason: failureText(failure) }),
+										}),
 									),
 								)
-							: $.model,
+							: value === "restore"
+								? $.set($.model).run(
+										EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
+											settled,
+										),
+									)
+								: $.model,
 			Named: ({ name }) => {
 				const to = renamed($.props.title, name)
 				return to === null
@@ -132,6 +151,8 @@ export const FileMenu = Html.component({
 							: [
 									{ _tag: "Item" as const, value: "rename", label: "Rename" },
 									{ _tag: "Separator" as const },
+									...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
+									...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
 									{ _tag: "Item" as const, value: "archive", label: "Archive" },
 								],
 					},
