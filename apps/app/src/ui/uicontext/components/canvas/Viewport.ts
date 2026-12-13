@@ -21,7 +21,7 @@ import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type P
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, previewOf, showsTextBar, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -221,7 +221,28 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					const rect = minimap!.getBoundingClientRect()
 					offer(CanvasViewportMessage.PressedMinimap({ x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }))
 				}
+				// Two fingers on a touch screen pinch and pan the canvas. Each finger's place is kept
+				// from its press; the second one down gives up whatever the first had started.
+				const fingers = new Map<number, { x: number; y: number }>()
+				const pair = (): readonly [{ x: number; y: number }, { x: number; y: number }] | null => {
+					const [a, b] = [...fingers.values()]
+					return a === undefined || b === undefined ? null : [a, b]
+				}
+				const lifted = (e: PointerEvent) => { fingers.delete(e.pointerId) }
 				const down = (e: PointerEvent) => {
+					if (e.pointerType === "touch" && !ui(e)) {
+						fingers.set(e.pointerId, local(e))
+						if (fingers.size === 2) {
+							e.preventDefault()
+							if (pressed !== null) {
+								pressed = null
+								pendingMove = null
+								offer(CanvasViewportMessage.CancelledPointer())
+							}
+							return
+						}
+						if (fingers.size > 2) return
+					}
 					const map = (e.target as Element | null)?.closest?.("[data-minimap]") ?? null
 					if (map !== null && e.button === 0) {
 						e.preventDefault()
@@ -247,6 +268,13 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					offer(CanvasViewportMessage.PressedPointer({ ...local(e), button: e.button, clicks: lastPress.n, target: targetOf(e), handle, label, ...mods(e) }))
 				}
 				const move = (e: PointerEvent) => {
+					if (fingers.size >= 2 && fingers.has(e.pointerId)) {
+						const was = pair()
+						fingers.set(e.pointerId, local(e))
+						const now = pair()
+						if (was !== null && now !== null) offer(CanvasViewportMessage.PinchedViewport(pinchBetween(was, now)))
+						return
+					}
 					if (pressed !== null && e.pointerId !== pressed) return
 					lastMove = e
 					if (minimap !== null) { onMinimap(e); return }
@@ -255,6 +283,7 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					schedule()
 				}
 				const up = (e: PointerEvent) => {
+					lifted(e)
 					if (e.pointerId !== pressed) return
 					if (minimap !== null) { minimap = null; pressed = null; return }
 					if (pendingMove !== null) { cancelAnimationFrame(frame); flush() }
@@ -262,6 +291,7 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					offer(CanvasViewportMessage.ReleasedPointer({ ...local(e), target: hitAt(e), ...mods(e) }))
 				}
 				const cancel = (e: PointerEvent) => {
+					lifted(e)
 					if (e.pointerId !== pressed) return
 					pressed = null
 					minimap = null
