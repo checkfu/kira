@@ -5,7 +5,7 @@ import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { failureText, HostedBots, StartBotChat } from "./Kira.ts"
+import { EditAutomation, failureText, HostedBots, StartBotChat } from "./Kira.ts"
 import { botChatHref, botsYoursHref } from "./routes.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -26,6 +26,26 @@ const styles = stylex.create({
 	link: { color: color.fg },
 })
 
+/** What a new automation is called until someone names it. */
+export const UNTITLED = "Untitled automation"
+
+/** The longest title taken from a person's words, before it is cut at a word. */
+const TITLE_MOST = 60
+
+/** A title from what the person asked for: their first line, without its full stop, cut at a word (one character past the most keeps a word that ends there). */
+export const titleFrom = (words: string): string => {
+	const line = (words.trim().split("\n")[0] ?? "").trim().replace(/[.!?:;,]+$/u, "")
+	const cut =
+		line.length <= TITLE_MOST ? line : `${line.slice(0, TITLE_MOST + 1).replace(/\s+\S*$/u, "")}…`
+	return cut.charAt(0).toUpperCase() + cut.slice(1)
+}
+
+/** Where the draft stands: the bot drafting it, or the version it saved since it was asked. */
+export const draftingWords = (bot: string, from: number, was: number): string =>
+	was > from
+		? `${bot} saved a draft: version ${was}. Read it, try it, then turn it on. `
+		: `${bot} is drafting it. The draft shows here as a new version when it's saved. `
+
 /** What the bot is asked: the person's words, and how to save what it drafts. */
 export const draftAsk = (automation: {
 	readonly id: string
@@ -40,6 +60,7 @@ export const draftAsk = (automation: {
 		automation.words.trim(),
 		"",
 		`Read AutomationSaveDraft with describe, and the automation with get, then save the whole definition as a new draft with was = ${automation.was}. If it's refused because a newer version was saved, read it again and save on top of that one.`,
+		"Give it a budget in cents that a run can live within: a run that spends more is stopped, so 0 stops every run. About 25 cents for each agent step is plenty unless I said otherwise.",
 		"Don't turn it on: I read it and turn it on myself. Tell me in a few lines what you drafted and anything you couldn't.",
 	].join("\n")
 
@@ -52,6 +73,7 @@ const PlainWordsMessage = UiSchema.TaggedEnum({
 	Picked: { bot: Schema.String },
 	Clicked: {},
 	Started: { chat: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	Named: {},
 })
 
 export const PlainWordsDraft = Html.component({
@@ -65,11 +87,15 @@ export const PlainWordsDraft = Html.component({
 		asked: Asked,
 		/** the chat drafting it, once started */
 		chat: Schema.NullOr(Schema.String),
+		/** the newest version when the bot was asked: a newer one is its draft */
+		from: Schema.NullOr(Schema.Int),
+		/** the title to give an untitled one once its chat starts: from the person's words */
+		naming: Schema.NullOr(Schema.String),
 	}),
 	message: PlainWordsMessage,
 	queries: { bots: { query: HostedBots, args: () => ({}) } },
 }).make({
-	init: () => ({ words: "", bot: null, asked: IDLE, chat: null }),
+	init: () => ({ words: "", bot: null, asked: IDLE, chat: null, from: null, naming: null }),
 	update: ($, message) =>
 		PlainWordsMessage.match(message, {
 			Typed: ({ value }) => $.evolve({ words: value }),
@@ -80,7 +106,11 @@ export const PlainWordsDraft = Html.component({
 				if (bot === undefined || $.model.words.trim() === "" || isBusy($.model.asked)) {
 					return $.model
 				}
-				return $.evolve({ asked: BUSY }).run(
+				return $.evolve({
+					asked: BUSY,
+					from: $.props.was,
+					naming: $.props.title === UNTITLED ? titleFrom($.model.words) : null,
+				}).run(
 					StartBotChat.make({
 						bot: bot.id,
 						text: draftAsk({
@@ -98,10 +128,30 @@ export const PlainWordsDraft = Html.component({
 					),
 				)
 			},
-			Started: ({ chat, error }) =>
-				chat === null
-					? $.evolve({ asked: ended(error) })
-					: $.evolve({ asked: IDLE, chat, words: "" }),
+			Started: ({ chat, error }) => {
+				if (chat === null) {
+					return $.evolve({ asked: ended(error), naming: null })
+				}
+				const started = $.evolve({ asked: IDLE, chat, words: "", naming: null })
+				const naming = $.model.naming
+				// named once its chat has started; if someone named it meanwhile, theirs stands
+				return naming === null || naming === ""
+					? started
+					: started.run(
+							EditAutomation.make({
+								id: $.props.id,
+								field: "title",
+								was: UNTITLED,
+								to: naming,
+							}).pipe(
+								Command.match({
+									onSuccess: () => PlainWordsMessage.Named(),
+									onFailure: () => PlainWordsMessage.Named(),
+								}),
+							),
+						)
+			},
+			Named: () => $.model,
 		}),
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
@@ -113,7 +163,7 @@ export const PlainWordsDraft = Html.component({
 				h.p
 					.attrs(sx(styles.note))
 					.children(
-						`${bot?.name ?? "Your bot"} is drafting it. The draft shows here as a new version when it's saved. `,
+						draftingWords(bot?.name ?? "Your bot", model.from ?? h.props.was, h.props.was),
 						h.a
 							.attrs({ href: botChatHref(model.chat), ...sx(styles.link) })
 							.children("Open the chat"),
