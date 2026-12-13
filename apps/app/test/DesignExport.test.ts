@@ -27,6 +27,19 @@ describe("a layer as a picture", () => {
 		assert.include(pictureOf(HTML, { width: 1, height: 1 }, new Map()), 'src=""/>')
 	})
 
+	it("holds a frame's picture fill as data too", () => {
+		const html =
+			'<div style="background-image: url(&quot;/api/files/sky&quot;); background-size: cover"></div>'
+		assert.deepStrictEqual(storedIn(html), ["/api/files/sky"])
+		const picture = pictureOf(
+			html,
+			{ width: 10, height: 10 },
+			new Map([["/api/files/sky", "data:image/png;base64,AAAA"]]),
+		)
+		assert.include(picture, "url(&quot;data:image/png;base64,AAAA&quot;)")
+		assert.notInclude(picture, "/api/files/")
+	})
+
 	it("carries the fonts its HTML names, as data, and only those", () => {
 		const html = '<div style="font-family: &quot;Brand&quot;, system-ui">Hi</div>'
 		const carried = [

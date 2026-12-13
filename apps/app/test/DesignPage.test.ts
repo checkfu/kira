@@ -743,6 +743,53 @@ describe("a design file's page", () => {
 		assert.notInclude(board.designs.html("f")[0]?.html ?? "", "@font-face")
 	})
 
+	it("shows a frame's picture fill, changes how it fits, and takes it off", async () => {
+		const { board, layer } = seeded()
+		board.files.begin(
+			{ id: "pic", name: "sky.png", kind: "image/png", size: 100, digest: "c".repeat(64) },
+			"blob-pic",
+			person(BEA, 30),
+		)
+		board.files.attach("pic", "doc", "f", person(BEA, 31), "a-pic")
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "bg",
+					_tag: "SetStyle",
+					layer: "card",
+					prop: "background-image",
+					value: 'url("/api/files/pic")',
+				},
+				{ id: "bs", _tag: "SetStyle", layer: "card", prop: "background-size", value: "cover" },
+			],
+			person(BEA, 32),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(Locator.text("Image fill")).toExist()
+			// a picture is not a gradient
+			yield* page.expect(HtmlLocator.role("button", { name: "Add gradient" })).toHaveCount(0)
+			yield* page.change(HtmlLocator.label("Image fit"), "contain")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(card()["background-size"], "contain")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Remove image fill" }))
+			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isUndefined(card()["background-image"])
+	})
+
 	it("deletes the page shown when it is not the only one, and shows the one before it", async () => {
 		const { board, layer } = seeded()
 		const remove = HtmlLocator.role("button", { name: "Delete page" })
