@@ -1469,4 +1469,42 @@ ALTER TABLE messages ADD COLUMN mirror_deleted_at INTEGER;
 ALTER TABLE messages ADD COLUMN placeholder INTEGER NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX messages_source ON messages (source) WHERE source IS NOT NULL;
 `,
+	`
+-- A connection: one outside server an agent was given (Connections.ts). Its credential is in the
+-- agent's vault on Checkfu, never here. 'checked' holds what a passing check found, until a person
+-- confirms it; 'tools_digest' is the board's digest of what they confirmed.
+CREATE TABLE connections (
+	id TEXT PRIMARY KEY,
+	owner TEXT NOT NULL,
+	server TEXT NOT NULL,
+	signed_in_by TEXT,
+	brings_outside INTEGER NOT NULL DEFAULT 1,
+	own_account TEXT,
+	tools_digest TEXT,
+	attempt INTEGER NOT NULL DEFAULT 1,
+	checked TEXT,
+	checking_since INTEGER,
+	state TEXT NOT NULL,
+	why TEXT,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_by TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX connections_owner ON connections (owner, state);
+CREATE INDEX connections_checking ON connections (checking_since) WHERE state = 'checking';
+-- A tool a person confirmed on a connection, with its policy; a dropped one is archived, so off.
+CREATE TABLE connection_tools (
+	id TEXT PRIMARY KEY,
+	connection TEXT NOT NULL,
+	name TEXT NOT NULL,
+	description TEXT NOT NULL,
+	read_only INTEGER NOT NULL,
+	policy TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX connection_tools_of ON connection_tools (connection, name);
+`,
 ]

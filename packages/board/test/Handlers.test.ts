@@ -484,6 +484,15 @@ describe("the server's answers", () => {
 			const asBot: Record<PersonOnly, Effect.Effect<string>> = {
 				Join: refusedTag(api.Join({ name: "Claude" }, CLAUDE)),
 				ConnectBot: thrown(() => board.bots.connect(`agent_${"d".repeat(32)}`, "Other", claude)),
+				Connection: refusedTag(
+					api.ConnectionStart(
+						{
+							connection: { id: "conn_1", owner: AGENT, server: "https://tools.example.com/mcp" },
+							key: "cs",
+						},
+						CLAUDE,
+					),
+				),
 				DisconnectBot: refusedTag(api.BotDisconnect({ id: AGENT }, CLAUDE)),
 				UndoLast: refusedTag(api.UndoLast({ since: 0, key: "u" }, CLAUDE)),
 				ImportIssue: refusedTag(
