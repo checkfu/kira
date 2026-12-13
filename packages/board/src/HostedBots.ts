@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { BotId, ClientName } from "./Bots.ts"
+import { BotId, ClientName, MAY_ACT_NOW } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { Bot } from "./Bots.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -558,7 +558,7 @@ export const makeHostedBots = (
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent, h.vault, h.model
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
 				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL
-					AND h.behind = 0 AND b.connected = 1 AND b.paused = 0
+					AND h.behind = 0 AND ${MAY_ACT_NOW("b")}
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
 			).map(({ first, agent, vault, model, ...found }) => ({

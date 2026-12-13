@@ -99,6 +99,38 @@ export const actorOf = (
 		? { by: emailOf(member), kind: "person", for: emailOf(member), door, at }
 		: { by: bot, kind: "agent", for: emailOf(member), door, at }
 
+/**
+ * Where a bot is, each state its own variant, read off its two columns here and nowhere else.
+ *
+ * - Connected: signed in, and it may act.
+ * - Paused by its person: still signed in, but every call is refused and nothing wakes it.
+ * - Disconnected: its access has ended for good. Whether it was paused no longer matters.
+ */
+export type BotLife =
+	| { readonly _tag: "Connected" }
+	| { readonly _tag: "Paused" }
+	| { readonly _tag: "Disconnected"; readonly at: number | null }
+
+export const botLifeOf = (bot: Pick<Bot, "connected" | "paused" | "disconnectedAt">): BotLife => {
+	if (!bot.connected) {
+		return { _tag: "Disconnected", at: bot.disconnectedAt }
+	}
+	return bot.paused ? { _tag: "Paused" } : { _tag: "Connected" }
+}
+
+/** Whether a bot may act now: there is one, signed in and not paused. */
+export const mayActNow = (bot: Bot | undefined): boolean =>
+	bot !== undefined && botLifeOf(bot)._tag === "Connected"
+
+/**
+ * The same, as a condition on a row of `bots` in a query: `of` is the name the query gives the
+ * table, when it gives one. The one place the two columns are written out for a query.
+ */
+export const MAY_ACT_NOW = (of?: string): string => {
+	const column = of === undefined ? "" : `${of}.`
+	return `${column}connected = 1 AND ${column}paused = 0`
+}
+
 /** The UTC day a moment falls on: a bot's session is one such day. */
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
 
@@ -204,6 +236,9 @@ export const makeBots = (sql: Sql, people: People) => {
 
 		get,
 
+		/** Whether a bot may act now: see `mayActNow`. */
+		mayActNow: (id: string): boolean => mayActNow(get(id)),
+
 		/**
 		 * Marks a bot's session of that day as having been handed something
 		 * from outside the team: once, with the first thing that did it. The
@@ -272,11 +307,17 @@ export const makeBots = (sql: Sql, people: People) => {
 			}
 			if (bot !== null) {
 				const found = get(bot)
-				if (found === undefined || !found.connected || found.owner !== emailOf(member)) {
+				const life = found === undefined ? undefined : botLifeOf(found)
+				if (
+					found === undefined ||
+					life === undefined ||
+					life._tag === "Disconnected" ||
+					found.owner !== emailOf(member)
+				) {
 					throw refusal("SignedOut", "This app's sign-in has ended. Connect it again.")
 				}
 				// paused is not signed out: the app keeps its sign-in and is told to wait
-				if (found.paused) {
+				if (life._tag === "Paused") {
 					throw refusal("Paused")
 				}
 			}

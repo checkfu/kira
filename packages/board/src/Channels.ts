@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { MAY_ACT_NOW } from "./Bots.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id } from "./Values.ts"
@@ -134,7 +135,7 @@ export const channelType = (sql: Sql): RecordType => ({
 		if (
 			field === "listener" &&
 			typeof value === "string" &&
-			!any(sql, "SELECT 1 FROM bots WHERE id = ? AND connected = 1 AND paused = 0", value)
+			!any(sql, `SELECT 1 FROM bots WHERE id = ? AND ${MAY_ACT_NOW()}`, value)
 		) {
 			throw refusal("BadInput", "Only a bot that is connected and not paused can listen.")
 		}
