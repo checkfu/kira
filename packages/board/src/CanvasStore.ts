@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import type { Canvas, Font, Kind, Layer, Page, Token } from "./Canvas.ts"
+import type { Canvas, Font, Kind, Layer, Page, TextStyle, Token } from "./Canvas.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 
@@ -36,6 +36,7 @@ const LayerRow = Schema.Struct({
 	component: Flag,
 	master: Schema.NullOr(Schema.String),
 	styles: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+	textStyle: Schema.NullOr(Schema.String),
 	seq: Schema.Int,
 })
 const TokenRow = Schema.Struct({
@@ -47,6 +48,16 @@ const TokenRow = Schema.Struct({
 const FontRow = Schema.Struct({
 	family: Schema.String,
 	file: Schema.String,
+	deleted: Flag,
+	seq: Schema.Int,
+})
+const TextStyleRow = Schema.Struct({
+	name: Schema.String,
+	fontFamily: Schema.String,
+	fontSize: Schema.String,
+	fontWeight: Schema.String,
+	lineHeight: Schema.String,
+	letterSpacing: Schema.String,
 	deleted: Flag,
 	seq: Schema.Int,
 })
@@ -65,7 +76,8 @@ export const layersOf = (sql: Sql, file: string, after: number) =>
 	rows(
 		sql,
 		LayerRow,
-		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles, seq
+		`SELECT layer AS id, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles,
+			text_style AS textStyle, seq
 		FROM design_layers WHERE file = ? AND seq > ?`,
 		file,
 		after,
@@ -85,6 +97,17 @@ export const fontsOf = (sql: Sql, file: string, after: number) =>
 		sql,
 		FontRow,
 		"SELECT family, address AS file, deleted, seq FROM design_fonts WHERE file = ? AND seq > ?",
+		file,
+		after,
+	)
+
+export const textStylesOf = (sql: Sql, file: string, after: number) =>
+	rows(
+		sql,
+		TextStyleRow,
+		`SELECT style AS name, font_family AS fontFamily, font_size AS fontSize, font_weight AS fontWeight,
+			line_height AS lineHeight, letter_spacing AS letterSpacing, deleted, seq
+		FROM design_text_styles WHERE file = ? AND seq > ?`,
 		file,
 		after,
 	)
@@ -121,6 +144,12 @@ export const canvasOf = (sql: Sql, file: string): Canvas => ({
 		fontsOf(sql, file, 0).map(({ seq: _, deleted, ...font }): [string, Font] => [
 			font.family,
 			{ ...font, deleted: deleted === 1 },
+		]),
+	),
+	textStyles: new Map(
+		textStylesOf(sql, file, 0).map(({ seq: _, deleted, ...style }): [string, TextStyle] => [
+			style.name,
+			{ ...style, deleted: deleted === 1 },
 		]),
 	),
 	seen: new Set(
@@ -165,15 +194,42 @@ const writeFont = (sql: Sql, file: string, font: Font, seq: number) =>
 		seq,
 	)
 
+const writeTextStyle = (sql: Sql, file: string, style: TextStyle, seq: number) =>
+	sql.run(
+		`INSERT INTO design_text_styles (file, style, font_family, font_size, font_weight, line_height,
+			letter_spacing, deleted, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (file, style) DO UPDATE SET font_family = excluded.font_family,
+			font_size = excluded.font_size, font_weight = excluded.font_weight,
+			line_height = excluded.line_height, letter_spacing = excluded.letter_spacing,
+			deleted = excluded.deleted, seq = excluded.seq`,
+		file,
+		style.name,
+		style.fontFamily,
+		style.fontSize,
+		style.fontWeight,
+		style.lineHeight,
+		style.letterSpacing,
+		style.deleted ? 1 : 0,
+		seq,
+	)
+
+const sameTextStyle = (one: TextStyle, other: TextStyle): boolean =>
+	one.fontFamily === other.fontFamily &&
+	one.fontSize === other.fontSize &&
+	one.fontWeight === other.fontWeight &&
+	one.lineHeight === other.lineHeight &&
+	one.letterSpacing === other.letterSpacing &&
+	one.deleted === other.deleted
+
 const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: number) =>
 	sql.run(
-		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles, seq)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO design_layers (file, layer, kind, page, parent, place, name, content, deleted, hidden, locked, component, master, styles, text_style, seq)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (file, layer) DO UPDATE SET page = excluded.page, parent = excluded.parent,
 			place = excluded.place, name = excluded.name, content = excluded.content,
 			deleted = excluded.deleted, hidden = excluded.hidden, locked = excluded.locked,
 			component = excluded.component, master = excluded.master,
-			styles = excluded.styles, seq = excluded.seq`,
+			styles = excluded.styles, text_style = excluded.text_style, seq = excluded.seq`,
 		file,
 		layer.id,
 		kind,
@@ -188,6 +244,7 @@ const writeLayer = (sql: Sql, file: string, layer: Layer, kind: Kind, seq: numbe
 		layer.component ? 1 : 0,
 		layer.master,
 		JSON.stringify(Object.fromEntries(layer.styles)),
+		layer.textStyle,
 		seq,
 	)
 
@@ -236,6 +293,10 @@ const Version = Schema.fromJsonString(
 					Schema.withDecodingDefaultKey(Effect.succeed(null)),
 				),
 				styles: Schema.Record(Schema.String, Schema.String),
+				// nor text styles, before a file had any
+				textStyle: Schema.NullOr(Schema.String).pipe(
+					Schema.withDecodingDefaultKey(Effect.succeed(null)),
+				),
 			}),
 		),
 		// versions kept before a file had tokens hold none
@@ -245,6 +306,18 @@ const Version = Schema.fromJsonString(
 		// nor fonts, before a file could carry any
 		fonts: Schema.Array(
 			Schema.Struct({ family: Schema.String, file: Schema.String, deleted: Schema.Boolean }),
+		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		// nor text styles
+		textStyles: Schema.Array(
+			Schema.Struct({
+				name: Schema.String,
+				fontFamily: Schema.String,
+				fontSize: Schema.String,
+				fontWeight: Schema.String,
+				lineHeight: Schema.String,
+				letterSpacing: Schema.String,
+				deleted: Schema.Boolean,
+			}),
 		).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 )
@@ -272,6 +345,7 @@ export const versionOf = (sql: Sql, file: string, mark: number): Canvas | undefi
 				),
 				tokens: new Map(kept.canvas.tokens.map((token) => [token.name, token])),
 				fonts: new Map(kept.canvas.fonts.map((font) => [font.family, font])),
+				textStyles: new Map(kept.canvas.textStyles.map((style) => [style.name, style])),
 				seen: new Set(),
 			}
 }
@@ -296,6 +370,7 @@ export const keepVersion = (sql: Sql, file: string, mark: number, canvas: Canvas
 		})),
 		tokens: [...canvas.tokens.values()],
 		fonts: [...canvas.fonts.values()],
+		textStyles: [...canvas.textStyles.values()],
 	})
 	sql.run(
 		"INSERT INTO design_versions (file, mark, canvas) VALUES (?, ?, ?) ON CONFLICT (file, mark) DO NOTHING",
@@ -319,6 +394,7 @@ const sameLayer = (one: Layer, other: Layer): boolean =>
 	one.locked === other.locked &&
 	one.component === other.component &&
 	one.master === other.master &&
+	one.textStyle === other.textStyle &&
 	one.styles.size === other.styles.size &&
 	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
 
@@ -400,6 +476,20 @@ export const show = (sql: Sql, file: string, mark: number): boolean => {
 	for (const font of now.fonts.values()) {
 		if (!fonts.has(font.family) && !font.deleted) {
 			writeFont(sql, file, { ...font, deleted: true }, seq)
+			wrote = true
+		}
+	}
+	const styles = new Map(kept.canvas.textStyles.map((style) => [style.name, style]))
+	for (const style of styles.values()) {
+		const held = now.textStyles.get(style.name)
+		if (held === undefined || !sameTextStyle(held, style)) {
+			writeTextStyle(sql, file, style, seq)
+			wrote = true
+		}
+	}
+	for (const style of now.textStyles.values()) {
+		if (!styles.has(style.name) && !style.deleted) {
+			writeTextStyle(sql, file, { ...style, deleted: true }, seq)
 			wrote = true
 		}
 	}

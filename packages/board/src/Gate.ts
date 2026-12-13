@@ -119,6 +119,7 @@ export const REACH = {
 			"DesignAddPage",
 			"DesignRenamePage",
 			"DesignSetToken",
+			"DesignSetTextStyle",
 		],
 	},
 	DesignPaste: { act: ["DesignDraw"] },

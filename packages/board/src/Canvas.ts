@@ -58,6 +58,8 @@ export interface Layer {
 	readonly master: string | null
 	/** one value per CSS property, longhand only */
 	readonly styles: ReadonlyMap<string, string>
+	/** a text's text style, by name: its five longhands are written through into `styles` */
+	readonly textStyle: string | null
 }
 
 /**
@@ -68,6 +70,43 @@ export interface Layer {
 export interface Token {
 	readonly name: string
 	readonly value: string
+	readonly deleted: boolean
+}
+
+/** What a text style sets: one value for each of the five type longhands. */
+export interface TextStyleValue {
+	readonly fontFamily: string
+	readonly fontSize: string
+	readonly fontWeight: string
+	readonly lineHeight: string
+	readonly letterSpacing: string
+}
+
+/** Each part of a text style, and the longhand it writes. */
+export const TEXT_STYLE_PROPS = {
+	fontFamily: "font-family",
+	fontSize: "font-size",
+	fontWeight: "font-weight",
+	lineHeight: "line-height",
+	letterSpacing: "letter-spacing",
+} as const satisfies Record<keyof TextStyleValue, string>
+
+/** The parts of a text style, in order. */
+export const TEXT_STYLE_PARTS: ReadonlyArray<keyof TextStyleValue> = [
+	"fontFamily",
+	"fontSize",
+	"fontWeight",
+	"lineHeight",
+	"letterSpacing",
+]
+
+/**
+ * A named set of type a text uses, by name: changing it changes every text using it. Its values
+ * are written through into each text's styles, so a page's HTML stands alone. A deleted one
+ * stays, marked, as a token does.
+ */
+export interface TextStyle extends TextStyleValue {
+	readonly name: string
 	readonly deleted: boolean
 }
 
@@ -88,6 +127,8 @@ export interface Canvas {
 	readonly tokens: ReadonlyMap<string, Token>
 	/** by family */
 	readonly fonts: ReadonlyMap<string, Font>
+	/** by name */
+	readonly textStyles: ReadonlyMap<string, TextStyle>
 	/** the id of every op applied */
 	readonly seen: ReadonlySet<string>
 }
@@ -97,6 +138,7 @@ export const empty: Canvas = {
 	layers: new Map(),
 	tokens: new Map(),
 	fonts: new Map(),
+	textStyles: new Map(),
 	seen: new Set(),
 }
 
@@ -151,7 +193,7 @@ export type Op =
 			readonly id: string
 			readonly _tag: "SetLayer"
 			readonly layer: string
-			readonly slot: "name" | "content" | "master" | FlagSlot
+			readonly slot: "name" | "content" | "master" | "textStyle" | FlagSlot
 			readonly value: string
 	  } & Strict<string>)
 	| ({
@@ -176,6 +218,13 @@ export type Op =
 			/** the font file's address; null deletes the font */
 			readonly file: string | null
 	  } & Strict<string | null>)
+	| ({
+			readonly id: string
+			readonly _tag: "SetTextStyle"
+			readonly style: string
+			/** null deletes the style: its texts keep its values and lose its name */
+			readonly value: TextStyleValue | null
+	  } & Strict<TextStyleValue | null>)
 
 export type Refusal =
 	/** the page or layer it names is not there */
@@ -625,6 +674,39 @@ const withFont = (canvas: Canvas, id: string, font: Font): Canvas => ({
 	seen: new Set(canvas.seen).add(id),
 })
 
+const withTextStyle = (canvas: Canvas, id: string, style: TextStyle): Canvas => ({
+	...canvas,
+	textStyles: new Map(canvas.textStyles).set(style.name, style),
+	seen: new Set(canvas.seen).add(id),
+})
+
+/** A layer's styles with a text style's five longhands written in. */
+const writtenThrough = (styles: ReadonlyMap<string, string>, value: TextStyleValue) => {
+	const written = new Map(styles)
+	for (const part of TEXT_STYLE_PARTS) {
+		written.set(TEXT_STYLE_PROPS[part], value[part])
+	}
+	return written
+}
+
+const valueOf = (style: TextStyle | undefined): TextStyleValue | null =>
+	style === undefined || style.deleted
+		? null
+		: {
+				fontFamily: style.fontFamily,
+				fontSize: style.fontSize,
+				fontWeight: style.fontWeight,
+				lineHeight: style.lineHeight,
+				letterSpacing: style.letterSpacing,
+			}
+
+const sameValue = (one: TextStyleValue | null, other: TextStyleValue | null) =>
+	one === null || other === null
+		? one === other
+		: TEXT_STYLE_PARTS.every((part) => one[part] === other[part])
+
+const TEXT_STYLE_LONGHANDS: ReadonlySet<string> = new Set(Object.values(TEXT_STYLE_PROPS))
+
 const applied = (canvas: Canvas): Result => ({ canvas, outcome: "applied" })
 
 /**
@@ -698,6 +780,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					kind: op.kind,
 					page: op.home.page ?? null,
 					parent: op.home.parent ?? null,
+					textStyle: null,
 					place: op.place,
 					name,
 					content,
@@ -751,7 +834,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					: ""
 				: slot === "master"
 					? (layer.master ?? "")
-					: layer[slot]
+					: slot === "textStyle"
+						? (layer.textStyle ?? "")
+						: layer[slot]
 			if (op.strict === true && was !== op.before) {
 				return refuse("Changed")
 			}
@@ -783,6 +868,24 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 					? applied(withLayer(canvas, op.id, { ...layer, master: op.value }))
 					: refuse(refused)
 			}
+			if (slot === "textStyle") {
+				if (op.value === "") {
+					return applied(withLayer(canvas, op.id, { ...layer, textStyle: null }))
+				}
+				if (layer.kind !== "text") {
+					return refuse("BadKind")
+				}
+				const value = valueOf(canvas.textStyles.get(op.value))
+				return value === null
+					? refuse("NotThere")
+					: applied(
+							withLayer(canvas, op.id, {
+								...layer,
+								textStyle: op.value,
+								styles: writtenThrough(layer.styles, value),
+							}),
+						)
+			}
 			if (op.value.length > (op.slot === "name" ? NAME_LIMIT : CONTENT_LIMIT)) {
 				return refuse("BadValue")
 			}
@@ -809,7 +912,16 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				}
 				styles.set(op.prop, op.value)
 			}
-			return applied(withLayer(canvas, op.id, { ...layer, styles }))
+			// a text whose type no longer matches its style no longer claims it
+			const style =
+				layer.textStyle === null ? null : valueOf(canvas.textStyles.get(layer.textStyle))
+			const keeps =
+				style === null ||
+				!TEXT_STYLE_LONGHANDS.has(op.prop) ||
+				TEXT_STYLE_PARTS.every((part) => styles.get(TEXT_STYLE_PROPS[part]) === style[part])
+			return applied(
+				withLayer(canvas, op.id, { ...layer, styles, textStyle: keeps ? layer.textStyle : null }),
+			)
 		}
 		case "SetToken": {
 			if (!TOKEN_NAME.test(op.token)) {
@@ -828,6 +940,45 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			return checkTokenValue(op.value)
 				? applied(withToken(canvas, op.id, { name: op.token, value: op.value, deleted: false }))
 				: refuse("BadStyle")
+		}
+		case "SetTextStyle": {
+			if (!TOKEN_NAME.test(op.style)) {
+				return refuse("BadValue")
+			}
+			const held = canvas.textStyles.get(op.style)
+			if (op.strict === true && !sameValue(valueOf(held), op.before ?? null)) {
+				return refuse("Changed")
+			}
+			const users = [...canvas.layers.values()].filter((layer) => layer.textStyle === op.style)
+			if (op.value === null) {
+				if (held === undefined || held.deleted) {
+					return refuse("NotThere")
+				}
+				// its texts keep the type they show, and no longer name it
+				return applied(
+					users.reduce(
+						(changed, layer) => withLayer(changed, op.id, { ...layer, textStyle: null }),
+						withTextStyle(canvas, op.id, { ...held, deleted: true }),
+					),
+				)
+			}
+			const value = op.value
+			if (
+				!TEXT_STYLE_PARTS.every((part) =>
+					checkStyle(TEXT_STYLE_PROPS[part], value[part], loadsNothing),
+				)
+			) {
+				return refuse("BadStyle")
+			}
+			return applied(
+				users
+					.filter((layer) => !layer.deleted)
+					.reduce(
+						(changed, layer) =>
+							withLayer(changed, op.id, { ...layer, styles: writtenThrough(layer.styles, value) }),
+						withTextStyle(canvas, op.id, { name: op.style, ...value, deleted: false }),
+					),
+			)
 		}
 		case "SetFont": {
 			if (!checkFamily(op.family)) {
@@ -886,6 +1037,12 @@ export const fontsOf = (canvas: Canvas): ReadonlyArray<Font> =>
 	[...canvas.fonts.values()]
 		.filter((font) => !font.deleted)
 		.sort((one, other) => (one.family < other.family ? -1 : 1))
+
+/** The text styles kept, by name. */
+export const textStylesOf = (canvas: Canvas): ReadonlyArray<TextStyle> =>
+	[...canvas.textStyles.values()]
+		.filter((style) => !style.deleted)
+		.sort((one, other) => (one.name < other.name ? -1 : 1))
 
 /** The pages shown, in order. */
 export const pagesOf = (canvas: Canvas): ReadonlyArray<Page> =>

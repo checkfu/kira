@@ -17,6 +17,7 @@ const card: Layer = {
 	locked: false,
 	component: false,
 	master: null,
+	textStyle: null,
 	styles: { width: "100px", color: "red" },
 }
 
