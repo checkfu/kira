@@ -123,6 +123,19 @@ describe("how a live session stands, with no page open", () => {
 			}),
 	)
 
+	it.effect("keeps a run's deadline when the host's time for it is not a time", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs, lifeOf } = setUp()
+			const [run = ""] = runs
+			host.moves(run, { turn: "working", said: null, asks: false, at: Number.NaN })
+			yield* clock.tend(START + MINUTE)
+			// it stands as the host says, and its hour still counts from when its row last moved
+			assert.strictEqual(lifeOf(), "Working")
+			assert.strictEqual(board.code.nextDeadline(), START + DEADLINES.working.after)
+			assert.strictEqual(board.code.get("code_0")?.updatedAt, START)
+		}),
+	)
+
 	it.effect("counts from when the host says the run last moved, when that is later", () =>
 		Effect.gen(function* () {
 			const { board, clock, host, runs } = setUp()

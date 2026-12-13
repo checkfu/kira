@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { isGone, look } from "./CodeRuns.ts"
+import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many runs one ring asks the host about. */
@@ -52,8 +53,14 @@ export const makeCodeDeadlines = (
 							return true
 						}),
 					),
-					// the host could not be asked to end it: tried again when the clock next rings
-					Effect.orElseSucceed(() => false),
+					// the host could not be asked to end it: tried again when the clock next rings, for as
+					// long as it takes (a run past its deadline goes on costing until the host ends it),
+					// and said each time, so a run that will not end can be seen
+					recovering(
+						`code deadlines: ${session.id} is past its deadline and the host would not end it`,
+						false,
+						"Warn",
+					),
 				)
 			}),
 		)
