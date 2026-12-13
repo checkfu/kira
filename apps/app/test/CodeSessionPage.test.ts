@@ -709,6 +709,35 @@ describe("a turn's calls", () => {
 		)
 	})
 
+	it("says a turn failed, with what the host said went wrong, when the host gave up on it", () => {
+		const [turn] = turnsOf(
+			[
+				event(1, "user.message", "Summarise the week", null, null),
+				event(2, "session.status_running", "", null, null),
+				event(3, "session.error", "The model could not be reached.", null, null),
+				event(4, "session.status_idle", "retries_exhausted", null, null),
+			],
+			null,
+		)
+		assert.strictEqual(turn?.state, "failed")
+		assert.deepStrictEqual(
+			turn?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			["**Something went wrong.** The model could not be reached."],
+		)
+	})
+
+	it("says a turn was stopped, not still running, when its session ended under it", () => {
+		const [turn] = turnsOf(
+			[
+				event(1, "user.message", "Summarise the week", null, null),
+				event(2, "session.status_running", "", null, null),
+				event(3, "session.status_terminated", "", null, null),
+			],
+			null,
+		)
+		assert.strictEqual(turn?.state, "stopped")
+	})
+
 	it("names a file it read or wrote from the repository's top, and a command as it ran", () => {
 		const [turn] = turnsOf(
 			[
