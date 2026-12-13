@@ -6,11 +6,10 @@ import { actionOf } from "./Keys.ts"
 import { TextStyleValue } from "@kira/board/Designs"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
-import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
 import { CopyText } from "../Clipboard.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -36,6 +35,7 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { AgentEdits } from "./AgentEdits.ts"
+import { panel, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
@@ -47,7 +47,6 @@ import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
-import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import {
 	Camera,
@@ -63,8 +62,6 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
-import { treeDrag } from "./LayerTree.ts"
-import { shortWhen, side } from "./SideRows.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
@@ -112,52 +109,10 @@ type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
 const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
-	side: {
-		width: 232,
-		flexShrink: 0,
-		display: "flex",
-		flexDirection: "column",
-		gap: 12,
-		padding: 8,
-		overflow: "auto",
-		// what it hides off to the side scrolls and clips with it, as the inspector's does
-		position: "relative",
-		borderInlineEndWidth: 1,
-		borderInlineEndStyle: "solid",
-		borderInlineEndColor: color.line,
-	},
 	picker: { cursor: "pointer" },
 	// the tools sit together, apart from the actions after them
 	tools: { display: "flex", alignItems: "center", gap: 2, paddingInlineEnd: 8 },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
-	versions: { marginBlockStart: "auto" },
-	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
-	row: {
-		display: "flex",
-		alignItems: "center",
-		gap: 6,
-		width: "100%",
-		minHeight: 28,
-		paddingInline: 8,
-		borderWidth: 0,
-		borderRadius: 6,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: color.fg,
-		fontSize: text.base,
-		textAlign: "start",
-		cursor: "pointer",
-	},
-	current: { backgroundColor: color.selected },
-	rowLine: { position: "relative", display: "flex", alignItems: "center" },
-	faded: { opacity: 0.5 },
-	// a layer that links somewhere when presented: a quiet mark after its name
-	linked: { display: "inline-flex", flexShrink: 0, color: color.muted },
-	talked: {
-		color: color.muted,
-		fontSize: text.base,
-		marginInlineStart: "auto",
-		paddingInlineEnd: 4,
-	},
 	comments: {
 		width: 280,
 		flexShrink: 0,
@@ -168,32 +123,6 @@ const styles = stylex.create({
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
 	},
-	rename: { flex: 1, minWidth: 0, height: 26, fontSize: text.base },
-	flag: {
-		display: "grid",
-		placeItems: "center",
-		flexShrink: 0,
-		width: 22,
-		height: 22,
-		padding: 0,
-		borderWidth: 0,
-		borderRadius: 4,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: color.muted,
-		cursor: "pointer",
-		opacity: {
-			default: 0,
-			":focus-visible": 1,
-			[stylex.when.ancestor(":hover")]: {
-				default: null,
-				"@media (hover: hover) and (pointer: fine)": 1,
-			},
-			"@media (hover: none)": 1,
-		},
-	},
-	flagOn: { opacity: 1, color: color.fg },
-	inner: { paddingInlineStart: 14 },
-	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	notice: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12, insetInlineEnd: 12 },
 	empty: {
 		position: "absolute",
@@ -348,7 +277,6 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
 })
-type Message = typeof DesignPageMessage.Type
 
 /** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
 const SCREEN = {
@@ -426,19 +354,6 @@ const alsoOf = (model: {
 	readonly selected: string | null
 	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
 }): ReadonlyArray<string> => (model.also.with === model.selected ? model.also.layers : [])
-
-/** A field that appears to be typed in takes the caret, with what it holds selected. */
-const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
-	Effect.sync(() => {
-		node.focus({ preventScroll: true })
-		node.select()
-	}).pipe(Effect.as(Component.noop)),
-)
-
-const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil" } as const
-
-/** How many versions the side lists: the newest. */
-const SHOWN_VERSIONS = 12
 
 /** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
 const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
@@ -2092,7 +2007,6 @@ const DesignPageMade = Html.component({
 			(): ReadonlyArray<CanvasVersion> => [],
 		)
 
-		// a row's own switches: shown while it is pointed at, and always when they are on
 		// the open comments on layers, with the layer each is about while it is still there
 		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const commented = thread.flatMap((message) => {
@@ -2120,98 +2034,6 @@ const DesignPageMade = Html.component({
 				? []
 				: [{ layer: layer.id, comment: said[0].id, count: said.length, label: labelOf(layer) }]
 		})
-		const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
-			h.button
-				.attrs({
-					type: "button",
-					"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${labelOf(layer)}`,
-					"aria-pressed": layer[slot] ? "true" : "false",
-					disabled: locked ? "" : undefined,
-					...sx(styles.flag, layer[slot] && styles.flagOn),
-				})
-				.on("click", DesignPageMessage.ToggledFlag({ layer: layer.id, slot }))
-				.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
-		const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<Message>> => [
-			h.li.key(layer.id).children(
-				h.div.attrs(sx(styles.rowLine, stylex.defaultMarker())).children(
-					model.renaming === layer.id
-						? Input(h, { style: styles.rename })
-								.key(`rename:${layer.id}`)
-								.attrs({ "aria-label": "Layer name", maxlength: "200" })
-								.value(layer.name)
-								.onMount(FocusName())
-								.on("change", ({ value }) =>
-									DesignPageMessage.RenamedLayer({ layer: layer.id, name: value }),
-								)
-								.on("keydown", ({ key }) =>
-									key === "Escape"
-										? DesignPageMessage.RenamingLayer({ layer: null })
-										: DesignPageMessage.Pointed(),
-								)
-						: h.button
-								.attrs({
-									type: "button",
-									"aria-pressed": layer.id === model.selected ? "true" : "false",
-									"data-row": layer.id,
-									"data-kind": layer.kind,
-									...sx(
-										styles.row,
-										depth > 0 && styles.inner,
-										(layer.id === model.selected || also.has(layer.id)) && styles.current,
-										layer.hidden && styles.faded,
-									),
-								})
-								.on("click", ({ shift }) =>
-									DesignPageMessage.PickedLayer({ layer: layer.id, shift }),
-								)
-								.on("dblclick", DesignPageMessage.RenamingLayer({ layer: layer.id }))
-								// as a file is renamed: F2 on its row
-								.on("keydown", ({ key }) =>
-									key === "F2"
-										? DesignPageMessage.RenamingLayer({ layer: layer.id })
-										: DesignPageMessage.Pointed(),
-								)
-								.children(
-									FrameIcon(
-										h,
-										layer.component
-											? "component"
-											: layer.master === null
-												? ICON_OF[layer.kind]
-												: "instance",
-									),
-									h.span.attrs(sx(side.name)).children(labelOf(layer)),
-									linkedTo(layer) !== undefined &&
-										h.span
-											.attrs({
-												role: "img",
-												"aria-label": `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
-												title: `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
-												...sx(styles.linked),
-											})
-											.children(FrameIcon(h, "link", 13)),
-									talkedOf(layer) > 0 &&
-										h.span
-											.attrs({
-												"aria-label": `${talkedOf(layer)} open ${talkedOf(layer) === 1 ? "comment" : "comments"}`,
-												...sx(styles.talked),
-											})
-											.children(String(talkedOf(layer))),
-								),
-					flagButton(layer, "locked"),
-					flagButton(layer, "hidden"),
-				),
-				layer.kind === "frame" &&
-					inside(layer.id).length > 0 &&
-					h.ul.attrs(sx(side.list, styles.inner)).children(
-						// the front layer first, as a stack is read
-						inside(layer.id)
-							.toReversed()
-							.flatMap((each) => rows(each, depth + 1)),
-					),
-			),
-		]
-
 		const add = (kind: typeof Kind.Type, label: string, icon: FrameIconName, letter: string) =>
 			Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 				.attrs({ "aria-label": label, title: `${label}  ${letter}` })
@@ -2379,79 +2201,35 @@ const DesignPageMade = Html.component({
 							followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
 						},
 					}),
-				h.aside.attrs({ "aria-label": "Pages and layers", ...sx(styles.side) }).children(
-					h.section.attrs({ "aria-label": "Pages" }).children(
-						h.div
-							.attrs(sx(styles.headed))
-							.children(
-								h.h2.attrs(sx(side.heading)).children("Pages"),
-								!locked &&
-									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-										.attrs({ "aria-label": "Add a page" })
-										.on("click", DesignPageMessage.ClickedAddPage())
-										.children(FrameIcon(h, "plus")),
-							),
-						h.ul.attrs(sx(side.list)).children(
-							pages.map((each) =>
-								h.li.key(each.id).children(
-									h.button
-										.attrs({
-											type: "button",
-											"aria-current": each.id === page?.id ? "page" : undefined,
-											...sx(styles.row, each.id === page?.id && styles.current),
-										})
-										.on("click", DesignPageMessage.PickedPage({ page: each.id }))
-										.children(h.span.attrs(sx(side.name)).children(each.name)),
-								),
-							),
-						),
-					),
-					h.section.attrs({ "aria-label": "Layers" }).children(
-						h.h2.attrs(sx(side.heading)).children("Layers"),
-						tops.length === 0
-							? h.p.attrs(sx(styles.none)).children("No layers on this page.")
-							: h.ul
-									.attrs(sx(side.list))
-									.onMount(treeDrag((drop) => DesignPageMessage.DroppedLayer(drop)))
-									.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
-					),
-					versions.length > 1 &&
-						h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
-							h.h2.attrs(sx(side.heading)).children("Versions"),
-							h.ul.attrs(sx(side.list)).children(
-								versions.slice(0, SHOWN_VERSIONS).map((version) =>
-									h.li
-										.key(String(version.mark))
-										.attrs(sx(side.row))
-										.children(
-											// when, and under it who: each whole, however narrow the side
-											h.span
-												.attrs({
-													title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
-													...sx(side.rowText),
-												})
-												.children(
-													h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
-													h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
-												),
-											version.shown
-												? h.span.attrs(sx(side.rowEnd)).children("Shown")
-												: !locked &&
-														Button(h, { size: "sm", emphasis: "ghost" })
-															.attrs({
-																"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
-															})
-															.on("click", DesignPageMessage.ClickedVersion({ mark: version.mark }))
-															.children("Bring back"),
-										),
-								),
-							),
-						),
-					AgentEdits(h, {
+				SidePanel(h, {
+					locked,
+					pages,
+					page: page?.id,
+					tops,
+					inside,
+					selected: model.selected,
+					also,
+					renaming: model.renaming,
+					versions,
+					byOf,
+					linkedTo,
+					talkedOf,
+					after: AgentEdits(h, {
 						key: `agent-edits:${h.props.id}`,
 						props: { id: h.props.id, locked },
 					}),
-				),
+					to: {
+						pageAdded: () => DesignPageMessage.ClickedAddPage(),
+						pagePicked: (id) => DesignPageMessage.PickedPage({ page: id }),
+						picked: (layer, shift) => DesignPageMessage.PickedLayer({ layer, shift }),
+						renaming: (layer) => DesignPageMessage.RenamingLayer({ layer }),
+						renamed: (layer, name) => DesignPageMessage.RenamedLayer({ layer, name }),
+						flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
+						dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
+						versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
+						idle: () => DesignPageMessage.Pointed(),
+					},
+				}),
 				Stage(
 					h,
 					{
@@ -2518,7 +2296,7 @@ const DesignPageMade = Html.component({
 							.attrs({
 								type: "button",
 								"aria-label": "Reset the view",
-								...sx(styles.row, styles.zoomLabel),
+								...sx(panel.row, styles.zoomLabel),
 							})
 							.on("click", DesignPageMessage.ClickedZoom({ direction: 0 }))
 							.children(zoomLabel(model.camera.zoom)),
