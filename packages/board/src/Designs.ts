@@ -312,6 +312,8 @@ export const CanvasVersion = Schema.Struct({
 	at: Schema.Int,
 	/** it is the version the canvas shows now */
 	shown: Schema.Boolean,
+	/** an Undo or a Redo put it on the canvas last, not an edit or a bringing back */
+	undid: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type CanvasVersion = typeof CanvasVersion.Type
 
@@ -919,8 +921,9 @@ export const makeDesigns = (
 			const seen = new Set<number>()
 			return rows(
 				sql,
-				Schema.Struct({ mark: Schema.Int, by: Schema.String, at: Schema.Int }),
-				`SELECT CAST(changes.now AS INTEGER) AS mark, changes.by, changes.at FROM changes
+				Schema.Struct({ mark: Schema.Int, by: Schema.String, at: Schema.Int, undid: Schema.Int }),
+				`SELECT CAST(changes.now AS INTEGER) AS mark, changes.by, changes.at,
+					changes.undoes IS NOT NULL AS undid FROM changes
 					WHERE changes.type = 'doc' AND changes.record = ?1 AND changes.field = 'canvas'
 						AND EXISTS (SELECT 1 FROM design_versions
 							WHERE file = ?1 AND mark = CAST(changes.now AS INTEGER))
@@ -933,7 +936,7 @@ export const makeDesigns = (
 					return []
 				}
 				seen.add(line.mark)
-				return [{ ...line, shown: line.mark === shown }]
+				return [{ ...line, shown: line.mark === shown, undid: line.undid === 1 }]
 			})
 		},
 
