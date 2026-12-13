@@ -251,6 +251,31 @@ const Version = Schema.fromJsonString(
 
 const VersionRow = Schema.Struct({ canvas: Version })
 
+/** The canvas kept as the version under a mark; undefined when it is not kept. */
+export const versionOf = (sql: Sql, file: string, mark: number): Canvas | undefined => {
+	const [kept] = rows(
+		sql,
+		VersionRow,
+		"SELECT canvas FROM design_versions WHERE file = ? AND mark = ?",
+		file,
+		mark,
+	)
+	return kept === undefined
+		? undefined
+		: {
+				pages: new Map(kept.canvas.pages.map((page) => [page.id, page])),
+				layers: new Map(
+					kept.canvas.layers.map((layer): [string, Layer] => [
+						layer.id,
+						{ ...layer, styles: new Map(Object.entries(layer.styles)) },
+					]),
+				),
+				tokens: new Map(kept.canvas.tokens.map((token) => [token.name, token])),
+				fonts: new Map(kept.canvas.fonts.map((font) => [font.family, font])),
+				seen: new Set(),
+			}
+}
+
 /** Whether the version under a mark is kept. */
 export const hasVersion = (sql: Sql, file: string, mark: number): boolean =>
 	rows(

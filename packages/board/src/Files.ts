@@ -108,6 +108,16 @@ const shown = (row: typeof FileRow.Type): File => {
 	return { ...file, archived: row.archived === 1 }
 }
 
+/** Whether a file is attached to a record and not put away: what a design may show. */
+export const attachedTo = (sql: Sql, homeType: FileHome, home: string, id: string): boolean =>
+	any(
+		sql,
+		"SELECT 1 FROM files WHERE id = ? AND home_type = ? AND home = ? AND archived = 0",
+		id,
+		homeType,
+		home,
+	)
+
 export const makeFiles = (sql: Sql, records: Records) => {
 	const read = (id: string) =>
 		rows(sql, FileRow, `SELECT ${COLUMNS} FROM files WHERE id = ?`, id)[0]
@@ -237,13 +247,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		/** The files on an issue, a project or a message, oldest first; archived ones left out. */
 		/** Whether a file is attached to this home and not archived: what may be drawn or linked there. */
 		attachedTo: (homeType: FileHome, home: string, id: string): boolean =>
-			any(
-				sql,
-				"SELECT 1 FROM files WHERE id = ? AND home_type = ? AND home = ? AND archived = 0",
-				id,
-				homeType,
-				home,
-			),
+			attachedTo(sql, homeType, home, id),
 
 		of: (homeType: FileHome, home: string): ReadonlyArray<File> =>
 			rows(
