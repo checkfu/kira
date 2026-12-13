@@ -39,8 +39,12 @@ export const HOSTED_HARNESS = "pi"
 export const CodeHarness = Schema.Literals([HOSTED_HARNESS, ...MachineHarness.literals])
 export type CodeHarness = typeof CodeHarness.Type
 
-/** What is said where a hosted session is asked for and this workspace has no host. */
-export const NO_HOST = "Coding sessions are not set up on this workspace."
+/**
+ * What is said where a session or a bot is asked for and this workspace has no host: what is
+ * missing and what to set, since on a new board whoever reads it is whoever runs it.
+ */
+export const NO_HOST =
+	"This workspace has no agents' host. Whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how."
 
 /** What leaves Kira for the host when a hosted session starts: said wherever one is started or agreed to. */
 export const SENT_TO_HOST =
