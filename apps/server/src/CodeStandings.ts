@@ -8,22 +8,25 @@ import type { Clock } from "./Scheduler.ts"
 
 /** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
 export const LOOK_AT_WORK_EVERY = 60_000
-/** How long between two looks at a run that rests or waits on its person: it moves only when someone says something. */
+/** How long between two looks at a run that rests: it moves only when someone says something. */
 export const LOOK_AT_REST_EVERY = 5 * 60_000
 /** How many runs one ring asks the host about. */
 export const STANDINGS_A_RING = 20
 /** The most live sessions read at once to find the next one due. */
 const LIVE_READ = 500
 
+// One that waits on a yes is looked at as often as one at work: a look is what stops it, and it
+// only still waits because the host would not take the stop the last time.
 const every = (life: CodeLife): number =>
-	life._tag === "Idle" || life._tag === "Waiting" ? LOOK_AT_REST_EVERY : LOOK_AT_WORK_EVERY
+	life._tag === "Idle" ? LOOK_AT_REST_EVERY : LOOK_AT_WORK_EVERY
 
 /**
  * The clock that keeps how each live session stands with nobody watching. A page that follows a
  * session's feed keeps its standing as events come; with none open, the board would go on saying
  * what it last heard until the run's deadline, an hour on. So each live run is asked about on the
- * host: every minute while its agent is at work, every five while it rests or waits. One the host
- * says ended is finished, one it no longer has failed, and neither is asked about again. With no
+ * host: every minute while its agent is at work, every five while it rests. One the host says
+ * ended is finished, one it no longer has failed, and neither is asked about again. One whose turn
+ * rests on a yes nobody can give is stopped there (see `look`), and rests. With no
  * live session the clock wants nothing, and the alarm is not set for it.
  *
  * When each was last asked about is kept here, in memory: it is when we asked, not a fact about
@@ -35,7 +38,7 @@ const every = (life: CodeLife): number =>
  */
 export const makeCodeStandings = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest"> | undefined,
+	checkfu: Pick<Checkfu, "latest" | "wanted" | "interrupt"> | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {

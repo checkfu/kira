@@ -18,17 +18,25 @@ const setUp = (
 	answer: (run: string) => Effect.Effect<HostTurn, CheckfuError>,
 	/** What the host answers when asked to end a run: it ends it, unless a test says otherwise. */
 	ending: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
+	stopping: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.code.host({ id: "code_a", title: "Go", prompt: "Build it" }, person(ADA, START), "k1")
 	board.code.attach("code_a", "cf_1", person(ADA, START), "k2")
 	const ended: Array<string> = []
+	const stopped: Array<string> = []
 	let told = 0
 	const [clock] = makeCodeDeadlines(
 		board,
 		{
 			latest: answer,
+			wanted: () => Effect.succeed("send_channel_message"),
+			interrupt: (run) =>
+				Effect.andThen(
+					stopping(run),
+					Effect.sync(() => void stopped.push(run)),
+				),
 			end: (run) =>
 				Effect.andThen(
 					ending(run),
@@ -41,7 +49,7 @@ const setUp = (
 		throw new Error("no clock")
 	}
 	const session = () => board.code.get("code_a")
-	return { board, clock, ended, session, told: () => told }
+	return { board, clock, ended, stopped, session, told: () => told }
 }
 
 /** Runs `work` and answers what it logged, as text. */
@@ -147,15 +155,36 @@ describe("deadlines on the host", () => {
 	)
 
 	it.effect(
-		"count from when the host says the run last moved, and leave one waiting on its person a day",
+		"stop a turn that rests on a yes nobody can give, and do not end its run: it rests an hour from then",
 		() =>
 			Effect.gen(function* () {
 				const lately = START + HOUR - 60_000
-				const moved = setUp(() =>
+				const asking = setUp(() =>
 					Effect.succeed({ turn: "ready", said: "Which branch?", asks: true, at: lately }),
 				)
+				yield* asking.clock.tend(START + HOUR + 1)
+				assert.deepStrictEqual([asking.stopped, asking.ended], [["cf_1"], []])
+				assert.strictEqual(asking.session()?.life._tag, "Idle")
+				// it rests from the stop: an idle run's hour, not the day one that waits is given
+				assert.strictEqual(
+					yield* asking.clock.nextDue(START),
+					START + HOUR + 1 + DEADLINES.idle.after,
+				)
+			}),
+	)
+
+	it.effect(
+		"count from when the host says the run last moved, and leave one the host will not stop waiting a day",
+		() =>
+			Effect.gen(function* () {
+				const lately = START + HOUR - 60_000
+				const moved = setUp(
+					() => Effect.succeed({ turn: "ready", said: "Which branch?", asks: true, at: lately }),
+					undefined,
+					() => Effect.fail(new CheckfuError({ status: 503, message: "no stop" })),
+				)
 				yield* moved.clock.tend(START + HOUR + 1)
-				assert.deepStrictEqual(moved.ended, [])
+				assert.deepStrictEqual([moved.stopped, moved.ended], [[], []])
 				const life = moved.session()?.life
 				assert.strictEqual(life?._tag, "Waiting")
 				// its deadline now counts from then, a day on for one that waits
