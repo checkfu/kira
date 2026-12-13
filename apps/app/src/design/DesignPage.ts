@@ -128,6 +128,7 @@ import {
 	topOf,
 	ungrouped,
 	widened,
+	stays,
 } from "./Layers.ts"
 
 // A design file's page: its pages and layers at the left, the canvas, and the selected
@@ -214,6 +215,8 @@ const DesignPageMade = Html.component({
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		error: Schema.NullOr(Schema.String),
+		/** a layer was carried and stayed where it was: the canvas says why until the next press */
+		stacked: Schema.Boolean,
 	}),
 	message: DesignPageMessage,
 	queries: {
@@ -281,6 +284,7 @@ const DesignPageMade = Html.component({
 		measures: [],
 		camera: FIRST_VIEW,
 		error: null,
+		stacked: false,
 	}),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
@@ -743,6 +747,12 @@ const DesignPageMade = Html.component({
 					? $.model
 					: edit([{ _tag: "MoveLayer", layer, ...move }])
 			},
+			// carried and let go where it was: a frame that stacks its layers keeps their order,
+			// so say how one is placed freely instead of leaving the person to guess
+			LetGo: ({ layer, over, where }) =>
+				stays(layers, ownerOf(layer), over === null ? null : ownerOf(over), where)
+					? $.evolve({ stacked: true })
+					: $.model,
 			PressedDuplicate: duplicate,
 			// every layer picked goes, as with delete, but not a locked one
 			CutLayer: () => {
@@ -795,15 +805,17 @@ const DesignPageMade = Html.component({
 			PressedLayer: ({ layer, shift }) => {
 				const owner = layer === null ? null : ownerOf(layer)
 				const group = [$.model.selected, ...alsoOf($.model)]
-				return !shift && owner !== null && group.length > 1 && group.includes(owner)
-					? $.evolve({
-							selected: owner,
-							also: {
-								with: owner,
-								layers: group.flatMap((each) => (each === null || each === owner ? [] : [each])),
-							},
-						})
-					: pick(owner, shift)
+				return (
+					!shift && owner !== null && group.length > 1 && group.includes(owner)
+						? $.evolve({
+								selected: owner,
+								also: {
+									with: owner,
+									layers: group.flatMap((each) => (each === null || each === owner ? [] : [each])),
+								},
+							})
+						: pick(owner, shift)
+				).evolve({ stacked: false })
 			},
 			TappedLayer: ({ layer }) => {
 				const owner = ownerOf(layer)
@@ -2033,6 +2045,22 @@ const DesignPageMade = Html.component({
 						points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
 						to: (message) => message,
 					},
+					// the pen's keys are not on the screen anywhere else
+					pen !== null &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								pen.points.length === 0
+									? "Click in a frame to start a path."
+									: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
+							),
+					pen === null &&
+						model.stacked &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								"This frame stacks its layers. To place one freely, set its Position to absolute.",
+							),
 					model.error !== null &&
 						h.div
 							.attrs(sx(styles.notice))

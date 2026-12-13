@@ -1,10 +1,33 @@
 import { assert, describe, it } from "vitest"
+import { FIRST_PAGE } from "@kira/board/Designs"
+import { stays } from "../src/design/Layers.ts"
+import { iconOf } from "../src/design/SidePanel.ts"
 import { aimedWhere } from "../src/design/Stage.ts"
+import type { Layer } from "../src/design/Stage.ts"
 
 // What a layer carried on the canvas and let go over another asks.
 
 const frame = (part: number) => aimedWhere({ frame: true, part, holds: false })
 const other = (part: number) => aimedWhere({ frame: false, part, holds: false })
+
+/** A frame as the canvas holds it, in a frame or on the first page. */
+const held = (id: string, parent: string | null, place: string): Layer => ({
+	id,
+	kind: "frame",
+	name: id,
+	content: "",
+	parent,
+	page: parent === null ? FIRST_PAGE : null,
+	place,
+	deleted: false,
+	hidden: false,
+	locked: false,
+	component: false,
+	master: null,
+	styles: {},
+	textStyle: null,
+	link: null,
+})
 
 describe("a layer let go on the canvas", () => {
 	it("goes inside a frame over its middle, and beside it over its outer quarters", () => {
@@ -25,5 +48,40 @@ describe("a layer let go on the canvas", () => {
 		for (const part of [0, 0.1, 0.24, 0.5, 0.76, 0.9, 1]) {
 			assert.strictEqual(aimedWhere({ frame: true, part, holds: true }), "inside")
 		}
+	})
+
+	it("is where it was when let go over nothing, itself, or the empty part of its own frame", () => {
+		const layers = [
+			held("screen", null, "a"),
+			held("first", "screen", "a"),
+			held("last", "screen", "b"),
+			held("other", null, "b"),
+		]
+		assert.strictEqual(stays(layers, "last", null, "inside"), true)
+		assert.strictEqual(stays(layers, "last", "last", "inside"), true)
+		assert.strictEqual(stays(layers, "last", "screen", "inside"), true)
+		// not last in its frame: let go on the frame's empty part it goes to the end
+		assert.strictEqual(stays(layers, "first", "screen", "inside"), false)
+		// a layer placed by its offsets after it is not in the stack: it is still the last
+		const placed = { ...held("pinned", "screen", "c"), styles: { position: "absolute" } }
+		assert.strictEqual(stays([...layers, placed], "last", "screen", "inside"), true)
+		// over a sibling, or another frame: it moves
+		assert.strictEqual(stays(layers, "last", "first", "before"), false)
+		assert.strictEqual(stays(layers, "last", "other", "inside"), false)
+	})
+})
+
+/** As much of a frame as its icon is chosen by. */
+const styled = (styles: Record<string, string>) => ({ kind: "frame" as const, styles })
+
+describe("a layer's icon in the list", () => {
+	it("is a shape's for a bare frame, round when its corners are, and a frame's otherwise", () => {
+		assert.strictEqual(iconOf(styled({ width: "120px" }), false), "square")
+		assert.strictEqual(iconOf(styled({ "border-top-left-radius": "50%" }), false), "circle")
+		// a frame that lays out, or holds something, is a frame
+		assert.strictEqual(iconOf(styled({ display: "flex" }), false), "panel")
+		assert.strictEqual(iconOf(styled({ width: "120px" }), true), "panel")
+		assert.strictEqual(iconOf({ kind: "text", styles: {} }, false), "type")
+		assert.strictEqual(iconOf({ kind: "vector", styles: {} }, false), "pencil")
 	})
 })
