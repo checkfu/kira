@@ -263,6 +263,20 @@ const modelOf = (picked: string | null, models: ReadonlyArray<string>): string |
 	picked !== null && models.includes(picked) ? picked : models[0]
 
 /** The composer a session starts from, or that nothing starts until the agents' host is connected. */
+/**
+ * Whether the start field has what it draws from: your machines, who you are, and the host's
+ * models, read or failed. Until then it draws nothing, and takes no room: a page that lists
+ * anything under it waits for this too, so nothing a person is about to press moves down.
+ */
+export const startDrawn = (queries: {
+	readonly machines: AsyncResult.AsyncResult<unknown, unknown>
+	readonly me: AsyncResult.AsyncResult<unknown, unknown>
+	readonly models: AsyncResult.AsyncResult<unknown, unknown>
+}) =>
+	AsyncResult.isSuccess(queries.machines) &&
+	AsyncResult.isSuccess(queries.me) &&
+	!AsyncResult.isInitial(queries.models)
+
 export const StartSession = Html.component({
 	name: "StartSession",
 	props: Schema.Struct({
@@ -383,11 +397,7 @@ export const StartSession = Html.component({
 			const onHost = issue !== null || after !== null || hosted(model.host, models)
 			const machine = onHost ? null : machineOf(mine, model.machine)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
-			if (
-				!AsyncResult.isSuccess(h.queries.machines) ||
-				!AsyncResult.isSuccess(h.queries.me) ||
-				AsyncResult.isInitial(h.queries.models)
-			) {
+			if (!startDrawn(h.queries)) {
 				return h.div
 			}
 			// nowhere to run one: say what a person can do about it, the nearest thing first

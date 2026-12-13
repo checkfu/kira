@@ -1,6 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
+import { TestClock } from "effect/testing"
 import { makeBoard } from "@kira/board/Board"
 import { startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
@@ -994,10 +995,78 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()
+			// the box says whose session it is, and nothing of answering: that is not theirs to do
+			yield* page.expect(Locator.text("Allow or deny what it asks")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("textbox", { name: "Message the agent" }))
+				.toHaveAttribute("placeholder", "")
 			assert.deepStrictEqual(answers, [])
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.runPromise,
+		)
+	})
+
+	it("sends a Deny once, with the reason, on the first press after the reason is typed", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const { host, answers } = asksOf(BEA, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.type(
+				HtmlLocator.label("Why not, told to the agent with a Deny"),
+				"Not the build dir",
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Deny" }))
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
+			assert.deepStrictEqual(answers, [{ ask: "sevt_1", allow: false, why: "Not the build dir" }])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.runPromise,
+		)
+	})
+
+	it("keeps the card until its answer is back, though the feed says the turn moved on first: a refusal's words are read", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		// the feed and what waits, as the host has them now: both move on while the answer travels
+		const events = [...ASKED]
+		const waiting = [shell]
+		const REFUSED = "It is no longer waiting on this: it was answered, or its turn moved on."
+		const host = Layer.mergeAll(
+			CodeAsks.toLayer(
+				Effect.succeed(() => Effect.succeed({ asks: [...waiting], owner: BEA, answerable: true })),
+			),
+			// slow, and refused: someone else's answer got there first
+			AnswerCodeAsk.toLayer(
+				Effect.succeed(() => Effect.andThen(Effect.sleep("30 seconds"), Effect.fail(REFUSED))),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Allow" }))
+			// the turn goes on and ends before the answer is back
+			waiting.length = 0
+			events.push(
+				raw(5, "session.status_running", "", null),
+				raw(6, "agent.message", "All done", null),
+				raw(7, "session.status_idle", "end_turn", null),
+			)
+			yield* TestClock.adjust("10 seconds")
+			yield* page.expect(Locator.text("All done")).toExist()
+			yield* page.expect(Locator.text(REFUSED)).toBeAbsent()
+			yield* TestClock.adjust("30 seconds")
+			yield* page.expect(Locator.text(REFUSED)).toExist()
+			// and the box is its person's again: nothing waits
+			yield* page.expect(Locator.text("Allow or deny what it asks")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				host,
+				Layer.succeed(HttpClient.HttpClient, serving(events)),
+				TestClock.layer(),
+			]),
 			Effect.runPromise,
 		)
 	})

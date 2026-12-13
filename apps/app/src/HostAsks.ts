@@ -12,6 +12,7 @@ import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/d
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // What a coding session's agent waits on a yes for, on the agents' host: each tool call it stopped
 // to ask about, the tool and a short reading of what it would run, for the session's person to
@@ -21,6 +22,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 const styles = stylex.create({
 	list: { display: "flex", flexDirection: "column", gap: 8 },
 	ask: { display: "flex", flexDirection: "column", gap: 6 },
+	late: { margin: 0, color: color.muted, fontSize: font.sm },
 })
 
 /**
@@ -103,6 +105,17 @@ const HostAsksMessage = UiSchema.TaggedEnum({
 	Answered: { ask: Schema.String, failed: Schema.Boolean, text: Schema.String },
 })
 
+/**
+ * What its page hears of an answer: one is on its way (`Answering`), and how it came back. The
+ * page keeps the card on it from the first to the last, whatever its feed says meanwhile, so an
+ * answer is never cut off and a refusal's words are read.
+ */
+export const HostAsksEvents = UiSchema.TaggedEnum({
+	Answering: {},
+	Answered: {},
+	Refused: {},
+})
+
 export const HostAsks = Html.component({
 	name: "HostAsks",
 	props: Schema.Struct({
@@ -117,6 +130,7 @@ export const HostAsks = Html.component({
 		outcome: Schema.NullOr(Outcome),
 	}),
 	message: HostAsksMessage,
+	events: HostAsksEvents,
 	queries: {
 		asks: { query: CodeAsks, args: ({ props }) => ({ id: props.session }) },
 		people: { query: People, args: () => ({}) },
@@ -128,33 +142,45 @@ export const HostAsks = Html.component({
 			Typed: ({ ask, why }) => $.evolve({ why: { ...$.model.why, [ask]: why } }),
 			Picked: ({ ask, allow }) => {
 				const why = ($.model.why[ask] ?? "").trim()
-				return $.evolve({ outcome: pending(ask) }).run(
-					AnswerCodeAsk.make({
-						id: $.props.session,
-						ask,
-						allow,
-						why: allow || why === "" ? null : why,
-					}).pipe(
-						Command.match({
-							onSuccess: () =>
-								HostAsksMessage.Answered({
-									ask,
-									failed: false,
-									text: allow ? "Allowed: it goes on." : "Denied: the agent was told.",
-								}),
-							onFailure: (why) => HostAsksMessage.Answered({ ask, failed: true, text: why }),
-						}),
-					),
-				)
+				return $.evolve({ outcome: pending(ask) })
+					.emit(HostAsksEvents.Answering())
+					.run(
+						AnswerCodeAsk.make({
+							id: $.props.session,
+							ask,
+							allow,
+							why: allow || why === "" ? null : why,
+						}).pipe(
+							Command.match({
+								onSuccess: () =>
+									HostAsksMessage.Answered({
+										ask,
+										failed: false,
+										text: allow ? "Allowed: it goes on." : "Denied: the agent was told.",
+									}),
+								onFailure: (why) => HostAsksMessage.Answered({ ask, failed: true, text: why }),
+							}),
+						),
+					)
 			},
 			Answered: ({ ask, failed, text }) =>
-				$.evolve({ outcome: failed ? refused(ask, text) : accepted(ask) }),
+				$.evolve({ outcome: failed ? refused(ask, text) : accepted(ask) }).emit(
+					failed ? HostAsksEvents.Refused() : HostAsksEvents.Answered(),
+				),
 		}),
 	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.asks))
 		const asks: ReadonlyArray<CodeAsk> = read?.asks ?? []
+		// An answer that was refused once what it answered is no longer asked (its turn moved on, or
+		// someone answered first): its card is gone, and why it was refused is still said.
+		const late =
+			model.outcome?._tag === "Refused" && !asks.some((ask) => ask.id === model.outcome?.request)
+				? model.outcome.reason
+				: null
 		if (read === undefined || asks.length === 0) {
-			return h.div.attrs({ hidden: "" })
+			return late === null
+				? h.div.attrs({ hidden: "" })
+				: h.p.attrs({ role: "status", ...sx(styles.late) }).children(late)
 		}
 		// the agent as a sentence starts with it, and as one names it further on
 		const agent = h.props.agent ?? "The agent"
@@ -166,6 +192,7 @@ export const HostAsks = Html.component({
 				...sx(styles.list),
 			})
 			.children(
+				late !== null && h.p.attrs({ role: "status", ...sx(styles.late) }).children(late),
 				...asks.map((ask) =>
 					h.div
 						.key(`ask:${ask.id}`)

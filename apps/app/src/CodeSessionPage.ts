@@ -117,6 +117,16 @@ const Action = Schema.Union([
 	 * Until its feed says more there is nothing to press again.
 	 */
 	Schema.TaggedStruct("Asking", { heard: Schema.Int }),
+	/**
+	 * Its person answered what its turn asks, and the answer is on its way. The card stays on the
+	 * page until it is back, whatever the feed says meanwhile: an answer is never cut off.
+	 */
+	Schema.TaggedStruct("Answering", {}),
+	/**
+	 * That answer was refused (it no longer waits on it): the card stays to say so, until its
+	 * person does the next thing.
+	 */
+	Schema.TaggedStruct("AnswerRefused", {}),
 ])
 type Action = typeof Action.Type
 
@@ -450,6 +460,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
 	SentMessage: { text: Schema.String },
+	/** What the card says of an answer to what the turn asks: on its way, taken, or refused. */
+	AnswerMoved: { to: Schema.Literals(["answering", "answered", "refused"]) },
 	/** Its person pressed to ask its agent about landing: sent as their message. */
 	AskedAgent: { text: Schema.String },
 	RequestedStop: {},
@@ -558,9 +570,23 @@ export const CodeSessionPage = Html.component({
 				MendedFeed: () => $.evolve({ feed: LIVE }),
 				SentMessage: ({ text }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
-					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
-						SendCode.make({ id: $.props.id, text }).pipe(sent),
-					),
+					$.evolve({
+						error: null,
+						latest: (sends) => String(Number(sends || "0") + 1),
+						// the next thing its person does: a refused answer's words have been read
+						action: (action) => (action._tag === "AnswerRefused" ? IDLE : action),
+					}).run(SendCode.make({ id: $.props.id, text }).pipe(sent)),
+				// an answer holds the card on the page from when it leaves until it is back
+				AnswerMoved: ({ to }) => {
+					switch (to) {
+						case "answering":
+							return $.evolve({ action: { _tag: "Answering" } })
+						case "refused":
+							return $.evolve({ action: { _tag: "AnswerRefused" } })
+						case "answered":
+							return $.model.action._tag === "Answering" ? $.evolve({ action: IDLE }) : $.model
+					}
+				},
 				AskedAgent: ({ text }) =>
 					$.evolve({
 						error: null,
@@ -1099,7 +1125,20 @@ export const CodeSessionPage = Html.component({
 							),
 					// what its turn waits on a yes for, where its person acts: allowed or denied here.
 					// It draws nothing once nothing waits.
-					asking && HostAsks(h, { key: `asks:${h.props.id}`, props: { session: h.props.id } }),
+					(asking || model.action._tag === "Answering" || model.action._tag === "AnswerRefused") &&
+						HostAsks(h, {
+							key: `asks:${h.props.id}`,
+							props: { session: h.props.id },
+							onEmit: (event) =>
+								CodeSessionMessage.AnswerMoved({
+									to:
+										event._tag === "Answering"
+											? "answering"
+											: event._tag === "Refused"
+												? "refused"
+												: "answered",
+								}),
+						}),
 					!ended &&
 						card !== undefined &&
 						!onMachine &&
@@ -1110,11 +1149,14 @@ export const CodeSessionPage = Html.component({
 								agentId: `code-composer:${h.props.id}`,
 								placeholder: starting
 									? "The agent is starting…"
-									: asking
-										? "Answer what it asks first…"
-										: working
-											? "Queue another message…"
-											: "Tell the agent what to do next…",
+									: card.owner !== me?.email
+										? // not theirs to message, whatever it waits on: the line under it says whose it is
+											""
+										: asking
+											? "Answer what it asks first…"
+											: working
+												? "Queue another message…"
+												: "Tell the agent what to do next…",
 								busy: working,
 								running: working,
 								disabledReason:
