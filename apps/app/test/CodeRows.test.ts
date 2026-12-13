@@ -1,6 +1,6 @@
 import type { CodeLife } from "@kira/board/CodeSessions"
 import { assert, describe, it } from "vitest"
-import { lifeWords, mayMove, readingOf, rowOf } from "../src/CodeRows.ts"
+import { endedSentence, endedWord, lifeWords, mayMove, readingOf, rowOf } from "../src/CodeRows.ts"
 
 // How a session reads in a list, for each place it can be in its life.
 
@@ -91,5 +91,31 @@ describe("how a session reads", () => {
 		} as const
 		assert.strictEqual(rowOf(hosted, 120_000).branch, "Claude Sonnet 5.5")
 		assert.strictEqual(rowOf({ ...hosted, model: null }, 120_000).branch, "Pi")
+	})
+})
+
+describe("an ended session", () => {
+	it("says why it ended, in its row, its chip and on its page; one from before says only that it ended", () => {
+		const over = { _tag: "Hosted", run: "r1", ended: true, standing: null } as const
+		assert.deepStrictEqual(readingOf(over, undefined, "stopped"), {
+			status: "stopped",
+			activity: "Stopped",
+		})
+		assert.strictEqual(lifeWords(over, "failed"), "failed")
+		assert.strictEqual(lifeWords(over), "ended")
+		assert.deepStrictEqual(
+			(["finished", "failed", "stopped", "at_budget", "timed_out", "refused", null] as const).map(
+				(why) => [endedWord(why), endedSentence(why)],
+			),
+			[
+				["Finished", "This session finished."],
+				["Failed", "This session failed: its run went away on the host."],
+				["Stopped", "This session was stopped."],
+				["Out of budget", "This session ran out of budget."],
+				["Timed out", "This session ran out of time."],
+				["Refused", "This session was refused."],
+				["Ended", "This session has ended."],
+			],
+		)
 	})
 })

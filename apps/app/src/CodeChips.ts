@@ -131,7 +131,7 @@ export const CodeChip = Html.component({
 					session === undefined
 						? ""
 						: [
-								lifeWords(session.life) ?? harnessLabel(session.harness),
+								lifeWords(session.life, session.endedWhy) ?? harnessLabel(session.harness),
 								where === undefined ? null : `on ${where}`,
 							]
 								.filter((word) => typeof word === "string" && word !== "")
