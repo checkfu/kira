@@ -424,7 +424,9 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page
 				.expect(
-					Locator.text("A try sends nothing outside, but its agent steps still spend model time."),
+					Locator.text(
+						"A try sends nothing outside Kira. Its agent steps still act in Kira as its bot, and spend model time.",
+					),
 				)
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Try this draft" }))
