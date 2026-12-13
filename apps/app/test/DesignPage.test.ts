@@ -1688,4 +1688,21 @@ describe("a design file's page", () => {
 			yield* page.expect(shown).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("is named and archived from its own page", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.change(HtmlLocator.label("Name"), "Launch page")
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
+			assert.strictEqual(board.docs.get("f")?.title, "Launch page")
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
+			// an archived design is only looked at: its tools are gone
+			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("f")?.archived, true)
+	})
 })
