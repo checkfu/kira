@@ -195,6 +195,12 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { listener: null })
 	})
 
+	it("reads a channel from before it said where the person last looked as not saying", () => {
+		const { seenAt } = ChannelListed.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ seenAt }))
+		assert.deepStrictEqual(read({}), { seenAt: null })
+	})
+
 	it("reads a run from before dry runs as not dry", () => {
 		const { dry } = AutomationRun.fields
 		const read = Schema.decodeSync(Schema.Struct({ dry }))

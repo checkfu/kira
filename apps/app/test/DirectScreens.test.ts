@@ -218,3 +218,61 @@ describe("a direct conversation elsewhere", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
+
+describe("what is new in a conversation", () => {
+	it("a line marks the first message someone else wrote since Bea last looked, and stays while she reads", async () => {
+		const { layer, board } = seeded()
+		// Bea had read up to Sam's first message, then wrote, then Sam wrote twice more
+		board.notices.seen("channel", OURS, person(BEA, 4))
+		board.messages.post(
+			{ id: "m3", homeType: "channel", home: OURS, body: "On my way" },
+			person(BEA, 5),
+			"m3",
+		)
+		board.messages.post(
+			{ id: "m4", homeType: "channel", home: OURS, body: "Table by the window" },
+			person(SAM, 6),
+			"m4",
+		)
+		board.messages.post(
+			{ id: "m5", homeType: "channel", home: OURS, body: "Bring the plan" },
+			person(SAM, 7),
+			"m5",
+		)
+		const TheDirect = staged("TheDirect", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDirect, {})
+			yield* page.expect(Locator.text("Bring the plan")).toExist()
+			const line = HtmlLocator.role("separator", { name: "New messages" })
+			yield* page.expect(line).toHaveCount(1)
+			// over Sam's first new message: not over Bea's own, which came after her mark
+			const said = HtmlLocator.role("region", { name: "Messages in the channel" })
+			yield* page.expect(said).toHaveText(/On my way.*New.*Table by the window.*Bring the plan/su)
+			// the page marks it seen; the line stays where it was while Bea is here
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.channels.list(BEA).find((each) => each.id === OURS)?.unread, 0)
+			yield* page.expect(line).toHaveCount(1)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("no line where nothing is new, or where only Bea wrote since", async () => {
+		const { layer, board } = seeded()
+		board.notices.seen("channel", OURS, person(BEA, 4))
+		board.messages.post(
+			{ id: "m3", homeType: "channel", home: OURS, body: "On my way" },
+			person(BEA, 5),
+			"m3",
+		)
+		const TheDirect = staged("TheDirect", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDirect, {})
+			yield* page.expect(Locator.text("On my way")).toExist()
+			yield* page.expect(HtmlLocator.role("separator", { name: "New messages" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
