@@ -38,7 +38,13 @@ const memory = (): Sql => {
 const setUp = Effect.gen(function* () {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
-	const calls = yield* makeMachineRoutes(board).calls
+	/** What the bucket holds, by key. */
+	const kept = new Map<string, string>()
+	const calls = yield* makeMachineRoutes<never, never, never>(board, {
+		put: (key, text) => Effect.sync(() => void kept.set(key, text)),
+		get: () => Effect.succeed(null),
+		delete: () => Effect.void,
+	}).calls
 	const run = Effect.runPromiseWith(yield* Effect.context<never>())
 	/** Every request the client made, as the door saw it. */
 	const seen: Array<string> = []
@@ -69,7 +75,7 @@ const setUp = Effect.gen(function* () {
 		)
 	}
 	const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, door))
-	return { board, seen, http }
+	return { board, seen, http, kept }
 })
 
 describe("the machine's client for Kira", () => {
@@ -136,6 +142,27 @@ describe("the machine's client for Kira", () => {
 				_tag: "NotStarted",
 				why: "folder_missing",
 			})
+		}),
+	)
+
+	it.effect("sends what a session's terminal showed, as text, on a path of its own", () =>
+		Effect.gen(function* () {
+			const { board, seen, http, kept } = yield* setUp
+			const kira = kiraOf(KEPT, http)
+			yield* kira.sessions
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				person(ADA, 4),
+				"k1",
+			)
+			const text = "$ bun test\n12 pass é\n"
+			yield* kira.shown("s1", text)
+			assert.deepStrictEqual([...kept], [["terminals/s1", text]])
+			assert.strictEqual(board.code.shown("s1")?.size, text.length + 1)
+			assert.strictEqual(seen.at(-1), "POST /machine/shown")
+			// refused by its status, as the bridge reads it: not this machine's, then too much
+			assert.strictEqual((yield* Effect.flip(kira.shown("none", text))).status, 403)
+			assert.strictEqual((yield* Effect.flip(kira.shown("s1", ""))).status, 400)
 		}),
 	)
 

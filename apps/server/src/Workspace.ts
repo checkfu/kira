@@ -122,7 +122,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					get: (key) => bucket.get(key),
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
-				const gate = makeMachineRoutes(board)
+				const gate = makeMachineRoutes(board, {
+					put: (key, text) => bucket.put(key, text),
+					get: (key) => bucket.get(key),
+					delete: (keys) => bucket.delete(keys),
+				})
 				const code =
 					checkfu === undefined
 						? undefined
@@ -532,6 +536,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path.startsWith(AUTOMATION_HOOK_PATH)) {
 							return yield* Effect.ensuring(automationHook(path), settled)
 						}
+						// what a session's terminal on a machine showed: kept with or without a host
+						const shown = gate.shown(path, request.method)
+						if (Option.isSome(shown)) {
+							return yield* shown.value
+						}
 						const chatted = botChats?.(path, request.method)
 						if (chatted !== undefined && Option.isSome(chatted)) {
 							return yield* chatted.value
@@ -550,8 +559,12 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							return yield* filed.value
 						}
 						if (path === RPC_PATH) {
-							// a purge leaves bytes behind: they are deleted before the call is over
-							return yield* Effect.ensuring(rpc, Effect.andThen(settled, files.sweep)).pipe(
+							// a purge leaves bytes behind, and so does archiving a session whose terminal's
+							// last words were kept: they are deleted before the call is over
+							return yield* Effect.ensuring(
+								rpc,
+								Effect.andThen(settled, Effect.andThen(files.sweep, gate.sweepShown)),
+							).pipe(
 								Effect.provideService(
 									HttpServerRequest,
 									request.modify({ headers: trusted(request.headers) }),

@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
-import { placeWords } from "../src/SessionTerminal.ts"
+import { placeWords, shownWords } from "../src/SessionTerminal.ts"
 import { workCount, workFileWords, workNote, workShown, workTotal } from "../src/CodeWork.ts"
 import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
@@ -38,6 +38,20 @@ const Page = Html.component({
 				}),
 		}),
 })
+
+/** What the page says of a kept reading of this many bytes. */
+const said = (size: number) => shownWords({ size, at: 1 }, "Studio")
+
+/** The terminal element that shows what was kept of a session's terminal, and dials no line. */
+const keptTerminal = (session: string) =>
+	Locator.make(`a terminal showing what was kept of ${session}`, (root) =>
+		Locator.elements(root).filter(
+			(node) =>
+				node.tag === "kira-terminal" &&
+				node.props?.["kept"] === session &&
+				node.props["session"] === undefined,
+		),
+	)
 
 const onStudio = (owner: string, then: (board: Board) => void = () => undefined) =>
 	world((board) => {
@@ -320,6 +334,53 @@ describe("A session on a machine, on the session page", () => {
 		for (const [place, over, words] of rows) {
 			assert.strictEqual(placeWords(place, "Studio", over), words)
 		}
+	})
+
+	it("once its terminal is over, shows what it showed last where the terminal was, read only", async () => {
+		const kept = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.showed("code_one", 3200, 4, person(BEA, 4))
+			board.code.told("code_one", "ended", person(BEA, 5), 5)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"Its terminal closed with it on Studio. This is the end of what it showed, as text (3 KB), kept until this session is archived.",
+					),
+				)
+				.toExist()
+			// in the terminal's own place, given the session to read what was kept of, never a line to dial
+			yield* page
+				.expect(keptTerminal("code_one"))
+				.toHaveAttribute("aria-label", "What the terminal of Fix the login bug showed")
+			yield* page.expect(Locator.tag("kira-terminal")).toHaveCount(1)
+			yield* page.expect(Locator.text("Nothing it showed was kept.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
+		// one whose machine sent nothing (a connector from before, or a terminal that showed nothing) says so
+		const none = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.told("code_one", "ended", person(BEA, 5), 5)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("Its terminal closed with it on Studio. Nothing it showed was kept."))
+				.toExist()
+			yield* page.expect(Locator.tag("kira-terminal")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)
+	})
+
+	it("says how much of what a terminal showed is kept, in words a person reads", () => {
+		assert.strictEqual(
+			shownWords(null, "Studio"),
+			"Its terminal closed with it on Studio. Nothing it showed was kept.",
+		)
+		assert.include(said(1), "as text (under 1 KB)")
+		assert.include(said(1023), "as text (under 1 KB)")
+		assert.include(said(1024), "as text (1 KB)")
+		assert.include(said(262_144), "as text (256 KB)")
 	})
 
 	it("once its terminal is over, reads ended and offers a new session, as one on the host does", async () => {

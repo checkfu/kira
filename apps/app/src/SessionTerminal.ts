@@ -8,7 +8,7 @@ import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { CodeGet, Machines } from "./Kira.ts"
 import { machineHref } from "./routes.ts"
-import { LineState, TerminalView } from "./Terminal.ts"
+import { KeptState, LineState, TerminalView } from "./Terminal.ts"
 import { terminal } from "./terminal.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -92,6 +92,8 @@ const styles = stylex.create({
 	// a path is long and has no spaces: it breaks anywhere, never the page
 	path: { overflowWrap: "anywhere" },
 	above: { marginBlockEnd: space.sm },
+	// the sentences over what was kept of a terminal
+	aboveKept: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockEnd: space.sm },
 	// one quiet chip, as the page's other chips are
 	where: {
 		display: "inline-flex",
@@ -149,7 +151,24 @@ export const RunsOnMachine = Html.component({
 
 const SessionTerminalMessage = UiSchema.TaggedEnum({
 	LineChanged: { line: LineState },
+	KeptRead: { kept: KeptState },
 })
+
+type Shown = (typeof CodeGet.success.Type)["shown"]
+
+/** How much is kept, in words: whole kilobytes, and "under 1 KB" for less. */
+const sizeWords = (bytes: number) =>
+	bytes < 1024 ? "under 1 KB" : `${Math.floor(bytes / 1024)} KB`
+
+/**
+ * What the page says of a terminal that is over: what is kept of what it showed, and for
+ * how long, or that nothing was (its machine sent none: a connector from before this, or
+ * a terminal that showed nothing).
+ */
+export const shownWords = (shown: Shown, machine: string): string =>
+	shown === null
+		? `Its terminal closed with it on ${machine}. Nothing it showed was kept.`
+		: `Its terminal closed with it on ${machine}. This is the end of what it showed, as text (${sizeWords(shown.size)}), kept until this session is archived.`
 
 type Place = CodeSession["place"]
 
@@ -202,6 +221,8 @@ export const SessionTerminal = Html.component({
 		line: Schema.NullOr(LineState),
 		/** whether this page has shown the terminal live: then its last screen stays when it ends */
 		live: Schema.Boolean,
+		/** whether what was kept of its terminal could be read, once the page asked */
+		kept: Schema.NullOr(KeptState),
 	}),
 	message: SessionTerminalMessage,
 	queries: {
@@ -209,17 +230,17 @@ export const SessionTerminal = Html.component({
 		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ line: null, live: false }),
+	init: () => ({ line: null, live: false, kept: null }),
 	update: ($, message) =>
 		SessionTerminalMessage.match(message, {
 			LineChanged: ({ line }) =>
 				$.evolve({ line, live: $.model.live || (line.online && line.ended === null) }),
+			KeptRead: ({ kept }) => $.evolve({ kept }),
 		}),
 	view: (h, model) => {
-		const card: CodeSession | undefined = Option.getOrUndefined(
-			AsyncResult.value(h.queries.detail),
-		)?.session
-		if (card === undefined) {
+		const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const card: CodeSession | undefined = detail?.session
+		if (detail === undefined || card === undefined) {
 			return h.div.attrs(sx(styles.words))
 		}
 		const machine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
@@ -264,17 +285,44 @@ export const SessionTerminal = Html.component({
 			(life._tag === "Closed" || (model.line !== null && model.line.ended !== null)) &&
 			!model.live
 		) {
-			// it ended before this page saw it: there is no screen to show, so say so
-			return h.div
-				.attrs(sx(styles.words))
-				.children(
-					h.p
-						.attrs({ role: "status", ...sx(styles.note) })
-						.children(
-							`Its terminal closed with it on ${machineName}. Kira keeps nothing a terminal showed.`,
-						),
+			// it ended before this page saw it: what its machine sent of its terminal is shown where
+			// the terminal was, read only; with none kept, the page says so
+			const closedWords = h.p
+				.attrs({ role: "status", ...sx(styles.note) })
+				.children(shownWords(detail.shown, machineName))
+			if (detail.shown === null) {
+				return h.div
+					.attrs(sx(styles.words))
+					.children(
+						closedWords,
+						where !== null && h.p.attrs(sx(styles.note, styles.path)).children(where),
+					)
+			}
+			return h.div.attrs(sx(styles.body)).children(
+				h.div.attrs(sx(styles.aboveKept)).children(
+					closedWords,
 					where !== null && h.p.attrs(sx(styles.note, styles.path)).children(where),
-				)
+					model.kept !== null &&
+						model.kept.read !== "shown" &&
+						InlineNotice(h, {
+							tone: "danger",
+							text:
+								model.kept.read === "gone"
+									? "What its terminal showed is no longer kept."
+									: "What its terminal showed could not be read. Reload to try again.",
+						}),
+				),
+				h.div.attrs(sx(styles.surface)).children(
+					TerminalView(h)
+						.key(`kept:${card.id}`)
+						.attrs({
+							"aria-label": `What the terminal of ${card.title} showed`,
+							...sx(styles.terminal),
+						})
+						.kept(card.id)
+						.on("kept", (kept) => SessionTerminalMessage.KeptRead({ kept })),
+				),
+			)
 		}
 		return h.div.attrs(sx(styles.body)).children(
 			where !== null && h.p.attrs(sx(styles.note, styles.path, styles.above)).children(where),

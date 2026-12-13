@@ -1766,4 +1766,11 @@ CREATE TRIGGER channel_members_purged AFTER DELETE ON channels BEGIN
 	DELETE FROM channel_members WHERE channel = old.id;
 END;
 `,
+	`
+-- What is kept of what a session's terminal on a machine showed: how many bytes, and when its
+-- machine last sent them (SessionShown in MachineWords.ts, as JSON). The text is in the
+-- workspace's bucket under a key made of the session's id. NULL when nothing is kept: on the
+-- host, before the machine sent any, and once the session is archived and its bytes deleted.
+ALTER TABLE code_sessions ADD COLUMN shown TEXT;
+`,
 ]

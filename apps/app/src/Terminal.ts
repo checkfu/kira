@@ -12,9 +12,16 @@ export const LineState = Schema.Struct({
 })
 export type LineState = typeof LineState.Type
 
-/** A Code session's terminal, by the session's id. */
+/** Whether what was kept of a terminal could be read, as the element tells the page. */
+export const KeptState = Schema.Struct({ read: Schema.Literals(["shown", "gone", "failed"]) })
+export type KeptState = typeof KeptState.Type
+
+/**
+ * A Code session's terminal, by the session's id: its line while it runs (`session`), or,
+ * once it is over, what Kira kept of what it showed (`kept`), which nobody types into.
+ */
 export const TerminalView = Html.customElement({
 	tag: TERMINAL_TAG,
-	properties: { session: Schema.String },
-	events: { line: LineState },
+	properties: { session: Schema.String, kept: Schema.String },
+	events: { line: LineState, kept: KeptState },
 })

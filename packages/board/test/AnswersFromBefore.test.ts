@@ -57,6 +57,12 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { work: null })
 	})
 
+	it("reads a session's answer from before what its terminal showed was kept", () => {
+		const { shown } = CodeGet.successSchema.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ shown }))
+		assert.deepStrictEqual(read({}), { shown: null })
+	})
+
 	it("reads a listed session from before it said whether it is queued", () => {
 		const { waitsForSlot } = CodeSessionListed.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ waitsForSlot }))
