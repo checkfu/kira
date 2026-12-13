@@ -1,0 +1,307 @@
+import { branchOf } from "@kira/board/CodeSessions"
+import type { CodeSession } from "@kira/board/CodeSessions"
+import { repoName, vaultsOf } from "@kira/board/Projects"
+import type { PullRequest } from "@kira/board/PullRequests"
+import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { pullStanding } from "./IssuePullRequests.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// How a session's work lands: from its branch, through a pull request, into the repository.
+// One state, from what Kira already knows, said in the same words wherever the page says it.
+// Kira does not know whether a branch was pushed (only its agent, or its machine, does), so
+// a session with work and no pull request is said to have its branch, and no more.
+
+/** Where a branch with no pull request is: on the host's clone, or in a worktree on a machine. */
+export type BranchAt =
+	| { readonly _tag: "Host"; readonly repo: string }
+	| { readonly _tag: "Machine"; readonly path: string }
+
+/**
+ * How a session's work stands on its way into the repository:
+ *
+ * - `NoRepository`: nothing to land in. `project`: its project has no repository (or it has no
+ *   project). `folder`: on a machine it works in a folder itself, not a branch of its own.
+ * - `NothingYet`: it has changed nothing Kira knows of.
+ * - `CannotPush`: it has work on its branch, and its agent has no way to open a pull request.
+ *   `no_vault`: its project gives its sessions no vault, and a token for the code host is a
+ *   secret a vault holds.
+ * - `BranchOnly`: it has work on its branch, and no pull request is open for it.
+ * - `Open`, `Merged`, `Closed`: its newest pull request, as the code host told of it.
+ */
+export type Landing =
+	| { readonly _tag: "NoRepository"; readonly why: "project" | "folder" }
+	| { readonly _tag: "NothingYet" }
+	| {
+			readonly _tag: "CannotPush"
+			readonly why: "no_vault"
+			readonly branch: string
+			readonly repo: string
+	  }
+	| { readonly _tag: "BranchOnly"; readonly branch: string; readonly at: BranchAt }
+	| { readonly _tag: "Open"; readonly pull: PullRequest }
+	| { readonly _tag: "Merged"; readonly pull: PullRequest }
+	| { readonly _tag: "Closed"; readonly pull: PullRequest }
+
+/** What `landingOf` goes by: all of it is on the page already. */
+export interface LandingFacts {
+	readonly session: Pick<CodeSession, "id" | "machine" | "place">
+	/** its project's repository and vaults; null for no project, or one with no repository */
+	readonly project: { readonly repo: string | null; readonly vaults?: string | null } | null
+	/** how many files it changed, as its feed or its machine says */
+	readonly changed: number
+	/** the pull requests from its branch, newest first */
+	readonly pulls: ReadonlyArray<PullRequest>
+}
+
+/** How a session's work stands on its way into the repository. */
+export const landingOf = ({ session, project, changed, pulls }: LandingFacts): Landing => {
+	// a pull request the code host told of says more than anything Kira can work out
+	const pull = pulls[0]
+	if (pull !== undefined) {
+		return {
+			_tag: pull.state === "open" ? "Open" : pull.state === "merged" ? "Merged" : "Closed",
+			pull,
+		}
+	}
+	if (session.machine !== null) {
+		const place = session.place
+		if (place === null || place._tag === "Cleared") {
+			return { _tag: "NothingYet" }
+		}
+		if (place._tag === "Folder") {
+			return { _tag: "NoRepository", why: "folder" }
+		}
+		return changed === 0
+			? { _tag: "NothingYet" }
+			: { _tag: "BranchOnly", branch: place.branch, at: { _tag: "Machine", path: place.path } }
+	}
+	if (changed === 0) {
+		return { _tag: "NothingYet" }
+	}
+	const repo = project?.repo ?? null
+	if (repo === null) {
+		return { _tag: "NoRepository", why: "project" }
+	}
+	const branch = branchOf(session.id)
+	return vaultsOf(project?.vaults ?? null).length === 0
+		? { _tag: "CannotPush", why: "no_vault", branch, repo }
+		: { _tag: "BranchOnly", branch, at: { _tag: "Host", repo } }
+}
+
+/**
+ * How it lands, in a sentence; null where the page has nothing to add (nothing changed yet, or
+ * a folder on a machine, which the page already says it works in).
+ */
+export const landingWords = (landing: Landing): string | null => {
+	switch (landing._tag) {
+		case "NoRepository": {
+			return landing.why === "project"
+				? "Its project has no repository, so there is no branch for this work to land on. Give the project one on its page: sessions started after that work on a branch of their own."
+				: null
+		}
+		case "NothingYet": {
+			return null
+		}
+		case "CannotPush": {
+			return `Its work is on its branch ${landing.branch}, and its agent cannot open a pull request: this project gives its sessions no vault, and the token for GitHub is a secret a vault holds. Pick one under Vaults on the project's page for sessions started after, or open the pull request yourself.`
+		}
+		case "BranchOnly": {
+			return landing.at._tag === "Host"
+				? `Its work is on its branch ${landing.branch}. No pull request is open for it.`
+				: `Its work is on branch ${landing.branch} on its machine. Kira never pushes from a person's machine: to push it and open a pull request, run these there.`
+		}
+		case "Open": {
+			return `Pull request #${landing.pull.number} is ${pullStanding(landing.pull)}.`
+		}
+		case "Merged": {
+			return `Pull request #${landing.pull.number} was merged.`
+		}
+		case "Closed": {
+			return `Pull request #${landing.pull.number} was closed without merging.`
+		}
+	}
+}
+
+/** Where the code host lets a person open a pull request for a branch themselves. */
+export const compareHref = (repo: string, branch: string): string =>
+	`${repo}/compare/${branch}?expand=1`
+
+/** The two commands that push a machine's branch and open its pull request, run on that machine. */
+export const machineCommands = (path: string, branch: string): readonly [string, string] => [
+	`git -C '${path}' push -u origin ${branch}`,
+	`(cd '${path}' && gh pr create --fill --head ${branch})`,
+]
+
+/**
+ * What its person asks its agent with one press: to open the pull request for its branch.
+ * `fixes` is the key of the issue it works on, which the description then names, so the
+ * pull request moves the issue.
+ */
+export const askForPull = (branch: string, fixes: string | null): string =>
+	[
+		`Open a pull request for your branch ${branch} against the repository's default branch.`,
+		"Commit and push what is left first.",
+		`Give it a title and a description that say what changed and why${
+			fixes === null ? "" : `, and write "Fixes ${fixes}" in the description`
+		}.`,
+		"If you cannot (there is no `gh`, or it is not signed in), say exactly what is missing and stop.",
+	].join(" ")
+
+/** The checks failing on a pull request, by the code host's names for them. */
+export const failingChecks = (pull: PullRequest): ReadonlyArray<string> =>
+	pull.checks === null
+		? []
+		: pull.checks.runs.filter((run) => run.state === "failed").map((run) => run.name)
+
+/** What its person asks its agent with one press: to fix the checks failing on its pull request. */
+export const askToFixChecks = (pull: PullRequest, branch: string): string =>
+	`These checks are failing on your pull request #${pull.number}: ${failingChecks(pull).join(", ")}. Find out why, fix it on your branch ${branch}, and push.`
+
+/**
+ * What its person can ask of its agent about landing, right now: nothing; the pull request; or
+ * a fix for failing checks. Only its owner asks, only of an agent on the host that is there
+ * and at rest: one at work is not interrupted with it, and one that is over hears nothing.
+ */
+export type LandingAsk =
+	| { readonly _tag: "None" }
+	| { readonly _tag: "Pull"; readonly text: string }
+	| { readonly _tag: "Checks"; readonly text: string }
+
+export const landingAsk = (
+	landing: Landing,
+	can: { readonly owner: boolean; readonly listening: boolean; readonly id: string },
+	fixes: string | null,
+): LandingAsk => {
+	if (!can.owner || !can.listening) {
+		return { _tag: "None" }
+	}
+	if (landing._tag === "BranchOnly" && landing.at._tag === "Host") {
+		return { _tag: "Pull", text: askForPull(landing.branch, fixes) }
+	}
+	if (landing._tag === "Open" && failingChecks(landing.pull).length > 0) {
+		return { _tag: "Checks", text: askToFixChecks(landing.pull, branchOf(can.id)) }
+	}
+	return { _tag: "None" }
+}
+
+const styles = stylex.create({
+	line: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		margin: 0,
+		marginBlockEnd: space.sm,
+		paddingBlock: space.md,
+		paddingInline: space.lg,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		fontSize: font.sm,
+		color: color.muted,
+		minWidth: 0,
+	},
+	row: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.md,
+		rowGap: space.sm,
+		minWidth: 0,
+	},
+	words: { flex: "1 1 20rem", margin: 0, overflowWrap: "anywhere" },
+	link: {
+		color: color.fg,
+		textDecoration: { default: "none", ":hover": "underline" },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	command: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		paddingBlock: space.xs,
+		paddingInline: space.sm,
+		borderRadius: corner.tag,
+		backgroundColor: color.raised,
+		fontFamily: family.mono,
+		fontSize: font.xs,
+		color: color.fg,
+		minWidth: 0,
+	},
+	grow: { flex: "1 1 auto", minWidth: 0, overflowWrap: "anywhere" },
+})
+
+/**
+ * How the session's work lands, where the page says what its person can do next: the sentence,
+ * the pull request when there is one, and the one thing to press when pressing can work.
+ * Nothing at all while there is nothing to say. `place` keys its copy buttons, since the
+ * page says it in two places.
+ */
+export const LandingLine = <M>(
+	h: Html.H<M>,
+	landing: Landing,
+	ask: LandingAsk,
+	place: string,
+	on: { readonly asked: (text: string) => M },
+) => {
+	const words = landingWords(landing)
+	if (words === null) {
+		return false
+	}
+	const commands =
+		landing._tag === "BranchOnly" && landing.at._tag === "Machine"
+			? machineCommands(landing.at.path, landing.branch)
+			: []
+	const out = { target: "_blank", rel: "noopener noreferrer", "data-outside": "" }
+	return h.div.attrs({ role: "status", "aria-label": "How it lands", ...sx(styles.line) }).children(
+		h.div.attrs(sx(styles.row)).children(
+			h.p.attrs(sx(styles.words)).children(words),
+			(landing._tag === "Open" || landing._tag === "Merged" || landing._tag === "Closed") &&
+				h.a
+					.attrs({ href: landing.pull.url, ...out, ...sx(styles.link) })
+					.children(`${landing.pull.repo} #${landing.pull.number}`),
+			ask._tag === "Pull" &&
+				Button(h, { size: "sm" }).on("click", on.asked(ask.text)).children("Open a pull request"),
+			ask._tag === "Checks" &&
+				Button(h, { size: "sm" })
+					.on("click", on.asked(ask.text))
+					.children("Ask it to fix the checks"),
+			// the code host's own page for it always works, once the branch is pushed
+			landing._tag === "BranchOnly" &&
+				landing.at._tag === "Host" &&
+				h.a
+					.attrs({
+						href: compareHref(landing.at.repo, landing.branch),
+						...out,
+						...sx(styles.link),
+					})
+					.children(`Open it yourself on ${repoName(landing.at.repo)}`),
+			landing._tag === "CannotPush" &&
+				h.a
+					.attrs({ href: compareHref(landing.repo, landing.branch), ...out, ...sx(styles.link) })
+					.children(`Open it yourself on ${repoName(landing.repo)}`),
+		),
+		commands.map((command, index) =>
+			h.div
+				.key(`command:${index}`)
+				.attrs(sx(styles.command))
+				.children(
+					h.span.attrs(sx(styles.grow)).children(command),
+					CopyButton(h, {
+						key: `landing:${place}:${index}`,
+						props: {
+							value: command,
+							label: "Copy",
+							accessibleName:
+								index === 0 ? "Copy the push command" : "Copy the pull request command",
+							iconOnly: true,
+						},
+					}),
+				),
+		),
+	)
+}
