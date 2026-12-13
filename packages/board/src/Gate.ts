@@ -267,6 +267,14 @@ export const REACH = {
 	FileEdit: { notYet: "comes with files through the door" },
 	ContactEdit: { notYet: "contacts come from imports, which are people's; no bot use yet" },
 	UpdateEdit: { act: ["UpdateRetract", "UpdateRestore"] },
+	Connections: "read",
+	ConnectionGet: "read",
+	ConnectionStart: { person: "Connection" },
+	ConnectionConfirm: { person: "Connection" },
+	ConnectionBringsOutside: { person: "Connection" },
+	ToolPolicySet: { person: "Connection" },
+	ConnectionReconnect: { person: "Connection" },
+	ConnectionDisconnect: { person: "Connection" },
 } satisfies { readonly [rpc: string]: Reach }
 
 export type Rpc = keyof typeof REACH

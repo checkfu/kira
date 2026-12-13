@@ -501,6 +501,40 @@ export const handlers = (
 			})),
 		ChannelCreate: ({ channel, key }, { headers }) =>
 			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
+		Connections: ({ owner }, { headers }) =>
+			read("Connections", headers, () => board.connections.list(owner)),
+		ConnectionGet: ({ id }, { headers }) =>
+			read("ConnectionGet", headers, () => {
+				const found = board.connections.get(id)
+				if (found === undefined) {
+					throw refusal("NotFound", "There's no such connection.")
+				}
+				return found
+			}),
+		ConnectionStart: ({ connection, key }, { headers }) =>
+			change("ConnectionStart", headers, (actor) =>
+				board.connections.start(connection, actor, key),
+			),
+		ConnectionConfirm: ({ id, was, tools, key }, { headers }) =>
+			change("ConnectionConfirm", headers, (actor) =>
+				board.connections.confirm(id, was, tools, actor, key),
+			),
+		ConnectionBringsOutside: ({ id, was, to, key }, { headers }) =>
+			change("ConnectionBringsOutside", headers, (actor) =>
+				board.connections.bringsOutside(id, was, to, actor, key),
+			),
+		ToolPolicySet: ({ connection, tool, was, to, key }, { headers }) =>
+			change("ToolPolicySet", headers, (actor) =>
+				board.connections.setPolicy(connection, tool, was, to, actor, key),
+			),
+		ConnectionReconnect: ({ id, key }, { headers }) =>
+			change("ConnectionReconnect", headers, (actor) =>
+				board.connections.reconnect(id, actor, key),
+			),
+		ConnectionDisconnect: ({ id, key }, { headers }) =>
+			change("ConnectionDisconnect", headers, (actor) =>
+				board.connections.disconnect(id, actor, key),
+			),
 		ChannelEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("ChannelEdit", headers, (actor) =>
 				board.channels.edit(id, field, was, to, actor, key),
