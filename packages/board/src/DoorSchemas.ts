@@ -690,7 +690,7 @@ export const Acts = {
 			layer: Schema.optional(
 				Schema.String.annotate({
 					description:
-						"For a new comment on a design: the data-layer id of the layer it is about. The comment is pinned to that layer on the canvas",
+						"For a new comment on a design or a whiteboard: the data-layer id of the design's layer, or the id of the whiteboard's shape, it is about. The comment is pinned to that layer or shape",
 				}),
 			),
 			body: Schema.String,

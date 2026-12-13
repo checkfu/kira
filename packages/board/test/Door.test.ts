@@ -1615,6 +1615,22 @@ describe("the door", () => {
 			"note",
 		)
 
+		// a comment about a shape is pinned to it, and quotes what the shape says, or is called
+		const comment = (layer: string, key: string) =>
+			act({ command: "MessagePost", input: { doc: id, layer, body: "Why?" }, key }, call)
+		comment("start", "cm1")
+		comment(String(arrow["id"]), "cm2")
+		assert.deepStrictEqual(
+			board.messages.thread("doc", id).map((message) => message.spot),
+			[
+				{ quote: "Start", at: 0, item: "start" },
+				{ quote: "Arrow", at: 0, item: String(arrow["id"]) },
+			],
+		)
+		const lost = refusedBy(() => comment("nope", "cm3"))
+		assert.strictEqual(lost?.tag, "NotFound")
+		assert.include(lost?.message ?? "", "no shape like that on this whiteboard")
+
 		// its own step is undone like any change, and the answer says how much went back
 		const steps = () => board.history("doc", id).filter((line) => line.field === "canvas")
 		act(
