@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
-import { chatLifeOf, chatLifeSeen, chatWord, titleOf } from "../src/HostedBots.ts"
+import { chatLifeOf, chatLifeSeen, chatWord, HELD_FILES_MOST, titleOf } from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -128,6 +128,45 @@ describe("bots that live in Kira", () => {
 		b.hosted.stood("chat_00000001", "idle", 9)
 		assert.strictEqual(b.hosted.chats(MAX, ADA)[0]?.standing, "idle")
 		refused("NotFound", () => b.hosted.ownChat("chat_00000001", person(BOB, 10)))
+	})
+
+	it("starts a chat with the files its person sent ahead of it, and no one else's", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		madeOnHost(b)
+		const chat = "chat_00000009"
+		b.hosted.holdFile({ chat, file: "file_1", path: "a/report.pdf" }, person(ADA, 3))
+		b.hosted.holdFile({ chat, file: "file_2", path: "b/data.csv" }, person(ADA, 4))
+		// sent twice it is kept once; someone else's is not the chat's
+		b.hosted.holdFile({ chat, file: "file_2", path: "b/data.csv" }, person(ADA, 5))
+		b.hosted.holdFile({ chat, file: "file_x", path: "x/theirs.txt" }, person(BOB, 5))
+		b.hosted.startChat({ id: chat, bot: MAX, text: "Read these." }, person(ADA, 6))
+		assert.deepStrictEqual(b.hosted.unstarted(5)[0]?.files, [
+			{ file: "file_1", path: "a/report.pdf" },
+			{ file: "file_2", path: "b/data.csv" },
+		])
+		// a chat that has begun takes files itself; a bot keeps none; eight at most
+		refused("BadInput", () =>
+			b.hosted.holdFile({ chat, file: "file_3", path: "c/late.txt" }, person(ADA, 7)),
+		)
+		refused("PeopleOnly", () =>
+			b.hosted.holdFile(
+				{ chat: "chat_00000010", file: "file_1", path: "a/a.txt" },
+				actorOf(ADA, MAX, "mcp", 7),
+			),
+		)
+		for (let n = 0; n < HELD_FILES_MOST; n += 1) {
+			b.hosted.holdFile(
+				{ chat: "chat_00000011", file: `file_${n}`, path: `${n}/a.txt` },
+				person(ADA, 8),
+			)
+		}
+		refused("BadInput", () =>
+			b.hosted.holdFile(
+				{ chat: "chat_00000011", file: "file_more", path: "m/a.txt" },
+				person(ADA, 9),
+			),
+		)
 	})
 
 	it("keeps a chat among its bot's, never among the coding sessions", () => {

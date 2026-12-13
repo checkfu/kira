@@ -107,6 +107,10 @@ export const LEFT_OUT: ReadonlyArray<{ readonly table: string; readonly why: str
 	{ table: "blobs_gone", why: "bytes the server has still to delete: a chore, not content" },
 	{ table: "code_says", why: "words waiting to be sent to a host: gone once sent" },
 	{
+		table: "bot_chat_files",
+		why: "files waiting for a chat to start: they are on the host, and in its session once it has",
+	},
+	{
 		table: "deliveries_seen",
 		why: "which deliveries were taken, so a replay does nothing: thirty days of bookkeeping",
 	},

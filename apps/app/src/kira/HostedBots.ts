@@ -88,7 +88,8 @@ export class RetryHostedBot extends UiRpc.CommandService<RetryHostedBot>()("kira
 
 /** Starts a chat with a bot: its id made here, its run started by the server. */
 export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBotChat", {
-	args: { bot: Schema.String, text: Schema.String },
+	/** `id` when the chat's id is already made: files were sent ahead of it under that id */
+	args: { bot: Schema.String, text: Schema.String, id: Schema.optional(Schema.String) },
 	success: BotChat,
 	error: Failure,
 	invalidates: () => [BotChats],
@@ -96,9 +97,9 @@ export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBot
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, _keyed, newId) =>
-				({ bot, text }) =>
+				({ bot, text, id: made }) =>
 					UiRpc.wrap(
-						Effect.flatMap(newId("chat"), (id) =>
+						Effect.flatMap(made === undefined ? newId("chat") : Effect.succeed(made), (id) =>
 							client.BotChatStart({
 								chat: { id, bot, text, zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
 							}),

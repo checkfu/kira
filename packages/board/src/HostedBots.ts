@@ -190,9 +190,26 @@ export const chatWord = (life: ChatLife): string => {
 	}
 }
 
+/** A file its person gave a chat before it started: the host's id for it, and where the bot finds it. */
+export interface HeldFile {
+	readonly file: string
+	readonly path: string
+}
+
+/** The most files a chat is given before it starts. */
+export const HELD_FILES_MOST = 8
+
+const HeldFileInput = Schema.Struct({
+	chat: ChatId,
+	file: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+	path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(300)),
+})
+
 /** A chat waiting for its run, with what starting one needs. */
 export interface UnstartedChat {
 	readonly chat: BotChat
+	/** what its person gave it before it started, to place in its session */
+	readonly files: ReadonlyArray<HeldFile>
 	readonly first: string
 	readonly agent: string
 	readonly vault: string
@@ -542,6 +559,40 @@ export const makeHostedBots = (
 		 * Starts a chat with a bot, with its first message. Only the bot's person, on a screen.
 		 * Started again with the same id it answers with the chat. The server then starts its run.
 		 */
+		/**
+		 * Keeps a file for a chat that hasn't begun: its person sends their files first, then starts
+		 * the chat, and its session starts with them in place. A chat that exists takes files itself.
+		 */
+		holdFile: (input: typeof HeldFileInput.Type, actor: Actor): void =>
+			sql.atomically(() => {
+				personOnly("ChatWithBot", actor)
+				if (!Schema.is(HeldFileInput)(input)) {
+					throw refusal("BadInput")
+				}
+				if (chat(input.chat) !== undefined) {
+					throw refusal("BadInput", "That chat has begun: attach the file in it.")
+				}
+				const person = emailOf(actor.by)
+				const [{ held = 0 } = {}] = rows(
+					sql,
+					Schema.Struct({ held: Schema.Int }),
+					"SELECT count(*) AS held FROM bot_chat_files WHERE chat = ? AND person = ?",
+					input.chat,
+					person,
+				)
+				if (held >= HELD_FILES_MOST) {
+					throw refusal("BadInput", `A chat starts with ${HELD_FILES_MOST} files at most.`)
+				}
+				sql.run(
+					"INSERT OR IGNORE INTO bot_chat_files (chat, person, file, path, created_at) VALUES (?, ?, ?, ?, ?)",
+					input.chat,
+					person,
+					input.file,
+					input.path,
+					actor.at,
+				)
+			}),
+
 		startChat: (input: NewBotChat, actor: Actor): BotChat =>
 			sql.atomically(() => {
 				personOnly("ChatWithBot", actor)
@@ -625,6 +676,13 @@ export const makeHostedBots = (
 				take,
 			).map(({ first, agent, vault, model, ...found }) => ({
 				chat: shownChat(found),
+				files: rows(
+					sql,
+					Schema.Struct({ file: Schema.String, path: Schema.String }),
+					"SELECT file, path FROM bot_chat_files WHERE chat = ? AND person = ? ORDER BY created_at, file",
+					found.id,
+					found.person,
+				),
 				first,
 				agent,
 				vault,

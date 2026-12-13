@@ -71,6 +71,7 @@ const NOT_MOVES = {
 	chats: "a read",
 	ownChat: "a read of the caller's chat",
 	unstarted: "a read: the chats that wait for a run",
+	holdFile: "keeps a file for a chat that hasn't begun: no chat is there to move",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

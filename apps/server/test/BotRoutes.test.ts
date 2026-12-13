@@ -42,7 +42,7 @@ const setUp = () => {
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(ADA, 4))
 	board.hosted.attach(CHAT, "sesn_1", 5)
 	const sent: Array<{ run: string; text: string; pictures: ReadonlyArray<Picture> }> = []
-	const attached: Array<{ run: string; name: string; type: string; size: number }> = []
+	const attached: Array<{ run: string | null; name: string; type: string; size: number }> = []
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
 	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
 	const routes = makeBotRoutes(board, {
@@ -51,7 +51,11 @@ const setUp = () => {
 		attach: (run, file, folder) =>
 			Effect.sync(() => {
 				attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
-				return { path: `/mnt/session/uploads/${folder}/${file.name}` }
+				return {
+					file: `file_${attached.length}`,
+					mount: `${folder}/${file.name}`,
+					path: `/mnt/session/uploads/${folder}/${file.name}`,
+				}
 			}),
 		follow: () => Stream.empty,
 		message: (run, text, pictures = []) =>
@@ -103,7 +107,7 @@ const setUp = () => {
 					(response) => response.status,
 				),
 		})
-	return { sent, attached, routes, ask, answer }
+	return { board, sent, attached, routes, ask, answer }
 }
 
 describe("a chat's messages", () => {
@@ -165,9 +169,15 @@ describe("a chat's messages", () => {
 		"take a file for the bot to read, from the chat's person alone, and say where it is",
 		() =>
 			Effect.gen(function* () {
-				const { attached, routes } = setUp()
-				const send = (who: string, name: string, bytes: Uint8Array, type = "application/pdf") =>
-					Option.match(routes(`/api/bots/chats/${CHAT}/files`, "POST"), {
+				const { attached, board, routes } = setUp()
+				const send = (
+					who: string,
+					name: string,
+					bytes: Uint8Array,
+					type = "application/pdf",
+					chat = CHAT,
+				) =>
+					Option.match(routes(`/api/bots/chats/${chat}/files`, "POST"), {
 						onNone: () => Effect.succeed({ status: 0, body: "" }),
 						onSome: (answered) =>
 							Effect.flatMap(
@@ -212,6 +222,19 @@ describe("a chat's messages", () => {
 				)
 				assert.strictEqual((yield* send(BEN, "report.pdf", pdf)).status, 404)
 				assert.strictEqual(attached.length, 2)
+				// for a chat that hasn't begun it is kept on the host, in no session, for its start
+				const NEXT = `chat_${"7".repeat(32)}`
+				const ahead = yield* send(ADA, "notes.txt", pdf, "text/plain", NEXT)
+				assert.strictEqual(ahead.status, 200)
+				assert.strictEqual(attached[2]?.run, null)
+				board.hosted.startChat({ id: NEXT, bot: MAX, text: "Read it" }, person(ADA, 9))
+				const [waiting] = board.hosted.unstarted(5)
+				assert.strictEqual(waiting?.files.length, 1)
+				assert.match(waiting?.files[0]?.path ?? "", /^[0-9a-z]+\/notes\.txt$/u)
+				assert.match(
+					ahead.body,
+					new RegExp(`"path":"/mnt/session/uploads/${waiting?.files[0]?.path}"`, "u"),
+				)
 			}),
 	)
 
