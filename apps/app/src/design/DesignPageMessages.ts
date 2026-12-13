@@ -140,4 +140,15 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** ⌘Z and ⌘⇧Z, outside a field: see Steps.ts */
+	PressedUndo: {},
+	PressedRedo: {},
+	/** an undo or a redo answered: the line it went by, if one, and the line it wrote */
+	Stepped: {
+		by: Schema.Literals(["undo", "redo"]),
+		from: Schema.NullOr(Schema.Int),
+		reason: Schema.NullOr(Schema.String),
+		left: Schema.optional(Schema.Int),
+		line: Schema.optional(Schema.Int),
+	},
 })

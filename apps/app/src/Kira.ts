@@ -209,6 +209,8 @@ export {
 	undoChange,
 	undoLast,
 	undoToast,
+	redoToast,
+	NOTHING_TO_REDO,
 	describeIssue,
 	archiveIssue,
 	restoreIssue,

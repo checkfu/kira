@@ -50,7 +50,7 @@ import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings } from "./Settings.ts"
 import { ForMembers, Welcome } from "./Welcome.ts"
-import { UndoKey } from "./UndoKey.ts"
+import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
 import { BotHome } from "./bots/Bot.ts"
@@ -689,8 +689,7 @@ export const app = createApp({
 														: null,
 											},
 										}),
-									// a whiteboard's canvas takes back its own steps: the key is its own there
-									route._tag !== "Whiteboard" && UndoKey(h, { key: "undo-key" }),
+									workspaceUndoOn(route._tag) && UndoKey(h, { key: "undo-key" }),
 									Settings(h, {
 										key: "settings",
 										props: {

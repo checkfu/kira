@@ -1,9 +1,9 @@
 import { actorOf } from "@kira/board/Bots"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -52,14 +52,15 @@ const File = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						// the app's toaster, so a toast's words are on the page
+						Toaster(h, {
+							children: [
 								h.div.children(
 									DocsSidebar(h, { key: "designs", props: { kind: "design", current: "f" } }),
 									DocsSidebar(h, { key: "docs", props: { kind: "doc", current: null } }),
 									DesignPage(h, { key: "page", props: { id: "f" } }),
 								),
+							],
 						}),
 				}),
 		}),
@@ -1157,6 +1158,98 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.expect(said).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// ⌘Z takes back the person's own change, ⌘⇧Z puts it back, and ⌘Z takes the redo back again
+	it("undoes and redoes the page's own changes by its keys, a toast saying each", async () => {
+		const { board, layer } = seeded()
+		const shown = () =>
+			read(board)
+				.filter((each) => !each.deleted)
+				.map((each) => each.content)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(layerRow("Hello there"), "Backspace")
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			yield* page.expect(Locator.text("Undone")).toExist()
+			assert.include(shown(), "Hello there")
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.expect(Locator.text("Redone")).toExist()
+			assert.notInclude(shown(), "Hello there")
+			// the redo is taken back by its line, not walked past
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			assert.include(shown(), "Hello there")
+			// a change of the page's own leaves nothing to redo
+			yield* page.click(layerRow("Card"))
+			yield* page.keydown(layerRow("Card"), "d", { code: "KeyD", meta: true })
+			yield* TestHost.settle
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Nothing to redo")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// one rule for both keys: in a field they are the field's own, anywhere else the page's
+	it("answers ⌘Z and ⌘⇧Z outside a field only", async () => {
+		const { board, layer } = seeded()
+		const words = () => read(board).find((each) => each.id === "title")?.content
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* TestHost.settle
+			for (const shift of [false, true]) {
+				yield* page.focus(HtmlLocator.label("Text"))
+				yield* page.press("z", { code: "KeyZ", meta: true, shift })
+				yield* page.expectIgnored()
+				assert.strictEqual(words(), "Goodbye", `shift: ${shift}`)
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// as before the page had its own keys: with nothing of its own to take back, ⌘Z takes back
+	// the person's latest change made anywhere since the app opened
+	it("undoes the person's change made elsewhere when the design has none of its own", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(layerRow("Hello there")).toExist()
+			// on another page, after this one opened
+			const now = yield* Clock.currentTimeMillis
+			board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, now), "k-title")
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(Locator.text("Undone")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
+	})
+
+	// someone else changed the same layer since: the redo says what it could not put back
+	it("says so when a redo cannot be done, as someone changed the same since", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.keydown(layerRow("Hello there"), "Backspace")
+			yield* page.expect(layerRow("Hello there")).toBeAbsent()
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* page.expect(layerRow("Hello there")).toExist()
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "o9", _tag: "SetLayer", layer: "title", slot: "content", value: "Bea's words" }],
+				person("ann@example.com", 50),
+			)
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Couldn't redo")).toExist()
+			// the layer stands with the other's words
+			yield* page.expect(layerRow("Bea's words")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

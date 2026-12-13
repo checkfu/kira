@@ -187,8 +187,9 @@ interface Binding {
  * neither says a key the other doesn't do.
  */
 const BINDINGS: ReadonlyArray<Binding> = [
-	// no Redo: nothing on a design answers mod+shift+z, so the list does not offer it
+	// the page's own, not the canvas's: see Steps.ts
 	{ keys: "mod+z", label: "Undo the last change" },
+	{ keys: "mod+shift+z", label: "Redo what Undo took back" },
 	{ keys: "mod+d", label: "Duplicate the selected layer" },
 	{ keys: "mod+c", label: "Copy the selected layer as HTML" },
 	{ keys: "mod+x", label: "Cut the selected layer" },
