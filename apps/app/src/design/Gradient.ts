@@ -26,7 +26,7 @@ const SIDES = new Map([
 ])
 
 /** The parts of a list split at its commas, but not those inside parentheses. */
-const partsOf = (inner: string): ReadonlyArray<string> => {
+export const partsOf = (inner: string): ReadonlyArray<string> => {
 	const parts: Array<string> = []
 	let depth = 0
 	let start = 0

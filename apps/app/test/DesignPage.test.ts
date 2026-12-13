@@ -247,6 +247,39 @@ describe("a design file's page", () => {
 		)
 	})
 
+	it("gives a frame shadows, changes one, and takes one away", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.expect(HtmlLocator.label("Shadow 1 blur")).toHaveValue("12")
+			yield* page.change(HtmlLocator.label("Shadow 1 y"), "8")
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.change(HtmlLocator.label("Shadow 2 color"), "#ff0000")
+			yield* page.expect(HtmlLocator.label("Shadow 2 color")).toHaveValue("#ff0000")
+			// a blur below nothing is not a shadow: what is kept stays as it was
+			yield* page.change(HtmlLocator.label("Shadow 2 blur"), "-3")
+			yield* page.click(HtmlLocator.role("button", { name: "Remove shadow 1" }))
+			yield* page.expect(HtmlLocator.label("Shadow 2 color")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(card()?.styles["box-shadow"], "0 4px 12px 0 #ff0000")
+		// a shadow the inspector cannot read is written as CSS
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o9", _tag: "SetStyle", layer: "card", prop: "box-shadow", value: "1em 1em red" }],
+			person(BEA, 10),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Add shadow" })).toHaveCount(0)
+			yield* page.expect(Locator.attr("value", "1em 1em red")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("makes a frame a component, puts an instance beside it with its own words, and detaches it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
@@ -400,8 +433,11 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
-			yield* page.change(HtmlLocator.label("Shadow"), "0 8px 24px rgba(0, 0, 0, 0.2)")
-			yield* page.expect(HtmlLocator.label("Shadow")).toHaveValue("0 8px 24px rgba(0, 0, 0, 0.2)")
+			yield* page.click(HtmlLocator.role("button", { name: "Add shadow" }))
+			yield* page.change(HtmlLocator.label("Shadow 1 y"), "8")
+			yield* page.change(HtmlLocator.label("Shadow 1 blur"), "24")
+			yield* page.change(HtmlLocator.label("Shadow 1 color"), "rgba(0, 0, 0, 0.2)")
+			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("rgba(0, 0, 0, 0.2)")
 			yield* page.change(
 				Locator.inside(HtmlLocator.role("region", { name: "Border" }), HtmlLocator.label("Width")),
 				"2px",
@@ -416,7 +452,7 @@ describe("a design file's page", () => {
 				.toHaveValue("2px")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const card = read(board).find((each) => each.id === "card")?.styles ?? {}
-		assert.strictEqual(card["box-shadow"], "0 8px 24px rgba(0, 0, 0, 0.2)")
+		assert.strictEqual(card["box-shadow"], "0 8px 24px 0 rgba(0, 0, 0, 0.2)")
 		assert.deepStrictEqual(
 			["top", "right", "bottom", "left"].map((side) => card[`border-${side}-width`]),
 			["2px", "2px", "2px", "2px"],
