@@ -256,7 +256,7 @@ describe("a channel's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("region", { name: "Messages in the channel" }))
 				.toHaveText(/Ship it\?/u)
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			yield* page.expect(HtmlLocator.label("Message the channel")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -294,7 +294,7 @@ describe("a channel's page", () => {
 			yield* page.expect(row).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(pane).toHaveText(/Ship it\?.*2 replies.*Not yet.*Why not\?/u)
 			// the channel's own composer still starts a new thread, and the open one stays open
-			const box = Locator.inside(HtmlLocator.label("Write in the thread"), Locator.tag("textarea"))
+			const box = Locator.inside(HtmlLocator.label("Message the channel"), Locator.tag("textarea"))
 			yield* page.type(box, "Lunch?")
 			yield* page.keydown(box, "Enter")
 			yield* TestHost.settle
@@ -418,7 +418,7 @@ describe("a channel mirrored from outside", () => {
 				.toExist()
 			yield* page.expect(HtmlLocator.label("About")).toExist()
 			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Message the channel")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
 			yield* page.expect(HtmlLocator.label("Write a reply")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
