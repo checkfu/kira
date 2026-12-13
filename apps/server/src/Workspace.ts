@@ -465,6 +465,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (coded !== undefined && Option.isSome(coded)) {
 							return yield* coded.value
 						}
+						// with no host there are no models: answered as none, so a screen can tell a
+						// workspace that has no host from a host that could not be reached
+						if (code === undefined && path === "/api/code/models" && request.method === "GET") {
+							return HttpServerResponse.jsonUnsafe({ models: [] })
+						}
 						const filed = files.route(path, request.method)
 						if (Option.isSome(filed)) {
 							return yield* filed.value

@@ -1,3 +1,4 @@
+import { NO_HOST } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -33,6 +34,21 @@ const TheYours = Html.component({
 		}),
 })
 
+/** What the agents' host can run, where the workspace has one. */
+const MODELS = ["anthropic/model-1"]
+/** A workspace with a host: the form that makes a bot is there. */
+const hosted = () => world(undefined, MODELS)
+
+describe("your bots on a workspace with no agents' host", () => {
+	it("says what is missing and what to set, in place of a form that could only be refused", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
+			yield* page.expect(HtmlLocator.role("form", { name: "Make a bot" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+})
+
 describe("making a bot of your own", () => {
 	it("names what it looks like as a group, one mark picked at a time", async () => {
 		await Effect.gen(function* () {
@@ -49,7 +65,7 @@ describe("making a bot of your own", () => {
 			yield* page
 				.expect(HtmlLocator.role("radio", { name: "🦊" }))
 				.toHaveAttribute("aria-checked", "false")
-		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 
 	it("lists the bots you have before the form that makes another, and leads with the form when there are none", async () => {
@@ -57,7 +73,7 @@ describe("making a bot of your own", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(all).toHaveText(/Make a bot.*You haven't made a bot yet\./u)
-		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 		const withOne = world((made) => {
 			made.hosted.make(
 				{
@@ -69,7 +85,7 @@ describe("making a bot of your own", () => {
 				person(BEA, 3),
 				null,
 			)
-		})
+		}, MODELS)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(all).toHaveText(/Max.*Keep my issues tidy.*Make a bot/u)
@@ -85,6 +101,6 @@ describe("making a bot of your own", () => {
 			yield* page
 				.expect(Locator.attr("id", "bot-instructions-description"))
 				.toHaveText(/It acts in Kira as you/u)
-		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 })

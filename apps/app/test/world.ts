@@ -115,7 +115,8 @@ export const world = (
 		Layer.provideMerge(
 			CodeModels.toLayer(
 				Effect.succeed(() =>
-					models.length === 0 ? Effect.fail("No host is set up.") : Effect.succeed(models),
+					// as the server answers: none where no host is set up
+					Effect.succeed(models),
 				),
 			),
 		),
