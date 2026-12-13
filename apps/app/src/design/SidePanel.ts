@@ -1,4 +1,5 @@
 import type { CanvasVersion } from "@kira/board/Designs"
+import type { Pressed } from "./Keys.ts"
 import { Effect } from "effect"
 import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
@@ -135,6 +136,11 @@ interface SidePanelTo<M> {
 	readonly versionPicked: (mark: number) => M
 	/** a key the rows don't answer */
 	readonly idle: () => M
+	/**
+	 * a key pressed on a layer's row: the canvas's keys are heard there too, so a layer picked in
+	 * the list is deleted, copied or grouped as on the canvas; undefined leaves the key the row's
+	 */
+	readonly pressed: (pressed: Pressed) => M | undefined
 }
 
 export const SidePanel = <M, R = never>(
@@ -205,8 +211,15 @@ export const SidePanel = <M, R = never>(
 							})
 							.on("click", ({ shift }) => to.picked(layer.id, shift))
 							.on("dblclick", to.renaming(layer.id))
-							// as a file is renamed: F2 on its row
-							.on("keydown", ({ key }) => (key === "F2" ? to.renaming(layer.id) : to.idle()))
+							// as a file is renamed: F2 on its row; the canvas's keys act on the layer picked
+							.on(
+								"keydown",
+								({ key, code, meta, ctrl, shift, alt }) =>
+									key === "F2"
+										? to.renaming(layer.id)
+										: to.pressed({ key, code, mod: meta || ctrl, shift, alt }),
+								{ preventDefault: true },
+							)
 							.children(
 								FrameIcon(
 									h,
