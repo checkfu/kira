@@ -31,6 +31,7 @@ import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { StreamLine, streamLine } from "./StreamLines.ts"
@@ -52,6 +53,17 @@ const styles = stylex.create({
 		containerName: "thread",
 	},
 	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	// a channel's conversation takes the page's height: it scrolls, the dock under it stays
+	chat: { flexGrow: 1, minHeight: 0, gap: 0 },
+	chatViewport: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	chatList: { display: "flex", flexDirection: "column", gap: 12, paddingBlock: 12 },
+	chatDock: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 8,
+		flexShrink: 0,
+		paddingBlockStart: 8,
+	},
 	headRow: { display: "flex", alignItems: "baseline" },
 	/** a record's whole stream, set apart from what is above it */
 	stream: {
@@ -389,155 +401,182 @@ export const ThreadPanel = Html.component({
 						me?.email,
 					)
 		const live = messages.filter((m) => !m.archived).length
+		// the reader's own newest: when they send, the conversation follows to the bottom again
+		const mine = messages.findLast((m) => m.author === me?.email)?.id
 		const lines = h.props.lines ?? []
-		return h.section
-			.attrs({
-				id: "thread",
-				"aria-label": h.props.heading ?? (inDoc ? "Comments" : "Thread"),
-				...sx(styles.thread, h.props.lines !== undefined && styles.stream),
-			})
-			.children(
-				// a channel's page names it already: the heading is for a thread under a record
-				h.props.homeType !== "channel" &&
-					// the heading names the part alone: the count sits beside it
-					h.div
-						.attrs(sx(styles.headRow))
-						.children(
-							h.h2
-								.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
-								.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
-							live > 0 &&
-								h.span
-									.attrs(sx(styles.count))
-									.children(`${live} ${live === 1 ? "message" : "messages"}`),
+		const chat = h.props.homeType === "channel"
+		const heading =
+			// a channel's page names it already: the heading is for a thread under a record
+			!chat &&
+			// the heading names the part alone: the count sits beside it
+			h.div
+				.attrs(sx(styles.headRow))
+				.children(
+					h.h2
+						.attrs(sx(styles.head, h.props.lines !== undefined && styles.streamHead))
+						.children(h.props.heading ?? (inDoc ? "Comments" : "Thread")),
+					live > 0 &&
+						h.span
+							.attrs(sx(styles.count))
+							.children(`${live} ${live === 1 ? "message" : "messages"}`),
+				)
+		const stream = [
+			...byTime(
+				top.map((first) => ({
+					at: first.createdAt,
+					view: () => [
+						inDoc &&
+							first.spot !== null &&
+							!first.archived &&
+							h.button
+								.key(`quote:${first.id}`)
+								.attrs({
+									type: "button",
+									title: gone.has(first.id)
+										? "These words are no longer in the text"
+										: changed.has(first.id)
+											? "Its block no longer says these words"
+											: "Show in the text",
+									"aria-pressed": h.props.open === first.id ? "true" : "false",
+									...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
+								})
+								.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
+								.children(
+									gone.has(first.id) &&
+										h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
+									changed.has(first.id) &&
+										h.span.attrs(sx(styles.goneMark)).children("The words changed · "),
+									first.spot.quote,
+								),
+						messageView(
+							h,
+							first,
+							shown,
+							false,
+							!h.props.archived,
+							inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
 						),
-				...byTime(
-					top.map((first) => ({
-						at: first.createdAt,
-						view: () => [
-							inDoc &&
-								first.spot !== null &&
-								!first.archived &&
-								h.button
-									.key(`quote:${first.id}`)
-									.attrs({
-										type: "button",
-										title: gone.has(first.id)
-											? "These words are no longer in the text"
-											: changed.has(first.id)
-												? "Its block no longer says these words"
-												: "Show in the text",
-										"aria-pressed": h.props.open === first.id ? "true" : "false",
-										...sx(styles.quote, h.props.open === first.id && styles.quoteOpen),
-									})
-									.on("click", ThreadMessage.ClickedQuote({ id: first.id }))
-									.children(
-										gone.has(first.id) &&
-											h.span.attrs(sx(styles.goneMark)).children("Moved or gone · "),
-										changed.has(first.id) &&
-											h.span.attrs(sx(styles.goneMark)).children("The words changed · "),
-										first.spot.quote,
-									),
-							messageView(
-								h,
-								first,
-								shown,
-								false,
-								!h.props.archived,
-								inDoc && !h.props.archived && !first.archived ? first.resolved : undefined,
-							),
-							...messages
-								.filter((m) => m.parent === first.id)
-								.map((reply) => messageView(h, reply, shown, true, false)),
-						],
-					})),
-					lines.map((line, index) => ({
-						at: line.at,
-						view: () => [
-							streamLine(h, {
-								line,
-								actors,
-								now: shown.now,
-								// joined to the line after it when nothing was said between them
-								joined:
-									index < lines.length - 1 &&
-									!top.some(
-										(m) => m.createdAt > line.at && m.createdAt <= (lines[index + 1]?.at ?? 0),
-									),
-								element: "div",
-								press: (action) => ThreadMessage.PressedLine({ line: line.id, action }),
-							}),
-						],
-					})),
+						...messages
+							.filter((m) => m.parent === first.id)
+							.map((reply) => messageView(h, reply, shown, true, false)),
+					],
+				})),
+				lines.map((line, index) => ({
+					at: line.at,
+					view: () => [
+						streamLine(h, {
+							line,
+							actors,
+							now: shown.now,
+							// joined to the line after it when nothing was said between them
+							joined:
+								index < lines.length - 1 &&
+								!top.some(
+									(m) => m.createdAt > line.at && m.createdAt <= (lines[index + 1]?.at ?? 0),
+								),
+							element: "div",
+							press: (action) => ThreadMessage.PressedLine({ line: line.id, action }),
+						}),
+					],
+				})),
+			),
+			settled > 0 &&
+				h.div.children(
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", ThreadMessage.ToggledResolved())
+						.children(model.resolvedShown ? "Hide resolved" : `Show resolved (${settled})`),
 				),
-				settled > 0 &&
-					h.div.children(
+		]
+		const dock = [
+			model.error !== null &&
+				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+			!h.props.archived &&
+				replyingTo === undefined &&
+				spot !== null &&
+				h.div
+					.attrs(sx(styles.replying))
+					.children(
+						h.span.attrs(sx(styles.quote, styles.quotePending)).children(spot.quote),
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", ThreadMessage.ToggledResolved())
-							.children(model.resolvedShown ? "Hide resolved" : `Show resolved (${settled})`),
+							.on("click", ThreadMessage.CanceledSpot())
+							.children("Cancel"),
 					),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-				!h.props.archived &&
-					replyingTo === undefined &&
-					spot !== null &&
-					h.div
-						.attrs(sx(styles.replying))
-						.children(
-							h.span.attrs(sx(styles.quote, styles.quotePending)).children(spot.quote),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ThreadMessage.CanceledSpot())
-								.children("Cancel"),
-						),
-				!h.props.archived &&
-					replyingTo !== undefined &&
-					h.div
-						.attrs(sx(styles.replying))
-						.children(
-							`Replying to ${nameOf(actors, replyingTo.author)}`,
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ThreadMessage.CanceledReply())
-								.children("Cancel"),
-						),
-				!h.props.archived &&
-					(h.props.repliesOnly !== true || replyingTo !== undefined) &&
-					Composer(h, {
-						key: `thread:${h.props.home}`,
-						props: {
-							label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
-							// Reply goes straight to the field: on a phone, no second tap to start typing
-							autoFocus: replyingTo !== undefined,
-							agentId: `thread:${h.props.homeType}:${h.props.home}`,
-							placeholder:
-								replyingTo !== undefined
-									? "Reply…"
-									: h.props.homeType === "channel"
-										? "Message the channel…"
-										: "Leave a comment…",
-							outcome: model.outcome,
-							hints: false,
-							mentionables: mentionablesOf(namedIn(h.queries)),
-							attachments: true,
-							// replying where the reader's own session started: the reply can go to its agent too
-							...(steerable === undefined ? {} : { modes: STEER_MODES }),
-						},
-						onEmit: (event) =>
-							event._tag === "Sent"
-								? ThreadMessage.Sent({
-										text: storedMentions(event.text, event.mentions ?? []),
-										// the composer names every send
-										request: event.request ?? "",
-										files: (event.files ?? []).map((file) => file.id),
-										mode: event.mode,
+			!h.props.archived &&
+				replyingTo !== undefined &&
+				h.div
+					.attrs(sx(styles.replying))
+					.children(
+						`Replying to ${nameOf(actors, replyingTo.author)}`,
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", ThreadMessage.CanceledReply())
+							.children("Cancel"),
+					),
+			!h.props.archived &&
+				(h.props.repliesOnly !== true || replyingTo !== undefined) &&
+				Composer(h, {
+					key: `thread:${h.props.home}`,
+					props: {
+						label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
+						// Reply goes straight to the field: on a phone, no second tap to start typing
+						autoFocus: replyingTo !== undefined,
+						agentId: `thread:${h.props.homeType}:${h.props.home}`,
+						placeholder:
+							replyingTo !== undefined
+								? "Reply…"
+								: h.props.homeType === "channel"
+									? "Message the channel…"
+									: "Leave a comment…",
+						outcome: model.outcome,
+						hints: false,
+						mentionables: mentionablesOf(namedIn(h.queries)),
+						attachments: true,
+						// replying where the reader's own session started: the reply can go to its agent too
+						...(steerable === undefined ? {} : { modes: STEER_MODES }),
+					},
+					onEmit: (event) =>
+						event._tag === "Sent"
+							? ThreadMessage.Sent({
+									text: storedMentions(event.text, event.mentions ?? []),
+									// the composer names every send
+									request: event.request ?? "",
+									files: (event.files ?? []).map((file) => file.id),
+									mode: event.mode,
+								})
+							: event._tag === "Attached"
+								? ThreadMessage.Attached({
+										ids: (event.files ?? []).map((file) => file.id),
+										added: event.added ?? [],
 									})
-								: event._tag === "Attached"
-									? ThreadMessage.Attached({
-											ids: (event.files ?? []).map((file) => file.id),
-											added: event.added ?? [],
-										})
-									: undefined,
-					}),
-			)
+								: undefined,
+				}),
+		]
+		const label = h.props.heading ?? (inDoc ? "Comments" : chat ? "Messages" : "Thread")
+		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
+		// the composer stays docked under it; under a record the thread reads down the page
+		return chat
+			? h.section
+					.attrs({ id: "thread", "aria-label": label, ...sx(styles.thread, styles.chat) })
+					.children(
+						h.div.attrs(sx(styles.chatViewport)).children(
+							ConversationViewport(h, {
+								key: `messages:${h.props.home}`,
+								props: {
+									label: "Messages in the channel",
+									bottom: true,
+									...(mine === undefined ? {} : { latest: mine }),
+								},
+								slots: { content: h.div.attrs(sx(styles.chatList)).children(...stream) },
+							}),
+						),
+						h.div.attrs(sx(styles.chatDock)).children(...dock),
+					)
+			: h.section
+					.attrs({
+						id: "thread",
+						"aria-label": label,
+						...sx(styles.thread, h.props.lines !== undefined && styles.stream),
+					})
+					.children(heading, ...stream, ...dock)
 	},
 })
 

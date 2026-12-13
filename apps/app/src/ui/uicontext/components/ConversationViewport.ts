@@ -35,6 +35,9 @@ const styles = stylex.create({
 	},
 	limit: (height: number) => ({ maxHeight: `${height}px` }),
 	content: { display: "flow-root" },
+	fill: { flexGrow: 1 },
+	toEnd: { display: "flex", flexDirection: "column" },
+	end: { marginBlockStart: "auto" },
 	actions: {
 		position: "absolute",
 		insetInline: 0,
@@ -338,6 +341,8 @@ export const ConversationViewport = Html.component({
 		unread: Schema.optional(Schema.String),
 		/** the pill's words while the unread line is above the view: "3 new messages" */
 		unreadLabel: Schema.optional(Schema.String),
+		/** a chat's: it fills its parent, and a few messages rest at the bottom, by the composer */
+		bottom: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ following: Schema.Boolean, jump: Schema.Number, toUnread: Schema.Number, unreadAbove: Schema.Boolean }),
 	message: Message,
@@ -355,11 +360,12 @@ export const ConversationViewport = Html.component({
 	},
 	view: (h, model) => {
 		const { label, maxHeight, unread, unreadLabel } = h.props
-		return h.div.attrs(sx(styles.root)).children(
+		const bottom = h.props.bottom === true
+		return h.div.attrs(sx(styles.root, bottom && styles.fill)).children(
 			h.div.key("viewport")
-				.attrs({ role: "region", "aria-label": label, tabindex: "0", ...sx(styles.viewport, maxHeight !== undefined && styles.limit(maxHeight)) })
+				.attrs({ role: "region", "aria-label": label, tabindex: "0", ...sx(styles.viewport, maxHeight !== undefined && styles.limit(maxHeight), bottom && styles.toEnd) })
 				.onMount(ObserveViewport({ jump: model.jump, toUnread: model.toUnread, latest: h.props.latest, unread }))
-				.children(h.div.attrs(sx(styles.content)).children(h.slots.content)),
+				.children(h.div.attrs(sx(styles.content, bottom && styles.end)).children(h.slots.content)),
 			unread !== undefined && model.unreadAbove && h.div.key("unread").attrs(sx(styles.actions, styles.top)).children(
 				h.button.attrs({ type: "button", ...sx(styles.unread) }).on("click", Message.ClickedJumpToUnread()).children(
 					ArrowIcon(h, true),
