@@ -1542,6 +1542,8 @@ const DesignPageMade = Html.component({
 						? $.evolve({ mode: penAway })
 						: $.model
 			},
+			// given up: the layer is drawn where the board has it, and the others are told so
+			GaveUp: () => $.evolve({ drag: released, guides: [] }).run(...untold()),
 			MovedLayer: ({ layer, phase, dx, dy, from }) => {
 				const zoom = $.model.camera.zoom
 				const left = Math.round(from.x + dx / zoom)
