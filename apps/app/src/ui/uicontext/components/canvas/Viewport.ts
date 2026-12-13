@@ -21,7 +21,7 @@ import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type P
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -229,6 +229,10 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					return a === undefined || b === undefined ? null : [a, b]
 				}
 				const lifted = (e: PointerEvent) => { fingers.delete(e.pointerId) }
+				const handlesOnScreen = () => [...node.querySelectorAll("[data-handle]")].map((each) => {
+					const rect = each.getBoundingClientRect()
+					return { name: each.getAttribute("data-handle") ?? "", x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+				})
 				const down = (e: PointerEvent) => {
 					if (e.pointerType === "touch" && !ui(e)) {
 						fingers.set(e.pointerId, local(e))
@@ -260,7 +264,9 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					node.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
 					pressed = e.pointerId
 					node.setPointerCapture(e.pointerId)
-					const handle = (e.target as Element | null)?.closest?.("[data-handle]")?.getAttribute("data-handle") ?? null
+					const under = (e.target as Element | null)?.closest?.("[data-handle]")?.getAttribute("data-handle") ?? null
+					// a finger takes the corner it is nearest to, though it missed the corner's few pixels
+					const handle = e.pointerType === "touch" ? touchedHandle({ x: e.clientX, y: e.clientY }, under, handlesOnScreen()) : under
 					const label = (e.target as Element | null)?.closest?.("[data-label]") != null
 					// pointer events carry no click count: a press near the last one, soon after, counts up
 					const near = Math.hypot(e.clientX - lastPress.x, e.clientY - lastPress.y) < 6 && e.timeStamp - lastPress.t < 450
