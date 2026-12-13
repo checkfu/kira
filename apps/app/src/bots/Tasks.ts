@@ -18,6 +18,7 @@ import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -53,6 +54,28 @@ export const scheduleWords = (cron: string) => {
 	return `${DAYS.find((each) => each.value === days)?.label ?? days} at ${at}`
 }
 
+/**
+ * When a task next runs, in its own time zone and saying which, as its schedule beside it is:
+ * "Mon, 08:00 AM EST". A zone the browser doesn't know falls back to the reader's own, named.
+ */
+export const nextWords = (at: number, timeZone: string) => {
+	const shown = {
+		weekday: "short",
+		hour: "2-digit",
+		minute: "2-digit",
+		timeZoneName: "short",
+	} as const
+	try {
+		return new Date(at).toLocaleString([], { ...shown, timeZone })
+	} catch {
+		return new Date(at).toLocaleString([], shown)
+	}
+}
+
+/** Words cut to a length, with an ellipsis where they were cut. */
+const cut = (words: string, most: number) =>
+	words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words
+
 /** The cron line for a time ("09:30") on some days. */
 export const cronOf = (time: string, days: string) => {
 	const [hour = "9", minute = "0"] = time.split(":")
@@ -66,6 +89,8 @@ const TasksMessage = UiSchema.TaggedEnum({
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
 	ClickedRemove: { id: Schema.String },
+	CanceledRemove: {},
+	ConfirmedRemove: {},
 	ClickedRun: { id: Schema.String },
 	ClickedHistory: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
@@ -197,11 +222,21 @@ export const Tasks = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** the task whose history is shown, if any */
 		open: Schema.NullOr(Schema.String),
+		/** the task whose removal is being asked about, if any */
+		removing: Schema.NullOr(Schema.String),
 	}),
 	message: TasksMessage,
 	queries: { tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) } },
 }).make({
-	init: () => ({ prompt: "", time: "09:00", days: "1-5", adding: false, error: null, open: null }),
+	init: () => ({
+		prompt: "",
+		time: "09:00",
+		days: "1-5",
+		adding: false,
+		error: null,
+		open: null,
+		removing: null,
+	}),
 	update: ($, message) => {
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
 		return TasksMessage.match(message, {
@@ -225,8 +260,15 @@ export const Tasks = Html.component({
 					: $.evolve({ adding: false, error: reason }),
 			ClickedPause: ({ id, paused }) =>
 				$.evolve({ error: null }).run(EditBotTask.make({ id, edit: { paused } }).pipe(settled)),
-			ClickedRemove: ({ id }) =>
-				$.evolve({ error: null }).run(RemoveBotTask.make({ id }).pipe(settled)),
+			// asked first: a task removed is gone for good
+			ClickedRemove: ({ id }) => $.evolve({ removing: id }),
+			CanceledRemove: () => $.evolve({ removing: null }),
+			ConfirmedRemove: () => {
+				const id = $.model.removing
+				return id === null
+					? $.model
+					: $.evolve({ removing: null, error: null }).run(RemoveBotTask.make({ id }).pipe(settled))
+			},
 			// its history opens with it, so the run just asked for is seen starting
 			ClickedRun: ({ id }) =>
 				$.evolve({ error: null, open: id }).run(RunBotTask.make({ id }).pipe(settled)),
@@ -264,7 +306,7 @@ export const Tasks = Html.component({
 														? " · paused"
 														: task.nextAt === null
 															? ""
-															: ` · next ${new Date(task.nextAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}`,
+															: ` · next ${nextWords(task.nextAt, task.timezone)}`,
 													task.runs > 0
 														? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
 														: "",
@@ -294,6 +336,15 @@ export const Tasks = Html.component({
 						),
 					),
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			ConfirmDialog(h, {
+				key: "remove-task",
+				open: model.removing !== null,
+				title: "Remove this task?",
+				description: `It stops for good: "${cut(tasks.find((task) => task.id === model.removing)?.prompt ?? "", 80)}" won't run again. The chats it started stay.`,
+				confirmLabel: "Remove task",
+				onCancel: TasksMessage.CanceledRemove(),
+				onConfirm: TasksMessage.ConfirmedRemove(),
+			}),
 			h.form
 				.attrs({ "aria-label": "Set a task", ...sx(styles.form) })
 				.on("submit", TasksMessage.ClickedAdd())
