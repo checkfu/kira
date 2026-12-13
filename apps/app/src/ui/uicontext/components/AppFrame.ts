@@ -80,7 +80,9 @@ export const frame = stylex.create({
 	trailHide: { display: { default: "flex", [compact]: "none" } },
 	trailCurrent: { color: color.fg, fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis" },
 	// the page's heading, read as one but drawn as the trail's last crumb
-	trailHeading: { margin: 0, fontSize: "inherit", lineHeight: "inherit" },
+	// said here, not left to the trail: the page's base styles balance a heading's lines, and that
+	// lets it wrap again, so a long name broke mid-word on a phone instead of ending in an ellipsis
+	trailHeading: { margin: 0, fontSize: "inherit", lineHeight: "inherit", whiteSpace: "nowrap" },
 	trailSep: { color: color.faint, paddingInline: 4 },
 	actions: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: space.sm, flexShrink: 1, minWidth: 0 },
 	heading: { display: "flex", flexWrap: "wrap", alignItems: "end", justifyContent: "space-between", gap: space.md,

@@ -11,7 +11,14 @@ export const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%", position: "relative" },
 	picker: { cursor: "pointer" },
 	// the tools sit together, apart from the actions after them
-	tools: { display: "flex", alignItems: "center", gap: 2, paddingInlineEnd: 8 },
+	// a phone's bar has no room for them beside the file's name, and with the sides put away
+	// there is nowhere to style what they add: a phone looks, presents and comments
+	tools: {
+		display: { default: "flex", [NARROW]: "none" },
+		alignItems: "center",
+		gap: 2,
+		paddingInlineEnd: 8,
+	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	// beside the canvas; on a phone over it, edge to edge, until Comments is pressed again
 	comments: {
