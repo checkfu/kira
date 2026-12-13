@@ -75,8 +75,6 @@ export default defineConfig({
 									"@kira/server/**",
 									"@kira/door",
 									"@kira/door/**",
-									"@kira/connector",
-									"@kira/connector/**",
 								],
 								message: "An app imports the board and wire, never another app.",
 							},
