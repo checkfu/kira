@@ -106,7 +106,7 @@ const unnamed = (doc: {
 
 /**
  * A doc just made waits for its name: its title takes the keyboard with the made-up name selected,
- * so the first thing typed names it. Only when the keyboard is nowhere else: a field someone is
+ * so the first thing typed names it, and Enter goes on to the text. Only when the keyboard is nowhere else: a field someone is
  * already in keeps it.
  */
 const NameFirst = Mount.make(
@@ -124,6 +124,19 @@ const NameFirst = Mount.make(
 				node.focus({ preventScroll: true })
 				node.select()
 			}
+			// Enter ends the name and goes on to the text: the name is kept as the field is left,
+			// and a name has one line
+			node.addEventListener("keydown", (event) => {
+				if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
+					return
+				}
+				event.preventDefault()
+				node.blur()
+				node
+					.closest("main")
+					?.querySelector<HTMLElement>("[data-editor]")
+					?.focus({ preventScroll: true })
+			})
 		}).pipe(Effect.as(Component.noop)),
 )
 
