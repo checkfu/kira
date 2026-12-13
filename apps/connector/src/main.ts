@@ -21,14 +21,16 @@ import type { Kept } from "./SignIn.ts"
  * The Kira connector: the small program a person runs on a computer to let
  * Kira show and steer the coding sessions there.
  *
- *   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>]
- *   kira-connector run [--dir <folder>]
+ *   kira-connector connect <kira's door address> [--dir <folder>] [--name <name>] [models]
+ *   kira-connector run [--dir <folder>] [models]
  *   kira-connector folder "<project name>" <folder>
  *
  * `connect` signs this machine in, then runs. `run` uses the sign-in kept
  * from before. Sessions start in `--dir`, or the folder this was run from.
  * `folder` keeps a folder on this machine for one project: sessions filed
  * under it start there, and nowhere else if that folder is ever gone.
+ * `--claude-model <model>` and `--codex-model <model>` start that tool on that
+ * model here, a cheaper one say; left out, each tool picks its own.
  *
  * The coding agents run here, as the person, on the sign-ins already on
  * this machine. Kira is never given one. herdr-core keeps the terminals, so
@@ -36,8 +38,8 @@ import type { Kept } from "./SignIn.ts"
  */
 
 const USAGE = `Usage:
-  kira-connector connect <kira's door address> [--dir <folder>] [--name <name>]
-  kira-connector run [--dir <folder>]
+  kira-connector connect <kira's door address> [--dir <folder>] [--name <name>] [--claude-model <model>] [--codex-model <model>]
+  kira-connector run [--dir <folder>] [--claude-model <model>] [--codex-model <model>]
   kira-connector folder "<project name>" <folder>`
 
 const NOT_CONNECTED =
@@ -53,8 +55,18 @@ const flag = (args: ReadonlyArray<string>, name: string) => {
 
 const now = Clock.currentTimeMillis
 
+/** Each coding tool's command where a model was named for it; the others keep their usual one. */
+const commandsOf = (args: ReadonlyArray<string>): Record<string, ReadonlyArray<string>> => {
+	const claude = flag(args, "--claude-model")
+	const codex = flag(args, "--codex-model")
+	return {
+		...(claude === undefined ? {} : { "claude-code": ["claude", "--model", claude] }),
+		...(codex === undefined ? {} : { codex: ["codex", "--model", codex] }),
+	}
+}
+
 /** Holds the line to Kira, dialing again whenever it goes. */
-const hold = (signedIn: Kept, cwd: string) =>
+const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArray<string>>) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
 		let kept = signedIn
@@ -69,6 +81,7 @@ const hold = (signedIn: Kept, cwd: string) =>
 			}
 			const bridge = yield* makeBridge(core, kiraOf(kept), {
 				cwd,
+				commands,
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
 				log: (line) => Console.log(line),
 			})
@@ -94,6 +107,7 @@ const hold = (signedIn: Kept, cwd: string) =>
 const main = Effect.gen(function* () {
 	const [command, ...args] = process.argv.slice(2)
 	const cwd = resolve(flag(args, "--dir") ?? process.cwd())
+	const commands = commandsOf(args)
 	if (command === "connect") {
 		const [address] = args
 		if (address === undefined || address.startsWith("--")) {
@@ -106,7 +120,7 @@ const main = Effect.gen(function* () {
 			...(name === undefined ? {} : { name }),
 		})
 		yield* Console.log(`Signed in. Kept in ${keptPath()}.`)
-		return yield* hold(kept, cwd)
+		return yield* hold(kept, cwd, commands)
 	}
 	if (command === "folder") {
 		const [name, path] = args
@@ -145,7 +159,7 @@ const main = Effect.gen(function* () {
 		if (Option.isNone(kept)) {
 			return yield* Console.error(NOT_CONNECTED)
 		}
-		return yield* hold(kept.value, cwd)
+		return yield* hold(kept.value, cwd, commands)
 	}
 	return yield* Console.error(USAGE)
 }).pipe(

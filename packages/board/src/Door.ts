@@ -202,12 +202,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 		}
 		if (command === "CodeStart") {
-			// It starts the person's own tool on their machine, so it waits for that person
-			// unless they said this agent need not ask; and always when its words may be from
-			// outside, or it has started many today.
+			// It runs for its person, on the workspace's model keys or as their own tool on their
+			// machine, so it waits for that person unless they said this agent need not ask; and
+			// always when its words may be from outside, or it has started many today.
 			const given = decode(Acts.CodeStart.input, input)
 			// on the host there is no machine; what is said of where it runs follows from that
-			const machine = onHost(given) ? undefined : machineFor(actor.for, given.machine)
+			const tool = onHost(given)
+			const machine = tool === null ? undefined : machineFor(actor.for, given.machine)
 			const issue = given.issue === undefined ? undefined : findIssue(given.issue)
 			// the project named, or the one its issue is in
 			const project =
@@ -274,11 +275,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 										? []
 										: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
 								]
-							: [
-									`Machine: ${machine.name}`,
-									`Tool: ${given.harness}`,
-									`Folder: the machine's own`,
-								]),
+							: [`Machine: ${machine.name}`, `Tool: ${tool ?? ""}`, `Folder: the machine's own`]),
 						...(project === undefined ? [] : [`Project: ${project.title}`]),
 						...(issue === undefined
 							? []
@@ -744,14 +741,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 				(held.command === "CodeStart" || held.command === "CodeSay") &&
 				actor.by !== approval.for
 			) {
-				// it starts that person's own tool on their machine: the yes, and the no, are theirs
+				// it runs for that person, as them: the yes, and the no, are theirs
 				const whose =
 					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
 				throw refusal(
 					"NotYours",
 					held.command === "CodeSay"
 						? `Only ${whose} can answer this: it speaks in their coding session.`
-						: `Only ${whose} can answer this: it runs on their machine.`,
+						: `Only ${whose} can answer this: it starts a coding session for them.`,
 				)
 			}
 			if (held.command === STEP_HELD) {

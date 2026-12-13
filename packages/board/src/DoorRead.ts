@@ -609,7 +609,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
-				// how its machine last said it stands; null before its terminal started
+				// how its agent stood when the host, or its machine, was last heard; null before it started
 				state: stateIn(session.life),
 				machine:
 					board.machines

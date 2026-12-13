@@ -2323,7 +2323,7 @@ describe("the door", () => {
 			const said = (
 				input: {
 					readonly prompt: string
-					readonly harness: string
+					readonly harness?: string
 					readonly machine?: string
 					readonly model?: string
 				},
@@ -2340,6 +2340,17 @@ describe("the door", () => {
 				],
 			)
 			assert.strictEqual(said({ prompt: "Go", harness: "codex", model: "sonnet" })?.tag, "BadInput")
+			// a machine with no tool named: a start left to itself is for the host, so it is asked which
+			assert.deepStrictEqual(
+				[
+					said({ prompt: "Go", machine: "Studio" })?.tag,
+					said({ prompt: "Go", machine: "Studio" })?.message,
+				],
+				[
+					"BadInput",
+					"A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on Kira's host.",
+				],
+			)
 			// no host: the same words a screen is given, and nothing waits for a yes
 			const bare = door()
 			assert.deepStrictEqual(

@@ -1,5 +1,4 @@
 import type { Board } from "./Board.ts"
-import { HOSTED_HARNESS } from "./CodeSessions.ts"
 import type { Edit } from "./Body.ts"
 import { digestOf, marked } from "./Docs.ts"
 import type { Proposed } from "./Suggestions.ts"
@@ -387,9 +386,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						done: `Already working on this thread's ask in "${sitting.title}": ${call.link(`/code/${sitting.id}`)}. Say more to it with CodeSay; once it ends, asking here starts another.`,
 					}
 				}
-				// asked of the finders, which refuse what does not go together; the harness then says which
-				onHost(given)
-				if (given.harness === HOSTED_HARNESS) {
+				// asked of the finders, which refuse what does not go together: the host, or a machine's tool
+				const tool = onHost(given)
+				if (tool === null) {
 					// whoever holds the board asks the host for its run, as for one started on a screen
 					const hostedSession = board.code.host(
 						{
@@ -419,7 +418,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						title: given.title ?? titleOfPrompt(given.prompt),
 						project,
 						machine: machine.id,
-						harness: given.harness,
+						harness: tool,
 						prompt: given.prompt,
 					},
 					call.actor,

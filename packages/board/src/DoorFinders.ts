@@ -53,41 +53,46 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		return found
 	}
 	/**
-	 * Whether a start is for the agents' host: its harness says so. What does
-	 * not go together is refused in words, never guessed: a machine with the
-	 * host's harness, a model with a machine's tool, the host where there is none.
+	 * Where a start runs: on the agents' host (null), or on a machine, with the coding tool
+	 * to start there. Left to itself a start is for the host, as it has been: only one that
+	 * names a machine, or a machine's tool, runs on one. What does not go together is refused
+	 * in words, never guessed: a machine with the host's harness or with no tool, a model or
+	 * an issue with a machine's tool, the host where there is none.
 	 */
-	const onHost = (given: {
-		readonly harness: string
+	const onHost = <Harness extends string>(given: {
+		readonly harness?: Harness | undefined
 		readonly machine?: string | undefined
 		readonly model?: string | undefined
 		readonly issue?: string | undefined
-	}): boolean => {
-		if (given.harness !== HOSTED_HARNESS) {
+	}): Exclude<Harness, typeof HOSTED_HARNESS> | null => {
+		const harness = given.harness
+		if (harness !== undefined && harness !== HOSTED_HARNESS) {
 			if (given.issue !== undefined) {
 				throw refusal(
 					"BadInput",
-					`An issue is for a session on Kira's host (harness ${HOSTED_HARNESS}). On a machine, say what to do in the prompt.`,
+					`An issue is for a session on Kira's host (leave harness out). On a machine, say what to do in the prompt.`,
 				)
 			}
 			if (given.model !== undefined) {
 				throw refusal(
 					"BadInput",
-					`A model is for a session on Kira's host (harness ${HOSTED_HARNESS}). On a machine its coding tool picks its own: leave model out.`,
+					`A model is for a session on Kira's host (leave harness out). On a machine its coding tool picks its own: leave model out.`,
 				)
 			}
-			return false
+			return harness as Exclude<Harness, typeof HOSTED_HARNESS>
 		}
 		if (given.machine !== undefined) {
 			throw refusal(
 				"BadInput",
-				`Harness ${HOSTED_HARNESS} runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
+				harness === undefined
+					? "A session on a machine starts one of its coding tools: name it as the harness. Or leave machine out, for a session on Kira's host."
+					: `Harness ${HOSTED_HARNESS} runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
 			)
 		}
 		if (!hosted) {
 			throw refusal("Unavailable", NO_HOST)
 		}
-		return true
+		return null
 	}
 	/** The standing machine of this person that a start names: by id, by name, or their only one. */
 	const machineFor = (owner: string, named: string | undefined) => {
