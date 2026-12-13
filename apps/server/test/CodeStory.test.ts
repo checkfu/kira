@@ -1,5 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
+import { runIn } from "@kira/board/CodeSessions"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
@@ -97,37 +98,32 @@ describe("a coding session asked for in a channel", () => {
 				const [run] = host.asked()
 				assert.strictEqual(run?.kiraId, id)
 				assert.include(run?.text ?? "", "Fix the login bug")
-				// read as a page reads it, so this holds however the board keeps a session's life
+				// read as a page reads it
 				const life = Effect.map(api.CodeGet({ id }, asAda), (got) => got.session.life)
 				const placed = yield* life
-				assert.strictEqual(placed._tag === "Hosted" ? placed.run : "", run?.run)
+				assert.deepStrictEqual([placed._tag, runIn(placed)], ["Working", run?.run])
 				assert.isAbove(told, 0)
 
 				// the thread shows the session under the message that asked for it
 				const thread = yield* api.Thread({ homeType: "channel", home: "c1" }, asBea)
 				assert.deepStrictEqual(thread.find((message) => message.id === "m1")?.sessions, [id])
 
-				// the host says its agent is at work: the session stands working
+				// the agent stops to ask its person something: the session stands waiting, and goes on
 				host.moves(run?.run ?? "", {
-					turn: "working",
-					said: null,
-					asks: false,
+					turn: "ready",
+					said: "Which login page?",
+					asks: true,
 					at: START + 50 * MINUTE,
 				})
 				yield* clock.tend(START + HOUR + MINUTE)
-				const working = yield* life
-				assert.deepStrictEqual(working._tag === "Hosted" ? [working.standing, working.ended] : [], [
-					"working",
-					false,
-				])
+				assert.strictEqual((yield* life)._tag, "Waiting")
 				assert.deepStrictEqual(host.ended, [])
 
 				// the run ends on the host: the session is finished, and the host is not asked to end it
 				host.moves(run?.run ?? "", { turn: "ended", said: "Fixed.", asks: false })
 				const due = (yield* clock.nextDue(START + HOUR + MINUTE)) ?? 0
 				yield* clock.tend(due + 1)
-				const done = yield* life
-				assert.isTrue(done._tag === "Hosted" && done.ended)
+				assert.strictEqual((yield* life)._tag, "Ended")
 				assert.deepStrictEqual(host.ended, [])
 				assert.strictEqual(yield* clock.nextDue(due + 1), null)
 
