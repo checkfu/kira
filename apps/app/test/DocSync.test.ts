@@ -291,6 +291,8 @@ const typing = (
 	index: number,
 	words: string,
 	added: ReadonlyArray<Block> = [],
+	/** what else the reader did to the blocks: one taken out, one made another kind */
+	shaped: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block> = (blocks) => blocks,
 ) => {
 	const doc = board.docs.get("d")
 	const page = drawn(held.items)
@@ -313,10 +315,10 @@ const typing = (
 				site: SITE,
 			},
 			model: {
-				blocks: [
+				blocks: shaped([
 					...page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
 					...added,
-				],
+				]),
 				held,
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
@@ -510,6 +512,180 @@ describe("typing while someone else saves the whole text", () => {
 			board.docs.get("d")?.text,
 			"One, by a bot.\n\nTwo.\n\nAdded by the reader.\n",
 		)
+	})
+})
+
+describe("what the reader did to a block in a save that met newer words", () => {
+	it("a block the reader took out stays out, and goes from the board with the next save", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		// someone else saves the whole text behind the page, with other words for another block
+		const doc = board.docs.get("d")
+		board.docs.save(
+			"d",
+			doc?.body ?? "",
+			"One, by a bot.\n\nTwo.\n\nThree.\n",
+			person(BEA, 50),
+			"door",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, held, 0, "One.", [], (blocks) => blocks.filter((_, at) => at !== 1)),
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// the other's words are read, and the block the reader took out has not come back
+			yield* page.expect(Locator.text("One, by a bot.")).toExist()
+			yield* page.expect(Locator.text("Three.")).toExist()
+			yield* page.expect(Locator.text("Two.")).toBeAbsent()
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, by a bot.\n\nThree.\n")
+	})
+
+	it("a block the reader took out comes back when the other changed its words: theirs are not lost unseen", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const doc = board.docs.get("d")
+		board.docs.save("d", doc?.body ?? "", "One.\n\nTwo, by a bot.\n", person(BEA, 50), "door")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, held, 0, "One.", [], (blocks) => blocks.filter((_, at) => at !== 1)),
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Two, by a bot.")).toExist()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One.\n\nTwo, by a bot.\n")
+	})
+
+	it("a paragraph made a heading shows once, as the heading, and reaches the board so", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const doc = board.docs.get("d")
+		board.docs.save("d", doc?.body ?? "", "One, by a bot.\n\nTwo.\n", person(BEA, 50), "door")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(
+				typing(board, held, 0, "One.", [], (blocks) =>
+					blocks.map((block, at) => (at === 1 ? { ...block, type: "heading1" as const } : block)),
+				),
+			)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("One, by a bot.")).toExist()
+			// the words are on the page once: the heading, with no paragraph of the same words beside it
+			yield* page.expect(Locator.text("Two.")).toHaveCount(1)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, by a bot.\n\n# Two.\n")
+	})
+})
+
+/** The board refusing every save until `mended`, as a line that is down would. `asked` counts the saves tried. */
+const down = (board: Board) => {
+	const line = { mended: false, asked: 0 }
+	const layer = EditDocBody.toLayer(
+		Effect.succeed(({ id, since, ops }) =>
+			Effect.suspend(() => {
+				line.asked += ops.length === 0 ? 0 : 1
+				return line.mended
+					? Effect.sync(() =>
+							board.docs.editBody(id, since, ops, person(BEA, 60), `down:${line.asked}`),
+						)
+					: Effect.fail(refusal("Unavailable", "The board could not be reached."))
+			}),
+		),
+	)
+	return { line, layer }
+}
+
+describe("a save that did not get through", () => {
+	it("goes again by itself, with nothing typed, and lands once the line is back", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const { line, layer: lineDown } = down(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 1)
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			line.mended = true
+			// nothing is typed, pressed or hidden
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), lineDown]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+	})
+
+	it("typed while it was on its way, the words still go by themselves after it fails", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const line = { mended: false }
+		const failing = EditDocBody.toLayer(
+			Effect.succeed(({ id, since, ops }) =>
+				Effect.sleep("3 seconds").pipe(
+					Effect.andThen(
+						Effect.suspend(() =>
+							line.mended
+								? Effect.sync(() => board.docs.editBody(id, since, ops, person(BEA, 60), "late"))
+								: Effect.fail(refusal("Unavailable", "The board could not be reached.")),
+						),
+					),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Saving…")).toExist()
+			const blocks = page.root.model()?.blocks ?? []
+			page.root.send(
+				DocBodyMessage.ChangedBlocks({
+					blocks: blocks.map((block, at) => (at === 1 ? retyped(block, "Two, typed.") : block)),
+				}),
+			)
+			yield* TestHost.settle
+			// the wait for typing to stop runs out while the save is on its way; then the save fails
+			yield* TestClock.adjust("3 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			line.mended = true
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), failing]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo, typed.\n")
 	})
 })
 
