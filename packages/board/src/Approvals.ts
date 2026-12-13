@@ -136,7 +136,11 @@ export const shownOf = (command: string, input: unknown): string => {
 	return [command, ...fields].join("\n")
 }
 
-export const makeApprovals = (sql: Sql) => {
+/**
+ * `beat` moves the workspace's pulse: a held command is no record, so asking for one and settling
+ * one say so to every screen that way.
+ */
+export const makeApprovals = (sql: Sql, beat: () => void = () => {}) => {
 	/** Questions nobody answered in time are over, and their held commands erased. */
 	const expire = (at: number) =>
 		sql.run(
@@ -214,6 +218,7 @@ export const makeApprovals = (sql: Sql) => {
 				asked.askedIn ?? null,
 				at,
 			)
+			beat()
 			const made = read(asked.id)
 			if (made === undefined) {
 				throw refusal("NotFound")
@@ -299,6 +304,10 @@ export const makeApprovals = (sql: Sql) => {
 				result,
 				id,
 			)
+			const [changed] = rows(sql, Schema.Struct({ n: Schema.Int }), "SELECT changes() AS n")
+			if ((changed?.n ?? 0) > 0) {
+				beat()
+			}
 		},
 
 		/** How many held commands of this bot's day a person approved and that ran. */

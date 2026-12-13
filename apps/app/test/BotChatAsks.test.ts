@@ -1,10 +1,12 @@
 import { person } from "@kira/board/Values"
-import { Clock, Effect, Schema } from "effect"
+import { Clock, Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { answerWords, ApprovalCards } from "../src/ApprovalCards.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -42,16 +44,20 @@ const TheAsks = Html.component({
 		ToastProvider(h, {
 			props: {},
 			view: () =>
-				ApprovalCards(h, {
-					key: "asks",
-					props: { whenNone: null, chat: { id: CHAT, bot: MAX } },
-					onEmit: {
-						Answered: ({ tell }) => {
-							told.push(tell)
-							return undefined
+				h.div.children(
+					// what listens to the workspace's pulse, as in the app
+					LiveIssues(h, { key: "live" }),
+					ApprovalCards(h, {
+						key: "asks",
+						props: { whenNone: null, chat: { id: CHAT, bot: MAX } },
+						onEmit: {
+							Answered: ({ tell }) => {
+								told.push(tell)
+								return undefined
+							},
 						},
-					},
-				}),
+					}),
+				),
 		}),
 })
 
@@ -113,5 +119,41 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			answerWords(approval ?? board.approvals.list(0, 1)[0]!, true, "Archived KIR-1."),
 			"I approved IssueArchive (It archives an issue.). Archived KIR-1. Carry on from there.",
 		)
+	})
+
+	// The same held command is a card in the Inbox too: answered there first, the chat's card
+	// shows it settled at its next read, and the bot is told nothing for it.
+	it("shows one answered in the Inbox as settled, and tells the bot nothing for it", async () => {
+		const { board, layer, pulse } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAsks, {})
+			const asks = HtmlLocator.role("region", { name: "Waiting for your yes" })
+			yield* page.expect(asks).toExist()
+			const now = yield* Clock.currentTimeMillis
+			board.approvals.settle("appr_mine", "denied", BEA, now, null)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(asks).toBeAbsent()
+			assert.deepStrictEqual(told, [])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("tells the bot a yes once, however often the cards are read while it is answered", async () => {
+		const { layer, pulse } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAsks, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Approve" }))
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(told.length, 1)
+			assert.match(told[0] ?? "", /^I approved IssueArchive \(It archives an issue\.\)\. /u)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

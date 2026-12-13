@@ -1,7 +1,7 @@
 import type { Approval as HeldCommand } from "@kira/board/Approvals"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema, Stream } from "effect"
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Option, Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -15,7 +15,6 @@ import {
 	GetMe,
 	People,
 	RefreshAll,
-	RefreshInbox,
 } from "./Kira.ts"
 import type { Actor } from "./Issue.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
@@ -67,9 +66,6 @@ export const answerWords = (approval: HeldCommand, yes: boolean, settled: string
 		? `I approved ${approval.command} (${approval.why}). ${settled} Carry on from there.`
 		: `I said no to ${approval.command} (${approval.why}): nothing ran. Go another way, or ask me what I'd rather.`
 
-/** How often a chat's held commands are read again while it is open: a held command moves no pulse. */
-const READ_EVERY = "5 seconds"
-
 const ApprovalCardsMessage = UiSchema.TaggedEnum({
 	Picked: { id: Schema.String, yes: Schema.Boolean },
 	Answered: {
@@ -79,7 +75,6 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 		/** what the bot is told in its chat, when the cards are a chat's */
 		tell: Schema.NullOr(Schema.String),
 	},
-	Ticked: {},
 	Refreshed: {},
 })
 
@@ -120,17 +115,6 @@ export const ApprovalCards = Html.component({
 	},
 }).make({
 	init: () => ({ outcome: null }),
-	subscriptions: ($) =>
-		$.props.chat === undefined
-			? []
-			: [
-					Subscription.make("chat-asks", $.props.chat.id, () =>
-						Stream.tick(READ_EVERY).pipe(
-							Stream.drop(1),
-							Stream.map(() => ApprovalCardsMessage.Ticked()),
-						),
-					),
-				],
 	update: ($, message) => {
 		const refresh = RefreshAll.make({}).pipe(Command.as(ApprovalCardsMessage.Refreshed()))
 		return ApprovalCardsMessage.match(message, {
@@ -179,10 +163,6 @@ export const ApprovalCards = Html.component({
 					? answered.run(refresh)
 					: answered.emit(ApprovalCardsEvents.Answered({ tell })).run(refresh)
 			},
-			Ticked: () =>
-				$.set($.model).run(
-					RefreshInbox.make({}).pipe(Command.as(ApprovalCardsMessage.Refreshed())),
-				),
 			Refreshed: () => $.model,
 		})
 	},
