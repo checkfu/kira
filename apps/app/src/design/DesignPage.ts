@@ -311,6 +311,14 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	RemovedFont: { family: Schema.String },
+	/** a picture was picked to fill the selected layer, to be stored first */
+	PickedFill: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	/** the picture was stored, or why not */
+	StoredFill: {
+		layer: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
 	TogglePicker: { prop: Schema.NullOr(Schema.String) },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
@@ -1378,6 +1386,52 @@ export const DesignPage = Html.component({
 					? $.evolve({ error: reason ?? "That font could not be stored." })
 					: edit([{ _tag: "SetFont", family, file: `/api/files/${file}` }]),
 			RemovedFont: ({ family }) => edit([{ _tag: "SetFont", family, file: null }]),
+			PickedFill: ({ name, type, uri }) => {
+				if (selected === undefined) {
+					return $.model
+				}
+				const layer = selected.id
+				return type.startsWith("image/")
+					? $.evolve({ error: null }).run(
+							AttachFiles.make({
+								homeType: "doc",
+								home: $.props.id,
+								files: [{ name, type, uri }],
+							}).pipe(
+								Command.match({
+									onSuccess: (stored) =>
+										DesignPageMessage.StoredFill({
+											layer,
+											file: stored[0]?.id ?? null,
+											reason: null,
+										}),
+									onFailure: (failure) =>
+										DesignPageMessage.StoredFill({
+											layer,
+											file: null,
+											reason: failureText(failure),
+										}),
+								}),
+							),
+						)
+					: $.evolve({ error: "Only a picture can fill a layer." })
+			},
+			StoredFill: ({ layer, file, reason }) =>
+				file === null
+					? $.evolve({ error: reason ?? "That picture could not be stored." })
+					: edit(
+							[
+								["background-image", `url("/api/files/${file}")`],
+								["background-size", "cover"],
+								["background-position", "center"],
+								["background-repeat", "no-repeat"],
+							].map(([prop = "", value = ""]) => ({
+								_tag: "SetStyle" as const,
+								layer,
+								prop,
+								value,
+							})),
+						),
 			Worded: ({ text, words }) => {
 				const layer = layers.find((each) => each.id === text)
 				return selected === undefined || layer === undefined
@@ -1872,6 +1926,7 @@ export const DesignPage = Html.component({
 								detached: () => DesignPageMessage.Detached(),
 								worded: (text, words) => DesignPageMessage.Worded({ text, words }),
 								fontPicked: (picked) => DesignPageMessage.PickedFont(picked),
+								fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
 								fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
