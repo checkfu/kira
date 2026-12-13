@@ -1,13 +1,25 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { ChangeWhiteboard, DocGet, failureText, Whiteboard } from "../Kira.ts"
+import {
+	ChangeWhiteboard,
+	DocGet,
+	failureText,
+	GetMe,
+	meOf,
+	People,
+	peopleOf,
+	Whiteboard,
+} from "../Kira.ts"
+import { personColor } from "../PersonColor.ts"
+import { PointAt, Presence } from "../PulseLine.ts"
 import { whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { Board } from "./Board.ts"
@@ -17,7 +29,20 @@ import { Board } from "./Board.ts"
 // scene is given back to the canvas once nothing of this person's is on its way and the scene
 // read is at least as new as their last step.
 
+/** A place on the board, in its own measure. */
+const Spot = Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
+
+const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
+
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
+	/** where this person points on the board; null off it */
+	Aimed: { at: Schema.NullOr(Spot) },
+	/** that was said to the others */
+	Said: {},
+	/** where another page here points */
+	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
+	/** who has this whiteboard open */
+	Here: { people: Schema.Array(Schema.String) },
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 	/** a call came back: the board's count after it, or the reason it was refused */
@@ -25,6 +50,7 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
 	notice: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12, maxWidth: 360 },
 })
@@ -46,6 +72,10 @@ export const WhiteboardPage = Html.component({
 		/** the board's count after this person's last step that was taken */
 		taken: Schema.Int,
 		error: Schema.NullOr(Schema.String),
+		/** who has this whiteboard open, by email */
+		here: Schema.Array(Schema.String),
+		/** where each other page here points */
+		points: Schema.Array(Schema.Struct({ from: Schema.String, tab: Schema.Finite, at: Spot })),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
 	}),
@@ -53,13 +83,29 @@ export const WhiteboardPage = Html.component({
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },
+		me: { query: GetMe, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
+	subscriptions: ($) => [
+		Subscription.make("points", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
+			).pipe(Stream.map((point) => WhiteboardPageMessage.PointedBy(point))),
+		),
+		Subscription.make("here", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
+			).pipe(Stream.map((people) => WhiteboardPageMessage.Here({ people }))),
+		),
+	],
 	init: () => ({
 		waiting: [],
 		sending: false,
 		taken: 0,
 		error: null,
+		here: [],
+		points: [],
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
 	}),
 	update: ($, message) => {
@@ -74,6 +120,25 @@ export const WhiteboardPage = Html.component({
 				),
 			)
 		return WhiteboardPageMessage.match(message, {
+			Aimed: ({ at }) =>
+				$.set($.model).run(
+					PointAt.make({ id: $.props.id, at }).pipe(Command.as(WhiteboardPageMessage.Said())),
+				),
+			Said: () => $.model,
+			PointedBy: ({ from, tab, at }) => {
+				const spot = Option.getOrNull(readSpot(at))
+				return $.evolve({
+					points: (points) => [
+						...points.filter((point) => !(point.from === from && point.tab === tab)),
+						...(spot === null ? [] : [{ from, tab, at: spot }]),
+					],
+				})
+			},
+			Here: ({ people }) =>
+				$.evolve({
+					here: [...people],
+					points: (points) => points.filter((point) => people.includes(point.from)),
+				}),
 			Changed: ({ changes }) => {
 				const read = asBoardChanges(changes)
 				if (Option.isNone(read)) {
@@ -100,12 +165,30 @@ export const WhiteboardPage = Html.component({
 		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
 		const board = Option.getOrUndefined(AsyncResult.value(h.queries.board))
 		const shapes = (board?.shapes ?? []).flatMap((shape) => Option.toArray(drawable(shape)))
+		// the others who have this whiteboard open, by name; this person's own tabs are not others
+		const mine = meOf(h.queries.me)?.email
+		const nameOf = (email: string) =>
+			peopleOf(h.queries.people).find((person) => person.email === email)?.name ?? email
+		const others = model.here
+			.filter((email) => email !== mine)
+			.map((email) => ({ id: email, name: nameOf(email) }))
 		return Page(
 			h,
 			{
 				trail: [
 					{ label: "Whiteboards", href: whiteboardsHref() },
 					{ label: file?.title ?? "Whiteboard" },
+				],
+				actions: [
+					others.length > 0 &&
+						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
+							others.map((who) =>
+								h.span
+									.key(who.id)
+									.attrs({ title: who.name })
+									.children(Avatar(h, who, 20)),
+							),
+						),
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(
@@ -118,10 +201,19 @@ export const WhiteboardPage = Html.component({
 							mark: board.mark,
 							// a read from before this person's last step is not the board's scene yet
 							sending: model.sending || board.mark < model.taken,
+							peers: model.points.map((point) => ({
+								id: `${point.from}:${point.tab}`,
+								name: nameOf(point.from),
+								color: personColor(point.from),
+								cursor: point.at,
+							})),
 							locked: file?.archived === true,
 							prefix: model.prefix,
 						},
-						onEmit: (event) => WhiteboardPageMessage.Changed({ changes: event.changes }),
+						onEmit: (event) =>
+							event._tag === "Changed"
+								? WhiteboardPageMessage.Changed({ changes: event.changes })
+								: WhiteboardPageMessage.Aimed({ at: event.at }),
 					}),
 				model.error !== null &&
 					h.div
