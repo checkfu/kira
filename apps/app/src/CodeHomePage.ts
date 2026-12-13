@@ -6,7 +6,7 @@ import { AsyncResult } from "effect/reactivity"
 import { branchOf } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
 import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
-import { DISPLAY, pullsBySession, rowOf } from "./CodeRows.ts"
+import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { StartAfter, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
@@ -33,6 +33,9 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // Code home: asks what to build, in a project or on its own, and starts it (see CodeStart.ts);
 // under it, your latest sessions.
 
+/** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
+const NARROW_SHELL = "@container shell (max-width: 639px)"
+
 const styles = stylex.create({
 	gone: { margin: 0, marginBlockEnd: space.sm, fontSize: font.sm, color: color.muted },
 	home: {
@@ -45,6 +48,8 @@ const styles = stylex.create({
 		gap: space.xl,
 		minHeight: "100%",
 		paddingInline: space.xl,
+		// room over the headline when the page starts at the top
+		paddingBlockStart: space.xl,
 		paddingBlockEnd: "12vh",
 	},
 	headline: {
@@ -55,7 +60,10 @@ const styles = stylex.create({
 		letterSpacing: "-0.01em",
 	},
 	column: { width: "100%", maxInlineSize: 720 },
-	recent: { maxBlockSize: "40vh", overflow: "auto" },
+	listed: { maxBlockSize: "40vh", overflow: "auto" },
+	// the sidebar lists every session beside this page: twice is once too many. Only where the
+	// shell is narrow and the sidebar is put away, as on a phone, are the latest listed here
+	recent: { display: { default: "none", [NARROW_SHELL]: "block" } },
 })
 
 const CodeHomeMessage = UiSchema.TaggedEnum({
@@ -64,6 +72,12 @@ const CodeHomeMessage = UiSchema.TaggedEnum({
 	RequestedOpen: { id: Schema.String },
 	Navigated: {},
 })
+
+/** A row was opened: the session its address names. */
+const opened = (href: string) => {
+	const id = /^\/code\/([^/]+)$/u.exec(href)?.[1]
+	return id === undefined ? undefined : CodeHomeMessage.RequestedOpen({ id })
+}
 
 /** How many of your latest sessions home lists under the composer. */
 const RECENT = 6
@@ -129,18 +143,20 @@ export const CodeHome = Html.component({
 				() => [],
 			),
 		)
-		const recent = mine
-			.filter((s) => !s.archived && (model.project === null || s.project === model.project))
+		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
+		const listed = mine.filter(
+			(s) => !s.archived && (model.project === null || s.project === model.project),
+		)
+		const row = (s: (typeof listed)[number]) => rowOf(s, now, undefined, machines, pulls.get(s.id))
+		const waits = (s: (typeof listed)[number]) =>
+			waitsOnReader(standingOf(s, false, pulls.get(s.id)))
+		// what waits on the person comes first, all of it: it is why they would open one now
+		const waiting = listed.filter(waits).map(row)
+		// the rest is the sidebar's to list; here only where the sidebar is put away, on a phone
+		const recent = listed
+			.filter((s) => !waits(s))
 			.slice(0, RECENT)
-			.map((s) =>
-				rowOf(
-					s,
-					now,
-					undefined,
-					Option.getOrElse(AsyncResult.value(h.queries.machines), () => []),
-					pulls.get(s.id),
-				),
-			)
+			.map(row)
 		return h.div.attrs(sx(styles.home)).children(
 			h.h1
 				.attrs(sx(styles.headline))
@@ -199,32 +215,54 @@ export const CodeHome = Html.component({
 						}),
 					}),
 				),
-			recent.length > 0 &&
-				h.div.attrs(sx(styles.column, styles.recent)).children(
-					WorkspaceList(h, {
-						key: "recent",
-						props: {
-							label: "Recent sessions",
-							groups: [
-								{
-									id: "recent",
-									name: "Recent",
-									workspaces: recent,
-									collapsed: false,
-									readOnly: true,
-								},
-							],
-							display: DISPLAY,
-							agentId: "code-recent",
-						},
-						onEmit: only({
-							RequestedOpen: ({ href }) => {
-								const id = /^\/code\/([^/]+)$/u.exec(href)?.[1]
-								return id === undefined ? undefined : CodeHomeMessage.RequestedOpen({ id })
+			waiting.length > 0 &&
+				h.div
+					.key("waiting")
+					.attrs(sx(styles.column, styles.listed))
+					.children(
+						WorkspaceList(h, {
+							key: "waiting",
+							props: {
+								label: "Sessions waiting on you",
+								groups: [
+									{
+										id: "waiting",
+										name: "Waiting on you",
+										workspaces: waiting,
+										collapsed: false,
+										readOnly: true,
+									},
+								],
+								display: DISPLAY,
+								agentId: "code-waiting",
 							},
+							onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
 						}),
-					}),
-				),
+					),
+			recent.length > 0 &&
+				h.div
+					.key("recent")
+					.attrs(sx(styles.column, styles.listed, styles.recent))
+					.children(
+						WorkspaceList(h, {
+							key: "recent",
+							props: {
+								label: "Recent sessions",
+								groups: [
+									{
+										id: "recent",
+										name: "Recent",
+										workspaces: recent,
+										collapsed: false,
+										readOnly: true,
+									},
+								],
+								display: DISPLAY,
+								agentId: "code-recent",
+							},
+							onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
+						}),
+					),
 		)
 	},
 })

@@ -227,9 +227,14 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(HtmlLocator.role("list", { name: "Files this session changed" }))
 				.toBeAbsent()
-			// how it lands: its branch is on its machine, with the two commands to run there
+			// how it lands is not said under a terminal that is still open: it would take its room
+			const lands = HtmlLocator.role("status", { name: "How it lands" })
+			yield* page.expect(lands).toBeAbsent()
+			yield* page.click(open)
+			// once, over the files: its branch is on its machine, with the two commands to run there
+			yield* page.expect(lands).toHaveCount(1)
 			yield* page
-				.expect(HtmlLocator.role("status", { name: "How it lands" }))
+				.expect(lands)
 				.toHaveText(
 					/Its work is on branch kira\/code_one on its machine\. Kira never pushes from a person's machine.*git -C '\/Users\/bea\/\.config\/kira\/worktrees\/shop-code_one' push -u origin kira\/code_one.*gh pr create --fill --head kira\/code_one/su,
 				)
@@ -238,7 +243,6 @@ describe("A session on a machine, on the session page", () => {
 				.expect(HtmlLocator.role("button", { name: "Copy the pull request command" }))
 				.toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Open a pull request" })).toBeAbsent()
-			yield* page.click(open)
 			for (const name of [
 				"src/login.ts, changed",
 				"src/session.ts, renamed from src/sess.ts",
@@ -419,6 +423,46 @@ describe("A session on a machine, on the session page", () => {
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(housed.layer), Effect.runPromise)
+	})
+
+	it("once its terminal is over, says Changes has the way to push its work, where it is said once", async () => {
+		const over = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.housed(
+				"code_one",
+				{
+					_tag: "Worktree",
+					path: "/Users/bea/.config/kira/worktrees/shop-code_one",
+					branch: "kira/code_one",
+					base: "0123456789abcdef0123456789abcdef01234567",
+				},
+				person(BEA, 3),
+			)
+			board.code.worked(
+				"code_one",
+				{
+					files: [{ path: "src/login.ts", kind: "changed", lines: { added: 12, removed: 3 } }],
+					more: 0,
+				},
+				person(BEA, 4),
+			)
+			board.code.told("code_one", "ended", person(BEA, 5), 5)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const lands = HtmlLocator.role("status", { name: "How it lands" })
+			// under what it showed: where the way to push it is, not its branch again
+			yield* page.expect(lands).toBeAbsent()
+			yield* page
+				.expect(
+					Locator.text(
+						"This session ended with its terminal. Changes says how to push its work and open a pull request.",
+					),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /^Changes, 1 file/u }))
+			yield* page.expect(lands).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(over.layer), Effect.runPromise)
 	})
 
 	it("once its terminal is over, shows what it showed last where the terminal was, read only", async () => {

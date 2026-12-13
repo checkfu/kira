@@ -204,6 +204,17 @@ export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): St
 	}
 }
 
+/**
+ * Whether a session of the reader's own waits on them: its agent asks or rests with something
+ * to read, its start failed and is theirs to try again, or its pull request's checks fail.
+ * The rest goes on, or is over, without them.
+ */
+export const waitsOnReader = (standing: Standing): boolean =>
+	standing === "needs_you" ||
+	standing === "ready_for_you" ||
+	standing === "not_started" ||
+	standing === "checks_failed"
+
 /** A standing's mark and words; someone else's that waits on them says who. */
 export const shownAs = (
 	standing: Standing,

@@ -280,6 +280,8 @@ describe("A hosted session's page", () => {
 			})
 			yield* page.expect(where).toHaveAttribute("href", "https://github.com/acme/web")
 			yield* page.expect(where).toHaveText("acme/web · kira/code_one")
+			// its repository is named once in its header
+			yield* page.expect(HtmlLocator.role("link", { name: /acme\/web/u })).toHaveCount(1)
 			yield* page.expect(Locator.text("Sonnet")).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -462,6 +464,9 @@ describe("A hosted session's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Carries on from Fix the login bug" }))
 				.toHaveAttribute("href", "/code/code_zero")
+			// its prompt is what its person asked: not the lines Kira told it of the earlier one
+			yield* page.expect(Locator.text("Fix the login bug")).toExist()
+			yield* page.expect(Locator.text("This carries on from an earlier session")).toBeAbsent()
 			yield* page.expect(carry).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
