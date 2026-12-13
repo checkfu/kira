@@ -46,6 +46,7 @@ import { answerFor } from "./Answered.ts"
  *   POST /machine/placed     { session, terminal }: the machine started its terminal
  *   POST /machine/told       { session, state, why? }: how the session's coding agent stands,
  *                            and with "ended" before a terminal, why it could not start
+ *   POST /machine/housed     { session, place }: where on the machine it works
  *
  * A machine is connected in Kira the first time its sign-in is used: the
  * door names it, its owner and what it called itself, and the board makes
@@ -205,6 +206,13 @@ export const makeMachineRoutes = (board: Board) => {
 						return {
 							state: stateIn(board.code.told(session, state, person(owner, at), at, why).life),
 						}
+					}),
+				),
+			housed: ({ payload: { session, place } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					asked(() => {
+						own(session, machine)
+						return { place: board.code.housed(session, place, person(owner, at)).place }
 					}),
 				),
 		}),

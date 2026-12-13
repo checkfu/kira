@@ -1,4 +1,4 @@
-import type { SessionState, StartFailed } from "@kira/wire/MachineApi"
+import type { SessionPlace, SessionState, StartFailed } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Effect from "effect/Effect"
@@ -9,6 +9,7 @@ import * as Schedule from "effect/Schedule"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
+import type { Places } from "./Places.ts"
 
 /**
  * The bridge: what the connector does between Kira and herdr-core.
@@ -54,6 +55,8 @@ export interface Kira {
 		/** with "ended" for a session that never got its terminal: why it could not start */
 		why?: StartFailed,
 	) => Effect.Effect<void, KiraError>
+	/** Where on this machine a session works. A Kira built before it could be said answers 404. */
+	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
 }
 
 /** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
@@ -118,6 +121,8 @@ export interface BridgeOptions {
 	readonly commands?: Record<string, ReadonlyArray<string>>
 	/** The folder this machine keeps for a project, if it keeps one. */
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
+	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
+	readonly places?: Places
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -135,6 +140,23 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 		const files = yield* FileSystem.FileSystem
 		/** Whether a folder is there. One that cannot be looked at is not. */
 		const there = (path: string) => Effect.orElseSucceed(files.exists(path), () => false)
+
+		const { places } = options
+		/**
+		 * Says a session's place to Kira. A place Kira will never take (it was built before
+		 * places, or no longer has the session) is not said again; one it could not be
+		 * reached for is said at the next reading.
+		 */
+		const house = (session: string, place: SessionPlace) =>
+			kira.housed(session, place).pipe(
+				Effect.matchEffect({
+					onSuccess: () => places?.said(session, place) ?? Effect.void,
+					onFailure: (error) =>
+						error.status === 404 || error.status === 400
+							? (places?.said(session, place) ?? Effect.void)
+							: Effect.void,
+				}),
+			)
 
 		/** Start a terminal for every session that waits for one. One at a time, so none starts twice. */
 		const reconcile = one
@@ -163,11 +185,16 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								? undefined
 								: yield* options.folderOf(session.project.id)
 						const folder = kept ?? options.cwd
+						// in a worktree and on a branch of its own, where the folder is a repository
+						const housed =
+							places === undefined
+								? { place: { _tag: "Folder", path: folder } as const, cwd: folder }
+								: yield* places.house(session.id, folder)
 						const started = yield* Effect.result(
 							core.run({
 								// the agent starts on the person's first words, as if typed at its prompt
 								argv: typeof session.prompt === "string" ? [...argv, session.prompt] : argv,
-								cwd: folder,
+								cwd: housed.cwd,
 								labels: { [SESSION_LABEL]: session.id },
 								keep: true,
 							}),
@@ -183,13 +210,18 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 								: started.failure.kind === "spawn_failed"
 									? "tool_missing"
 									: "other"
+							// a worktree made for a session that never started holds nothing: it goes
+							yield* places?.settle(session.id) ?? Effect.void
 							yield* kira.told(session.id, "ended", why)
 							continue
 						}
 						const terminal = started.success
 						yield* kira.placed(session.id, terminal.address)
+						yield* house(session.id, housed.place)
 						yield* log(
-							`Started ${session.harness} for "${session.title}" in ${terminal.address}, in ${folder}${
+							`Started ${session.harness} for "${session.title}" in ${terminal.address}, in ${housed.cwd}${
+								housed.place._tag === "Worktree" ? ` on ${housed.place.branch}` : ""
+							}${
 								kept === undefined ? "" : ` (kept for ${session.project?.title ?? "its project"})`
 							}`,
 						)
@@ -201,6 +233,30 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						const session = sessions.find((each) => each.id === id)
 						if (session !== undefined && session.terminal === null) {
 							yield* kira.placed(session.id, terminal.address)
+						}
+					}
+					// a worktree whose terminal is over is removed if nothing was left in it, and kept
+					// otherwise; then Kira is told every place it has not taken
+					if (places !== undefined) {
+						const going = new Set(
+							terminals.flatMap((terminal) =>
+								stateOf(terminal) === "ended" ? [] : (terminal.labels?.[SESSION_LABEL] ?? []),
+							),
+						)
+						for (const session of yield* places.open) {
+							if (!going.has(session)) {
+								const place = yield* places.settle(session)
+								if (place?._tag === "Worktree") {
+									yield* log(
+										`Kept the work of a session that ended, in ${place.path} on ${place.branch}`,
+									)
+								}
+							}
+						}
+						for (const { session, place } of yield* places.unsaid) {
+							if (sessions.some((each) => each.id === session)) {
+								yield* house(session, place)
+							}
 						}
 					}
 					// how each stands, where the board has not heard it

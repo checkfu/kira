@@ -99,6 +99,7 @@ It prints an address to open in a browser; you sign in and say yes, and the mach
 
 - Sessions start in the folder the connector was run from, or the one named with `--dir <folder>`. `--name <name>` names the machine.
 - `bun apps/connector/src/main.ts folder "<project name>" <folder>` keeps a folder on that machine for one project: its sessions start there.
+- Where that folder is a git repository, each session works in a worktree of its own, on a branch named `kira/<session id>` that begins at the folder's current commit, so two sessions never write over each other or in your own checkout. The worktrees are kept beside the connector's sign-in (`~/.config/kira/worktrees`). When a session ends having changed and committed nothing, its worktree and branch are removed; otherwise both are kept and the session's page says where. Files git ignores do not count as changes. Nothing is pushed. A folder that is not a repository is worked in as it is.
 - `--claude-model <model>` and `--codex-model <model>` start that tool on that model, a cheaper one say. Left out, each tool picks its own.
 - A machine's session shows its terminal in Kira, and only you can type in it. A tool's own questions appear there and wait for you: Claude Code asks whether it trusts a folder the first time it runs in it. The session ends when its terminal does.
 - One computer holds one sign-in at a time (`~/.config/kira/machine.json`). Connecting it to another Kira replaces the first.

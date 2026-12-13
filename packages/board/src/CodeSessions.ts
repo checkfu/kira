@@ -1,5 +1,11 @@
-import { MachineTool, SessionState, StartFailed, TerminalAddress } from "./MachineWords.ts"
-import { Effect, Schema, SchemaTransformation } from "effect"
+import {
+	MachineTool,
+	SessionPlace,
+	SessionState,
+	StartFailed,
+	TerminalAddress,
+} from "./MachineWords.ts"
+import { Effect, Option, Schema, SchemaTransformation } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
 import type { HomeType } from "./Messages.ts"
@@ -449,6 +455,8 @@ export const CodeSession = Schema.Struct({
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
 	endedWhy: Schema.NullOr(EndedWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Where on its machine it works, once the machine has said; null on the host, and before. */
+	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -517,12 +525,14 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	failure: Schema.NullOr(HostedStartFailed),
 	archived: Flag,
 	reviewed: Flag,
+	/** as JSON */
+	place: Schema.NullOr(Schema.String),
 })
 const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, reviewed, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, reviewed, place, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -636,6 +646,12 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 })
 
 /** A row as a session: every row has a life. */
+const readPlace = Schema.decodeUnknownOption(Schema.fromJsonString(SessionPlace))
+const writePlace = Schema.encodeSync(Schema.fromJsonString(SessionPlace))
+/** The place a row keeps; one that cannot be read as a place is none. */
+const placeIn = (kept: string | null): SessionPlace | null =>
+	kept === null ? null : Option.getOrNull(readPlace(kept))
+
 const sessionOf = <R extends typeof ListedRow.Type>({
 	terminal,
 	state,
@@ -645,7 +661,15 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 	...row
 }: R) => {
 	const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
-	return [{ ...row, life, archived: row.archived === 1, reviewed: row.reviewed === 1 }]
+	return [
+		{
+			...row,
+			life,
+			archived: row.archived === 1,
+			reviewed: row.reviewed === 1,
+			place: placeIn(row.place),
+		},
+	]
 }
 export const makeCodeSessions = (
 	sql: Sql,
@@ -1226,6 +1250,26 @@ export const makeCodeSessions = (
 				case "Idle":
 				case "Ended":
 					break
+			}
+			return existing(id)
+		},
+
+		/**
+		 * Its machine says where on its disk it works: the folder, a worktree of its own, or
+		 * that its empty worktree was removed. A reading, as `told` is: kept on the session,
+		 * no history. Said at any time in its life, since what is kept is known only at its end.
+		 */
+		housed: (id: string, place: SessionPlace, actor: Actor): CodeSession => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			// a session on the host has no machine to say where it works
+			if (session.machine === null || !Schema.is(SessionPlace)(place)) {
+				throw refusal("BadInput")
+			}
+			const kept = writePlace(place)
+			if (session.place === null || writePlace(session.place) !== kept) {
+				records.beat()
+				sql.run("UPDATE code_sessions SET place = ? WHERE id = ?", kept, id)
 			}
 			return existing(id)
 		},
