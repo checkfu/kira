@@ -1272,6 +1272,39 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(tokens(), [])
 	})
 
+	it("makes a text style of a text's type, changes it in place, and every text using it follows", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Make a text style" }))
+			// once it uses one, it is not offered again
+			yield* page.expect(HtmlLocator.role("button", { name: "Make a text style" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual([title()?.textStyle, title()?.styles["font-size"]], ["text-1", "20px"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// with nothing selected, the list of styles: one changed in place restyles its texts
+			yield* page.change(HtmlLocator.label("text-1 size"), "28px")
+			yield* page.expect(HtmlLocator.label("text-1 size")).toHaveValue("28px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(title()?.styles["font-size"], "28px")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Text style"), "")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual([title()?.textStyle, title()?.styles["font-size"]], [null, "28px"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New text style" }))
+			yield* page.expect(HtmlLocator.label("text-2 size")).toHaveValue("16px")
+			yield* page.click(HtmlLocator.role("button", { name: "Delete text style text-1" }))
+			yield* page.expect(HtmlLocator.label("text-1 size")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("presents a frame in the fonts the design carries", async () => {
 		const { board, layer } = seeded()
 		board.files.begin(
