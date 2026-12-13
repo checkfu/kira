@@ -90,6 +90,9 @@ export const iconPaths = {
 	thumbUp: "M7.5 10.5v9.75H4.2V10.5h3.3Zm0 0 3.6-6.6a2.1 2.1 0 0 1 3.9 1.2L14.4 9h4.5a1.95 1.95 0 0 1 1.95 2.25l-1.2 7.2a2.1 2.1 0 0 1-2.1 1.8H7.5",
 	quote: "M10 7H5v5h5V7Zm0 5v1a4 4 0 0 1-4 4m13-10h-5v5h5V7Zm0 5v1a4 4 0 0 1-4 4",
 	/** four diamonds: a component, which others are drawn as */
+	type: "M5 7V4h14v3M12 4v16M9 20h6",
+	square: "M5 5h14v14H5Z",
+	circle: "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16Z",
 	component: "M12 2.5l3 3-3 3-3-3 3-3ZM12 15.5l3 3-3 3-3-3 3-3ZM5.5 9l3 3-3 3-3-3 3-3ZM18.5 9l3 3-3 3-3-3 3-3Z",
 	/** one diamond: an instance, drawn as its component */
 	instance: "M12 3l9 9-9 9-9-9 9-9Z",
