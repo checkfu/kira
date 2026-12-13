@@ -8,6 +8,7 @@ import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { isWorking, turnsOf } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import { BotChatGet, HostedBots, readFailed, refusedAs, RetryBotChat, settledAs } from "../Kira.ts"
+import { ApprovalCards } from "../ApprovalCards.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { botsYoursHref, hostedBotHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -473,6 +474,15 @@ export const BotChatPage = Html.component({
 								),
 							),
 						),
+					// what it holds for its person's yes, answered here, where it asked
+					ApprovalCards(h, {
+						key: `asks:${chat.id}`,
+						props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
+						// the bot hears its person's answer in the chat, as if they had said it
+						onEmit: {
+							Answered: ({ tell }) => ChatMessage.SentMessage({ text: tell, files: [] }),
+						},
+					}),
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					Composer(h, {
 						key: h.props.id,

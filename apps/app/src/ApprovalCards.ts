@@ -57,10 +57,30 @@ const settledText = (approval: HeldCommand) =>
 					? "It expired before anyone answered: nothing ran."
 					: "Denied: nothing ran."
 
+/**
+ * What a bot is told in its chat once its person answered there: what they said, and what came
+ * of it, so it goes on from there or goes another way.
+ */
+export const answerWords = (approval: HeldCommand, yes: boolean, settled: string) =>
+	yes
+		? `I approved ${approval.command} (${approval.why}). ${settled} Carry on from there.`
+		: `I said no to ${approval.command} (${approval.why}): nothing ran. Go another way, or ask me what I'd rather.`
+
 const ApprovalCardsMessage = UiSchema.TaggedEnum({
 	Picked: { id: Schema.String, yes: Schema.Boolean },
-	Answered: { id: Schema.String, text: Schema.String, failed: Schema.Boolean },
+	Answered: {
+		id: Schema.String,
+		text: Schema.String,
+		failed: Schema.Boolean,
+		/** what the bot is told in its chat, when the cards are a chat's */
+		tell: Schema.NullOr(Schema.String),
+	},
 	Refreshed: {},
+})
+
+export const ApprovalCardsEvents = UiSchema.TaggedEnum({
+	/** A chat's card was answered: what its bot should be told, for the chat to say to it. */
+	Answered: { tell: Schema.String },
 })
 
 /**
@@ -73,10 +93,18 @@ const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
 
 export const ApprovalCards = Html.component({
 	name: "ApprovalCards",
-	/** what to say when nothing waits; null shows nothing, for a list that has rows of its own */
-	props: Schema.Struct({ whenNone: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		/** what to say when nothing waits; null shows nothing, for a list that has rows of its own */
+		whenNone: Schema.NullOr(Schema.String),
+		/**
+		 * A chat's cards: only what its bot holds for the person signed in, who alone answers here;
+		 * the bot is told each answer in this chat.
+		 */
+		chat: Schema.optionalKey(Schema.Struct({ id: Schema.String, bot: Schema.String })),
+	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: ApprovalCardsMessage,
+	events: ApprovalCardsEvents,
 	queries: {
 		approvals: { query: ApprovalsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
@@ -87,10 +115,16 @@ export const ApprovalCards = Html.component({
 	},
 }).make({
 	init: () => ({ outcome: null }),
-	update: ($, message) =>
-		ApprovalCardsMessage.match(message, {
-			Picked: ({ id, yes }) =>
-				$.evolve({ outcome: pending(id) }).run(
+	update: ($, message) => {
+		const refresh = RefreshAll.make({}).pipe(Command.as(ApprovalCardsMessage.Refreshed()))
+		return ApprovalCardsMessage.match(message, {
+			Picked: ({ id, yes }) => {
+				const asked = Option.getOrElse(
+					AsyncResult.value($.queries.approvals),
+					(): ReadonlyArray<HeldCommand> => [],
+				).find((each) => each.id === id)
+				const chat = $.props.chat
+				return $.evolve({ outcome: pending(id) }).run(
 					AnswerApproval.make({ id, yes }).pipe(
 						Command.match({
 							onSuccess: (settled) =>
@@ -98,26 +132,40 @@ export const ApprovalCards = Html.component({
 									id,
 									text: settledText(settled),
 									failed: settled.state === "failed",
+									tell:
+										chat === undefined || asked === undefined
+											? null
+											: answerWords(asked, yes, settledText(settled)),
 								}),
 							onFailure: (failure) =>
-								ApprovalCardsMessage.Answered({ id, text: failureText(failure), failed: true }),
+								ApprovalCardsMessage.Answered({
+									id,
+									text: failureText(failure),
+									failed: true,
+									tell: null,
+								}),
 						}),
 					),
-				),
-			Answered: ({ id, text, failed }) =>
-				$.evolve({ outcome: failed ? refused(id, text) : accepted(id) })
-					.send(
-						ToastProvider,
-						showToast({
-							id: `approval:${id}`,
-							title: text,
-							variant: failed ? "danger" : "success",
-						}),
-					)
-					// a yes can file, change or archive records: every screen reads again
-					.run(RefreshAll.make({}).pipe(Command.as(ApprovalCardsMessage.Refreshed()))),
+				)
+			},
+			Answered: ({ id, text, failed, tell }) => {
+				const answered = $.evolve({ outcome: failed ? refused(id, text) : accepted(id) }).send(
+					ToastProvider,
+					showToast({
+						id: `approval:${id}`,
+						title: text,
+						variant: failed ? "danger" : "success",
+					}),
+				)
+				// a yes can file, change or archive records: every screen reads again; in a chat its
+				// bot hears the answer too, said in the chat
+				return tell === null
+					? answered.run(refresh)
+					: answered.emit(ApprovalCardsEvents.Answered({ tell })).run(refresh)
+			},
 			Refreshed: () => $.model,
-		}),
+		})
+	},
 	view: (h, model) => {
 		const open = Option.getOrElse(
 			AsyncResult.value(h.queries.approvals),
@@ -125,52 +173,66 @@ export const ApprovalCards = Html.component({
 		).filter((approval) => approval.state === "asked")
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
-		return open.length === 0
+		const chat = h.props.chat
+		// a chat's: its bot's, for the person signed in, who answers them here
+		const shown =
+			chat === undefined
+				? open
+				: open.filter((approval) => approval.bot === chat.bot && approval.for === me)
+		return shown.length === 0
 			? h.props.whenNone === null
 				? h.div.attrs({ hidden: "" })
 				: h.p.attrs(sx(styles.none)).children(h.props.whenNone)
-			: h.section.attrs({ "aria-label": "Waiting for a yes", ...sx(styles.list) }).children(
-					...open.map((approval) =>
-						Approval(h, {
-							key: `approval:${approval.id}`,
-							props: {
-								id: approval.id,
-								title: approval.why,
-								fields: [
-									// who asked the bot for it, read from their message as this card is read
-									...(approval.asked === undefined
-										? []
-										: [
-												{
-													label: "Asked by",
-													value: approval.asked.words,
-													...(approval.asked.path === null ? {} : { href: approval.asked.path }),
-												},
-											]),
-									{
-										label: theirsAlone(approval) ? "Starts" : "Command",
-										value: approval.shown,
-										kind: "code",
-									},
-								],
-								digest: approval.id,
-								actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
-								tool: approval.command,
-								choices: CHOICES,
-								can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
-								whoMayAnswer: theirsAlone(approval)
-									? `Only ${nameOf(actors, approval.for)}: it runs on their machine`
-									: "Any member",
-								state: { _tag: "Pending" },
-								listed: true,
-								outcome: model.outcome,
-							},
-							onEmit: only({
-								RequestedPick: ({ choice }) =>
-									ApprovalCardsMessage.Picked({ id: approval.id, yes: choice === "yes" }),
+			: h.section
+					.attrs({
+						"aria-label": chat === undefined ? "Waiting for a yes" : "Waiting for your yes",
+						...sx(styles.list),
+					})
+					.children(
+						...shown.map((approval) =>
+							Approval(h, {
+								key: `approval:${approval.id}`,
+								props: {
+									id: approval.id,
+									title: approval.why,
+									fields: [
+										// who asked the bot for it, read from their message as this card is read
+										...(approval.asked === undefined
+											? []
+											: [
+													{
+														label: "Asked by",
+														value: approval.asked.words,
+														...(approval.asked.path === null ? {} : { href: approval.asked.path }),
+													},
+												]),
+										{
+											label: theirsAlone(approval) ? "Starts" : "Command",
+											value: approval.shown,
+											kind: "code",
+										},
+									],
+									digest: approval.id,
+									actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
+									tool: approval.command,
+									choices: CHOICES,
+									can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
+									whoMayAnswer:
+										chat !== undefined
+											? "You: it waits in your chat"
+											: theirsAlone(approval)
+												? `Only ${nameOf(actors, approval.for)}: it runs on their machine`
+												: "Any member",
+									state: { _tag: "Pending" },
+									listed: true,
+									outcome: model.outcome,
+								},
+								onEmit: only({
+									RequestedPick: ({ choice }) =>
+										ApprovalCardsMessage.Picked({ id: approval.id, yes: choice === "yes" }),
+								}),
 							}),
-						}),
-					),
-				)
+						),
+					)
 	},
 })

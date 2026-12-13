@@ -269,3 +269,24 @@ describe("an approval's life", () => {
 		assert.strictEqual(board.approvals.stateAt(ID, until), "expired")
 	})
 })
+
+describe("a held command and the pulse", () => {
+	// A held command is no record, so it moved no pulse: a chat or an inbox open on it only saw it
+	// at its next timed read. Asked or settled, it moves the pulse, so every screen reads again.
+	it("moves the pulse when it is asked for and when it is settled, and not when asked again", () => {
+		const board = makeBoard(memory())
+		const before = board.pulse()
+		board.approvals.ask(QUESTION, ASKED_AT)
+		const asked = board.pulse()
+		assert.isAbove(asked, before)
+		// the same command asked again gives back the same question: nothing moved
+		board.approvals.ask(QUESTION, ASKED_AT + 1)
+		assert.strictEqual(board.pulse(), asked)
+		board.approvals.settle(ID, "denied", ADA, NOW, null)
+		const settled = board.pulse()
+		assert.isAbove(settled, asked)
+		// settled already: it keeps what it is, and nothing moved
+		board.approvals.settle(ID, "used", ADA, NOW + 1, null)
+		assert.strictEqual(board.pulse(), settled)
+	})
+})

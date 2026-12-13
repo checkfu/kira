@@ -232,7 +232,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const dashboards = makeDashboards(sql, records)
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
-	const approvals = makeApprovals(sql)
+	const approvals = makeApprovals(sql, () => records.beat())
 	const automations = makeAutomations(sql, records, approvals, notices, (id) => {
 		const bot = bots.get(id)
 		return mayActNow(bot) && bot?.mayWrite === true
