@@ -430,6 +430,33 @@ export const pinchBetween = (was: readonly [Point, Point], now: readonly [Point,
 	return { x: to.x, y: to.y, scale: apart(was) < 1 ? 1 : apart(now) / apart(was), dx: to.x - from.x, dy: to.y - from.y }
 }
 
+/** How far from a corner handle's middle a finger still takes hold of it. Screen pixels. */
+export const TOUCH_REACH = 14
+/** Within this the corner wins even over the turn handle, whose own zone starts at the corner. */
+export const TOUCH_SURE = 6
+
+/**
+ * The handle a finger at `at` takes hold of, given the one it is over (`under`, or null).
+ * A corner is drawn 8px wide, which a pointer can hit and a finger cannot: a touch just inside
+ * it moved the shape, and one just outside turned it. A finger takes the nearest corner within
+ * `TOUCH_REACH`; over the turn handle it takes the corner only within `TOUCH_SURE`, so there is
+ * still room to turn.
+ */
+export const touchedHandle = (
+	at: Point,
+	under: string | null,
+	handles: ReadonlyArray<{ readonly name: string; readonly x: number; readonly y: number }>,
+): string | null => {
+	let best: { readonly name: string; readonly far: number } | null = null
+	for (const each of handles) {
+		if (each.name !== "nw" && each.name !== "ne" && each.name !== "se" && each.name !== "sw") continue
+		const far = Math.hypot(each.x - at.x, each.y - at.y)
+		if (far <= TOUCH_REACH && (best === null || far < best.far)) best = { name: each.name, far }
+	}
+	if (best === null) return under
+	return under === "rotate" && best.far > TOUCH_SURE ? under : best.name
+}
+
 export const SNAP_PX = 5
 export const DRAG_PX = 3
 /** how near the first node, in screen pixels, a press closes the pen's path */
