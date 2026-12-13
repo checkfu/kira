@@ -10,8 +10,8 @@ import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
-import { ALIGNMENTS } from "./Align.ts"
-import type { Alignment } from "./Align.ts"
+import { ALIGNMENTS, SPREADS } from "./Align.ts"
+import type { Alignment, Spread } from "./Align.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
@@ -83,6 +83,7 @@ const styles = stylex.create({
 	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
 	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
 	triple: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 },
+	pair: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 4 },
 	field: {
 		display: "flex",
 		flexDirection: "column",
@@ -177,7 +178,7 @@ export interface InspectorTo<M> {
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
 	/** the picked layers line up on the outermost of them */
-	readonly aligned: (how: Alignment) => M
+	readonly aligned: (how: Alignment | Spread) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
 	readonly stroked: (width: string) => M
 	/** a picture was picked to fill the selected layer */
@@ -880,6 +881,17 @@ export const Inspector = <M>(
 								.children(`${how[0]?.toUpperCase() ?? ""}${how.slice(1)}`),
 						),
 					),
+					// three or more spread out evenly between the outermost
+					options.picked > 2 &&
+						h.div.attrs(sx(styles.pair)).children(
+							SPREADS.map((how) =>
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.key(how)
+									.attrs({ "aria-label": `Spread ${how} evenly` })
+									.on("click", to.aligned(how))
+									.children(how === "across" ? "Spread across" : "Spread down"),
+							),
+						),
 				),
 			),
 		group(

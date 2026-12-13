@@ -56,16 +56,53 @@ export const aligned = (
 			: how === "right" || how === "bottom"
 				? high - size(each)
 				: (low + high) / 2 - size(each) / 2
-	const prop = across ? "left" : "top"
-	return layers.flatMap((each) => {
-		const placed = each.styles.position === "absolute" || each.styles.position === "fixed"
-		const now = px(each.styles[prop])
-		if (!placed || each.locked || now === undefined) {
-			return []
-		}
-		const value = Math.round(now + (to(each) - start(each)) / zoom)
-		return value === now
-			? []
-			: [{ _tag: "SetStyle" as const, layer: each.id, prop, value: `${value}px` }]
+	return layers.flatMap((each) => moved(each, across, to(each) - start(each), zoom))
+}
+
+/** Where picked layers are spread out: along the row, or down the column. */
+export const SPREADS = ["across", "down"] as const
+export type Spread = (typeof SPREADS)[number]
+
+/**
+ * The changes that spread the layers out evenly between the first and the last of them, the
+ * same gap between each two, in the order they are drawn. The first and last stay; those
+ * between move if placed by offsets in pixels and not locked. Fewer than three spread nothing.
+ */
+export const spread = (
+	layers: ReadonlyArray<Drawn>,
+	how: Spread,
+	zoom: number,
+): ReadonlyArray<SetStyle> => {
+	if (layers.length < 3) {
+		return []
+	}
+	const across = how === "across"
+	const start = (each: Drawn) => (across ? each.box.x : each.box.y)
+	const size = (each: Drawn) => (across ? each.box.width : each.box.height)
+	const ordered = [...layers].sort((a, b) => start(a) - start(b))
+	const first = ordered[0]
+	const last = ordered.at(-1)
+	if (first === undefined || last === undefined) {
+		return []
+	}
+	const room = start(last) + size(last) - start(first)
+	const gap = (room - ordered.reduce((sum, each) => sum + size(each), 0)) / (ordered.length - 1)
+	let at = start(first)
+	return ordered.flatMap((each) => {
+		const to = at
+		at += size(each) + gap
+		return each === first || each === last ? [] : moved(each, across, to - start(each), zoom)
 	})
+}
+
+/** A layer moved `by` stage pixels along one axis, by its offset: none unless placed by one. */
+const moved = (each: Drawn, across: boolean, by: number, zoom: number): ReadonlyArray<SetStyle> => {
+	const prop = across ? "left" : "top"
+	const placed = each.styles.position === "absolute" || each.styles.position === "fixed"
+	const now = px(each.styles[prop])
+	if (!placed || each.locked || now === undefined) {
+		return []
+	}
+	const value = Math.round(now + by / zoom)
+	return value === now ? [] : [{ _tag: "SetStyle", layer: each.id, prop, value: `${value}px` }]
 }

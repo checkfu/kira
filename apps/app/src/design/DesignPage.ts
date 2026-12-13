@@ -65,7 +65,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
-import { aligned, ALIGNMENTS } from "./Align.ts"
+import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer, PenShown } from "./Stage.ts"
@@ -236,7 +236,7 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	/** a drawing's stroke width set in the inspector */
 	Stroked: { width: Schema.String },
 	/** the picked layers lined up on the outermost of them */
-	Aligned: { how: Schema.Literals(ALIGNMENTS) },
+	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS]) },
 	/** the pen taken up, or put away */
 	ToggledPen: {},
 	/** a tool's letter, pressed with focus anywhere but in a field */
@@ -1192,7 +1192,11 @@ export const DesignPage = Html.component({
 						? []
 						: [{ id, box: at, styles: layer.styles, locked: layer.locked }]
 				})
-				const changes = aligned(picked, how, $.model.camera.zoom)
+				const zoom = $.model.camera.zoom
+				const changes =
+					how === "across" || how === "down"
+						? spread(picked, how, zoom)
+						: aligned(picked, how, zoom)
 				return changes.length === 0 ? $.model : edit(changes)
 			},
 			// someone who left takes their pointers with them
