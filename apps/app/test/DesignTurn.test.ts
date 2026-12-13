@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { along, onStage, turned, turnOf } from "../src/design/Turn.ts"
+import { along, framed, onStage, turned, turnOf } from "../src/design/Turn.ts"
 
 describe("turning a layer by its handle", () => {
 	it("reads how a layer is turned, in degrees", () => {
@@ -40,5 +40,28 @@ describe("a turned layer's own sides", () => {
 		const at = onStage({ turn: 90 }, { x: 100, y: 100 }, 10, 0)
 		near(at.x, 100)
 		near(at.y, 110)
+	})
+})
+
+describe("where a turned layer's handles go", () => {
+	it("is its own frame about the middle of its box, turned as it is", () => {
+		// 100 by 40 turned a quarter is held in a box 40 by 100
+		assert.deepStrictEqual(
+			framed({ x: 10, y: 20, width: 40, height: 100 }, { width: 100, height: 40, turn: 90 }),
+			{
+				x: -20,
+				y: 50,
+				width: 100,
+				height: 40,
+				turn: 90,
+			},
+		)
+		assert.deepStrictEqual(framed({ x: 1, y: 2, width: 3, height: 4 }, null), {
+			x: 1,
+			y: 2,
+			width: 3,
+			height: 4,
+			turn: 0,
+		})
 	})
 })
