@@ -31,6 +31,8 @@ import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { ago } from "./Dates.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -54,7 +56,76 @@ const styles = stylex.create({
 	},
 	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
 	// a channel's conversation takes the page's height: it scrolls, the dock under it stays
-	chat: { flexGrow: 1, minHeight: 0, gap: 0 },
+	chat: { flexGrow: 1, minHeight: 0, gap: 0, flexDirection: "row" },
+	chatMain: { flexGrow: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" },
+	// on a narrow page the open thread takes the whole width; the channel is a press of Close away
+	chatMainCovered: { display: { default: "flex", "@container thread (max-width: 720px)": "none" } },
+	threadRow: {
+		display: "inline-flex",
+		alignItems: "center",
+		alignSelf: "flex-start",
+		gap: 8,
+		marginBlockStart: -4,
+		marginInlineStart: 22,
+		paddingBlock: 4,
+		paddingInline: 6,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: "transparent",
+		borderRadius: 6,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		font: "inherit",
+		fontSize: text.body,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	threadRowOpen: { backgroundColor: color.selected, borderColor: color.line },
+	repliers: { display: "inline-flex", gap: 2 },
+	replyCount: { color: color.accent, fontWeight: 500 },
+	replyAt: { color: color.muted },
+	pane: {
+		display: "flex",
+		flexDirection: "column",
+		flexShrink: 0,
+		minHeight: 0,
+		inlineSize: { default: 380, "@container thread (max-width: 720px)": "100%" },
+		marginInlineStart: { default: 16, "@container thread (max-width: 720px)": 0 },
+		paddingInlineStart: { default: 16, "@container thread (max-width: 720px)": 0 },
+		borderInlineStartWidth: { default: 1, "@container thread (max-width: 720px)": 0 },
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
+	paneHead: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		paddingBlockEnd: 8,
+	},
+	paneTitle: { margin: 0, fontSize: text.base, fontWeight: 600 },
+	paneBody: {
+		flexGrow: 1,
+		minHeight: 0,
+		overflowY: "auto",
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		paddingBlockEnd: 12,
+	},
+	paneDock: { flexShrink: 0, paddingBlockStart: 8 },
+	paneCount: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		fontSize: text.body,
+		color: color.muted,
+		"::after": {
+			content: "''",
+			flexGrow: 1,
+			borderBlockStartWidth: 1,
+			borderBlockStartStyle: "solid",
+			borderBlockStartColor: color.line,
+		},
+	},
 	chatViewport: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	chatList: { display: "flex", flexDirection: "column", gap: 12, paddingBlock: 12 },
 	chatDock: {
@@ -225,16 +296,18 @@ export const ThreadPanel = Html.component({
 		const messages = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
 		const shown = (id: string) => messages.find((m) => m.id === id)
 		return ThreadMessage.match(message, {
-			Sent: ({ text: words, request, files, mode }) => {
+			Sent: ({ text: words, request, files, mode, top }) => {
+				// a channel's own composer starts a thread; the open thread's composer replies in it
+				const parent = top === true ? null : $.model.replyTo
 				const uploads = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 				)
 				// told only to the reader's own session under the message replied to, checked again here
 				const tell =
-					mode !== STEER || $.model.replyTo === null || words.trim() === ""
+					mode !== STEER || parent === null || words.trim() === ""
 						? undefined
 						: steerableOf(
-								shown($.model.replyTo)?.sessions ?? [],
+								shown(parent)?.sessions ?? [],
 								Option.getOrElse(AsyncResult.value($.queries.sessions), () => []),
 								Option.getOrUndefined(AsyncResult.value($.queries.me))?.email,
 							)
@@ -250,11 +323,9 @@ export const ThreadPanel = Html.component({
 									homeType: $.props.homeType,
 									home: $.props.home,
 									body: words.trim(),
-									parent: $.model.replyTo,
+									parent,
 									// a new comment is about the words chosen; a reply is about its thread
-									...($.model.replyTo === null &&
-									$.props.spot !== undefined &&
-									$.props.spot !== null
+									...(parent === null && $.props.spot !== undefined && $.props.spot !== null
 										? { spot: $.props.spot }
 										: {}),
 								},
@@ -270,7 +341,8 @@ export const ThreadPanel = Html.component({
 				}
 				const posted = $.evolve({
 					outcome: accepted(request),
-					replyTo: null,
+					// in a channel the open thread stays open beside it; elsewhere the reply is done
+					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
 					held: [],
 					telling: null,
 				}).emit(ThreadEvents.Posted())
@@ -420,6 +492,50 @@ export const ThreadPanel = Html.component({
 							.attrs(sx(styles.count))
 							.children(`${live} ${live === 1 ? "message" : "messages"}`),
 				)
+		/**
+		 * A composer: the thread's own under a record ("thread", a reply once Reply is pressed), a
+		 * channel's own ("top", always a new message), or the open thread's beside it ("reply").
+		 */
+		const composer = (where: "thread" | "top" | "reply") => {
+			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
+			return Composer(h, {
+				key:
+					where === "reply" ? `reply:${h.props.home}:${model.replyTo}` : `thread:${h.props.home}`,
+				props: {
+					label: replying ? "Write a reply" : "Write in the thread",
+					// Reply goes straight to the field: on a phone, no second tap to start typing
+					autoFocus: replying,
+					agentId: `thread:${h.props.homeType}:${h.props.home}${where === "reply" ? ":reply" : ""}`,
+					placeholder: replying
+						? "Reply…"
+						: h.props.homeType === "channel"
+							? "Message the channel…"
+							: "Leave a comment…",
+					outcome: model.outcome,
+					hints: false,
+					mentionables: mentionablesOf(namedIn(h.queries)),
+					attachments: true,
+					// replying where the reader's own session started: the reply can go to its agent too
+					...(replying && steerable !== undefined ? { modes: STEER_MODES } : {}),
+				},
+				onEmit: (event) =>
+					event._tag === "Sent"
+						? ThreadMessage.Sent({
+								text: storedMentions(event.text, event.mentions ?? []),
+								// the composer names every send
+								request: event.request ?? "",
+								files: (event.files ?? []).map((file) => file.id),
+								mode: event.mode,
+								...(where === "top" ? { top: true } : {}),
+							})
+						: event._tag === "Attached"
+							? ThreadMessage.Attached({
+									ids: (event.files ?? []).map((file) => file.id),
+									added: event.added ?? [],
+								})
+							: undefined,
+			})
+		}
 		const stream = [
 			...byTime(
 				top.map((first) => ({
@@ -513,62 +629,98 @@ export const ThreadPanel = Html.component({
 					),
 			!h.props.archived &&
 				(h.props.repliesOnly !== true || replyingTo !== undefined) &&
-				Composer(h, {
-					key: `thread:${h.props.home}`,
-					props: {
-						label: replyingTo === undefined ? "Write in the thread" : "Write a reply",
-						// Reply goes straight to the field: on a phone, no second tap to start typing
-						autoFocus: replyingTo !== undefined,
-						agentId: `thread:${h.props.homeType}:${h.props.home}`,
-						placeholder:
-							replyingTo !== undefined
-								? "Reply…"
-								: h.props.homeType === "channel"
-									? "Message the channel…"
-									: "Leave a comment…",
-						outcome: model.outcome,
-						hints: false,
-						mentionables: mentionablesOf(namedIn(h.queries)),
-						attachments: true,
-						// replying where the reader's own session started: the reply can go to its agent too
-						...(steerable === undefined ? {} : { modes: STEER_MODES }),
-					},
-					onEmit: (event) =>
-						event._tag === "Sent"
-							? ThreadMessage.Sent({
-									text: storedMentions(event.text, event.mentions ?? []),
-									// the composer names every send
-									request: event.request ?? "",
-									files: (event.files ?? []).map((file) => file.id),
-									mode: event.mode,
-								})
-							: event._tag === "Attached"
-								? ThreadMessage.Attached({
-										ids: (event.files ?? []).map((file) => file.id),
-										added: event.added ?? [],
-									})
-								: undefined,
-				}),
+				composer("thread"),
 		]
 		const label = h.props.heading ?? (inDoc ? "Comments" : chat ? "Messages" : "Thread")
+		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
+		// the composer stays docked under it; under a record the thread reads down the page
+		const repliesTo = (id: string) => messages.filter((m) => m.parent === id && !m.archived)
+		// a thread in a channel is one row under its first message: who answered, how many, when last
+		const threadRow = (first: (typeof messages)[number]) => {
+			const replies = repliesTo(first.id)
+			const last = replies.at(-1)
+			if (last === undefined) {
+				return null
+			}
+			const count = `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`
+			const open = model.replyTo === first.id
+			return h.button
+				.key(`replies:${first.id}`)
+				.attrs({
+					type: "button",
+					"aria-label": `${count} to ${nameOf(actors, first.author)}'s message`,
+					"aria-pressed": open ? "true" : "false",
+					...sx(styles.threadRow, open && styles.threadRowOpen),
+				})
+				.on("click", ThreadMessage.ClickedReply({ id: first.id }))
+				.children(
+					h.span
+						.attrs(sx(styles.repliers))
+						.children(
+							[...new Set(replies.map((reply) => reply.author))]
+								.slice(0, 3)
+								.map((author) => Avatar(h, { id: author, name: nameOf(actors, author) }, 16)),
+						),
+					h.span.attrs(sx(styles.replyCount)).children(count),
+					h.span.attrs(sx(styles.replyAt)).children(`Last reply ${ago(last.createdAt, shown.now)}`),
+				)
+		}
+		const said = top.flatMap((first) => [
+			messageView(h, first, shown, false, !h.props.archived),
+			threadRow(first),
+		])
+		const replyCount = replyingTo === undefined ? 0 : repliesTo(replyingTo.id).length
+		// the open thread, beside the channel: its first message, its replies, and a reply composer
+		const pane =
+			replyingTo !== undefined &&
+			h.aside.attrs({ "aria-label": "Thread", ...sx(styles.pane) }).children(
+				h.div
+					.attrs(sx(styles.paneHead))
+					.children(
+						h.h2.attrs(sx(styles.paneTitle)).children("Thread"),
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-label": "Close the thread" })
+							.on("click", ThreadMessage.CanceledReply())
+							.children("Close"),
+					),
+				h.div.attrs(sx(styles.paneBody)).children(
+					messageView(h, replyingTo, shown, false, false),
+					// the replies read flat under a count, as the thread's own conversation
+					replyCount > 0 &&
+						h.div
+							.attrs(sx(styles.paneCount))
+							.children(`${replyCount} ${replyCount === 1 ? "reply" : "replies"}`),
+					...repliesTo(replyingTo.id).map((reply) => messageView(h, reply, shown, false, false)),
+				),
+				!h.props.archived && h.div.attrs(sx(styles.paneDock)).children(composer("reply")),
+			)
 		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
 		// the composer stays docked under it; under a record the thread reads down the page
 		return chat
 			? h.section
 					.attrs({ id: "thread", "aria-label": label, ...sx(styles.thread, styles.chat) })
 					.children(
-						h.div.attrs(sx(styles.chatViewport)).children(
-							ConversationViewport(h, {
-								key: `messages:${h.props.home}`,
-								props: {
-									label: "Messages in the channel",
-									bottom: true,
-									...(mine === undefined ? {} : { latest: mine }),
-								},
-								slots: { content: h.div.attrs(sx(styles.chatList)).children(...stream) },
-							}),
+						h.div.attrs(sx(styles.chatMain, pane !== false && styles.chatMainCovered)).children(
+							h.div.attrs(sx(styles.chatViewport)).children(
+								ConversationViewport(h, {
+									key: `messages:${h.props.home}`,
+									props: {
+										label: "Messages in the channel",
+										bottom: true,
+										...(mine === undefined ? {} : { latest: mine }),
+									},
+									slots: { content: h.div.attrs(sx(styles.chatList)).children(...said) },
+								}),
+							),
+							h.div
+								.attrs(sx(styles.chatDock))
+								.children(
+									model.error !== null &&
+										h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+									!h.props.archived && h.props.repliesOnly !== true && composer("top"),
+								),
 						),
-						h.div.attrs(sx(styles.chatDock)).children(...dock),
+						pane,
 					)
 			: h.section
 					.attrs({
