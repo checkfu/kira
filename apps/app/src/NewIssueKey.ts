@@ -1,5 +1,5 @@
 import { Command, UiSchema } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import { issueKey } from "./Issue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
@@ -15,6 +15,7 @@ import {
 } from "./Kira.ts"
 import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
+import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
@@ -47,10 +48,9 @@ export const NewIssueKey = Html.component({
 	},
 }).make({
 	init: () => ({ draft: closedDraft }),
-	// not while typing: there the key is a letter
-	subscriptions: () => [
-		HtmlSubscription.shortcuts([{ key: "c", message: NewIssueKeyMessage.Pressed() }]),
-	],
+	// the page keys' rule: not while typing, where it is a letter, nor while a dialog or menu holds
+	// the page
+	subscriptions: () => [pageKeys([{ key: "c", message: NewIssueKeyMessage.Pressed() }])],
 	update: ($, message) => {
 		const writes = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
