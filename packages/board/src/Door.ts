@@ -142,6 +142,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 		read,
 	} = makeDoorRead(board, finders)
 	/**
+	 * Where a held command's yes is given, said to whoever asked. A bot that lives in Kira has its
+	 * person's chat, where the card shows under its answer; any other agent sends its person to the
+	 * inbox, and has only the link for it.
+	 */
+	const whereYes = (call: DoorCall, id: string, whose: "they" | "a person"): string =>
+		board.hosted.get(call.actor.by) === undefined
+			? `(approval ${id}, ${call.link("/inbox")}).${whose === "they" ? " Tell them." : ""}`
+			: `(approval ${id}). ${whose === "they" ? "They answer" : "Your person answers"} it in this chat, under your answer, or in their inbox: tell them in a line, with no ids or links.`
+	/**
 	 * Outside before handover: an answer that carries anything from outside the
 	 * team marks the agent's session before it is given, so what the agent writes
 	 * after reading it is stamped outside too. An untrusted agent is outside already.
@@ -291,8 +300,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 			throw refusal(
 				"NeedsApproval",
 				machine === undefined
-					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them (approval ${approval.id}). They answer it in their inbox, or in their chat with you if you live in Kira: tell them in a line.`
-					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine (approval ${approval.id}). They answer it in their inbox, or in their chat with you if you live in Kira: tell them in a line.`,
+					? `This waits for ${whose}'s yes in Kira: it starts a coding session on Kira's host for them ${whereYes(call, approval.id, "they")}`
+					: `This waits for ${whose}'s yes in Kira: it starts a coding tool on their machine ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (command === "CodeSay") {
@@ -332,7 +341,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for ${whose}'s yes in Kira: it speaks in their coding session (approval ${approval.id}). They answer it in their inbox, or in their chat with you if you live in Kira: tell them in a line.`,
+				`This waits for ${whose}'s yes in Kira: it speaks in their coding session ${whereYes(call, approval.id, "they")}`,
 			)
 		}
 		if (!MAKES_OR_ARCHIVES.has(command)) {
@@ -358,7 +367,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`This waits for a person's yes: you have made or archived ${allowed} issues and projects today (approval ${approval.id}). A person answers it in their inbox, or in their chat with you if you live in Kira.`,
+			`This waits for a person's yes: you have made or archived ${allowed} issues and projects today ${whereYes(call, approval.id, "a person")}`,
 		)
 	}
 	/**
@@ -403,7 +412,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`These wait for a person's yes, all together: they would take you past ${allowed} issues and projects made or archived today (approval ${approval.id}). A person answers it in their inbox, or in their chat with you if you live in Kira.`,
+			`These wait for a person's yes, all together: they would take you past ${allowed} issues and projects made or archived today ${whereYes(call, approval.id, "a person")}`,
 		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
