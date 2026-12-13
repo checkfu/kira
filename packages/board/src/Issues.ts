@@ -244,6 +244,24 @@ export const namesAnIssueHere = (text: string, prefix: string): boolean => {
 	return letters === undefined || letters.toUpperCase() === prefix.toUpperCase()
 }
 
+/**
+ * The issue a search's bare number or this workspace's key names, among those the filter leaves,
+ * read by itself; none when the words name none.
+ */
+export const namedIssue = (
+	issues: {
+		readonly list: (filter: IssueFilter, page: { readonly take: number }) => Page<IssueListed>
+	},
+	text: string,
+	filter: IssueFilter,
+	prefix: string,
+): IssueListed | undefined => {
+	const number = numberIn(text)
+	return number === undefined || !namesAnIssueHere(text, prefix)
+		? undefined
+		: issues.list({ ...filter, numbers: [number] }, { take: 1 }).entries[0]
+}
+
 /** The workspace's own issue prefix, as its settings hold it. */
 export const prefixHere = (sql: Sql) =>
 	rows(

@@ -647,6 +647,13 @@ describe("searching everything", () => {
 		// a bare number: the issue with it first, then what holds it
 		assert.deepStrictEqual(ids("2026").issues, ["b"])
 		assert.deepStrictEqual(ids("3").issues[0], "c")
+		// more issues hold the number than a page takes: the one it names is still first, and the
+		// page is no longer than asked
+		for (const at of [5, 6, 7]) {
+			issues.file({ id: `n${at}`, title: `Note 1.${at}` }, ada(), `kn${at}`)
+		}
+		const page = search("1", 2).issues.map((issue) => issue.id)
+		assert.deepStrictEqual([page.length, page[0]], [2, "a"])
 	})
 
 	it("filters the issue list by a key or number and by what holds it", () => {

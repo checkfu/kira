@@ -69,7 +69,7 @@ import { migrate, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { issueType, makeIssues, namesAnIssueHere, numberIn, prefixHere } from "./Issues.ts"
+import { issueType, makeIssues, namedIssue } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
@@ -746,13 +746,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			}
 			// a number or this workspace's key puts the issue it names first; everything that holds
 			// the words follows, so a year, a status code or a build number is found where it is said
-			const named = namesAnIssueHere(words, prefixHere(sql)) ? numberIn(words) : undefined
+			const named = namedIssue(issues, words, {}, prefix())
 			const listed = issues.list({ text: words }, { take }).entries
 			return {
+				// read by itself: a page of what holds the words may not reach it
 				issues: [
-					...listed.filter((issue) => issue.number === named),
-					...listed.filter((issue) => issue.number !== named),
-				],
+					...(named === undefined ? [] : [named]),
+					...listed.filter((issue) => issue.id !== named?.id),
+				].slice(0, take),
 				projects: projects.list({ text: words }, { take }).entries,
 				// by their titles and their text; the newest first, as messages are
 				docs: docs.found(words).slice(0, take),
