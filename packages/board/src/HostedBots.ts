@@ -233,6 +233,62 @@ const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model
 	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
+/**
+ * Where a bot that lives here is, each state its own variant, read off its columns here and
+ * nowhere else.
+ *
+ * - Making: the host has yet to make it.
+ * - Failed, and why: the host refused it or could not be reached. `made` says whether the host
+ *   had made it before (a change it could not hear) or never has. Its person can try again.
+ * - Ready: made, and nothing wrong. Then one of: Paused by its person; Updating, while the host
+ *   has yet to hear what changed (its next chat waits for that); or Live, when a chat may start.
+ *
+ * That a change is yet to be heard (`behind`) can also sit on a bot that failed or is not made:
+ * it matters only once the bot is Ready, so it is not a state of its own there.
+ */
+export type HostedLife =
+	| { readonly _tag: "Making" }
+	| { readonly _tag: "Failed"; readonly why: string; readonly made: boolean }
+	| { readonly _tag: "Ready"; readonly now: "Paused" | "Updating" | "Live" }
+
+export const hostedLifeOf = (bot: {
+	readonly agent: string | null
+	readonly failure: string | null
+	readonly behind: boolean
+	readonly paused: boolean
+}): HostedLife => {
+	if (bot.failure !== null) {
+		return { _tag: "Failed", why: bot.failure, made: bot.agent !== null }
+	}
+	if (bot.agent === null) {
+		return { _tag: "Making" }
+	}
+	if (bot.paused) {
+		return { _tag: "Ready", now: "Paused" }
+	}
+	return { _tag: "Ready", now: bot.behind ? "Updating" : "Live" }
+}
+
+/**
+ * Ready and Live, as a condition in a query that joins `hosted_bots` as `h` and `bots` as `b`:
+ * a chat of such a bot may start. The one place it is written out for a query. (Its vault is
+ * set with its agent, and asked for too, since a chat needs it.)
+ */
+const LIVE = `h.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL AND h.behind = 0 AND ${MAY_ACT_NOW("b")}`
+
+const lifeOfRow = (row: typeof BotRow.Type): HostedLife =>
+	hostedLifeOf({
+		agent: row.agent,
+		failure: row.failure,
+		behind: row.behind === 1,
+		paused: row.paused === 1,
+	})
+
+/** A life as the answer's one word for it. */
+const STATE_OF = { Making: "making", Failed: "failed", Ready: "ready" } as const satisfies {
+	readonly [Tag in HostedLife["_tag"]]: HostedState
+}
+
 const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	id: row.id,
 	name: row.name,
@@ -240,7 +296,7 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	instructions: row.instructions,
 	model: row.model,
 	owner: row.owner,
-	state: row.failure !== null ? "failed" : row.agent === null ? "making" : "ready",
+	state: STATE_OF[lifeOfRow(row)._tag],
 	failure: row.failure,
 	behind: row.behind === 1,
 	createdAt: row.createdAt,
@@ -381,6 +437,12 @@ export const makeHostedBots = (
 				sql.run("UPDATE bots SET client = ? WHERE id = ?", next.name, id)
 				return get(id) ?? shownBot(before)
 			}),
+
+		/** Where a bot is: see `HostedLife`. Undefined for a bot that is not here, or is disconnected. */
+		life: (id: string): HostedLife | undefined => {
+			const found = live(id)
+			return found === undefined ? undefined : lifeOfRow(found)
+		},
 
 		/** Refuses unless the bot is here and the caller's own: asked before it is removed. */
 		own: (id: string, actor: Actor): void => {
@@ -557,8 +619,7 @@ export const makeHostedBots = (
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent, h.vault, h.model
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
-				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL
-					AND h.behind = 0 AND ${MAY_ACT_NOW("b")}
+				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND ${LIVE}
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
 			).map(({ first, agent, vault, model, ...found }) => ({

@@ -55,6 +55,7 @@ type Move = keyof typeof MOVES
 const MOVED_BY = ["attach", "failChat", "retryChat", "stood", "touched", "startChat"] as const
 const NOT_MOVES = {
 	get: "a read of a bot",
+	life: "a read: where a bot is",
 	make: "makes a bot, not a chat",
 	edit: "changes a bot",
 	own: "a check that a bot is the caller's",
