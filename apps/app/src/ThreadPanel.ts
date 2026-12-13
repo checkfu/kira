@@ -10,7 +10,7 @@ import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { AppRoute } from "./routes.ts"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { mentionablesOf, storedMentions } from "./Mentions.ts"
+import { mentionablesOf, storedMentions, typedMentions } from "./Mentions.ts"
 import {
 	actorsOf,
 	Bots,
@@ -494,6 +494,18 @@ export const ThreadPanel = Html.component({
 							).pipe(Command.as(ThreadMessage.Reread())),
 						),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
+			PressedEditLast: ({ parent }) => {
+				const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
+				const last = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
+					.filter((m) => m.parent === parent && m.by === me && m.author === me && !m.archived)
+					.at(-1)
+				return last === undefined
+					? $.model
+					: $.evolve({
+							editing: { id: last.id, body: typedMentions(last.body, namedIn($.queries)) },
+							error: null,
+						})
+			},
 			TypedEdit: ({ body }) =>
 				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, body }) }),
 			CanceledEdit: () => $.evolve({ editing: null }),
@@ -638,6 +650,8 @@ export const ThreadPanel = Html.component({
 					hints: false,
 					mentionables: mentionablesOf(namedIn(h.queries)),
 					attachments: true,
+					// ↑ in the empty box edits what I last said here
+					editLast: true,
 					// replying where the reader's own session started: the reply can go to its agent too
 					...(replying && steerable !== undefined ? { modes: STEER_MODES } : {}),
 				},
@@ -651,12 +665,16 @@ export const ThreadPanel = Html.component({
 								mode: event.mode,
 								...(where === "top" ? { top: true } : {}),
 							})
-						: event._tag === "Attached"
-							? ThreadMessage.Attached({
-									ids: (event.files ?? []).map((file) => file.id),
-									added: event.added ?? [],
+						: event._tag === "RequestedEditLast"
+							? ThreadMessage.PressedEditLast({
+									parent: replying ? (replyingTo?.id ?? null) : null,
 								})
-							: undefined,
+							: event._tag === "Attached"
+								? ThreadMessage.Attached({
+										ids: (event.files ?? []).map((file) => file.id),
+										added: event.added ?? [],
+									})
+								: undefined,
 			})
 		}
 		const stream = [
