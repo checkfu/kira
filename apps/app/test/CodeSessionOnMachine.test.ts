@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { CodeAsks } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
 import { workCount, workFileWords, workNote, workShown, workTotal } from "../src/CodeWork.ts"
@@ -113,6 +114,32 @@ describe("A session on a machine, on the session page", () => {
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("never shows the host's card for a yes, and asks no host for one: its agent asks in its terminal, and is answered there", async () => {
+		const mine = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.told("code_one", "waiting", person(BEA, 4), 4)
+		})
+		const reads: Array<string> = []
+		const host = CodeAsks.toLayer(
+			Effect.succeed(({ id }: { readonly id: string }) => {
+				reads.push(id)
+				return Effect.succeed({
+					asks: [{ id: "sevt_1", tool: "bash", input: "{}" }],
+					owner: BEA,
+					answerable: true,
+				})
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(", needs you")).toExist()
+			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			yield* page.expect(Locator.text("wants to use")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
+			assert.deepStrictEqual(reads, [])
+		}).pipe(Effect.scoped, Effect.provide([mine.layer, host]), Effect.runPromise)
 	})
 
 	it("in its terminal, says whose it is to type in: its person's, and a watcher's to watch", async () => {

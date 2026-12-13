@@ -4,7 +4,15 @@ import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { startFailedWords } from "@kira/board/CodeSessions"
 import { carryOnPreface } from "../src/CodeCarryOn.ts"
-import { EndCode, RetryCode, saidBy, SendCode, turnsOf } from "../src/CodeRun.ts"
+import {
+	AnswerCodeAsk,
+	CodeAsks,
+	EndCode,
+	RetryCode,
+	saidBy,
+	SendCode,
+	turnsOf,
+} from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -872,26 +880,119 @@ const raw = (seq: number, type: string, text: string, tool: string | null) => ({
 	tokens: 0,
 })
 
+/** A turn that stopped to ask before it runs a command, as its feed says it. */
+const ASKED = [
+	raw(1, "user.message", "Fix the login bug", null),
+	raw(2, "session.status_running", "", null),
+	raw(3, "agent.tool_use", "rm -rf build", "bash"),
+	raw(4, "session.status_idle", "requires_action", null),
+]
+const shell = { id: "sevt_1", tool: "bash", input: '{"command":"rm -rf build"}' }
+
+/** The agents' host as the card asks it: what waits, whose yes it is, and each answer given. */
+const asksOf = (owner: string, answerable: boolean, waiting = [shell]) => {
+	const reads: Array<string> = []
+	const answers: Array<{ ask: string; allow: boolean; why: string | null }> = []
+	const host = Layer.mergeAll(
+		CodeAsks.toLayer(
+			Effect.succeed(({ id }: { readonly id: string }) => {
+				reads.push(id)
+				return Effect.succeed({ asks: waiting, owner, answerable })
+			}),
+		),
+		AnswerCodeAsk.toLayer(
+			Effect.succeed(
+				({
+					ask,
+					allow,
+					why,
+				}: {
+					readonly ask: string
+					readonly allow: boolean
+					readonly why: string | null
+				}) => Effect.sync(() => void answers.push({ ask, allow, why })),
+			),
+		),
+	)
+	return { host, reads, answers }
+}
+
 describe("A hosted session whose turn stopped to ask for a yes", () => {
-	it("says so on its page with the tool it asked for, reads as ready for its person, and takes what they say next", async () => {
+	it("shows its person what it asks where they act, to allow or deny: Allow is sent once, and nothing else on the page says another thing to do", async () => {
 		const { layer } = hosted(BEA, false, "running")
-		const client = serving([
-			raw(1, "user.message", "Fix the login bug", null),
-			raw(2, "session.status_running", "", null),
-			raw(3, "agent.tool_use", "#general", "send_channel_message"),
-			raw(4, "session.status_idle", "requires_action", null),
-		])
+		const { host, answers } = asksOf(BEA, true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("It asked for a yes nobody here can give")).toExist()
-			yield* page.expect(Locator.text("to use send_channel_message")).toExist()
-			yield* page.expect(Locator.text("Stopped after")).toExist()
-			// not at work: nothing says Working, and the box to tell it another way is there
+			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
+			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("rm -rf build")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
+			// one truth: the turn stopped to ask, the header says it needs its person, and the box
+			// under the card sends them to the card
+			yield* page.expect(Locator.text("It stopped to ask for a yes")).toExist()
+			yield* page.expect(Locator.text("to use bash")).toExist()
+			yield* page.expect(Locator.text("nobody here can give")).toBeAbsent()
+			yield* page.expect(Locator.text(", needs you")).toExist()
+			yield* page.expect(Locator.text(", ready for you")).toBeAbsent()
 			yield* page.expect(Locator.text("Working ·")).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("textbox")).toExist()
+			yield* page
+				.expect(Locator.text("Allow or deny what it asks, above. A Deny can say why."))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Allow" }))
+			// the card stays, and a second look at the page sends nothing more
+			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			assert.deepStrictEqual(answers, [{ ask: "sevt_1", allow: true, why: null }])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.runPromise,
+		)
+	})
+
+	it("shows anyone else what it waits on and whose yes it is, with nothing to answer", async () => {
+		const { layer } = hosted(ADA, false, "running")
+		const { host, answers } = asksOf(ADA, false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
+			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()
+			assert.deepStrictEqual(answers, [])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.runPromise,
+		)
+	})
+
+	it("draws no card, and asks the host for none, when its turn ended on its own", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const { host, reads } = asksOf(BEA, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("All done")).toExist()
+			yield* page.expect(Locator.text("wants to use")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
+			// the box is its person's to type in: nothing sends them elsewhere
+			yield* page.expect(Locator.text("Allow or deny what it asks")).toBeAbsent()
+			assert.deepStrictEqual(reads, [])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				host,
+				Layer.succeed(
+					HttpClient.HttpClient,
+					serving([
+						raw(1, "user.message", "Fix the login bug", null),
+						raw(2, "session.status_running", "", null),
+						raw(3, "agent.message", "All done", null),
+						raw(4, "session.status_idle", "end_turn", null),
+					]),
+				),
+			]),
 			Effect.runPromise,
 		)
 	})
@@ -982,6 +1083,46 @@ describe("a turn's calls", () => {
 			bare?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			["**It asked for a yes nobody here can give.** Tell it another way."],
 		)
+	})
+
+	it("says a turn rests on a yes where its person can give one: asked, not stopped, until it goes on or its run is over", () => {
+		const asked = [
+			event(1, "user.message", "Clean the build", null, null),
+			event(2, "session.status_running", "", null, null),
+			event(3, "agent.tool_use", "rm -rf build", "bash", null),
+			event(4, "session.status_idle", "requires_action", null, null),
+		]
+		const [waiting] = turnsOf(asked, null, undefined, "its person")
+		assert.strictEqual(waiting?.state, "asked")
+		assert.deepStrictEqual(
+			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			["**It stopped to ask for a yes** (to use bash)."],
+		)
+		// allowed: it is at work again, and what it said of asking stays true
+		const [allowed] = turnsOf(
+			[...asked, event(5, "session.status_running", "", null, null)],
+			null,
+			undefined,
+			"its person",
+		)
+		assert.strictEqual(allowed?.state, "running")
+		// no answer came and it was stopped on the host, or its run went: it stopped
+		const [stopped] = turnsOf(
+			[...asked, event(5, "session.status_idle", "end_turn", null, null)],
+			null,
+			undefined,
+			"its person",
+		)
+		assert.strictEqual(stopped?.state, "stopped")
+		const [over] = turnsOf(
+			[...asked, event(5, "session.status_terminated", "", null, null)],
+			null,
+			undefined,
+			"its person",
+		)
+		assert.strictEqual(over?.state, "stopped")
+		// where nobody gives a yes (a bot's chat), such a turn is stopped, as before
+		assert.strictEqual(turnsOf(asked, null)[0]?.state, "stopped")
 	})
 
 	it("says a turn failed, with what the host said went wrong, when the host gave up on it", () => {

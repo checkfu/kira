@@ -563,7 +563,8 @@ const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean) => {
 					key: `${chat}:${turn.id}`,
 					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
 					at: turn.endedAt ?? undefined,
-					state: turn.state,
+					// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
+					state: turn.state === "asked" ? "stopped" : turn.state,
 					model: "",
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
