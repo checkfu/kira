@@ -1,11 +1,11 @@
 import type { TraceStep } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
-import { Cause, Option, Schema } from "effect"
+import { Cause, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { UiSchema } from "effect/ui"
+import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
-import { AutomationRunStepsOf, readFailed } from "./Kira.ts"
+import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -34,21 +34,49 @@ const styles = stylex.create({
 	muted: { margin: 0, fontSize: text.base, color: color.muted },
 })
 
+/** How often open steps of a run going read the host again. */
+const FOLLOW_EVERY = "4 seconds"
+
 /** What a step gave back, as text: a cut output is already text. */
 const outputText = (output: TraceStep["output"]) =>
 	typeof output === "string" ? output : JSON.stringify(output, null, 2)
 
+const RunStepsMessage = UiSchema.TaggedEnum({ Ticked: { run: Schema.String }, Refreshed: {} })
+
 export const RunSteps = Html.component({
 	name: "RunSteps",
-	props: Schema.Struct({ run: Schema.String }),
+	props: Schema.Struct({
+		run: Schema.String,
+		/** queued, running or waiting: its steps are read again while it goes */
+		going: Schema.Boolean,
+	}),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: RunStepsMessage,
 	queries: {
 		trace: { query: AutomationRunStepsOf, args: ({ props }) => ({ run: props.run }) },
 	},
 }).make({
 	init: () => ({}),
-	update: ($) => $.model,
+	// a run that ended is read once more when the workspace says it moved, and then left alone
+	subscriptions: ($) =>
+		$.props.going
+			? [
+					Subscription.make("follow-steps", $.props.run, (run) =>
+						Stream.tick(FOLLOW_EVERY).pipe(
+							Stream.drop(1),
+							Stream.map(() => RunStepsMessage.Ticked({ run })),
+						),
+					),
+				]
+			: [],
+	update: ($, message) =>
+		RunStepsMessage.match(message, {
+			Ticked: ({ run }) =>
+				$.set($.model).run(
+					RefreshRunSteps.make({ run }).pipe(Command.as(RunStepsMessage.Refreshed())),
+				),
+			Refreshed: () => $.model,
+		}),
 	view: (h) => {
 		const trace = h.queries.trace
 		const steps = Option.getOrUndefined(AsyncResult.value(trace))?.steps

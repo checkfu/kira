@@ -286,6 +286,16 @@ export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsO
 	{ group: Api, client: KiraClient, tag: "AutomationRunTrace", staleTime: "10 seconds" },
 ) {}
 
+/** Reads a run's steps from the host again: open steps of a run going follow it this way. */
+export class RefreshRunSteps extends Command.Service<RefreshRunSteps>()("kira/RefreshRunSteps", {
+	args: { run: Schema.String },
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.succeed(({ run }) => AutomationRunStepsOf.invalidate({ run })),
+	)
+}
+
 /**
  * A webhook's whole address: on the public door where the app knows where that is, since an
  * outside service cannot pass the sign-in in front of the app; on the app's own address where
@@ -344,5 +354,6 @@ export const AutomationsData = pipe(
 	and(held(RetryAutomationRun)),
 	and(held(StopAutomationRun)),
 	and(refreshed(AutomationRunStepsOf)),
+	and(held(RefreshRunSteps)),
 	and(refreshed(AutomationRunsOf)),
 )

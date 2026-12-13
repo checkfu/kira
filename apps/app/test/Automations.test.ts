@@ -1,6 +1,7 @@
 import type { Definition } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -424,6 +425,37 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text("Stopping run 1.")).toExist()
 			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// The reference's run history shows a running run as it goes. Open steps of a run going read
+	// the host again while it goes, so a step the host finishes shows without opening them again.
+	it("reads a going run's steps again while they are open, so a finished step shows", async () => {
+		const held: Array<{ step: string; failed: string | null; output: string | null }> = []
+		const { layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+				const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+				made.automations.runNow("a1", person(BEA, 6), "k1")
+				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+				made.automations.started("a1.1", "run_1", 7)
+			},
+			[],
+			undefined,
+			null,
+			[],
+			() => held,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			yield* page.expect(Locator.text("No step has run yet.")).toExist()
+			held.push({ step: "list_issues", failed: null, output: "KIR-2 is the only issue." })
+			yield* TestClock.adjust("5 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("KIR-2 is the only issue.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("tries a draft before it is turned on, saying a try still spends model time", async () => {
