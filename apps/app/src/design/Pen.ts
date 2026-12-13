@@ -107,6 +107,34 @@ export const drawingOf = (
 	)
 }
 
+/** Around a path drawn where no frame was: the room a frame of its own leaves about it. */
+const AROUND_PATH = 16
+
+/**
+ * A path drawn where no frame was, as a frame of its own about it: the frame is as large as the
+ * drawing and its room, and the drawing sits in it at that room from its corner.
+ */
+export const framedDrawingOf = (
+	points: ReadonlyArray<PenPoint>,
+	closed: boolean,
+	name: string,
+): string => {
+	const reach = points.flatMap((point) => [
+		{ x: point.x + point.hx, y: point.y + point.hy },
+		{ x: point.x - point.hx, y: point.y - point.hy },
+	])
+	const pad = STROKE_WIDTH + AROUND_PATH
+	const minX = Math.min(...reach.map((each) => each.x)) - pad
+	const minY = Math.min(...reach.map((each) => each.y)) - pad
+	const width = Math.ceil(Math.max(...reach.map((each) => each.x)) + pad - minX)
+	const height = Math.ceil(Math.max(...reach.map((each) => each.y)) + pad - minY)
+	return (
+		`<div data-kind="frame" data-name="${escapeAttr(name)}" style="position: relative; ` +
+		`width: ${width}px; height: ${height}px; background-color: #ffffff">` +
+		`${drawingOf(points, closed, { x: Math.floor(minX), y: Math.floor(minY) })}</div>`
+	)
+}
+
 export interface PenShown {
 	readonly path: string
 	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>

@@ -117,7 +117,7 @@ import { Inspector, shared } from "./Inspector.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
-import { CLOSE_REACH, drawingOf, penShown } from "./Pen.ts"
+import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
 import { aligned, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
@@ -586,11 +586,23 @@ const DesignPageMade = Html.component({
 						DesignPageMessage.Added({ layer: null, reason: failureText(failure) }),
 				}),
 			)
-		// the path drawn, as a drawing in the frame its first point was put in; the pen is put away
+		// the path drawn, as a drawing in the frame its first point was put in, or in a frame of
+		// its own when that was put where no frame was; the pen is put away
 		const endPen = (closed: boolean) => {
 			const pen = penOf($.model.mode)
-			if (pen === null || pen.frame === null || pen.points.length < 2) {
+			if (pen === null || pen.points.length < 2) {
 				return $.evolve({ mode: penAway })
+			}
+			if (pen.frame === null) {
+				const page = shownPage()
+				if (page === undefined) {
+					return $.evolve({ mode: penAway })
+				}
+				const { tops } = arranged(layers, page.id)
+				const name = `Frame ${tops.length + 1}`
+				return $.evolve({ error: null, mode: penAway }).run(
+					pasting({ page: page.id }, framedDrawingOf(pen.points, closed, name)),
+				)
 			}
 			const frame = layers.find((each) => each.id === pen.frame?.id)
 			const drawn = pasting({ parent: pen.frame.id }, drawingOf(pen.points, closed, pen.frame))
@@ -1692,18 +1704,17 @@ const DesignPageMade = Html.component({
 				) {
 					return endPen(true)
 				}
+				// a path begun where no frame was keeps to a frame of its own
 				const into =
-					pen.frame ??
-					(frame === null
-						? null
-						: {
-								id: frame.id,
-								x: (frame.left + frame.borderLeft * camera.zoom) / camera.zoom + camera.x,
-								y: (frame.top + frame.borderTop * camera.zoom) / camera.zoom + camera.y,
-							})
-				if (into === null) {
-					return $.evolve({ error: "Start a path inside a frame." })
-				}
+					pen.points.length > 0
+						? pen.frame
+						: frame === null
+							? null
+							: {
+									id: frame.id,
+									x: (frame.left + frame.borderLeft * camera.zoom) / camera.zoom + camera.x,
+									y: (frame.top + frame.borderTop * camera.zoom) / camera.zoom + camera.y,
+								}
 				const point = { x: x / camera.zoom + camera.x, y: y / camera.zoom + camera.y, hx: 0, hy: 0 }
 				return $.evolve({
 					error: null,
@@ -2332,7 +2343,7 @@ const DesignPageMade = Html.component({
 							.attrs({ role: "status", ...sx(styles.hint) })
 							.children(
 								pen.points.length === 0
-									? "Click in a frame to start a path."
+									? "Click to start a path."
 									: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
 							),
 					pen === null &&
@@ -2356,7 +2367,9 @@ const DesignPageMade = Html.component({
 						h.div
 							.attrs(sx(styles.notice))
 							.children(InlineNotice(h, { tone: "danger", text: model.error })),
-					canvas !== undefined &&
+					// while the pen is up its hint says what to do, and the canvas takes its clicks
+					pen === null &&
+						canvas !== undefined &&
 						tops.length === 0 &&
 						h.div.attrs(sx(styles.empty)).children(
 							h.p.children("Nothing on this page yet."),

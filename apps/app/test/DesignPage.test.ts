@@ -1450,6 +1450,34 @@ describe("a design file's page", () => {
 		assert.strictEqual(vectors().length, 1)
 	})
 
+	// as a text or a rectangle does: on empty canvas, what the pen draws comes in a frame of its own
+	it("keeps a path drawn where no frame is, in a frame of its own around it", async () => {
+		const { board, layer } = seeded()
+		const live = () => read(board).filter((each) => !each.deleted)
+		const had = new Set(live().map((each) => each.id))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			yield* page.expect(Locator.text("Click to start a path.")).toExist()
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 500, y: 300, frame: null })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.expect(Locator.text("Start a path inside a frame.")).toBeAbsent()
+			// a frame under a later point does not take the path: it began on its own
+			const card = { id: "card", left: 0, top: 0, borderLeft: 0, borderTop: 0 }
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 560, y: 340, frame: card })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
+			yield* page.expect(HtmlLocator.role("button", { name: "Path" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const made = live().filter((each) => !had.has(each.id))
+		const path = made.find((each) => each.kind === "vector")
+		const frame = made.find((each) => each.kind === "frame")
+		assert.isDefined(path)
+		assert.isDefined(frame)
+		assert.strictEqual(path?.parent, frame?.id)
+		assert.isNull(frame?.parent ?? null)
+	})
+
 	it("puts a point on a drawing's path and takes it away, leaving the drawing", async () => {
 		const { board, layer } = seeded()
 		board.designs.edit(
@@ -2493,7 +2521,7 @@ describe("a design file's page", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
-			const start = Locator.text("Click in a frame to start a path.")
+			const start = Locator.text("Click to start a path.")
 			yield* page.expect(start).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
 			yield* page.expect(start).toExist()
