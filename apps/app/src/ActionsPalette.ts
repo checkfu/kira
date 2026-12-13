@@ -1,15 +1,22 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { choice, color } from "./ui/uicontext/components/tokens.stylex.ts"
+import type { Label } from "./Kira.ts"
+import { CopyText } from "./Clipboard.ts"
+import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
+import { issueHref } from "./routes.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
-import { PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
+import { issueKey, PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Issue.ts"
 import { issueFields, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
@@ -21,6 +28,7 @@ export const PaletteStep = Schema.Literals([
 	"priority",
 	"assignee",
 	"project",
+	"labels",
 ])
 export type PaletteStep = typeof PaletteStep.Type
 
@@ -44,9 +52,29 @@ export interface PaletteEntry {
 	readonly label: string
 	readonly glyph: Glyph | "none" | undefined
 	readonly key: string | undefined
+	/** drawn where there's no glyph: what the command does, as the page's buttons show it */
+	readonly icon?: IconName
+	/** a label every issue it acts on has: picking it takes it off */
+	readonly checked?: boolean
 	readonly does:
 		| { readonly step: Exclude<PaletteStep, "commands"> }
 		| { readonly change: IssueChange }
+		/** puts the label on every issue, or takes it off every one when all have it */
+		| { readonly label: string }
+		/** the one issue's link or its key, to the clipboard */
+		| { readonly copy: "link" | "id" }
+		/** true archives, false restores */
+		| { readonly archive: boolean }
+}
+
+/** What a label pick does to issues: on each, or off each when every one has it. */
+export const labelsAfter = (
+	issues: ReadonlyArray<{ readonly labels: ReadonlyArray<string> }>,
+	label: string,
+) => {
+	const off = issues.every((issue) => issue.labels.includes(label))
+	return (labels: ReadonlyArray<string>) =>
+		off ? labels.filter((l) => l !== label) : labels.includes(label) ? labels : [...labels, label]
 }
 
 const glyphOf = (key: "status" | "priority", value: string) =>
@@ -57,11 +85,14 @@ const digit = (index: number) => (index < 9 ? String(index + 1) : undefined)
 export const paletteEntries = (
 	state: PaletteState,
 	/** what it acts on: whose they are decides "Assign to me" or "Unassign from me" */
-	selected: ReadonlyArray<Pick<Issue, "assignee">>,
+	selected: ReadonlyArray<Pick<Issue, "assignee" | "labels" | "archived">>,
 	people: ReadonlyArray<Person>,
 	me: Person | undefined,
 	projects: ReadonlyArray<Project>,
+	labels: ReadonlyArray<Label> = [],
 ): ReadonlyArray<PaletteEntry> => {
+	const one = selected.length === 1
+	const noun = one ? "issue" : `${selected.length} issues`
 	switch (state.step) {
 		case "commands": {
 			const allMine = me !== undefined && selected.every((issue) => issue.assignee === me.email)
@@ -105,8 +136,70 @@ export const paletteEntries = (
 					key: issueKeyFor("project"),
 					does: { step: "project" },
 				},
+				{
+					id: "labels",
+					label: "Add label…",
+					glyph: undefined,
+					icon: "tag",
+					key: undefined,
+					does: { step: "labels" },
+				},
+				...(one
+					? [
+							{
+								id: "copy-link",
+								label: "Copy issue link",
+								glyph: undefined,
+								icon: "link",
+								key: undefined,
+								does: { copy: "link" },
+							} satisfies PaletteEntry,
+							{
+								id: "copy-id",
+								label: "Copy issue ID",
+								glyph: undefined,
+								icon: "copy",
+								key: undefined,
+								does: { copy: "id" },
+							} satisfies PaletteEntry,
+						]
+					: []),
+				selected.length > 0 && selected.every((issue) => issue.archived)
+					? {
+							id: "restore",
+							label: `Restore ${noun}`,
+							glyph: undefined,
+							icon: "archive",
+							key: undefined,
+							does: { archive: false },
+						}
+					: {
+							id: "archive",
+							label: `Archive ${noun}`,
+							glyph: undefined,
+							icon: "archive",
+							key: undefined,
+							does: { archive: true },
+						},
 			]
 		}
+		// live labels, and an archived one an issue still has, so it can be taken off
+		case "labels":
+			return labels.flatMap((label): ReadonlyArray<PaletteEntry> =>
+				label.archived && !selected.some((issue) => issue.labels.includes(label.id))
+					? []
+					: [
+							{
+								id: label.id,
+								label: label.name,
+								glyph: { _tag: "Swatch", color: choice[label.color] },
+								key: undefined,
+								checked:
+									selected.length > 0 && selected.every((issue) => issue.labels.includes(label.id)),
+								does: { label: label.id },
+							},
+						],
+			)
 		// Projects and people have no key: their names are typed to find them, and a name
 		// may start with a digit. A key there would move every selected issue on the first letter.
 		case "project":
@@ -170,6 +263,76 @@ export const paletteEntries = (
 	}
 }
 
+/** An issue a pick acts on, as the page shows it, and what its outcome is named by. */
+/** The labels a read gave, none while it's on its way. */
+export const labelsOf = (labels: AsyncResult.AsyncResult<ReadonlyArray<Label>, unknown>) =>
+	AsyncResult.isSuccess(labels) ? labels.value : []
+
+export interface PaletteTarget {
+	readonly request: string
+	readonly shown: Omit<Issue, "projectTitle" | "subIssues" | "subIssuesDone">
+}
+
+/**
+ * What a picked entry runs on its issues: an edit on each one it changes, each named by its
+ * request; or the one issue's link or key to the clipboard, named by none.
+ */
+export const paletteRuns = (
+	does: Exclude<PaletteEntry["does"], { readonly step: unknown }>,
+	targets: ReadonlyArray<PaletteTarget>,
+	prefix: string,
+) => {
+	if ("change" in does) {
+		const { description: _, ...change } = does.change
+		return targets.map(({ request, shown }) => ({
+			request,
+			run: editIssue(request, shown, change),
+		}))
+	}
+	if ("label" in does) {
+		const after = labelsAfter(
+			targets.map(({ shown }) => shown),
+			does.label,
+		)
+		return targets.flatMap(({ request, shown }) => {
+			const to = after(shown.labels)
+			return to.length === shown.labels.length
+				? []
+				: [{ request, run: setIssueLabels(request, shown, to) }]
+		})
+	}
+	if ("archive" in does) {
+		return targets.flatMap(({ request, shown }) =>
+			shown.archived === does.archive
+				? []
+				: [
+						{
+							request,
+							run: does.archive ? archiveIssue(request, shown) : restoreIssue(request, shown),
+						},
+					],
+		)
+	}
+	const [first] = targets
+	if (first === undefined) {
+		return []
+	}
+	const key = issueKey(prefix, first.shown)
+	return [
+		{
+			request: null,
+			run:
+				does.copy === "link"
+					? CopyText.make({
+							text: issueHref(prefix, first.shown),
+							here: true,
+							title: `Copied the link to ${key}`,
+						})
+					: CopyText.make({ text: key, title: `Copied ${key}` }),
+		},
+	]
+}
+
 export const shownEntries = (entries: ReadonlyArray<PaletteEntry>, query: string) => {
 	const q = query.trim().toLowerCase()
 	return q === "" ? entries : entries.filter((entry) => entry.label.toLowerCase().includes(q))
@@ -181,6 +344,7 @@ export const paletteHint: Record<PaletteStep, string> = {
 	priority: "Set priority…",
 	assignee: "Assign to…",
 	project: "Move to project…",
+	labels: "Add label…",
 }
 
 const styles = stylex.create({
@@ -349,12 +513,15 @@ export const ActionsPalette = <M>(
 													.children(
 														entry.glyph === "none"
 															? NoOne(h, entry.label, 14)
-															: entry.glyph === undefined
-																? "–"
-																: GlyphView(h, entry.glyph, 14),
+															: entry.glyph !== undefined
+																? GlyphView(h, entry.glyph, 14)
+																: entry.icon !== undefined
+																	? FrameIcon(h, entry.icon, 14)
+																	: "–",
 													),
 												h.span.attrs(sx(styles.label)).children(entry.label),
 												entry.key === undefined ? null : Kbd(h, entry.key.toUpperCase()),
+												entry.checked === true ? FrameIcon(h, "check", 14) : null,
 											),
 									),
 							),
