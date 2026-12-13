@@ -100,4 +100,37 @@ describe("the scheduler", () => {
 			assert.strictEqual(store.at(), NOW + RETRY_AFTER)
 		}),
 	)
+
+	it.effect("keeps every other clock running when one cannot say when it is due", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const ran: Array<string> = []
+			const store = memoryAlarm()
+			const before = everyClock("before", NOW, 600_000, ran)
+			const after = everyClock("after", NOW, 600_000, ran)
+			// its read throws, as a row that cannot be read would
+			const broken: Clock = {
+				name: "broken",
+				nextDue: () =>
+					Effect.sync(() => {
+						throw new Error("the row could not be read")
+					}),
+				tend: () => Effect.sync(() => void ran.push("broken")),
+			}
+			const scheduler = makeScheduler(store.alarm, [before.clock, broken, after.clock])
+			// a wake still sets the alarm, to no later than the retry
+			yield* scheduler.wake
+			assert.strictEqual(store.at(), NOW)
+			// a ring runs the clocks on both sides of it, never the broken one, and sets the alarm
+			// again: the broken clock is asked once more after the retry, the others when due
+			yield* scheduler.ring
+			assert.deepStrictEqual(ran, [`before@${NOW}`, `after@${NOW}`])
+			assert.strictEqual(store.at(), NOW + RETRY_AFTER)
+			// and it goes on so: the next ring is the same, the alarm never left unset
+			yield* TestClock.setTime(NOW + RETRY_AFTER)
+			yield* scheduler.ring
+			assert.deepStrictEqual(ran, [`before@${NOW}`, `after@${NOW}`])
+			assert.strictEqual(store.at(), NOW + 2 * RETRY_AFTER)
+		}),
+	)
 })
