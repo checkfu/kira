@@ -6,6 +6,8 @@ import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
+import { migrate } from "../src/Sql.ts"
+import { MIGRATIONS } from "../src/Tables.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -612,28 +614,35 @@ describe("the yes a run's step waits for", () => {
 	})
 })
 
+/** What automations told Ada: notices on an automation, among the rest of her inbox. */
+const toldAda = (made: ReturnType<typeof on>) =>
+	made.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "automation")
+
 describe("what an automation tells the person who turned it on", () => {
-	it("says once a day that it is dropping triggers, kept by automation and day", () => {
+	it("says once a day that it is dropping triggers, on one notice for the automation", () => {
 		const made = on()
 		for (let n = 0; n <= WAITING_MOST + 2; n += 1) {
 			manual(made, `k${n}`, 20 + n)
 		}
 		const day = 24 * 60 * 60 * 1000
 		manual(made, "late", day + 50)
-		const told = made.notices.inbox(ADA).automations
+		const told = toldAda(made)
 		assert.deepStrictEqual(
-			told.map((each) => [each.reason, each.title]),
-			[
-				["triggers_dropped", "Triage new issues"],
-				["triggers_dropped", "Triage new issues"],
-			],
+			told.map((each) => [each.reason, each.title, each.count, each.by, each.at]),
+			[["triggers_dropped", "Triage new issues", 2, "automations", day + 50]],
 		)
-		assert.strictEqual(made.notices.inbox(ADA).unread.all, 2)
-		made.notices.markFromAutomation(told[0]?.id ?? 0, "done", ada(day + 60))
-		assert.strictEqual(made.notices.inbox(ADA).automations.length, 1)
+		assert.strictEqual(made.notices.inbox(ADA).unread.all, 1)
+		assert.deepStrictEqual(made.notices.inbox(ADA).automations, [])
+		// done, it stays done until the automation tells her something new
+		made.notices.mark(told[0]?.id ?? 0, "done", ada(day + 60))
+		assert.strictEqual(toldAda(made).length, 0)
+		manual(made, "later", day + 70)
+		assert.strictEqual(toldAda(made).length, 0)
+		manual(made, "next day", 2 * day + 10)
+		assert.strictEqual(toldAda(made)[0]?.state, "unread")
 	})
 
-	it("says when it turned itself off after failures in a row", () => {
+	it("says when it turned itself off after failures in a row, in its own words", () => {
 		const made = on()
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 		for (const n of [1, 2, 3]) {
@@ -642,9 +651,20 @@ describe("what an automation tells the person who turned it on", () => {
 			made.automations.ended(`a1.${n}`, "failed", 0, 40 + n)
 		}
 		assert.deepStrictEqual(
-			made.notices.inbox(ADA).automations.map((each) => [each.reason, each.why]),
-			[["automation_off", "It turned itself off: 3 runs in a row failed."]],
+			toldAda(made).map((each) => [each.reason, each.excerpt, each.path]),
+			[["automation_off", "It turned itself off: 3 runs in a row failed.", "/automation/a1"]],
 		)
+	})
+
+	it("goes with its automation when that is archived", () => {
+		const made = on()
+		made.notices.fromAutomation(
+			{ person: ADA, automation: "a1", reason: "automation_off", why: "Off.", key: "off:1" },
+			50,
+		)
+		assert.strictEqual(toldAda(made).length, 1)
+		made.automations.edit("a1", "archived", false, true, ada(60), "arch")
+		assert.strictEqual(toldAda(made).length, 0)
 	})
 })
 
@@ -971,5 +991,51 @@ describe("an automation at a glance", () => {
 		assert.deepStrictEqual(made.automations.glances(100), [
 			{ id: "a1", bot: BOT, lastRun: null, nextRunAt: null, spentToday: 0 },
 		])
+	})
+})
+
+describe("what automations told people before their notices were notices", () => {
+	it("moves over: one notice for each person's automation, the newest cause last, done only if all were", () => {
+		const sql = memory()
+		const fold = MIGRATIONS.findIndex((entry) => entry.includes("notice_causes ADD COLUMN why"))
+		assert.isAbove(fold, 0)
+		migrate(sql, MIGRATIONS.slice(0, fold))
+		sql.run("INSERT INTO people (email, name, joined_at) VALUES (?, ?, ?)", ADA, "Ada", 1)
+		sql.run(
+			"INSERT INTO automations (id, title, description, created_by, created_at, updated_at) VALUES ('a1', 'Triage', '', ?, 1, 1)",
+			ADA,
+		)
+		const told = (reason: string, why: string, key: string, state: string, at: number) =>
+			sql.run(
+				"INSERT INTO automation_notices (person, automation, reason, why, key, state, at) VALUES (?, 'a1', ?, ?, ?, ?, ?)",
+				ADA,
+				reason,
+				why,
+				key,
+				state,
+				at,
+			)
+		told("triggers_dropped", "Dropped some.", "dropped:a1:1", "done", 10)
+		told("automation_off", "It turned itself off.", "off:a1:2", "unread", 20)
+		migrate(sql, MIGRATIONS)
+		const made = makeBoard(sql)
+		const [notice] = made.notices.inbox(ADA).entries
+		assert.deepStrictEqual(
+			[
+				notice?.subjectType,
+				notice?.reason,
+				notice?.count,
+				notice?.excerpt,
+				notice?.at,
+				notice?.state,
+			],
+			["automation", "automation_off", 2, "It turned itself off.", 20, "unread"],
+		)
+		// its key still notices once
+		made.notices.fromAutomation(
+			{ person: ADA, automation: "a1", reason: "automation_off", why: "Again.", key: "off:a1:2" },
+			30,
+		)
+		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
 	})
 })

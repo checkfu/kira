@@ -28,9 +28,11 @@ export const Kind = Schema.Literals(["person", "agent", "system"])
  * Who a system actor is, as people read it: the code host, or the board's error clock.
  * A system actor is never a person or a bot, and acts for nobody.
  */
-export const SYSTEM_NAMES = { github: "GitHub", errors: "Errors" } as const satisfies Readonly<
-	Record<string, string>
->
+export const SYSTEM_NAMES = {
+	github: "GitHub",
+	errors: "Errors",
+	automations: "Automations",
+} as const satisfies Readonly<Record<string, string>>
 
 /** A system actor's name, or the word for one Kira does not know. */
 export const systemName = (by: string): string =>

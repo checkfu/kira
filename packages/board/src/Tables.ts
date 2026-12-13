@@ -1378,4 +1378,25 @@ CREATE INDEX IF NOT EXISTS bot_chats_unstarted ON bot_chats (run, failure, creat
 -- from its newest runs, never by reading them all.
 CREATE INDEX IF NOT EXISTS automation_runs_by_automation ON automation_runs (automation, created_at);
 `,
+	`
+-- What an automation tells a person is a notice like any other: on the automation, its cause
+-- saying why in words, at the moment it was told, once for its key. The old table's rows move over.
+ALTER TABLE notice_causes ADD COLUMN why TEXT;
+ALTER TABLE notice_causes ADD COLUMN at INTEGER;
+ALTER TABLE notice_causes ADD COLUMN key TEXT;
+CREATE UNIQUE INDEX notice_causes_key ON notice_causes (key) WHERE key IS NOT NULL;
+INSERT INTO notices (person, subject_type, subject, state)
+	SELECT person, 'automation', automation,
+		CASE WHEN SUM(state = 'unread') > 0 THEN 'unread' WHEN SUM(state = 'read') > 0 THEN 'read' ELSE 'done' END
+	FROM automation_notices GROUP BY person, automation;
+INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why, at, key)
+	-- each old row keeps its own place among its automation's causes: its id
+	SELECT notices.id, a.id, a.reason,
+		'automation', a.automation, 1, a.why, a.at, a.key
+	FROM automation_notices AS a
+	JOIN notices ON notices.person = a.person AND notices.subject_type = 'automation' AND notices.subject = a.automation;
+CREATE TRIGGER automation_notices_gone AFTER DELETE ON automations BEGIN
+	DELETE FROM notices WHERE subject_type = 'automation' AND subject = old.id;
+END;
+`,
 ]

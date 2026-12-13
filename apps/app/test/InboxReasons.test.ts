@@ -13,7 +13,7 @@ describe("a notice from a newer version", () => {
 			title: "Morning summary",
 			number: null,
 			state: "unread" as const,
-			reason: "automation_off",
+			reason: "celebrated",
 			count: 2,
 			by: "kira",
 			via: null,
