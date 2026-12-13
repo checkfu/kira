@@ -465,3 +465,20 @@ describe("rows brought in from an upload", () => {
 		)
 	})
 })
+
+describe("rows as cards in a doc", () => {
+	it("say each row's name, table and status, leaving out one that is gone", () => {
+		const { tables } = tasks()
+		tables.addRow({ id: "r2", table: "t1", cells: { f_state: "On it" } }, person(ADA, 30), "k-r2")
+		assert.deepStrictEqual(tables.cardsOf(["r1", "r2", "gone"]), [
+			{
+				id: "r1",
+				name: "Write the post",
+				tableTitle: "Launch tasks",
+				status: null,
+				archived: false,
+			},
+			{ id: "r2", name: "", tableTitle: "Launch tasks", status: "On it", archived: false },
+		])
+	})
+})

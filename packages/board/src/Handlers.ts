@@ -670,6 +670,7 @@ export const handlers = (
 					...(archived === undefined ? {} : { archived }),
 				}),
 			),
+		RowCards: ({ ids }, { headers }) => read("RowCards", headers, () => board.tables.cardsOf(ids)),
 		RowGet: ({ id }, { headers }) =>
 			read("RowGet", headers, () => {
 				const row = board.tables.row(id)
