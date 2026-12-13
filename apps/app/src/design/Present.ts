@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { Effect } from "effect"
+import { Effect, Queue, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -49,7 +49,66 @@ export const presented = (html: string, faces = "") =>
 	`align-items:flex-start;padding:40px 16px;min-height:100vh;box-sizing:border-box;` +
 	// what the canvas draws on: words with no font of their own read as they do there
 	`font-family:Inter,system-ui,sans-serif;color:#111111}` +
-	`[hidden]{display:none!important}${faces}</style></head><body>${html}</body></html>`
+	`[hidden]{display:none!important}[data-link]{cursor:pointer}${faces}` +
+	`</style></head><body>${html}</body></html>`
+
+/** What a person did inside the frame shown: pressed a linked layer, or a key. */
+export type Inside =
+	| { readonly _tag: "Followed"; readonly frame: string }
+	| { readonly _tag: "Pressed"; readonly key: string }
+
+/** The innermost layer with a link among those at a point, top first: the frame it goes to. */
+export const linkAt = (
+	under: ReadonlyArray<{ readonly getAttribute: (name: string) => string | null }>,
+): string | undefined => {
+	for (const element of under) {
+		const link = element.getAttribute("data-link")
+		if (link !== null && link !== "") {
+			return link
+		}
+	}
+	return undefined
+}
+
+/**
+ * The frame shown runs no script, so the presentation listens in it: a click on a linked layer
+ * goes where it links, and a key pressed there is heard as if pressed on the presentation, so
+ * Escape still works once the frame has been clicked. Heard again each time the frame loads.
+ */
+const ListenInside = Mount.makeStream("Present.ListenInside", {}, (node: HTMLIFrameElement) =>
+	Stream.callback<Inside>((queue) => {
+		const onKey = (event: KeyboardEvent) => {
+			Queue.offerUnsafe(queue, { _tag: "Pressed", key: event.key })
+		}
+		return Effect.acquireRelease(
+			Effect.sync(() => {
+				let inside: Document | null = null
+				const onClick = (event: MouseEvent) => {
+					const frame = linkAt(inside?.elementsFromPoint(event.clientX, event.clientY) ?? [])
+					if (frame !== undefined) {
+						event.preventDefault()
+						Queue.offerUnsafe(queue, { _tag: "Followed", frame })
+					}
+				}
+				const listen = () => {
+					inside?.removeEventListener("click", onClick)
+					inside?.removeEventListener("keydown", onKey)
+					inside = node.contentDocument
+					inside?.addEventListener("click", onClick)
+					inside?.addEventListener("keydown", onKey)
+				}
+				node.addEventListener("load", listen)
+				listen()
+				return () => {
+					node.removeEventListener("load", listen)
+					inside?.removeEventListener("click", onClick)
+					inside?.removeEventListener("keydown", onKey)
+				}
+			}),
+			(stop) => Effect.sync(stop),
+		).pipe(Effect.andThen(Effect.never))
+	}),
+)
 
 /** The frame shown after stepping by `by` from `at`, kept among the `count` there are. */
 export const stepped = (at: number, by: number, count: number) =>
@@ -76,8 +135,8 @@ export const Present = <M>(
 		/** the design's title, which names the dialog */
 		readonly title: string
 		readonly frame: { readonly id: string; readonly label: string }
-		/** the frame's place among the page's top frames, from 0 */
-		readonly at: number
+		/** the frame's place among the page's top frames, from 0; null for one a link went to */
+		readonly at: number | null
 		readonly count: number
 		/** the frame's HTML, with the file's tokens defined */
 		readonly html: string
@@ -87,6 +146,8 @@ export const Present = <M>(
 			readonly stepped: (by: number) => M
 			readonly closed: () => M
 			readonly pressed: (key: string) => M
+			/** a linked layer was pressed: the frame it goes to */
+			readonly followed: (frame: string) => M
 		}
 	},
 ) =>
@@ -104,7 +165,11 @@ export const Present = <M>(
 		.children(
 			h.div.attrs(sx(styles.bar)).children(
 				h.span.attrs(sx(styles.name)).children(options.frame.label),
-				h.span.children(`${options.at + 1} / ${options.count}`),
+				options.at === null
+					? Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", options.to.pressed("Escape"))
+							.children("Back")
+					: h.span.children(`${options.at + 1} / ${options.count}`),
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.attrs({ "aria-label": "Previous frame", disabled: options.at === 0 ? "" : undefined })
 					.on("click", options.to.stepped(-1))
@@ -120,10 +185,21 @@ export const Present = <M>(
 					.on("click", options.to.closed())
 					.children("Done"),
 			),
-			h.iframe.key(options.frame.id).attrs({
-				title: options.frame.label,
-				sandbox: "allow-same-origin",
-				srcdoc: presented(options.html, options.faces),
-				...sx(styles.frame),
-			}),
+			h.iframe
+				.key(options.frame.id)
+				.attrs({
+					title: options.frame.label,
+					sandbox: "allow-same-origin",
+					srcdoc: presented(options.html, options.faces),
+					...sx(styles.frame),
+				})
+				.onMount(
+					ListenInside().pipe(
+						Mount.map((inside: Inside) =>
+							inside._tag === "Followed"
+								? options.to.followed(inside.frame)
+								: options.to.pressed(inside.key),
+						),
+					),
+				),
 		)
