@@ -43,7 +43,7 @@ import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { channelTitle } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
-import { typedMentions } from "./Mentions.ts"
+import { saidIn } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
 import { AppRoute, issueRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
@@ -98,21 +98,24 @@ export const excerpt = (
 	people: ReadonlyArray<Person> = [],
 	around = 40,
 ): string => {
-	const body = typedMentions(stored, people)
+	const body = saidIn(stored, people)
 	const words = query
 		.trim()
 		.toLowerCase()
 		.split(/\s+/u)
 		.filter((word) => word !== "")
 	const lower = body.toLowerCase()
-	const at = Math.max(
-		0,
-		Math.min(...words.map((word) => lower.indexOf(word)).filter((i) => i >= 0)),
-	)
-	const from = Math.max(0, at - around)
-	const to = Math.min(body.length, at + around * 2)
-	const flat = body.slice(from, to).replaceAll(/\s+/gu, " ").trim()
-	return `${from > 0 ? "…" : ""}${flat}${to < body.length ? "…" : ""}`
+	const places = words.map((word) => lower.indexOf(word)).filter((place) => place >= 0)
+	// found by what the words don't show (a mention's address): the message from its start
+	const at = places.length === 0 ? 0 : Math.min(...places)
+	// cut at the edges of words: a cut inside one moves out to the space beside it
+	const start = Math.max(0, at - around)
+	const from = start === 0 ? 0 : body.indexOf(" ", start) + 1 || start
+	const end = Math.min(body.length, at + around * 2)
+	const space = end === body.length ? -1 : body.lastIndexOf(" ", end)
+	const to = end === body.length || space <= at ? end : space
+	const shown = body.slice(Math.min(from, at), to).trim()
+	return `${from > 0 ? "…" : ""}${shown}${to < body.length ? "…" : ""}`
 }
 
 const groupsOf = (

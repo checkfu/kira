@@ -5,6 +5,7 @@ interface Person {
 	readonly state?: "active" | "invited" | "removed"
 }
 import type { Actor as Mentionable } from "./ui/uicontext/components/domain/Actor.ts"
+import { fromMarkdown, plainText } from "./ui/uicontext/components/Blocks.ts"
 import { mentionSegments } from "./ui/uicontext/components/Mention.ts"
 
 // A mention is stored as the member's email ("@ada@example.com"): it still names them after a
@@ -101,3 +102,15 @@ export const typedMentions = (body: string, people: ReadonlyArray<Person>): stri
 	mentionRuns(body, people)
 		.map((run) => (run._tag === "Mention" ? `@${run.name}` : run.text))
 		.join("")
+
+/**
+ * A stored message as plain words on one line, the way a row or a search hit quotes it: a mention
+ * by name, a link by its words, no Markdown marks or list dashes, its blocks one after another. A
+ * message cut off mid-way keeps what can't be read as written.
+ */
+export const saidIn = (stored: string, people: ReadonlyArray<Person>) =>
+	fromMarkdown(typedMentions(stored, people), () => "said")
+		.map((block) => plainText(block.content))
+		.join(" ")
+		.replaceAll(/\s+/gu, " ")
+		.trim()
