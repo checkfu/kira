@@ -168,6 +168,40 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("reads the steps in run order, says what each fills in, and puts a problem on its step", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					steps: {
+						...morning.steps,
+						summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "send" },
+						send: { kind: "tool", connection: null, tool: null, input: {}, next: "post" },
+					},
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text("Starts ")).toExist()
+			const summarize = HtmlLocator.role("listitem", { name: "summarize" })
+			const post = HtmlLocator.role("listitem", { name: "post" })
+			const send = HtmlLocator.role("listitem", { name: "send" })
+			yield* page.expect(Locator.inside(summarize, Locator.text("Every input is fixed"))).toExist()
+			yield* page
+				.expect(Locator.inside(post, Locator.text("Filled in at run time: trigger.day")))
+				.toExist()
+			yield* page.expect(Locator.inside(send, HtmlLocator.role("alert"))).toExist()
+			yield* page.expect(Locator.text("step needs fixing")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("starts a first draft from the page when there is none", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
