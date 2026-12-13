@@ -13,7 +13,13 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
-import { CONFIRM_WITHIN, keyName, makeImportJob, SourceError } from "../src/ImportJob.ts"
+import {
+	CONFIRM_WITHIN,
+	keyName,
+	makeImportJob,
+	SourceError,
+	TRYING_AGAIN,
+} from "../src/ImportJob.ts"
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
 import { makeRowsImport } from "../src/RowsImport.ts"
@@ -404,6 +410,27 @@ describe("an import's job", () => {
 			yield* run("i1")
 			assert.strictEqual(board.imports.get("i1")?.state, "done")
 		}),
+	)
+
+	it.effect(
+		"says on the import that its source is not answering while it waits, and takes it back once it answers",
+		() =>
+			Effect.gen(function* () {
+				const { board, script, start, run } = setUp()
+				yield* start({ [ACTOR_HEADER]: ADA }, BODY)
+				yield* run("i1")
+				board.imports.confirm("i1", { u1: ADA }, [], person(ADA, 50))
+				script.failing = 1
+				yield* run("i1")
+				// still running, and saying why nothing is moving
+				const waiting = board.imports.get("i1")
+				assert.strictEqual(waiting?.state, "running")
+				assert.isTrue(waiting?.why?.endsWith(TRYING_AGAIN) === true)
+				yield* run("i1")
+				const done = board.imports.get("i1")
+				assert.strictEqual(done?.state, "done")
+				assert.isNull(done?.why)
+			}),
 	)
 
 	it.effect("a stopped import's key is erased at its next step", () =>
