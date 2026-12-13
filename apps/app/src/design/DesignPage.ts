@@ -69,7 +69,7 @@ import { CLOSE_REACH, drawingOf, PenPoint, penShown } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pathIn, pointsShown, reshaped } from "./PathEdit.ts"
-import { along, TURN_REACH, turned, turnOf } from "./Turn.ts"
+import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
 	arranged,
 	Box,
@@ -585,7 +585,9 @@ const DesignPageMade = Html.component({
 		/** the layers carried along with the one dragged, as they are drawn until let go */
 		carried: Schema.Array(GestureSchema),
 		/** the selected layer being turned by its handle: its turn when pressed, and how far above its middle */
-		turning: Schema.NullOr(Schema.Struct({ from: Schema.Finite, reach: Schema.Finite })),
+		turning: Schema.NullOr(
+			Schema.Struct({ from: Schema.Finite, reach: Schema.Finite, stood: Schema.Finite }),
+		),
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		/** the drawing whose points are being moved, in its own units; null when none is */
@@ -1252,16 +1254,19 @@ const DesignPageMade = Html.component({
 			},
 			// turned about its middle: the handle starts TURN_REACH above where it is drawn
 			Turned: ({ phase, dx, dy, shift }) => {
-				const box = $.model.box
-				if (selected === undefined || box === null || selected.locked) {
+				const lie = $.model.lie
+				if (selected === undefined || lie === null || selected.locked) {
 					return $.model
 				}
 				const began = phase === "start" || $.model.turning === null ? null : $.model.turning
+				// the handle stands off the layer's own top, itself turned as the layer was when pressed
 				const turning = began ?? {
 					from: turnOf(selected.styles.rotate),
-					reach: box.height / 2 + TURN_REACH,
+					reach: lie.height / 2 + TURN_REACH,
+					stood: lie.turn,
 				}
-				const degrees = turned(turning.from, turning.reach, dx, dy, shift)
+				const by = along({ turn: turning.stood }, dx, dy)
+				const degrees = turned(turning.from, turning.reach, by.dx, by.dy, shift)
 				if (phase !== "end") {
 					const gesture = { layer: selected.id, styles: { rotate: `${degrees}deg` } }
 					return $.evolve({ turning, gesture }).run(tell(gesture, $.model.aim))
@@ -2260,9 +2265,13 @@ const DesignPageMade = Html.component({
 							),
 						),
 						handles:
-							selected === undefined || selected.locked || locked || model.typing !== null
+							selected === undefined ||
+							selected.locked ||
+							locked ||
+							model.typing !== null ||
+							model.box === null
 								? null
-								: model.box,
+								: framed(model.box, model.lie),
 						talked,
 						pins: model.pins,
 						tokens: tokensOf(canvas),
