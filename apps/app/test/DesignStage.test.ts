@@ -39,6 +39,7 @@ const TheStage = Html.component({
 				tokens: [],
 				fonts: [],
 				pen: null,
+				marquee: null,
 				pins: h.props.measured ? [{ layer: "title", x: 120, y: 40 }] : [],
 				to: (message) => message,
 			}),
