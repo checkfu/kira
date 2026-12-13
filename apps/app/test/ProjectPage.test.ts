@@ -83,6 +83,25 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	it("lists the project's automations on its Overview, and none when it has none", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.automations.create(
+				{ id: "a1", title: "Post launch notes", project: "p1" },
+				person(BEA, 3),
+				"a1",
+			)
+			board.automations.create({ id: "a2", title: "Elsewhere" }, person(BEA, 3), "a2")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(heading("Automations")).toExist()
+			yield* page.expect(Locator.text("Post launch notes")).toExist()
+			yield* page.expect(Locator.text("Elsewhere")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
 	it("keeps the project's repository: a pasted address is tidied and saved, and what is not one is said", async () => {
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

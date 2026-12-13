@@ -52,6 +52,7 @@ import {
 	projectIssuesHref,
 	projectUpdatesHref,
 	issueHref,
+	automationHref,
 	channelHref,
 } from "./routes.ts"
 
@@ -60,7 +61,10 @@ const OPEN_SHOWN = 8
 import { updateLine } from "./ProjectUpdates.ts"
 import type { Update } from "@kira/board/Updates"
 import type { Channel } from "@kira/board/Channels"
+import type { Automation } from "@kira/board/Automations"
+import { automationState } from "./AutomationsSidebar.ts"
 import {
+	AutomationsOf,
 	actorsOf,
 	archiveProject,
 	countsOf,
@@ -253,6 +257,7 @@ export const ProjectPage = Html.component({
 		host: { query: CodeHostSettings, args: () => ({}) },
 		updates: { query: UpdatesOf, args: ({ props }) => ({ project: props.id }) },
 		channels: { query: ProjectChannels, args: ({ props }) => ({ project: props.id }) },
+		automations: { query: AutomationsOf, args: () => ({}) },
 		open: {
 			query: Issues,
 			args: ({ props }) => ({
@@ -390,6 +395,9 @@ export const ProjectPage = Html.component({
 							nowOf(h),
 							Option.getOrUndefined(AsyncResult.value(h.queries.host)),
 							Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+							Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
+								(automation) => automation.project === h.props.id,
+							),
 						),
 				}),
 			)
@@ -493,6 +501,37 @@ const channelsView = (h: Html.H<ProjectPageMessage>, channels: ReadonlyArray<Cha
 				),
 		)
 
+/** The project's automations, each a link saying whether it is on: only when it has any. */
+const automationsView = (h: Html.H<ProjectPageMessage>, automations: ReadonlyArray<Automation>) =>
+	automations.length > 0 &&
+	h.section
+		.attrs({ "aria-labelledby": "automations-heading", ...sx(styles.progress) })
+		.children(
+			h.div
+				.attrs(sx(styles.progressHead))
+				.children(
+					h.h2
+						.attrs({ id: "automations-heading", ...sx(styles.progressTitle) })
+						.children("Automations"),
+				),
+			h.ul
+				.attrs(sx(styles.openList))
+				.children(
+					...automations.map((automation) =>
+						h.li
+							.key(automation.id)
+							.children(
+								h.a
+									.attrs({ href: automationHref(automation.id), ...sx(styles.openIssue) })
+									.children(
+										h.span.attrs(sx(styles.openKey)).children(automationState(automation)),
+										h.span.attrs(sx(styles.openTitle)).children(automation.title),
+									),
+							),
+					),
+				),
+		)
+
 const progressView = (
 	h: Html.H<ProjectPageMessage>,
 	project: DetailedProject,
@@ -589,6 +628,7 @@ const projectView = (
 		| undefined,
 	/** the channels that name the project */
 	channels: ReadonlyArray<Channel>,
+	automations: ReadonlyArray<Automation>,
 ) =>
 	RecordLayout(h, {
 		id: project.id,
@@ -637,6 +677,7 @@ const projectView = (
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
 			channelsView(h, channels),
+			automationsView(h, automations),
 			// one stream: what changed and what was said, in the order it happened, then the composer
 			RecordActivity(h, {
 				key: `activity:${project.id}`,

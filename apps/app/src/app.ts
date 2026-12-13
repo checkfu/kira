@@ -29,6 +29,7 @@ import { ErrorsPage } from "./ErrorsPage.ts"
 import { DeploysPage } from "./DeploysPage.ts"
 import { DashboardsPage } from "./DashboardsPage.ts"
 import { DashboardPage } from "./DashboardPage.ts"
+import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
@@ -58,6 +59,7 @@ import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
 import {
 	AppRoute,
+	automationsHref,
 	chatHref,
 	codeHref,
 	designsHref,
@@ -128,7 +130,7 @@ const homeIcon = <M>(h: Html.H<M>) =>
 		)
 
 /** The app's sections: each has a button in the rail and its own sidebar. */
-type Section = "home" | "inbox" | "docs" | "designs" | "chat" | "code" | "bots"
+type Section = "home" | "inbox" | "docs" | "designs" | "chat" | "code" | "automations" | "bots"
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
@@ -170,8 +172,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Errors: "code",
 	Deploys: "code",
 	Dashboards: "home",
-	Automations: "home",
-	Automation: "home",
+	Automations: "automations",
+	Automation: "automations",
 	Dashboard: "home",
 	Error: "code",
 	Bots: "bots",
@@ -199,6 +201,7 @@ const SECTIONS: ReadonlyArray<{
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
+	{ id: "automations", label: "Automations", href: automationsHref(), icon: "flow" },
 	{ id: "bots", label: "Bots", href: AppRoute.print(AppRoute.BotsYours()), icon: "bot" },
 ]
 
@@ -460,6 +463,16 @@ export const app = createApp({
 							},
 						}),
 					]
+				case "automations":
+					return [
+						AutomationsSidebar(h, {
+							key: "automations-sidebar",
+							props: {
+								current: route._tag === "Automation" ? route.params.id : null,
+								list: route._tag === "Automations",
+							},
+						}),
+					]
 				case "chat":
 					return [
 						ChatSidebar(h, {
@@ -549,12 +562,6 @@ export const app = createApp({
 							current: route._tag === "Dashboards" || route._tag === "Dashboard",
 							icon: "chart",
 							label: "Dashboards",
-						}),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Automations()),
-							current: route._tag === "Automations" || route._tag === "Automation",
-							icon: "flow",
-							label: "Automations",
 						}),
 						SavedViewLinks(h, {
 							key: "saved-views",
