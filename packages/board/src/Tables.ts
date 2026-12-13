@@ -1647,4 +1647,9 @@ END;
 -- Bots may search the web now: each bot already made is sent its new tools before its next chat.
 UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
 `,
+	`
+-- Where a person's clock is (an IANA time zone), as their browser last said: their bot sets its
+-- tasks by it. NULL until they have talked to a bot.
+ALTER TABLE person_settings ADD COLUMN timezone TEXT;
+`,
 ]

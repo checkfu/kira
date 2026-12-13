@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { BotId, ClientName } from "./Bots.ts"
+import { isZone } from "./Cron.ts"
 import type { Bot } from "./Bots.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
@@ -90,6 +91,8 @@ export const NewBotChat = Schema.Struct({
 	id: ChatId,
 	bot: BotId,
 	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST)),
+	/** Where their clock is, as their browser says (an IANA time zone): kept for their bots. */
+	zone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
 })
 export type NewBotChat = typeof NewBotChat.Type
 
@@ -387,6 +390,15 @@ export const makeHostedBots = (
 
 		chat,
 
+		/** Where a person's clock is, as their browser last said when they started a chat; null before. */
+		zoneOf: (person: string): string | null =>
+			rows(
+				sql,
+				Schema.Struct({ timezone: Schema.NullOr(Schema.String) }),
+				"SELECT timezone FROM person_settings WHERE person = ?",
+				person,
+			)[0]?.timezone ?? null,
+
 		/**
 		 * Starts a chat with a bot, with its first message. Only the bot's person, on a screen.
 		 * Started again with the same id it answers with the chat. The server then starts its run.
@@ -405,6 +417,15 @@ export const makeHostedBots = (
 					return before
 				}
 				own(input.bot, actor)
+				// a zone the clock doesn't know is not kept; the chat starts all the same
+				if (input.zone !== undefined && isZone(input.zone)) {
+					sql.run(
+						`INSERT INTO person_settings (person, timezone) VALUES (?, ?)
+						ON CONFLICT DO UPDATE SET timezone = excluded.timezone`,
+						emailOf(actor.by),
+						input.zone,
+					)
+				}
 				sql.run(
 					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at)
 					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?)`,

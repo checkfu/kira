@@ -233,7 +233,9 @@ export const Yours = Html.component({
 			bots.length === 0 && readFailed(h.queries.bots)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "your bots" } })
 				: bots.length === 0
-					? h.p.attrs(sx(part.empty)).children("You haven't made a bot yet.")
+					? // nothing is said of having none until the read has answered
+						!AsyncResult.isInitial(h.queries.bots) &&
+						h.p.attrs(sx(part.empty)).children("You haven't made a bot yet.")
 					: h.ul
 							.attrs(sx(part.list))
 							.children(
