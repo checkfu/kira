@@ -27,6 +27,7 @@ import { SecureRandom } from "effect/crypto"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { sqlOf } from "./BoardSql.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
+import { makeMachineTending } from "./MachineTending.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
 import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import { doorMcp } from "./DoorTools.ts"
@@ -36,6 +37,8 @@ import type { JobStore } from "./ImportJob.ts"
 import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { UploadUnread } from "./WorkspaceExport.ts"
+import { Machine } from "./Machine.ts"
+import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
@@ -95,12 +98,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 			),
 			// where imports from the tracker read; unset, this workspace imports none
 			Effect.orDie(Config.option(Config.String("TRACKER_API_URL"))),
+			Machine,
 			// the agents' host and its key; unset, hosted coding sessions are refused in words
 			Effect.orDie(hostSettings),
 			// the code host's webhook secret; unset, nothing listens for pull requests
 			Effect.orDie(hookSecret),
 		]),
-		([state, bucket, trackerUrl, host, secret]) =>
+		([state, bucket, trackerUrl, machines, host, secret]) =>
 			Effect.gen(function* () {
 				const checkfu = Option.isSome(host) ? yield* makeCheckfu(host.value) : undefined
 				// a row the board had to leave out of an answer goes to the log, said by its id
@@ -113,6 +117,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					get: (key) => bucket.get(key),
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
+				const gate = makeMachineRoutes(board)
 				const code =
 					checkfu === undefined
 						? undefined
@@ -237,6 +242,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							found === null ? Effect.succeed(null) : Stream.mkUint8Array(found.body),
 						).pipe(Effect.mapError(() => new UploadUnread())),
 				)
+				const tendMachines = makeMachineTending(board, machines)
+				/** After a change: pages hear the pulse, machines hear of sessions that wait for them. */
 				// hosted sessions that wait for a run have one asked for, behind the answer; none without a host
 				const tendRuns = makeRunTending(
 					board,
@@ -266,7 +273,10 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					},
 					tell,
 				)
-				const settle = Effect.andThen(tell, Effect.andThen(tendRuns, tendBots))
+				const settle = Effect.andThen(
+					tell,
+					Effect.andThen(tendMachines, Effect.andThen(tendRuns, tendBots)),
+				)
 				const storage = state.raw.storage
 				const errorsDue = Effect.promise(() => storage.get<number>(ERRORS_DUE))
 				/**
@@ -334,7 +344,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						...makeCodeStandings(board, checkfu, settle),
 					],
 				)
-				/** After a change: pages hear of it, and the alarm moves for a schedule turned on. */
+				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
 				/** Errors came in: the clock runs after this window, unless it is due already. */
 				const wakeForErrors = Effect.gen(function* () {
@@ -349,16 +359,35 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
 						Api.toLayer(
-							handlers(board, names, nudge, undefined, checkfu !== undefined, (checkfuRun) =>
-								checkfu === undefined
-									? Effect.fail(refusal("Unavailable", "This workspace has no Checkfu."))
-									: checkfu.automationRun(checkfuRun).pipe(
-											Effect.mapBoth({
-												onSuccess: traceOf,
-												onFailure: () =>
-													refusal("Unavailable", "Checkfu couldn't be read just now."),
-											}),
+							handlers(
+								board,
+								names,
+								nudge,
+								(ids) =>
+									// asked of each machine's own object, which alone knows; one that cannot answer is not up
+									Effect.map(
+										Effect.forEach(
+											ids,
+											(id) =>
+												machines
+													.getByName(id)
+													.online()
+													.pipe(Effect.orElseSucceed(() => false)),
+											{ concurrency: 8 },
 										),
+										(up) => new Set(ids.filter((_, at) => up[at] === true)),
+									),
+								checkfu !== undefined,
+								(checkfuRun) =>
+									checkfu === undefined
+										? Effect.fail(refusal("Unavailable", "This workspace has no Checkfu."))
+										: checkfu.automationRun(checkfuRun).pipe(
+												Effect.mapBoth({
+													onSuccess: traceOf,
+													onFailure: () =>
+														refusal("Unavailable", "Checkfu couldn't be read just now."),
+												}),
+											),
 							),
 						),
 						RpcSerialization.layerNdjson,
@@ -367,6 +396,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const door = yield* HttpRouter.toHttpEffect(
 					doorMcp(board, names, checkfu !== undefined, checkfu),
 				).pipe(Effect.orDie)
+				const machineCalls = yield* gate.calls.pipe(Effect.orDie)
 				const connect = makeConnectRoute(board)
 				const seed = makeSeedRoute(board, {
 					get: (key) => bucket.get(key),
@@ -454,6 +484,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (path === IMPORT_START_PATH && request.method === "POST") {
 							return yield* Effect.ensuring(imports, tell)
 						}
+						if (path.startsWith("/machine/")) {
+							return yield* Effect.ensuring(machineCalls, settled)
+						}
 						if (path === GITHUB_HOOK_PATH) {
 							return yield* Effect.ensuring(hook, tell)
 						}
@@ -505,6 +538,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						}).pipe(Effect.andThen((moved) => (moved > 0 ? tell : Effect.void))),
 					/** The one alarm rang: each clock that is due runs. */
 					alarm: () => scheduler.ring,
+					/** The server's gates, asked before it hands a line to a machine's object. */
+					reach: (session: string, email: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.reach(session, email, at)),
+					admitMachine: (machine: string, owner: string, name: string) =>
+						Effect.map(Clock.currentTimeMillis, (at) => gate.admit(machine, owner, name, at)),
+					/** A machine's line came up: a reading, so a beat, and open pages are told. */
+					lineOpened: () => Effect.andThen(Effect.sync(board.beat), tell),
 					// A page says only where it is; anything else is dropped unread.
 					webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 						Effect.sync(() => {
