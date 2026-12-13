@@ -1,12 +1,14 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -56,6 +58,29 @@ describe("the projects list", () => {
 			}
 			yield* page.expect(HtmlLocator.role("gridcell", { name: "Issues: 2" })).toExist()
 			yield* page.expect(HtmlLocator.role("gridcell", { name: "Status: 50%" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("the projects list, by keyboard", () => {
+	it("opens the focused project on Enter", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			const list = HtmlLocator.role("treegrid", { name: "Projects" })
+			// the first j lands on the status group's heading, the next on its one row
+			yield* page.keydown(list, "j")
+			yield* page.keydown(list, "j")
+			yield* page.keydown(list, "Enter")
+			yield* TestHost.settle
+			const at = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual(
+				[at._tag, at._tag === "Project" ? at.params.id : null],
+				["Project", "p1"],
+			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

@@ -1,9 +1,10 @@
-import { Component, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { Menu, VirtualList, VirtualListScrollTo } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import * as Agent from "./agent/Agent.ts"
+import { FollowLink } from "./app/FollowLink.ts"
 import { buttonStyle } from "./Button.ts"
 import {
 	Item,
@@ -1047,6 +1048,21 @@ export const RecordList = /* @__PURE__ */ Html.component({
 		const closed = { editing: null, targets: [], draft: "", query: "" }
 
 		/**
+		 * Opens a record (Enter on its title, a row activated, Open on its peek): a record drawn as a
+		 * link is followed there, as a click on it would be, so no host has to answer for it; one
+		 * with no link asks the host with `RequestedOpen`.
+		 */
+		const opened = (id: string, closingPeek = false) => {
+			const href = layout.byId.get(id)?.href
+			if (href === undefined) {
+				const asked = RecordListEvents.RequestedOpen({ item: id })
+				return closingPeek ? $.evolve({ peek: null }).emit(asked) : $.emit(asked)
+			}
+			const follow = FollowLink.make({ href }).pipe(Command.asNoop)
+			return closingPeek ? $.evolve({ peek: null }).run(follow) : $.run(follow)
+		}
+
+		/**
 		 * Asks for new values, one request per row whose value changes, and closes the editor (giving
 		 * focus back to its cell when `refocus`). Locked rows and invalid values are left out.
 		 */
@@ -1356,7 +1372,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							})
 						}
 						if (focus.key === TITLE) {
-							return key === "Enter" ? $.emit(RecordListEvents.RequestedOpen({ item: entry.item.id })) : $.model
+							return key === "Enter" ? opened(entry.item.id) : $.model
 						}
 						return edit(entry.item.id, focus.key)
 					case "a":
@@ -1405,7 +1421,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				// a folded group can leave the list too short to scroll: ask for more now
 				}).emit(...(props.more === true ? [RecordListEvents.RequestedMore()] : [])),
 			NearedEnd: () => (props.more === true ? $.emit(RecordListEvents.RequestedMore()) : $.model),
-			ActivatedRow: ({ item }) => (layout.byId.has(item) ? $.emit(RecordListEvents.RequestedOpen({ item })) : $.model),
+			ActivatedRow: ({ item }) => (layout.byId.has(item) ? opened(item) : $.model),
 			CommittedEdit: ({ item, key, value }) => commitMany(key, [item], () => value, false),
 			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
 			SubmittedDraft: () => {
@@ -1463,7 +1479,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			OpenedPeekRecord: () =>
 				model.peek === null || !layout.byId.has(model.peek)
 					? $.model
-					: $.evolve({ peek: null }).emit(RecordListEvents.RequestedOpen({ item: model.peek })),
+					: opened(model.peek, true),
 			RefusedEdits: ({ requests }) => {
 				const step = $.evolve({ toasted: [...model.toasted, ...requests].slice(-50) })
 				const [first, ...rest] = refusalToasts(requests, model.pending, props.records, props.fields, props.outcomes)
