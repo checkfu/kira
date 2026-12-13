@@ -260,6 +260,18 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("copies the selected layer as a React component from its actions", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			// what it copies is the board's layerReact, tested there; the menu closes on the pick
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Copy as React" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Copy as React" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks a text's font from stacks every browser draws, and keeps one written otherwise", async () => {
 		const { board, layer } = seeded()
 		const title = () => read(board).find((each) => each.id === "title")
