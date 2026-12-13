@@ -47,6 +47,9 @@ import { ForMembers, Welcome } from "./Welcome.ts"
 import { UndoKey } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
+import { BotHome } from "./bots/Bot.ts"
+import { BotChatPage } from "./bots/ChatPage.ts"
+import { Yours } from "./bots/Yours.ts"
 import { BotsPage } from "./BotsPage.ts"
 import { InboxPage } from "./InboxPage.ts"
 import { InboxSubject } from "./InboxSubject.ts"
@@ -177,6 +180,9 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsChanges: "bots",
 	BotsConnected: "bots",
 	BotsImport: "bots",
+	BotsYours: "bots",
+	HostedBot: "bots",
+	BotChat: "bots",
 }
 
 /** The sections in the rail's order: the name, where its button goes, and its icon. */
@@ -193,7 +199,7 @@ const SECTIONS: ReadonlyArray<{
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
-	{ id: "bots", label: "Bots", href: AppRoute.print(AppRoute.Bots()), icon: "bot" },
+	{ id: "bots", label: "Bots", href: AppRoute.print(AppRoute.BotsYours()), icon: "bot" },
 ]
 
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
@@ -360,6 +366,15 @@ export const app = createApp({
 						shows: { _tag: "Session", bot: route.params.bot, day: route.params.day },
 					},
 				})
+			case "BotsYours":
+				return Yours(h, { key: "bots-yours" })
+			case "HostedBot":
+				return BotHome(h, { key: `hosted-bot:${route.params.id}`, props: { id: route.params.id } })
+			case "BotChat":
+				return BotChatPage(h, {
+					key: `bot-chat:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "BotsRefused":
 				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Refused" } } })
 			case "BotsChanges":
@@ -458,6 +473,15 @@ export const app = createApp({
 				case "bots":
 					return [
 						sidebarHeading(h, label),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.BotsYours()),
+							current:
+								route._tag === "BotsYours" ||
+								route._tag === "HostedBot" ||
+								route._tag === "BotChat",
+							icon: "bot",
+							label: "Your bots",
+						}),
 						sidebarLink(h, {
 							href: AppRoute.print(AppRoute.Bots()),
 							current: route._tag === "Bots" || route._tag === "BotSession",

@@ -99,6 +99,10 @@ export const AppRoute = Route.union(
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		BotsRefused: Route.make("/bots/refused"),
 		BotsConnected: Route.make("/bots/connected"),
+		// the bots that live in Kira: a person's own, one of them, and a chat with one
+		BotsYours: Route.make("/bots/yours"),
+		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
+		BotChat: Route.make("/bots/chats/:id", { params: { id: Schema.String } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
 		SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
@@ -219,3 +223,12 @@ export const changesSinceHref = (by: string, from: number) =>
 /** One bot's session: what it changed in a day. */
 export const botSessionHref = (bot: string, day: string) =>
 	AppRoute.print(AppRoute.BotSession({ params: { bot, day } }))
+
+/** The caller's own bots that live in Kira. */
+export const botsYoursHref = () => AppRoute.print(AppRoute.BotsYours())
+
+/** One of the caller's bots: its chats, and what it was told. */
+export const hostedBotHref = (id: string) => AppRoute.print(AppRoute.HostedBot({ params: { id } }))
+
+/** A chat with a bot. */
+export const botChatHref = (id: string) => AppRoute.print(AppRoute.BotChat({ params: { id } }))

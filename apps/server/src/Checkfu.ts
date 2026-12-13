@@ -310,6 +310,40 @@ const SYSTEM = [
 ].join("\n")
 
 const ENVIRONMENT = "kira-code"
+/** The environment bots that live in Kira run in: their own, so it can differ from Code's. */
+const BOT_ENVIRONMENT = "kira-bots"
+/** What the host calls the door, for a bot that lives in Kira: its tools are mcp__kira__… */
+const DOOR_SERVER = "kira"
+/** Where on the door a bot that lives in Kira calls, with its key. */
+export const BOT_DOOR_PATH = "/bot/mcp"
+
+/** A bot that lives in Kira, as the host is told of it. */
+export interface BotOnHost {
+	readonly kiraId: string
+	readonly name: string
+	readonly instructions: string
+	/** None: the first the host lists. */
+	readonly model: string | null
+	/** Its person's name, as Kira knows it. */
+	readonly person: string
+}
+
+/**
+ * What a bot that lives in Kira is told before its person's instructions: where it is, who it acts
+ * for, and how it reaches the board. Its person's words come after, and lead.
+ */
+export const botSystem = (bot: BotOnHost) =>
+	[
+		`You are ${bot.name}, a personal bot for ${bot.person}. You live in Kira, the team's issue tracker.`,
+		`You act for ${bot.person}: what you change in Kira is recorded as you, on their behalf, and can be undone.`,
+		"Kira's tools (mcp__kira__*) read and change the board: issues, projects, docs, chat and more.",
+		"Start with whoami, then search or get before you change anything; describe shows what a command takes.",
+		"Some changes wait for your person's yes: say what you asked for and carry on with what you can.",
+		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
+		...(bot.instructions.trim() === ""
+			? []
+			: ["", `${bot.person}'s instructions for you:`, bot.instructions.trim()]),
+	].join("\n")
 
 /** A failed answer, with what Checkfu said about it. */
 const failed = (response: HttpClientResponse.HttpClientResponse) =>
@@ -691,6 +725,154 @@ export const makeCheckfu = (
 				),
 			)
 
+		let botEnvironment: string | undefined
+		const botEnvironmentId = Effect.gen(function* () {
+			if (botEnvironment !== undefined) {
+				return botEnvironment
+			}
+			const existing = (yield* all("/v1/environments", Environment)).find(
+				(e) => e.name === BOT_ENVIRONMENT && !e.archived_at,
+			)
+			const id =
+				existing?.id ??
+				(yield* json(
+					Created,
+					HttpClientRequest.post("/v1/environments").pipe(
+						HttpClientRequest.bodyJsonUnsafe({ name: BOT_ENVIRONMENT }),
+					),
+				)).id
+			botEnvironment = id
+			return id
+		})
+
+		/** A bot's model, and a saved key for its provider when there is one. */
+		const modelOf = (wanted: string | null) =>
+			Effect.gen(function* () {
+				const model = wanted ?? (yield* models())[0]
+				if (model === undefined) {
+					return yield* new CheckfuError({
+						status: 409,
+						message: "The host lists no model to run with.",
+					})
+				}
+				const provider = providerOf(model)
+				const credential = (yield* all("/v1/provider_credentials", Credential)).find(
+					(c) => c.provider === provider && !c.revoked_at,
+				)
+				return credential === undefined
+					? { id: model }
+					: { id: model, provider_credential_id: credential.id }
+			})
+
+		/**
+		 * Makes a bot that lives in Kira on the host: a vault that keeps the key it opens the door with,
+		 * sent only to the door's address, and an agent with its instructions whose tools are the
+		 * door's. Kira asks before each change the bot makes, so the host lets every call through.
+		 * Made again with the same bot, the host answers with the same vault and agent.
+		 */
+		const makeBot = (bot: BotOnHost, door: string, key: string) =>
+			Effect.gen(function* () {
+				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
+				const model = yield* modelOf(bot.model)
+				const vault = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/vaults").pipe(
+						HttpClientRequest.setHeader("idempotency-key", `kira-bot-vault-${bot.kiraId}`),
+						HttpClientRequest.bodyJsonUnsafe({
+							display_name: `Kira bot: ${bot.name}`.slice(0, 200),
+							metadata: { kira_bot: bot.kiraId },
+						}),
+					),
+				)
+				yield* json(
+					Created,
+					HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							display_name: "Kira door",
+							auth: {
+								type: "static_secret",
+								scope: { match: "exact", targets: [url] },
+								send: { type: "header", name: "Authorization", value: "Bearer {token}" },
+								token: key,
+							},
+						}),
+					),
+				)
+				const agent = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/agents").pipe(
+						HttpClientRequest.setHeader("idempotency-key", `kira-bot-agent-${bot.kiraId}`),
+						HttpClientRequest.bodyJsonUnsafe({
+							name: bot.name.slice(0, 200),
+							harness: HOSTED_HARNESS,
+							model,
+							system: botSystem(bot),
+							metadata: { kira: "bot", kira_bot: bot.kiraId },
+							mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
+							tools: [
+								{
+									type: "mcp_toolset",
+									mcp_server_name: DOOR_SERVER,
+									default_config: { permission_policy: { type: "always_allow" } },
+								},
+							],
+						}),
+					),
+				)
+				return { agent: agent.id, vault: vault.id }
+			})
+
+		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
+		const updateBot = (agent: string, bot: BotOnHost) =>
+			Effect.gen(function* () {
+				yield* send(
+					HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
+						HttpClientRequest.bodyJsonUnsafe({
+							name: bot.name.slice(0, 200),
+							model: yield* modelOf(bot.model),
+							system: botSystem(bot),
+						}),
+					),
+				)
+			})
+
+		/**
+		 * Starts a chat's session with its first message, as the bot's agent, with the vault its door
+		 * key is in. `attempt` is the idempotency key, as for a coding session.
+		 */
+		const startChat = (options: {
+			readonly kiraId: string
+			readonly attempt: string
+			readonly agent: string
+			readonly vault: string
+			readonly title: string
+			readonly text: string
+		}) =>
+			Effect.gen(function* () {
+				const environment_id = yield* botEnvironmentId
+				const session = yield* json(
+					Created,
+					HttpClientRequest.post("/v1/sessions").pipe(
+						HttpClientRequest.setHeader("idempotency-key", options.attempt),
+						HttpClientRequest.bodyJsonUnsafe({
+							agent: options.agent,
+							environment_id,
+							title: options.title,
+							metadata: { kira_chat: options.kiraId },
+							vault_ids: [options.vault],
+							initial_events: [userMessage(options.text)],
+						}),
+					),
+				).pipe(
+					Effect.retry({
+						while: (error) => error._tag === "CheckfuError" && error.status === 503,
+						schedule: Schedule.exponential("250 millis"),
+						times: 6,
+					}),
+				)
+				return session.id
+			})
+
 		/**
 		 * An automation's copy on Checkfu: made the first time with this digest as its idempotency key,
 		 * so a lost answer never leaves two; after that its workflow is replaced. Agent steps run as the
@@ -813,6 +995,9 @@ export const makeCheckfu = (
 			)
 
 		return {
+			makeBot,
+			updateBot,
+			startChat,
 			twin,
 			runAutomation,
 			rerun,

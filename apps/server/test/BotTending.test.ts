@@ -1,0 +1,265 @@
+import { makeBoard } from "@kira/board/Board"
+import { digestOf } from "@kira/board/HookSecret"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as Layer from "effect/Layer"
+import * as Redacted from "effect/Redacted"
+import * as Schema from "effect/Schema"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BOT_DOOR_PATH, CheckfuError, botSystem, makeCheckfu } from "../src/Checkfu.ts"
+import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
+import { makeBotTending } from "../src/BotTending.ts"
+
+const ADA = "ada@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const DOOR = "https://kira-door-x.example.workers.dev"
+/** What a bot's credential and agent were sent as, as far as the test reads them. */
+const CredentialBody = Schema.Struct({
+	auth: Schema.Struct({
+		type: Schema.String,
+		scope: Schema.Struct({ match: Schema.String, targets: Schema.Array(Schema.String) }),
+		send: Schema.Struct({ type: Schema.String, name: Schema.String, value: Schema.String }),
+		token: Schema.String,
+	}),
+})
+const AgentBody = Schema.Struct({
+	name: Schema.String,
+	model: Schema.Struct({ id: Schema.String }),
+	system: Schema.String,
+	mcp_servers: Schema.Array(
+		Schema.Struct({ type: Schema.String, name: Schema.String, url: Schema.String }),
+	),
+	tools: Schema.Array(
+		Schema.Struct({
+			type: Schema.String,
+			mcp_server_name: Schema.String,
+			default_config: Schema.Struct({ permission_policy: Schema.Struct({ type: Schema.String }) }),
+		}),
+	),
+})
+
+/** A board with Ada's bot Max, a host that answers as told, and the host's work held until run. */
+const setUp = (
+	options: {
+		readonly door?: string | null
+		readonly make?: () => Effect.Effect<{ agent: string; vault: string }, CheckfuError>
+	} = {},
+) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.hosted.make(
+		{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep my week tidy." },
+		person(ADA, 2),
+		options.door === undefined ? DOOR : options.door,
+	)
+	const keys: Array<string> = []
+	const updated: Array<[string, BotOnHost]> = []
+	const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
+	const held: Array<Effect.Effect<void>> = []
+	const checkfu = {
+		makeBot: (_bot: BotOnHost, _door: string, key: string) => {
+			keys.push(key)
+			return options.make?.() ?? Effect.succeed({ agent: "agent_host_1", vault: "vlt_1" })
+		},
+		updateBot: (agent: string, bot: BotOnHost) => {
+			updated.push([agent, bot])
+			return Effect.void
+		},
+		startChat: (chat: Parameters<Checkfu["startChat"]>[0]) => {
+			started.push(chat)
+			return Effect.succeed("sesn_1")
+		},
+	}
+	const tend = makeBotTending(board, checkfu, (work) => void held.push(work))
+	/** Runs the work held so far, and whatever it held in turn. */
+	const land: Effect.Effect<void> = Effect.suspend(() =>
+		held.length === 0
+			? Effect.void
+			: Effect.andThen(
+					Effect.forEach(held.splice(0), (work) => work, { discard: true }),
+					land,
+				),
+	)
+	return { board, keys, updated, started, tend, land }
+}
+
+describe("tending bots that live in Kira", () => {
+	it.effect("makes a new bot on the host with a fresh key, keeping only its digest", () =>
+		Effect.gen(function* () {
+			const { board, keys, tend, land } = setUp()
+			yield* tend
+			yield* land
+			assert.strictEqual(board.hosted.get(MAX)?.state, "ready")
+			const [key] = keys
+			assert.match(key ?? "", /^kbt_[0-9a-f]{64}$/u)
+			assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(key ?? "")), {
+				bot: MAX,
+				person: ADA,
+			})
+			// made: nothing more to ask of the host
+			yield* tend
+			yield* land
+			assert.strictEqual(keys.length, 1)
+		}),
+	)
+
+	it.effect("starts a chat once its bot is made, as the bot's agent with its vault", () =>
+		Effect.gen(function* () {
+			const { board, started, tend, land } = setUp()
+			board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(started, [
+				{
+					kiraId: "chat_00000001",
+					attempt: "kira-chat-chat_00000001",
+					agent: "agent_host_1",
+					vault: "vlt_1",
+					title: "Hi",
+					text: "Hi",
+				},
+			])
+			assert.strictEqual(board.hosted.chat("chat_00000001")?.run, "sesn_1")
+		}),
+	)
+
+	it.effect("tells the host what changed before the bot's next chat starts", () =>
+		Effect.gen(function* () {
+			const { board, updated, started, tend, land } = setUp()
+			yield* tend
+			yield* land
+			board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 6))
+			board.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(ADA, 7))
+			yield* tend
+			yield* land
+			assert.deepStrictEqual(
+				updated.map(([agent, bot]) => [agent, bot.instructions, bot.person]),
+				[["agent_host_1", "Plan my week.", "Ada"]],
+			)
+			assert.strictEqual(started.length, 1)
+			assert.isFalse(board.hosted.get(MAX)?.behind)
+		}),
+	)
+
+	it.effect("keeps what the host refused, and asks nothing more until its person tries again", () =>
+		Effect.gen(function* () {
+			const { board, keys, tend, land } = setUp({
+				make: () => Effect.fail(new CheckfuError({ status: 400, message: "bad model" })),
+			})
+			yield* tend
+			yield* land
+			const bot = board.hosted.get(MAX)
+			assert.deepStrictEqual([bot?.state, bot?.failure], ["failed", "The host answered: bad model"])
+			yield* tend
+			yield* land
+			assert.strictEqual(keys.length, 1)
+			board.hosted.retry(MAX, person(ADA, 9))
+			yield* tend
+			yield* land
+			assert.strictEqual(keys.length, 2)
+		}),
+	)
+
+	it.effect("refuses a bot made where the door's address couldn't be told", () =>
+		Effect.gen(function* () {
+			const { board, keys, tend, land } = setUp({ door: null })
+			yield* tend
+			yield* land
+			assert.strictEqual(board.hosted.get(MAX)?.state, "failed")
+			assert.deepStrictEqual(keys, [])
+		}),
+	)
+})
+
+describe("a bot on the host", () => {
+	const PAGE = { data: [], next_page: null }
+	it.effect(
+		"is a vault keeping its key for the door's address alone, and an agent whose tools are the door's",
+		() =>
+			Effect.gen(function* () {
+				const sent: Array<[string, string]> = []
+				const layer = Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request) =>
+						Effect.sync(() => {
+							const path = new URL(request.url).pathname
+							const answer = (body: unknown) =>
+								HttpClientResponse.fromWeb(request, Response.json(body, { status: 200 }))
+							if (request.method === "POST") {
+								sent.push([
+									path,
+									request.body._tag === "Uint8Array"
+										? new TextDecoder().decode(request.body.body)
+										: "",
+								])
+								return answer({ id: path === "/v1/vaults" ? "vlt_1" : "made_1" })
+							}
+							if (path === "/v1/models") {
+								return answer({ data: [{ id: "claude-cheap" }], next_page: null })
+							}
+							return answer(PAGE)
+						}),
+					),
+				)
+				const checkfu = yield* makeCheckfu(
+					{ url: "http://host.test", key: Redacted.make("k") },
+					layer,
+				)
+				const bot = {
+					kiraId: MAX,
+					name: "Max",
+					instructions: "Be kind.",
+					model: null,
+					person: "Ada",
+				}
+				const made = yield* checkfu.makeBot(bot, `${DOOR}/`, "kbt_secret")
+				assert.deepStrictEqual(made, { agent: "made_1", vault: "vlt_1" })
+				const url = `${DOOR}${BOT_DOOR_PATH}`
+				assert.deepStrictEqual(
+					sent.map(([path]) => path),
+					["/v1/vaults", "/v1/vaults/vlt_1/credentials", "/v1/agents"],
+				)
+				const credential = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(CredentialBody))(
+					sent[1]?.[1],
+				)
+				assert.deepStrictEqual(credential.auth, {
+					type: "static_secret",
+					scope: { match: "exact", targets: [url] },
+					send: { type: "header", name: "Authorization", value: "Bearer {token}" },
+					token: "kbt_secret",
+				})
+				const agent = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(AgentBody))(
+					sent[2]?.[1],
+				)
+				assert.deepStrictEqual(agent, {
+					name: "Max",
+					model: { id: "claude-cheap" },
+					system: botSystem(bot),
+					mcp_servers: [{ type: "url", name: "kira", url }],
+					// Kira asks its person before each change it should: the host lets each call through
+					tools: [
+						{
+							type: "mcp_toolset",
+							mcp_server_name: "kira",
+							default_config: { permission_policy: { type: "always_allow" } },
+						},
+					],
+				})
+			}),
+	)
+
+	it("is told who it acts for, then its person's instructions, last", () => {
+		const system = botSystem({
+			kiraId: MAX,
+			name: "Max",
+			instructions: "Be kind.",
+			model: null,
+			person: "Ada",
+		})
+		assert.isTrue(system.startsWith("You are Max, a personal bot for Ada."))
+		assert.isTrue(system.endsWith("Ada's instructions for you:\nBe kind."))
+	})
+})

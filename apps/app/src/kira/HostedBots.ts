@@ -1,0 +1,125 @@
+import { Api } from "@kira/board/Api"
+import { BotChat, HostedBot } from "@kira/board/HostedBots"
+import { Effect, pipe, Schema } from "effect"
+import { Command, UiRpc } from "effect/ui"
+import { Failure, KiraClient, and, held, refreshed, withClient } from "./Client.ts"
+import { BotNames, Bots } from "./Workspace.ts"
+
+// Bots that live in Kira: each a bot of its person's, made on the agents' host, that they chat
+// with. What the host says in a chat streams from the server (see BotChat.ts); these are the
+// board's records of them.
+
+/** The caller's own bots that live in Kira, newest first. */
+export class HostedBots extends UiRpc.QueryService<HostedBots>()("kira/HostedBots", {
+	group: Api,
+	client: KiraClient,
+	tag: "HostedBots",
+	staleTime: "10 seconds",
+}) {}
+
+/** One bot's chats with the caller, newest first. */
+export class BotChats extends UiRpc.QueryService<BotChats>()("kira/BotChats", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChats",
+	staleTime: "10 seconds",
+}) {}
+
+/** One chat, the caller's own. */
+export class BotChatGet extends UiRpc.QueryService<BotChatGet>()("kira/BotChatGet", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatGet",
+	staleTime: "5 seconds",
+}) {}
+
+/** Makes a bot of the caller's: its id made here, the host told by the server. */
+export class MakeHostedBot extends Command.Service<MakeHostedBot>()("kira/MakeHostedBot", {
+	args: {
+		name: Schema.String,
+		emoji: Schema.String,
+		instructions: Schema.String,
+		model: Schema.NullOr(Schema.String),
+	},
+	success: HostedBot,
+	error: Failure,
+	invalidates: () => [HostedBots, Bots, BotNames],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ name, emoji, instructions, model }) =>
+					UiRpc.wrap(
+						Effect.flatMap(newId("agent"), (id) =>
+							client.HostedBotMake({ bot: { id, name, emoji, instructions, model } }),
+						),
+					),
+		),
+	)
+}
+
+/** Changes a bot's name, mark, instructions or model. */
+export class EditHostedBot extends UiRpc.CommandService<EditHostedBot>()("kira/EditHostedBot", {
+	group: Api,
+	client: KiraClient,
+	tag: "HostedBotEdit",
+	invalidates: () => [HostedBots, Bots, BotNames],
+}) {}
+
+/** Removes a bot: it is disconnected, and its chats stay to read. */
+export class RemoveHostedBot extends UiRpc.CommandService<RemoveHostedBot>()(
+	"kira/RemoveHostedBot",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "HostedBotRemove",
+		invalidates: () => [HostedBots, Bots, BotNames],
+	},
+) {}
+
+/** Asks the host again for a bot it refused to make. */
+export class RetryHostedBot extends UiRpc.CommandService<RetryHostedBot>()("kira/RetryHostedBot", {
+	group: Api,
+	client: KiraClient,
+	tag: "HostedBotRetry",
+	invalidates: () => [HostedBots],
+}) {}
+
+/** Starts a chat with a bot: its id made here, its run started by the server. */
+export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBotChat", {
+	args: { bot: Schema.String, text: Schema.String },
+	success: BotChat,
+	error: Failure,
+	invalidates: () => [BotChats],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ bot, text }) =>
+					UiRpc.wrap(
+						Effect.flatMap(newId("chat"), (id) => client.BotChatStart({ chat: { id, bot, text } })),
+					),
+		),
+	)
+}
+
+/** Asks the host again to start a chat it refused. */
+export class RetryBotChat extends UiRpc.CommandService<RetryBotChat>()("kira/RetryBotChat", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatRetry",
+	invalidates: () => [BotChats, BotChatGet],
+}) {}
+
+/** This file's services. */
+export const HostedBotsData = pipe(
+	refreshed(HostedBots),
+	and(refreshed(BotChats)),
+	and(refreshed(BotChatGet)),
+	and(held(MakeHostedBot)),
+	and(held(EditHostedBot)),
+	and(held(RemoveHostedBot)),
+	and(held(RetryHostedBot)),
+	and(held(StartBotChat)),
+	and(held(RetryBotChat)),
+)

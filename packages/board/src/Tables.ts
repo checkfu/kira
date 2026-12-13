@@ -1321,6 +1321,40 @@ ALTER TABLE automations ADD COLUMN dry_checkfu_id TEXT;
 ALTER TABLE automations ADD COLUMN dry_sent TEXT;
 -- what a dry run's outward steps would have sent, as JSON, secrets shown as such
 ALTER TABLE automation_runs ADD COLUMN result TEXT;
+-- Bots that live in Kira: each is also a row in bots, its identity. What it is, as its person wrote
+-- it, and what the agents' host made for it once it did: an agent, and a vault that keeps the key
+-- the bot opens the door with. Only the key's digest is kept here.
+CREATE TABLE hosted_bots (
+	bot TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	emoji TEXT NOT NULL,
+	instructions TEXT NOT NULL,
+	model TEXT,
+	door TEXT,
+	agent TEXT,
+	vault TEXT,
+	key_digest TEXT UNIQUE,
+	failure TEXT,
+	behind INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+-- A member's conversations with their bot: each one session on the host, started with its first
+-- message once the bot is made there.
+CREATE TABLE bot_chats (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	title TEXT NOT NULL,
+	first TEXT NOT NULL,
+	run TEXT,
+	failure TEXT,
+	standing TEXT,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX bot_chats_bot ON bot_chats (bot, person, updated_at);
+CREATE INDEX bot_chats_unstarted ON bot_chats (run, failure, created_at);
 `,
 	`
 -- A queue asks for the records its filters match: the lake's record views carry their ids, which
