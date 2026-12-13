@@ -1,4 +1,5 @@
 import type { ShellShortcut } from "../ui/uicontext/components/AppShell.ts"
+import type { KeymapEntry } from "../ui/uicontext/components/RecordKeys.ts"
 
 /** A key pressed on the canvas, as the stage tells of it. */
 export interface Pressed {
@@ -218,3 +219,31 @@ export const DESIGN_KEYS: ReadonlyArray<ShellShortcut> = BINDINGS.map(({ keys, l
 /** What a key pressed on the canvas asks for, if anything. */
 export const actionOf = (pressed: Pressed): DesignAction | undefined =>
 	BINDINGS.find((binding) => binding.matches?.(pressed) === true)?.action
+
+/** The keys that add a layer, and those that move around the canvas: the rest act on layers. */
+const ADDING: ReadonlySet<string> = new Set(["f", "t", "r", "o", "p"])
+const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
+	"zoomIn",
+	"zoomOut",
+	"zoomReset",
+	"fitAll",
+	"fitSelected",
+])
+
+/** The design's keys as ? shows them, in parts, read from the same table the canvas acts on. */
+export const DESIGN_PARTS: ReadonlyArray<{
+	readonly heading: string
+	readonly entries: ReadonlyArray<KeymapEntry>
+}> = [
+	{ heading: "Add", test: (binding: Binding) => ADDING.has(binding.keys) },
+	{
+		heading: "Layers",
+		test: (binding: Binding) => !ADDING.has(binding.keys) && !VIEWING.has(binding.action),
+	},
+	{ heading: "The canvas", test: (binding: Binding) => VIEWING.has(binding.action) },
+].map(({ heading, test }) => ({
+	heading,
+	entries: BINDINGS.flatMap((binding) =>
+		test(binding) ? [{ keys: [binding.keys], does: binding.label }] : [],
+	),
+}))
