@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
+import { FilePatch } from "@kira/board/MachineWords"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -264,6 +265,33 @@ export class AnswerCodeAsk extends Command.Service<AnswerCodeAsk>()("kira/Answer
 	)
 }
 
+/**
+ * One file a session on a machine changed, read from that machine now for the person whose
+ * session and machine it is: its text where the session's branch began, and its text now.
+ * Asked for each time it is opened, and kept nowhere.
+ */
+export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
+	args: { id: Schema.String, path: Schema.String },
+	success: FilePatch,
+	/** the server's words for why not */
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, path }) =>
+					call(
+						http,
+						HttpClientRequest.get(`/api/code/sessions/${id}/patch`).pipe(
+							HttpClientRequest.setUrlParam("path", path),
+						),
+						FilePatch,
+					),
+		),
+	)
+}
+
 /** What ending a session costs, said before it is done. */
 export const END_WORDS =
 	"Its agent stops for good, and its workspace on the host is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
@@ -296,6 +324,7 @@ export const CodeCommands = Layer.mergeAll(
 	SendCode.layer,
 	EndCode.layer,
 	AnswerCodeAsk.layer,
+	ReadPatch.layer,
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 

@@ -12,7 +12,9 @@ import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import { SHOWN_MOST } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
-import { makeMachineRoutes } from "../src/MachineRoutes.ts"
+import { SECRET_HIDDEN } from "@kira/board/MachineWords"
+import type { PatchAsked } from "../src/Machine.ts"
+import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
@@ -521,6 +523,184 @@ describe("a connector built before the calls were declared", () => {
 				404,
 			)
 		}),
+	)
+})
+
+describe("one changed file, read from its machine for its person", () => {
+	const BASE = "a".repeat(40)
+	/** A session on Ada's machine with a worktree and three changed files; the machine answers as `answer` says. */
+	const worked = (answer: () => PatchAsked) => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.people.invite(BEN, person(ADA, 1))
+		board.people.join(BEN, "Ben", person(BEN, 1))
+		const asked: Array<readonly [machine: string, session: string, path: string]> = []
+		const gate = makeMachineRoutes<string, never, never>(
+			board,
+			bucketOf().bucket,
+			(machine, session, path) =>
+				Effect.sync(() => {
+					asked.push([machine, session, path])
+					return answer()
+				}),
+		)
+		gate.admit(MINI, ADA, "Studio Mac mini", 5)
+		board.code.start(
+			{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+			person(ADA, 6),
+			"k1",
+		)
+		board.code.housed(
+			"s1",
+			{ _tag: "Worktree", path: "/w/repo-s1", branch: "kira/s1", base: BASE },
+			person(ADA, 7),
+		)
+		board.code.worked(
+			"s1",
+			{
+				files: [
+					{ path: "src/a.ts", kind: "changed", lines: { added: 1, removed: 1 } },
+					{ path: ".env", kind: "changed", lines: null },
+					{ path: "notes.txt", kind: "renamed", from: "deploy.pem", lines: null },
+				],
+				more: 0,
+			},
+			person(ADA, 8),
+		)
+		const read = (id: string, path: string | null, as: string, method = "GET") => {
+			const route = `/api/code/sessions/${id}/patch`
+			return Option.getOrThrow(gate.patch(route, method)).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(
+							`http://kira${route}${path === null ? "" : `?path=${encodeURIComponent(path)}`}`,
+							{ headers: { [ACTOR_HEADER]: as } },
+						),
+					),
+				),
+				Effect.flatMap((response) => {
+					const web = HttpServerResponse.toWeb(response)
+					return Effect.promise(async () => ({
+						status: web.status,
+						cache: web.headers.get("cache-control"),
+						body: (await web.json()) as unknown,
+					}))
+				}),
+			)
+		}
+		return { board, gate, asked, read }
+	}
+	const SHOWN: PatchAsked = {
+		_tag: "Answered",
+		patch: { _tag: "Shown", before: "one\n", after: "two\n" },
+	}
+
+	it.effect("answers its owner with what the machine said, kept by nobody", () =>
+		Effect.gen(function* () {
+			const { gate, asked, read } = worked(() => SHOWN)
+			// not a route of this kind: left to the others
+			assert.isTrue(Option.isNone(gate.patch("/api/code/sessions/s1/shown", "GET")))
+			assert.isTrue(Option.isNone(gate.patch("/api/code/sessions/s1/patch", "POST")))
+			assert.deepStrictEqual(yield* read("s1", "src/a.ts", ADA), {
+				status: 200,
+				cache: "private, no-store",
+				body: { _tag: "Shown", before: "one\n", after: "two\n" },
+			})
+			assert.deepStrictEqual(asked, [[MINI, "s1", "src/a.ts"]])
+		}),
+	)
+
+	it.effect(
+		"only the person whose session and machine it is: nobody else is answered, and the machine is never asked",
+		() =>
+			Effect.gen(function* () {
+				const { board, asked, read } = worked(() => SHOWN)
+				// another member may watch its terminal, and may not read a file off Ada's computer
+				const ben = yield* read("s1", "src/a.ts", BEN)
+				assert.strictEqual(ben.status, 403)
+				assert.deepStrictEqual(ben.body, {
+					error:
+						"Only the person whose session and machine this is reads a file from that machine.",
+				})
+				assert.strictEqual((yield* read("s1", "src/a.ts", "eve@example.com")).status, 403)
+				// no session like that, and a session on the host has no machine to ask
+				assert.strictEqual((yield* read("none", "src/a.ts", ADA)).status, 404)
+				board.code.host({ id: "h1", title: "On the host", prompt: "Do it" }, person(ADA, 9), "k3")
+				assert.strictEqual((yield* read("h1", "src/a.ts", ADA)).status, 404)
+				assert.deepStrictEqual(asked, [])
+			}),
+	)
+
+	it.effect(
+		"only a file its machine said its work changed: a path is no way to anything else",
+		() =>
+			Effect.gen(function* () {
+				const { asked, read } = worked(() => SHOWN)
+				for (const path of ["src/b.ts", "../../etc/hosts", "/etc/hosts", "", null]) {
+					const answer = yield* read("s1", path, ADA)
+					assert.strictEqual(answer.status, 404, String(path))
+					assert.deepStrictEqual(answer.body, {
+						error: "That file is not among what this session's work changed.",
+					})
+				}
+				assert.deepStrictEqual(asked, [])
+			}),
+	)
+
+	it.effect(
+		"a file whose name says it holds a secret is never asked for, by its new name or its old",
+		() =>
+			Effect.gen(function* () {
+				const { asked, read } = worked(() => SHOWN)
+				const hidden = { _tag: "Hidden", why: SECRET_HIDDEN }
+				assert.deepStrictEqual((yield* read("s1", ".env", ADA)).body, hidden)
+				assert.deepStrictEqual((yield* read("s1", "notes.txt", ADA)).body, hidden)
+				assert.deepStrictEqual(asked, [])
+			}),
+	)
+
+	it.effect(
+		"a machine that says nothing is one to update, and one whose line is down is said so",
+		() =>
+			Effect.gen(function* () {
+				let answer: PatchAsked = { _tag: "Unanswered" }
+				const { read } = worked(() => answer)
+				assert.deepStrictEqual((yield* read("s1", "src/a.ts", ADA)).body, {
+					_tag: "Failed",
+					why: PATCH_UNANSWERED,
+				})
+				assert.include(PATCH_UNANSWERED, "Update the connector on that machine to read patches")
+				answer = { _tag: "Offline" }
+				assert.deepStrictEqual((yield* read("s1", "src/a.ts", ADA)).body, {
+					_tag: "Failed",
+					why: PATCH_OFFLINE,
+				})
+				// what the machine itself could not show is passed on as it said it
+				answer = { _tag: "Answered", patch: { _tag: "TooLarge" } }
+				assert.deepStrictEqual((yield* read("s1", "src/a.ts", ADA)).body, { _tag: "TooLarge" })
+			}),
+	)
+
+	it.effect(
+		"nothing once its worktree is gone, its session is put away, or its machine is revoked",
+		() =>
+			Effect.gen(function* () {
+				const { board, asked, read } = worked(() => SHOWN)
+				board.code.housed("s1", { _tag: "Cleared", branch: "kira/s1" }, person(ADA, 9))
+				assert.strictEqual((yield* read("s1", "src/a.ts", ADA)).status, 409)
+				board.code.housed(
+					"s1",
+					{ _tag: "Worktree", path: "/w/repo-s1", branch: "kira/s1", base: BASE },
+					person(ADA, 10),
+				)
+				assert.strictEqual((yield* read("s1", "src/a.ts", ADA)).status, 200)
+				board.machines.revoke(MINI, person(ADA, 11))
+				assert.strictEqual((yield* read("s1", "src/a.ts", ADA)).status, 404)
+				board.code.edit("s1", "archived", false, true, person(ADA, 12), "k9")
+				assert.strictEqual((yield* read("s1", "src/a.ts", ADA)).status, 404)
+				assert.strictEqual(asked.length, 1)
+			}),
 	)
 })
 

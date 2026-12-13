@@ -1,3 +1,4 @@
+import { FilePatch } from "@kira/board/MachineWords"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
@@ -11,7 +12,8 @@ import * as Schema from "effect/Schema"
  * A page's line carries one view, so its bytes go bare.
  *
  * Nothing typed or shown in a terminal is kept by Kira: it is passed on and
- * forgotten.
+ * forgotten. The same holds for a changed file its session's person asks to
+ * read: the machine answers on the line, and Kira passes the answer on.
  */
 
 /** The header that names the machine a request comes from. Only a gate sets it. */
@@ -46,6 +48,8 @@ export const Size = Schema.Struct({ cols: Cells, rows: Cells })
 export type Size = typeof Size.Type
 
 const View = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
+/** The number Kira gives one question to a machine, so its answer is known for it. */
+const Ask = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0xff_ff_ff_ff }))
 
 /** Kira to a machine. */
 export const ToMachine = Schema.Union([
@@ -61,6 +65,15 @@ export const ToMachine = Schema.Union([
 	Schema.TaggedStruct("close", { view: View }),
 	/** The board has something new for this machine: read its sessions again. */
 	Schema.TaggedStruct("poke", {}),
+	/**
+	 * A session's person asks to read one file its work changed. A machine built before this
+	 * reads no such word and answers nothing: Kira waits a little, then says to update it.
+	 */
+	Schema.TaggedStruct("patch", {
+		ask: Ask,
+		session: Schema.String.check(Schema.isMaxLength(200)),
+		path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+	}),
 ])
 export type ToMachine = typeof ToMachine.Type
 
@@ -70,6 +83,8 @@ export const FromMachine = Schema.Union([
 	Schema.TaggedStruct("sized", { view: View, cols: Cells, rows: Cells }),
 	/** The view is over: the terminal ended, or the machine would not show it. */
 	Schema.TaggedStruct("closed", { view: View, reason: Schema.String }),
+	/** The file a `patch` asked for, as the machine read it just now. */
+	Schema.TaggedStruct("patched", { ask: Ask, patch: FilePatch }),
 ])
 export type FromMachine = typeof FromMachine.Type
 

@@ -16,7 +16,7 @@ import type { MachineSession } from "../src/Bridge.ts"
 import { connectCore } from "../src/Core.ts"
 import { makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
-import type { SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import type { FilePatch, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
 
 /** These run against herdr-core itself, so they need it on this machine. */
 const installed = (() => {
@@ -164,6 +164,17 @@ const setUp = (
 		const say = (words: ToMachine) => Queue.offer(toMachine, JSON.stringify(words))
 		const keys = (view: number, typed: string) =>
 			Queue.offer(toMachine, packView(view, utf8.encode(typed)))
+		/** What was answered for each file asked for, by the number it was asked under. */
+		const patched = new Map<number, FilePatch>()
+		/** Waits for the answer asked for under this number. */
+		const answered = (ask: number) =>
+			Effect.sync(() => patched.get(ask)).pipe(
+				Effect.repeat({
+					until: (patch) => patch !== undefined,
+					schedule: Schedule.spaced("50 millis"),
+				}),
+				Effect.timeout("15 seconds"),
+			)
 		/** What each view has been sent so far. */
 		const seen = new Map<number, { shown: string; sized: boolean; closed: string | null }>()
 		const of = (view: number) => {
@@ -187,6 +198,9 @@ const setUp = (
 					}
 					if (words?._tag === "closed") {
 						of(words.view).closed = words.reason
+					}
+					if (words?._tag === "patched") {
+						patched.set(words.ask, words.patch)
 					}
 				}),
 			),
@@ -213,7 +227,21 @@ const setUp = (
 				}),
 			),
 		)
-		return { core, bridge, sessions, say, keys, until, whys, logged, housed, asked, worked, shown }
+		return {
+			core,
+			bridge,
+			sessions,
+			say,
+			keys,
+			until,
+			whys,
+			logged,
+			housed,
+			asked,
+			worked,
+			shown,
+			answered,
+		}
 	})
 
 /** A repository with one commit, and the worktrees this machine makes kept beside it. */
@@ -343,6 +371,45 @@ describe.skipIf(!installed)("the bridge", () => {
 			expect(cwdOf(one, terminals)).toBe(first?._tag === "Worktree" ? first.path : "")
 			expect(cwdOf(two, terminals)).toBe(second?._tag === "Worktree" ? second.path : "")
 			expect(cwdOf(one, terminals)).not.toBe(repo)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"answers Kira's question for one changed file under the number it was asked, and in words where it cannot",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const { bridge, housed, say, answered } = yield* setUp(
+					[id],
+					["sh"],
+					repo,
+					undefined,
+					places,
+				)
+				yield* bridge.reconcile
+				const place = housed.get(id)
+				const worktree = place?._tag === "Worktree" ? place.path : ""
+				writeFileSync(join(worktree, "a.txt"), "one\ntwo\n")
+				yield* say({ _tag: "patch", ask: 7, session: id, path: "a.txt" })
+				expect(yield* answered(7)).toEqual({ _tag: "Shown", before: "one\n", after: "one\ntwo\n" })
+				// a file its work did not change, and a session it does not keep: said, not left unanswered
+				yield* say({ _tag: "patch", ask: 8, session: id, path: "../a.txt" })
+				expect((yield* answered(8))?._tag).toBe("Failed")
+				yield* say({ _tag: "patch", ask: 9, session: "code_nobody", path: "a.txt" })
+				expect((yield* answered(9))?._tag).toBe("Failed")
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("a machine that keeps no worktrees says so when asked for a file", () =>
+		Effect.gen(function* () {
+			const id = fresh()
+			const { say, answered } = yield* setUp([id])
+			yield* say({ _tag: "patch", ask: 1, session: id, path: "a.txt" })
+			expect(yield* answered(1)).toEqual({
+				_tag: "Failed",
+				why: "This machine keeps no worktrees.",
+			})
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 

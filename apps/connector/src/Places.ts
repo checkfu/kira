@@ -1,10 +1,11 @@
-import type { SessionPlace, SessionWork } from "@kira/wire/MachineApi"
+import { holdsSecret, PATCH_MOST, SECRET_HIDDEN } from "@kira/wire/MachineApi"
+import type { FilePatch, SessionPlace, SessionWork } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { execFile } from "node:child_process"
-import { mkdir, open, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
-import { basename, dirname, join, resolve } from "node:path"
+import { lstat, mkdir, open, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { basename, dirname, isAbsolute, join, resolve } from "node:path"
 import { keptPath } from "./SignIn.ts"
 
 /**
@@ -27,11 +28,15 @@ import { keptPath } from "./SignIn.ts"
  * branch the person has checked out, and never pushes.
  */
 
-/** What git answered: its exit code, and what it printed. A git that could not run answers -1. */
+/**
+ * What git answered: its exit code, and what it printed. A git that could not run answers -1,
+ * and one that printed more than is read answers SAID_TOO_MUCH.
+ */
 export interface GitAnswer {
 	readonly code: number
 	readonly out: string
 }
+export const SAID_TOO_MUCH = -2
 export type Git = (cwd: string, args: ReadonlyArray<string>) => Effect.Effect<GitAnswer>
 
 /** git on this machine, as the person: never asking at a prompt, and given half a minute. */
@@ -46,7 +51,14 @@ export const git: Git = (cwd, args) =>
 				env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
 			},
 			(error, stdout) => {
-				const code = error === null ? 0 : typeof error.code === "number" ? error.code : -1
+				const code =
+					error === null
+						? 0
+						: typeof error.code === "number"
+							? error.code
+							: error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+								? SAID_TOO_MUCH
+								: -1
 				resume(Effect.succeed({ code, out: stdout }))
 			},
 		)
@@ -98,14 +110,16 @@ export const WORK_FILES_MOST = 200
 /** The largest new file whose lines are counted. */
 const COUNTED_MOST = 1024 * 1024
 
-/**
- * A file whose name says it holds a secret. Nothing any file holds is ever sent; of these
- * not even how many lines changed, and a new one is never opened to count them.
- */
-export const holdsSecret = (path: string): boolean =>
-	/(^|\/)(\.env[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|id_rsa[^/]*|id_ed25519[^/]*)$/u.test(path)
+export { holdsSecret }
 
 type WorkFile = SessionWork["files"][number]
+
+/** What one side of a file holds, as far as it is read: its text, or why its text is not read. */
+type Held =
+	| { readonly _tag: "Text"; readonly text: string }
+	| { readonly _tag: "Binary" }
+	| { readonly _tag: "TooLarge" }
+const NOTHING: Held = { _tag: "Text", text: "" }
 
 /**
  * What `git diff --numstat -z -M <base>` and `git diff --name-status -z -M <base>` say, as
@@ -204,6 +218,29 @@ const isThere = (path: string) =>
 	)
 const line = (answer: GitAnswer) => answer.out.trim()
 
+/** What a file in the worktree holds now; nothing for one that is not there. */
+const textNow = (file: string): Effect.Effect<Held> =>
+	Effect.map(
+		attempt(async (): Promise<Held> => {
+			const found = await lstat(file)
+			// a link is never followed out of the worktree, and a folder holds no text
+			if (!found.isFile()) {
+				return NOTHING
+			}
+			if (found.size > PATCH_MOST * 4) {
+				return { _tag: "TooLarge" }
+			}
+			const bytes = (await readFile(file)) as Uint8Array
+			return bytes.includes(0)
+				? { _tag: "Binary" }
+				: { _tag: "Text", text: new TextDecoder().decode(bytes) }
+		}),
+		Option.getOrElse(() => NOTHING),
+	)
+
+/** A file that could not be read, and why, in words. */
+const failed = (why: string): FilePatch => ({ _tag: "Failed", why })
+
 export const makePlaces = (run: Git = git) => {
 	/**
 	 * What a session's work changed in its worktree, read now: its files against where its
@@ -243,6 +280,77 @@ export const makePlaces = (run: Git = git) => {
 				})
 			}
 			return { files, more: tracked.length + untracked.length - files.length }
+		})
+
+	/** What `git show <rev>:<path>` holds; nothing for what is not there. */
+	const textAt = (dir: string, rev: string, path: string): Effect.Effect<Held> =>
+		Effect.map(run(dir, ["show", `${rev}:${path}`]), (answer) =>
+			answer.code === SAID_TOO_MUCH
+				? { _tag: "TooLarge" }
+				: answer.code !== 0
+					? NOTHING
+					: answer.out.includes("\0")
+						? { _tag: "Binary" }
+						: { _tag: "Text", text: answer.out },
+		)
+
+	/**
+	 * One file a session's work changed, read now for its person: what it held where the
+	 * session's branch began, and what it holds in the worktree. Only a file git says changed
+	 * against that base, or a new one it does not ignore, is ever opened: a path is no way to
+	 * read anything else on this machine. A file whose name says it holds a secret is not
+	 * opened at all.
+	 */
+	const patch = (session: string, path: string): Effect.Effect<FilePatch> =>
+		Effect.gen(function* () {
+			if (!NAMEABLE.test(session)) {
+				return failed("This machine has no such session.")
+			}
+			const record = yield* read(session)
+			if (record === undefined) {
+				return failed("This machine keeps no worktree for that session.")
+			}
+			if (record.state === "cleared" || !(yield* isThere(record.path))) {
+				return failed("Its worktree is no longer on this machine.")
+			}
+			if (
+				path === "" ||
+				path.includes("\0") ||
+				isAbsolute(path) ||
+				path.split("/").some((part) => part === ".." || part === ".git")
+			) {
+				return failed("That is not a file in its worktree.")
+			}
+			const names = yield* run(record.path, ["diff", "--name-status", "-z", "-M", record.base])
+			const fresh = yield* run(record.path, ["ls-files", "--others", "--exclude-standard", "-z"])
+			if (names.code !== 0 || fresh.code !== 0) {
+				return failed("git could not read its worktree.")
+			}
+			const tracked = filesOf("", names.out).find((file) => file.path === path)
+			const untracked = fresh.out.split("\0").includes(path)
+			if (tracked === undefined && !untracked) {
+				return failed("Its work no longer changes that file.")
+			}
+			const was = tracked?.from ?? path
+			if (holdsSecret(path) || holdsSecret(was)) {
+				return { _tag: "Hidden", why: SECRET_HIDDEN }
+			}
+			const before =
+				tracked === undefined || tracked.kind === "added"
+					? NOTHING
+					: yield* textAt(record.path, record.base, was)
+			const after = tracked?.kind === "removed" ? NOTHING : yield* textNow(join(record.path, path))
+			if (before._tag === "Binary" || after._tag === "Binary") {
+				return { _tag: "Binary" }
+			}
+			if (
+				before._tag === "TooLarge" ||
+				after._tag === "TooLarge" ||
+				before.text.length + after.text.length > PATCH_MOST
+			) {
+				return { _tag: "TooLarge" }
+			}
+			return { _tag: "Shown", before: before.text, after: after.text }
 		})
 
 	return {
@@ -356,6 +464,7 @@ export const makePlaces = (run: Git = git) => {
 			}),
 
 		work,
+		patch,
 
 		/**
 		 * The sessions whose work Kira has not taken as it now is, each with its work. One that

@@ -1,5 +1,6 @@
 import { MAX_KEYS, packView, readFromMachine, readFromPage, unpackView } from "@kira/wire/Machine"
 import type { Size, ToMachine, ToPage } from "@kira/wire/Machine"
+import type { FilePatch } from "@kira/wire/MachineApi"
 
 /**
  * The relay between one machine's line and the pages showing its terminals.
@@ -15,6 +16,9 @@ import type { Size, ToMachine, ToPage } from "@kira/wire/Machine"
  * - Bytes from the machine go to the one page whose view they name.
  * - Who may watch and who may type is decided when a line opens. When that
  *   may have changed, every line is dropped and asked for again.
+ * - A changed file its session's person asks to read is asked of the machine
+ *   under a number, and the machine's answer goes to whoever asked under that
+ *   number, once. The server decided who may ask before it came here.
  */
 
 type Message = string | Uint8Array
@@ -54,103 +58,156 @@ const open = (line: MachineLine, page: PageLine, size: Size) =>
 		...size,
 	})
 
-export const makeRelay = (lines: Lines) => ({
-	/** The machine's line is up: every page hears so, and every open view is asked for again. */
-	machineJoined: () => {
-		const machine = lines.machine()
-		if (machine === undefined) {
-			return
-		}
-		for (const page of lines.pages()) {
-			toPage(page, { _tag: "state", online: true, steer: page.steer })
-			if (page.size !== null) {
-				open(machine, page, page.size)
+/** How a question to a machine came out: its answer, or that its line is not up. */
+export type PatchAnswer =
+	| { readonly _tag: "Answered"; readonly patch: FilePatch }
+	| { readonly _tag: "Offline" }
+
+/** The most questions waiting on one machine: past it the oldest is told the line is not up. */
+export const ASKS_MOST = 32
+
+export const makeRelay = (lines: Lines) => {
+	/** Who waits on each question, by its number. Kept in memory only: a question is not a record. */
+	const asking = new Map<number, (answer: PatchAnswer) => void>()
+	let last = 0
+	const settle = (ask: number, answer: PatchAnswer) => {
+		const waiting = asking.get(ask)
+		asking.delete(ask)
+		waiting?.(answer)
+	}
+	return {
+		/** The machine's line is up: every page hears so, and every open view is asked for again. */
+		machineJoined: () => {
+			const machine = lines.machine()
+			if (machine === undefined) {
+				return
 			}
-		}
-	},
-	/** The machine's line is gone: pages stay, and wait for it. */
-	machineLeft: () => {
-		if (lines.machine() !== undefined) {
-			return
-		}
-		for (const page of lines.pages()) {
-			toPage(page, { _tag: "state", online: false, steer: page.steer })
-		}
-	},
-	machineSaid: (message: Message) => {
-		if (typeof message !== "string") {
-			const unpacked = unpackView(message)
-			lines
-				.pages()
-				.find((page) => page.view === unpacked?.view)
-				?.send(unpacked?.bytes ?? new Uint8Array())
-			return
-		}
-		const words = readFromMachine(message)
-		const page = lines.pages().find((each) => each.view === words?.view)
-		if (words === undefined || page === undefined) {
-			return
-		}
-		if (words._tag === "sized") {
-			toPage(page, { _tag: "sized", cols: words.cols, rows: words.rows })
-			return
-		}
-		toPage(page, { _tag: "ended", reason: words.reason })
-		page.close(words.reason)
-	},
-	pageJoined: (page: PageLine) => {
-		toPage(page, { _tag: "state", online: lines.machine() !== undefined, steer: page.steer })
-	},
-	pageSaid: (page: PageLine, message: Message) => {
-		const machine = lines.machine()
-		if (typeof message !== "string") {
-			// keys: only from a page that may steer, and only into a view that is open
-			if (page.steer && page.size !== null && message.length <= MAX_KEYS) {
-				machine?.send(packView(page.view, message))
+			for (const page of lines.pages()) {
+				toPage(page, { _tag: "state", online: true, steer: page.steer })
+				if (page.size !== null) {
+					open(machine, page, page.size)
+				}
 			}
-			return
-		}
-		const size = readFromPage(message)
-		if (size === undefined) {
-			return
-		}
-		const next = { cols: size.cols, rows: size.rows }
-		if (page.size === null) {
-			page.resized(next)
+		},
+		/** The machine's line is gone: pages stay, and wait for it. What was asked of it is not answered. */
+		machineLeft: () => {
+			if (lines.machine() !== undefined) {
+				return
+			}
+			for (const ask of asking.keys()) {
+				settle(ask, { _tag: "Offline" })
+			}
+			for (const page of lines.pages()) {
+				toPage(page, { _tag: "state", online: false, steer: page.steer })
+			}
+		},
+		machineSaid: (message: Message) => {
+			if (typeof message !== "string") {
+				const unpacked = unpackView(message)
+				lines
+					.pages()
+					.find((page) => page.view === unpacked?.view)
+					?.send(unpacked?.bytes ?? new Uint8Array())
+				return
+			}
+			const words = readFromMachine(message)
+			if (words === undefined) {
+				return
+			}
+			if (words._tag === "patched") {
+				settle(words.ask, { _tag: "Answered", patch: words.patch })
+				return
+			}
+			const page = lines.pages().find((each) => each.view === words.view)
+			if (page === undefined) {
+				return
+			}
+			if (words._tag === "sized") {
+				toPage(page, { _tag: "sized", cols: words.cols, rows: words.rows })
+				return
+			}
+			toPage(page, { _tag: "ended", reason: words.reason })
+			page.close(words.reason)
+		},
+		pageJoined: (page: PageLine) => {
+			toPage(page, { _tag: "state", online: lines.machine() !== undefined, steer: page.steer })
+		},
+		pageSaid: (page: PageLine, message: Message) => {
+			const machine = lines.machine()
+			if (typeof message !== "string") {
+				// keys: only from a page that may steer, and only into a view that is open
+				if (page.steer && page.size !== null && message.length <= MAX_KEYS) {
+					machine?.send(packView(page.view, message))
+				}
+				return
+			}
+			const size = readFromPage(message)
+			if (size === undefined) {
+				return
+			}
+			const next = { cols: size.cols, rows: size.rows }
+			if (page.size === null) {
+				page.resized(next)
+				if (machine !== undefined) {
+					open(machine, page, next)
+				}
+				return
+			}
+			if (page.steer) {
+				page.resized(next)
+				if (machine !== undefined) {
+					toMachine(machine, { _tag: "resize", view: page.view, ...next })
+				}
+			}
+		},
+		pageLeft: (page: PageLine) => {
+			const machine = lines.machine()
+			if (page.size !== null && machine !== undefined) {
+				toMachine(machine, { _tag: "close", view: page.view })
+			}
+		},
+		/**
+		 * What let these lines open may no longer hold: a machine revoked, a
+		 * person removed, a session archived. Every line closes. Whoever still
+		 * may comes back through the gate, which decides again.
+		 */
+		drop: (reason: string) => {
+			for (const page of lines.pages()) {
+				page.close(reason)
+			}
+			lines.machine()?.close(reason)
+		},
+		/** The board has something new for the machine. */
+		poke: () => {
+			const machine = lines.machine()
 			if (machine !== undefined) {
-				open(machine, page, next)
+				toMachine(machine, { _tag: "poke" })
 			}
-			return
-		}
-		if (page.steer) {
-			page.resized(next)
-			if (machine !== undefined) {
-				toMachine(machine, { _tag: "resize", view: page.view, ...next })
+		},
+		/**
+		 * Asks the machine for one changed file of a session. `answer` is called once: with what
+		 * the machine said, or that its line is not up. What is returned gives the question up:
+		 * whoever stopped waiting calls it, and a late answer goes nowhere.
+		 */
+		askPatch: (session: string, path: string, answer: (answer: PatchAnswer) => void) => {
+			const machine = lines.machine()
+			if (machine === undefined) {
+				answer({ _tag: "Offline" })
+				return () => {}
 			}
-		}
-	},
-	pageLeft: (page: PageLine) => {
-		const machine = lines.machine()
-		if (page.size !== null && machine !== undefined) {
-			toMachine(machine, { _tag: "close", view: page.view })
-		}
-	},
-	/**
-	 * What let these lines open may no longer hold: a machine revoked, a
-	 * person removed, a session archived. Every line closes. Whoever still
-	 * may comes back through the gate, which decides again.
-	 */
-	drop: (reason: string) => {
-		for (const page of lines.pages()) {
-			page.close(reason)
-		}
-		lines.machine()?.close(reason)
-	},
-	/** The board has something new for the machine. */
-	poke: () => {
-		const machine = lines.machine()
-		if (machine !== undefined) {
-			toMachine(machine, { _tag: "poke" })
-		}
-	},
-})
+			if (asking.size >= ASKS_MOST) {
+				const [oldest] = asking.keys()
+				if (oldest !== undefined) {
+					settle(oldest, { _tag: "Offline" })
+				}
+			}
+			last = (last + 1) % 0x1_00_00_00_00
+			const ask = last
+			asking.set(ask, answer)
+			toMachine(machine, { _tag: "patch", ask, session, path })
+			return () => {
+				asking.delete(ask)
+			}
+		},
+	}
+}

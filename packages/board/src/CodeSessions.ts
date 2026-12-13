@@ -8,6 +8,7 @@ import {
 	StartFailed,
 	TerminalAddress,
 } from "./MachineWords.ts"
+import type { WorkFile } from "./MachineWords.ts"
 import { Effect, Option, Schema, SchemaTransformation } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
@@ -527,6 +528,12 @@ export const NewHostedSession = Schema.Struct({
 	asks: Schema.optional(CodeAsks),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
+
+/** A changed file its person may read, and the machine to ask for it. */
+export interface PatchOf {
+	readonly machine: string
+	readonly file: WorkFile
+}
 
 /** How to reach a session's terminal, and whether the caller may type into it. */
 export const CodeTerminal = Schema.Struct({
@@ -1457,6 +1464,44 @@ export const makeCodeSessions = (
 				id,
 			)
 			return row === undefined || row.work === null ? null : Option.getOrNull(readWork(row.work))
+		},
+
+		/**
+		 * Whether this person may read one changed file of a session from its machine, and
+		 * which machine to ask: only the person who owns both the session and the machine,
+		 * since it reads a file off a person's own computer. Never an agent, never once the
+		 * session is put away or its machine revoked, and only a file its machine itself said
+		 * the session's work changed: a path is no way to read anything else there.
+		 */
+		patchOf: (id: string, path: string, actor: Actor): PatchOf => {
+			personOnly("Machine", actor)
+			const session = read(id)
+			if (session === undefined || session.machine === null || session.archived) {
+				throw refusal("NotFound")
+			}
+			const { machine, steer } = machines.open(session.machine, actor)
+			if (!steer || session.owner !== actor.by) {
+				throw refusal(
+					"NotYours",
+					"Only the person whose session and machine this is reads a file from that machine.",
+				)
+			}
+			if (session.place?._tag !== "Worktree") {
+				throw refusal("Unavailable", "This session has no worktree of its own to read from.")
+			}
+			const [row] = rows(
+				sql,
+				Schema.Struct({ work: Schema.NullOr(Schema.String) }),
+				"SELECT work FROM code_sessions WHERE id = ? AND bot IS NULL",
+				id,
+			)
+			const work =
+				row === undefined || row.work === null ? null : Option.getOrNull(readWork(row.work))
+			const file = work?.files.find((each) => each.path === path)
+			if (file === undefined) {
+				throw refusal("NotFound", "That file is not among what this session's work changed.")
+			}
+			return { machine: machine.id, file }
 		},
 
 		/**
