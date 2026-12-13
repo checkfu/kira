@@ -71,7 +71,7 @@ export const STARTS = {
 			"padding-right": "16px",
 			"padding-bottom": "16px",
 			"padding-left": "16px",
-			"min-height": "64px",
+			// it hugs what it holds, as a button holds its words; empty, its padding shows it
 			"box-sizing": "border-box",
 			"background-color": "#f4f4f5",
 		},
