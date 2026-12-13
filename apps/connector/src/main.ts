@@ -14,6 +14,7 @@ import { makeBridge } from "./Bridge.ts"
 import { connectCore } from "./Core.ts"
 import { folderOf, foldersPath, keepFolder } from "./Folders.ts"
 import { dial, kiraOf } from "./Line.ts"
+import { makePlaces } from "./Places.ts"
 import { fresh, keptPath, readKept, signIn } from "./SignIn.ts"
 import type { Kept } from "./SignIn.ts"
 
@@ -29,6 +30,8 @@ import type { Kept } from "./SignIn.ts"
  * from before. Sessions start in `--dir`, or the folder this was run from.
  * `folder` keeps a folder on this machine for one project: sessions filed
  * under it start there, and nowhere else if that folder is ever gone.
+ * Where that folder is a git repository, each session works in a worktree and
+ * on a branch of its own (see Places.ts); otherwise in the folder itself.
  * `--claude-model <model>` and `--codex-model <model>` start that tool on that
  * model here, a cheaper one say; left out, each tool picks its own.
  *
@@ -83,6 +86,7 @@ const hold = (signedIn: Kept, cwd: string, commands: Record<string, ReadonlyArra
 				cwd,
 				commands,
 				folderOf: (project) => Effect.provide(folderOf(project), NodeServices.layer),
+				places: makePlaces(),
 				log: (line) => Console.log(line),
 			})
 			const { line, ended } = yield* dial(kept)

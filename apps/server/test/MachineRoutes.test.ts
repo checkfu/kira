@@ -205,6 +205,46 @@ describe("a connector built before the calls were declared", () => {
 		}),
 	)
 
+	it.effect("takes where a session works, and still answers a connector that never says", () =>
+		Effect.gen(function* () {
+			const { board, gate } = setUp()
+			const send = yield* sending(gate)
+			yield* send("GET", "/machine/sessions")
+			board.code.start(
+				{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+				person(ADA, 6),
+				"k1",
+			)
+			// a connector built before places says where the terminal is and how it stands, no more
+			assert.strictEqual(
+				(yield* send("POST", "/machine/placed", { session: "s1", terminal: "t7" })).status,
+				200,
+			)
+			assert.strictEqual(board.code.get("s1")?.place, null)
+			const place = {
+				_tag: "Worktree",
+				path: "/Users/ada/.config/kira/worktrees/repo-s1",
+				branch: "kira/s1",
+				base: "0123456789abcdef0123456789abcdef01234567",
+			} as const
+			assert.deepStrictEqual(yield* send("POST", "/machine/housed", { session: "s1", place }), {
+				status: 200,
+				text: JSON.stringify({ place }),
+			})
+			assert.deepStrictEqual(board.code.get("s1")?.place, place)
+			// what the machine is told of its sessions is what it always was: nothing new to read
+			assert.deepStrictEqual(
+				Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
+				["id", "title", "harness", "terminal", "state", "prompt", "project"],
+			)
+			// what is no place is not taken
+			assert.strictEqual(
+				(yield* send("POST", "/machine/housed", { session: "s1", place: { _tag: "Shed" } })).status,
+				400,
+			)
+		}),
+	)
+
 	it.effect("says why a session could not start", () =>
 		Effect.gen(function* () {
 			const { board, gate } = setUp()

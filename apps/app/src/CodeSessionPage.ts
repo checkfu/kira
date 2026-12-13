@@ -44,7 +44,7 @@ import type { Failure } from "./kira/Client.ts"
 import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
-import { RunsOnMachine, SessionTerminal } from "./SessionTerminal.ts"
+import { RunsOnMachine, SessionTerminal, machineEndedWords } from "./SessionTerminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -904,7 +904,7 @@ export const CodeSessionPage = Html.component({
 								h.p.attrs(sx(styles.endedWords)).children(
 									// a terminal's screen is its machine's: what it changed is in its folder there
 									onMachine
-										? "This session ended with its terminal. What it changed is in its folder on its machine. "
+										? machineEndedWords(card?.place ?? null)
 										: `${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
 									h.a
 										.attrs({

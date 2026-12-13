@@ -89,6 +89,7 @@ const NOT_MOVES = {
 	nextDeadline: "a read",
 	overdue: "a read",
 	heard: "moves only when a run was last heard of, never its state",
+	housed: "where on its machine it works, as the machine says: never its life",
 	unstarted: "a read",
 	live: "a read: the sessions whose run is going",
 	waitsForSlot: "a read",

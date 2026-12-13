@@ -41,6 +41,16 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { endedWhy: null, reviewed: false })
 	})
 
+	it("reads a session from before its machine said where it works", () => {
+		const { place } = CodeGet.successSchema.fields.session.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ place }))
+		assert.deepStrictEqual(read({}), { place: null })
+		const readListed = Schema.decodeUnknownSync(
+			Schema.Struct({ place: CodeSessionListed.fields.place }),
+		)
+		assert.deepStrictEqual(readListed({}), { place: null })
+	})
+
 	it("reads a listed session from before it said whether it is queued", () => {
 		const { waitsForSlot } = CodeSessionListed.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ waitsForSlot }))

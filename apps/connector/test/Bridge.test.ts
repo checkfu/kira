@@ -7,12 +7,16 @@ import * as Queue from "effect/Queue"
 import * as Schedule from "effect/Schedule"
 import * as Stream from "effect/Stream"
 import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { makeBridge, SESSION_LABEL } from "../src/Bridge.ts"
 import type { MachineSession } from "../src/Bridge.ts"
 import { connectCore } from "../src/Core.ts"
+import { makePlaces } from "../src/Places.ts"
+import type { Places } from "../src/Places.ts"
+import type { SessionPlace } from "@kira/wire/MachineApi"
 
 /** These run against herdr-core itself, so they need it on this machine. */
 const installed = (() => {
@@ -29,6 +33,18 @@ const text = new TextDecoder()
 let made = 0
 const fresh = () => `code_test_${process.pid}_${++made}`
 
+/** How often a place was said, and the status Kira refuses one with, if it does. */
+interface Asked {
+	housed: number
+	refuses: number | null
+}
+
+/** The folder a session's terminal is in. */
+const cwdOf = (
+	id: string,
+	terminals: ReadonlyArray<{ readonly cwd?: string; readonly labels?: Record<string, string> }>,
+) => terminals.find((each) => each.labels?.[SESSION_LABEL] === id)?.cwd
+
 /** A bridge over the real core, a board that keeps what it was told, and a line held by the test. */
 const setUp = (
 	waiting: ReadonlyArray<string>,
@@ -36,6 +52,8 @@ const setUp = (
 	cwd: string = tmpdir(),
 	/** The folders this machine keeps, by project id; every waiting session is filed under "p1". */
 	folders?: Record<string, string>,
+	/** Gives each session a worktree of its own; left out, each works in its folder. */
+	places?: Places,
 ) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
@@ -50,6 +68,9 @@ const setUp = (
 		const logged: Array<string> = []
 		/** Why each session that could not start was said not to have. */
 		const whys = new Map<string, string>()
+		/** Where each session was last said to work. */
+		const housed = new Map<string, SessionPlace>()
+		const asked: Asked = { housed: 0, refuses: null }
 		const bridge = yield* makeBridge(
 			core,
 			{
@@ -64,6 +85,19 @@ const setUp = (
 						if (session !== undefined) {
 							sessions[at] = { ...session, state }
 						}
+					}),
+				housed: (id, place) =>
+					Effect.suspend(() => {
+						asked.housed += 1
+						if (asked.refuses !== null) {
+							return Effect.fail({
+								_tag: "KiraError" as const,
+								message: `Kira answered ${asked.refuses}`,
+								status: asked.refuses,
+							})
+						}
+						housed.set(id, place)
+						return Effect.void
 					}),
 				placed: (id, terminal) =>
 					Effect.sync(() => {
@@ -81,6 +115,7 @@ const setUp = (
 				...(folders === undefined
 					? {}
 					: { folderOf: (project: string) => Effect.succeed(folders[project]) }),
+				...(places === undefined ? {} : { places }),
 			},
 		)
 		const toMachine = yield* Queue.unbounded<string | Uint8Array>()
@@ -143,8 +178,27 @@ const setUp = (
 				}),
 			),
 		)
-		return { core, bridge, sessions, say, keys, until, whys, logged }
+		return { core, bridge, sessions, say, keys, until, whys, logged, housed, asked }
 	})
+
+/** A repository with one commit, and the worktrees this machine makes kept beside it. */
+const repository = () => {
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "kira-bridge-")))
+	process.env["KIRA_CONFIG_DIR"] = join(root, "config")
+	const repo = join(root, "repo")
+	mkdirSync(repo)
+	const git = (...args: ReadonlyArray<string>) =>
+		execFileSync(
+			"git",
+			["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args],
+			{ stdio: "ignore" },
+		)
+	git("init", "-q", "-b", "main")
+	writeFileSync(join(repo, "a.txt"), "one\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "first")
+	return { repo, places: makePlaces() }
+}
 
 describe.skipIf(!installed)("the bridge", () => {
 	it.live("starts a terminal for a waiting session, once, and tells the board where", () =>
@@ -237,6 +291,81 @@ describe.skipIf(!installed)("the bridge", () => {
 			)
 			expect(sessions[0]?.state).toBe("ended")
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("gives each session in a repository a worktree of its own, and says where", () =>
+		Effect.gen(function* () {
+			const { repo, places } = repository()
+			const [one, two] = [fresh(), fresh()]
+			const { core, bridge, housed } = yield* setUp([one, two], ["sh"], repo, undefined, places)
+			yield* bridge.reconcile
+			const terminals = yield* core.list
+			const [first, second] = [housed.get(one), housed.get(two)]
+			expect(first?._tag).toBe("Worktree")
+			expect(second?._tag).toBe("Worktree")
+			expect(first).not.toEqual(second)
+			// each terminal is in its own worktree, and neither in the folder
+			expect(cwdOf(one, terminals)).toBe(first?._tag === "Worktree" ? first.path : "")
+			expect(cwdOf(two, terminals)).toBe(second?._tag === "Worktree" ? second.path : "")
+			expect(cwdOf(one, terminals)).not.toBe(repo)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live("when a terminal ends, clears a worktree left untouched and keeps one with work", () =>
+		Effect.gen(function* () {
+			const { repo, places } = repository()
+			const [idle, busy] = [fresh(), fresh()]
+			const { core, bridge, sessions, housed } = yield* setUp(
+				[idle, busy],
+				["sh"],
+				repo,
+				undefined,
+				places,
+			)
+			yield* bridge.reconcile
+			const worked = housed.get(busy)
+			writeFileSync(join(worked?._tag === "Worktree" ? worked.path : repo, "made.txt"), "work\n")
+			for (const session of sessions) {
+				yield* core.kill(session.terminal ?? "")
+			}
+			yield* bridge.reconcile.pipe(
+				Effect.repeat({
+					until: () => sessions.every((each) => each.state === "ended"),
+					schedule: Schedule.spaced("100 millis"),
+				}),
+				Effect.timeout("10 seconds"),
+			)
+			yield* bridge.reconcile
+			expect(housed.get(idle)).toEqual({ _tag: "Cleared", branch: `kira/${idle}` })
+			expect(housed.get(busy)).toEqual(worked)
+			expect(existsSync(join(worked?._tag === "Worktree" ? worked.path : "", "made.txt"))).toBe(
+				true,
+			)
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"says a place again to a Kira it could not reach, and not to one built before places",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const { bridge, asked, housed } = yield* setUp([id], ["sh"], repo, undefined, places)
+				asked.refuses = 503
+				yield* bridge.reconcile
+				yield* bridge.reconcile
+				// on starting, and again at each reading after
+				const unreached = asked.housed
+				expect(unreached).toBeGreaterThanOrEqual(3)
+				asked.refuses = 404
+				yield* bridge.reconcile
+				const refused = asked.housed
+				expect(refused).toBeGreaterThan(unreached)
+				yield* bridge.reconcile
+				yield* bridge.reconcile
+				expect(asked.housed).toBe(refused)
+				expect(housed.size).toBe(0)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
 	it.live("lets a view that steers type, and a view that only watches see", () =>

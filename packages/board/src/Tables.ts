@@ -1738,4 +1738,10 @@ ALTER TABLE hosted_bots ADD COLUMN offered INTEGER NOT NULL DEFAULT 0;
 -- A person reads it on the run's row. Null for a run that did not fail, or failed before this.
 ALTER TABLE automation_runs ADD COLUMN why TEXT;
 `,
+	`
+-- Where on its machine a session works, as the machine last said: the folder itself, or a
+-- worktree and branch of its own (SessionPlace in MachineWords.ts, as JSON). NULL on the host,
+-- and for one whose machine has not said.
+ALTER TABLE code_sessions ADD COLUMN place TEXT;
+`,
 ]

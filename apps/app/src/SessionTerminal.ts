@@ -89,6 +89,9 @@ const styles = stylex.create({
 		animationIterationCount: "infinite",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	// a path is long and has no spaces: it breaks anywhere, never the page
+	path: { overflowWrap: "anywhere" },
+	above: { marginBlockEnd: space.sm },
 	// one quiet chip, as the page's other chips are
 	where: {
 		display: "inline-flex",
@@ -148,6 +151,49 @@ const SessionTerminalMessage = UiSchema.TaggedEnum({
 	LineChanged: { line: LineState },
 })
 
+type Place = CodeSession["place"]
+
+/**
+ * Where on its machine a session works, in a sentence: while it goes, and once it is over.
+ * Nothing for one whose machine has not said (a connector from before places).
+ */
+export const placeWords = (place: Place, machine: string, over: boolean): string | null => {
+	if (place === null) {
+		return null
+	}
+	switch (place._tag) {
+		case "Folder": {
+			return over
+				? `It worked in ${place.path} on ${machine}. What it changed is there.`
+				: `It works in ${place.path} on ${machine}, beside anything else at work in that folder.`
+		}
+		case "Worktree": {
+			return over
+				? `Its work is kept on ${machine}, on branch ${place.branch}, in ${place.path}`
+				: `It works on branch ${place.branch}, in a worktree of its own on ${machine}: ${place.path}`
+		}
+		case "Cleared": {
+			return `It changed nothing, so its worktree and its branch ${place.branch} were removed from ${machine}.`
+		}
+	}
+}
+
+/** What the page says under a session that ended with its terminal. */
+export const machineEndedWords = (place: Place): string => {
+	switch (place?._tag) {
+		case "Worktree": {
+			return `This session ended with its terminal. Its work is kept on its machine, on branch ${place.branch}. `
+		}
+		case "Cleared": {
+			return "This session ended with its terminal, having changed nothing. "
+		}
+		case "Folder":
+		case undefined: {
+			return "This session ended with its terminal. What it changed is in its folder on its machine. "
+		}
+	}
+}
+
 /** What a machine's session shows where one on the host shows its conversation. */
 export const SessionTerminal = Html.component({
 	name: "SessionTerminal",
@@ -183,6 +229,11 @@ export const SessionTerminal = Html.component({
 		const machineName = machine?.name ?? "its machine"
 		const tool = harnessLabel(card.harness)
 		const up = model.line?.online ?? machine?.online === true
+		const where = placeWords(
+			card.place,
+			machineName,
+			life._tag === "Closed" || (model.line !== null && model.line.ended !== null),
+		)
 		if (life._tag === "NotStarted") {
 			// its machine could not start it: there was never a terminal
 			return h.div.attrs(sx(styles.words)).children(
@@ -222,9 +273,11 @@ export const SessionTerminal = Html.component({
 						.children(
 							`Its terminal closed with it on ${machineName}. Kira keeps nothing a terminal showed.`,
 						),
+					where !== null && h.p.attrs(sx(styles.note, styles.path)).children(where),
 				)
 		}
 		return h.div.attrs(sx(styles.body)).children(
+			where !== null && h.p.attrs(sx(styles.note, styles.path, styles.above)).children(where),
 			h.div.attrs(sx(styles.surface)).children(
 				TerminalView(h)
 					.key(card.id)
