@@ -202,8 +202,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					// be, and a removed person's pages close; asked after every call, since removing
 					// someone need not move the pulse
 					room.checked()
-					// a thread that changed: the pages on its home read it again now, not at the paced pulse
-					for (const home of board.threadsChanged()) {
+					// a thread that changed, or a doc, design or whiteboard that was edited: the pages
+					// seated on it read it again now, not at the paced pulse
+					for (const home of board.toNudge()) {
 						room.nudge(home)
 					}
 					const pulse = board.pulse()
