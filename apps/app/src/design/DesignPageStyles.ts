@@ -10,6 +10,9 @@ const NARROW = "@media (max-width: 639px)"
 export const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%", position: "relative" },
 	picker: { cursor: "pointer" },
+	// what only a phone says, and what only a wider screen offers
+	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
+	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
 	// the tools sit together, apart from the actions after them
 	// a phone's bar has no room for them beside the file's name, and with the sides put away
 	// there is nowhere to style what they add: a phone looks, presents and comments
