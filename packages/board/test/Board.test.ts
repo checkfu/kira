@@ -1,9 +1,11 @@
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { backup, restore } from "../src/Backup.ts"
 import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Issues.ts"
 import { makeBoard } from "../src/Board.ts"
 import { MOST_VAULTS, repoFrom, repoName, vaultsOf } from "../src/Projects.ts"
 import { migrate } from "../src/Sql.ts"
+import { StarredList } from "../src/Stars.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { updateType } from "../src/Updates.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -2215,5 +2217,23 @@ describe("a tracker import's pages", () => {
 		made.undoGroups.run({ import: "i1" }, ada(400), "undo-deep")
 		assert.isFalse(moved("6", "5"))
 		assert.strictEqual(made.issues.get("tracker:7")?.archived, true)
+	})
+})
+
+describe("stars as an answer carries them", () => {
+	it("leave out a star of a type this side doesn't know, and keep the rest", () => {
+		const decode = Schema.decodeUnknownSync(StarredList)
+		const known = {
+			type: "doc",
+			id: "d",
+			title: "Plan",
+			number: null,
+			status: "",
+			archived: false,
+		} as const
+		assert.deepStrictEqual(
+			decode([known, { ...known, type: "dashboard", id: "x" }, { ...known, id: 5 }]),
+			[known],
+		)
 	})
 })
