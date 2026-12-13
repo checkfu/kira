@@ -4,13 +4,21 @@ import type { Board } from "@kira/board/Board"
 import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Case, Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DocBody, DocBodyMessage, NOT_KEPT } from "../src/doc/Body.ts"
+import { DOC_CLASH, DOC_LET_GO, DocBody, DocBodyMessage, NOT_KEPT } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
-import { DIRTY as UNSENT, moved, onItsWay, savedWords, unsent, writing } from "../src/doc/Sync.ts"
+import {
+	MET,
+	DIRTY as UNSENT,
+	moved,
+	onItsWay,
+	savedWords,
+	unsent,
+	writing,
+} from "../src/doc/Sync.ts"
 import type { Sync, SyncMove } from "../src/doc/Sync.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
@@ -37,6 +45,7 @@ const STATES = {
 	"Reading, words unsent": reading(true),
 	"Restoring, nothing unsent": restoring(false),
 	"Restoring, words unsent": restoring(true),
+	Met: MET,
 } as const satisfies Record<string, Sync>
 type StateName = keyof typeof STATES
 
@@ -47,9 +56,12 @@ const MOVES = {
 	NothingToSend: { _tag: "NothingToSend" },
 	ReadSent: { _tag: "ReadSent" },
 	RestoreSent: { _tag: "RestoreSent" },
-	"Answered, as sent": { _tag: "Answered", met: false },
-	"Answered, met newer words": { _tag: "Answered", met: true },
-	Failed: { _tag: "Failed" },
+	"Answered, as sent": { _tag: "Answered", met: false, clash: false },
+	"Answered, met newer words": { _tag: "Answered", met: true, clash: false },
+	"Answered, in a block someone else changed": { _tag: "Answered", met: true, clash: true },
+	Failed: { _tag: "Failed", clash: false },
+	"Failed, with a choice waited on": { _tag: "Failed", clash: true },
+	Chose: { _tag: "Chose" },
 	Restored: { _tag: "Restored" },
 	RestoreFailed: { _tag: "RestoreFailed" },
 } as const satisfies Record<string, SyncMove>
@@ -65,6 +77,7 @@ const STATE_NAMES = [
 	"Reading, words unsent",
 	"Restoring, nothing unsent",
 	"Restoring, words unsent",
+	"Met",
 ] as const satisfies ReadonlyArray<StateName>
 const MOVE_NAMES = [
 	"Typed",
@@ -75,7 +88,10 @@ const MOVE_NAMES = [
 	"RestoreSent",
 	"Answered, as sent",
 	"Answered, met newer words",
+	"Answered, in a block someone else changed",
 	"Failed",
+	"Failed, with a choice waited on",
+	"Chose",
 	"Restored",
 	"RestoreFailed",
 ] as const satisfies ReadonlyArray<MoveName>
@@ -104,7 +120,10 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: restoring(false),
 		"Answered, as sent": CLEAN,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: CLEAN,
+		"Failed, with a choice waited on": CLEAN,
+		Chose: CLEAN,
 		Restored: reading(false),
 		RestoreFailed: CLEAN,
 	},
@@ -118,7 +137,10 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: DIRTY,
 		"Answered, as sent": DIRTY,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: DIRTY,
 		Restored: reading(true),
 		RestoreFailed: DIRTY,
 	},
@@ -132,8 +154,11 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: saving(false),
 		"Answered, as sent": CLEAN,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		// not written: what it carried is unsent again
 		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: saving(false),
 		Restored: reading(false),
 		RestoreFailed: CLEAN,
 	},
@@ -146,7 +171,10 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: saving(true),
 		"Answered, as sent": DIRTY,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: saving(true),
 		Restored: reading(true),
 		RestoreFailed: DIRTY,
 	},
@@ -159,7 +187,10 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: reading(false),
 		"Answered, as sent": CLEAN,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: CLEAN,
+		"Failed, with a choice waited on": CLEAN,
+		Chose: reading(false),
 		Restored: reading(false),
 		RestoreFailed: reading(false),
 	},
@@ -172,7 +203,10 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: reading(true),
 		"Answered, as sent": DIRTY,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: reading(true),
 		Restored: reading(true),
 		RestoreFailed: reading(true),
 	},
@@ -185,7 +219,10 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: restoring(false),
 		"Answered, as sent": CLEAN,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: restoring(false),
 		// the version is on the board: the page reads it next
 		Restored: reading(false),
 		RestoreFailed: CLEAN,
@@ -199,9 +236,29 @@ const LANDS: Record<StateName, Record<MoveName, Sync>> = {
 		RestoreSent: restoring(true),
 		"Answered, as sent": DIRTY,
 		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
 		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: restoring(true),
 		Restored: reading(true),
 		RestoreFailed: DIRTY,
+	},
+	// words that wait on the reader's choice: nothing sends them but the choice
+	Met: {
+		Typed: MET,
+		"SaveSent, all of it": MET,
+		"SaveSent, part of it": MET,
+		NothingToSend: MET,
+		ReadSent: reading(true),
+		RestoreSent: MET,
+		"Answered, as sent": DIRTY,
+		"Answered, met newer words": DIRTY,
+		"Answered, in a block someone else changed": MET,
+		Failed: DIRTY,
+		"Failed, with a choice waited on": MET,
+		Chose: DIRTY,
+		Restored: reading(true),
+		RestoreFailed: MET,
 	},
 }
 
@@ -333,6 +390,8 @@ const typing = (
 				title: null,
 				spot: null,
 				comment: null,
+				clash: {},
+				letGo: null,
 				commenting: false,
 				stored: [],
 				card: null,
@@ -341,6 +400,13 @@ const typing = (
 			},
 		},
 	}).typed
+}
+
+const button = (name: string) => HtmlLocator.role("button", { name })
+
+/** Someone else saves the doc's whole text behind the page. */
+const otherWrote = (board: Board, text: string) => {
+	board.docs.save("d", board.docs.get("d")?.body ?? "", text, person(BEA, 50), `other:${text}`)
 }
 
 const seeded = () =>
@@ -444,40 +510,31 @@ describe("typing while someone else saves the whole text", () => {
 		assert.strictEqual(board.docs.get("d")?.text, "One, by a bot.\n\nTwo, typed.\n\nThree.\n")
 	})
 
-	it("keeps what the reader typed in a block when the board answers that it met newer words", async () => {
+	it("words in a block someone else changed too are not sent over theirs, nor taken off the page: the reader is asked", async () => {
 		const { board, layer } = seeded()
 		const held = heldOf(board)
-		// someone else saves the whole text behind the page, with other words for the same block
-		const doc = board.docs.get("d")
-		board.docs.save(
-			"d",
-			doc?.body ?? "",
-			"One, by a bot.\n\nTwo.\n\nThree.\n",
-			person(BEA, 50),
-			"door",
-		)
+		// someone else saves behind the page, with other words for the same block
+		otherWrote(board, "One, by another.\n\nTwo.\n\nThree.\n")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
-			// the notice says the reader's words were kept, and they were: theirs are on the page,
-			// the other's words for that block are not, and what the other added elsewhere is
-			yield* page
-				.expect(
-					Locator.text(
-						"This doc changed while you were typing. It was read again, and your words were kept.",
-					),
-				)
-				.toExist()
+			// both are on the page: the reader's where they typed them, the other's in the notice
+			yield* page.expect(Locator.text(DOC_CLASH)).toExist()
 			yield* page.expect(Locator.text("One, typed.")).toExist()
-			yield* page.expect(Locator.text("One, by a bot.")).toBeAbsent()
+			yield* page.expect(Locator.text("One, by another.")).toExist()
 			yield* page.expect(Locator.text("Three.")).toExist()
-			// nothing of the reader's reached the board yet: it met newer words
-			assert.strictEqual(board.docs.get("d")?.text, "One, by a bot.\n\nTwo.\n\nThree.\n")
 			yield* page.expect(Locator.text("Not saved yet")).toExist()
-			// and they go again, against what the board has now
+			// and nothing is sent by itself, however long the page waits
+			yield* TestClock.adjust("5 minutes")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.text, "One, by another.\n\nTwo.\n\nThree.\n")
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			// keeping theirs sends them against the text as it is now
+			yield* page.click(button("Keep mine"))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toBeAbsent()
 			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -485,6 +542,98 @@ describe("typing while someone else saves the whole text", () => {
 			Effect.runPromise,
 		)
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n\nThree.\n")
+	})
+
+	it("taking theirs draws their words, and the reader's stay in sight to copy until dismissed", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		otherWrote(board, "One, by another.\n\nTwo.\n")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.click(button("Take theirs"))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toBeAbsent()
+			yield* page.expect(Locator.text(DOC_LET_GO)).toExist()
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			yield* page.expect(Locator.text("One, by another.")).toExist()
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			yield* page.click(button("Dismiss"))
+			yield* page.expect(Locator.text("One, typed.")).toBeAbsent()
+			yield* page.expect(Locator.text("One, by another.")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, by another.\n\nTwo.\n")
+	})
+
+	it("the other's words arriving by a read, before the reader's were sent, ask the same", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		otherWrote(board, "One, by another.\n\nTwo.\n")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			// the board's nudge is read before the save's wait is over
+			page.root.send(DocBodyMessage.ReadDue())
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toExist()
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			yield* page.expect(Locator.text("One, by another.")).toExist()
+			yield* TestClock.adjust("5 minutes")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.text, "One, by another.\n\nTwo.\n")
+			// the other writes there again while the choice waits: one notice still, with their
+			// newest words, and the reader's block as they left it
+			otherWrote(board, "One, by another, twice.\n\nTwo.\n")
+			page.root.send(DocBodyMessage.ReadDue())
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toExist()
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			yield* page.expect(Locator.text("One, by another, twice.")).toExist()
+			yield* page.expect(Locator.text("One, by another.")).toBeAbsent()
+			yield* TestClock.adjust("5 minutes")
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, by another, twice.\n\nTwo.\n")
+	})
+
+	it("a paragraph the other made a heading while the reader typed in it: both stay, and the reader is told", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		otherWrote(board, "# One.\n\nTwo.\n")
+		assert.isTrue(
+			heldOf(board).items.some((item) => item.kind === "heading" && item.deleted === ""),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			yield* page.expect(HtmlLocator.role("heading", { name: "One." })).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"This doc changed while you were typing. It was read again, and your words were kept.",
+					),
+				)
+				.toExist()
+			yield* TestClock.adjust("10 seconds")
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.include(board.docs.get("d")?.text, "# One.")
+		assert.include(board.docs.get("d")?.text, "One, typed.")
 	})
 
 	it("keeps a block the reader added when the board answers that the save met newer words", async () => {

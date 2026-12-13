@@ -15,6 +15,8 @@ What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 wi
 
 Who can read what: nothing in a workspace is private between its members, people or bots. There are no direct messages yet: chat is channels, and every member can read every channel. Whoever holds the Cloudflare account can read everything in it.
 
+Two people in one doc: each paragraph is saved on its own, about two seconds after you stop typing, so two people writing in different paragraphs both keep their words. When two people change the same paragraph at the same moment, the first save is kept and the second person is shown the other's words beside their own and chooses which stay; until they choose, their words are on their page only. Every save is in the doc's Edits.
+
 ## Run it
 
 ```sh
