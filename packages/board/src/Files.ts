@@ -118,6 +118,9 @@ export const attachedTo = (sql: Sql, homeType: FileHome, home: string, id: strin
 		home,
 	)
 
+/** How many keys one sweep hands over: the most a bucket deletes in one call. */
+export const SWEEP_MOST = 1000
+
 export const makeFiles = (sql: Sql, records: Records) => {
 	const read = (id: string) =>
 		rows(sql, FileRow, `SELECT ${COLUMNS} FROM files WHERE id = ?`, id)[0]
@@ -289,7 +292,10 @@ export const makeFiles = (sql: Sql, records: Records) => {
 		/**
 		 * The keys of bytes nothing points at any more, for the server to
 		 * delete: uploads nobody attached within the hour, and the bytes of
-		 * files that were purged. Each key is answered once.
+		 * files that were purged. A key is answered again until the server says
+		 * its bytes are deleted (see `swept`): a delete that failed is then tried
+		 * the next time, where forgetting the key first left its bytes for good.
+		 * At most `SWEEP_MOST` a time, the most a bucket deletes in one call.
 		 */
 		sweep: (at: number): ReadonlyArray<string> => {
 			// an upload an open import still reads stays until the import ends
@@ -298,9 +304,16 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				(SELECT file FROM imports WHERE file IS NOT NULL AND state IN ('uploaded', 'running'))`,
 				at - UPLOAD_LASTS,
 			)
-			const gone = rows(sql, Blob, "SELECT blob FROM blobs_gone").map((row) => row.blob)
-			sql.run("DELETE FROM blobs_gone")
-			return gone
+			return rows(sql, Blob, "SELECT blob FROM blobs_gone ORDER BY blob LIMIT ?", SWEEP_MOST).map(
+				(row) => row.blob,
+			)
+		},
+
+		/** The server deleted these bytes: their keys are forgotten. Said again it changes nothing. */
+		swept: (keys: ReadonlyArray<string>): void => {
+			for (const key of keys) {
+				sql.run("DELETE FROM blobs_gone WHERE blob = ?", key)
+			}
 		},
 	}
 }

@@ -9,7 +9,7 @@ import * as Option from "effect/Option"
 import type * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
 import { Answered, askBoard } from "./Answered.ts"
-import { answeringFault } from "./Recover.ts"
+import { answeringFault, recovering } from "./Recover.ts"
 
 /**
  * A file's bytes, which are not the board's to hold:
@@ -63,8 +63,10 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 		const gone = board.files.sweep(yield* Clock.currentTimeMillis)
 		if (gone.length > 0) {
 			yield* bucket.delete([...gone])
+			// forgotten only now: a delete that failed leaves the keys for the next sweep
+			board.files.swept(gone)
 		}
-	}).pipe(Effect.ignore)
+	}).pipe(recovering("files: bytes nothing points at could not be deleted", undefined, "Warn"))
 
 	const upload = (id: string) =>
 		Effect.gen(function* () {
