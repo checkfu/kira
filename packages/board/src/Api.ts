@@ -608,6 +608,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		issue: Schema.NullOr(IssueRef).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The pull requests from its branch, as the code host told of them; their titles are outside text. */
 		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** Not started because its person already has all their runs going: it waits for one to end. */
+		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	error: Refused,
 }) {}

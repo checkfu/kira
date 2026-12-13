@@ -225,6 +225,26 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 
+	it("says it waits for one of its person's running sessions to end, not that it is stuck", async () => {
+		const { layer } = hosted(BEA, false, "none", (board) => {
+			for (const id of ["code_x1", "code_x2", "code_x3"]) {
+				board.code.host({ id, title: id, prompt: "Go" }, person(BEA, 2), `k${id}`)
+				board.code.attach(id, `run_${id}`, person(BEA, 2), `a${id}`)
+			}
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.role("status", { name: "Waiting for a slot" }))
+				.toHaveText(/Waiting for one of your 3 running sessions to end/u)
+			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
 	it("says it is reading one the server has heard from, not that it is starting, while its turns load", async () => {
 		const { board, layer } = hosted(BEA, false, "running")
 		board.code.stood("code_one", "working", Date.now())
@@ -356,6 +376,7 @@ describe("A hosted session's page", () => {
 							discussed: [],
 							issue: null,
 							pullRequests: [],
+							waitsForSlot: false,
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])
@@ -417,6 +438,7 @@ describe("A hosted session's page", () => {
 									outside: true,
 								},
 							],
+							waitsForSlot: false,
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])
