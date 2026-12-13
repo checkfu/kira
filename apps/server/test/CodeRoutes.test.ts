@@ -165,7 +165,10 @@ describe("Code's routes", () => {
 				assert.isFalse(ended(SESSION))
 				assert.strictEqual(yield* ask(ADA, "POST", path), 204)
 				assert.isTrue(ended(SESSION))
+				// its owner stopped it, and asked again it still says so
+				assert.strictEqual(board.code.get(SESSION)?.endedWhy, "stopped")
 				assert.strictEqual(yield* ask(ADA, "POST", path), 204)
+				assert.strictEqual(board.code.get(SESSION)?.endedWhy, "stopped")
 				assert.deepStrictEqual(sent, ["cf_1: end"])
 				// a run the host no longer has is ended all the same; a host that is down ends nothing
 				board.code.host({ id: "code_b", title: "Go", prompt: "Hi" }, person(ADA, 4), "k3")
@@ -228,6 +231,7 @@ describe("Code's routes", () => {
 				assert.deepStrictEqual([ended(), told], [false, 1])
 				yield* Stream.runDrain(kept(SESSION, Stream.make(event(2, "session.status_terminated"))))
 				assert.deepStrictEqual([ended(), told], [true, 2])
+				assert.strictEqual(board.code.get(SESSION)?.endedWhy, "finished")
 				// another session, whose run the host no longer has; a host that is only down says nothing
 				board.code.host({ id: "code_b", title: "Go", prompt: "Build it" }, person(ADA, 4), "k3")
 				board.code.attach("code_b", "cf_2", person(ADA, 5), "k4")
@@ -243,6 +247,7 @@ describe("Code's routes", () => {
 				assert.strictEqual(other(), false)
 				yield* failing(404)
 				assert.strictEqual(other(), true)
+				assert.strictEqual(board.code.get("code_b")?.endedWhy, "failed")
 			}),
 	)
 
@@ -284,7 +289,7 @@ describe("Code's routes", () => {
 				)
 				assert.strictEqual(standing(), "idle")
 				// ended, a late word of its standing is left, and the feed goes on
-				board.code.finished(SESSION, NOW)
+				board.code.finished(SESSION, NOW, "finished")
 				yield* Stream.runDrain(
 					kept(SESSION, Stream.make(event(5, "session.status_running", "", at(0)))),
 				)

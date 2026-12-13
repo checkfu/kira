@@ -166,6 +166,7 @@ describe("code sessions", () => {
 					task: null,
 					told: 0,
 					woken_at: null,
+					ended_why: null,
 				}),
 			),
 		)
@@ -258,20 +259,24 @@ describe("code sessions", () => {
 			const { code } = board()
 			code.host(HOSTED, ada(1), "k1")
 			// no run yet: nothing to have ended, said in words
-			refused("BadInput", () => code.finished("h1", 2))
+			refused("BadInput", () => code.finished("h1", 2, "finished"))
 			code.start(NEW, claude, "k8")
-			refused("BadInput", () => code.finished(NEW.id, 2))
-			refused("NotFound", () => code.finished("nope", 2))
+			refused("BadInput", () => code.finished(NEW.id, 2, "finished"))
+			refused("NotFound", () => code.finished("nope", 2, "finished"))
 			code.attach("h1", "run_1", ada(3), "k3")
-			assert.deepStrictEqual(code.finished("h1", 9).life, {
+			assert.deepStrictEqual(code.finished("h1", 9, "finished").life, {
 				_tag: "Hosted",
 				run: "run_1",
 				ended: true,
 				standing: null,
 			})
-			// said again it changes nothing, not even when it was said
-			const again = code.finished("h1", 20)
-			assert.deepStrictEqual([again.life._tag, again.updatedAt], ["Hosted", 9])
+			assert.strictEqual(code.get("h1")?.endedWhy, "finished")
+			// said again it changes nothing, not even when it was said, nor why
+			const again = code.finished("h1", 20, "stopped")
+			assert.deepStrictEqual(
+				[again.life._tag, again.updatedAt, again.endedWhy],
+				["Hosted", 9, "finished"],
+			)
 			assert.deepStrictEqual(
 				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.life,
 				{ _tag: "Hosted", run: "run_1", ended: true, standing: null },
@@ -305,7 +310,7 @@ describe("code sessions", () => {
 			)
 			assert.ok(!history("code_session", "h1").some((line) => line.field === "state"))
 			// over, it stands no way, and nothing makes it stand again
-			assert.deepStrictEqual(code.finished("h1", 9).life, {
+			assert.deepStrictEqual(code.finished("h1", 9, "finished").life, {
 				_tag: "Hosted",
 				run: "run_1",
 				ended: true,
@@ -614,7 +619,7 @@ describe("what is said to a hosted session", () => {
 	it("is said only to a run that started and has not ended, by its person or their bots", () => {
 		const board = hosted()
 		refused("NotYours", () => board.code.say("code_s", { id: "say_b", text: "hi" }, bob, "b"))
-		board.code.finished("code_s", 50)
+		board.code.finished("code_s", 50, "finished")
 		refused("BadInput", () => board.code.say("code_s", { id: "say_e", text: "hi" }, ada(51), "e"))
 		assert.deepStrictEqual(board.code.unsaid(10), [])
 	})

@@ -2622,7 +2622,7 @@ describe("saying something more to a hosted session", () => {
 		assert.strictEqual(refusedFor(door(true))?.tag, "NotFound")
 		assert.include(refusedFor(withSession(false))?.message ?? "", "no run yet")
 		const ended = withSession()
-		ended.board.code.finished("code_s", 4)
+		ended.board.code.finished("code_s", 4, "finished")
 		assert.include(refusedFor(ended)?.message ?? "", "has ended")
 		// someone else's session: only its person's bots speak in it
 		const theirs = door(true)
@@ -2700,7 +2700,7 @@ describe("saying something more to a hosted session", () => {
 		assert.strictEqual(get({ code: "code_s" }, call).code?.state, null)
 		board.code.stood("code_s", "waiting", call.actor.at)
 		assert.strictEqual(get({ code: "code_s" }, call).code?.state, "waiting")
-		board.code.finished("code_s", call.actor.at)
+		board.code.finished("code_s", call.actor.at, "finished")
 		assert.strictEqual(get({ code: "code_s" }, call).code?.state, "ended")
 	})
 })

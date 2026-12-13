@@ -1,5 +1,5 @@
 import { MachineTool, SessionState, StartFailed, TerminalAddress } from "./MachineWords.ts"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { MachineId } from "./Machines.ts"
 import type { Machines } from "./Machines.ts"
 import type { HomeType } from "./Messages.ts"
@@ -115,6 +115,21 @@ export const CodeStanding = Schema.Literals(["working", "waiting", "idle"])
 export type CodeStanding = typeof CodeStanding.Type
 
 /**
+ * Why a session ended, said once when it does and never again: it finished its work, failed
+ * (its run went away on the host), was stopped by its owner, ran out of budget, ran out of
+ * time, or was refused.
+ */
+export const EndedWhy = Schema.Literals([
+	"finished",
+	"failed",
+	"stopped",
+	"at_budget",
+	"timed_out",
+	"refused",
+])
+export type EndedWhy = typeof EndedWhy.Type
+
+/**
  * Where a session is in its life, decided here and nowhere else:
  * it has not been started yet; it could not be started, and why;
  * it has its terminal, and its agent stands some way there (null until the
@@ -218,6 +233,8 @@ export const CodeSession = Schema.Struct({
 	askedIn: Schema.NullOr(Schema.String),
 	/** The issue it works on, when it was started from one; null otherwise. */
 	issue: Schema.NullOr(Id),
+	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
+	endedWhy: Schema.NullOr(EndedWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -286,7 +303,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -314,7 +331,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
 	fields: CodeSessionFields,
-	facts: ["terminal", "checkfu", "failure", "said", "unsent"],
+	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why"],
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -560,7 +577,7 @@ export const makeCodeSessions = (
 		 * on its terminal is: kept on the session, no line of history. Said
 		 * again it changes nothing. Only of a hosted session that has its run.
 		 */
-		finished: (id: string, at: number): CodeSession => {
+		finished: (id: string, at: number, why: EndedWhy): CodeSession => {
 			const session = existing(id)
 			if (session.life._tag !== "Hosted") {
 				throw refusal(
@@ -570,7 +587,13 @@ export const makeCodeSessions = (
 			}
 			if (!session.life.ended) {
 				records.beat()
-				sql.run("UPDATE code_sessions SET state = 'ended', updated_at = ? WHERE id = ?", at, id)
+				// why it ended is said this once: ended, it stays ended for the reason it first gave
+				sql.run(
+					"UPDATE code_sessions SET state = 'ended', ended_why = ?, updated_at = ? WHERE id = ?",
+					why,
+					at,
+					id,
+				)
 			}
 			return existing(id)
 		},

@@ -85,7 +85,7 @@ describe("Code's sidebar", () => {
 					board.code.attach(id, `run_${id}`, bea, `a${id}`)
 				}
 				board.code.stood("h1", "waiting", 3)
-				board.code.finished("h2", 4)
+				board.code.finished("h2", 4, "finished")
 			},
 			[],
 			["sonnet"],
@@ -126,8 +126,8 @@ describe("Code's sidebar", () => {
 				}
 				board.code.stood("h1", "waiting", 3)
 				board.code.stood("h3", "working", 3)
-				board.code.finished("h2", 4)
-				board.code.finished("h4", 4)
+				board.code.finished("h2", 4, "finished")
+				board.code.finished("h4", 4, "finished")
 			},
 			[],
 			["sonnet"],
