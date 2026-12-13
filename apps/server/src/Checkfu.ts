@@ -426,6 +426,7 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 					"You can search the web and read pages (web_search, web_fetch): use them for what Kira doesn't hold, and say where what you found came from.",
 					"For a page that needs clicking, typing or signing in, use your browser: your person can watch it from the chat, and take over to sign in.",
 				]),
+		`Files your person attaches are under ${UPLOADS}, read only: read them with your file tools, or copy one to /workspace to work on it with bash.`,
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
@@ -470,6 +471,12 @@ export interface HostTurn {
 	readonly asks: boolean /** when its run last started or stopped a turn, as the host said */
 	readonly at?: number
 }
+
+/** Where a session's agent finds the files its person attached, read only. */
+export const UPLOADS = "/mnt/session/uploads"
+
+/** How long the host keeps a file attached to a chat: ninety days. */
+const ATTACHED_KEPT_SECONDS = 90 * 24 * 60 * 60
 
 /** A picture sent with a message: its kind and its bytes, in base64. */
 export interface Picture {
@@ -1217,6 +1224,38 @@ export const makeCheckfu = (
 				once?: string,
 			) => post(session, [userMessage(text, pictures)], once),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
+			/**
+			 * Gives a session's agent a file to read: kept on the host for a while, and placed, read
+			 * only, in the session's uploads. Answers with where the agent finds it.
+			 */
+			attach: (
+				session: string,
+				file: { readonly name: string; readonly type: string; readonly bytes: Uint8Array },
+				/** A folder of its own under the uploads, so two files of one name both fit. */
+				folder: string,
+			) =>
+				Effect.gen(function* () {
+					const stored = yield* json(
+						Created,
+						HttpClientRequest.post("/v1/files").pipe(
+							HttpClientRequest.setUrlParam("filename", file.name),
+							HttpClientRequest.setUrlParam("content_type", file.type),
+							HttpClientRequest.setUrlParam("expires_in_seconds", String(ATTACHED_KEPT_SECONDS)),
+							HttpClientRequest.bodyUint8Array(file.bytes, "application/octet-stream"),
+						),
+					)
+					const mount = `${folder}/${file.name}`
+					yield* send(
+						HttpClientRequest.post(`/v1/sessions/${session}/resources`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								type: "file",
+								file_id: stored.id,
+								mount_path: mount,
+							}),
+						),
+					)
+					return { path: `${UPLOADS}/${mount}` }
+				}),
 			/**
 			 * A link to watch and use the browser a session's agent drives, for a while. A bearer
 			 * credential: shown only to the chat's person, never kept, never given to the agent.

@@ -378,6 +378,57 @@ describe("a bot on the host", () => {
 		}),
 	)
 
+	it.effect("is given a file to read: kept on the host, then placed in its chat's uploads", () =>
+		Effect.gen(function* () {
+			const sent: Array<{ url: string; type: string | undefined; body: string }> = []
+			const layer = Layer.succeed(
+				HttpClient.HttpClient,
+				HttpClient.make((request) =>
+					Effect.sync(() => {
+						const url = new URL(request.url)
+						for (const [key, value] of request.urlParams.params) {
+							url.searchParams.set(key, value)
+						}
+						sent.push({
+							url: `${url.pathname}${url.search}`,
+							type: request.body._tag === "Uint8Array" ? request.body.contentType : undefined,
+							body:
+								request.body._tag === "Uint8Array"
+									? new TextDecoder().decode(request.body.body)
+									: "",
+						})
+						return HttpClientResponse.fromWeb(
+							request,
+							Response.json({ id: "file_1" }, { status: 201 }),
+						)
+					}),
+				),
+			)
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const placed = yield* checkfu.attach(
+				"sesn_1",
+				{ name: "Q3 report.pdf", type: "application/pdf", bytes: new TextEncoder().encode("%PDF") },
+				"abc",
+			)
+			assert.deepStrictEqual(placed, { path: "/mnt/session/uploads/abc/Q3 report.pdf" })
+			assert.deepStrictEqual(sent, [
+				{
+					url: "/v1/files?filename=Q3+report.pdf&content_type=application%2Fpdf&expires_in_seconds=7776000",
+					type: "application/octet-stream",
+					body: "%PDF",
+				},
+				{
+					url: "/v1/sessions/sesn_1/resources",
+					type: "application/json",
+					body: '{"type":"file","file_id":"file_1","mount_path":"abc/Q3 report.pdf"}',
+				},
+			])
+		}),
+	)
+
 	it("is told who it acts for, then its person's instructions, last", () => {
 		const system = botSystem({
 			kiraId: MAX,

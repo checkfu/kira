@@ -21,6 +21,7 @@ import { answeringFault } from "./Recover.ts"
  *
  *   GET  /api/bots/chats/:id/feed        the chat's feed (server-sent events), after ?after=
  *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
+ *   POST /api/bots/chats/:id/files       a file's bytes, its name in x-file-name: the bot may read it
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
  *
@@ -30,7 +31,7 @@ import { answeringFault } from "./Recover.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"follow" | "message" | "interrupt" | "liveView"
+	"follow" | "message" | "interrupt" | "liveView" | "attach"
 >
 
 /** The most pictures one message takes, and all their bytes together in base64: what the host takes. */
@@ -51,7 +52,28 @@ const MessageRequest = Schema.Struct({
 		).check(Schema.isMaxLength(PICTURES_MOST)),
 	),
 })
-const CHAT_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live)$/u
+const CHAT_ROUTE =
+	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files)$/u
+
+/** The biggest file a chat takes. */
+export const FILE_BYTES_MOST = 20 * 1024 * 1024
+
+/** The header a file's name comes in, URI-encoded: a path has no room for every name. */
+export const FILE_NAME_HEADER = "x-file-name"
+
+/**
+ * A file's name as the host places it: the last part of what was sent, without the characters a
+ * path can't hold, and never a dot file. Undefined when nothing is left.
+ */
+export const fileNameOf = (sent: string): string | undefined => {
+	const name = (sent.split(/[/\\]/u).at(-1) ?? "")
+		// control characters and line breaks: a path holds none
+		.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "")
+		.replace(/^\.+/u, "")
+		.trim()
+		.slice(0, 200)
+	return name === "" ? undefined : name
+}
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,
@@ -176,6 +198,55 @@ export const makeBotRoutes = (
 			return HttpServerResponse.jsonUnsafe(view, { headers: { "cache-control": "no-store" } })
 		})
 
+	/**
+	 * A file for the chat's bot to read: kept on the host, and placed in the session's uploads
+	 * under a folder of its own. Answers with its name and where the bot finds it; the screen
+	 * says so in the message that goes with it.
+	 */
+	const attach = (id: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(chatOf(id), runOf)
+			const request = yield* HttpServerRequest
+			const sent = Option.getOrElse(Headers.get(request.headers, FILE_NAME_HEADER), () => "")
+			const name = yield* Effect.try({
+				try: () => fileNameOf(decodeURIComponent(sent)),
+				catch: () => new Answered({ status: 400, message: "That file has no name Kira can read." }),
+			})
+			if (name === undefined) {
+				return yield* new Answered({ status: 400, message: "Send the file's name with it." })
+			}
+			const tooBig = new Answered({
+				status: 413,
+				message: `${name} is too big: a chat takes files up to 20 MB.`,
+			})
+			if (
+				Number(Option.getOrElse(Headers.get(request.headers, "content-length"), () => "0")) >
+				FILE_BYTES_MOST
+			) {
+				return yield* tooBig
+			}
+			const bytes = new Uint8Array(
+				yield* Effect.mapError(
+					request.arrayBuffer,
+					() => new Answered({ status: 400, message: `${name} couldn't be read.` }),
+				),
+			)
+			if (bytes.length === 0) {
+				return yield* new Answered({ status: 400, message: `${name} is empty.` })
+			}
+			if (bytes.length > FILE_BYTES_MOST) {
+				return yield* tooBig
+			}
+			const type = Option.getOrElse(Headers.get(request.headers, "content-type"), () => "")
+			const folder = (yield* Clock.currentTimeMillis).toString(36)
+			const placed = yield* checkfu.attach(
+				run,
+				{ name, type: type === "" ? "application/octet-stream" : type, bytes },
+				folder,
+			)
+			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
 		const [, id = "", action] = CHAT_ROUTE.exec(path) ?? []
 		if (action === "feed" && method === "GET") {
@@ -183,6 +254,9 @@ export const makeBotRoutes = (
 		}
 		if (action === "messages" && method === "POST") {
 			return message(id)
+		}
+		if (action === "files" && method === "POST") {
+			return attach(id)
 		}
 		if (action === "live" && method === "POST") {
 			return live(id)

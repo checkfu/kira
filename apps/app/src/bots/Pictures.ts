@@ -70,7 +70,7 @@ export const picturesOf = (
 		const pictures: Array<Picture> = []
 		for (const file of files) {
 			if (!file.type.startsWith("image/")) {
-				return yield* Effect.fail(`${file.name} isn't a picture: a bot takes pictures for now.`)
+				return yield* Effect.fail(`${file.name} isn't a picture.`)
 			}
 			pictures.push(
 				isKind(file.type) && file.size <= KEEP_UNDER
