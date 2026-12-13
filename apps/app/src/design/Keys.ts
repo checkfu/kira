@@ -38,6 +38,8 @@ export type DesignAction =
 	| "nudgeRight"
 	| "nudgeUp"
 	| "nudgeDown"
+	| "align"
+	| "opacity"
 
 /** The modifiers exactly: those named held, the rest not. */
 const held =
@@ -46,6 +48,16 @@ const held =
 		pressed.mod === mod && pressed.shift === shift && pressed.alt === alt
 
 const plain = held(false, false, false)
+
+/** The letter alt aligns by, how, and in words: the edges, then the middles. */
+export const ALIGN_KEYS = [
+	["a", "left", "Align left edges"],
+	["d", "right", "Align right edges"],
+	["w", "top", "Align top edges"],
+	["s", "bottom", "Align bottom edges"],
+	["h", "center", "Align centers, side to side"],
+	["v", "middle", "Align middles, top to bottom"],
+] as const
 
 interface Binding {
 	/** as the shortcuts list spells them: "mod+alt+g" */
@@ -85,6 +97,31 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Group the selected layers in a frame",
 		action: "group",
 		matches: (pressed) => held(true, false, true)(pressed) && pressed.code === "KeyG",
+	},
+	{
+		keys: "shift+a",
+		label: "Stack the selected layers in a frame that lays them out",
+		action: "group",
+		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "KeyA",
+	},
+	...ALIGN_KEYS.map(([letter, , label]) => ({
+		keys: `alt+${letter}`,
+		label,
+		action: "align" as const,
+		matches: (pressed: Pressed) =>
+			held(false, false, true)(pressed) && pressed.code === `Key${letter.toUpperCase()}`,
+	})),
+	{
+		keys: "1",
+		label: "Opacity: 1 is 10%, each digit its tenth",
+		action: "opacity",
+		matches: (pressed) => plain(pressed) && /^Digit[1-9]$/u.test(pressed.code),
+	},
+	{
+		keys: "0",
+		label: "Opacity: all of it",
+		action: "opacity",
+		matches: (pressed) => plain(pressed) && pressed.code === "Digit0",
 	},
 	{
 		keys: "mod+shift+g",

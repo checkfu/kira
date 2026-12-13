@@ -29,7 +29,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf } from "./Keys.ts"
+import { actionOf, ALIGN_KEYS } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
@@ -108,6 +108,7 @@ import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, penShown } from "./Pen.ts"
 import { aligned, spread } from "./Align.ts"
+import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
@@ -561,6 +562,28 @@ const DesignPageMade = Html.component({
 			)
 		}
 		// the layers picked, put in a new frame where the first of them stood
+		/** The picked layers lined up by their edges or middles, or spread evenly. */
+		const alignTo = (how: Alignment | Spread) => {
+			const box = $.model.box
+			if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
+				return $.model
+			}
+			const drawnAt = new Map([
+				[selected.id, box],
+				...$.model.alsoBoxes.map(({ layer, box: at }) => [layer, at] as const),
+			])
+			const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
+				const layer = layers.find((each) => each.id === id)
+				const at = drawnAt.get(id)
+				return layer === undefined || at === undefined
+					? []
+					: [{ id, box: at, styles: layer.styles, locked: layer.locked }]
+			})
+			const zoom = $.model.camera.zoom
+			const changes =
+				how === "across" || how === "down" ? spread(picked, how, zoom) : aligned(picked, how, zoom)
+			return changes.length === 0 ? $.model : edit(changes)
+		}
 		const group = () => {
 			const grouping =
 				selected === undefined ? undefined : grouped(layers, [selected.id, ...alsoOf($.model)])
@@ -852,29 +875,7 @@ const DesignPageMade = Html.component({
 			Measured: ({ box, lie }) => $.evolve({ box, lie }),
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
-			Aligned: ({ how }) => {
-				const box = $.model.box
-				if (selected === undefined || box === null || readFile($.queries)?.archived === true) {
-					return $.model
-				}
-				const drawnAt = new Map([
-					[selected.id, box],
-					...$.model.alsoBoxes.map(({ layer, box: at }) => [layer, at] as const),
-				])
-				const picked = [selected.id, ...alsoOf($.model)].flatMap((id) => {
-					const layer = layers.find((each) => each.id === id)
-					const at = drawnAt.get(id)
-					return layer === undefined || at === undefined
-						? []
-						: [{ id, box: at, styles: layer.styles, locked: layer.locked }]
-				})
-				const zoom = $.model.camera.zoom
-				const changes =
-					how === "across" || how === "down"
-						? spread(picked, how, zoom)
-						: aligned(picked, how, zoom)
-				return changes.length === 0 ? $.model : edit(changes)
-			},
+			Aligned: ({ how }) => alignTo(how),
 			// someone who left takes their pointers with them
 			// the canvas is read as it is at each pulse, from what this page last had: every edit
 			// of this page's reads it too, so a nudge in the middle of one changes nothing
@@ -1176,6 +1177,26 @@ const DesignPageMade = Html.component({
 							: $.evolve({ copiedStyles: { ...selected.styles } })
 					case "pasteStyles":
 						return pasteStyles()
+					case "align": {
+						const how = ALIGN_KEYS.find(
+							([letter]) => pressed.code === `Key${letter.toUpperCase()}`,
+						)?.[1]
+						return how === undefined ? $.model : alignTo(how)
+					}
+					// a digit is the picked layers' opacity in tenths; 0 is all of it, no opacity kept
+					case "opacity": {
+						const digit = Number(pressed.code.slice("Digit".length))
+						return selected === undefined
+							? $.model
+							: edit(
+									[selected.id, ...alsoOf($.model)].map((layer) => ({
+										_tag: "SetStyle" as const,
+										layer,
+										prop: "opacity",
+										value: digit === 0 ? null : `0.${digit}`,
+									})),
+								)
+					}
 					case "toggleHidden":
 					case "toggleLocked": {
 						const slot = pressed.code === "KeyH" ? "hidden" : "locked"
