@@ -18,12 +18,16 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		return number === undefined ? null : keyOf(number)
 	}
 
+	/**
+	 * The issue a key names, by its number alone: never by a search of the words, which also
+	 * finds every issue whose title or description holds that number.
+	 */
 	const findIssue = (key: string): IssueListed => {
-		const number = /^(?:[A-Za-z]+-)?(\d+)$/u.exec(key.trim())?.[1]
+		const digits = /^(?:[A-Za-z]+-)?(\d{1,9})$/u.exec(key.trim())?.[1]
 		const [issue] =
-			number === undefined
+			digits === undefined
 				? []
-				: board.issues.list({ text: number, archived: true }, { take: 1 }).entries
+				: board.issues.list({ numbers: [Number(digits)], archived: true }, { take: 1 }).entries
 		if (issue === undefined) {
 			throw refusal(
 				"NotFound",
