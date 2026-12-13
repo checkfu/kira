@@ -90,3 +90,38 @@ export const storedShapes = (shapes: ReadonlyArray<Shape>, stored: ReadonlyMap<s
 	})
 	return changed ? next : shapes
 }
+
+/**
+ * Someone else's changes, from the scene this person had (`mine`) to the one the board now holds
+ * (`theirs`), carried into every undo and redo step, so going back or on never takes the other's
+ * work away. A shape they made or changed is theirs in each step; one they removed is gone from
+ * each. A shape both changed takes theirs: the person's own change to it leaves that step.
+ * `alike` says whether two shapes are the same one, as the app compares them: a scene read back
+ * from where it is kept need not be the same object, nor hold its fields in the same way.
+ */
+export const carriedOver = (
+	history: SceneHistory,
+	mine: ReadonlyArray<Shape>,
+	theirs: ReadonlyArray<Shape>,
+	alike: (one: Shape, other: Shape) => boolean,
+): SceneHistory => {
+	const before = new Map(mine.map((shape) => [shape.id, shape]))
+	const now = new Set(theirs.map((shape) => shape.id))
+	const removed = new Set(mine.flatMap((shape) => (now.has(shape.id) ? [] : [shape.id])))
+	const changed = new Map(
+		theirs.flatMap((shape) => {
+			const had = before.get(shape.id)
+			return had !== undefined && alike(had, shape) ? [] : [[shape.id, shape] as const]
+		}),
+	)
+	if (removed.size === 0 && changed.size === 0) return history
+	const step = (one: SceneHistory["past"][number]) => {
+		const held = new Set(one.shapes.map((shape) => shape.id))
+		const shapes = [
+			...one.shapes.flatMap((shape) => (removed.has(shape.id) ? [] : [changed.get(shape.id) ?? shape])),
+			...[...changed.values()].filter((shape) => !held.has(shape.id)),
+		]
+		return { shapes, selection: one.selection.filter((id) => !removed.has(id)) }
+	}
+	return { ...history, past: history.past.map(step), future: history.future.map(step) }
+}
