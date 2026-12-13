@@ -97,6 +97,8 @@ const styles = stylex.create({
 		gap: 12,
 		padding: 8,
 		overflow: "auto",
+		// what it hides off to the side scrolls and clips with it, as the inspector's does
+		position: "relative",
 		borderInlineEndWidth: 1,
 		borderInlineEndStyle: "solid",
 		borderInlineEndColor: color.line,
@@ -160,6 +162,7 @@ const styles = stylex.create({
 		width: 280,
 		flexShrink: 0,
 		overflow: "auto",
+		position: "relative",
 		padding: 12,
 		borderInlineStartWidth: 1,
 		borderInlineStartStyle: "solid",
@@ -418,7 +421,7 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 	}).pipe(Effect.as(Component.noop)),
 )
 
-const ICON_OF = { frame: "panel", text: "note", image: "image", vector: "pencil" } as const
+const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil" } as const
 
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
