@@ -1,5 +1,8 @@
 import { assert, describe, it } from "vitest"
+import { Schema } from "effect"
 import { makeBoard } from "../src/Board.ts"
+import { ISSUE_COUNTER, takeNumber } from "../src/Issues.ts"
+import { rows } from "../src/Sql.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -21,5 +24,51 @@ describe("issues by their numbers", () => {
 		assert.deepStrictEqual(numbers({ numbers: [] }), [])
 		// with the other filters, it only narrows
 		assert.deepStrictEqual(numbers({ numbers: [1, 2], statuses: ["done"] }), [])
+	})
+
+	it("keeps each issue's counter beside its number, and a new key goes on from the highest number stored under it", () => {
+		const sql = memory()
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		for (const n of [1, 2, 3]) {
+			board.issues.file({ id: `t${n}`, title: `Issue ${n}` }, person(ADA, 10 + n), `k${n}`)
+		}
+		board.issues.import(
+			{ id: "old", title: "From before", number: 40, filedAt: 5 },
+			person(ADA, 20),
+			"k-old",
+		)
+		const kept = () =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, counter: Schema.String, number: Schema.Int }),
+				"SELECT id, counter, number FROM issues ORDER BY number",
+			)
+		assert.deepStrictEqual(kept(), [
+			{ id: "t1", counter: ISSUE_COUNTER, number: 1 },
+			{ id: "t2", counter: ISSUE_COUNTER, number: 2 },
+			{ id: "t3", counter: ISSUE_COUNTER, number: 3 },
+			{ id: "old", counter: ISSUE_COUNTER, number: 40 },
+		])
+		// an import's number moves the counter on, so the next filed issue never takes it
+		assert.strictEqual(
+			board.issues.file({ id: "t4", title: "Next" }, person(ADA, 21), "k4").number,
+			41,
+		)
+		// the existing team's issues move to its own key: it starts after their highest, and
+		// every number stays as it was
+		sql.run("UPDATE issues SET counter = 'team:core'")
+		assert.strictEqual(takeNumber(sql, "team:core"), 42)
+		assert.strictEqual(takeNumber(sql, "team:core"), 43)
+		assert.deepStrictEqual(
+			kept().map((issue) => issue.number),
+			[1, 2, 3, 40, 41],
+		)
+		// the workspace's key keeps its own count; a key nothing was stored under starts at one
+		assert.strictEqual(takeNumber(sql, ISSUE_COUNTER), 42)
+		assert.strictEqual(takeNumber(sql, "team:new"), 1)
+		// a counter left behind the numbers stored under it catches up instead of reusing one
+		sql.run("UPDATE counters SET last = 2 WHERE name = 'team:core'")
+		assert.strictEqual(takeNumber(sql, "team:core"), 42)
 	})
 })
