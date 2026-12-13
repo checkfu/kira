@@ -1652,4 +1652,21 @@ UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
 -- tasks by it. NULL until they have talked to a bot.
 ALTER TABLE person_settings ADD COLUMN timezone TEXT;
 `,
+	`
+-- What each of a whiteboard's newest steps changed (Whiteboards.ts), so its line of history can
+-- be undone: the shapes it touched, and how each was before it. That is null for a step too
+-- large to keep; the shapes it touched are still named, so a later undo leaves them alone
+CREATE TABLE whiteboard_steps (
+	doc TEXT NOT NULL,
+	mark INTEGER NOT NULL,
+	touched TEXT NOT NULL,
+	was TEXT,
+	PRIMARY KEY (doc, mark)
+) WITHOUT ROWID;
+DROP TRIGGER docs_removed_shapes;
+CREATE TRIGGER docs_removed_shapes AFTER DELETE ON docs BEGIN
+	DELETE FROM whiteboard_shapes WHERE doc = old.id;
+	DELETE FROM whiteboard_steps WHERE doc = old.id;
+END;
+`,
 ]

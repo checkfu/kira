@@ -1621,6 +1621,51 @@ describe("the door", () => {
 			"note",
 		)
 
+		// its own step is undone like any change, and the answer says how much went back
+		const steps = () => board.history("doc", id).filter((line) => line.field === "canvas")
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: {
+					whiteboard: id,
+					shapes: [{ id: "extra", kind: "ellipse", x: 0, y: 0, w: 9, h: 9 }],
+				},
+				key: "u0",
+			},
+			call,
+		)
+		const undid = act(
+			{ command: "Undo", input: { change: steps().at(-1)?.seq ?? 0 }, key: "u1" },
+			call,
+		)
+		assert.include(undid.done, "1 shape put back")
+		assert.strictEqual(undid.doc?.id, id)
+		assert.notInclude(
+			(get({ doc: id }, call).doc?.shapes ?? []).map((shape) => shape["id"]),
+			"extra",
+		)
+		// with part of a step changed since, it says how much was left
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: {
+					whiteboard: id,
+					shapes: [
+						{ id: "p", kind: "rect", x: 0, y: 0, w: 9, h: 9 },
+						{ id: "q", kind: "rect", x: 0, y: 0, w: 9, h: 9 },
+					],
+				},
+				key: "u2",
+			},
+			call,
+		)
+		const pair = steps().at(-1)?.seq ?? 0
+		edit("q", { x: 50 }, "u3")
+		assert.include(
+			act({ command: "Undo", input: { change: pair }, key: "u4" }, call).done,
+			"1 shape put back; 1 shape changed since was left",
+		)
+
 		// each kind of doc has its own commands
 		assert.strictEqual(
 			tagOf(() =>

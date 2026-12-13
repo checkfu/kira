@@ -1067,14 +1067,14 @@ export const Acts = {
 		}),
 	},
 	WhiteboardDraw: {
-		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x, y, w and h; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. The step shows in the whiteboard's history, but Undo does not take it back yet: remove what you drew with WhiteboardRemove.`,
+		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x, y, w and h; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. Undone by Undo: the shapes nobody has changed since are taken off again.`,
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(DoorShape).check(Schema.isMinLength(1), Schema.isMaxLength(DRAW_SHAPES)),
 		}),
 	},
 	WhiteboardEdit: {
-		does: "Change one shape of a whiteboard: the fields named in set are set, the rest left as they are. Only a rect, ellipse, diamond, text, sticky, line or arrow: pen strokes, pictures, frames and groups are a person's to change. A line or an arrow moves by from and to together; any other shape by x, y, w and h. Undo does not take this back yet: send the earlier values again.",
+		does: "Change one shape of a whiteboard: the fields named in set are set, the rest left as they are. Only a rect, ellipse, diamond, text, sticky, line or arrow: pen strokes, pictures, frames and groups are a person's to change. A line or an arrow moves by from and to together; any other shape by x, y, w and h. Undone by Undo, unless the shape has been changed again since.",
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shape: Schema.String.annotate({ description: "The shape's id, as get shows it" }),
@@ -1082,7 +1082,7 @@ export const Acts = {
 		}),
 	},
 	WhiteboardRemove: {
-		does: "Take shapes off a whiteboard, each with everything inside it. Only a rect, ellipse, diamond, text, sticky, line or arrow, and only when everything inside it is one too: pen strokes, pictures, frames and groups are a person's to take off, since Undo does not bring a shape back yet. One already gone is passed over. Read the shapes with get first if they may be wanted again.",
+		does: "Take shapes off a whiteboard, each with everything inside it. Only a rect, ellipse, diamond, text, sticky, line or arrow, and only when everything inside it is one too: pen strokes, pictures, frames and groups are a person's to take off. One already gone is passed over. Undone by Undo: the shapes come back where they were.",
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(Schema.String).check(
@@ -1092,7 +1092,7 @@ export const Acts = {
 		}),
 	},
 	WhiteboardMove: {
-		does: "Move shapes of a whiteboard in its order, or into a frame or a group: with into, inside that shape; without, onto the board itself. With before, just under that shape (which is in the same place); without, on top. Where a shape sits (x and y) is WhiteboardEdit's. Undo does not take this back yet.",
+		does: "Move shapes of a whiteboard in its order, or into a frame or a group: with into, inside that shape; without, onto the board itself. With before, just under that shape (which is in the same place); without, on top. Where a shape sits (x and y) is WhiteboardEdit's. Undone by Undo.",
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(Schema.String).check(

@@ -3,7 +3,7 @@ import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
-import { SHAPE_BYTES, SHAPES } from "../src/Whiteboards.ts"
+import { SHAPE_BYTES, SHAPES, STEPS_KEPT } from "../src/Whiteboards.ts"
 import type { Shape, WhiteboardChange } from "../src/Whiteboards.ts"
 import { memory } from "./sqlite.ts"
 
@@ -43,6 +43,13 @@ const create = (...shapes: ReadonlyArray<Shape>): WhiteboardChange => ({ _tag: "
 /** The ids of a whiteboard's shapes, in the order it is read. */
 const ids = (made: ReturnType<typeof board>) =>
 	made.whiteboards.read("w").shapes.map((each) => String(each["id"]))
+
+/** The line of history a whiteboard's latest step wrote. */
+const lastStep = (made: ReturnType<typeof board>) =>
+	made
+		.history("doc", "w")
+		.filter((line) => line.field === "canvas")
+		.at(-1)?.seq ?? 0
 
 describe("a whiteboard", () => {
 	it("is a doc of its own kind: listed, found and put away as one, with no text and no shapes yet", () => {
@@ -320,5 +327,175 @@ describe("a whiteboard", () => {
 		)
 		// still read while put away
 		assert.deepStrictEqual(ids(made), ["a", "b"])
+	})
+
+	it("undoes a step from history as a new step: what it made, changed, moved and removed goes back", () => {
+		const made = board()
+		made.whiteboards.change(
+			"w",
+			[
+				create(
+					shape("frame", null, { kind: "frame" }),
+					shape("a", "frame", { x: 1, text: "Hi" }),
+					shape("b"),
+					shape("c"),
+				),
+			],
+			ada(20),
+			"one",
+		)
+		const start = made.whiteboards.read("w").shapes
+		// made
+		made.whiteboards.change("w", [create(shape("d"))], ada(21), "make")
+		assert.deepStrictEqual(made.undo(lastStep(made), ada(22), "u1"), {
+			type: "doc",
+			record: "w",
+			putBack: 1,
+			left: 0,
+		})
+		assert.deepStrictEqual(made.whiteboards.read("w").shapes, start)
+		// the undo is a step of its own, and the count only goes up
+		assert.strictEqual(made.whiteboards.read("w").mark, 3)
+		// changed: a field set, one gained and one removed all go back
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { x: 9, y: 4, text: null } }] }],
+			ada(23),
+			"patch",
+		)
+		made.undo(lastStep(made), ada(24), "u2")
+		assert.deepStrictEqual(made.whiteboards.read("w").shapes, start)
+		// moved: into another parent and in the order
+		made.whiteboards.change(
+			"w",
+			[
+				{ _tag: "Reparent", ids: ["a"], parent: null, before: "frame" },
+				{ _tag: "Reparent", ids: ["c"], parent: null, before: "b" },
+			],
+			ada(25),
+			"move",
+		)
+		assert.deepStrictEqual(ids(made), ["a", "frame", "c", "b"])
+		made.undo(lastStep(made), ada(26), "u3")
+		assert.deepStrictEqual(made.whiteboards.read("w").shapes, start)
+		// removed: a frame comes back where it was, with what was inside it
+		made.whiteboards.change("w", [{ _tag: "Remove", ids: ["frame", "c"] }], ada(27), "remove")
+		assert.deepStrictEqual(ids(made), ["b"])
+		assert.deepStrictEqual(made.undo(lastStep(made), ada(28), "u4"), {
+			type: "doc",
+			record: "w",
+			putBack: 3,
+			left: 0,
+		})
+		assert.deepStrictEqual(made.whiteboards.read("w").shapes, start)
+		// an undo is undone like any step: the shapes go again
+		made.undo(lastStep(made), ada(29), "u5")
+		assert.deepStrictEqual(ids(made), ["b"])
+		// the same undo sent again does nothing more
+		made.undo(lastStep(made), ada(30), "u6")
+		const marked = made.whiteboards.read("w").mark
+		made.undo(0, ada(31), "u6")
+		assert.strictEqual(made.whiteboards.read("w").mark, marked)
+	})
+
+	it("undoes only what still stands, and says how much: a shape changed since is left as it is", () => {
+		const made = board()
+		made.whiteboards.change(
+			"w",
+			[create(shape("a", null, { x: 0 }), shape("b", null, { x: 0 }))],
+			ada(20),
+			"one",
+		)
+		made.whiteboards.change(
+			"w",
+			[
+				{
+					_tag: "Patch",
+					patches: [
+						{ id: "a", patch: { x: 1 } },
+						{ id: "b", patch: { x: 1 } },
+					],
+				},
+			],
+			ada(21),
+			"both",
+		)
+		const both = lastStep(made)
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "b", patch: { x: 2 } }] }],
+			ada(22),
+			"later",
+		)
+		assert.deepStrictEqual(made.undo(both, ada(23), "u1"), {
+			type: "doc",
+			record: "w",
+			putBack: 1,
+			left: 1,
+		})
+		assert.deepStrictEqual(
+			made.whiteboards.read("w").shapes.map((each) => each["x"]),
+			[0, 2],
+		)
+		// with nothing of a step still standing, its undo is refused and nothing changes
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { x: 5 } }] }],
+			ada(24),
+			"first",
+		)
+		const first = lastStep(made)
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "a", patch: { x: 6 } }] }],
+			ada(25),
+			"second",
+		)
+		const before = made.whiteboards.read("w")
+		assert.match(
+			refusedAs(() => made.undo(first, ada(26), "u2")),
+			/^CannotUndo: Every shape that step changed has been changed since/u,
+		)
+		assert.deepStrictEqual(made.whiteboards.read("w"), before)
+	})
+
+	it("keeps the newest steps only: an older one, or one that changed too much, says why it cannot be undone", () => {
+		const sql = memory()
+		const made = board(sql)
+		made.whiteboards.change("w", [create(shape("a", null, { x: 0 }))], ada(20), "one")
+		const oldest = lastStep(made)
+		for (let at = 1; at <= STEPS_KEPT; at += 1) {
+			made.whiteboards.change(
+				"w",
+				[{ _tag: "Patch", patches: [{ id: `a`, patch: { x: at } }] }],
+				ada(20 + at),
+				`step:${at}`,
+			)
+		}
+		// trimmed in the step that passed it, not later
+		assert.strictEqual(
+			sql.all("SELECT mark FROM whiteboard_steps WHERE doc = 'w'").length,
+			STEPS_KEPT,
+		)
+		assert.match(
+			refusedAs(() => made.undo(oldest, ada(500), "u1")),
+			/^CannotUndo: That step is no longer kept: only a whiteboard's newest 100 steps can be undone/u,
+		)
+		// nine shapes of 250 KB, taken off in one step: more than is kept of one
+		const heavy = Array.from({ length: 9 }, (_, at) =>
+			shape(`h${at}`, null, { points: "1".repeat(250 * 1024) }),
+		)
+		made.whiteboards.change("w", [create(...heavy)], ada(600), "heavy")
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Remove", ids: heavy.map((each) => String(each["id"])) }],
+			ada(601),
+			"off",
+		)
+		assert.match(
+			refusedAs(() => made.undo(lastStep(made), ada(602), "u2")),
+			/^CannotUndo: That step changed too much to be kept for undoing: more than 2 MB of shapes/u,
+		)
+		assert.deepStrictEqual(ids(made), ["a"])
 	})
 })
