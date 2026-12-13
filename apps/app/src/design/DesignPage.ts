@@ -38,6 +38,7 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { AgentEdits } from "./AgentEdits.ts"
+import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { panel, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces } from "@kira/board/CanvasHtml"
@@ -614,10 +615,8 @@ const DesignPageMade = Html.component({
 		camera: Camera,
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
-		/** whether the comments are shown in place of the inspector */
-		commenting: Schema.Boolean,
-		/** the comment whose layer was last opened from the comments */
-		comment: Schema.NullOr(Schema.String),
+		/** what is beside the canvas: the inspector, or the comments and the one open */
+		side: Side,
 		/** the frame of the page shown being presented, by its place among them; null when not */
 		presenting: Schema.NullOr(Schema.Int),
 		/** the frames links went to while presenting, the one shown last: Escape goes back one */
@@ -730,8 +729,7 @@ const DesignPageMade = Html.component({
 		trail: [],
 		renaming: null,
 		copiedStyles: null,
-		commenting: false,
-		comment: null,
+		side: Side.Inspector(),
 		view: null,
 		drop: null,
 		points: [],
@@ -1097,18 +1095,19 @@ const DesignPageMade = Html.component({
 			const spot = thread.find((message) => message.id === id)?.spot
 			const layer = layers.find((each) => each.id === spot?.item && !each.deleted)
 			// its layer is gone: the page it was pinned on is shown, where its pin still is
-			if (layer === undefined && spot?.place !== undefined && $.model.comment !== id) {
+			const open = openComment($.model.side)
+			if (layer === undefined && spot?.place !== undefined && open !== id) {
 				return $.evolve({
-					comment: id,
+					side: opening(id),
 					selected: null,
 					page: spot.place.page,
 					camera: centredOn($.model.camera, $.model.view, spot.place),
 				})
 			}
-			return layer === undefined || $.model.comment === id
-				? $.evolve({ comment: null })
+			return layer === undefined || open === id
+				? $.evolve({ side: closed })
 				: $.evolve({
-						comment: id,
+						side: opening(id),
 						selected: layer.id,
 						page: pageOf(layers, layer) ?? $.model.page,
 						picking: null,
@@ -1171,11 +1170,11 @@ const DesignPageMade = Html.component({
 							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
 							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
 						]),
-			ClickedComments: () => $.evolve({ commenting: (open) => !open, comment: null }),
+			ClickedComments: () => $.evolve({ side: toggled }),
 			OpenedComment: ({ id }) => opened(id),
 			// a pin opens its comment with the comments shown
-			ClickedPin: ({ comment }) => opened(comment).evolve({ commenting: true }),
-			CanceledComment: () => $.evolve({ selected: null, comment: null }),
+			ClickedPin: ({ comment }) => opened(comment).evolve({ side: shown }),
+			CanceledComment: () => $.evolve({ selected: null, side: closed }),
 			RenamingLayer: ({ layer }) =>
 				readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer }),
 			RenamedLayer: ({ layer, name }) => {
@@ -2261,7 +2260,7 @@ const DesignPageMade = Html.component({
 							.on("click", DesignPageMessage.ClickedPresent())
 							.children("Present"),
 					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-pressed": model.commenting ? "true" : "false" })
+						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", DesignPageMessage.ClickedComments())
 						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
 					// what is done to the selected layer: copied, put forward or back, saved as a picture
@@ -2473,7 +2472,7 @@ const DesignPageMade = Html.component({
 							.children("Fit"),
 					),
 				),
-				model.commenting
+				model.side._tag === "Comments"
 					? h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
 							ThreadPanel(h, {
 								key: `comments:${h.props.id}`,
@@ -2506,7 +2505,7 @@ const DesignPageMade = Html.component({
 												},
 									gone: commented.flatMap(({ id, layer }) => (layer === undefined ? [id] : [])),
 									order: commented.toSorted((a, b) => a.place - b.place).map((each) => each.id),
-									open: model.comment,
+									open: model.side.open,
 								},
 								onEmit: (event) =>
 									event._tag === "OpenedSpot"
