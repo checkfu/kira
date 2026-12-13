@@ -294,6 +294,8 @@ export const ThreadPanel = Html.component({
 		archived: Schema.Boolean,
 		/** a thread only replies go into: a channel mirrored from outside, where its bridge starts every thread */
 		repliesOnly: Schema.optional(Schema.Boolean),
+		/** a direct conversation: who else is in it, by name, whom the composer writes to */
+		to: Schema.optional(Schema.String),
 		/** in a doc: the words chosen in the text, which the next new comment will be about */
 		spot: Schema.optional(Schema.NullOr(Spot)),
 		/** in a doc: the comments whose quoted words are no longer in the text */
@@ -643,9 +645,11 @@ export const ThreadPanel = Html.component({
 					agentId: `thread:${h.props.homeType}:${h.props.home}${where === "reply" ? ":reply" : ""}`,
 					placeholder: replying
 						? "Reply…"
-						: h.props.homeType === "channel"
-							? "Message the channel…"
-							: "Leave a comment…",
+						: h.props.to !== undefined
+							? `Message ${h.props.to}…`
+							: h.props.homeType === "channel"
+								? "Message the channel…"
+								: "Leave a comment…",
 					outcome: outcomeOf(model.send),
 					hints: false,
 					mentionables: mentionablesOf(namedIn(h.queries)),

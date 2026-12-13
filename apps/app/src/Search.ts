@@ -13,7 +13,9 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
 import type { Issue, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
-import { Everything, GetMe, People, peopleOf, prefixShown, readFailed } from "./Kira.ts"
+import { Channels, Everything, GetMe, People, peopleOf, prefixShown, readFailed } from "./Kira.ts"
+import { channelTitle } from "./Chat.ts"
+import type { ChannelListed } from "@kira/board/Channels"
 import { typedMentions } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
 import { AppRoute, issueRoute } from "./routes.ts"
@@ -83,6 +85,8 @@ const groupsOf = (
 	prefix: string,
 	query: string,
 	people: ReadonlyArray<Person>,
+	/** a channel's name as screens say it: a direct conversation's others, by name */
+	named: (home: { readonly id: string; readonly title: string }) => string,
 ): ReadonlyArray<{ readonly name: string; readonly hits: ReadonlyArray<Hit> }> =>
 	found === undefined
 		? []
@@ -153,7 +157,10 @@ const groupsOf = (
 						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
 						glyph: undefined,
 						title: excerpt(message.body, query, people),
-						context: message.homeTitle,
+						context:
+							message.homeType === "channel"
+								? named({ id: message.home, title: message.homeTitle })
+								: message.homeTitle,
 					})),
 				},
 			].filter((group) => group.hits.length > 0)
@@ -235,6 +242,21 @@ const styles = stylex.create({
 const statusGlyph = (issue: Issue) =>
 	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === issue.status)?.glyph
 
+/** How a message's channel is named from what the search has read: its channels, the reader, the people. */
+const namedBy =
+	(queries: {
+		readonly channels: AsyncResult.AsyncResult<ReadonlyArray<ChannelListed>, unknown>
+		readonly me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>
+		readonly people: Parameters<typeof peopleOf>[0]
+	}) =>
+	(home: { readonly id: string; readonly title: string }) =>
+		channelTitle(
+			home,
+			Option.getOrElse(AsyncResult.value(queries.channels), () => []),
+			Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null,
+			peopleOf(queries.people),
+		)
+
 export const Search = Html.component({
 	name: "Search",
 	// the pieces' words: Kira's, from the shell
@@ -245,6 +267,8 @@ export const Search = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		// who a message found mentions, by name
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
+		// a message's channel by name; a direct conversation's, by who else is in it
+		channels: { query: Channels, args: ({ model }) => (model.open ? {} : undefined) },
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
 			query: Everything,
@@ -276,6 +300,7 @@ export const Search = Html.component({
 					prefixShown($.queries.me),
 					$.model.query,
 					peopleOf($.queries.people),
+					namedBy($.queries),
 				).flatMap((group) => group.hits)
 				if (first === undefined) {
 					return $.model
@@ -292,6 +317,7 @@ export const Search = Html.component({
 			prefixShown(h.queries.me),
 			model.query,
 			peopleOf(h.queries.people),
+			namedBy(h.queries),
 		)
 		const firstId = groups[0]?.hits[0]?.id
 		const hitView = (hit: Hit) =>
