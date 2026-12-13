@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { recovering } from "./Recover.ts"
 
 /**
  * Asks an empty workspace to take the backup its deployer left in its bucket.
@@ -44,10 +45,20 @@ export const makeSeedRoute = <E, R>(board: Board, bucket: SeedBucket<E, R>) =>
 		if (refused !== undefined) {
 			return HttpServerResponse.text(refused.message, { status: REFUSAL_STATUS[refused.tag] })
 		}
-		yield* bucket.delete([SEED_KEY])
+		// it is restored whether or not the backup left there could be taken away: a workspace that
+		// holds something is never restored into again, so one left behind does no harm, and is said
+		yield* bucket
+			.delete([SEED_KEY])
+			.pipe(
+				recovering(
+					"seed: restored, but the backup left in the bucket could not be deleted",
+					undefined,
+				),
+			)
 		return HttpServerResponse.text("Restored", { status: 200 })
 	}).pipe(
-		Effect.orElseSucceed(() =>
+		recovering(
+			"seed: the backup left in the bucket could not be read",
 			HttpServerResponse.text("The backup couldn't be read", { status: 502 }),
 		),
 	)

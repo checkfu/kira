@@ -2,6 +2,7 @@ import type { Board } from "@kira/board/Board"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { recovering } from "./Recover.ts"
 
 /**
  * Asks the workspace to leave a backup of itself in its own bucket. Anyone
@@ -27,11 +28,14 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 		if (at - last < APART) {
 			return HttpServerResponse.text("A backup was kept a moment ago", { status: 429 })
 		}
-		last = at
 		yield* bucket.put(dumpKey(at), JSON.stringify(board.backup()))
+		// only a backup that was kept counts as the last: one that failed may be asked again at once
+		last = at
 		return HttpServerResponse.text("Kept", { status: 200 })
 	}).pipe(
-		Effect.orElseSucceed(() =>
+		// the caller is told only that it failed; why is said where the operator reads
+		recovering(
+			"backup: it could not be kept in the bucket",
 			HttpServerResponse.text("The backup couldn't be kept", { status: 502 }),
 		),
 	)
