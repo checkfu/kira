@@ -4,7 +4,7 @@ An open source issue tracker, with bots, that runs in your Cloudflare account.
 
 ## What you need
 
-- A Cloudflare account on the Workers Paid plan, with R2 turned on for it (Cloudflare asks you to subscribe to R2 before a bucket can be made). Kira uses a Tail Worker, which the free Workers plan does not have, and one R2 bucket for uploaded files. A deploy to an account without either fails at that resource.
+- A Cloudflare account on the Workers Paid plan, with R2 turned on for it (Cloudflare asks you to subscribe to R2 before a bucket can be made). Kira uses a Tail Worker, which the free Workers plan does not have, and one R2 bucket for uploaded files. A deploy to an account without either fails at that resource. To deploy on the free Workers plan, set `KIRA_COLLECTOR=off` (see `.env.example`): the Tail Worker is left out, and the Errors and Deploys pages stay empty. R2 is needed either way.
 - Zero Trust turned on for that account (its free plan is enough). Kira's sign-in is a Cloudflare Access application, which the deploy creates.
 - [Bun](https://bun.sh) 1.4 or later, and [Node](https://nodejs.org) 24 (`.node-version` names the one Kira is checked with). Bun installs and tests; the deploy tool runs on Node.
 - For Code only: a coding tool you are already signed in to (Claude Code or Codex) on a computer of your own. Kira holds no keys for it. The rest of Kira runs without one.
