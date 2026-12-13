@@ -150,5 +150,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 		left: Schema.optional(Schema.Int),
 		line: Schema.optional(Schema.Int),
+		/** the record the step put back: another than this design's, when ⌘Z reached past it */
+		record: Schema.optional(Schema.String),
 	},
 })
