@@ -9,6 +9,7 @@ import {
 } from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
+import { outlineOf } from "./CanvasOutline.ts"
 import type { Drawn } from "./CanvasHtml.ts"
 import {
 	canvasOf,
@@ -653,7 +654,13 @@ export const makeDesigns = (
 		/** A design file's pages, each as HTML: what an agent reads. */
 		html: (
 			id: string,
-		): ReadonlyArray<{ readonly id: string; readonly name: string; readonly html: string }> => {
+		): ReadonlyArray<{
+			readonly id: string
+			readonly name: string
+			readonly html: string
+			/** the page's layers as an outline: a line a layer, to find one without reading the HTML */
+			readonly outline: string
+		}> => {
 			if (docs.get(id)?.kind !== "design") {
 				throw refusal("NotAllowedHere", "Only a design file has a canvas.")
 			}
@@ -663,6 +670,7 @@ export const makeDesigns = (
 				id: page.id,
 				name: page.name,
 				html: pageHtml(canvas, page.id),
+				outline: outlineOf(canvas, page.id),
 			}))
 		},
 
