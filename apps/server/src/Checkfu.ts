@@ -389,6 +389,10 @@ const botTools = [
 		configs: [
 			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
 			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+			// The host's own tool for messaging outside channels waits for a yes before each send. A
+			// bot here has no such channel and nobody in its chat can give that yes: a call to it
+			// left the turn waiting for ever, and its person told it had finished saying nothing.
+			{ name: "send_channel_message", enabled: false },
 		],
 	},
 ]
