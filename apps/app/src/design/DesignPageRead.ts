@@ -246,6 +246,25 @@ export const widthFitted = (
 }
 
 /**
+ * The camera once the stage has measured what is drawn: the first time, on a view not moved yet,
+ * a design wider than the page is brought in to its width; after that, and once the person has
+ * zoomed or moved, the camera is theirs.
+ */
+export const framedOnView = (
+	camera: Camera,
+	framed: boolean,
+	all: { readonly x: number; readonly y: number; readonly width: number } | null,
+	width: number,
+	first: Camera,
+) => {
+	if (framed || all === null) {
+		return { camera, framed }
+	}
+	const untouched = camera.x === first.x && camera.y === first.y && camera.zoom === first.zoom
+	return { camera: untouched ? widthFitted(camera, all, width) : camera, framed: true }
+}
+
+/**
  * What the header says a design file is in, then the file: its project, then what it sits
  * under (a doc or an issue), each a link. A file in neither is under Designs, the list of them.
  */

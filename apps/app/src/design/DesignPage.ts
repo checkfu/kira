@@ -20,7 +20,7 @@ import {
 	TOOL_KEYS,
 	typeOf,
 	earlierShown,
-	widthFitted,
+	framedOnView,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
@@ -738,22 +738,18 @@ const DesignPageMade = Html.component({
 				),
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved." }),
-			Viewed: (view) => {
-				const { camera, framed } = $.model
-				const all = view.all
-				if (framed === true || all === null) {
-					return $.evolve({ view })
-				}
-				// the first time what is drawn is measured, on a page too narrow for it (a phone), it is
-				// brought in to the page's width, its top where it starts; a view moved already stays
-				const untouched =
-					camera.x === FIRST_VIEW.x && camera.y === FIRST_VIEW.y && camera.zoom === FIRST_VIEW.zoom
-				return $.evolve({
+			// the first measure frames a design wider than the page; a view moved since stays
+			Viewed: (view) =>
+				$.evolve({
 					view,
-					framed: true,
-					...(untouched && { camera: widthFitted(camera, all, view.width) }),
-				})
-			},
+					...framedOnView(
+						$.model.camera,
+						$.model.framed === true,
+						view.all,
+						view.width,
+						FIRST_VIEW,
+					),
+				}),
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// The selected layer, or with none everything on the page, brought to fill the stage.
 			ClickedFit: () => fit(selected === undefined),
