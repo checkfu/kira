@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { makeVersionSieve, seenOf, versionsOf } from "./Collected.ts"
+import { recovering } from "./Recover.ts"
 import { KiraServer } from "./Server.ts"
 
 /**
@@ -37,14 +38,22 @@ export default class KiraCollector extends Cloudflare.Worker<KiraCollector>()(
 			return Effect.gen(function* () {
 				const now = yield* Clock.currentTimeMillis
 				const versions = sieve(versionsOf(traces, now), now)
+				// each hand-over on its own, and said when it fails: versions that could not be handed
+				// over must not keep the errors from being, and a collector gone quiet must be findable
 				if (versions.length > 0) {
-					yield* server.deploysSeen(versions)
+					yield* server
+						.deploysSeen(versions)
+						.pipe(
+							recovering("collector: versions seen could not be handed to the server", undefined),
+						)
 				}
 				const seen = seenOf(traces, now)
 				if (seen.length > 0) {
-					yield* server.errorsSeen(seen)
+					yield* server
+						.errorsSeen(seen)
+						.pipe(recovering("collector: errors seen could not be handed to the server", undefined))
 				}
-			}).pipe(Effect.ignoreCause)
+			}).pipe(recovering("collector: a batch of traces could not be read", undefined))
 		})
 		return {
 			fetch: Effect.succeed(HttpServerResponse.text("Not Found", { status: 404 })),
