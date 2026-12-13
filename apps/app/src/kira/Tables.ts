@@ -194,6 +194,14 @@ export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 	)
 }
 
+/** Reads a table's rows again: after a write refused because someone else's landed first. */
+export class RereadRows extends Command.Service<RereadRows>()("kira/RereadRows", {
+	args: { table: Id },
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(Effect.succeed(({ table }) => RowsOf.invalidate({ table })))
+}
+
 /** Archives a row, or restores it. */
 export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow", {
 	args: { table: Id, id: Id, archived: Schema.Boolean },
@@ -228,5 +236,6 @@ export const TablesData = pipe(
 	and(held(EditField)),
 	and(held(AddRow)),
 	and(held(SetCells)),
+	and(held(RereadRows)),
 	and(held(ArchiveRow)),
 )

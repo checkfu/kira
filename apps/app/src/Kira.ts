@@ -224,6 +224,7 @@ export {
 	EditField,
 	AddRow,
 	SetCells,
+	RereadRows,
 	ArchiveRow,
 	TablesData,
 	ROWS_A_PAGE,
