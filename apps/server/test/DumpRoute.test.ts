@@ -9,7 +9,7 @@ import * as Logger from "effect/Logger"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
-import { makeDumpRoute } from "../src/DumpRoute.ts"
+import { dumpKey, DUMPS_KEPT, dumpsToDrop, keysUnder, makeDumpRoute } from "../src/DumpRoute.ts"
 
 const ADA = "ada@example.com"
 
@@ -24,6 +24,89 @@ const memory = (): Sql => {
 	}
 }
 
+/** A bucket in memory, as the route needs one. */
+const bucketOf = (held: Map<string, string>) => ({
+	put: (key: string, text: string): Effect.Effect<void, string> =>
+		Effect.sync(() => void held.set(key, text)),
+	list: (prefix: string): Effect.Effect<ReadonlyArray<string>, string> =>
+		Effect.sync(() => [...held.keys()].filter((key) => key.startsWith(prefix))),
+	delete: (keys: ReadonlyArray<string>): Effect.Effect<void, string> =>
+		Effect.sync(() => {
+			for (const key of keys) {
+				held.delete(key)
+			}
+		}),
+})
+
+describe("the backups a workspace keeps", () => {
+	it.effect("are the newest thirty: each new one takes the oldest away, and nothing else", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			// thirty from before, an upload that is no backup, and a key under the prefix that is none
+			const held = new Map<string, string>([
+				["files/picture.png", "bytes"],
+				["dump/backup-notes.txt", "kept by hand"],
+			])
+			for (let at = 1; at <= DUMPS_KEPT; at += 1) {
+				held.set(dumpKey(at), "{}")
+			}
+			yield* TestClock.adjust("1 hour")
+			const dump = makeDumpRoute(board, bucketOf(held))
+			assert.strictEqual((yield* dump).status, 200)
+			const backups = [...held.keys()].filter((key) => key.endsWith(".json"))
+			assert.lengthOf(backups, DUMPS_KEPT)
+			// the oldest went, and the one just kept is there: a deploy reads the newest
+			assert.isFalse(held.has(dumpKey(1)))
+			assert.isTrue(held.has(dumpKey(2)))
+			assert.isTrue(held.has(dumpKey(3_600_000)))
+			assert.isTrue(held.has("files/picture.png"))
+			assert.isTrue(held.has("dump/backup-notes.txt"))
+		}),
+	)
+
+	it.effect("still says Kept when the old ones cannot be tidied away, and logs it", () =>
+		Effect.gen(function* () {
+			const held = new Map<string, string>()
+			const logged: Array<string> = []
+			const dump = makeDumpRoute(makeBoard(memory()), {
+				...bucketOf(held),
+				list: () => Effect.fail("the bucket cannot list"),
+			})
+			const answer = yield* dump.pipe(
+				Effect.provide(
+					Logger.layer([Logger.make(({ message }) => void logged.push(JSON.stringify(message)))]),
+				),
+			)
+			assert.strictEqual(answer.status, 200)
+			assert.strictEqual(held.size, 1)
+			assert.isTrue(logged.some((line) => line.includes("could not be tidied away")))
+		}),
+	)
+
+	it("orders by when each was left, not by its name", () => {
+		// as text "backup-9" sorts after "backup-10": the newest by time are kept all the same
+		const keys = Array.from({ length: DUMPS_KEPT + 2 }, (_, index) => dumpKey(index + 8))
+		assert.deepStrictEqual(dumpsToDrop(keys), [dumpKey(9), dumpKey(8)])
+	})
+
+	it.effect("reads every page of a bucket's keys", () =>
+		Effect.gen(function* () {
+			const pages = [
+				{ objects: [{ key: "dump/a" }], truncated: true, cursor: "next" },
+				{ objects: [{ key: "dump/b" }], truncated: false },
+			]
+			const asked: Array<string | undefined> = []
+			const keys = yield* keysUnder((options) => {
+				asked.push(options.cursor)
+				return Effect.succeed(pages[asked.length - 1] ?? { objects: [], truncated: false })
+			}, "dump/")
+			assert.deepStrictEqual(keys, ["dump/a", "dump/b"])
+			assert.deepStrictEqual(asked, [undefined, "next"])
+		}),
+	)
+})
+
 describe("leaving a backup in the workspace's own bucket", () => {
 	it.effect("keeps a whole backup there and tells the caller nothing of it", () =>
 		Effect.gen(function* () {
@@ -31,9 +114,7 @@ describe("leaving a backup in the workspace's own bucket", () => {
 			board.people.join(ADA, "Ada", person(ADA, 1))
 			board.issues.file({ id: "issue_1", title: "Kept safe" }, person(ADA, 2), "k1")
 			const held = new Map<string, string>()
-			const dump = makeDumpRoute(board, {
-				put: (key, text) => Effect.sync(() => void held.set(key, text)),
-			})
+			const dump = makeDumpRoute(board, bucketOf(held))
 
 			const answer = yield* dump
 			assert.strictEqual(answer.status, 200)
@@ -60,6 +141,7 @@ describe("leaving a backup in the workspace's own bucket", () => {
 				let full = true
 				const held = new Map<string, string>()
 				const dump = makeDumpRoute(makeBoard(memory()), {
+					...bucketOf(held),
 					put: (key, text) =>
 						full ? Effect.fail("the bucket is full") : Effect.sync(() => void held.set(key, text)),
 				})
