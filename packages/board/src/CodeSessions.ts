@@ -351,7 +351,12 @@ export const makeCodeSessions = (
 		return [{ ...row, life, archived: row.archived === 1 }]
 	}
 	const read = (id: string): CodeSession | undefined => {
-		const [row] = rows(sql, Row, `SELECT ${COLUMNS}, prompt FROM code_sessions WHERE id = ?`, id)
+		const [row] = rows(
+			sql,
+			Row,
+			`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE id = ? AND bot IS NULL`,
+			id,
+		)
 		return row === undefined ? undefined : sessionOf(row)[0]
 	}
 	const existing = (id: string): CodeSession => {
@@ -601,7 +606,7 @@ export const makeCodeSessions = (
 				sql,
 				Row,
 				`SELECT ${COLUMNS}, prompt FROM code_sessions
-				WHERE machine IS NULL AND checkfu IS NULL AND failure IS NULL AND archived = 0 AND prompt IS NOT NULL
+				WHERE bot IS NULL AND machine IS NULL AND checkfu IS NULL AND failure IS NULL AND archived = 0 AND prompt IS NOT NULL
 				ORDER BY created_at, id LIMIT ?`,
 				take,
 			).flatMap(sessionOf),
@@ -816,7 +821,7 @@ export const makeCodeSessions = (
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND archived = 0
+				`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE machine = ? AND bot IS NULL AND archived = 0
 				ORDER BY created_at, id`,
 				machine,
 			).flatMap(sessionOf),
@@ -834,7 +839,7 @@ export const makeCodeSessions = (
 				sql,
 				Schema.Struct({ message: Schema.String, session: Schema.String }),
 				`SELECT asked_in AS message, id AS session FROM code_sessions
-				WHERE archived = 0
+				WHERE archived = 0 AND bot IS NULL
 					AND asked_in IN (SELECT id FROM messages WHERE home_type = ? AND home = ?)
 				ORDER BY created_at, id`,
 				homeType,
@@ -860,7 +865,7 @@ export const makeCodeSessions = (
 				}),
 				`SELECT s.id AS session, s.machine, s.terminal FROM code_sessions s
 				JOIN machines m ON m.id = s.machine AND m.revoked_at IS NULL
-				WHERE s.archived = 0 ORDER BY s.created_at, s.id`,
+				WHERE s.archived = 0 AND s.bot IS NULL ORDER BY s.created_at, s.id`,
 			),
 
 		/** Renames, moves, archives or restores; see `Records.edit`. Only its owner. */
@@ -887,7 +892,8 @@ export const makeCodeSessions = (
 			filter: CodeSessionFilter,
 			page: { readonly after?: string; readonly take: number },
 		): Page<CodeSessionListed> => {
-			const where: Array<string> = []
+			// a chat with a bot is a session too, shown with its bot rather than among Code's
+			const where: Array<string> = ["bot IS NULL"]
 			const binds: Array<Bind> = []
 			if (owner !== null) {
 				where.push("owner = ?")
@@ -914,7 +920,7 @@ export const makeCodeSessions = (
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT ${COLUMNS} FROM code_sessions${where.length === 0 ? "" : ` WHERE ${where.join(" AND ")}`}
+				`SELECT ${COLUMNS} FROM code_sessions WHERE ${where.join(" AND ")}
 				ORDER BY created_at DESC, id DESC LIMIT ?`,
 				...binds,
 				page.take + 1,

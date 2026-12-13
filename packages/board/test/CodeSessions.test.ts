@@ -161,6 +161,11 @@ describe("code sessions", () => {
 					said: null,
 					unsent: null,
 					issue: null,
+					bot: null,
+					standing: null,
+					task: null,
+					told: 0,
+					woken_at: null,
 				}),
 			),
 		)
