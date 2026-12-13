@@ -73,8 +73,12 @@ import {
 	ownersOf,
 	redrawn,
 	Sent,
+	clashes,
+	Clashes,
 	sentOf,
 	tookOf,
+	withTheirs,
+	wordsOf,
 	wanted,
 } from "./Items.ts"
 import { CLEAN, moved, onItsWay, savedWords, Sync, unsent, writing } from "./Sync.ts"
@@ -93,6 +97,13 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 /** How long after the last keystroke the text is saved. */
 const SAVE_AFTER = 1500
+
+/** Said while words the reader typed are in a block someone else changed too. */
+export const DOC_CLASH =
+	"Someone else changed this part while you were typing in it. Your words are here and not saved. Theirs:"
+
+/** Said after the reader took the other's words, over what they had typed. */
+export const DOC_LET_GO = "You took their words. Yours were:"
 
 /** Said once when the board will not take what was typed, with the board's own reason before it. */
 export const NOT_KEPT = "What you typed here is not saved: copy it before you leave."
@@ -162,6 +173,20 @@ const styles = stylex.create({
 	// who else is here: their avatars, before the page's actions
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
+	// words two people changed: the notice, the other's words, and the choice
+	clash: { display: "flex", flexDirection: "column", gap: 8 },
+	theirs: {
+		margin: 0,
+		paddingInlineStart: 12,
+		borderInlineStartWidth: 2,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+		fontSize: text.base,
+		color: color.muted,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	choices: { display: "flex", gap: 8 },
 })
 
 export const DocBodyMessage = UiSchema.TaggedEnum({
@@ -199,6 +224,11 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClearedWords: {},
 	/** a comment's words in the text, or its quote in the list, was pressed */
 	OpenedComment: { id: Schema.String },
+	/** words in a block someone else changed too: the reader's go in place of the other's */
+	KeptMine: {},
+	/** or the other's are drawn, and the reader's are shown to copy until dismissed */
+	TookTheirs: {},
+	DismissedMine: {},
 	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** a picture or another file was pasted, dropped or chosen: its block is already in the text */
 	AddedFile: {
@@ -284,6 +314,10 @@ export const DocBody = Html.component({
 		spot: Schema.NullOr(Spot),
 		/** the comment whose words are marked strongest */
 		comment: Schema.NullOr(Schema.String),
+		/** the items the reader and someone else both changed, with the other's words: see `clashes` */
+		clash: Clashes,
+		/** the reader's words for the items where they took the other's: shown until dismissed */
+		letGo: Schema.NullOr(Schema.String),
 		/** the comments part is open though the doc has no comment yet */
 		commenting: Schema.Boolean,
 		/** the pictures this page stored: drawn at once, before the doc's files are read again */
@@ -341,6 +375,8 @@ export const DocBody = Html.component({
 		title: null,
 		spot: null,
 		comment: null,
+		clash: {},
+		letGo: null,
 		commenting: false,
 		stored: [],
 		card: null,
@@ -374,7 +410,9 @@ export const DocBody = Html.component({
 				),
 			// one wait, started over at each change to the text: the save goes when typing stops
 			// (not while the board refuses it for good: that waits for the reader)
+			// (nor while some of it waits on the reader's choice: that goes when they choose)
 			typed &&
+				sync._tag !== "Met" &&
 				!$.model.stopped &&
 				Subscription.make("doc-save", `${$.model.tick}:${$.model.wait}`, () =>
 					Stream.fromEffect(Effect.sleep(`${$.model.wait} millis`)).pipe(
@@ -388,7 +426,8 @@ export const DocBody = Html.component({
 					visible ? undefined : DocBodyMessage.LeftEditor(),
 				),
 			// a move to another page waits until the text is kept
-			(typed || writing(sync)) &&
+			// (words that wait on a choice do not hold the reader on the page: they were told)
+			((typed && sync._tag !== "Met") || writing(sync)) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 		]
 	},
@@ -543,6 +582,33 @@ export const DocBody = Html.component({
 				})
 			},
 			ClearedWords: () => $.evolve({ spot: null }),
+			KeptMine: () =>
+				$.evolve({
+					clash: {},
+					sync: (sync) => moved(sync, { _tag: "Chose" }),
+					tick: (tick) => tick + 1,
+					wait: SAVE_AFTER,
+					stopped: false,
+				}),
+			TookTheirs: () => {
+				const held = $.model.held
+				const items = Object.keys($.model.clash)
+				if (held === null || items.length === 0) {
+					return $.evolve({ clash: {} })
+				}
+				const page = withTheirs($.model.blocks, $.model.owners, held, items)
+				return $.evolve({
+					letGo: wordsOf($.model.blocks, $.model.owners, items),
+					blocks: page.blocks,
+					owners: page.owners,
+					clash: {},
+					sync: (sync) => moved(sync, { _tag: "Chose" }),
+					tick: (tick) => tick + 1,
+					wait: SAVE_AFTER,
+					stopped: false,
+				})
+			},
+			DismissedMine: () => $.evolve({ letGo: null }),
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
 			// moving to another page waits for the save: the move is run again once the text is kept
 			Leaving: ({ attempt }) => save(attempt),
@@ -568,7 +634,10 @@ export const DocBody = Html.component({
 			Told: ({ told: answer, reason, sent, never }) => {
 				if (answer === null) {
 					// not written: the text stays here, to be sent again
-					const sync = moved($.model.sync, { _tag: "Failed" })
+					const sync = moved($.model.sync, {
+						_tag: "Failed",
+						clash: Object.keys($.model.clash).length > 0,
+					})
 					return $.evolve({
 						sync,
 						// what it carried, and what was typed while it was on its way, is unsent: the
@@ -587,28 +656,29 @@ export const DocBody = Html.component({
 				}
 				const now = merged($.model.held ?? { seq: 0, items: [] }, answer)
 				// the first read draws the items; after it, only what the reader has not touched moves
+				// the words the board took are agreed now: a block that still says them is
+				// untouched. Words it did not take (they met newer ones) are still the
+				// reader's alone, and stay on the page to go again.
+				const agreed = new Map(
+					Object.entries({
+						...$.model.agreed,
+						...(sent === null ? {} : tookOf(sent, answer.outcomes)),
+					}),
+				)
 				const page =
 					$.model.held === null
 						? drawn(now.items)
-						: redrawn(
-								$.model.blocks,
-								$.model.owners,
-								// the words the board took are agreed now: a block that still says them is
-								// untouched. Words it did not take (they met newer ones) are still the
-								// reader's alone, and stay on the page to go again.
-								new Map(
-									Object.entries({
-										...$.model.agreed,
-										...(sent === null ? {} : tookOf(sent, answer.outcomes)),
-									}),
-								),
-								now,
-							)
+						: redrawn($.model.blocks, $.model.owners, agreed, now)
+				// a block the reader changed that someone else changed too: neither's words are
+				// written over the other's until the reader chooses
+				const clash =
+					$.model.held === null ? {} : clashes(page.blocks, page.owners, agreed, now, $.model.clash)
+				const clashing = Object.keys(clash).length > 0
 				// an op of a sitting that ended: the board said the whole body, and what the reader
 				// typed is still in their blocks, to go again against it
 				const met = answer.outcomes.includes("Changed")
 				const refused = answer.outcomes.includes("Refused")
-				const sync = moved($.model.sync, { _tag: "Answered", met })
+				const sync = moved($.model.sync, { _tag: "Answered", met, clash: clashing })
 				const next = $.evolve({
 					sync,
 					held: now,
@@ -616,7 +686,9 @@ export const DocBody = Html.component({
 					owners: page.owners,
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
 					known: (known) => [...known, answer.doc.body, $.props.body],
-					met: (before) => before || met,
+					// (words that clash are asked about, by their own notice: this one would say less)
+					met: (before) => before || (met && !clashing),
+					clash,
 					wait: SAVE_AFTER,
 					stopped: false,
 					// words still unsent once it is answered (they met newer ones, were typed while it
@@ -823,6 +895,7 @@ export const DocBody = Html.component({
 						},
 					],
 		)
+		const clashing = Object.keys(model.clash).length > 0
 		const body = [
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
@@ -845,7 +918,43 @@ export const DocBody = Html.component({
 								.on("click", DocBodyMessage.ClickedRestore())
 								.children("Restore"),
 					),
+			clashing &&
+				h.div
+					.key("clash")
+					.attrs({ role: "status", ...sx(styles.clash) })
+					.children(
+						InlineNotice(h, { tone: "info", text: DOC_CLASH }),
+						...Object.entries(model.clash).map(([item, theirs]) =>
+							h.blockquote.key(`theirs:${item}`).attrs(sx(styles.theirs)).children(theirs),
+						),
+						h.div
+							.attrs(sx(styles.choices))
+							.children(
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", DocBodyMessage.KeptMine())
+									.children("Keep mine"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", DocBodyMessage.TookTheirs())
+									.children("Take theirs"),
+							),
+					),
+			model.letGo !== null &&
+				h.div
+					.key("let-go")
+					.attrs({ role: "status", ...sx(styles.clash) })
+					.children(
+						InlineNotice(h, { tone: "info", text: DOC_LET_GO }),
+						h.blockquote.attrs(sx(styles.theirs)).children(model.letGo),
+						h.div
+							.attrs(sx(styles.choices))
+							.children(
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", DocBodyMessage.DismissedMine())
+									.children("Dismiss"),
+							),
+					),
 			model.met &&
+				!clashing &&
 				InlineNotice(h, {
 					tone: "info",
 					text: "This doc changed while you were typing. It was read again, and your words were kept.",
