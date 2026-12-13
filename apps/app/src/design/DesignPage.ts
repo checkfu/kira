@@ -63,7 +63,7 @@ import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
 import { aligned, ALIGNMENTS } from "./Align.ts"
-import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
+import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer, PenShown } from "./Stage.ts"
 import {
 	byPlace,
@@ -663,6 +663,8 @@ export const DesignPage = Html.component({
 		gesture: Schema.NullOr(GestureSchema),
 		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
 		marquee: Schema.NullOr(Box),
+		/** where the layer being carried snapped, in the stage's pixels */
+		guides: Schema.Array(GuideLine),
 		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
 		pen: Schema.NullOr(
 			Schema.Struct({
@@ -733,6 +735,7 @@ export const DesignPage = Html.component({
 		gesture: null,
 		pen: null,
 		marquee: null,
+		guides: [],
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -1185,6 +1188,7 @@ export const DesignPage = Html.component({
 			// a press on a part drawn inside an instance picks the instance
 			PressedLayer: ({ layer, shift }) => pick(layer === null ? null : ownerOf(layer), shift),
 			Marquee: ({ box }) => $.evolve({ marquee: box }),
+			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			// the frames swept: the first selected, the rest picked beside it
 			Marqueed: ({ layers: swept }) => {
 				const [first, ...rest] = swept
@@ -1788,12 +1792,12 @@ export const DesignPage = Html.component({
 		const tint = model.tint
 		// the color being dragged is drawn as if the layer held it
 		const sizing = model.sizing
-		// what the others are dragging is drawn as they drag it, under this page's own drag
+		// what the others are dragging is drawn as they drag it, and this page's own drag over that
 		const theirs = model.points.flatMap((point) =>
 			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
 		)
 		const layers = (canvas?.layers ?? [])
-			.map(gesturedBy(theirs))
+			.map(gesturedBy(model.gesture === null ? theirs : [...theirs, model.gesture]))
 			.map(sizedBy(sizing))
 			.map((layer) =>
 				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
@@ -2198,6 +2202,7 @@ export const DesignPage = Html.component({
 						fonts: fontsOf(canvas),
 						pen: model.pen === null ? null : penShown(model.pen, model.camera),
 						marquee: model.marquee,
+						guides: model.guides,
 						to: (message) => message,
 					},
 					model.error !== null &&
