@@ -1506,6 +1506,8 @@ CREATE TABLE connection_tools (
 	updated_at INTEGER NOT NULL
 );
 CREATE INDEX connection_tools_of ON connection_tools (connection, name);
+`,
+	`
 -- A member's chats with their bot are sessions like any other: one table holds every piece of
 -- agent work. A row with a bot is a chat its person has with that bot, on the agents' host; its
 -- first words are its prompt and its host run its checkfu. How the bot last stood, the task that
