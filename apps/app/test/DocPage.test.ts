@@ -503,6 +503,33 @@ describe("a doc's page", () => {
 		assert.strictEqual(went, "/doc/doc_b")
 	})
 
+	it("names the docs it sits inside in its breadcrumb, the top first", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_top", title: "Handbook", text: "" }, person(BEA, 1), "k0")
+			board.docs.create(
+				{ id: "doc_mid", title: "Time off", text: "", home: "doc:doc_top" },
+				person(BEA, 2),
+				"k1",
+			)
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Words.\n", home: "doc:doc_mid" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			const trail = HtmlLocator.role("navigation", { name: "Breadcrumb" })
+			yield* page
+				.expect(Locator.inside(trail, HtmlLocator.role("link", { name: "Handbook" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(trail, HtmlLocator.role("link", { name: "Time off" })))
+				.toExist()
+			yield* page.expect(trail).toHaveText(/Docs\s*›\s*Handbook\s*›\s*Time off\s*›\s*Plan/u)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("shows who else has the doc open, by name, and never the reader themself", async () => {
 		const ADA = "ada@example.com"
 		const { layer, here } = world((board) => {
