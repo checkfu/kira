@@ -28,6 +28,7 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
+import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
@@ -904,6 +905,17 @@ export const DocBody = Html.component({
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", DocBodyMessage.ClickedNewInside())
 					.children(FrameIcon(h, "plus"), "New doc inside"),
+			// its whole address; the button itself says it's copied
+			CopyButton(h, {
+				key: `copy:${props.id}`,
+				props: {
+					value: `${props.site}${docHref(props.id)}`,
+					label: "Copy doc link",
+					iconOnly: true,
+					glyph: "link",
+					round: true,
+				},
+			}),
 			!props.archived && recordButton(h, "chat", "Comment", DocBodyMessage.ClickedComment()),
 			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),

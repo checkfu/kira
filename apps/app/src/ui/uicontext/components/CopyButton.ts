@@ -2,7 +2,7 @@ import { Component } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./Button.ts"
-import { copyMark } from "./icons/paths.ts"
+import { copyMark, iconPaths } from "./icons/paths.ts"
 import { sx, visuallyHidden } from "./Sx.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { color, font, icon, space } from "./tokens.stylex.ts"
@@ -23,6 +23,8 @@ const styles = stylex.create({
 	glyph: { width: 14, height: 14, flexShrink: 0 },
 	stroke: { fill: "none", stroke: "currentColor", strokeWidth: `calc(${icon.stroke} * 1.75 / 1.5)`, strokeLinecap: "round", strokeLinejoin: "round" },
 	failed: { color: color.danger, fontSize: font.sm },
+	// the size and outline of a record bar's round buttons: star, follow, archive
+	round: { width: 28, height: 28, minWidth: 28, padding: 0, borderRadius: 999, color: { default: color.muted, ":hover": color.fg } },
 	// among other facts it takes their size and color, and inks on hover
 	// a finger gets the full 44px around the short quiet button
 	quiet: { position: "relative", "::after": { content: touchArea.content, position: "absolute", insetInline: touchArea.reach, insetBlock: touchArea.reach }, height: { default: 22, "@media (pointer: coarse)": 32 }, paddingInline: space.xs, fontSize: font.xs, color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } } },
@@ -36,7 +38,7 @@ export const CopyButton = /* @__PURE__ */ Html.component(CopyButtonLogic).make({
 			.children(h.path.attrs({ d: "M2.5 6.25l2.25 2.25 4.75-5", ...sx(styles.stroke) }))
 		const iconOnly = h.props.iconOnly === true
 		return h.span.attrs(sx(styles.root)).children(
-			Button(h, { size: "sm", emphasis: h.props.emphasis ?? "outline", iconOnly, ...(h.props.emphasis === "ghost" ? { style: styles.quiet } : {}) })
+			Button(h, { size: "sm", emphasis: h.props.emphasis ?? "outline", iconOnly, ...(h.props.round === true && iconOnly ? { style: styles.round } : h.props.emphasis === "ghost" ? { style: styles.quiet } : {}) })
 				.attr("aria-label", iconOnly ? (h.props.accessibleName ?? h.props.label) : h.props.accessibleName)
 				.attr("title", iconOnly ? h.props.label : undefined)
 				.on("click", CopyButtonMessage.ClickedCopy())
@@ -44,7 +46,7 @@ export const CopyButton = /* @__PURE__ */ Html.component(CopyButtonLogic).make({
 					iconOnly
 						? h.span.attrs({ "aria-hidden": "true", ...sx(styles.labels) }).children(
 							h.span.attrs(sx(styles.label, copied && styles.hidden)).children(
-								h.svg.attrs({ viewBox: "0 0 24 24", ...sx(styles.glyph) }).children(h.path.attrs({ d: copyMark, ...sx(styles.stroke) })),
+								h.svg.attrs({ viewBox: "0 0 24 24", ...sx(styles.glyph) }).children(h.path.attrs({ d: h.props.glyph === "link" ? iconPaths.link : copyMark, ...sx(styles.stroke) })),
 							),
 							h.span.attrs(sx(styles.label, !copied && styles.hidden)).children(check),
 						)
