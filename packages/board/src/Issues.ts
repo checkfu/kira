@@ -532,6 +532,30 @@ export const issueType = (sql: Sql): RecordType => ({
 		any(sql, "SELECT 1 FROM issues WHERE original = ? OR parent = ? LIMIT 1", id, id),
 })
 
+/**
+ * The counter an issue's number comes from, kept on the issue beside its number. Today the
+ * workspace has one. A team's own counter is a new key later, with nothing stored changed;
+ * `number` is unique across the workspace until then, and that entry makes it unique per key.
+ */
+export const ISSUE_COUNTER = "issue"
+
+/**
+ * The next number of a counter, in one statement: one past both its last and the highest number
+ * stored under it. So a key taken for the first time goes on from the issues already on it, and a
+ * counter left behind (a number written without it) heals rather than hands out a taken number.
+ */
+export const takeNumber = (sql: Sql, counter: string): number =>
+	rows(
+		sql,
+		Schema.Struct({ last: Schema.Int }),
+		`INSERT INTO counters (name, last)
+		VALUES (?, COALESCE((SELECT MAX(number) FROM issues WHERE counter = ?), 0) + 1)
+		ON CONFLICT (name) DO UPDATE SET last = MAX(last + 1, excluded.last)
+		RETURNING last`,
+		counter,
+		counter,
+	)[0]?.last ?? 1
+
 export const makeIssues = (sql: Sql, records: Records) => {
 	const type = issueType(sql)
 	const read = (id: string): Issue | undefined => {
@@ -581,9 +605,10 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			throw refusal("IdTaken")
 		}
 		sql.run(
-			`INSERT INTO issues (id, number, title, description, status, priority, assignee, project, parent, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			fields.id,
+			ISSUE_COUNTER,
 			number,
 			fields.title,
 			fields.description,
@@ -597,18 +622,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		)
 		return fields
 	}
-	const nextNumber = (): number => {
-		sql.run(
-			"INSERT INTO counters (name, last) VALUES ('issue', 1) ON CONFLICT (name) DO UPDATE SET last = last + 1",
-		)
-		return (
-			rows(
-				sql,
-				Schema.Struct({ last: Schema.Int }),
-				"SELECT last FROM counters WHERE name = 'issue'",
-			)[0]?.last ?? 1
-		)
-	}
+	const nextNumber = (): number => takeNumber(sql, ISSUE_COUNTER)
 
 	return {
 		/**
@@ -644,7 +658,8 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				const fields = insert(rest, number ?? nextNumber(), filedAt)
 				if (number !== undefined) {
 					sql.run(
-						"INSERT INTO counters (name, last) VALUES ('issue', ?) ON CONFLICT (name) DO UPDATE SET last = MAX(last, excluded.last)",
+						"INSERT INTO counters (name, last) VALUES (?, ?) ON CONFLICT (name) DO UPDATE SET last = MAX(last, excluded.last)",
+						ISSUE_COUNTER,
 						number,
 					)
 				}
