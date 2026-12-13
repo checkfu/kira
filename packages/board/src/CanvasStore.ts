@@ -368,8 +368,9 @@ export const hasVersion = (sql: Sql, file: string, mark: number): boolean =>
 	).length > 0
 
 /** Keeps a canvas as the version under a mark; one kept under it already stays as it is. */
-export const keepVersion = (sql: Sql, file: string, mark: number, canvas: Canvas): void => {
-	const text = Schema.encodeSync(Version)({
+/** A canvas whole, as one version's row holds it. */
+export const versionText = (canvas: Canvas): string =>
+	Schema.encodeSync(Version)({
 		pages: [...canvas.pages.values()],
 		layers: [...canvas.layers.values()].map((layer) => ({
 			...layer,
@@ -379,6 +380,27 @@ export const keepVersion = (sql: Sql, file: string, mark: number, canvas: Canvas
 		fonts: [...canvas.fonts.values()],
 		textStyles: [...canvas.textStyles.values()],
 	})
+
+/** How many bytes a version's row holds for this text. */
+export const versionBytes = (text: string): number =>
+	// every character is at most three bytes: most texts are settled without being encoded
+	text.length * 3 <= VERSION_BYTES ? text.length : new TextEncoder().encode(text).length
+
+/**
+ * The most one version's row may hold, in bytes. A version is the canvas whole, and the
+ * storage refuses a row past its limit (2 MB by its strictest account): a file grown past that
+ * could never be edited again. Half of it leaves room for what a row costs beside its text.
+ */
+export const VERSION_BYTES = 1_000_000
+
+/** Keeps a version; `text` is the canvas as `versionText` gives it, when the caller has it. */
+export const keepVersion = (
+	sql: Sql,
+	file: string,
+	mark: number,
+	canvas: Canvas,
+	text = versionText(canvas),
+): void => {
 	sql.run(
 		"INSERT INTO design_versions (file, mark, canvas) VALUES (?, ?, ?) ON CONFLICT (file, mark) DO NOTHING",
 		file,
