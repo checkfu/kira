@@ -12,7 +12,7 @@ import { pipe, Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { pictureOf, storedIn } from "../design/Export.ts"
+import { heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
 import { fontsIn } from "../design/Fonts.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
@@ -321,9 +321,9 @@ const asPng = (picture: string, width: number, height: number) =>
 	})
 
 /**
- * Saves a layer as a picture file: its HTML at its drawn size, as an SVG or a PNG. The stored
- * pictures it draws are read here first, since a picture fetches nothing. Answers whether it
- * was saved.
+ * Saves a layer as a file: its HTML at its drawn size as an SVG or a PNG picture, or as a page
+ * of HTML and CSS of its own. The stored pictures it draws and the fonts it names are read here
+ * first, since neither a picture nor the page fetches anything. Answers whether it was saved.
  */
 export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLayer", {
 	args: {
@@ -331,7 +331,7 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 		html: Schema.String,
 		width: Schema.Finite,
 		height: Schema.Finite,
-		as: Schema.Literals(["png", "svg"]),
+		as: Schema.Literals(["png", "svg", "html"]),
 		/** the fonts the design carries: those the HTML names are read and put in the picture */
 		fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
 	},
@@ -364,6 +364,11 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 							data.map((each) => ({ family: font.family, data: each })),
 						),
 					)
+					if (as === "html") {
+						const page = pageOf(html, name, heldWithin(read.flat()), held.flat(), location.origin)
+						yield* HtmlFiles.download(new File([page], `${name}.html`, { type: "text/html" }))
+						return true
+					}
 					const picture = pictureOf(html, { width, height }, new Map(read.flat()), held.flat())
 					const file =
 						as === "svg"

@@ -236,6 +236,30 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("offers the selected layer as a page of HTML beside its pictures, once it is drawn", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			// not drawn yet: there is no size to save it at
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "Save as HTML" }))
+				.toHaveAttribute("aria-disabled", "true")
+			yield* page.mounted(Track, { _tag: "Measured", box: { x: 0, y: 0, width: 120, height: 40 } })
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as SVG" })).toExist()
+			yield* page
+				.expect(
+					Locator.and(
+						HtmlLocator.role("menuitem", { name: "Save as HTML" }),
+						Locator.attr("aria-disabled", "true"),
+					),
+				)
+				.toBeAbsent()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as HTML" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picks a text's font from stacks every browser draws, and keeps one written otherwise", async () => {
 		const { board, layer } = seeded()
 		const title = () => read(board).find((each) => each.id === "title")

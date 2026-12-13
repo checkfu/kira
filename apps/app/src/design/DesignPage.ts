@@ -261,7 +261,7 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
 	ClickedAddPage: {},
 	/** save the selected layer as a picture file */
-	ClickedExport: { as: Schema.Literals(["png", "svg"]) },
+	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]) },
 	Exported: { saved: Schema.Boolean },
 	/** a copy of the selected layer, beside it */
 	ClickedDuplicate: {},
@@ -1195,7 +1195,7 @@ export const DesignPage = Html.component({
 						)
 			},
 			Exported: ({ saved }) =>
-				saved ? $.model : $.evolve({ error: "That layer could not be saved as a picture." }),
+				saved ? $.model : $.evolve({ error: "That layer could not be saved." }),
 			Viewed: (view) => $.evolve({ view }),
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// The selected layer, or with none everything on the page, brought to fill the stage.
@@ -2441,6 +2441,12 @@ export const DesignPage = Html.component({
 										label: "Save as SVG",
 										disabled: model.box === null,
 									},
+									{
+										_tag: "Item" as const,
+										value: "html",
+										label: "Save as HTML",
+										disabled: model.box === null,
+									},
 								],
 							},
 							onEmit: only({
@@ -2449,7 +2455,9 @@ export const DesignPage = Html.component({
 										? DesignPageMessage.ClickedDuplicate()
 										: value === "forward" || value === "back"
 											? DesignPageMessage.ClickedOrder({ direction: value === "forward" ? 1 : -1 })
-											: DesignPageMessage.ClickedExport({ as: value === "svg" ? "svg" : "png" }),
+											: DesignPageMessage.ClickedExport({
+													as: value === "svg" || value === "html" ? value : "png",
+												}),
 							}),
 						}),
 					selected !== undefined &&
