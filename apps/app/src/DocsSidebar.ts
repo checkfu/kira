@@ -13,7 +13,7 @@ import {
 	Projects,
 	TablesOf,
 } from "./Kira.ts"
-import { AppRoute, designHref, docHref, tableHref } from "./routes.ts"
+import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -45,10 +45,18 @@ const KINDS = {
 		href: designHref,
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
+	whiteboard: {
+		heading: "Whiteboards",
+		create: "New whiteboard",
+		none: "No whiteboards yet.",
+		icon: "note",
+		href: whiteboardHref,
+		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
+	},
 } as const
 
-/** The kinds this screen lists: a whiteboard has its own. */
-const Listed = Schema.Literals(["doc", "design"])
+/** The kinds this screen lists. */
+const Listed = Schema.Literals(["doc", "design", "whiteboard"])
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
@@ -143,8 +151,8 @@ export const DocsSidebar = Html.component({
 		const props = h.props
 		const kind = KINDS[props.kind]
 		const listed = Option.getOrElse(AsyncResult.value(h.queries.docs), () => [])
-		// a design file is listed flat, wherever it sits
-		const docs = props.kind === "design" ? listed.map((doc) => ({ ...doc, home: null })) : listed
+		// a design file or a whiteboard is listed flat, wherever it sits
+		const docs = props.kind === "doc" ? listed : listed.map((doc) => ({ ...doc, home: null }))
 		const under = docsUnder(docs)
 		const rows = (home: string | null, level: number): ReadonlyArray<ReturnType<typeof row>> =>
 			(under.get(home) ?? []).flatMap((doc) => [

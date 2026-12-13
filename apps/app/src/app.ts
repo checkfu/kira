@@ -40,6 +40,7 @@ import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { DocPage } from "./DocPage.ts"
 import { DesignPage } from "./design/DesignPage.ts"
+import { WhiteboardPage } from "./whiteboard/WhiteboardPage.ts"
 import { DocsPage } from "./DocsPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
@@ -159,6 +160,8 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Row: "docs",
 	Designs: "designs",
 	Design: "designs",
+	Whiteboards: "whiteboards",
+	Whiteboard: "whiteboards",
 	Chat: "chat",
 	Threads: "chat",
 	Channel: "chat",
@@ -279,6 +282,13 @@ export const app = createApp({
 				return DocsPage(h, { key: "designs", props: { kind: "design" } })
 			case "Design":
 				return DesignPage(h, { key: `design:${route.params.id}`, props: { id: route.params.id } })
+			case "Whiteboards":
+				return DocsPage(h, { key: "whiteboards", props: { kind: "whiteboard" } })
+			case "Whiteboard":
+				return WhiteboardPage(h, {
+					key: `whiteboard:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Row":
 				return RowPage(h, { key: `row:${route.params.id}`, props: { id: route.params.id } })
 			case "Table":
@@ -451,6 +461,16 @@ export const app = createApp({
 							props: {
 								kind: "design",
 								current: route._tag === "Design" ? route.params.id : null,
+							},
+						}),
+					]
+				case "whiteboards":
+					return [
+						DocsSidebar(h, {
+							key: "whiteboards-sidebar",
+							props: {
+								kind: "whiteboard",
+								current: route._tag === "Whiteboard" ? route.params.id : null,
 							},
 						}),
 					]

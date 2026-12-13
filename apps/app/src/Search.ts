@@ -38,6 +38,7 @@ interface Hit {
 		| ReturnType<typeof AppRoute.Project>
 		| ReturnType<typeof AppRoute.Doc>
 		| ReturnType<typeof AppRoute.Design>
+		| ReturnType<typeof AppRoute.Whiteboard>
 		| ReturnType<typeof AppRoute.Channel>
 		| ReturnType<typeof AppRoute.Row>
 	/** An issue's key; empty for the rest. */
@@ -106,12 +107,19 @@ const groupsOf = (
 						route:
 							doc.kind === "design"
 								? AppRoute.Design({ params: { id: doc.id } })
-								: AppRoute.Doc({ params: { id: doc.id } }),
+								: doc.kind === "whiteboard"
+									? AppRoute.Whiteboard({ params: { id: doc.id } })
+									: AppRoute.Doc({ params: { id: doc.id } }),
 						key: "",
 						glyph: undefined,
 						title: doc.title,
 						// a design file and a doc may share a title: the kind tells them apart
-						context: doc.kind === "design" ? "Design" : undefined,
+						context:
+							doc.kind === "design"
+								? "Design"
+								: doc.kind === "whiteboard"
+									? "Whiteboard"
+									: undefined,
 					})),
 				},
 				{
