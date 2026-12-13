@@ -5,7 +5,7 @@ import type { Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { call, feedAt } from "../CodeRun.ts"
 import type { CodeFeedNews } from "../CodeRun.ts"
-import { BotChatGet, BotChats } from "../Kira.ts"
+import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
 import { picturesOf } from "./Pictures.ts"
 
 // A chat with a bot that lives in Kira, as its page follows it: what the bot says and does,
@@ -149,7 +149,7 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
-	invalidates: ({ id }) => [BotChats, BotChatGet.entry({ id })],
+	invalidates: ({ id }) => [BotChats, BotChatsMine, BotChatGet.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(

@@ -32,6 +32,7 @@ import { DashboardPage } from "./DashboardPage.ts"
 import { AutomationRunsPage } from "./AutomationRunsPage.ts"
 import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
+import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { IssuesPage } from "./IssuesPage.ts"
@@ -497,39 +498,24 @@ export const app = createApp({
 					]
 				case "bots":
 					return [
-						sidebarHeading(h, label),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.BotsYours()),
-							current:
-								route._tag === "BotsYours" ||
-								route._tag === "HostedBot" ||
-								route._tag === "BotChat",
-							icon: "bot",
-							label: "Your bots",
-						}),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.Bots()),
-							current: route._tag === "Bots" || route._tag === "BotSession",
-							icon: "clock",
-							label: "Sessions",
-						}),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.BotsRefused()),
-							current: route._tag === "BotsRefused",
-							icon: "alert",
-							label: "Refused",
-						}),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.BotsConnected()),
-							current: route._tag === "BotsConnected",
-							icon: "plug",
-							label: "Connected",
-						}),
-						sidebarLink(h, {
-							href: AppRoute.print(AppRoute.BotsConnections()),
-							current: route._tag === "BotsConnections",
-							icon: "link",
-							label: "Connections",
+						BotsSidebar(h, {
+							key: "bots-sidebar",
+							props: {
+								bot: route._tag === "HostedBot" ? route.params.id : null,
+								chat: route._tag === "BotChat" ? route.params.id : null,
+								page:
+									route._tag === "BotsYours"
+										? "new"
+										: route._tag === "Bots" || route._tag === "BotSession"
+											? "changes"
+											: route._tag === "BotsRefused"
+												? "refused"
+												: route._tag === "BotsConnected"
+													? "connected"
+													: route._tag === "BotsConnections"
+														? "connections"
+														: null,
+							},
 						}),
 					]
 				case "inbox":

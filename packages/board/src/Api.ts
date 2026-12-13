@@ -264,6 +264,12 @@ export class BotChats extends Rpc.make("BotChats", {
 	error: Refused,
 }) {}
 
+/** All the caller's chats, with every bot of theirs, newest first: what a list of their bots shows under each. */
+export class BotChatsMine extends Rpc.make("BotChatsMine", {
+	success: Schema.Array(BotChat),
+	error: Refused,
+}) {}
+
 /** One of the caller's chats. */
 export class BotChatGet extends Rpc.make("BotChatGet", {
 	payload: { id: ChatId },
@@ -1800,6 +1806,7 @@ export const Api = RpcGroup.make(
 	HostedBotRemove,
 	HostedBotRetry,
 	BotChats,
+	BotChatsMine,
 	BotChatGet,
 	BotChatStart,
 	BotChatRetry,

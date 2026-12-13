@@ -115,6 +115,9 @@ export const NewBotChat = Schema.Struct({
 })
 export type NewBotChat = typeof NewBotChat.Type
 
+/** The most chats a person's list of all their bots' chats holds. */
+export const CHATS_LISTED = 300
+
 /** How a chat's bot stands, as last seen: working on a turn, waiting for its person, or done. */
 export const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
 export type ChatStanding = typeof ChatStanding.Type
@@ -682,6 +685,20 @@ export const makeHostedBots = (
 				`${CHAT_SELECT} WHERE bot = ? AND owner = ? ORDER BY updated_at DESC, id LIMIT 200`,
 				bot,
 				emailOf(person),
+			).map(shownChat),
+
+		/**
+		 * All a person's chats, with every bot of theirs that is still here, newest first: what a
+		 * list of their bots shows under each. The newest `CHATS_LISTED` in all.
+		 */
+		chatsOf: (person: string): ReadonlyArray<BotChat> =>
+			rows(
+				sql,
+				ChatRow,
+				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot WHERE b.connected = 1)
+				AND owner = ? ORDER BY updated_at DESC, id LIMIT ?`,
+				emailOf(person),
+				CHATS_LISTED,
 			).map(shownChat),
 
 		/** A chat its person may talk in: theirs, with a bot still here. */

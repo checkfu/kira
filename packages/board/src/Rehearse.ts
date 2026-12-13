@@ -160,6 +160,7 @@ const readsOf = (
 		Bots: [one("", api.Bots(undefined, who))],
 		BotNames: [one("", api.BotNames(undefined, who))],
 		HostedBots: [one("", api.HostedBots(undefined, who))],
+		BotChatsMine: [one("", api.BotChatsMine(undefined, who))],
 		BotChats: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
