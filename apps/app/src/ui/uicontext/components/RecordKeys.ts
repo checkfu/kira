@@ -140,14 +140,18 @@ export interface KeymapEntry {
 }
 
 /** The shared keymap, for a view's docs or a help panel. */
-export const collectionKeymap = (shortcuts: ReadonlyArray<FieldShortcut & { readonly label?: string }> = []) => [
-	{ keys: ["j", "↓"], does: "Next record" },
-	{ keys: ["k", "↑"], does: "Previous record" },
+export const collectionKeymap = (
+	shortcuts: ReadonlyArray<FieldShortcut & { readonly label?: string }> = [],
+	/** what the rows are, as the keymap names them: "issue" and "issues" */
+	noun: { readonly one: string; readonly other: string } = { one: "record", other: "records" },
+) => [
+	{ keys: ["j", "↓"], does: `Next ${noun.one}` },
+	{ keys: ["k", "↑"], does: `Previous ${noun.one}` },
 	{ keys: ["shift+j", "shift+k"], does: "Extend the selection" },
 	{ keys: ["x"], does: "Select or unselect" },
-	{ keys: ["space"], does: "Peek at the record; Escape closes it" },
-	{ keys: ["enter"], does: "Open the record" },
-	...shortcuts.map((s) => ({ keys: [s.key], does: `Change ${s.label ?? s.field} on the focused or selected records` })),
+	{ keys: ["space"], does: `Peek at the ${noun.one}; Escape closes it` },
+	{ keys: ["enter"], does: `Open the ${noun.one}` },
+	...shortcuts.map((s) => ({ keys: [s.key], does: `Change ${s.label ?? s.field} on the focused or selected ${noun.other}` })),
 	{ keys: ["escape"], does: "Clear the selection" },
 ]
 
@@ -166,7 +170,8 @@ const styles = stylex.create({
 	keymap: {
 		// a touch-only screen has no keys to press, so the legend would be noise there
 		display: { default: "grid", "@media (hover: none) and (pointer: coarse)": "none" },
-		gridTemplateColumns: "max-content 1fr",
+		// the keys' column is wide enough for the widest usual keys, so legends set one under another line up
+		gridTemplateColumns: "minmax(7rem, max-content) 1fr",
 		alignItems: "center",
 		columnGap: space.lg,
 		rowGap: space.sm,
