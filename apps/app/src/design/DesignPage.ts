@@ -119,6 +119,14 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	now: { flexShrink: 0, paddingInline: 8 },
+	versionText: {
+		display: "flex",
+		flexDirection: "column",
+		minWidth: 0,
+		flexGrow: 1,
+		paddingBlock: 2,
+	},
+	versionBy: { opacity: 0.7 },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	heading: {
 		margin: 0,
@@ -2025,16 +2033,25 @@ export const DesignPage = Html.component({
 										.key(String(version.mark))
 										.attrs(sx(styles.version))
 										.children(
+											// when, and under it who: each whole, however narrow the side
 											h.span
 												.attrs({
-													title: `${version.by} · ${new Date(version.at).toLocaleString()}`,
-													...sx(styles.name),
+													title: `${nameOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
+													...sx(styles.versionText),
 												})
-												.children(`${shortWhen(version.at)} · ${version.by}`),
+												.children(
+													h.span.attrs(sx(styles.name)).children(shortWhen(version.at)),
+													h.span
+														.attrs(sx(styles.name, styles.versionBy))
+														.children(nameOf(version.by)),
+												),
 											version.shown
 												? h.span.attrs(sx(styles.now)).children("Shown")
 												: !locked &&
 														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({
+																"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
+															})
 															.on("click", DesignPageMessage.ClickedVersion({ mark: version.mark }))
 															.children("Bring back"),
 										),
