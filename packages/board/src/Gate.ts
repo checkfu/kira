@@ -275,6 +275,9 @@ export const REACH = {
 	ToolPolicySet: { person: "Connection" },
 	ConnectionReconnect: { person: "Connection" },
 	ConnectionDisconnect: { person: "Connection" },
+	StandingList: "read",
+	StandingGrant: { person: "Standing" },
+	StandingRevoke: { person: "Standing" },
 } satisfies { readonly [rpc: string]: Reach }
 
 export type Rpc = keyof typeof REACH

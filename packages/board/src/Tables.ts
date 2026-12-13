@@ -1530,4 +1530,33 @@ CREATE INDEX code_sessions_bot ON code_sessions (bot, owner, updated_at) WHERE b
 CREATE INDEX code_sessions_unstarted_chats ON code_sessions (created_at) WHERE bot IS NOT NULL AND checkfu IS NULL AND failure IS NULL;
 CREATE INDEX code_sessions_woken ON code_sessions (woken_at) WHERE woken_at IS NOT NULL;
 `,
+	`
+-- A standing approval (Standing.ts): one bot may use one tool on one connection without a yes,
+-- with the input fields fixed, for so many uses, until a day at most thirty days away. Each use
+-- is kept as the input's digest and its fields' names, never their values.
+CREATE TABLE standing_approvals (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	connection TEXT NOT NULL,
+	tool TEXT NOT NULL,
+	fixed TEXT NOT NULL,
+	uses INTEGER NOT NULL,
+	remaining INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL,
+	state TEXT NOT NULL,
+	granted_by TEXT NOT NULL,
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX standing_for ON standing_approvals (bot, connection, tool, state);
+CREATE INDEX standing_of ON standing_approvals (connection, state);
+CREATE TABLE standing_uses (
+	standing TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	digest TEXT NOT NULL,
+	summary TEXT NOT NULL
+);
+CREATE INDEX standing_uses_of ON standing_uses (standing, at);
+`,
 ]

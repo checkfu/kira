@@ -1,3 +1,4 @@
+import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { Schema } from "effect"
@@ -129,6 +130,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			channelType(sql),
 			connectionType(),
 			toolType(sql),
+			standingType(),
 			docType(sql),
 			viewType(sql),
 			tableType(sql),
@@ -220,6 +222,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
 	const connections = makeConnections(sql, records)
+	const standing = makeStanding(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
 	const sessions = makeSessions(sql, records)
@@ -408,6 +411,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		contacts,
 		bridge,
 		connections,
+		standing,
 		goBack,
 		attachments,
 		imports,
