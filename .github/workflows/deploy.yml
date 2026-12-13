@@ -86,6 +86,8 @@ jobs:
           KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
           KIRA_ALLOW: ${{ vars.KIRA_ALLOW }}
+          # off leaves out the collector, for an account on the free Workers plan; unset keeps it
+          KIRA_COLLECTOR: ${{ vars.KIRA_COLLECTOR }}
           # the agents' host, for Code's hosted sessions and bots that live in Kira; both
           # left out, Kira says they are not set up
           CHECKFU_URL: ${{ secrets.CHECKFU_URL }}

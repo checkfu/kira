@@ -30,7 +30,15 @@ export default Alchemy.Stack(
 		const server = yield* KiraServer.pipe(Effect.provide(KiraServerLive))
 		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, Kira's
 		// own included, grouped on the board. A team's Worker names it in its own config.
-		const collector = yield* KiraCollector
+		// A Tail Worker needs the paid Workers plan. Whoever deploys on the free plan sets
+		// KIRA_COLLECTOR=off: no collector is made and no Worker names one, and Errors and Deploys
+		// stay empty. Anything else, or nothing, keeps it: a deployment that has one is unchanged.
+		const collected =
+			(yield* Config.String("KIRA_COLLECTOR").pipe(Config.withDefault("on")))
+				.trim()
+				.toLowerCase() !== "off"
+		const collector = collected ? yield* KiraCollector : undefined
+		const tailed = collector === undefined ? {} : { tailConsumers: [collector] }
 		// Sign-ins waiting for their person, and the door's clients, grants and tokens (hashed).
 		const oauth = yield* Cloudflare.KV.Namespace("OAuth")
 		// Sign-in in front of the screens: its own application, so the screens' worker can be
@@ -59,7 +67,7 @@ export default Alchemy.Stack(
 			dev: { access: { identity: { email: owner } } },
 			// every answer passes the worker, which marks it never to be framed
 			assets: { runWorkerFirst: true },
-			tailConsumers: [collector],
+			...tailed,
 		})
 		// The agent door: MCP and OAuth, outside Access. Sign-in happens on the app's /connect.
 		// Named after the app, so the app's settings can show where the door is.
@@ -68,7 +76,7 @@ export default Alchemy.Stack(
 			main: "apps/door/src/Door.worker.ts",
 			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
 			compatibility: { flags: ["global_fetch_strictly_public"] },
-			tailConsumers: [collector],
+			...tailed,
 		})
 		return { app: app.url.as<string>(), door: door.url.as<string>() }
 	}),
