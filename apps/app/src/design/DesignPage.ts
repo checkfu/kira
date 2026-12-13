@@ -30,6 +30,7 @@ import {
 	Thread,
 	failureText,
 } from "../Kira.ts"
+import { AgentEdits } from "./AgentEdits.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
@@ -58,6 +59,7 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { treeDrag } from "./LayerTree.ts"
+import { shortWhen, side } from "./SideRows.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
@@ -110,40 +112,7 @@ const styles = stylex.create({
 	tools: { display: "flex", alignItems: "center", gap: 2, paddingInlineEnd: 8 },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	versions: { marginBlockStart: "auto" },
-	version: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		minHeight: 28,
-		paddingInline: 8,
-		fontSize: text.base,
-		color: color.muted,
-	},
-	now: { flexShrink: 0, paddingInline: 8 },
-	versionText: {
-		display: "flex",
-		flexDirection: "column",
-		minWidth: 0,
-		flexGrow: 1,
-		paddingBlock: 2,
-	},
-	versionBy: { opacity: 0.7 },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
-	heading: {
-		margin: 0,
-		paddingInline: 8,
-		fontSize: text.base,
-		fontWeight: 500,
-		color: color.muted,
-	},
-	list: {
-		listStyle: "none",
-		margin: 0,
-		padding: 0,
-		display: "flex",
-		flexDirection: "column",
-		gap: 1,
-	},
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -202,7 +171,6 @@ const styles = stylex.create({
 		},
 	},
 	flagOn: { opacity: 1, color: color.fg },
-	name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	inner: { paddingInlineStart: 14 },
 	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	notice: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12, insetInlineEnd: 12 },
@@ -439,15 +407,6 @@ const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil"
 
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
-
-/** A time in the narrow side: the day and the hour. */
-const shortWhen = (at: number) =>
-	new Date(at).toLocaleString(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	})
 
 /** The file's tokens, by name, without the deleted. */
 const tokensOf = (canvas: CanvasEdited | undefined) =>
@@ -1916,7 +1875,7 @@ export const DesignPage = Html.component({
 												? ICON_OF[layer.kind]
 												: "instance",
 									),
-									h.span.attrs(sx(styles.name)).children(labelOf(layer)),
+									h.span.attrs(sx(side.name)).children(labelOf(layer)),
 									talkedOf(layer) > 0 &&
 										h.span
 											.attrs({
@@ -1930,7 +1889,7 @@ export const DesignPage = Html.component({
 				),
 				layer.kind === "frame" &&
 					inside(layer.id).length > 0 &&
-					h.ul.attrs(sx(styles.list, styles.inner)).children(
+					h.ul.attrs(sx(side.list, styles.inner)).children(
 						// the front layer first, as a stack is read
 						inside(layer.id)
 							.toReversed()
@@ -2097,14 +2056,14 @@ export const DesignPage = Html.component({
 						h.div
 							.attrs(sx(styles.headed))
 							.children(
-								h.h2.attrs(sx(styles.heading)).children("Pages"),
+								h.h2.attrs(sx(side.heading)).children("Pages"),
 								!locked &&
 									Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 										.attrs({ "aria-label": "Add a page" })
 										.on("click", DesignPageMessage.ClickedAddPage())
 										.children(FrameIcon(h, "plus")),
 							),
-						h.ul.attrs(sx(styles.list)).children(
+						h.ul.attrs(sx(side.list)).children(
 							pages.map((each) =>
 								h.li.key(each.id).children(
 									h.button
@@ -2114,43 +2073,41 @@ export const DesignPage = Html.component({
 											...sx(styles.row, each.id === page?.id && styles.current),
 										})
 										.on("click", DesignPageMessage.PickedPage({ page: each.id }))
-										.children(h.span.attrs(sx(styles.name)).children(each.name)),
+										.children(h.span.attrs(sx(side.name)).children(each.name)),
 								),
 							),
 						),
 					),
 					h.section.attrs({ "aria-label": "Layers" }).children(
-						h.h2.attrs(sx(styles.heading)).children("Layers"),
+						h.h2.attrs(sx(side.heading)).children("Layers"),
 						tops.length === 0
 							? h.p.attrs(sx(styles.none)).children("No layers on this page.")
 							: h.ul
-									.attrs(sx(styles.list))
+									.attrs(sx(side.list))
 									.onMount(treeDrag((drop) => DesignPageMessage.DroppedLayer(drop)))
 									.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
 					),
 					versions.length > 1 &&
 						h.section.attrs({ "aria-label": "Versions", ...sx(styles.versions) }).children(
-							h.h2.attrs(sx(styles.heading)).children("Versions"),
-							h.ul.attrs(sx(styles.list)).children(
+							h.h2.attrs(sx(side.heading)).children("Versions"),
+							h.ul.attrs(sx(side.list)).children(
 								versions.slice(0, SHOWN_VERSIONS).map((version) =>
 									h.li
 										.key(String(version.mark))
-										.attrs(sx(styles.version))
+										.attrs(sx(side.row))
 										.children(
 											// when, and under it who: each whole, however narrow the side
 											h.span
 												.attrs({
 													title: `${nameOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
-													...sx(styles.versionText),
+													...sx(side.rowText),
 												})
 												.children(
-													h.span.attrs(sx(styles.name)).children(shortWhen(version.at)),
-													h.span
-														.attrs(sx(styles.name, styles.versionBy))
-														.children(nameOf(version.by)),
+													h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
+													h.span.attrs(sx(side.name, side.rowBy)).children(nameOf(version.by)),
 												),
 											version.shown
-												? h.span.attrs(sx(styles.now)).children("Shown")
+												? h.span.attrs(sx(side.rowEnd)).children("Shown")
 												: !locked &&
 														Button(h, { size: "sm", emphasis: "ghost" })
 															.attrs({
@@ -2162,6 +2119,10 @@ export const DesignPage = Html.component({
 								),
 							),
 						),
+					AgentEdits(h, {
+						key: `agent-edits:${h.props.id}`,
+						props: { id: h.props.id, locked },
+					}),
 				),
 				Stage(
 					h,
