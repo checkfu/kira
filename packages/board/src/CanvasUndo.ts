@@ -249,19 +249,20 @@ export const undoneOver = (
 	let canvas = current
 	let putBack = 0
 	let leftAlone = 0
+	// what someone has changed since, or put in since, and every layer it sits in: none of it is
+	// taken away, though the edit made it. Taking the frame would take the text a person restyled.
+	const kept = new Set<string>()
+	for (const op of undoOps(now, current, `${stem}since:`)) {
+		let layer = "layer" in op ? current.layers.get(op.layer) : undefined
+		while (layer !== undefined && !kept.has(layer.id)) {
+			kept.add(layer.id)
+			layer = layer.parent === null ? undefined : current.layers.get(layer.parent)
+		}
+	}
 	for (const op of undoOps(was, now, stem)) {
-		// a layer the edit made that others have since put layers in is theirs too: left alone
-		if (op._tag === "SetLayer" && op.slot === "deleted" && op.value === "1") {
-			const held = [...canvas.layers.values()].some(
-				(layer) =>
-					layer.parent === op.layer &&
-					!layer.deleted &&
-					now.layers.get(layer.id)?.deleted !== false,
-			)
-			if (held) {
-				leftAlone += 1
-				continue
-			}
+		if (op._tag === "SetLayer" && op.slot === "deleted" && op.value === "1" && kept.has(op.layer)) {
+			leftAlone += 1
+			continue
 		}
 		const result = apply(canvas, op, mayLoad)
 		if (result.outcome === "applied") {

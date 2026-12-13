@@ -445,7 +445,7 @@ export const docType = (sql: Sql): RecordType => ({
 			// a mark is never used twice: above every edit count and every mark so far
 			const mark = Math.max(opened(sql, id).seq, Number(record["canvas"] ?? 0)) + 1
 			keepVersion(sql, id, mark, done.canvas)
-			return mark
+			return { to: mark, left: done.leftAlone }
 		},
 	},
 	// the text follows the digest: a save, and the undo of one. Its items follow the text when

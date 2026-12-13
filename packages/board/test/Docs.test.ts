@@ -99,6 +99,26 @@ describe("docs", () => {
 		)
 	})
 
+	// Seen on a real chat for designs, and docs fold the same way: a bot's saves in one turn are one
+	// line, and a turn its person starts after begins another, so an undo takes back that turn alone.
+	it("a bot's saves are a line per turn its person starts, and undoing the newest keeps the one before", () => {
+		const made = board()
+		const { docs } = made
+		const MAX = `agent_${"a".repeat(32)}`
+		const max = (at: number): Actor => ({ by: MAX, kind: "agent", for: ADA, door: "mcp", at })
+		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(2), null)
+		made.hosted.startChat({ id: "chat_0123456789ab", bot: MAX, text: "Write notes" }, ada(3))
+		const start = docs.create({ id: "d", title: "Notes", text: "Before." }, max(4), key())
+		const one = docs.save("d", start.body, "Intro.", max(5), key())
+		// its person says something more: the next save is a new turn
+		made.hosted.touched("chat_0123456789ab", MINUTE)
+		docs.save("d", one.body, "Intro.\n\nRisks.", max(MINUTE + 5), key())
+		assert.strictEqual(bodyLines(made, "d").length, 2)
+		const newest = bodyLines(made, "d").at(-1)?.seq ?? 0
+		made.undo(newest, ada(2 * MINUTE), key())
+		assert.strictEqual(docs.get("d")?.text, "Intro.")
+	})
+
 	it("one person's saves within ten minutes are one sitting: one line, and undo puts back what was before it", () => {
 		const made = board()
 		const { docs } = made

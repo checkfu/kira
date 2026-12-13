@@ -1,3 +1,4 @@
+import type { Undone } from "@kira/board/Api"
 import type { AgentEdit } from "@kira/board/Designs"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -19,7 +20,7 @@ import { shortWhen, side } from "./SideRows.ts"
 const AgentEditsMessage = UiSchema.TaggedEnum({
 	ClickedUndo: { seq: Schema.Int },
 	ClickedSeen: { at: Schema.Int },
-	Settled: { error: Schema.NullOr(Schema.String) },
+	Settled: { error: Schema.NullOr(Schema.String), left: Schema.NullOr(Schema.Int) },
 })
 
 /**
@@ -46,13 +47,29 @@ export const ended = (error: string | null): Ask =>
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: 4 },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	/** what an Undo takes back is read whole before it is pressed, on as many lines as it needs */
+	what: { whiteSpace: "normal", overflowWrap: "anywhere" },
 })
 
-const settled = Command.match({
-	onSuccess: () => AgentEditsMessage.Settled({ error: null }),
-	onFailure: (failure: typeof Failure.Type) =>
-		AgentEditsMessage.Settled({ error: failureText(failure) }),
+const failed = (failure: typeof Failure.Type) =>
+	AgentEditsMessage.Settled({ error: failureText(failure), left: null })
+const seen = Command.match({
+	onSuccess: () => AgentEditsMessage.Settled({ error: null, left: null }),
+	onFailure: failed,
 })
+const undone = Command.match({
+	onSuccess: ({ left }: typeof Undone.Type) =>
+		AgentEditsMessage.Settled({ error: null, left: left ?? null }),
+	onFailure: failed,
+})
+
+/** What an undo left as it was, because someone changed it since: said, never taken quietly. */
+export const leftAloneWords = (left: number | null) =>
+	left === null || left === 0
+		? null
+		: left === 1
+			? "1 part was changed since, and was left as it is."
+			: `${left} parts were changed since, and were left as they are.`
 
 export const AgentEdits = Html.component({
 	name: "AgentEdits",
@@ -62,7 +79,7 @@ export const AgentEdits = Html.component({
 		/** the canvas can't be changed here: nothing is offered to undo */
 		locked: Schema.Boolean,
 	}),
-	model: Schema.Struct({ ask: Ask }),
+	model: Schema.Struct({ ask: Ask, left: Schema.NullOr(Schema.Int) }),
 	message: AgentEditsMessage,
 	queries: {
 		edits: { query: CanvasAgentEdits, args: ({ props }) => ({ id: props.id }) },
@@ -70,7 +87,7 @@ export const AgentEdits = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ ask: Ask.Idle() }),
+	init: () => ({ ask: Ask.Idle(), left: null }),
 	update: ($, message) =>
 		AgentEditsMessage.match(message, {
 			// one ask at a time: a press while one is out is dropped
@@ -78,15 +95,15 @@ export const AgentEdits = Html.component({
 				const ask = begun($.model.ask)
 				return ask === null
 					? $.model
-					: $.evolve({ ask }).run(UndoChange.make({ seq }).pipe(settled))
+					: $.evolve({ ask, left: null }).run(UndoChange.make({ seq }).pipe(undone))
 			},
 			ClickedSeen: ({ at }) => {
 				const ask = begun($.model.ask)
 				return ask === null
 					? $.model
-					: $.evolve({ ask }).run(SeeAgentEdits.make({ id: $.props.id, at }).pipe(settled))
+					: $.evolve({ ask, left: null }).run(SeeAgentEdits.make({ id: $.props.id, at }).pipe(seen))
 			},
-			Settled: ({ error }) => $.evolve({ ask: ended(error) }),
+			Settled: ({ error, left }) => $.evolve({ ask: ended(error), left }),
 		}),
 	view: (h, model) => {
 		const edits = Option.getOrElse(
@@ -117,6 +134,10 @@ export const AgentEdits = Html.component({
 				Busy: () => h.div.attrs({ hidden: "" }),
 				Failed: ({ error }) => InlineNotice(h, { tone: "danger", text: error }),
 			}),
+			((words) =>
+				words === null
+					? h.div.attrs({ hidden: "" })
+					: InlineNotice(h, { tone: "warning", text: words }))(leftAloneWords(model.left)),
 			h.ul.attrs(sx(side.list)).children(
 				edits.map((edit) =>
 					h.li
@@ -130,7 +151,7 @@ export const AgentEdits = Html.component({
 									...sx(side.rowText),
 								})
 								.children(
-									h.span.attrs(sx(side.name)).children(edit.what),
+									h.span.attrs(sx(side.name, styles.what)).children(edit.what),
 									h.span
 										.attrs(sx(side.name, side.rowBy))
 										.children(`${who(edit)} · ${shortWhen(edit.at)}`),
