@@ -146,7 +146,7 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(HtmlLocator.label("Title")).toHaveValue("Plan")
 			yield* page.expect(comments).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Comment" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
 			yield* page.expect(comments).toExist()
 			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)

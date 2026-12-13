@@ -649,6 +649,10 @@ export const ThreadPanel = Html.component({
 							: "Write in the thread",
 					// Reply goes straight to the field: on a phone, no second tap to start typing. So does
 					// a channel nobody has written in: the only thing to do there is say the first thing
+					// words just chosen to comment on: the field takes the cursor, in view, under their quote
+					...(where !== "reply" && h.props.spot !== undefined && h.props.spot !== null
+						? { reveal: `${h.props.spot.at}:${h.props.spot.quote}` }
+						: {}),
 					autoFocus:
 						replying ||
 						(where === "top" && AsyncResult.isSuccess(h.queries.thread) && messages.length === 0),

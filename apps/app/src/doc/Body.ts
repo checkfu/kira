@@ -920,7 +920,7 @@ export const DocBody = Html.component({
 					round: true,
 				},
 			}),
-			!props.archived && recordButton(h, "chat", "Comment", DocBodyMessage.ClickedComment()),
+			!props.archived && recordButton(h, "chat", "Comments", DocBodyMessage.ClickedComment()),
 			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
 		])
