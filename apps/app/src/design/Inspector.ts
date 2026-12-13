@@ -761,8 +761,12 @@ export const Inspector = <M>(
 			sizing("height"),
 			field("Width", ["width"]),
 			field("Height", ["height"]),
+			field("Min width", ["min-width"]),
 			field("Min height", ["min-height"]),
 			field("Max width", ["max-width"]),
+			field("Max height", ["max-height"]),
+			// turned about its center: 45deg, or -0.25turn
+			field("Rotation", ["rotate"]),
 			choice("In its frame", "align-self", ["auto", "stretch", "flex-start", "center", "flex-end"]),
 			field("Grow", ["flex-grow"]),
 		),
@@ -825,6 +829,8 @@ export const Inspector = <M>(
 			"Effects",
 			shadows(),
 			field("Filter", ["filter"], true),
+			// what is behind the layer, blurred or tinted through it
+			field("Backdrop", ["backdrop-filter"], true),
 			choice("Blend", "mix-blend-mode", [
 				"normal",
 				"multiply",

@@ -228,6 +228,26 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("turns a frame, bounds its size, and blurs what is behind it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Rotation"), "12deg")
+			yield* page.change(HtmlLocator.label("Min width"), "120px")
+			yield* page.change(HtmlLocator.label("Max height"), "400px")
+			yield* page.change(HtmlLocator.label("Backdrop"), "blur(8px)")
+			yield* page.expect(HtmlLocator.label("Rotation")).toHaveValue("12deg")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")?.styles ?? {}
+		assert.deepInclude(card, {
+			rotate: "12deg",
+			"min-width": "120px",
+			"max-height": "400px",
+			"backdrop-filter": "blur(8px)",
+		})
+	})
+
 	it("gives a frame a gradient, and changes a stop's color", async () => {
 		const { board, layer } = seeded()
 		const card = () => read(board).find((each) => each.id === "card")

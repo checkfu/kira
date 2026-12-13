@@ -6,6 +6,8 @@ describe("scrubbing a number", () => {
 		assert.strictEqual(scrubbed("390px", 12, false), "402px")
 		assert.strictEqual(scrubbed("390px", -3, true), "360px")
 		assert.strictEqual(scrubbed("50%", 5, false), "55%")
+		assert.strictEqual(scrubbed("45deg", -50, false), "-5deg")
+		assert.strictEqual(scrubbed("0.25turn", 3, false), "0.28turn")
 		assert.strictEqual(scrubbed("-4px", -2, false), "-6px")
 	})
 

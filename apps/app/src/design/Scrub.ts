@@ -7,13 +7,17 @@ export interface Scrubbed {
 	readonly live: boolean
 }
 
-const NUMBER = /^(-?\d*\.?\d+)(px|%|em|rem|deg|vh|vw)?$/u
+const NUMBER = /^(-?\d*\.?\d+)(px|%|em|rem|deg|turn|vh|vw)?$/u
 
 /** How much a pixel of travel moves a number with this unit, and its bounds. */
 const scaleOf = (unit: string) =>
-	unit === "" ? { step: 0.01, min: 0, max: 1 } : { step: 1, min: -Infinity, max: Infinity }
+	unit === ""
+		? { step: 0.01, min: 0, max: 1 }
+		: unit === "turn"
+			? { step: 0.01, min: -Infinity, max: Infinity }
+			: { step: 1, min: -Infinity, max: Infinity }
 
-/** A number as CSS: whole pixels, two decimals for a number without a unit. */
+/** A number as CSS: whole pixels or degrees, two decimals for turns or a number without a unit. */
 export const scrubbed = (written: string, travel: number, fast: boolean): string | undefined => {
 	const read = NUMBER.exec(written.trim())
 	if (read === null) {
@@ -23,7 +27,7 @@ export const scrubbed = (written: string, travel: number, fast: boolean): string
 	const { step, min, max } = scaleOf(unit)
 	const moved = Number(read[1]) + travel * step * (fast ? 10 : 1)
 	const kept = Math.min(max, Math.max(min, moved))
-	return `${unit === "" ? Math.round(kept * 100) / 100 : Math.round(kept)}${unit}`
+	return `${unit === "" || unit === "turn" ? Math.round(kept * 100) / 100 : Math.round(kept)}${unit}`
 }
 
 /**
