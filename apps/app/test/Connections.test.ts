@@ -1,3 +1,4 @@
+import { POLICY_WORDS } from "@kira/board/Outward"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
@@ -135,8 +136,48 @@ describe("the connections screen", () => {
 				.expect(Locator.text("Only your own sessions with this bot", { exact: false }))
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
-			yield* page.expect(Locator.text(`${BEA}'s own account`, { exact: false })).toExist()
+			yield* page.expect(Locator.text("your own account", { exact: false })).toExist()
 			assert.strictEqual(board.connections.list()[0]?.ownAccount, BEA)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows someone else's own account as theirs, by name, with nothing to change", async () => {
+		const ADA = "ada@example.com"
+		const HERS = `agent_${"d".repeat(32)}`
+		const { board, layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 2))
+			made.people.join(ADA, "Ada", person(ADA, 3))
+			made.bots.connect(HERS, "Claude", person(ADA, 4))
+			made.connections.start(
+				{ id: "c1", owner: HERS, server: "https://mail.example.com/mcp", ownAccount: ADA },
+				person(ADA, 5),
+				"k-c1",
+			)
+			made.connections.checked(
+				"c1",
+				{
+					attempt: 1,
+					ok: true,
+					tools: [{ name: "send", description: "Sends mail.", readOnly: false }],
+				},
+				6,
+			)
+			made.connections.confirm(
+				"c1",
+				made.connections.get("c1")?.foundDigest ?? "",
+				["send"],
+				person(ADA, 7),
+				"k-ok",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.expect(Locator.text("Ada's own account", { exact: false })).toExist()
+			const policy = board.connections.get("c1")?.tools[0]?.policy ?? "off"
+			yield* page.expect(Locator.text(POLICY_WORDS[policy])).toExist()
+			yield* page.expect(HtmlLocator.label("send: each call")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Always allow this" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
