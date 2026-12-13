@@ -24,6 +24,9 @@ export default Alchemy.Stack(
 		const owner = yield* Config.String("KIRA_OWNER_EMAIL")
 		// Who else sign-in lets through to the screens; the board still decides who is in.
 		const allow = yield* Config.String("KIRA_ALLOW").pipe(Config.withDefault(""))
+		// Where a local run's door is reached from outside (a tunnel to it), so bots that live on
+		// the host can call it. A deployment's door has its own address and needs none.
+		const doorUrl = yield* Config.String("KIRA_DOOR_URL").pipe(Config.withDefault(""))
 		const server = yield* KiraServer.pipe(Effect.provide(KiraServerLive))
 		// Kira's own Tail Worker: errors from the Workers that name it as a tail consumer, Kira's
 		// own included, grouped on the board. A team's Worker names it in its own config.
@@ -50,6 +53,7 @@ export default Alchemy.Stack(
 				KIRA: server,
 				OAUTH_KV: oauth,
 				...(signIn === undefined ? {} : { ACCESS_AUD: signIn.aud }),
+				...(dev && doorUrl !== "" ? { DOOR_URL: doorUrl } : {}),
 			},
 			...(signIn === undefined ? {} : { access: signIn }),
 			dev: { access: { identity: { email: owner } } },
