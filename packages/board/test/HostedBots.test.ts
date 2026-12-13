@@ -130,6 +130,19 @@ describe("bots that live in Kira", () => {
 		refused("NotFound", () => b.hosted.ownChat("chat_00000001", person(BOB, 10)))
 	})
 
+	it("keeps a chat among its bot's, never among the coding sessions", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		b.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Plan my week" }, person(ADA, 3))
+		assert.deepStrictEqual(
+			b.hosted.chats(MAX, ADA).map((each) => each.id),
+			["chat_00000001"],
+		)
+		assert.deepStrictEqual(b.code.list(null, {}, { take: 10 }).entries, [])
+		assert.isUndefined(b.code.get("chat_00000001"))
+		assert.deepStrictEqual(b.code.unstarted(5), [])
+	})
+
 	it("keeps a refused chat until its person asks again", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)

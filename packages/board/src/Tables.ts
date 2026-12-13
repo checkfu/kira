@@ -1506,5 +1506,26 @@ CREATE TABLE connection_tools (
 	updated_at INTEGER NOT NULL
 );
 CREATE INDEX connection_tools_of ON connection_tools (connection, name);
+-- A member's chats with their bot are sessions like any other: one table holds every piece of
+-- agent work. A row with a bot is a chat its person has with that bot, on the agents' host; its
+-- first words are its prompt and its host run its checkfu. How the bot last stood, the task that
+-- woke it, and whether its person has heard its answer come with it.
+ALTER TABLE code_sessions ADD COLUMN bot TEXT;
+ALTER TABLE code_sessions ADD COLUMN standing TEXT;
+ALTER TABLE code_sessions ADD COLUMN task TEXT;
+ALTER TABLE code_sessions ADD COLUMN told INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE code_sessions ADD COLUMN woken_at INTEGER;
+INSERT INTO code_sessions
+	(id, owner, title, prompt, harness, checkfu, failure, bot, standing, task, told, woken_at, created_at, updated_at)
+	SELECT id, person, title, first, 'pi', run, failure, bot, standing, task, told, woken_at, created_at, updated_at
+	FROM bot_chats;
+DROP INDEX IF EXISTS bot_chats_bot;
+DROP INDEX IF EXISTS bot_chats_unstarted;
+DROP INDEX IF EXISTS bot_chats_unheard;
+DROP INDEX IF EXISTS bot_chats_woken;
+DROP TABLE IF EXISTS bot_chats;
+CREATE INDEX code_sessions_bot ON code_sessions (bot, owner, updated_at) WHERE bot IS NOT NULL;
+CREATE INDEX code_sessions_unstarted_chats ON code_sessions (created_at) WHERE bot IS NOT NULL AND checkfu IS NULL AND failure IS NULL;
+CREATE INDEX code_sessions_woken ON code_sessions (woken_at) WHERE woken_at IS NOT NULL;
 `,
 ]

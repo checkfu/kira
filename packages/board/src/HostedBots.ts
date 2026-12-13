@@ -173,8 +173,9 @@ const ChatRow = Schema.Struct({
 	...BotChat.fields,
 	standing: Schema.NullOr(Schema.String),
 })
-const CHAT_SELECT = `SELECT id, bot, person, title, run, failure, standing, created_at AS createdAt,
-	updated_at AS updatedAt FROM bot_chats`
+// a chat is a session with a bot: its person is the session's owner, its run the host's
+const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, created_at AS createdAt,
+	updated_at AS updatedAt FROM code_sessions`
 const shownChat = (row: typeof ChatRow.Type): BotChat => ({
 	...row,
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
@@ -209,7 +210,7 @@ export const makeHostedBots = (
 		return found
 	}
 	const chat = (id: string): BotChat | undefined => {
-		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ?`, id)
+		const [found] = rows(sql, ChatRow, `${CHAT_SELECT} WHERE id = ? AND bot IS NOT NULL`, id)
 		return found === undefined ? undefined : shownChat(found)
 	}
 
@@ -405,8 +406,8 @@ export const makeHostedBots = (
 				}
 				own(input.bot, actor)
 				sql.run(
-					`INSERT INTO bot_chats (id, bot, person, title, first, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?)`,
 					input.id,
 					input.bot,
 					emailOf(actor.by),
@@ -427,7 +428,7 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				ChatRow,
-				`${CHAT_SELECT} WHERE bot = ? AND person = ? ORDER BY updated_at DESC, id LIMIT 200`,
+				`${CHAT_SELECT} WHERE bot = ? AND owner = ? ORDER BY updated_at DESC, id LIMIT 200`,
 				bot,
 				emailOf(person),
 			).map(shownChat),
@@ -456,10 +457,10 @@ export const makeHostedBots = (
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
 				}),
-				`SELECT c.id, c.bot, c.person, c.title, c.run, c.failure, c.standing, c.created_at AS createdAt,
-					c.updated_at AS updatedAt, c.first, h.agent, h.vault, h.model
-				FROM bot_chats c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
-				WHERE c.run IS NULL AND c.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL
+				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.created_at AS createdAt,
+					c.updated_at AS updatedAt, c.prompt AS first, h.agent, h.vault, h.model
+				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
+				WHERE c.bot IS NOT NULL AND c.checkfu IS NULL AND c.failure IS NULL AND h.agent IS NOT NULL AND h.vault IS NOT NULL
 					AND h.behind = 0 AND b.connected = 1 AND b.paused = 0
 				ORDER BY c.created_at, c.id LIMIT ?`,
 				take,
@@ -474,7 +475,7 @@ export const makeHostedBots = (
 		/** Its run started on the host: one run, never another. */
 		attach: (id: string, run: string, at: number) => {
 			sql.run(
-				"UPDATE bot_chats SET run = ?, standing = 'working', updated_at = ? WHERE id = ? AND run IS NULL",
+				"UPDATE code_sessions SET checkfu = ?, standing = 'working', updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
 				run,
 				at,
 				id,
@@ -484,7 +485,7 @@ export const makeHostedBots = (
 		/** The host wouldn't start its run. Its person can try again. */
 		failChat: (id: string, why: string, at: number) => {
 			sql.run(
-				"UPDATE bot_chats SET failure = ?, updated_at = ? WHERE id = ? AND run IS NULL",
+				"UPDATE code_sessions SET failure = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
 				why.slice(0, 500),
 				at,
 				id,
@@ -497,12 +498,16 @@ export const makeHostedBots = (
 			if (found === undefined || found.person !== emailOf(actor.by)) {
 				throw refusal("NotFound")
 			}
-			sql.run("UPDATE bot_chats SET failure = NULL, updated_at = ? WHERE id = ?", actor.at, id)
+			sql.run(
+				"UPDATE code_sessions SET failure = NULL, updated_at = ? WHERE id = ? AND bot IS NOT NULL",
+				actor.at,
+				id,
+			)
 		},
 		/** How its bot stands, as the feed last said: rows show it without opening the chat. */
 		stood: (id: string, standing: ChatStanding, at: number) => {
 			sql.run(
-				"UPDATE bot_chats SET standing = ?, updated_at = ? WHERE id = ? AND standing IS NOT ?",
+				"UPDATE code_sessions SET standing = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND standing IS NOT ?",
 				standing,
 				at,
 				id,
@@ -512,7 +517,7 @@ export const makeHostedBots = (
 		},
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {
-			sql.run("UPDATE bot_chats SET updated_at = ? WHERE id = ?", at, id)
+			sql.run("UPDATE code_sessions SET updated_at = ? WHERE id = ? AND bot IS NOT NULL", at, id)
 		},
 	}
 }

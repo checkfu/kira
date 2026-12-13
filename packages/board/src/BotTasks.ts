@@ -318,8 +318,8 @@ export const makeBotTasks = (
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
 					if (runs) {
 						sql.run(
-							`INSERT OR IGNORE INTO bot_chats (id, bot, person, title, first, task, woken_at, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
 							chat,
 							each.bot,
 							each.person,
@@ -356,7 +356,7 @@ export const makeBotTasks = (
 			rows(
 				sql,
 				Schema.Struct({ one: Schema.Int }),
-				"SELECT 1 AS one FROM bot_chats WHERE woken_at IS NOT NULL AND failure IS NULL LIMIT 1",
+				"SELECT 1 AS one FROM code_sessions WHERE woken_at IS NOT NULL AND failure IS NULL LIMIT 1",
 			).length > 0,
 
 		/** Chats Kira woke their bot in, whose runs began, whose answer their person hasn't heard. */
@@ -364,8 +364,8 @@ export const makeBotTasks = (
 			rows(
 				sql,
 				Schema.Struct({ chat: Schema.String, run: Schema.String, startedAt: Schema.Int }),
-				`SELECT id AS chat, run, woken_at AS startedAt FROM bot_chats
-				WHERE woken_at IS NOT NULL AND run IS NOT NULL ORDER BY woken_at LIMIT ?`,
+				`SELECT id AS chat, checkfu AS run, woken_at AS startedAt FROM code_sessions
+				WHERE woken_at IS NOT NULL AND checkfu IS NOT NULL ORDER BY woken_at LIMIT ?`,
 				take,
 			),
 
@@ -379,14 +379,14 @@ export const makeBotTasks = (
 				const [found] = rows(
 					sql,
 					Schema.Struct({ bot: BotId, person: Email, wokenAt: Schema.NullOr(Schema.Int) }),
-					"SELECT bot, person, woken_at AS wokenAt FROM bot_chats WHERE id = ?",
+					"SELECT bot, owner AS person, woken_at AS wokenAt FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
 					chat,
 				)
 				if (found === undefined || found.wokenAt === null) {
 					return
 				}
 				sql.run(
-					"UPDATE bot_chats SET told = 1, woken_at = NULL, standing = 'idle' WHERE id = ?",
+					"UPDATE code_sessions SET told = 1, woken_at = NULL, standing = 'idle' WHERE id = ?",
 					chat,
 				)
 				const text = (said ?? "").trim()
@@ -417,7 +417,7 @@ export const makeBotTasks = (
 			const [chat] = rows(
 				sql,
 				Schema.Struct({ id: Schema.String }),
-				`SELECT id FROM bot_chats WHERE bot = ? AND person = ? AND run IS NOT NULL
+				`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
 				ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
 				bot,
 				emailOf(person),
@@ -446,13 +446,13 @@ export const makeBotTasks = (
 			rows(
 				sql,
 				CodeFollowRow,
-				`SELECT f.code, f.chat, ch.run AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
-					c.archived, COALESCE(p.name, ch.person) AS person
+				`SELECT f.code, f.chat, ch.checkfu AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
+					c.archived, COALESCE(p.name, ch.owner) AS person
 				FROM bot_code AS f
 				JOIN code_sessions AS c ON c.id = f.code
-				JOIN bot_chats AS ch ON ch.id = f.chat
-				LEFT JOIN people AS p ON p.email = ch.person
-				WHERE f.told = 0 AND ch.run IS NOT NULL
+				JOIN code_sessions AS ch ON ch.id = f.chat
+				LEFT JOIN people AS p ON p.email = ch.owner
+				WHERE f.told = 0 AND ch.checkfu IS NOT NULL
 				ORDER BY f.created_at LIMIT ?`,
 				take,
 			).map((row) => ({ ...row, archived: row.archived === 1 })),
@@ -475,7 +475,7 @@ export const makeBotTasks = (
 				sql.run("UPDATE bot_code SET told = 1 WHERE code = ?", code)
 				if (woke) {
 					sql.run(
-						"UPDATE bot_chats SET woken_at = ?, updated_at = ? WHERE id = ?",
+						"UPDATE code_sessions SET woken_at = ?, updated_at = ? WHERE id = ?",
 						at,
 						at,
 						found.chat,

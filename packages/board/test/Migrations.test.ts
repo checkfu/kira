@@ -75,6 +75,7 @@ const MERGED: ReadonlyArray<string> = [
 	"2c0b39e814c1eaab",
 	"13a4944acfc7a275",
 	"40f8fd6d4753dacd",
+	"d8f3ce56691baf7c",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -128,6 +129,55 @@ describe("migrations", () => {
 		)
 		migrate(sql, [...withBots, MIGRATIONS[queue] ?? ""])
 		migrate(sql, MIGRATIONS)
+		const fresh = memory()
+		migrate(fresh, MIGRATIONS)
+		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	// One table holds every session: a member's chats with their bot moved into code_sessions.
+	it("carry a chat with a bot over into the sessions, as a session with that bot", () => {
+		const sql = memory()
+		const fold = MIGRATIONS.findIndex((entry) => entry.includes("DROP TABLE IF EXISTS bot_chats"))
+		assert.isAbove(fold, 0)
+		migrate(sql, MIGRATIONS.slice(0, fold))
+		sql.run(
+			`INSERT INTO bot_chats (id, bot, person, title, first, run, standing, task, told, woken_at, created_at, updated_at)
+			VALUES ('chat_one', 'agent_b', 'ada@example.com', 'Plan', 'Plan the week', 'run_1', 'waiting', 'task_1', 1, 5, 1, 2)`,
+		)
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					bot: Schema.String,
+					owner: Schema.String,
+					prompt: Schema.String,
+					harness: Schema.String,
+					checkfu: Schema.String,
+					standing: Schema.String,
+					task: Schema.String,
+					told: Schema.Int,
+					wokenAt: Schema.Int,
+				}),
+				`SELECT id, bot, owner, prompt, harness, checkfu, standing, task, told, woken_at AS wokenAt
+				FROM code_sessions`,
+			),
+			[
+				{
+					id: "chat_one",
+					bot: "agent_b",
+					owner: "ada@example.com",
+					prompt: "Plan the week",
+					harness: "pi",
+					checkfu: "run_1",
+					standing: "waiting",
+					task: "task_1",
+					told: 1,
+					wokenAt: 5,
+				},
+			],
+		)
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
