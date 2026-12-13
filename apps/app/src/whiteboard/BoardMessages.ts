@@ -70,6 +70,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	RequestedCanvas: { event: CanvasViewportEvents },
 	PickedTool: { tool: CanvasTool },
 	ToggledToolLock: {},
+	/** the board is as narrow as a phone, or no longer */
+	MeasuredWidth: { narrow: Schema.Boolean },
 	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
 	PickedArrange: { action: Arrange },
 	ClickedUndo: {},
