@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { stays } from "../src/design/Layers.ts"
 import { iconOf } from "../src/design/SidePanel.ts"
-import { aimedWhere } from "../src/design/Stage.ts"
+import { aimedWhere, onNothing } from "../src/design/Stage.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // What a layer carried on the canvas and let go over another asks.
@@ -68,6 +68,14 @@ describe("a layer let go on the canvas", () => {
 		// over a sibling, or another frame: it moves
 		assert.strictEqual(stays(layers, "last", "first", "before"), false)
 		assert.strictEqual(stays(layers, "last", "other", "inside"), false)
+	})
+})
+
+describe("a press on the empty canvas", () => {
+	it("moves the canvas under a finger, and sweeps a box under a mouse or a pen", () => {
+		assert.strictEqual(onNothing("touch"), "pan")
+		assert.strictEqual(onNothing("mouse"), "sweep")
+		assert.strictEqual(onNothing("pen"), "sweep")
 	})
 })
 

@@ -20,6 +20,8 @@ export const styles = stylex.create({
 		paddingInlineEnd: 8,
 	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	// the selected layer's own buttons, in the bar as if they stood there themselves
+	layerTools: { display: { default: "contents", [NARROW]: "none" } },
 	// beside the canvas; on a phone over it, edge to edge, until Comments is pressed again
 	comments: {
 		width: { default: 280, [NARROW]: "auto" },
