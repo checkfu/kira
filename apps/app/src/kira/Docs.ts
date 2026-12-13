@@ -24,6 +24,17 @@ export class DocGet extends UiRpc.QueryService<DocGet>()("kira/DocGet", {
 	staleTime: "30 seconds",
 }) {}
 
+/**
+ * Reads one doc again now: what the workspace's nudge asks of the pages on that doc, so text
+ * someone else wrote shows without waiting for the pulse's paced reading of everything.
+ */
+export class RereadDoc extends Command.Service<RereadDoc>()("kira/RereadDoc", {
+	args: { id: Id },
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(Effect.succeed((args) => DocGet.invalidate(args)))
+}
+
 export class CreateDoc extends Command.Service<CreateDoc>()("kira/CreateDoc", {
 	args: { doc: NewDoc.mapFields(({ id: _, ...fields }) => fields) },
 	success: Doc,
@@ -228,6 +239,7 @@ export const DocsData = pipe(
 	and(refreshed(DocEditsOf)),
 	and(refreshed(DocSuggestions)),
 	// the rest: commands
+	and(held(RereadDoc)),
 	and(held(CreateDoc)),
 	and(held(EditDoc)),
 	and(held(SaveDoc)),

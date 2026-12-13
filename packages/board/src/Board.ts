@@ -125,11 +125,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const hearing: Hearing = {}
 	const botMentions = makeBotMentions(sql)
 	/**
-	 * The homes whose threads changed (a message posted, edited, retracted or restored) since the
-	 * server last asked, so the pages on them read again at once. Memory only: never a table or a
-	 * backup; lost, the pulse still brings the change a moment later.
+	 * What the pages seated on it should read again at once, since the server last asked: a home
+	 * whose thread changed (a message posted, edited, retracted or restored), and a doc, design or
+	 * whiteboard whose text or canvas someone edited. Two people in one doc would otherwise see
+	 * each other only at the pulse's paced reading, which grows to half a minute while changes
+	 * keep coming. Memory only: never a table or a backup; lost, the pulse still brings the
+	 * change a moment later.
 	 */
-	const threads = new Set<string>()
+	const nudged = new Set<string>()
 	const records = makeRecords(
 		sql,
 		[
@@ -164,8 +167,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			if (line.type === "message") {
 				const [found] = rows(sql, Home, "SELECT home FROM messages WHERE id = ?", line.record)
 				if (found !== undefined) {
-					threads.add(found.home)
+					nudged.add(found.home)
 				}
+			}
+			// a doc's text, or a design's or whiteboard's canvas: the pages on it are seated on its id
+			if (line.type === "doc" && (line.field === "body" || line.field === "canvas")) {
+				nudged.add(line.record)
 			}
 			// what an automation makes of a change never stops the change itself
 			try {
@@ -795,10 +802,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				}
 			})
 		},
-		/** The homes whose threads changed since this was last asked, each once; asking empties it. */
-		threadsChanged: (): ReadonlyArray<string> => {
-			const changed = [...threads]
-			threads.clear()
+		/**
+		 * The homes whose thread changed and the docs, designs and whiteboards edited since this was
+		 * last asked, each once; asking empties it.
+		 */
+		toNudge: (): ReadonlyArray<string> => {
+			const changed = [...nudged]
+			nudged.clear()
 			return changed
 		},
 		/** The last change's number. A screen holding an older one reads again. */
