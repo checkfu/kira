@@ -41,6 +41,33 @@ export const DescriptionEvents = UiSchema.TaggedEnum({
 	Changed: { description: Schema.String },
 })
 
+/**
+ * The description is being read, or edited. While edited it holds what was typed, if anything
+ * was (until then the field shows the stored text), and where the caret is, for a picture to go.
+ */
+const Mode = Schema.Union([
+	Schema.TaggedStruct("Viewing", {}),
+	Schema.TaggedStruct("Editing", {
+		typed: Schema.NullOr(Schema.String),
+		caret: Schema.NullOr(Schema.Int),
+	}),
+])
+type Mode = typeof Mode.Type
+
+const VIEWING: Mode = { _tag: "Viewing" }
+
+/** What was typed, if the description is being edited and anything was. */
+const typedIn = (mode: Mode): string | null => {
+	switch (mode._tag) {
+		case "Viewing": {
+			return null
+		}
+		case "Editing": {
+			return mode.typed
+		}
+	}
+}
+
 const Field = Html.ref("DescriptionOn.field", "textarea")
 
 /**
@@ -58,11 +85,7 @@ export const DescriptionOn = Html.component({
 		/** in a row of small controls: the text is a line of its own, the files one control until there are some */
 		quiet: Schema.optional(Schema.Boolean),
 	}),
-	model: Schema.Struct({
-		editing: Schema.Boolean,
-		typed: Schema.NullOr(Schema.String),
-		caret: Schema.NullOr(Schema.Int),
-	}),
+	model: Schema.Struct({ mode: Mode }),
 	message: DescriptionMessage,
 	events: DescriptionEvents,
 	queries: {
@@ -72,37 +95,42 @@ export const DescriptionOn = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ editing: false, typed: null, caret: null }),
+	init: () => ({ mode: VIEWING }),
 	update: ($, message) =>
 		DescriptionMessage.match(message, {
 			Began: () =>
-				$.model.editing
+				$.model.mode._tag === "Editing"
 					? $.evolve({})
-					: $.evolve({ editing: true }).run(
+					: $.evolve({ mode: { _tag: "Editing", typed: null, caret: null } }).run(
 							HtmlCommand.focus(Field, () => DescriptionMessage.Noop()),
 						),
-			Typed: ({ text: typed, caret }) => $.evolve({ editing: true, typed, caret }),
-			MovedCaret: ({ caret }) => $.evolve({ caret }),
+			Typed: ({ text: typed, caret }) => $.evolve({ mode: { _tag: "Editing", typed, caret } }),
+			// the caret is kept for where a picture goes, and one only goes in while editing
+			MovedCaret: ({ caret }) =>
+				$.model.mode._tag === "Editing"
+					? $.evolve({ mode: { ...$.model.mode, caret } })
+					: $.evolve({}),
 			Left: () => {
-				const change = descriptionChange($.props.text, $.model.typed ?? undefined)
-				const left = $.evolve({ editing: false, typed: null, caret: null })
+				const change = descriptionChange($.props.text, typedIn($.model.mode) ?? undefined)
+				const left = $.evolve({ mode: VIEWING })
 				return change === undefined
 					? left
 					: left.emit(DescriptionEvents.Changed({ description: change }))
 			},
 			Attached: ({ files }) => {
 				const pictures = files.filter((file) => file.type.startsWith("image/"))
-				if (!$.model.editing || pictures.length === 0) {
+				const mode = $.model.mode
+				if (mode._tag !== "Editing" || pictures.length === 0) {
 					return $.evolve({})
 				}
-				const now = $.model.typed ?? $.props.text
-				const next = withPictures(now, $.model.caret ?? now.length, pictures.map(pictureMarkdown))
-				return $.evolve({ typed: next.text, caret: next.caret })
+				const now = mode.typed ?? $.props.text
+				const next = withPictures(now, mode.caret ?? now.length, pictures.map(pictureMarkdown))
+				return $.evolve({ mode: { _tag: "Editing", typed: next.text, caret: next.caret } })
 			},
 			Noop: () => $.evolve({}),
 		}),
 	view: (h, model) => {
-		const shown = model.typed ?? h.props.text
+		const shown = typedIn(model.mode) ?? h.props.text
 		const files = Option.getOrElse(
 			AsyncResult.value(h.queries.files),
 			(): ReadonlyArray<File> => [],
@@ -113,7 +141,7 @@ export const DescriptionOn = Html.component({
 				.map((file) => file.id),
 		)
 		return h.div.attrs(sx(styles.parts)).children(
-			model.editing || shown === ""
+			model.mode._tag === "Editing" || shown === ""
 				? h.textarea
 						.key("field")
 						.ref(Field)
