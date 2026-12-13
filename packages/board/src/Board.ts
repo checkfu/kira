@@ -69,7 +69,7 @@ import { migrate, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
-import { issueType, makeIssues, namesAnIssueHere, prefixHere } from "./Issues.ts"
+import { issueType, makeIssues, namesAnIssueHere, numberIn, prefixHere } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
@@ -741,15 +741,22 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 */
 		search: (text: string, take: number) => {
 			const words = text.trim()
-			// a bare number or this workspace's own key names an issue, and only that; any other word
-			// with letters and digits (a build, "Q3", "v2", a ticket elsewhere) is looked for everywhere
-			const byNumber = namesAnIssueHere(words, prefixHere(sql))
+			if (words === "") {
+				return { issues: [], projects: [], docs: [], messages: [] }
+			}
+			// a number or this workspace's key puts the issue it names first; everything that holds
+			// the words follows, so a year, a status code or a build number is found where it is said
+			const named = namesAnIssueHere(words, prefixHere(sql)) ? numberIn(words) : undefined
+			const listed = issues.list({ text: words }, { take }).entries
 			return {
-				issues: issues.list({ text: words }, { take }).entries,
-				projects: byNumber || words === "" ? [] : projects.list({ text: words }, { take }).entries,
+				issues: [
+					...listed.filter((issue) => issue.number === named),
+					...listed.filter((issue) => issue.number !== named),
+				],
+				projects: projects.list({ text: words }, { take }).entries,
 				// by their titles and their text; the newest first, as messages are
-				docs: byNumber || words === "" ? [] : docs.found(words).slice(0, take),
-				messages: byNumber ? [] : messages.find(words, take),
+				docs: docs.found(words).slice(0, take),
+				messages: messages.find(words, take),
 			}
 		},
 

@@ -308,29 +308,35 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 					WHERE type = c.type AND record = c.record AND field = c.field))`)
 	}
 	const text = filter.text ?? ""
+	// what holds the words: an issue's title and description
+	const found = containing(
+		text,
+		"issue_words",
+		"(issues.title || ' ' || issues.description)",
+		"number",
+	)
 	const number = numberIn(text)
 	if (number !== undefined) {
+		// a number or a key names an issue, and the words still find what holds them: "Q3", a
+		// build number, a status code or a year are words as often as they are keys
 		const key = text.trim().toUpperCase()
 		const letters = /^([A-Z]{1,5})-?\d/u.exec(key)?.[1]
-		if (letters === undefined || letters === prefix) {
-			// a bare number, or this workspace's own key: the issue with that number here
-			where.push("number = ?")
-			binds.push(number)
-		} else {
-			// a key an issue had where it was imported from (ENG-12) finds that issue alone;
-			// with no such issue, the number here
-			where.push(
-				"(old_key = ? OR (number = ? AND NOT EXISTS (SELECT 1 FROM issues AS t WHERE t.old_key = ?)))",
-			)
-			binds.push(key, number, key)
-		}
-	} else {
-		const found = containing(
-			text,
-			"issue_words",
-			"(issues.title || ' ' || issues.description)",
-			"number",
+		const named =
+			letters === undefined || letters === prefix
+				? // a bare number, or this workspace's own key: the issue with that number here
+					{ where: "number = ?", binds: [number] }
+				: // a key an issue had where it was imported from (ENG-12) names that issue; with no
+					// such issue, the number here
+					{
+						where:
+							"(old_key = ? OR (number = ? AND NOT EXISTS (SELECT 1 FROM issues AS t WHERE t.old_key = ?)))",
+						binds: [key, number, key],
+					}
+		where.push(
+			`(${[named.where, ...(found.where.length > 0 ? [`(${found.where.join(" AND ")})`] : [])].join(" OR ")})`,
 		)
+		binds.push(...named.binds, ...found.binds)
+	} else {
 		where.push(...found.where)
 		binds.push(...found.binds)
 	}
