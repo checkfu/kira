@@ -1,6 +1,7 @@
 // Snapping a carried layer: its left, center or right meets an x worth meeting (its frame's
 // edges and center, the edges and centers of the layers beside it) when it comes within reach,
-// and the same for its top, middle or bottom. What it snapped to is drawn as a guide.
+// and the same for its top, middle or bottom. A layer resized snaps the same way, by the edges
+// its handle moves. What it snapped to is drawn as a guide.
 
 interface Box {
 	readonly x: number
@@ -60,6 +61,27 @@ export const snapped = (
 	const own = linesOf(moving)
 	const x = nearest(own.xs, targets.xs, reach)
 	const y = nearest(own.ys, targets.ys, reach)
+	const guides = [
+		...(x === undefined ? [] : [{ x1: x.at, y1: frame.y, x2: x.at, y2: frame.y + frame.height }]),
+		...(y === undefined ? [] : [{ x1: frame.x, y1: y.at, x2: frame.x + frame.width, y2: y.at }]),
+	]
+	return { dx: x?.by ?? 0, dy: y?.by ?? 0, guides }
+}
+
+/**
+ * Where a box being resized snaps: only the edges its handle moves (its right, its bottom, or
+ * both), each meeting an x or y worth meeting when it comes within reach. How much more the
+ * handle moves on each axis, and the guides to draw across `frame`.
+ */
+export const edgesSnapped = (
+	sizing: Box,
+	moves: { readonly right: boolean; readonly bottom: boolean },
+	targets: { readonly xs: ReadonlyArray<number>; readonly ys: ReadonlyArray<number> },
+	frame: Box,
+	reach = SNAP_REACH,
+): Snapped => {
+	const x = moves.right ? nearest([sizing.x + sizing.width], targets.xs, reach) : undefined
+	const y = moves.bottom ? nearest([sizing.y + sizing.height], targets.ys, reach) : undefined
 	const guides = [
 		...(x === undefined ? [] : [{ x1: x.at, y1: frame.y, x2: x.at, y2: frame.y + frame.height }]),
 		...(y === undefined ? [] : [{ x1: frame.x, y1: y.at, x2: frame.x + frame.width, y2: y.at }]),

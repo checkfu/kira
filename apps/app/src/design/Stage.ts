@@ -9,11 +9,9 @@ import { CarryFonts } from "./Fonts.ts"
 import { penMessages, PenTrack } from "./Pen.ts"
 import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
-import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
-import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { linesOf, snapped } from "./Snap.ts"
+import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
 import { distances } from "./Measure.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { Measure } from "./Measure.ts"
@@ -152,11 +150,159 @@ export interface PenShown {
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
 type Edge = typeof Edge.Type
 
-const dragOf = (edge: Edge) => (point: DragPoint) =>
-	StageMessage.DraggedHandle({ edge, phase: point.phase, dx: point.dx, dy: point.dy })
-const DragRight = dragMount("DesignStage.DragRight", dragOf("right"))
-const DragBottom = dragMount("DesignStage.DragBottom", dragOf("bottom"))
-const DragCorner = dragMount("DesignStage.DragCorner", dragOf("corner"))
+/**
+ * What a layer may snap to: its frame's edges and center, and those of the layers beside it,
+ * all where they are drawn now, in the pixels of `stage`. A frame on the page snaps to nothing.
+ */
+const snapsIn = (stage: Element, layer: Element) => {
+	const origin = stage.getBoundingClientRect()
+	const boxOf = (element: Element) => {
+		const rect = element.getBoundingClientRect()
+		return {
+			x: rect.left - origin.left,
+			y: rect.top - origin.top,
+			width: rect.width,
+			height: rect.height,
+		}
+	}
+	const frame = layer.parentElement?.closest("[data-layer]")
+	if (frame === null || frame === undefined) {
+		return null
+	}
+	const lines = [
+		frame,
+		...[...frame.children].filter((each) => each !== layer && each.hasAttribute("data-layer")),
+	].map((each) => linesOf(boxOf(each)))
+	return {
+		box: boxOf(layer),
+		frame: boxOf(frame),
+		xs: lines.flatMap((each) => each.xs),
+		ys: lines.flatMap((each) => each.ys),
+	}
+}
+
+/**
+ * A handle of the selected layer dragged: how far, once a frame, with the edges it moves snapped
+ * to its frame's and the layers' beside it when they come within reach, the guides drawn where
+ * they met. Alt drags it freely. What it snaps to is read where it is drawn as the drag starts.
+ */
+const resizeMount = (name: string, edge: Edge) =>
+	Mount.makeStream(name, {}, (node: HTMLElement) =>
+		Stream.callback<StageMessage>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					let start: {
+						x: number
+						y: number
+						id: number
+						snap: ReturnType<typeof snapsIn>
+					} | null = null
+					let last: PointerEvent | null = null
+					let frame = 0
+					let guided = false
+					const moves = { right: edge !== "bottom", bottom: edge !== "right" }
+					const tell = (event: PointerEvent, phase: "start" | "move" | "end") => {
+						if (start === null) {
+							return
+						}
+						const dx = event.clientX - start.x
+						const dy = event.clientY - start.y
+						const snap =
+							start.snap === null || event.altKey || phase === "start"
+								? null
+								: edgesSnapped(
+										{
+											...start.snap.box,
+											width: start.snap.box.width + (moves.right ? dx : 0),
+											height: start.snap.box.height + (moves.bottom ? dy : 0),
+										},
+										moves,
+										start.snap,
+										start.snap.frame,
+									)
+						const guides = phase === "end" || snap === null ? [] : snap.guides
+						if (guides.length > 0 || guided) {
+							guided = guides.length > 0
+							Queue.offerUnsafe(queue, StageMessage.Guided({ lines: guides }))
+						}
+						Queue.offerUnsafe(
+							queue,
+							StageMessage.DraggedHandle({
+								edge,
+								phase,
+								dx: dx + (snap?.dx ?? 0),
+								dy: dy + (snap?.dy ?? 0),
+							}),
+						)
+					}
+					const flush = () => {
+						frame = 0
+						if (last !== null) {
+							tell(last, "move")
+						}
+						last = null
+					}
+					const down = (event: PointerEvent) => {
+						if (event.button !== 0 || start !== null) {
+							return
+						}
+						event.preventDefault()
+						const stage = node.closest("[data-selected]")
+						const id = stage?.getAttribute("data-selected") ?? null
+						const layer =
+							stage === null || stage === undefined || id === null
+								? null
+								: stage.querySelector(`[data-kind][data-layer="${CSS.escape(id)}"]`)
+						start = {
+							x: event.clientX,
+							y: event.clientY,
+							id: event.pointerId,
+							snap:
+								stage === null || stage === undefined || layer === null
+									? null
+									: snapsIn(stage, layer),
+						}
+						node.setPointerCapture(event.pointerId)
+						tell(event, "start")
+					}
+					const move = (event: PointerEvent) => {
+						if (start === null || event.pointerId !== start.id) {
+							return
+						}
+						last = event
+						if (frame === 0) {
+							frame = requestAnimationFrame(flush)
+						}
+					}
+					const up = (event: PointerEvent) => {
+						if (start === null || event.pointerId !== start.id) {
+							return
+						}
+						cancelAnimationFrame(frame)
+						frame = 0
+						last = null
+						tell(event, "end")
+						start = null
+					}
+					node.addEventListener("pointerdown", down)
+					node.addEventListener("pointermove", move)
+					node.addEventListener("pointerup", up)
+					node.addEventListener("pointercancel", up)
+					return () => {
+						cancelAnimationFrame(frame)
+						node.removeEventListener("pointerdown", down)
+						node.removeEventListener("pointermove", move)
+						node.removeEventListener("pointerup", up)
+						node.removeEventListener("pointercancel", up)
+					}
+				}),
+				(stop) => Effect.sync(stop),
+			).pipe(Effect.andThen(Effect.never)),
+		),
+	)
+const DragRight = resizeMount("DesignStage.DragRight", "right")
+const DragBottom = resizeMount("DesignStage.DragBottom", "bottom")
+const DragCorner = resizeMount("DesignStage.DragCorner", "corner")
 type StageMessage = typeof StageMessage.Type
 
 /** The camera after the wheel moved: a pan, or a zoom about the pointer. */
@@ -377,36 +523,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					from: { x: number; y: number } | null
 					snap: ReturnType<typeof snapsOf>
 				} | null = null
-				// What a carried layer may snap to: its frame's edges and center, and those of the
-				// layers beside it, all where they are drawn when the drag starts.
-				const snapsOf = (layer: Element) => {
-					const stage = node.getBoundingClientRect()
-					const boxOf = (element: Element) => {
-						const rect = element.getBoundingClientRect()
-						return {
-							x: rect.left - stage.left,
-							y: rect.top - stage.top,
-							width: rect.width,
-							height: rect.height,
-						}
-					}
-					const frame = layer.parentElement?.closest("[data-layer]")
-					if (frame === null || frame === undefined) {
-						return null
-					}
-					const lines = [
-						frame,
-						...[...frame.children].filter(
-							(each) => each !== layer && each.hasAttribute("data-layer"),
-						),
-					].map((each) => linesOf(boxOf(each)))
-					return {
-						box: boxOf(layer),
-						frame: boxOf(frame),
-						xs: lines.flatMap((each) => each.xs),
-						ys: lines.flatMap((each) => each.ys),
-					}
-				}
+				const snapsOf = (layer: Element) => snapsIn(node, layer)
 				let guided = "[]"
 				const guide = (lines: ReadonlyArray<Guide>) => {
 					const said = JSON.stringify(lines)

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { linesOf, snapped } from "../src/design/Snap.ts"
+import { edgesSnapped, linesOf, snapped } from "../src/design/Snap.ts"
 
 describe("snapping a carried layer", () => {
 	const frame = { x: 0, y: 0, width: 200, height: 400 }
@@ -26,5 +26,37 @@ describe("snapping a carried layer", () => {
 			dy: 0,
 			guides: [],
 		})
+	})
+
+	it("snaps a resized layer by the edges its handle moves, and no others", () => {
+		const right = { right: true, bottom: false }
+		const corner = { right: true, bottom: true }
+		// its right edge, at 197, meets the frame's at 200
+		assert.deepStrictEqual(
+			edgesSnapped({ x: 167, y: 210, width: 30, height: 30 }, right, targets, frame),
+			{ dx: 3, dy: 0, guides: [{ x1: 200, y1: 0, x2: 200, y2: 400 }] },
+		)
+		// its bottom, at 198, would meet the middle at 200, but the right handle moves no bottom
+		assert.strictEqual(
+			edgesSnapped({ x: 20, y: 150, width: 30, height: 48 }, right, targets, frame).dy,
+			0,
+		)
+		// the corner moves both: the right edge meets the other layer's left, the bottom its foot
+		assert.deepStrictEqual(
+			edgesSnapped({ x: 60, y: 40, width: 58, height: 52 }, corner, targets, frame),
+			{
+				dx: 2,
+				dy: -2,
+				guides: [
+					{ x1: 120, y1: 0, x2: 120, y2: 400 },
+					{ x1: 0, y1: 90, x2: 200, y2: 90 },
+				],
+			},
+		)
+		// a left edge within reach moves nothing: only the edges the handle carries snap
+		assert.deepStrictEqual(
+			edgesSnapped({ x: 98, y: 210, width: 10, height: 10 }, right, targets, frame).guides,
+			[],
+		)
 	})
 })
