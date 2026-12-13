@@ -1773,4 +1773,52 @@ END;
 -- host, before the machine sent any, and once the session is archived and its bytes deleted.
 ALTER TABLE code_sessions ADD COLUMN shown TEXT;
 `,
+	`
+-- A bot its person shares with the workspace: every member may chat with it, each in chats of
+-- their own, and only its person changes it. In a teammate's chat it acts for that teammate and
+-- never its person, on a door key of the teammate's own: one row each, asked for at their first
+-- chat and made by the server on the host (its vault holds the key; only the key's digest is here).
+-- A row goes with what it stands on: the bot unshared or removed, or either person removed.
+ALTER TABLE hosted_bots ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+-- the person a bot uploaded a file for: a shared bot's uploads for one person aren't another's
+ALTER TABLE files ADD COLUMN uploaded_for TEXT;
+CREATE TABLE hosted_bot_keys (
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	vault TEXT,
+	key_digest TEXT UNIQUE,
+	failure TEXT,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (bot, person)
+) STRICT;
+-- key_digest's UNIQUE is the door's look-up by key (byKey); this one is a person leaving's
+CREATE INDEX hosted_bot_keys_person ON hosted_bot_keys (person);
+-- the host's vault of a key that went: the server drops it there, then the row
+CREATE TABLE hosted_vaults_gone (vault TEXT PRIMARY KEY) STRICT;
+CREATE TRIGGER hosted_bot_keys_gone BEFORE DELETE ON hosted_bot_keys
+WHEN old.vault IS NOT NULL BEGIN
+	INSERT OR IGNORE INTO hosted_vaults_gone (vault) VALUES (old.vault);
+END;
+-- in the same write as what it stands on, whatever changed it
+CREATE TRIGGER hosted_bot_keys_unshared AFTER UPDATE OF shared ON hosted_bots
+WHEN new.shared = 0 BEGIN
+	DELETE FROM hosted_bot_keys WHERE bot = old.bot;
+END;
+CREATE TRIGGER hosted_bot_keys_bot_removed AFTER DELETE ON hosted_bots BEGIN
+	DELETE FROM hosted_bot_keys WHERE bot = old.bot;
+END;
+CREATE TRIGGER hosted_bot_keys_bot_disconnected AFTER UPDATE OF connected ON bots
+WHEN new.connected = 0 BEGIN
+	DELETE FROM hosted_bot_keys WHERE bot = old.id;
+END;
+-- a person who leaves takes their keys, and their bots are shared no longer: a bot whose person
+-- is gone answers no one. Back again, they share it again by choice, and teammates get new keys
+CREATE TRIGGER hosted_bot_keys_person_left AFTER UPDATE OF state ON people
+WHEN new.state != 'active' BEGIN
+	UPDATE hosted_bots SET shared = 0
+	WHERE shared = 1 AND bot IN (SELECT id FROM bots WHERE owner = old.email);
+	DELETE FROM hosted_bot_keys
+	WHERE person = old.email OR bot IN (SELECT id FROM bots WHERE owner = old.email);
+END;
+`,
 ]

@@ -141,6 +141,10 @@ describe("a backup", () => {
 			standing_approvals:
 				"id, bot, connection, tool, fixed, uses, remaining, expires_at, state, granted_by, archived, created_at, updated_at",
 			standing_uses: "standing, at, digest, summary",
+			// a bot's door keys are in vaults on the host: here only their digests
+			hosted_bots:
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared",
+			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {
 			assert.strictEqual(

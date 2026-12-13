@@ -1,0 +1,543 @@
+import { Result, Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import type { Board } from "../src/Board.ts"
+import { answering, makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
+import { MachineHarness } from "../src/CodeSessions.ts"
+import { PERSONS_ONLY } from "../src/DoorSchemas.ts"
+import type { Command } from "../src/DoorSchemas.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
+import { rows } from "../src/Sql.ts"
+import type { Sql } from "../src/Sql.ts"
+import { memory } from "./sqlite.ts"
+
+/**
+ * A bot its person shares: every member chats with it in chats of their own, and in a teammate's
+ * chat it acts for that teammate, on a door key of theirs, never for its person. This is the one
+ * way to act as somebody in the product that is new, so each way it could act as its person is
+ * pinned here.
+ */
+
+const ADA = "ada@example.com"
+const BEN = "ben@example.com"
+const CY = "cy@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const CHAT = "chat_0123456789ab"
+const DAY = 1_800_000_000_000
+const ada = (at: number): Actor => person(ADA, at)
+const ben = (at: number): Actor => person(BEN, at)
+
+/** Ada's bot Max, made on the host and shared; Ben has a chat with it and a key of his own. */
+const sharing = (keyed = true, sql: Sql = memory()) => {
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEN, ada(1))
+	board.people.join(BEN, "Ben", person(BEN, 1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(2), null)
+	board.hosted.made(MAX, { agent: "agent_host", vault: "vlt_ada", keyDigest: "digest_ada" }, 3)
+	board.hosted.edit(MAX, { shared: true }, ada(4))
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hello" }, ben(5))
+	if (keyed) {
+		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
+	}
+	return board
+}
+
+const refusedAs = (work: () => void): string => {
+	try {
+		work()
+		return "not refused"
+	} catch (error) {
+		return isRefused(error) ? error.tag : String(error)
+	}
+}
+
+describe("a shared bot's keys", () => {
+	it("asks for a teammate's key at their first chat, and a teammate's key opens the door for them alone", () => {
+		const board = sharing(false)
+		assert.deepStrictEqual(board.hosted.keysWanted(10), [{ bot: MAX, person: BEN }])
+		// no key yet: their chat waits, and never starts on its person's
+		assert.deepStrictEqual(
+			board.hosted.unstarted(10).map((one) => one.chat.id),
+			[],
+		)
+		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
+		assert.deepStrictEqual(board.hosted.keysWanted(10), [])
+		assert.deepStrictEqual(board.hosted.byKey("digest_ben"), { bot: MAX, person: BEN })
+		assert.deepStrictEqual(board.hosted.byKey("digest_ada"), { bot: MAX, person: ADA })
+		assert.isTrue(board.bots.signedIn(BEN, MAX))
+		assert.strictEqual(board.bots.admit(BEN, MAX, "mcp", 6).for, BEN)
+		// and it reads as itself, as every bot that lives in Kira does: never the teammate's direct
+		// conversations, nor its person's
+		assert.strictEqual(
+			board.readerOf({ by: MAX, kind: "agent", for: BEN, door: "mcp", at: 6 }),
+			MAX,
+		)
+	})
+
+	it("starts a teammate's chat on the host with their vault only, never its person's", () => {
+		const board = sharing()
+		const [started] = board.hosted.unstarted(10)
+		assert.strictEqual(started?.chat.id, CHAT)
+		assert.strictEqual(started?.vault, "vlt_ben")
+	})
+
+	it("keeps no key and no chat for a bot that isn't shared, and changing it stays its person's", () => {
+		const board = sharing()
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { name: "Mine now" }, ben(6))),
+			"NotYours",
+		)
+		assert.strictEqual(
+			refusedAs(() => board.hosted.edit(MAX, { shared: false }, ben(6))),
+			"NotYours",
+		)
+		board.hosted.edit(MAX, { shared: false }, ada(7))
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.startChat({ id: "chat_0123456789ac", bot: MAX, text: "Hi" }, ben(8)),
+			),
+			"NotYours",
+		)
+		assert.strictEqual(
+			refusedAs(() => board.hosted.ownChat(CHAT, ben(8))),
+			"NotFound",
+		)
+		assert.deepStrictEqual(board.hosted.chatsOf(BEN), [])
+	})
+
+	it("lets no one chat with it who isn't a member yet, invited or not", () => {
+		const board = sharing()
+		board.people.invite(CY, ada(6))
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.startChat({ id: "chat_0123456789ad", bot: MAX, text: "Hi" }, person(CY, 7)),
+			),
+			"NotYours",
+		)
+		assert.deepStrictEqual(board.hosted.keysWanted(10), [])
+	})
+
+	it("gives a teammate back a new key at their next chat, never the old one", () => {
+		const board = sharing()
+		board.removePerson(BEN, ada(10), "gone")
+		board.people.invite(BEN, ada(11))
+		board.people.join(BEN, "Ben", ben(12))
+		// back, but no key until they chat again, and the old one opens nothing
+		assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
+		assert.isFalse(board.bots.signedIn(BEN, MAX))
+		assert.deepStrictEqual(board.hosted.keysWanted(13), [])
+		board.hosted.startChat({ id: "chat_0123456789ae", bot: MAX, text: "Back" }, ben(13))
+		assert.deepStrictEqual(board.hosted.keysWanted(14), [{ bot: MAX, person: BEN }])
+		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben_2", keyDigest: "digest_ben_2" })
+		assert.deepStrictEqual(board.hosted.byKey("digest_ben_2"), { bot: MAX, person: BEN })
+		assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
+	})
+
+	it("is shared no longer once its person leaves: it answers no teammate, on any key", () => {
+		const sql = memory()
+		const board = sharing(true, sql)
+		board.removePerson(ADA, ben(10), "gone")
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ shared: Schema.Int }),
+				"SELECT shared FROM hosted_bots WHERE bot = ?",
+				MAX,
+			),
+			[{ shared: 0 }],
+		)
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.startChat({ id: "chat_0123456789af", bot: MAX, text: "Hi" }, ben(11)),
+			),
+			// disconnected with its person: there is no bot to chat with
+			"NotFound",
+		)
+		assert.deepStrictEqual(board.hosted.keysWanted(12), [])
+		assert.deepStrictEqual(board.hosted.chatsOf(BEN), [])
+	})
+
+	it("keeps its trust its person's to set: a teammate can't raise it", () => {
+		const board = sharing()
+		board.bots.set(MAX, "trusted", false, ada(9))
+		assert.strictEqual(
+			refusedAs(() => board.bots.set(MAX, "trusted", true, ben(10))),
+			"NotYours",
+		)
+		assert.isFalse(board.bots.get(MAX)?.trusted)
+	})
+
+	// each drops the key at the board in the same write, and the door refuses it at once; the
+	// host's vault is queued for the server to drop
+	const deaths: ReadonlyArray<readonly [string, (board: Board) => void]> = [
+		["unshared", (board) => board.hosted.edit(MAX, { shared: false }, ada(10))],
+		["removed by its person", (board) => board.bots.disconnect(MAX, ada(10))],
+		["the teammate removed", (board) => board.removePerson(BEN, ada(10), "gone")],
+		["its person removed", (board) => board.removePerson(ADA, ben(10), "gone")],
+	]
+	for (const [what, end] of deaths) {
+		it(`drops a teammate's key when the bot is ${what}`, () => {
+			const board = sharing()
+			end(board)
+			assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
+			assert.isFalse(board.bots.signedIn(BEN, MAX))
+			assert.deepStrictEqual(board.hosted.vaultsGone(10), ["vlt_ben"])
+			board.hosted.vaultDropped("vlt_ben")
+			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+		})
+	}
+})
+
+/** What one door command is sent with in Ben's chat, and what comes of it. */
+type Row = {
+	readonly input: (made: Made) => object
+	/** answered, held for a yes (NeedsApproval), or refused as said */
+	readonly expect: "answered" | RefusalTag
+}
+type Made = {
+	readonly doc: string
+	readonly docBase: string
+	readonly design: string
+	readonly layers: readonly [string, string]
+	readonly whiteboard: string
+	readonly suggestion: string
+	readonly update: string
+	readonly message: string
+	readonly forAda: number
+}
+
+const ROWS = {
+	IssueFile: { input: () => ({ title: "Ben's issue" }), expect: "answered" },
+	IssueRename: { input: () => ({ issue: "KIR-1", title: "Renamed" }), expect: "answered" },
+	IssueDescribe: { input: () => ({ issue: "KIR-1", description: "More" }), expect: "answered" },
+	IssueSetStatus: { input: () => ({ issue: "KIR-1", status: "in_progress" }), expect: "answered" },
+	IssueSetPriority: { input: () => ({ issue: "KIR-1", priority: "high" }), expect: "answered" },
+	IssueAssign: { input: () => ({ issue: "KIR-1", assignee: BEN }), expect: "answered" },
+	IssueDelegate: { input: () => ({ issue: "KIR-1", agent: MAX }), expect: "answered" },
+	IssueArchive: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
+	IssueRestore: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
+	MessagePost: { input: () => ({ issue: "KIR-1", body: "From Ben's chat" }), expect: "answered" },
+	// what it wrote, posted or suggested for its person is theirs: a teammate's turn changes none of it
+	MessageEdit: { input: (made) => ({ message: made.message, body: "Edited" }), expect: "NotYours" },
+	IssueSetParent: { input: () => ({ issue: "KIR-2", parent: "KIR-1" }), expect: "answered" },
+	IssueLink: {
+		input: () => ({ issue: "KIR-1", kind: "relates", to: "KIR-2" }),
+		expect: "answered",
+	},
+	IssueUnlink: {
+		input: () => ({ issue: "KIR-1", kind: "relates", to: "KIR-2" }),
+		expect: "answered",
+	},
+	IssueMarkDuplicate: { input: () => ({ issue: "KIR-2", of: "KIR-1" }), expect: "answered" },
+	IssueUnmarkDuplicate: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
+	IssueSetProject: { input: () => ({ issue: "KIR-1", project: "Launch" }), expect: "answered" },
+	ProjectCreate: { input: () => ({ name: "Ben's project" }), expect: "answered" },
+	ProjectRename: {
+		input: () => ({ project: "Ben's project", name: "Renamed" }),
+		expect: "answered",
+	},
+	ProjectDescribe: {
+		input: () => ({ project: "Launch", description: "More" }),
+		expect: "answered",
+	},
+	ProjectSetStatus: { input: () => ({ project: "Launch", status: "started" }), expect: "answered" },
+	ProjectSetPriority: {
+		input: () => ({ project: "Launch", priority: "high" }),
+		expect: "answered",
+	},
+	ProjectSetLead: { input: () => ({ project: "Launch", lead: BEN }), expect: "answered" },
+	ProjectSetStart: {
+		input: () => ({ project: "Launch", start: "2027-01-04" }),
+		expect: "answered",
+	},
+	ProjectSetTarget: {
+		input: () => ({ project: "Launch", target: "2027-02-01" }),
+		expect: "answered",
+	},
+	ProjectPostUpdate: {
+		input: () => ({ project: "Launch", health: "on_track", description: "Going well" }),
+		expect: "answered",
+	},
+	UpdateRetract: { input: (made) => ({ update: made.update }), expect: "NotYours" },
+	UpdateRestore: { input: (made) => ({ update: made.update }), expect: "NotYours" },
+	ProjectArchive: { input: () => ({ project: "Renamed" }), expect: "answered" },
+	ProjectRestore: { input: () => ({ project: "Renamed" }), expect: "answered" },
+	// what it changed for its person is theirs to undo, not a teammate's turn's
+	Undo: { input: (made) => ({ change: made.forAda }), expect: "NotYours" },
+	LinkAttach: {
+		input: () => ({ issue: "KIR-1", address: "https://example.com/spec" }),
+		expect: "answered",
+	},
+	LinkDetach: {
+		input: () => ({ issue: "KIR-1", address: "https://example.com/spec" }),
+		expect: "answered",
+	},
+	DocCreate: { input: () => ({ title: "Ben's notes", markdown: "Hi" }), expect: "answered" },
+	// a doc it made for its person today: for a teammate it only suggests there
+	DocWrite: {
+		input: (made) => ({ doc: made.doc, base: made.docBase, markdown: "Rewritten" }),
+		expect: "NotAllowedHere",
+	},
+	DocEditBlocks: {
+		input: (made) => ({ doc: made.doc, edits: [{ insert: "More", after: null }] }),
+		expect: "NotAllowedHere",
+	},
+	DocSuggest: {
+		input: (made) => ({
+			doc: made.doc,
+			summary: "A line",
+			edits: [{ insert: "Suggested", after: null }],
+		}),
+		expect: "answered",
+	},
+	SuggestionReject: {
+		input: (made) => ({ suggestion: made.suggestion, hunk: 1 }),
+		expect: "NotYours",
+	},
+	SuggestionWithdraw: { input: (made) => ({ suggestion: made.suggestion }), expect: "NotYours" },
+	DocRename: { input: (made) => ({ doc: made.doc, title: "Renamed notes" }), expect: "answered" },
+	DocMove: { input: (made) => ({ doc: made.doc, top: true }), expect: "answered" },
+	DocSetProject: { input: (made) => ({ doc: made.doc, project: "Launch" }), expect: "answered" },
+	DocArchive: { input: (made) => ({ doc: made.doc }), expect: "answered" },
+	DocRestore: { input: (made) => ({ doc: made.doc }), expect: "answered" },
+	DesignCreate: { input: () => ({ title: "Ben's screen" }), expect: "answered" },
+	DesignDraw: {
+		input: (made) => ({
+			design: made.design,
+			html: '<div style="width: 390px; height: 200px"></div>',
+		}),
+		expect: "answered",
+	},
+	DesignChange: {
+		input: (made) => ({ design: made.design, layer: made.layers[0], name: "Named" }),
+		expect: "answered",
+	},
+	DesignMove: {
+		input: (made) => ({ design: made.design, layer: made.layers[1], into: made.layers[0] }),
+		expect: "answered",
+	},
+	DesignAddPage: { input: (made) => ({ design: made.design, name: "Second" }), expect: "answered" },
+	DesignRenamePage: {
+		input: (made) => ({ design: made.design, page: "Second", name: "Two" }),
+		expect: "answered",
+	},
+	DesignSetToken: {
+		input: (made) => ({ design: made.design, token: "brand", value: "#336699" }),
+		expect: "answered",
+	},
+	DesignSetTextStyle: {
+		input: (made) => ({
+			design: made.design,
+			style: "body",
+			fontFamily: "Inter",
+			fontSize: "16px",
+			fontWeight: "400",
+			lineHeight: "24px",
+			letterSpacing: "0px",
+		}),
+		expect: "answered",
+	},
+	DesignRemove: {
+		input: (made) => ({ design: made.design, layer: made.layers[1] }),
+		expect: "answered",
+	},
+	WhiteboardCreate: { input: () => ({ title: "Ben's board" }), expect: "answered" },
+	WhiteboardDraw: {
+		input: (made) => ({
+			whiteboard: made.whiteboard,
+			shapes: [{ id: "box", kind: "rect", x: 0, y: 0, w: 100, h: 60 }],
+		}),
+		expect: "answered",
+	},
+	WhiteboardEdit: {
+		input: (made) => ({ whiteboard: made.whiteboard, shape: "box", set: { x: 20 } }),
+		expect: "answered",
+	},
+	WhiteboardMove: {
+		input: (made) => ({ whiteboard: made.whiteboard, shapes: ["box"] }),
+		expect: "answered",
+	},
+	WhiteboardRemove: {
+		input: (made) => ({ whiteboard: made.whiteboard, shapes: ["box"] }),
+		expect: "answered",
+	},
+	// held for the teammate's own yes: on the host, never its person's machine
+	CodeStart: {
+		input: () => ({ prompt: "Fix the crash", issue: "KIR-1" }),
+		expect: "NeedsApproval",
+	},
+	CodeSay: { input: () => ({ code: "nothing", text: "Hi" }), expect: "NotFound" },
+	TaskAdd: {
+		input: () => ({ prompt: "Morning list", cron: "0 9 * * *", timezone: "UTC" }),
+		expect: "NotYours",
+	},
+	TaskChange: { input: () => ({ task: "task_1", paused: true }), expect: "NotYours" },
+	TaskRemove: { input: () => ({ task: "task_1" }), expect: "NotYours" },
+	WatchAdd: { input: () => ({ phrase: "outage", prompt: "Look into it" }), expect: "NotYours" },
+	WatchRemove: { input: () => ({ watch: "watch_1" }), expect: "NotYours" },
+	AutomationCreate: { input: () => ({ title: "Ben's automation" }), expect: "NotYours" },
+	AutomationSaveDraft: {
+		input: () => ({ automation: "auto_1", was: 0, definition: {} }),
+		expect: "NotYours",
+	},
+	AutomationTurnOff: { input: () => ({ automation: "auto_1" }), expect: "NotYours" },
+	AutomationRun: { input: () => ({ automation: "auto_1" }), expect: "NotYours" },
+	// more than 20 of its changes for the teammate: held for the teammate's own yes
+	UndoSession: { input: () => ({}), expect: "NeedsApproval" },
+} satisfies Record<Command, Row>
+
+/** Ada's records, made by Max for her before Ben's chat: what a teammate's turn must not act as. */
+const world = () => {
+	const board = sharing()
+	const door = makeDoor(board, true)
+	let ids = 0
+	const callFor = (who: string, at: number): DoorCall => ({
+		actor: { by: MAX, kind: "agent", for: who, door: "mcp", at },
+		link: (path) => `https://kira.example${path}`,
+		newId: (type) => `${type}_${who === ADA ? "a" : "b"}${(ids += 1)}`,
+	})
+	const forAda = callFor(ADA, DAY)
+	const act = (command: Command, input: unknown, call: DoorCall) =>
+		door.act({ command, input, key: `k${(ids += 1)}` }, call)
+	act("IssueFile", { title: "Crash" }, forAda)
+	act("IssueFile", { title: "Second" }, forAda)
+	act("ProjectCreate", { name: "Launch" }, forAda)
+	const doc = act("DocCreate", { title: "Notes", markdown: "Hello" }, forAda).doc?.id ?? ""
+	const design = act("DesignCreate", { title: "Screen" }, forAda).doc?.id ?? ""
+	act(
+		"DesignDraw",
+		{
+			design,
+			html: '<div style="width: 390px; display: flex"></div><div style="width: 200px; display: flex"></div>',
+		},
+		forAda,
+	)
+	const whiteboard = act("WhiteboardCreate", { title: "Board" }, forAda).doc?.id ?? ""
+	act("MessagePost", { issue: "KIR-1", body: "Ada's note" }, forAda)
+	act("ProjectPostUpdate", { project: "Launch", health: "on_track", description: "Ada's" }, forAda)
+	act(
+		"DocSuggest",
+		{
+			doc,
+			summary: "Ada's",
+			edits: [
+				{ insert: "Hers", after: null },
+				{ insert: "Also hers", after: null },
+			],
+		},
+		forAda,
+	)
+	const line = board.standingBy(MAX, 0, DAY + 1).find((one) => one.for === ADA)
+	return { board, door, act, callFor, doc, design, whiteboard, forAda: line?.seq ?? 0 }
+}
+
+const isCommand = (name: string): name is Command => name in ROWS
+
+describe("a shared bot at the door, in a teammate's chat", () => {
+	it("acts for the teammate with every command, or is refused, and never reads or writes as its person", () => {
+		const made = world()
+		const { board } = made
+		const first = board.issues.list({}, { take: 10 }).entries.find((one) => one.number === 1)
+		const message = board.messages.thread("issue", first?.id ?? "").at(-1)?.id
+		const [one, two] = board.designs.edit(made.design, 0, [], ada(DAY + 500)).layers
+		const launch =
+			board.projects.list({}, { take: 10 }).entries.find((one) => one.title === "Launch")?.id ?? ""
+		const ids: Made = {
+			doc: made.doc,
+			docBase: board.docs.get(made.doc)?.body ?? "",
+			design: made.design,
+			layers: [one?.id ?? "", two?.id ?? ""],
+			whiteboard: made.whiteboard,
+			suggestion: board.suggestions.forDoc(made.doc)[0]?.id ?? "",
+			update: board.updates.of(launch)[0]?.id ?? "",
+			message: message ?? "",
+			forAda: made.forAda,
+		}
+		const start = DAY + 1000
+		const trustedBefore = board.bots.get(MAX)?.trusted
+		const lastBefore = board.changesSince(0, 10_000, ADA).at(-1)?.seq ?? 0
+		const approvalsBefore = new Set(board.approvals.list(0, 100).map((one) => one.id))
+		const outcomes: Record<string, string> = {}
+		for (const command of Object.keys(ROWS).filter(isCommand)) {
+			const row: Row = ROWS[command]
+			const result = answering(() => made.act(command, row.input(ids), made.callFor(BEN, start)))
+			outcomes[command] = Result.isFailure(result) ? result.failure.refused : "answered"
+		}
+		assert.deepStrictEqual(
+			outcomes,
+			Object.fromEntries(Object.entries(ROWS).map(([command, row]) => [command, row.expect])),
+		)
+		// every refusal of a person's-only command says whose bot it is
+		for (const command of PERSONS_ONLY) {
+			assert.strictEqual(ROWS[command].expect, "NotYours", command)
+		}
+		// what the teammate's turn wrote is for the teammate, and nothing for its person
+		const written = board.changesSince(lastBefore, 10_000, ADA)
+		assert.isAbove(written.length, 0)
+		assert.deepStrictEqual(
+			[...new Set(written.filter((line) => line.by === MAX).map((line) => line.for))],
+			[BEN],
+		)
+		// what waits for a yes waits for the teammate's
+		const asked = board.approvals.list(0, 100).filter((one) => !approvalsBefore.has(one.id))
+		assert.isAbove(asked.length, 0)
+		assert.deepStrictEqual([...new Set(asked.map((one) => one.for))], [BEN])
+		// no command of a teammate's turn changes the bot's trust, which its person set
+		assert.strictEqual(board.bots.get(MAX)?.trusted, trustedBefore)
+		// and Ada's records the bot made for her still stand: undoing the teammate's session took none
+		assert.isTrue(board.standingBy(MAX, 0, start).some((line) => line.for === ADA))
+	})
+
+	it("gives the teammate none of its person's memory, and keeps nothing there for them", () => {
+		const made = world()
+		const forBen = made.callFor(BEN, DAY + 2000)
+		assert.strictEqual(made.door.whoami(made.callFor(ADA, DAY + 2000)).memory !== null, true)
+		assert.strictEqual(made.door.whoami(forBen).memory, null)
+		const own = made.board.docs.memory(MAX)
+		assert.strictEqual(
+			refusedAs(() =>
+				made.act(
+					"DocWrite",
+					{ doc: own?.id ?? "", base: own?.body ?? "", markdown: "Ben's" },
+					forBen,
+				),
+			),
+			"NotYours",
+		)
+	})
+})
+
+describe("a shared bot, on what it made in a teammate's chat", () => {
+	it("changes what it made for the teammate as its own, and starts code only on their machines", () => {
+		const made = world()
+		const forBen = made.callFor(BEN, DAY + 3000)
+		made.board.machines.connect({ id: `machine_${"b".repeat(32)}`, name: "Studio" }, ada(DAY))
+		const doc = made.act("DocCreate", { title: "Ben's", markdown: "Hi" }, forBen).doc?.id ?? ""
+		const body = made.board.docs.get(doc)?.body ?? ""
+		assert.strictEqual(
+			made.act("DocWrite", { doc, base: body, markdown: "Ben's own" }, forBen).doc?.id,
+			doc,
+		)
+		made.act("MessagePost", { issue: "KIR-1", body: "Ben's note" }, forBen)
+		const first = made.board.issues.list({}, { take: 10 }).entries.find((one) => one.number === 1)
+		const own = made.board.messages.thread("issue", first?.id ?? "").at(-1)
+		assert.strictEqual(own?.author, BEN)
+		made.act("MessageEdit", { message: own?.id ?? "", body: "Ben's, edited" }, forBen)
+		// its person's machine is never the teammate's
+		assert.strictEqual(
+			refusedAs(() =>
+				made.act(
+					"CodeStart",
+					{ prompt: "Fix it", machine: "Studio", harness: MachineHarness.literals[0] },
+					forBen,
+				),
+			),
+			"NotFound",
+		)
+	})
+})

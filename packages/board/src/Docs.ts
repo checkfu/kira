@@ -12,7 +12,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing, prefixHere } from "./Issues.ts"
-import { Id, Kind, Title } from "./Values.ts"
+import { Id, Kind, ownWork, Title } from "./Values.ts"
 import { compared, countsOf } from "./VersionDiff.ts"
 import type { Actor } from "./Values.ts"
 
@@ -261,11 +261,10 @@ const ONLY_SUGGESTS =
 const madeOf = (sql: Sql, id: string) =>
 	rows(
 		sql,
-		Schema.Struct({ by: Schema.String, at: Schema.Int }),
-		"SELECT by, at FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' ORDER BY seq LIMIT 1",
+		Schema.Struct({ by: Schema.String, for: Schema.NullOr(Schema.String), at: Schema.Int }),
+		"SELECT by, on_behalf AS for, at FROM changes WHERE type = 'doc' AND record = ? AND field = 'created' ORDER BY seq LIMIT 1",
 		id,
 	)[0]
-const madeBy = (sql: Sql, id: string): string | undefined => madeOf(sql, id)?.by
 
 const DAY = 24 * 60 * 60_000
 
@@ -305,7 +304,8 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 	const made = madeOf(sql, id)
 	return (
 		actor.outside !== true &&
-		made?.by === actor.by &&
+		made !== undefined &&
+		ownWork(made, actor) &&
 		Math.floor(made.at / DAY) === Math.floor(actor.at / DAY) &&
 		// one indexed look: the person-made lines of a doc's text (changes_person_body)
 		!any(
@@ -420,6 +420,19 @@ export const docType = (sql: Sql): RecordType => ({
 	// suggests. And a bot its person doesn't trust changes nothing else of a doc it didn't make.
 	mayChange: (record, actor, field) => {
 		const id = String(record["id"])
+		// a shared bot's memory is its person's: in a teammate's chat it keeps nothing there
+		const memory = memoryOf(sql, id)
+		if (
+			memory !== null &&
+			actor.by === memory &&
+			actor.for !== null &&
+			!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", memory, actor.for)
+		) {
+			throw refusal(
+				"NotYours",
+				"A shared bot's memory is its person's: it keeps nothing there for you.",
+			)
+		}
 		if (
 			(field === "home" || field === "project" || field === "archived") &&
 			memoryOf(sql, id) !== null
@@ -429,7 +442,8 @@ export const docType = (sql: Sql): RecordType => ({
 		if (field === "body" && !writesDirectly(sql, id, actor)) {
 			throw refusal("NotAllowedHere", ONLY_SUGGESTS)
 		}
-		if (actor.untrusted === true && madeBy(sql, id) !== actor.by) {
+		const made = madeOf(sql, id)
+		if (actor.untrusted === true && (made === undefined || !ownWork(made, actor))) {
 			throw refusal(
 				"NotYours",
 				"A bot its person doesn't trust changes only the docs it made. Its person can trust it in Bots, Connected, or make this change themselves.",

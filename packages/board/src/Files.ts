@@ -3,7 +3,7 @@ import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Id } from "./Values.ts"
+import { Id, ownWork } from "./Values.ts"
 import { readable, readerOf } from "./Channels.ts"
 import type { Actor } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
@@ -67,9 +67,15 @@ export const File = Schema.Struct({
 })
 export type File = typeof File.Type
 
-const FileRow = Schema.Struct({ ...File.fields, archived: Flag, blob: Schema.String })
+const FileRow = Schema.Struct({
+	...File.fields,
+	archived: Flag,
+	blob: Schema.String,
+	/** The person a bot uploaded it for: theirs to attach while it is unattached, no one else's. */
+	uploadedFor: Schema.NullOr(Schema.String),
+})
 const COLUMNS =
-	"id, name, kind, size, digest, uploader, uploaded_at AS uploadedAt, home_type AS homeType, home, archived, blob"
+	"id, name, kind, size, digest, uploader, uploaded_for AS uploadedFor, uploaded_at AS uploadedAt, home_type AS homeType, home, archived, blob"
 // a doc is a page or a design file: both carry files, a page its pictures and a design its images
 const HOME_TABLE = {
 	issue: "issues",
@@ -105,7 +111,7 @@ export const fileType = (sql: Sql): RecordType => ({
 })
 
 const shown = (row: typeof FileRow.Type): File => {
-	const { blob: _blob, ...file } = row
+	const { blob: _blob, uploadedFor: _for, ...file } = row
 	return { ...file, archived: row.archived === 1 }
 }
 
@@ -158,8 +164,8 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				throw refusal("IdTaken")
 			}
 			sql.run(
-				`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_at, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO files (id, blob, name, kind, size, digest, uploader, uploaded_for, uploaded_at, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				file.id,
 				blob,
 				file.name,
@@ -167,6 +173,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 				file.size,
 				file.digest,
 				actor.by,
+				actor.kind === "person" ? null : actor.for,
 				actor.at,
 				actor.at,
 				actor.at,
@@ -192,7 +199,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 						if (file.home !== null) {
 							throw refusal("IdTaken", "That file is already attached.")
 						}
-						if (file.uploader !== actor.by) {
+						if (!ownWork({ by: file.uploader, for: file.uploadedFor }, actor)) {
 							throw refusal("NotYours", "Only whoever uploaded a file can attach it.")
 						}
 						if (actor.at - file.uploadedAt > UPLOAD_LASTS) {
@@ -283,7 +290,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 			if (
 				row === undefined ||
 				row.archived === 1 ||
-				(row.home === null && row.uploader !== actor.by) ||
+				(row.home === null && !ownWork({ by: row.uploader, for: row.uploadedFor }, actor)) ||
 				// a file said in a direct conversation is its members' alone
 				(row.homeType === "message" &&
 					row.home !== null &&
