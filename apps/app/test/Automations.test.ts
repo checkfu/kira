@@ -3,7 +3,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { AutomationsPage } from "../src/AutomationsPage.ts"
@@ -199,6 +199,34 @@ describe("an automation's page", () => {
 				.toExist()
 			yield* page.expect(Locator.inside(send, HtmlLocator.role("alert"))).toExist()
 			yield* page.expect(Locator.text("step needs fixing")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("has one of the person's own bots draft it from plain words, in a chat", async () => {
+		const HELPER = `agent_${"d".repeat(32)}`
+		const { board, layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.hosted.make(
+					{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
+			},
+			[],
+			["a-model"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.type(HtmlLocator.label("What it should do"), "Post yesterday's new issues at 9.")
+			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Max is drafting it.")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
+			const chats = board.hosted.chats(HELPER, BEA)
+			assert.strictEqual(chats.length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
