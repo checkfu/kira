@@ -162,6 +162,7 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
 			id: String(line.seq),
 			at: line.at,
 			by: byOf(line, options.actors),
+			...(line.for === null ? {} : { for: line.for }),
 			said,
 			...(glyph === undefined ? {} : { glyph }),
 			...(line.outside === undefined ? {} : { outside: line.outside }),

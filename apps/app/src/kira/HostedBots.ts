@@ -19,6 +19,17 @@ export class HostedBots extends UiRpc.QueryService<HostedBots>()("kira/HostedBot
 	staleTime: "10 seconds",
 }) {}
 
+/** The bots teammates share with the caller, newest first: theirs to chat with, not to change. */
+export class HostedBotsShared extends UiRpc.QueryService<HostedBotsShared>()(
+	"kira/HostedBotsShared",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "HostedBotsShared",
+		staleTime: "10 seconds",
+	},
+) {}
+
 /** One bot's chats with the caller, newest first. */
 export class BotChats extends UiRpc.QueryService<BotChats>()("kira/BotChats", {
 	group: Api,
@@ -296,6 +307,7 @@ export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/R
 /** This file's services. */
 export const HostedBotsData = pipe(
 	refreshed(HostedBots),
+	and(refreshed(HostedBotsShared)),
 	and(refreshed(BotChats)),
 	and(refreshed(BotChatGet)),
 	and(held(MakeHostedBot)),

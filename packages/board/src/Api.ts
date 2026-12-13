@@ -221,6 +221,12 @@ export class HostedBots extends Rpc.make("HostedBots", {
 	error: Refused,
 }) {}
 
+/** The bots teammates share with the caller, newest first: theirs to chat with, not to change. */
+export class HostedBotsShared extends Rpc.make("HostedBotsShared", {
+	success: Schema.Array(HostedBot),
+	error: Refused,
+}) {}
+
 /** A template with what it does on its own: what a copy is given. */
 export const BotTemplateWhole = Schema.Struct({
 	...BotTemplate.fields,
@@ -1851,6 +1857,7 @@ export const Api = RpcGroup.make(
 	BotNames,
 	BotDisconnect,
 	HostedBots,
+	HostedBotsShared,
 	HostedBotMake,
 	HostedBotEdit,
 	HostedBotRemove,

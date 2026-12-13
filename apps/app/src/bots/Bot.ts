@@ -15,6 +15,8 @@ import {
 	EditHostedBot,
 	failureText,
 	HostedBots,
+	HostedBotsShared,
+	People,
 	readFailed,
 	RemoveHostedBot,
 	RetryHostedBot,
@@ -40,7 +42,8 @@ import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
-// told, or remove it. What it changed in Kira is under Sessions, like any bot's.
+// told, share it with teammates, or remove it. What it changed in Kira is under Sessions, like any
+// bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and not to change.
 
 const BotMessage = UiSchema.TaggedEnum({
 	Sent: { text: Schema.String, files: Schema.Array(Schema.String) },
@@ -64,6 +67,7 @@ const BotMessage = UiSchema.TaggedEnum({
 	CanceledEdit: {},
 	ClickedRetry: {},
 	ClickedOffer: { offered: Schema.Boolean },
+	ClickedShare: { shared: Schema.Boolean },
 	ClickedRemove: {},
 	CanceledRemove: {},
 	ConfirmedRemove: {},
@@ -165,6 +169,9 @@ export const BotHome = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
+		// the bots teammates share with the caller: one of these opens here to chat with
+		shared: { query: HostedBotsShared, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
 		// the caller's connected bots, this one among them: where its memory doc is, once it has one
 		connected: { query: Bots, args: () => ({}) },
@@ -174,9 +181,10 @@ export const BotHome = Html.component({
 }).make({
 	init: () => ({ mode: IDLE, error: null, held: [] }),
 	head: ({ props, queries }) => {
-		const bot = Option.getOrElse(AsyncResult.value(queries.bots), () => []).find(
-			(each) => each.id === props.id,
-		)
+		const bot = [
+			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
+			...Option.getOrElse(AsyncResult.value(queries.shared), () => []),
+		].find((each) => each.id === props.id)
 		return [Head.title(bot === undefined ? "Bot" : bot.name)]
 	},
 	update: ($, message) => {
@@ -244,6 +252,12 @@ export const BotHome = Html.component({
 						settledAs((reason) => BotMessage.Settled({ reason })),
 					),
 				),
+			ClickedShare: ({ shared }) =>
+				asking(mode).run(
+					EditHostedBot.make({ id: $.props.id, edit: { shared } }).pipe(
+						settledAs((reason) => BotMessage.Settled({ reason })),
+					),
+				),
 			ClickedRetry: () =>
 				asking(mode).run(
 					RetryHostedBot.make({ id: $.props.id }).pipe(
@@ -277,7 +291,12 @@ export const BotHome = Html.component({
 	},
 	view: (h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
-		const bot = bots.find((each) => each.id === h.props.id)
+		const own = bots.find((each) => each.id === h.props.id)
+		// not the reader's own: a teammate's, shared with them, to chat with and not to change
+		const theirs = Option.getOrElse(AsyncResult.value(h.queries.shared), () => []).find(
+			(each) => each.id === h.props.id,
+		)
+		const bot = own ?? theirs
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
 		if (bot === undefined) {
 			return Page(
@@ -286,7 +305,8 @@ export const BotHome = Html.component({
 				PageColumn(
 					h,
 					{ style: part.body },
-					AsyncResult.isSuccess(h.queries.bots) || readFailed(h.queries.bots)
+					(AsyncResult.isSuccess(h.queries.bots) && !AsyncResult.isInitial(h.queries.shared)) ||
+						readFailed(h.queries.bots)
 						? EmptyState(h, {
 								title: "There's no such bot",
 								hint: "It may have been removed, or it's someone else's.",
@@ -297,6 +317,11 @@ export const BotHome = Html.component({
 			)
 		}
 		const ready = bot.state === "ready"
+		const teammate = own === undefined
+		const person =
+			Option.getOrElse(AsyncResult.value(h.queries.people), () => []).find(
+				(one) => one.email === bot.owner,
+			)?.name ?? "A teammate"
 		const draft = draftOf(model.mode)
 		const memory =
 			Option.getOrElse(AsyncResult.value(h.queries.connected), () => []).find(
@@ -316,13 +341,29 @@ export const BotHome = Html.component({
 							.attrs(sx(styles.words))
 							.children(
 								h.h1.attrs(sx(styles.title)).children(bot.name),
-								h.span.attrs(sx(part.hint)).children(standingOf(bot)),
+								h.span
+									.attrs(sx(part.hint))
+									.children(teammate ? `${person}'s · ${standingOf(bot)}` : standingOf(bot)),
 							),
-						Button(h, { size: "sm", emphasis: "outline" })
-							.on("click", BotMessage.ClickedRemove())
-							.children("Remove"),
+						!teammate &&
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", BotMessage.ClickedRemove())
+								.children("Remove"),
 					),
+				// whose it is and what a teammate can do with it, before anything they might try
+				teammate &&
+					InlineNotice(h, {
+						tone: "info",
+						text: `${person} shares ${bot.name} with you. In your chats it acts for you, with the trust ${person} set for it. Its tasks, watches, automations and memory are ${person}'s, and only ${person} changes it.`,
+					}),
 				bot.state === "failed" &&
+					teammate &&
+					InlineNotice(h, {
+						tone: "danger",
+						text: `${bot.name} isn't working right now. ${person}, its person, needs to look at it.`,
+					}),
+				bot.state === "failed" &&
+					!teammate &&
 					InlineNotice(h, {
 						tone: "danger",
 						text: bot.failure ?? "The agents host couldn't make this bot.",
@@ -391,18 +432,20 @@ export const BotHome = Html.component({
 								),
 							),
 				),
-				h.section
-					.attrs({ "aria-label": "On its own", ...sx(styles.section) })
-					.children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-						Tasks(h, { key: `tasks:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-					),
-				h.section
-					.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
-					.children(
-						h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
-						Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-					),
+				!teammate &&
+					h.section
+						.attrs({ "aria-label": "On its own", ...sx(styles.section) })
+						.children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+							Tasks(h, { key: `tasks:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+						),
+				!teammate &&
+					h.section
+						.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
+						.children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
+							Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+						),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),
 					draft === null
@@ -414,11 +457,12 @@ export const BotHome = Html.component({
 											? "Nothing yet: it helps however you ask."
 											: bot.instructions,
 									),
-								h.div.attrs(sx(styles.actions)).children(
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
-										.children("Change"),
-								),
+								!teammate &&
+									h.div.attrs(sx(styles.actions)).children(
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
+											.children("Change"),
+									),
 							]
 						: [
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
@@ -439,38 +483,55 @@ export const BotHome = Html.component({
 									),
 							],
 				),
-				h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-					h.p
-						.attrs(sx(part.hint))
-						.children(
-							bot.offered
-								? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
-								: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
-						),
-					h.div.attrs(sx(styles.actions)).children(
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-pressed": bot.offered ? "true" : "false" })
-							.on("click", BotMessage.ClickedOffer({ offered: !bot.offered }))
-							.children(bot.offered ? "Stop offering" : "Offer as a template"),
-					),
-				),
-				h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
-					h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
-					h.p
-						.attrs(sx(part.hint))
-						.children(
-							memory === null
-								? `Nothing yet. ${bot.name} keeps notes of its own from one chat to the next: tell it what to remember, or what to forget.`
-								: `${bot.name} keeps notes of its own from one chat to the next. To change them, tell it what to remember or forget.`,
-						),
-					memory !== null &&
+				!teammate &&
+					h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
+						h.p
+							.attrs(sx(part.hint))
+							.children(
+								`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} Teammates' chats act for them, with this bot's trust setting, and they can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+							),
 						h.div.attrs(sx(styles.actions)).children(
-							ButtonLink(h, docHref(memory), { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-label": `Read ${bot.name}'s memory` })
-								.children("Read its memory"),
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": bot.shared ? "true" : "false" })
+								.on("click", BotMessage.ClickedShare({ shared: !bot.shared }))
+								.children(bot.shared ? "Stop sharing" : "Share with teammates"),
 						),
-				),
+					),
+				!teammate &&
+					h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
+						h.p
+							.attrs(sx(part.hint))
+							.children(
+								bot.offered
+									? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
+									: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+							),
+						h.div.attrs(sx(styles.actions)).children(
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": bot.offered ? "true" : "false" })
+								.on("click", BotMessage.ClickedOffer({ offered: !bot.offered }))
+								.children(bot.offered ? "Stop offering" : "Offer as a template"),
+						),
+					),
+				!teammate &&
+					h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
+						h.p
+							.attrs(sx(part.hint))
+							.children(
+								memory === null
+									? `Nothing yet. ${bot.name} keeps notes of its own from one chat to the next: tell it what to remember, or what to forget.`
+									: `${bot.name} keeps notes of its own from one chat to the next. To change them, tell it what to remember or forget.`,
+							),
+						memory !== null &&
+							h.div.attrs(sx(styles.actions)).children(
+								ButtonLink(h, docHref(memory), { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-label": `Read ${bot.name}'s memory` })
+									.children("Read its memory"),
+							),
+					),
 				ConfirmDialog(h, {
 					key: "remove-bot",
 					open: model.mode._tag === "ConfirmingRemove",

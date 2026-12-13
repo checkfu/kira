@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { ageOf } from "../Code.ts"
 import { SHOWN } from "../CodeRows.ts"
 import type { Standing } from "../CodeRows.ts"
-import { BotChatsMine, HostedBots } from "../Kira.ts"
+import { BotChatsMine, HostedBots, HostedBotsShared, People } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "../Sidebar.ts"
@@ -19,7 +19,7 @@ import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { WorkspaceGlyph } from "../ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
 
-// The Bots sidebar: a way to make a bot, then your bots. Each bot is a row with its face, its name
+// The Bots sidebar: a way to make a bot, then your bots, then the bots teammates share with you. Each bot is a row with its face, its name
 // and what it last did; a plus beside it starts a session with it. The bot that is open shows the
 // sessions you have had with it under its name. At the foot, the pages about every bot in the
 // workspace: what they changed, what was refused, which are connected.
@@ -241,17 +241,107 @@ export const BotsSidebar = Html.component({
 	message: Schema.Never,
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
+		shared: { query: HostedBotsShared, args: () => ({}) },
 		chats: { query: BotChatsMine, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const shared = Option.getOrElse(AsyncResult.value(h.queries.shared), () => [])
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const now = nowOf(h)
 		// the open bot: the one whose page is open, or the one the open session is with
 		const open = h.props.bot ?? chats.find((chat) => chat.id === h.props.chat)?.bot ?? null
+		/** A bot's row, and the sessions under it when it is the open one. */
+		const row = ({ bot, sessions, preview, tone, at }: BotListed) =>
+			h.li
+				.key(bot.id)
+				.attrs(sx(styles.bot))
+				.children(
+					h.a
+						.attrs({
+							href: hostedBotHref(bot.id),
+							"aria-current": h.props.bot === bot.id ? "page" : undefined,
+							...sx(styles.botRow, h.props.bot === bot.id && sidebar.current),
+						})
+						.children(
+							h.span.attrs({ "aria-hidden": "true", ...sx(styles.face) }).children(bot.emoji),
+							h.span
+								.attrs(sx(styles.words))
+								.children(
+									h.span
+										.attrs(sx(styles.line))
+										.children(
+											h.span.attrs(sx(styles.name)).children(bot.name),
+											at !== null && h.span.attrs(sx(styles.age)).children(ageOf(at, now)),
+										),
+									h.span
+										.attrs(
+											sx(
+												styles.preview,
+												tone === "needs" && styles.needs,
+												tone === "bad" && styles.bad,
+											),
+										)
+										.children(preview),
+								),
+						),
+					h.a
+						.attrs({
+							href: hostedBotHref(bot.id),
+							"aria-label": `New session with ${bot.name}`,
+							title: "New session",
+							...sx(styles.plus),
+						})
+						.children(FrameIcon(h, "plus", 15)),
+					open === bot.id &&
+						sessions.length > 0 &&
+						h.ul
+							.attrs({ "aria-label": `Sessions with ${bot.name}`, ...sx(styles.sessions) })
+							.children(
+								sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
+									const stands = sessionStanding(chat)
+									return h.li.key(chat.id).children(
+										h.a
+											.attrs({
+												href: botChatHref(chat.id),
+												"aria-current": h.props.chat === chat.id ? "page" : undefined,
+												...sx(
+													sidebar.link,
+													styles.session,
+													h.props.chat === chat.id && sidebar.current,
+												),
+											})
+											.children(
+												h.span
+													.attrs(sx(styles.mark))
+													.children(
+														stands === null
+															? h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
+															: WorkspaceGlyph(h, stands.status),
+													),
+												h.span.attrs(sx(styles.title)).children(chat.title || "Session"),
+												h.span
+													.attrs(sx(styles.age))
+													.children(stands?.words ?? ageOf(chat.updatedAt, now)),
+											),
+									)
+								}),
+								sessions.length > SESSIONS_SHOWN &&
+									h.li.key(":all").children(
+										h.a
+											.attrs({
+												href: hostedBotHref(bot.id),
+												...sx(sidebar.link, styles.session),
+											})
+											.children(`All ${sessions.length} sessions`),
+									),
+							),
+				)
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),
 			sidebarLink(h, {
@@ -265,94 +355,18 @@ export const BotsSidebar = Html.component({
 				bots.length === 0 &&
 					AsyncResult.isSuccess(h.queries.bots) &&
 					h.p.attrs(sx(styles.empty)).children("No bots yet. Make one to start."),
-				h.ul.attrs(sx(styles.list)).children(
-					botsListed(bots, chats).map(({ bot, sessions, preview, tone, at }) =>
-						h.li
-							.key(bot.id)
-							.attrs(sx(styles.bot))
-							.children(
-								h.a
-									.attrs({
-										href: hostedBotHref(bot.id),
-										"aria-current": h.props.bot === bot.id ? "page" : undefined,
-										...sx(styles.botRow, h.props.bot === bot.id && sidebar.current),
-									})
-									.children(
-										h.span.attrs({ "aria-hidden": "true", ...sx(styles.face) }).children(bot.emoji),
-										h.span
-											.attrs(sx(styles.words))
-											.children(
-												h.span
-													.attrs(sx(styles.line))
-													.children(
-														h.span.attrs(sx(styles.name)).children(bot.name),
-														at !== null && h.span.attrs(sx(styles.age)).children(ageOf(at, now)),
-													),
-												h.span
-													.attrs(
-														sx(
-															styles.preview,
-															tone === "needs" && styles.needs,
-															tone === "bad" && styles.bad,
-														),
-													)
-													.children(preview),
-											),
-									),
-								h.a
-									.attrs({
-										href: hostedBotHref(bot.id),
-										"aria-label": `New session with ${bot.name}`,
-										title: "New session",
-										...sx(styles.plus),
-									})
-									.children(FrameIcon(h, "plus", 15)),
-								open === bot.id &&
-									sessions.length > 0 &&
-									h.ul
-										.attrs({ "aria-label": `Sessions with ${bot.name}`, ...sx(styles.sessions) })
-										.children(
-											sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
-												const stands = sessionStanding(chat)
-												return h.li.key(chat.id).children(
-													h.a
-														.attrs({
-															href: botChatHref(chat.id),
-															"aria-current": h.props.chat === chat.id ? "page" : undefined,
-															...sx(
-																sidebar.link,
-																styles.session,
-																h.props.chat === chat.id && sidebar.current,
-															),
-														})
-														.children(
-															h.span
-																.attrs(sx(styles.mark))
-																.children(
-																	stands === null
-																		? h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
-																		: WorkspaceGlyph(h, stands.status),
-																),
-															h.span.attrs(sx(styles.title)).children(chat.title || "Session"),
-															h.span
-																.attrs(sx(styles.age))
-																.children(stands?.words ?? ageOf(chat.updatedAt, now)),
-														),
-												)
-											}),
-											sessions.length > SESSIONS_SHOWN &&
-												h.li.key(":all").children(
-													h.a
-														.attrs({
-															href: hostedBotHref(bot.id),
-															...sx(sidebar.link, styles.session),
-														})
-														.children(`All ${sessions.length} sessions`),
-												),
-										),
-							),
+				h.ul.attrs(sx(styles.list)).children(botsListed(bots, chats).map(row)),
+				// a teammate's bot is theirs to change: here to chat with, under whose it is
+				shared.length > 0 && h.h3.attrs(sx(sidebar.groupName)).children("Shared with you"),
+				shared.length > 0 &&
+					h.ul.attrs({ "aria-label": "Shared with you", ...sx(styles.list) }).children(
+						botsListed(shared, chats).map((listed) =>
+							row({
+								...listed,
+								preview: `${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s · ${listed.preview}`,
+							}),
+						),
 					),
-				),
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {

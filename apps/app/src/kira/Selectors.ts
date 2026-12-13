@@ -157,8 +157,9 @@ export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
 
 /**
  * Who did a thing, as every screen says it: "Ada", or "Ada via Claude" when
- * one of the reader's own bots did it for her, or "Ada via a bot" for
- * a bot the page doesn't know.
+ * a bot the page knows did it for her, or "Ada via a bot" for a bot the page
+ * doesn't know. A bot names the person the line says it acted for: a shared
+ * bot acts for whichever teammate chats with it, not only its own person.
  */
 export const actorName = (
 	actors: ReadonlyArray<Actor>,
@@ -166,7 +167,12 @@ export const actorName = (
 ): string => {
 	const known = actors.find((actor) => actor.email === line.by)
 	if (known !== undefined) {
-		return known.via === undefined ? known.name : `${known.name} via ${known.via}`
+		if (known.via === undefined) {
+			return known.name
+		}
+		const person =
+			line.for === undefined || line.for === null ? known.name : nameOf(actors, line.for)
+		return `${person} via ${known.via}`
 	}
 	const person = nameOf(actors, line.for ?? line.by)
 	return line.kind === "agent" ? `${person} via a bot` : person

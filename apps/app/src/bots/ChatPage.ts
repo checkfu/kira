@@ -7,7 +7,15 @@ import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { isWorking, turnsOf } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
-import { BotChatGet, HostedBots, readFailed, refusedAs, RetryBotChat, settledAs } from "../Kira.ts"
+import {
+	BotChatGet,
+	HostedBots,
+	HostedBotsShared,
+	readFailed,
+	refusedAs,
+	RetryBotChat,
+	settledAs,
+} from "../Kira.ts"
 import { ApprovalCards } from "../ApprovalCards.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { botsYoursHref, hostedBotHref } from "../routes.ts"
@@ -253,6 +261,8 @@ export const BotChatPage = Html.component({
 	queries: {
 		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
 		bots: { query: HostedBots, args: () => ({}) },
+		// a teammate's chat is with a bot shared with them: its name and face are there
+		shared: { query: HostedBotsShared, args: () => ({}) },
 		// what the bot left for its person, read again after each turn that ended
 		files: {
 			query: BotChatFiles,
@@ -379,9 +389,10 @@ export const BotChatPage = Html.component({
 						: h.p.attrs(sx(styles.note)).children("Loading…"),
 				)
 			}
-			const bot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
-				(each) => each.id === chat.bot,
-			)
+			const bot = [
+				...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
+				...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
+			].find((each) => each.id === chat.bot)
 			const name = bot?.name ?? "Your bot"
 			const turns = turnsOf(model.events, model.preview)
 			// once the bot has opened its browser, its person can watch it, and take over

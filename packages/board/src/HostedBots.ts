@@ -555,7 +555,10 @@ export const makeHostedBots = (
 				BotRow,
 				`${BOT_SELECT} WHERE h.shared = 1 AND b.owner <> ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
-			).map(shownBot),
+			)
+				.map(shownBot)
+				// why the host failed it is about its person's setup, theirs to read: a teammate hears it failed
+				.map((bot) => ({ ...bot, failure: null })),
 
 		/** The bots teammates offer as templates, to anyone but their own person: newest first. */
 		templates: (person: string): ReadonlyArray<BotTemplate> =>
@@ -830,7 +833,11 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				ChatRow,
-				`${CHAT_SELECT} WHERE bot = ? AND owner = ? ORDER BY updated_at DESC, id LIMIT 200`,
+				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
+				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2
+				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
+					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1))
+				ORDER BY updated_at DESC, id LIMIT 200`,
 				bot,
 				emailOf(person),
 			).map(shownChat),
