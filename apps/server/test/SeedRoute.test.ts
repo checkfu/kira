@@ -57,6 +57,24 @@ describe("seeding an empty workspace from its bucket", () => {
 		}),
 	)
 
+	it.effect("says it restored when only taking the backup away failed", () =>
+		Effect.gen(function* () {
+			const board = makeBoard(memory())
+			const held = new Map([[SEED_KEY, backupText()]])
+			const seed = makeSeedRoute(board, {
+				...bucketOf(held),
+				delete: () => Effect.fail("the bucket would not delete"),
+			})
+			// the workspace was restored: saying it could not be read would be untrue
+			assert.strictEqual((yield* seed).status, 200)
+			assert.strictEqual(board.issues.list({}, { take: 10 }).entries[0]?.title, "Carried over")
+			// the backup is still there, and is not restored into a workspace that now holds something
+			assert.isTrue(held.has(SEED_KEY))
+			assert.notStrictEqual((yield* seed).status, 200)
+			assert.strictEqual(board.issues.list({}, { take: 10 }).entries.length, 1)
+		}),
+	)
+
 	it.effect("does nothing to a workspace that holds something, and keeps what it holds", () =>
 		Effect.gen(function* () {
 			const board = makeBoard(memory())

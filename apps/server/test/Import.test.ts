@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, AGENT_HEADER } from "@kira/board/Handlers"
 import { rows } from "@kira/board/Sql"
 import type { Sql } from "@kira/board/Sql"
@@ -18,7 +19,7 @@ import { makeImportRoutes } from "../src/ImportRoutes.ts"
 import { makeRowsImport } from "../src/RowsImport.ts"
 import { chatSource } from "../src/ChatExport.ts"
 import { githubApi } from "../src/GitHubApi.ts"
-import { workspaceSource } from "../src/WorkspaceExport.ts"
+import { UploadUnread, workspaceSource } from "../src/WorkspaceExport.ts"
 import { zipOf } from "./zipOf.ts"
 
 const ADA = "ada@example.com"
@@ -824,6 +825,89 @@ describe("rows for a table, from the person's own upload", () => {
 				board.undoGroups.run({ import: "i1", batch: 1 }, person(ADA, 200), "k-undo")
 				assert.strictEqual(board.tables.get("t1")?.rows, 1500)
 			}),
+	)
+
+	it.effect(
+		"waits and reads again when its upload cannot be read, and ends only at the third in a row",
+		() =>
+			Effect.gen(function* () {
+				const { board, start, store, uploads } = withRows(many(1500))
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, body), 200)
+				let down = 0
+				const job = makeRowsImport(board, store, {
+					blobOf: (file) => board.imports.heldBlob(file),
+					read: (blob) => {
+						if (down > 0) {
+							down -= 1
+							return Effect.fail(new UploadUnread())
+						}
+						return Effect.succeed(uploads.get(blob) ?? null)
+					},
+				})
+				assert.strictEqual((yield* job.step("i1", 100))._tag, "Now")
+				// the bucket fails twice: the import waits each time and is still running
+				down = 2
+				assert.deepStrictEqual(yield* job.step("i1", 101), { _tag: "After", ms: 30_000 })
+				assert.deepStrictEqual(yield* job.step("i1", 102), { _tag: "After", ms: 120_000 })
+				assert.deepStrictEqual(
+					[board.imports.get("i1")?.state, board.imports.get("i1")?.done],
+					["running", 1000],
+				)
+				// it reads again and finishes: the failures before are forgotten
+				assert.strictEqual((yield* job.step("i1", 103))._tag, "Idle")
+				assert.deepStrictEqual(
+					[board.imports.get("i1")?.state, board.tables.get("t1")?.rows],
+					["done", 1500],
+				)
+			}),
+	)
+
+	it.effect(
+		"ends when its upload cannot be read three times in a row, keeping the rows before",
+		() =>
+			Effect.gen(function* () {
+				const { board, start, store, uploads } = withRows(many(1500))
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, body), 200)
+				let down = false
+				const job = makeRowsImport(board, store, {
+					blobOf: (file) => board.imports.heldBlob(file),
+					read: (blob) =>
+						down ? Effect.fail(new UploadUnread()) : Effect.succeed(uploads.get(blob) ?? null),
+				})
+				assert.strictEqual((yield* job.step("i1", 100))._tag, "Now")
+				down = true
+				assert.strictEqual((yield* job.step("i1", 101))._tag, "After")
+				assert.strictEqual((yield* job.step("i1", 102))._tag, "After")
+				assert.strictEqual((yield* job.step("i1", 103))._tag, "Idle")
+				assert.deepStrictEqual(
+					[board.imports.get("i1")?.state, board.tables.get("t1")?.rows],
+					["failed", 1000],
+				)
+			}),
+	)
+
+	it.effect("does not blame the file when the board itself could not write a batch", () =>
+		Effect.gen(function* () {
+			const { board, start, store, uploads } = withRows(many(10))
+			assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, body), 200)
+			const broken: Board = {
+				...board,
+				tables: {
+					...board.tables,
+					addBatch: () => {
+						throw new TypeError("the disk is full")
+					},
+				},
+			}
+			const job = makeRowsImport(broken, store, {
+				blobOf: (file) => board.imports.heldBlob(file),
+				read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+			})
+			assert.strictEqual((yield* job.step("i1", 100))._tag, "Idle")
+			const ended = board.imports.get("i1")
+			assert.strictEqual(ended?.state, "failed")
+			assert.strictEqual(ended?.why, "Some rows couldn't be written. The rows before it stay.")
+		}),
 	)
 
 	it.effect("refuses a file with a bad row whole, naming it, and writes nothing", () =>
