@@ -523,6 +523,8 @@ describe("the server's answers", () => {
 				),
 				RunDry: refusedTag(api.AutomationRunNow({ id: "a1", key: "rd", dry: true }, CLAUDE)),
 				RetryRun: refusedTag(api.AutomationRunRetry({ was: "a1.1", key: "rr" }, CLAUDE)),
+				StopRun: refusedTag(api.AutomationRunStop({ run: "a1.1", key: "sr" }, CLAUDE)),
+				ReadRunSteps: refusedTag(api.AutomationRunTrace({ run: "a1.1" }, CLAUDE)),
 				PauseAutomations: refusedTag(api.AutomationsPause({ paused: true, key: "pa" }, CLAUDE)),
 				MakeAutomationHook: refusedTag(api.AutomationHookMake({ id: "auto_x", key: "mh" }, CLAUDE)),
 				MakeBot: refusedTag(

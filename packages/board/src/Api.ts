@@ -52,6 +52,8 @@ import {
 	DraftSaved,
 	NewAutomation,
 	Policies,
+	RunListed,
+	TraceStep,
 } from "./Automations.ts"
 import { ChartAnswered, Dashboard, DashboardField, NewDashboard } from "./Dashboards.ts"
 import { Answer, Question } from "./Questions.ts"
@@ -1117,6 +1119,27 @@ export class AutomationRunRetry extends Rpc.make("AutomationRunRetry", {
 	error: Refused,
 }) {}
 
+/** Every automation's runs going, then the newest ended: the workspace's runs list. */
+export class AutomationRunsListed extends Rpc.make("AutomationRunsListed", {
+	payload: {},
+	success: Schema.Array(RunListed),
+	error: Refused,
+}) {}
+
+/** A run's steps as Checkfu ran them, read through Kira: a person's read alone. */
+export class AutomationRunTrace extends Rpc.make("AutomationRunTrace", {
+	payload: { run: Schema.String },
+	success: Schema.Struct({ steps: Schema.Array(TraceStep) }),
+	error: Refused,
+}) {}
+
+/** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
+export class AutomationRunStop extends Rpc.make("AutomationRunStop", {
+	payload: { run: Schema.String, key: Key },
+	success: Schema.Struct({}),
+	error: Refused,
+}) {}
+
 /** Makes an automation, off and with no draft. A person or a bot. */
 export class AutomationCreate extends Rpc.make("AutomationCreate", {
 	payload: { automation: NewAutomation, key: Key },
@@ -1645,6 +1668,9 @@ export const Api = RpcGroup.make(
 	AutomationsPaused,
 	AutomationsPause,
 	AutomationRunRetry,
+	AutomationRunStop,
+	AutomationRunTrace,
+	AutomationRunsListed,
 	QuestionAsk,
 	TableList,
 	TableGet,

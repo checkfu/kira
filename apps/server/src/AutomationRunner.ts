@@ -1,4 +1,5 @@
-import type { DryStep, EndedHow } from "@kira/board/Automations"
+import { shownOutput } from "@kira/board/AutomationGraph"
+import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -74,6 +75,13 @@ export const dryResult = (run: CheckfuRun): ReadonlyArray<DryStep> =>
 			onSome: (output) => [{ step: step.node, would: output.would_send ?? null }],
 		}),
 	)
+/** A run's steps as a person reads them: what went wrong at each, and what it gave back, shown safely. */
+export const traceOf = (run: CheckfuRun): ReadonlyArray<TraceStep> =>
+	run.steps.map((step) => ({
+		step: step.node,
+		failed: step.error?.message ?? null,
+		output: step.output === undefined ? null : shownOutput(step.output),
+	}))
 /** The step a run failed at: the last one that says what went wrong. */
 export const failedStep = (run: CheckfuRun): string | undefined =>
 	run.steps.findLast((step) => step.error !== undefined)?.node
@@ -188,17 +196,18 @@ export const makeAutomationRunner = (
 		}
 		const following = board.automations.work()
 		for (const going of following.follow) {
-			// turned off, or every automation paused: it stops, and a stop is not counted as an error
-			if (!going.on || following.paused) {
+			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
+			// counted as an error
+			if (!going.on || following.paused || going.stopBy !== null) {
 				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
 				if (stopped._tag === "Success") {
-					// turned off, it is stopped as before; paused, it is stopped for the person who paused
+					// stopped by a person, for them; turned off, as before; paused, for the person who paused
 					board.automations.ended(
 						going.run,
 						"stopped",
 						0,
 						now(),
-						going.on ? (following.pausedBy ?? undefined) : undefined,
+						going.stopBy ?? (going.on ? (following.pausedBy ?? undefined) : undefined),
 					)
 				}
 				continue

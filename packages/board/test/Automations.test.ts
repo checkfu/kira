@@ -478,7 +478,7 @@ describe("running on Checkfu", () => {
 		const going = made.automations.work()
 		assert.deepStrictEqual(going.start, [])
 		assert.deepStrictEqual(going.follow, [
-			{ run: "a1.1", checkfuRun: "run_1", budget: 200, on: true },
+			{ run: "a1.1", checkfuRun: "run_1", budget: 200, on: true, stopBy: null },
 		])
 		made.automations.mirrored("a1.1", { waitingOn: "approve", spent: 3 }, 31)
 		assert.strictEqual(made.automations.run("a1.1")?.state, "waiting")
@@ -1037,5 +1037,73 @@ describe("what automations told people before their notices were notices", () =>
 			30,
 		)
 		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
+	})
+})
+
+describe("a person stopping a run", () => {
+	it("ends one queued now, and has the runner stop one going, for them and counted as no error", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		manual(made, "k1", 20)
+		manual(made, "k2", 21)
+		made.automations.started("a1.1", "run_1", 30)
+		// queued: it ends at once
+		made.automations.stop("a1.2", ada(31), "s2")
+		assert.deepStrictEqual(
+			[made.automations.run("a1.2")?.state, made.automations.run("a1.2")?.endedHow],
+			["ended", "stopped"],
+		)
+		// going: the runner is told to stop it, for Ada
+		made.automations.stop("a1.1", ada(32), "s1")
+		assert.deepStrictEqual(made.automations.work().follow, [
+			{ run: "a1.1", checkfuRun: "run_1", budget: 200, on: true, stopBy: ADA },
+		])
+		// sent again with its key, it is the same stop; with another, it is refused
+		made.automations.stop("a1.1", ada(33), "s1")
+		refused("NotAllowedHere", () => made.automations.stop("a1.1", ada(34), "s3"))
+		made.automations.ended("a1.1", "stopped", 0, 40, ADA)
+		assert.strictEqual(made.automations.get("a1")?.errorsInRow, 0)
+		refused("NotAllowedHere", () => made.automations.stop("a1.1", ada(41), "s4"))
+	})
+
+	it("is a person's alone", () => {
+		const made = on()
+		manual(made, "k1", 20)
+		refused("PeopleOnly", () => made.automations.stop("a1.1", claude(21), "s1"))
+	})
+})
+
+describe("a run's steps", () => {
+	it("are read through Kira by a person once it has started", () => {
+		const made = on()
+		manual(made, "k1", 20)
+		refused("NotAllowedHere", () => made.automations.traced("a1.1", ada(21)))
+		refused("PeopleOnly", () => made.automations.traced("a1.1", claude(21)))
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		made.automations.started("a1.1", "run_1", 30)
+		assert.strictEqual(made.automations.traced("a1.1", ada(31)), "run_1")
+		refused("NotFound", () => made.automations.traced("a1.9", ada(31)))
+	})
+})
+
+describe("every automation's runs", () => {
+	it("lists those going first, the oldest first, then the ended ones, the newest first", () => {
+		const made = on()
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		manual(made, "k1", 20)
+		manual(made, "k2", 21)
+		manual(made, "k3", 22)
+		made.automations.started("a1.1", "run_1", 30)
+		made.automations.ended("a1.1", "done", 5, 40)
+		made.automations.started("a1.2", "run_2", 41)
+		made.automations.mirrored("a1.2", { waitingOn: "approve", spent: 3 }, 42)
+		assert.deepStrictEqual(
+			made.automations.runsListed().map((run) => [run.id, run.state, run.waitingOn, run.title]),
+			[
+				["a1.2", "waiting", "approve", "Triage new issues"],
+				["a1.3", "queued", null, "Triage new issues"],
+				["a1.1", "ended", null, "Triage new issues"],
+			],
+		)
 	})
 })

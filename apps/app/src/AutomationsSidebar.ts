@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AutomationsOf, liveProjectsOf, Projects } from "./Kira.ts"
-import { automationHref, automationsHref } from "./routes.ts"
+import { automationHref, automationRunsHref, automationsHref } from "./routes.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -36,6 +36,8 @@ export const AutomationsSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		/** the list is open */
 		list: Schema.Boolean,
+		/** every automation's runs are open */
+		runs: Schema.Boolean,
 	}),
 	model: Schema.Struct({}),
 	message: UiSchema.TaggedEnum({ Noop: {} }),
@@ -84,6 +86,12 @@ export const AutomationsSidebar = Html.component({
 				current: props.list,
 				icon: "flow",
 				label: "All automations",
+			}),
+			sidebarLink(h, {
+				href: automationRunsHref(),
+				current: props.runs,
+				icon: "activity",
+				label: "Runs",
 			}),
 			automations.length === 0 && AsyncResult.isSuccess(h.queries.automations)
 				? h.p.attrs(sx(styles.empty)).children("No automations yet.")
