@@ -64,7 +64,14 @@ import {
 	RereadCanvas,
 	Thread,
 	failureText,
+	NOTHING_TO_REDO,
+	redoToast,
+	undoChange,
+	undoLast,
+	undoToast,
 } from "../Kira.ts"
+import type { UndoSettled } from "../Kira.ts"
+import { afterStep, cleared, NO_STEPS, redoStep, Steps, undoStep } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
 import { Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
@@ -137,6 +144,20 @@ import {
 	widened,
 	stays,
 } from "./Layers.ts"
+
+// an undo's or a redo's answer, as the page hears it
+const steppedBy = (
+	by: "undo" | "redo",
+	from: number | null,
+	{ reason, left, line }: typeof UndoSettled.Type,
+) =>
+	DesignPageMessage.Stepped({
+		by,
+		from,
+		reason,
+		...(left === undefined ? {} : { left }),
+		...(line === undefined ? {} : { line }),
+	})
 
 // A design file's page: its pages and layers at the left, the canvas, and the selected
 // layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
@@ -240,6 +261,8 @@ const DesignPageMade = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** a layer was carried and stayed where it was: the canvas says why until the next press */
 		stacked: Schema.Boolean,
+		/** the lines ⌘Z and ⌘⇧Z go by on this visit: see Steps.ts */
+		steps: Steps,
 	}),
 	message: DesignPageMessage,
 	queries: {
@@ -262,6 +285,10 @@ const DesignPageMade = Html.component({
 				message: DesignPageMessage.PressedTool({ kind }),
 			})),
 			{ key: "p", message: DesignPageMessage.ToggledPen() },
+			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
+			// rows match in order and a row without shift takes it too: redo's goes first
+			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
+			{ key: "z", mod: true, message: DesignPageMessage.PressedUndo() },
 		]),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
@@ -308,6 +335,7 @@ const DesignPageMade = Html.component({
 		camera: FIRST_VIEW,
 		error: null,
 		stacked: false,
+		steps: NO_STEPS,
 	}),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
@@ -414,7 +442,7 @@ const DesignPageMade = Html.component({
 			]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
 		}
 		const edit = (changes: ReadonlyArray<Change>) =>
-			$.evolve({ error: null }).run(
+			$.evolve({ error: null, steps: cleared }).run(
 				EditCanvas.make({ id: $.props.id, changes }).pipe(
 					Command.match({
 						onSuccess: (outcomes) => {
@@ -503,7 +531,7 @@ const DesignPageMade = Html.component({
 		// the frame a new layer goes in: the selected frame, or the one the selected layer is in
 		const frameOf = () => holderFor(layers, selected)
 		const added = (layer: Parameters<typeof AddLayer.make>[0]) =>
-			$.evolve({ error: null }).run(
+			$.evolve({ error: null, steps: cleared }).run(
 				AddLayer.make(layer).pipe(
 					Command.match({
 						onSuccess: (done) =>
@@ -519,7 +547,7 @@ const DesignPageMade = Html.component({
 			)
 		// HTML drawn at the end of a frame or of the page shown; what it draws is then selected
 		const paste = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
-			$.evolve({ error: null }).run(pasting(home, html))
+			$.evolve({ error: null, steps: cleared }).run(pasting(home, html))
 		const pasting = (home: { readonly parent: string } | { readonly page: string }, html: string) =>
 			PasteCanvas.make({ id: $.props.id, home, html }).pipe(
 				Command.match({
@@ -639,7 +667,7 @@ const DesignPageMade = Html.component({
 				selected === undefined ? undefined : grouped(layers, [selected.id, ...alsoOf($.model)])
 			return grouping === undefined || readFile($.queries)?.archived === true
 				? $.model
-				: $.evolve({ error: null }).run(
+				: $.evolve({ error: null, steps: cleared }).run(
 						GroupLayers.make({
 							id: $.props.id,
 							home: grouping.home,
@@ -1372,7 +1400,12 @@ const DesignPageMade = Html.component({
 				}
 				const at = pages.indexOf(page)
 				const next = pages[at === 0 ? 1 : at - 1]
-				return $.evolve({ page: next?.id ?? null, selected: null, error: null }).run(
+				return $.evolve({
+					page: next?.id ?? null,
+					selected: null,
+					error: null,
+					steps: cleared,
+				}).run(
 					EditCanvas.make({
 						id: $.props.id,
 						changes: [{ _tag: "SetPage", page: page.id, slot: "deleted", value: "1" }],
@@ -1499,6 +1532,7 @@ const DesignPageMade = Html.component({
 					picking: null,
 					tint: null,
 					mode: (mode) => (mode._tag === "Typing" ? Mode.Idle() : mode),
+					steps: cleared,
 				}).run(
 					RestoreCanvas.make({ id: $.props.id, mark }).pipe(
 						Command.match({
@@ -1509,7 +1543,7 @@ const DesignPageMade = Html.component({
 				),
 			ClickedAddPage: () => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
-				return $.evolve({ error: null }).run(
+				return $.evolve({ error: null, steps: cleared }).run(
 					AddPage.make({
 						id: $.props.id,
 						name: `Page ${pages.length + 1}`,
@@ -1836,6 +1870,38 @@ const DesignPageMade = Html.component({
 			// a refused color is no longer shown
 			Edited: ({ reason }) =>
 				$.evolve(reason === null ? { error: null } : { error: reason, tint: null, sizing: null }),
+			PressedUndo: () => {
+				const step = undoStep($.model.steps)
+				if ($.model.steps.busy || step._tag === "None") {
+					return $.model
+				}
+				const from = step._tag === "Line" ? step.seq : null
+				const busy = $.evolve({ steps: (steps) => ({ ...steps, busy: true }) })
+				const heard = Command.map((settled: typeof UndoSettled.Type) =>
+					steppedBy("undo", from, settled),
+				)
+				// a redo is taken back by its line, as the board's latest change walks past it
+				return step._tag === "Line"
+					? busy.run(undoChange(step.seq).pipe(heard))
+					: busy.run(undoLast().pipe(heard))
+			},
+			PressedRedo: () => {
+				const step = redoStep($.model.steps)
+				if ($.model.steps.busy) {
+					return $.model
+				}
+				return step._tag === "Line"
+					? $.evolve({ steps: (steps) => ({ ...steps, busy: true }) }).run(
+							undoChange(step.seq).pipe(
+								Command.map((settled) => steppedBy("redo", step.seq, settled)),
+							),
+						)
+					: $.set($.model).send(ToastProvider, showToast(NOTHING_TO_REDO))
+			},
+			Stepped: ({ by, from, reason, left, line }) =>
+				$.evolve({
+					steps: (steps) => afterStep(steps, { by, from, done: reason === null, line }),
+				}).send(ToastProvider, showToast((by === "undo" ? undoToast : redoToast)(reason, left))),
 		})
 	},
 	head: ({ queries }) => [

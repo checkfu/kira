@@ -13,6 +13,13 @@ const UndoKeyMessage = UiSchema.TaggedEnum({
 	Settled: { reason: Schema.NullOr(Schema.String), left: Schema.optional(Schema.Int) },
 })
 
+/**
+ * Whether the workspace's undo key listens on a route: a whiteboard takes back its own steps, and
+ * a design's page keeps its undo and redo lines (design/Steps.ts), so the keys are theirs there.
+ */
+export const workspaceUndoOn = (route: string): boolean =>
+	route !== "Whiteboard" && route !== "Design"
+
 /** Listens for the undo key. It shows nothing. */
 export const UndoKey = Html.component({
 	name: "UndoKey",

@@ -28,11 +28,17 @@ export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
 	reason: Schema.NullOr(Schema.String),
 	/** a doc's blocks the undo left as they are, changed by someone since */
 	left: Schema.optional(Schema.Int),
+	/** the line the undo wrote, when the board named it: undoing it is the redo */
+	line: Schema.optional(Schema.Int),
 })
 
 const undone = Command.match({
-	onSuccess: ({ left }: typeof Undone.Type) =>
-		UndoSettled.make({ reason: null, ...(left === undefined ? {} : { left }) }),
+	onSuccess: ({ left, line }: typeof Undone.Type) =>
+		UndoSettled.make({
+			reason: null,
+			...(left === undefined ? {} : { left }),
+			...(line === undefined ? {} : { line }),
+		}),
 	onFailure: (failure: typeof Failure.Type) => UndoSettled.make({ reason: failureText(failure) }),
 })
 
@@ -59,6 +65,20 @@ export const undoToast = (reason: string | null, left?: number) => ({
 	...((reason ?? leftWords(left)) === null ? {} : { description: reason ?? leftWords(left) ?? "" }),
 	variant: reason === null ? ("success" as const) : ("danger" as const),
 })
+
+/** The toast after a redo, as after an undo: done (and what it left alone), or why it couldn't be. */
+export const redoToast = (reason: string | null, left?: number) => ({
+	...undoToast(reason, left),
+	title: reason === null ? "Redone" : "Couldn't redo",
+})
+
+/** ⌘⇧Z with nothing undone on this page to put back. */
+export const NOTHING_TO_REDO = {
+	id: "undo",
+	title: "Nothing to redo",
+	description: "Redo puts back what Undo took back on this page.",
+	variant: "neutral" as const,
+}
 
 export const describeIssue = (request: string, shown: DetailedIssue, description: string) =>
 	EditIssue.make({
