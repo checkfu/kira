@@ -78,9 +78,13 @@ describe("a whiteboard's canvas", () => {
 			}
 			yield* page.expect(tool(/^Diamond/u)).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "More tools" })).toExist()
-			// wide again: every tool in the bar
+			// a tool alone opens no look on a phone, where it would cover the top of the board
+			yield* page.click(tool(/^Rectangle/u))
+			yield* page.expect(HtmlLocator.role("group", { name: "Style" })).toBeAbsent()
+			// wide again: every tool in the bar, and the look of what the tool draws
 			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: false })
 			yield* page.expect(tool(/^Diamond/u)).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Style" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
