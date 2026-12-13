@@ -1171,8 +1171,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
  */
 export const TypeWords = Mount.makeStream(
 	"DesignStage.TypeWords",
-	{ args: { layer: Schema.String } },
-	(node: HTMLElement, { layer }) =>
+	{ args: { layer: Schema.String, held: Schema.Boolean } },
+	(node: HTMLElement, { layer, held }) =>
 		Stream.callback<StageMessage>((queue) => {
 			const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 			return Effect.acquireRelease(
@@ -1193,7 +1193,14 @@ export const TypeWords = Mount.makeStream(
 					node.addEventListener("keydown", onKey)
 					node.addEventListener("blur", onBlur)
 					node.focus()
-					globalThis.getSelection()?.selectAllChildren(node)
+					// words typed before it opened are kept, and go on after; else its words are picked
+					const selection = globalThis.getSelection()
+					if (held) {
+						selection?.selectAllChildren(node)
+						selection?.collapseToEnd()
+					} else {
+						selection?.selectAllChildren(node)
+					}
 					return () => {
 						node.removeEventListener("keydown", onKey)
 						node.removeEventListener("blur", onBlur)
@@ -1465,6 +1472,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly also: ReadonlySet<string>
 		/** the text whose words are being typed in place */
 		readonly typing: string | null
+		/** what was typed for that text before it was made: it opens with these words, the caret after */
+		readonly held?: string
 		/** where a layer being dragged would go, in the stage's own pixels */
 		readonly drop: Box | null
 		/** the selected layer as HTML, for a copy or a cut; null when nothing is selected */
@@ -1544,9 +1553,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								contenteditable: "plaintext-only",
 								...sx(styles.picked, styles.typing),
 							})
-							.onMount(TypeWords({ layer: layer.id }).pipe(Mount.map(options.to)))
+							.onMount(
+								TypeWords({ layer: layer.id, held: (options.held ?? "") !== "" }).pipe(
+									Mount.map(options.to),
+								),
+							)
 							.style(styled(layer))
-							.children(layer.content)
+							.children((options.held ?? "") === "" ? layer.content : options.held)
 					: element.style(styled(layer)).children(layer.content)
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
