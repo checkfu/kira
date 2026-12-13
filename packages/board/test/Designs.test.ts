@@ -50,6 +50,9 @@ const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
 	seen: new Set(),
 })
 
+/** A layer's styles, as the engine holds them. */
+const styled = (entries: ReadonlyArray<readonly [string, string]>) => new Map(entries)
+
 /** A text taking a text style, or none. */
 const use = (id: string, layer: string, value: string): Op => ({
 	id,
@@ -735,8 +738,8 @@ describe("a design file", () => {
 					undone,
 				})),
 				[
-					{ bot: BOT, forPerson: ADA, at: 40, what: "Changed frame", undone: false },
-					{ bot: BOT, forPerson: ADA, at: 30, what: "Added text", undone: false },
+					{ bot: BOT, forPerson: ADA, at: 40, what: "A frame recoloured", undone: false },
+					{ bot: BOT, forPerson: ADA, at: 30, what: "A text added", undone: false },
 				],
 			)
 			// seen up to the older one: the newer stays
@@ -779,12 +782,62 @@ describe("a design file", () => {
 				layer("c", "Old", { deleted: true }),
 				...["One", "Two", "Three", "Four"].map((name) => layer(name, name)),
 			])
+			// once "Added One, Two, Three and 1 more · deleted Old · changed Hero"
 			assert.strictEqual(
 				editWords(was, now),
-				"Added One, Two, Three and 1 more · deleted Old · changed Hero",
+				"One, Two, Three and 1 more added · Old deleted · Hero moved",
 			)
 			assert.strictEqual(editWords(undefined, now), "An edit")
 			assert.strictEqual(editWords(was, was), "An edit")
+		})
+
+		it("says what became of each layer in a designer's words, those changed alike together", () => {
+			const was = canvas([
+				layer("a", "Hero"),
+				layer("b", "Card", { styles: styled([["color", "red"]]) }),
+				layer("c", "Title", { styles: styled([["color", "red"]]) }),
+				layer("d", "", { kind: "text", content: "Hi" }),
+				layer("e", "Badge"),
+				layer("f", "Photo", { styles: styled([["width", "10px"]]) }),
+			])
+			const now = canvas([
+				// the frame it sits in, and its colour
+				layer("a", "Hero"),
+				layer("b", "Card", { parent: "a", styles: styled([["color", "blue"]]) }),
+				layer("c", "Title", {
+					styles: styled([
+						["color", "blue"],
+						["margin-top", "4px"],
+					]),
+				}),
+				// a text's words, said of a text with no name
+				layer("d", "", { kind: "text", content: "Hello" }),
+				// hidden: neither moved, sized nor coloured
+				layer("e", "Badge", { hidden: true }),
+				layer("f", "Photo", {
+					styles: styled([
+						["width", "20px"],
+						["min-height", "4px"],
+					]),
+				}),
+			])
+			assert.strictEqual(
+				editWords(was, now),
+				"Card and Title moved and recoloured · Photo resized · a text reworded · Badge changed",
+			)
+			// a layer that is gone, and one deleted then brought back
+			const back = canvas([
+				layer("a", "Hero", { deleted: true }),
+				layer("b", "Card", { styles: styled([["color", "red"]]), deleted: true }),
+			])
+			assert.strictEqual(
+				editWords(back, canvas([layer("a", "Hero"), layer("b", "Card", { deleted: true })])),
+				"Hero added",
+			)
+			assert.strictEqual(
+				editWords(was, canvas([layer("a", "Hero", { deleted: true })])),
+				"Hero deleted",
+			)
 		})
 	})
 
