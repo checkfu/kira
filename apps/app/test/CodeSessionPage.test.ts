@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { startFailedWords } from "@kira/board/CodeSessions"
+import { carryOnPreface } from "../src/CodeCarryOn.ts"
 import { EndCode, RetryCode, saidBy, SendCode, turnsOf } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -392,7 +393,7 @@ describe("A hosted session's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toExist()
 			yield* page
 				.expect(HtmlLocator.role("status", { name: "Ended" }))
-				.toHaveText(/stays here\. Start a new sessionReviewedUndo$/u)
+				.toHaveText(/stays here\. Carry on in a new session · Start a new sessionReviewedUndo$/u)
 			assert.isTrue(board.code.get("code_one")?.reviewed)
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
@@ -410,6 +411,61 @@ describe("A hosted session's page", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([theirs.layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("offers its owner a way to carry an ended session on, and nobody else; and links back from one that carries on", async () => {
+		const carry = HtmlLocator.role("link", { name: "Carry on in a new session" })
+		for (const owner of [BEA, ADA]) {
+			const { layer } = hosted(owner, false, "ended")
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toExist()
+				if (owner === BEA) {
+					yield* page.expect(carry).toHaveAttribute("href", "/code/after/code_one")
+				} else {
+					yield* page.expect(carry).toBeAbsent()
+				}
+				yield* page.expect(HtmlLocator.role("link", { name: /^Carries on from/u })).toBeAbsent()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+				Effect.runPromise,
+			)
+		}
+		// one still going is not carried on; one that carries another on says which
+		const { layer } = world(
+			(board) => {
+				board.code.host(
+					{
+						id: "code_one",
+						title: "Fix the login bug",
+						prompt: `Fix the login bug${carryOnPreface({
+							id: "code_zero",
+							title: "Fix the login bug",
+							endedWhy: "failed",
+							branch: null,
+							pull: null,
+						})}`,
+						model: "sonnet",
+					},
+					person(BEA, Date.now()),
+					"s1",
+				)
+				board.code.attach("code_one", "cf_1", person(BEA, Date.now()), "a1")
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Carries on from Fix the login bug" }))
+				.toHaveAttribute("href", "/code/code_zero")
+			yield* page.expect(carry).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
 			Effect.runPromise,
 		)
 	})

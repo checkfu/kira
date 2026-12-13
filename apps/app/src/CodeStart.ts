@@ -186,6 +186,21 @@ export const StartIssue = Schema.Struct({
 })
 export type StartIssue = typeof StartIssue.Type
 
+/** The session a new one carries on: what was asked, on which model, and what the new one is told of it. */
+export const StartAfter = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	/** the earlier session's page, for a link back to it */
+	path: Schema.String,
+	/** what its person asked it first: in the field, theirs to change */
+	asked: Schema.String,
+	/** the model it ran on; null for the host's first */
+	model: Schema.NullOr(Schema.String),
+	/** what the new session is told of it, after what is asked (CodeCarryOn.ts) */
+	preface: Schema.String,
+})
+export type StartAfter = typeof StartAfter.Type
+
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
@@ -231,6 +246,10 @@ const modelsOf = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown
 const hosted = (picked: boolean | null, models: ReadonlyArray<string>) =>
 	models.length > 0 && picked !== false
 
+/** The host's model a session starts on: the one picked while the host still runs it, or its first. */
+const modelOf = (picked: string | null, models: ReadonlyArray<string>): string | undefined =>
+	picked !== null && models.includes(picked) ? picked : models[0]
+
 /** The composer a session starts from, or that nothing starts until the agents' host is connected. */
 export const StartSession = Html.component({
 	name: "StartSession",
@@ -241,6 +260,8 @@ export const StartSession = Html.component({
 		from: Schema.NullOr(StartFrom),
 		/** The issue it works on, when it is started from one: it runs on the host, told the issue. */
 		issue: Schema.optional(Schema.NullOr(StartIssue)),
+		/** The session it carries on, when it does: it runs on the host, as that one did, told of it. */
+		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
 	// the pickers' words: Kira's, from the shell
 	reads: { locale: localeSource },
@@ -264,11 +285,12 @@ export const StartSession = Html.component({
 	},
 })
 	.make({
-		init: () => ({
+		init: ($) => ({
 			harness: "claude-code" as const,
 			machine: null,
 			host: null,
-			model: null,
+			// one that carries a session on starts on that session's model
+			model: $.props.after?.model ?? null,
 			outcome: null,
 		}),
 		update: ($, message) =>
@@ -286,21 +308,26 @@ export const StartSession = Html.component({
 				Sent: ({ text, request }) => {
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
-					// a session from an issue runs on the host, which tells it the issue
-					if (issue !== null || hosted($.model.host, models)) {
-						const model = $.model.model ?? models[0]
+					const after = $.props.after ?? null
+					// a session from an issue runs on the host, which tells it the issue; one that
+					// carries a session on runs where that one did
+					if (issue !== null || after !== null || hosted($.model.host, models)) {
+						const model = modelOf($.model.model, models)
 						return model === undefined
-							? issue === null
+							? issue === null && after === null
 								? $.model
 								: $.evolve({
 										outcome: refused(
 											request,
-											"A session from an issue runs on the agents' host, and none is set up here.",
+											issue === null
+												? "A session that carries one on runs on the agents' host, and none is set up here."
+												: "A session from an issue runs on the agents' host, and none is set up here.",
 										),
 									})
 							: $.evolve({ outcome: pending(request) }).run(
 									HostCode.make({
-										prompt: text,
+										// what it is told of the earlier session comes after what is asked
+										prompt: after === null ? text : `${text.trim()}${after.preface}`,
 										project: $.props.project,
 										model,
 										askedIn: $.props.from?.id ?? null,
@@ -335,7 +362,8 @@ export const StartSession = Html.component({
 			const mine = mineOf(h.queries)
 			const models = modelsOf(h.queries.models)
 			const issue = h.props.issue ?? null
-			const onHost = issue !== null || hosted(model.host, models)
+			const after = h.props.after ?? null
+			const onHost = issue !== null || after !== null || hosted(model.host, models)
 			const machine = onHost ? null : machineOf(mine, model.machine)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
 			if (
@@ -416,6 +444,15 @@ export const StartSession = Html.component({
 								.children(`${issue.key} ${issue.title}`),
 							". It is told the issue and the latest of its thread, and the issue moves to In progress if it has not started.",
 						),
+				// which session it carries on, and what the new one is told
+				after !== null &&
+					h.p
+						.attrs(sx(styles.note, styles.from))
+						.children(
+							"Carries on from ",
+							h.a.attrs({ href: after.path, ...sx(styles.fromLink) }).children(after.title),
+							". The new session is told which one that was, how it ended and where its work was. It starts on a branch of its own.",
+						),
 				Composer(h, {
 					key: "start",
 					props: {
@@ -425,11 +462,13 @@ export const StartSession = Html.component({
 						outcome: model.outcome,
 						hints: false,
 						// read once as it mounts: the message's words, for the person to change before sending
-						...(from === null
-							? issue === null
-								? {}
-								: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
-							: { initialDraft: from.body }),
+						...(after !== null
+							? { initialDraft: after.asked }
+							: from === null
+								? issue === null
+									? {}
+									: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
+								: { initialDraft: from.body }),
 					},
 					onEmit: (event) =>
 						event._tag === "Sent" && event.text.trim() !== ""
@@ -449,7 +488,7 @@ export const StartSession = Html.component({
 							machines: mine,
 							machine,
 							models,
-							model: model.model,
+							model: modelOf(model.model, models) ?? null,
 							pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
 						}),
 					},

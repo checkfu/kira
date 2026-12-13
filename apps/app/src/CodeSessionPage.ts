@@ -41,7 +41,7 @@ import {
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
-import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
+import { codeFromIssueHref, codeHref, codeSessionHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { RunsOnMachine, SessionTerminal, machineEndedWords } from "./SessionTerminal.ts"
@@ -61,6 +61,7 @@ import { changesOf } from "./CodeChanges.ts"
 import { WorkFiles, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
+import { carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
@@ -632,6 +633,12 @@ export const CodeSessionPage = Html.component({
 			// the issue it works on, as it stands
 			const detail = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
 			const worksOn = detail?.issue ?? null
+			// whether its owner can carry it on, and the session it carries on itself
+			const carryOn =
+				card === undefined
+					? ({ _tag: "None" } as const)
+					: carryOnOf({ session: card, me: me?.email })
+			const earlier = carriedFrom(card?.prompt ?? null)
 			// the newest pull request from its branch, as the code host told of it
 			const pull = detail?.pullRequests[0]
 			const prefix = prefixShown(h.queries.me)
@@ -788,6 +795,11 @@ export const CodeSessionPage = Html.component({
 								...sx(styles.chip),
 							})
 							.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
+					// the session it carries on, by the lines Kira wrote in what it was asked
+					earlier !== null &&
+						h.a
+							.attrs({ href: codeSessionHref(earlier.id), ...sx(styles.chip) })
+							.children(`Carries on from ${earlier.title}`),
 					// its own branch on the project's repository: there once the agent has pushed
 					card !== undefined &&
 						project !== undefined &&
@@ -1020,6 +1032,14 @@ export const CodeSessionPage = Html.component({
 									onMachine
 										? machineEndedWords(card?.place ?? null)
 										: `${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
+									// its owner can go on from it: the same ask, told of this session
+									carryOn._tag === "Offered" && [
+										h.a
+											.key("carry")
+											.attrs({ href: carryOn.href, ...sx(styles.endedLink) })
+											.children("Carry on in a new session"),
+										" · ",
+									],
 									h.a
 										.attrs({
 											href:
