@@ -34,6 +34,7 @@ import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
+import { KeysSheet } from "./KeysSheet.ts"
 import { LiveIssues } from "./LiveIssues.ts"
 import { NewIssueKey } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
@@ -623,6 +624,7 @@ export const app = createApp({
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 									Search(h, { key: "search" }),
+									KeysSheet(h, { key: "keys" }),
 									// a phone's bar: the sections it has no room for, Settings and the account
 									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),
