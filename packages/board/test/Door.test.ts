@@ -599,6 +599,23 @@ describe("the door", () => {
 		)
 	})
 
+	it("writes once for an agent's key, sent alone or in a list; another agent's same key is its own", () => {
+		const { act, actMany, board, call } = door()
+		const filed = { command: "IssueFile", input: { title: "Login fails" }, key: "same" } as const
+		// the same agent's key on two connections at once: the workspace runs one call at a time
+		const answers = [act(filed, call), act(filed, call)]
+		actMany({ commands: [filed] }, call)
+		assert.deepStrictEqual(
+			answers.map((answer) => answer.issue?.key),
+			["KIR-1", "KIR-1"],
+		)
+		assert.strictEqual(board.issues.byNumber(2), undefined)
+		// keys are each agent's own: one can't stop, or learn of, another's command by its key
+		board.bots.connect(OTHER, "Codex", person(ADA, 3))
+		const other: DoorCall = { ...call, actor: board.bots.admit(ADA, OTHER, "mcp", call.actor.at) }
+		assert.strictEqual(act(filed, other).issue?.key, "KIR-2")
+	})
+
 	it("answers a post on a project, and a retried key of any command, with where it shows", () => {
 		const { act, board, call } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
