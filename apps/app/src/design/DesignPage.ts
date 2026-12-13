@@ -2022,6 +2022,13 @@ const DesignPageMade = Html.component({
 						dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
 						versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
 						idle: () => DesignPageMessage.Pointed(),
+						// ⌘D as the canvas hears it; any other key the canvas answers, as there
+						pressed: (pressed) =>
+							pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
+								? DesignPageMessage.PressedDuplicate()
+								: actionOf(pressed) === undefined
+									? undefined
+									: DesignPageMessage.PressedStageKey(pressed),
 					},
 				}),
 				Stage(
