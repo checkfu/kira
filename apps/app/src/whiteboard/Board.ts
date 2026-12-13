@@ -56,6 +56,7 @@ import {
 } from "./BoardPictures.ts"
 import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
 import { changesBetween, forBoard } from "./Sync.ts"
+import { withTool } from "./Tools.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
 // about to be drawn down the left, undo and redo at the foot. It keeps the scene while it is
@@ -258,7 +259,7 @@ export const Board = Html.component({
 						// a locked tool stays picked after drawing
 						return m.toolLocked && event.tool === "select" && m.canvas.tool !== "select"
 							? m
-							: $.evolve({ canvas: { ...m.canvas, tool: event.tool } })
+							: stepped(withTool(m.canvas, event.tool))
 					case "MovedPointer":
 						return $.set(m).emit(BoardEvents.Pointed({ at: { x: event.x, y: event.y } }))
 					case "LeftPointer":
@@ -321,7 +322,7 @@ export const Board = Html.component({
 			PickedTool: ({ tool }) =>
 				tool === "image" && m.picture._tag === "None"
 					? $.set(m).run(HtmlCommand.showPicker(PictureInput, () => BoardMessage.Opened()))
-					: $.evolve({ canvas: { ...m.canvas, tool } }),
+					: stepped(withTool(m.canvas, tool)),
 			Opened: () => m,
 			PickedPicture: (picked) =>
 				picked.type.startsWith("image/")
