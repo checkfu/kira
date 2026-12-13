@@ -54,7 +54,7 @@ import { changesOf } from "./CodeChanges.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
-import { lifeWords } from "./CodeRows.ts"
+import { endedSentence, lifeWords } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session run on the agents' host: each message you sent and what the agent did with it,
@@ -453,7 +453,7 @@ export const CodeSessionPage = Html.component({
 						? "didn't start"
 						: // before its turns are read, how the server last heard it stood
 							turns.length === 0 && card?.life._tag === "Hosted" && card.life.standing !== null
-							? (lifeWords(card.life) ?? "ready for you")
+							? (lifeWords(card.life, card.endedWhy) ?? "ready for you")
 							: "ready for you"
 			// what its agent changed, folded from the feed: only once there is something
 			const changes = changesOf(model.events, root)
@@ -647,7 +647,7 @@ export const CodeSessionPage = Html.component({
 					// over for good: nothing more is said to it, and a new session is where to go on
 					ended &&
 						h.p.attrs({ role: "status", "aria-label": "Ended", ...sx(styles.endedLine) }).children(
-							"This session has ended. What it said and changed stays here. ",
+							`${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
 							h.a
 								.attrs({
 									href:

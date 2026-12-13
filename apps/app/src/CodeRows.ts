@@ -1,4 +1,4 @@
-import type { CodeLife, CodeSessionListed, CodeStanding } from "@kira/board/CodeSessions"
+import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
 import { defaultWorkspaceDisplay } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -9,6 +9,60 @@ import type { WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
 
 /** The rows show what the session is doing, its tool and when it last changed. */
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
+
+/** How a session ended, in a word or two, as its row says it; "Ended" when it ended before Kira kept why. */
+export const endedWord = (why: EndedWhy | null): string => {
+	switch (why) {
+		case "finished": {
+			return "Finished"
+		}
+		case "failed": {
+			return "Failed"
+		}
+		case "stopped": {
+			return "Stopped"
+		}
+		case "at_budget": {
+			return "Out of budget"
+		}
+		case "timed_out": {
+			return "Timed out"
+		}
+		case "refused": {
+			return "Refused"
+		}
+		case null: {
+			return "Ended"
+		}
+	}
+}
+
+/** How a session ended, as its page says it under what it did. */
+export const endedSentence = (why: EndedWhy | null): string => {
+	switch (why) {
+		case "finished": {
+			return "This session finished."
+		}
+		case "failed": {
+			return "This session failed: its run went away on the host."
+		}
+		case "stopped": {
+			return "This session was stopped."
+		}
+		case "at_budget": {
+			return "This session ran out of budget."
+		}
+		case "timed_out": {
+			return "This session ran out of time."
+		}
+		case "refused": {
+			return "This session was refused."
+		}
+		case null: {
+			return "This session has ended."
+		}
+	}
+}
 
 /** Whether a session may still change where it runs: one that never started or has ended will not. */
 export const mayMove = (life: CodeLife): boolean =>
@@ -22,6 +76,7 @@ export const mayMove = (life: CodeLife): boolean =>
 export const readingOf = (
 	life: CodeLife,
 	theirs?: string,
+	why: EndedWhy | null = null,
 ): Pick<WorkspaceRow, "status" | "activity"> => {
 	switch (life._tag) {
 		case "Starting": {
@@ -36,7 +91,7 @@ export const readingOf = (
 		// how its agent stood when the server last saw, as a machine's says how its agent stands
 		case "Hosted": {
 			return life.ended
-				? { status: "stopped", activity: "Ended" }
+				? { status: "stopped", activity: endedWord(why) }
 				: standingReading(life.standing, theirs)
 		}
 		case "Running": {
@@ -77,12 +132,12 @@ export const rowOf = (
 	branch:
 		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
 	href: codeSessionHref(session.id),
-	...readingOf(session.life, whose),
+	...readingOf(session.life, whose, session.endedWhy),
 	age: ageOf(session.updatedAt, now),
 })
 
 /** A session's life in a word or two, as a chip says it beside the session's name. */
-export const lifeWords = (life: CodeLife): string | null => {
+export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string | null => {
 	switch (life._tag) {
 		case "Starting": {
 			return "starting"
@@ -94,7 +149,11 @@ export const lifeWords = (life: CodeLife): string | null => {
 			return "ended"
 		}
 		case "Hosted": {
-			return life.ended ? "ended" : life.standing === "waiting" ? "needs its person" : life.standing
+			return life.ended
+				? endedWord(why).toLowerCase()
+				: life.standing === "waiting"
+					? "needs its person"
+					: life.standing
 		}
 		case "Running": {
 			return life.standing === "waiting" ? "needs its person" : life.standing

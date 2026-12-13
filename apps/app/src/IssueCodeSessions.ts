@@ -80,7 +80,9 @@ export const IssueCodeSessions = Html.component({
 									.children(
 										FrameIcon(h, "terminal"),
 										h.span.attrs(sx(quietList.title)).children(session.title || "Session"),
-										h.span.attrs(sx(quietList.state)).children(lifeWords(session.life) ?? ""),
+										h.span
+											.attrs(sx(quietList.state))
+											.children(lifeWords(session.life, session.endedWhy) ?? ""),
 									),
 							),
 					),
