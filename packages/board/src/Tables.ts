@@ -1455,4 +1455,18 @@ CREATE TABLE bot_code (
 );
 CREATE INDEX bot_code_waiting ON bot_code (told, created_at);
 `,
+	`
+-- A bridge mirrors an outside chat workspace in (Bridge.ts). A bridged channel names where it is
+-- from, '<system>:<its id there>'; a mirrored message the same, with when it was sent there, the
+-- last edit taken and when it was deleted there. A placeholder holds a message not yet seen, for
+-- an edit, a delete or a reply that came first.
+ALTER TABLE channels ADD COLUMN bridged TEXT;
+CREATE UNIQUE INDEX channels_bridged ON channels (bridged) WHERE bridged IS NOT NULL;
+ALTER TABLE messages ADD COLUMN source TEXT;
+ALTER TABLE messages ADD COLUMN sent_at INTEGER;
+ALTER TABLE messages ADD COLUMN mirror_edited_at INTEGER;
+ALTER TABLE messages ADD COLUMN mirror_deleted_at INTEGER;
+ALTER TABLE messages ADD COLUMN placeholder INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX messages_source ON messages (source) WHERE source IS NOT NULL;
+`,
 ]

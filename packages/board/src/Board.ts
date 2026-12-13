@@ -1,3 +1,4 @@
+import { makeBridge } from "./Bridge.ts"
 import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
 import { makeBots } from "./Bots.ts"
@@ -214,6 +215,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const emoji = makeEmoji(sql)
 	const refusals = makeRefusals(sql)
 	const contacts = makeContacts(sql, records)
+	const bridge = makeBridge(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
 	const sessions = makeSessions(sql, records)
@@ -400,6 +402,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		refusals,
 		files,
 		contacts,
+		bridge,
 		goBack,
 		attachments,
 		imports,
