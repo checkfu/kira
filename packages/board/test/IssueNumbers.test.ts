@@ -26,6 +26,23 @@ describe("issues by their numbers", () => {
 		assert.deepStrictEqual(numbers({ numbers: [1, 2], statuses: ["done"] }), [])
 	})
 
+	it("a search for a key or a bare number puts that issue first, not a later one whose words hold the number", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.issues.file({ id: "t1", title: "Fix the login" }, person(ADA, 11), "k1")
+		board.issues.file({ id: "t2", title: "Ship the export" }, person(ADA, 12), "k2")
+		board.issues.file({ id: "t3", title: "Retry the 2 failed jobs" }, person(ADA, 13), "k3")
+		const first = (text: string) => board.search(text, 5, ADA).issues[0]?.number
+		assert.strictEqual(first("KIR-2"), 2)
+		assert.strictEqual(first("kir2"), 2)
+		assert.strictEqual(first("2"), 2)
+		// the words still find what holds them, after the issue the number names
+		assert.deepStrictEqual(
+			board.search("2", 5, ADA).issues.map((issue) => issue.number),
+			[2, 3],
+		)
+	})
+
 	it("keeps each issue's counter beside its number, and a new key goes on from the highest number stored under it", () => {
 		const sql = memory()
 		const board = makeBoard(sql)
