@@ -949,6 +949,9 @@ describe("a design file's page", () => {
 			// the new page is shown, and it is empty
 			yield* page.expect(HtmlLocator.role("button", { name: "Page 2" })).toExist()
 			yield* page.expect(Locator.text("Nothing on this page yet.")).toExist()
+			// a wider screen adds a frame from here; a phone, which only looks, says where to add
+			yield* page.expect(HtmlLocator.role("button", { name: "Add a frame" })).toExist()
+			yield* page.expect(Locator.text("Add to it on a wider screen.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(inCard(), ["Text", "Hello there"])
 	})
