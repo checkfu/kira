@@ -83,6 +83,11 @@ export const pathOf = (url: string) =>
 /** Just after the ten minutes now in ends, so its counts are whole. */
 const afterWindow = (now: number) => Math.floor(now / WINDOW) * WINDOW + WINDOW + 5000
 
+/** The scheduler's wake, once the scheduler is made: for what is made before it. */
+interface Armed {
+	wake?: Effect.Effect<void>
+}
+
 /** ERRORS_DUE: where the object's storage keeps when the errors clock next runs. */
 const ERRORS_DUE = "clock:errors"
 
@@ -231,11 +236,15 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					put: (key, value) => Effect.promise(() => state.raw.storage.put(key, value)),
 					delete: (key) => Effect.asVoid(Effect.promise(() => state.raw.storage.delete(key))),
 				}
+				// the scheduler is made further down, of clocks that need what is made here: what an
+				// import schedules is followed by its wake once there is one
+				const armed: Armed = {}
 				const { imports, nudge } = yield* makeImportScheduling(
 					board,
 					jobStore,
 					trackerUrl,
 					tell,
+					Effect.suspend(() => armed.wake ?? Effect.void),
 					// a docs export's bytes, read whole: an upload is at most 100 MB
 					(blob) =>
 						Effect.flatMap(bucket.get(blob), (found) =>
@@ -343,7 +352,32 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						...makeCodeDeadlines(board, checkfu, settle),
 						...makeCodeStandings(board, checkfu, settle),
 					],
+					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as
+					// they read it themselves. Their tables are made at their first schedule.
+					// (If their own pass fails on a ring, this object's alarm handler is not run on
+					// that ring: the alarm stands as they left it until the runtime rings it again,
+					// and the scheduler's ring follows then.)
+					Effect.sync(() => {
+						const tables = storage.sql
+							.exec<{ name: string }>(
+								"SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('alchemy_alarm_callbacks', 'alchemy_scheduled_events')",
+							)
+							.toArray()
+						if (tables.length === 0) {
+							return null
+						}
+						const earliest = tables
+							.map(
+								({ name }) =>
+									storage.sql
+										.exec<{ at: number | null }>(`SELECT MIN(run_at) AS at FROM ${name}`)
+										.one().at,
+							)
+							.filter((at) => at !== null)
+						return earliest.length === 0 ? null : Math.min(...earliest)
+					}),
 				)
+				armed.wake = scheduler.wake
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)
 				/** Errors came in: the clock runs after this window, unless it is due already. */
