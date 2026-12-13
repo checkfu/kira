@@ -212,10 +212,55 @@ export const ownersOf = (want: ReadonlyArray<Wanted>): Owners =>
 	Object.fromEntries(want.flatMap((item) => item.blocks.map((block) => [block, item.id])))
 
 /**
+ * What one save carried: the item each of its ops was for, in the order sent, and the words
+ * of each item all of whose ops went in it. Kept with the save, to be read against its answer.
+ */
+export const Sent = Schema.Struct({
+	ops: Schema.Array(Schema.String),
+	words: Schema.Record(Schema.String, Schema.String),
+})
+export type Sent = typeof Sent.Type
+
+/** What a save carries: `ops` is every op there is to send, `most` how many go in one call. */
+export const sentOf = (ops: ReadonlyArray<Op>, want: ReadonlyArray<Wanted>, most: number): Sent => {
+	const going = ops.slice(0, most).map((op) => op.item)
+	// an item some of whose ops wait for the next call is not said whole by this one
+	const waiting = new Set(ops.slice(most).map((op) => op.item))
+	const carried = new Set(going)
+	const words: Record<string, string> = {}
+	for (const item of want) {
+		if (carried.has(item.id) && !waiting.has(item.id)) {
+			words[item.id] = item.content
+		}
+	}
+	return { ops: going, words }
+}
+
+/**
+ * The words the board answered that it took: of the items a save carried, those every one of
+ * whose ops it applied (or had applied before). An item with an op it did not take, because the
+ * words met newer ones or it refused them, is not agreed: the reader's words for it are still
+ * only here.
+ */
+export const tookOf = (
+	sent: Sent,
+	outcomes: ReadonlyArray<"applied" | "nothing" | "Changed" | "Refused">,
+): Readonly<Record<string, string>> => {
+	const left = new Set(
+		sent.ops.filter((_, index) => {
+			const outcome = outcomes[index]
+			return outcome !== "applied" && outcome !== "nothing"
+		}),
+	)
+	return Object.fromEntries(Object.entries(sent.words).filter(([item]) => !left.has(item)))
+}
+
+/**
  * The editor's blocks after the board told of others' edits. An item the reader has not
  * touched since the page last agreed with the board (`agreed`: its words then) is drawn as the
  * board has it now; one they are typing in is left as it is, to be sent. A new item's blocks
- * go after the item before it, and a deleted item's blocks go.
+ * go after the item before it, and a deleted item's blocks go, unless the reader's words in
+ * them are ones the board never agreed to: those stay, as blocks of no item, to be sent as new.
  */
 export const redrawn = (
 	blocks: ReadonlyArray<Block>,
@@ -224,14 +269,56 @@ export const redrawn = (
 	now: Held,
 ): Page => {
 	const mine = new Map<string, Array<Block>>()
+	for (const block of blocks) {
+		const owner = owners[block.id]
+		if (owner !== undefined) {
+			mine.set(owner, [...(mine.get(owner) ?? []), block])
+		}
+	}
+	const shown = new Set(now.items.map((item) => item.id))
+	// the reader's words in an item the board no longer shows (or never took): theirs to keep
+	// when the board has not agreed to them
+	const orphaned = (owner: string) => {
+		const local = mine.get(owner)
+		const was = agreed.get(owner)
+		return (
+			!shown.has(owner) &&
+			local !== undefined &&
+			(was === undefined || contentOf(local) !== asEdited(was))
+		)
+	}
+	// each item shown, as it is drawn: the board's blocks, or the reader's
+	const use = new Map<string, ReadonlyArray<Block>>()
+	const taken = new Set<string>()
+	for (const item of now.items) {
+		const local = mine.get(item.id)
+		const was = agreed.get(item.id)
+		const untouched =
+			local === undefined || (was !== undefined && contentOf(local) === asEdited(was))
+		const drawnAs =
+			local === undefined || (untouched && contentOf(local) !== asEdited(item.content))
+				? blocksOfItem(item)
+				: local
+		use.set(item.id, drawnAs)
+		for (const block of drawnAs) {
+			taken.add(block.id)
+		}
+	}
 	const unowned: Array<{ readonly after: string | undefined; readonly block: Block }> = []
 	let lastOwner: string | undefined
 	for (const block of blocks) {
 		const owner = owners[block.id]
 		if (owner === undefined) {
 			unowned.push({ after: lastOwner, block })
+		} else if (orphaned(owner)) {
+			// a block of no item now; under another id when an item shown draws under its own
+			let id = block.id
+			while (taken.has(id)) {
+				id = `${id}~kept`
+			}
+			taken.add(id)
+			unowned.push({ after: lastOwner, block: id === block.id ? block : { ...block, id } })
 		} else {
-			mine.set(owner, [...(mine.get(owner) ?? []), block])
 			lastOwner = owner
 		}
 	}
@@ -246,17 +333,8 @@ export const redrawn = (
 	}
 	// what the reader typed before any item stays first
 	emit(undefined)
-	const shown = new Set(now.items.map((item) => item.id))
 	for (const item of now.items) {
-		const local = mine.get(item.id)
-		const was = agreed.get(item.id)
-		const untouched =
-			local === undefined || (was !== undefined && contentOf(local) === asEdited(was))
-		const use =
-			local === undefined || (untouched && contentOf(local) !== asEdited(item.content))
-				? blocksOfItem(item)
-				: local
-		for (const block of use) {
+		for (const block of use.get(item.id) ?? []) {
 			out.push(block)
 			next[block.id] = item.id
 		}
