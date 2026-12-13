@@ -748,6 +748,7 @@ export const Inspector = <M>(
 			)
 	const flex = layer.styles.display === "flex" || layer.styles.display === "inline-flex"
 	const grid = layer.styles.display === "grid" || layer.styles.display === "inline-grid"
+	const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
 	const inGrid =
 		options.parent?.styles.display === "grid" || options.parent?.styles.display === "inline-grid"
 	// what a frame is as a part: a component to use again, an instance of one, or neither
@@ -888,13 +889,18 @@ export const Inspector = <M>(
 			field("Min height", ["min-height"]),
 			field("Max width", ["max-width"]),
 			field("Max height", ["max-height"]),
+			// in its frame's flow, or placed by offsets from the frame's top left corner
+			options.parent !== undefined &&
+				choice("Position", "position", ["static", "relative", "absolute"]),
+			choice("In its frame", "align-self", ["auto", "stretch", "flex-start", "center", "flex-end"]),
+			placed && field("X", ["left"]),
+			placed && field("Y", ["top"]),
 			// turned about its center: 45deg, or -0.25turn
 			field("Rotation", ["rotate"]),
-			choice("In its frame", "align-self", ["auto", "stretch", "flex-start", "center", "flex-end"]),
+			field("Grow", ["flex-grow"]),
 			// in a grid, how many of its columns and rows the layer takes
 			inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
 			inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
-			field("Grow", ["flex-grow"]),
 		),
 		layer.kind === "frame" &&
 			group(
