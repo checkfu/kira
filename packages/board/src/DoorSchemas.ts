@@ -1208,7 +1208,7 @@ export const Acts = {
 		}),
 	},
 	AutomationSaveDraft: {
-		does: "Save a new draft of an automation: its whole definition (trigger, start, steps, bot, budget in cents, errorLimit). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on.",
+		does: "Save a new draft of an automation: its whole definition (trigger, start, steps, bot, budget in cents, errorLimit). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on. Each step sees nothing of the steps before it unless you pass it on: write {{nodes.<step id>.output}} in a later step's prompt or input for what that step gave back, and {{trigger.body.<field>}} for what the trigger sent. A run that spends more than its budget is stopped, so 0 stops every run that uses a model: give each agent step about 25 cents.",
 		input: Schema.Struct({
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 			was: Schema.Int,

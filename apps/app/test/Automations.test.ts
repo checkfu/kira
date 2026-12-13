@@ -9,7 +9,7 @@ import { assert, describe, it } from "vitest"
 import { AutomationPage, cronWords } from "../src/AutomationPage.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
-import { draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
+import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -635,6 +635,12 @@ describe("an automation's words", () => {
 			),
 			"Every weekday morning collect the issues filed overnight and…",
 		)
+	})
+
+	it("asks the drafting bot to pass each step's answer on, and to set a budget", () => {
+		const ask = draftAsk({ id: "a1", title: "Morning summary", was: 0, words: "Post the list." })
+		assert.include(ask, "{{nodes.<step id>.output}}")
+		assert.include(ask, "0 stops every run")
 	})
 
 	it("says the bot is drafting it until a newer version is saved, then says which", () => {
