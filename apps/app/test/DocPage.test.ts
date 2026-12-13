@@ -111,6 +111,29 @@ describe("a doc reverted while it is open", () => {
 	})
 })
 
+describe("a doc a bot made", () => {
+	it("says who made it as its edit line says who changed it: the person, via the bot", async () => {
+		const BOT = `agent_${"c".repeat(32)}`
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Rex", person(BEA, 2))
+			made.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Words by Rex.\n" },
+				{ by: BOT, kind: "agent", for: BEA, door: "mcp", at: 3 },
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Words by Rex.")).toExist()
+			yield* page.expect(Locator.text("By Bea via Rex")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("a doc's page", () => {
 	it("shows no comments part until asked, then a place to write one", async () => {
 		const { layer } = world((board) => {
