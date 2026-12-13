@@ -108,6 +108,19 @@ describe("a shared bot's keys", () => {
 		assert.deepStrictEqual(board.hosted.chats(MAX, ADA), [])
 	})
 
+	it("tells a teammate a shared bot failed, never why: that is about its person's setup", () => {
+		const board = sharing()
+		board.hosted.failed(MAX, "The host said: vault vlt_owner is over its limit", 30)
+		assert.strictEqual(
+			board.hosted.get(MAX)?.failure,
+			"The host said: vault vlt_owner is over its limit",
+		)
+		assert.deepStrictEqual(
+			board.hosted.sharedWith(BEN).map((bot) => [bot.id, bot.state, bot.failure]),
+			[[MAX, "failed", null]],
+		)
+	})
+
 	it("starts a teammate's chat on the host with their vault only, never its person's", () => {
 		const board = sharing()
 		const [started] = board.hosted.unstarted(10)

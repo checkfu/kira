@@ -555,7 +555,10 @@ export const makeHostedBots = (
 				BotRow,
 				`${BOT_SELECT} WHERE h.shared = 1 AND b.owner <> ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
-			).map(shownBot),
+			)
+				.map(shownBot)
+				// why the host failed it is about its person's setup, theirs to read: a teammate hears it failed
+				.map((bot) => ({ ...bot, failure: null })),
 
 		/** The bots teammates offer as templates, to anyone but their own person: newest first. */
 		templates: (person: string): ReadonlyArray<BotTemplate> =>

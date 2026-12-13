@@ -357,6 +357,13 @@ export const BotHome = Html.component({
 						text: `${person} shares ${bot.name} with you. In your chats it acts for you, with the trust ${person} set for it. Its tasks, watches, automations and memory are ${person}'s, and only ${person} changes it.`,
 					}),
 				bot.state === "failed" &&
+					teammate &&
+					InlineNotice(h, {
+						tone: "danger",
+						text: `${bot.name} isn't working right now. ${person}, its person, needs to look at it.`,
+					}),
+				bot.state === "failed" &&
+					!teammate &&
 					InlineNotice(h, {
 						tone: "danger",
 						text: bot.failure ?? "The agents host couldn't make this bot.",
@@ -482,7 +489,7 @@ export const BotHome = Html.component({
 						h.p
 							.attrs(sx(part.hint))
 							.children(
-								`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} Teammates' chats act for them, with this bot's trust setting. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+								`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} Teammates' chats act for them, with this bot's trust setting, and they can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
 							),
 						h.div.attrs(sx(styles.actions)).children(
 							Button(h, { size: "sm", emphasis: "ghost" })

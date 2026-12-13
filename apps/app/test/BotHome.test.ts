@@ -171,9 +171,13 @@ describe("a bot offered as a template", () => {
 })
 
 describe("a bot shared with teammates", () => {
-	it("is shared by its person, saying teammates' chats act for them with its trust setting", () => {
+	it("is shared by its person, saying teammates' chats act for them with its trust setting and read what it was told", () => {
 		scene((s) => {
-			s.expect(Locator.text("Teammates' chats act for them, with this bot's trust setting."))
+			s.expect(
+				Locator.text(
+					"Teammates' chats act for them, with this bot's trust setting, and they can read what it was told.",
+				),
+			)
 				.toExist()
 				.click(button("Share with teammates"))
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { shared: true } }).pipe(asked))
@@ -224,6 +228,41 @@ describe("a bot shared with teammates", () => {
 						.expect(button("Share with teammates"))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "On its own" }))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+})
+
+describe("a shared bot that failed", () => {
+	it("tells a teammate its person needs to look at it, never why, and offers nothing to retry", () => {
+		const ADA = "ada@example.com"
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.people.invite(BEA, person(ADA, 1))
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		board.hosted.edit(MAX, { shared: true }, person(ADA, 5))
+		board.hosted.failed(MAX, "The host said: vault vlt_owner is over its limit", 6)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
+					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", board.hosted.sharedWith(BEA))
+						.loaded("people", board.people.list())
+						.loaded("chats", [])
+						.loaded("connected", [])
+						.loaded("models", ["anthropic/model-1"])
+						.expectMount(DialogFrame({}))
+						.expect(
+							Locator.text("Max isn't working right now. Ada, its person, needs to look at it."),
+						)
+						.toExist()
+						.expect(Locator.text("vlt_owner"))
+						.toBeAbsent()
+						.expect(button("Try again"))
 						.toBeAbsent()
 				}),
 			),
