@@ -4,7 +4,7 @@ import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Description, Email, Id } from "./Values.ts"
+import { Description, Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /**
@@ -58,7 +58,10 @@ export const Channel = Schema.Struct({
 	project: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	// nor a listener, from before a channel could have one
 	listener: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
-	createdBy: Email,
+	/** Where a bridge mirrors it from, '<system>:<its id there>'; null for a channel of Kira's own. */
+	bridged: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** a member's address; "bridge" for a channel a bridge mirrors in */
+	createdBy: Schema.String,
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -114,7 +117,7 @@ const ThreadRow = Schema.Struct({ ...ThreadMine.fields, muted: Flag })
 
 const ListedRow = Schema.Struct({ ...ChannelListed.fields, archived: Flag, muted: Flag })
 const COLUMNS =
-	"channels.id, channels.title, channels.description, channels.project, channels.listener, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
+	"channels.id, channels.title, channels.description, channels.project, channels.listener, channels.bridged, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt"
 
 export const channelType = (sql: Sql): RecordType => ({
 	name: "channel",
@@ -134,6 +137,20 @@ export const channelType = (sql: Sql): RecordType => ({
 			!any(sql, "SELECT 1 FROM bots WHERE id = ? AND connected = 1 AND paused = 0", value)
 		) {
 			throw refusal("BadInput", "Only a bot that is connected and not paused can listen.")
+		}
+	},
+	// a channel mirrored from outside hears only its bridge, so a listener there would never wake
+	checkChange: (channel, field, to) => {
+		if (
+			field === "listener" &&
+			to !== null &&
+			channel["bridged"] !== null &&
+			channel["bridged"] !== undefined
+		) {
+			throw refusal(
+				"BadInput",
+				"A channel mirrored from outside has no listener: only its bridge posts there.",
+			)
 		}
 	},
 	// a person's to change, and to erase: never a bot's

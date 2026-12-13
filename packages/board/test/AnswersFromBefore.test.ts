@@ -1,8 +1,9 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
-import { ChannelListed } from "../src/Channels.ts"
+import { Channel, ChannelListed } from "../src/Channels.ts"
 import { Import } from "../src/Imports.ts"
+import { Message } from "../src/Messages.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { AutomationRun } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
@@ -126,5 +127,15 @@ describe("an answer from the version before", () => {
 		const { target } = Import.fields
 		const read = Schema.decodeSync(Schema.Struct({ target }))
 		assert.deepStrictEqual(read({}), { target: null })
+	})
+
+	it("reads a channel and a message from before bridges as Kira's own", () => {
+		const { bridged } = Channel.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ bridged }))({}), { bridged: null })
+		const { source, placeholder } = Message.fields
+		assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ source, placeholder }))({}), {
+			source: null,
+			placeholder: false,
+		})
 	})
 })
