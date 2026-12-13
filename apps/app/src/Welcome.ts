@@ -1,4 +1,5 @@
 import { Command, UiSchema } from "effect/ui"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -63,13 +64,13 @@ export const Welcome = Html.component({
 		name: Schema.NullOr(Schema.String),
 		/** the issue prefix the claimer picks; null until they type, so KIR shows */
 		prefix: Schema.NullOr(Schema.String),
-		busy: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** joining, or restoring a backup: on its way, or why it did not happen */
+		asked: Asked,
 	}),
 	message: WelcomeMessage,
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
 }).make({
-	init: () => ({ name: null, prefix: null, busy: false, error: null }),
+	init: () => ({ name: null, prefix: null, asked: IDLE }),
 	update: ($, message) => {
 		const settle = Command.map(({ error }: { readonly error: string | null }) =>
 			WelcomeMessage.Settled({ error }),
@@ -84,21 +85,23 @@ export const Welcome = Html.component({
 				const name = ($.model.name ?? me?.email.split("@")[0] ?? "").trim()
 				// only the claimer sends one: the board refuses a prefix from anyone else
 				const prefix = me?.claiming === true ? ($.model.prefix ?? me.prefix) : undefined
-				return $.model.busy || name === "" || prefix === ""
+				return isBusy($.model.asked) || name === "" || prefix === ""
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(settle),
 						)
 			},
 			PickedBackup: ({ file }) =>
-				$.model.busy
+				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(RestoreBackup.make({ file }).pipe(settle)),
+					: $.evolve({ asked: BUSY }).run(RestoreBackup.make({ file }).pipe(settle)),
 			// success reloads the page; only a failure comes back here
-			Settled: ({ error }) => $.evolve({ busy: false, error }),
+			Settled: ({ error }) => $.evolve({ asked: ended(error) }),
 		})
 	},
 	view: (h, model) => {
+		const busy = isBusy(model.asked)
+		const failed = failureOf(model.asked)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
 		if (me === undefined || me.name !== null) {
 			return h.span.attrs({ hidden: "" })
@@ -144,7 +147,7 @@ export const Welcome = Html.component({
 										autocomplete: "off",
 										spellcheck: "false",
 										"aria-describedby": "welcome-prefix-hint",
-										readonly: model.busy ? "" : undefined,
+										readonly: busy ? "" : undefined,
 									})
 									.value(model.prefix ?? me.prefix)
 									.on("input", ({ value }) => WelcomeMessage.TypedPrefix({ prefix: value })),
@@ -161,13 +164,11 @@ export const Welcome = Html.component({
 								name: "name",
 								"aria-label": "Your name",
 								autofocus: "",
-								readonly: model.busy ? "" : undefined,
+								readonly: busy ? "" : undefined,
 							})
 							.value(name)
 							.on("input", ({ value }) => WelcomeMessage.TypedName({ name: value })),
-						Button(h, { tone: "primary", type: "submit" }).children(
-							model.busy ? "Joining…" : "Join",
-						),
+						Button(h, { tone: "primary", type: "submit" }).children(busy ? "Joining…" : "Join"),
 					),
 					// only whoever starts the workspace: a backup is refused once anyone has joined
 					me.claiming &&
@@ -184,8 +185,8 @@ export const Welcome = Html.component({
 									label: "Backup file",
 									accept: { types: [".json", "application/json"], typeLabel: "JSON" },
 									value: [],
-									placeholder: model.busy ? "Restoring…" : "Drop a Kira backup, or pick one",
-									disabled: model.busy,
+									placeholder: busy ? "Restoring…" : "Drop a Kira backup, or pick one",
+									disabled: busy,
 								},
 								onEmit: only({
 									RequestedPick: ({ files }) => {
@@ -195,7 +196,7 @@ export const Welcome = Html.component({
 								}),
 							}),
 						),
-					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
 		)
 	},

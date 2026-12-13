@@ -1,4 +1,5 @@
 import { unseenWritten } from "@kira/board/Approvals"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
 import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -140,8 +141,8 @@ export const Connections = Html.component({
 		own: Schema.Boolean,
 		/** the found tools a person left out, by connection */
 		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
-		busy: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** what was last asked about a connection: on its way, or why it did not happen */
+		asked: Asked,
 	}),
 	message: ConnectionsMessage,
 	queries: {
@@ -157,8 +158,7 @@ export const Connections = Html.component({
 		bringsOutside: true,
 		own: false,
 		leftOut: {},
-		busy: false,
-		error: null,
+		asked: IDLE,
 	}),
 	head: () => [Head.title("Connections")],
 	update: ($, message) =>
@@ -168,9 +168,9 @@ export const Connections = Html.component({
 			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
 			ToggledOwn: ({ on }) => $.evolve({ own: on }),
 			ClickedConnect: ({ owner, me }) =>
-				$.model.busy || owner === "" || $.model.server.trim() === ""
+				isBusy($.model.asked) || owner === "" || $.model.server.trim() === ""
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							StartConnection.make({
 								owner,
 								server: $.model.server.trim(),
@@ -196,7 +196,7 @@ export const Connections = Html.component({
 						(each) => each.id === connection,
 					)?.found ?? []
 				const out = new Set($.model.leftOut[connection] ?? [])
-				return $.evolve({ busy: true, error: null }).run(
+				return $.evolve({ asked: BUSY }).run(
 					ConfirmTools.make({
 						id: connection,
 						was,
@@ -207,21 +207,21 @@ export const Connections = Html.component({
 			PickedPolicy: ({ connection, tool, was, to }) =>
 				was === to
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							SetToolPolicy.make({ connection, tool, was, to }).pipe(settled),
 						),
 			ClickedReconnect: ({ connection }) =>
-				$.evolve({ busy: true, error: null }).run(
-					ReconnectTool.make({ id: connection }).pipe(settled),
-				),
+				$.evolve({ asked: BUSY }).run(ReconnectTool.make({ id: connection }).pipe(settled)),
 			ClickedDisconnect: ({ connection }) =>
-				$.evolve({ busy: true, error: null }).run(
-					DisconnectTool.make({ id: connection }).pipe(settled),
-				),
+				$.evolve({ asked: BUSY }).run(DisconnectTool.make({ id: connection }).pipe(settled)),
 			Settled: ({ error, connected }) =>
-				connected ? $.evolve({ busy: false, error, server: "" }) : $.evolve({ busy: false, error }),
+				connected
+					? $.evolve({ asked: ended(error), server: "" })
+					: $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
+		const busy = isBusy(model.asked)
+		const failed = failureOf(model.asked)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
@@ -292,8 +292,7 @@ export const Connections = Html.component({
 					Button(h, { size: "sm" })
 						.attrs({
 							type: "submit",
-							disabled:
-								model.busy || mine.length === 0 || model.server.trim() === "" ? "" : undefined,
+							disabled: busy || mine.length === 0 || model.server.trim() === "" ? "" : undefined,
 						})
 						.children("Connect"),
 				),
@@ -350,7 +349,7 @@ export const Connections = Html.component({
 								),
 								h.div.attrs(sx(styles.actions)).children(
 									Button(h, { size: "sm" })
-										.attrs({ disabled: model.busy ? "" : undefined })
+										.attrs({ disabled: busy ? "" : undefined })
 										.on(
 											"click",
 											ConnectionsMessage.ClickedConfirm({
@@ -415,7 +414,7 @@ export const Connections = Html.component({
 						: h.div.attrs(sx(styles.actions)).children(
 								connection.state === "broken"
 									? Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ disabled: model.busy ? "" : undefined })
+											.attrs({ disabled: busy ? "" : undefined })
 											.on(
 												"click",
 												ConnectionsMessage.ClickedReconnect({ connection: connection.id }),
@@ -423,7 +422,7 @@ export const Connections = Html.component({
 											.children("Check again")
 									: h.span.attrs({ hidden: "" }),
 								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ disabled: model.busy ? "" : undefined })
+									.attrs({ disabled: busy ? "" : undefined })
 									.on("click", ConnectionsMessage.ClickedDisconnect({ connection: connection.id }))
 									.children("Disconnect"),
 							),
@@ -441,9 +440,9 @@ export const Connections = Html.component({
 						"Outside servers your bots may call, and the tools on each. Each tool's policy says whether a call goes out, waits for a person's yes, or is refused.",
 					),
 				form,
-				model.error === null
+				failed === null
 					? h.div.attrs({ hidden: "" })
-					: InlineNotice(h, { tone: "danger", text: model.error }),
+					: InlineNotice(h, { tone: "danger", text: failed }),
 				connections === undefined
 					? loading(h, h.queries.connections)
 					: connections.length === 0
