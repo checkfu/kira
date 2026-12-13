@@ -1556,7 +1556,7 @@ describe("the door", () => {
 		const shapes = get({ doc: id }, call).doc?.shapes ?? []
 		assert.deepStrictEqual(
 			shapes.map((shape) => shape["kind"]),
-			["rect", "sticky", "arrow"],
+			["rect", "text", "sticky", "arrow"],
 		)
 		// written in the fields the screen draws from
 		assert.deepStrictEqual(shapes[0], {
@@ -1568,7 +1568,6 @@ describe("the door", () => {
 			y: 0,
 			w: 120,
 			h: 60,
-			text: "Start",
 			fills: [{ id: "start-f", color: "#EEEEFF" }],
 			// what the screen gives a rectangle it draws itself
 			strokes: [{ id: "start-s", color: "#1E1E1E" }],
@@ -1576,16 +1575,30 @@ describe("the door", () => {
 			dash: "solid",
 			radius: 8,
 		})
+		// its words are the label inside it, as the screen makes one when a person types into a box
+		assert.deepInclude(shapes[1], {
+			id: "start-label",
+			kind: "text",
+			parent: "start",
+			name: "Label",
+			x: 8,
+			y: 17,
+			w: 104,
+			h: 26,
+			text: "Start",
+			fills: [{ id: "start-label-f", color: "#1E1E1E" }],
+		})
+		assert.deepInclude(shapes[1]?.["font"], { size: 20, lineHeight: 1.3, align: "center" })
 		// a sticky note has its paper and its hand, an arrow its ink
 		assert.deepStrictEqual(
-			[shapes[1]?.["name"], shapes[1]?.["fills"]],
+			[shapes[2]?.["name"], shapes[2]?.["fills"]],
 			["Sticky", [{ id: "note-f", color: "#FFEC99" }]],
 		)
-		assert.deepInclude(shapes[1]?.["font"], { size: 18, lineHeight: 1.35, align: "left" })
-		assert.deepStrictEqual(shapes[2]?.["strokes"], [
-			{ id: `${String(shapes[2]?.["id"])}-s`, color: "#333333" },
+		assert.deepInclude(shapes[2]?.["font"], { size: 18, lineHeight: 1.35, align: "left" })
+		assert.deepStrictEqual(shapes[3]?.["strokes"], [
+			{ id: `${String(shapes[3]?.["id"])}-s`, color: "#333333" },
 		])
-		const arrow = shapes[2] ?? {}
+		const arrow = shapes[3] ?? {}
 		// a line's box follows its ends
 		assert.deepStrictEqual(
 			[arrow["x"], arrow["y"], arrow["w"], arrow["h"], arrow["from"], arrow["to"]],
@@ -1593,20 +1606,33 @@ describe("the door", () => {
 		)
 		// the same call again is the step it was; a new call with an id that is there is refused
 		assert.strictEqual(act(draw, call).doc?.id, id)
-		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.length, 3)
+		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.length, 4)
 		const again = refusedBy(() => act({ ...draw, key: "d2" }, call))
 		assert.strictEqual(again?.tag, "BadInput")
 		assert.include(again?.message ?? "", "There is a shape start on Flow already")
-		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.length, 3)
+		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.length, 4)
 
 		const edit = (shape: string, set: DoorShapeEdit, key: string) =>
 			act({ command: "WhiteboardEdit", input: { whiteboard: id, shape, set }, key }, call)
 		edit("start", { x: 10, fill: "#FFEEDD", name: "Begin" }, "e")
-		const start = get({ doc: id }, call).doc?.shapes?.[0] ?? {}
+		const read = (shape: string) =>
+			get({ doc: id }, call).doc?.shapes?.find((each) => each["id"] === shape) ?? {}
+		const start = read("start")
 		assert.deepStrictEqual(
 			[start["x"], start["y"], start["name"], start["text"], start["fills"]],
-			[10, 0, "Begin", "Start", [{ id: "start-f", color: "#FFEEDD" }]],
+			[10, 0, "Begin", undefined, [{ id: "start-f", color: "#FFEEDD" }]],
 		)
+		// the label stays in the middle of the shape it is in
+		assert.deepInclude(read("start-label"), { x: 18, y: 17, text: "Start" })
+		// a shape's words are its label's: changed there, kept in the middle when it grows
+		edit("start", { text: "Begin here", h: 100 }, "et")
+		assert.deepInclude(read("start-label"), { x: 18, y: 37, text: "Begin here" })
+		assert.isUndefined(read("start")["text"])
+		// emptied, the label goes; given again, it comes back
+		edit("start", { text: "" }, "et2")
+		assert.deepStrictEqual(read("start-label"), {})
+		edit("start", { text: "Start" }, "et3")
+		assert.deepInclude(read("start-label"), { parent: "start", text: "Start", y: 37 })
 		// a shape is placed by its box, a line by its ends
 		assert.strictEqual(refusedBy(() => edit(String(arrow["id"]), { x: 5 }, "e2"))?.tag, "BadInput")
 		assert.strictEqual(

@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import type { Shape } from "./Whiteboards.ts"
 
@@ -222,6 +222,58 @@ export const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
 		...startsWith(id, kind),
 		...written(id, kind, set, true),
 	}
+}
+
+/** The kinds whose words are a label inside them, as the whiteboard keeps them: a shape and its text. */
+const OUTLINED: ReadonlySet<string> = new Set(["rect", "ellipse", "diamond"])
+
+/** Whether a shape of this kind holds its words as a label inside it. */
+export const holdsLabel = (kind: unknown): boolean => typeof kind === "string" && OUTLINED.has(kind)
+
+const Inked = Schema.Struct({
+	strokes: Schema.NonEmptyArray(Schema.Struct({ color: Schema.String })),
+})
+
+/** The color a shape is drawn in, if it has one. */
+export const inkOf = (shape: Shape): string | undefined =>
+	Option.getOrUndefined(Schema.decodeUnknownOption(Inked)(shape))?.strokes[0].color
+
+/** The id a drawn shape's label goes by. */
+export const labelId = (id: string) => `${id}-label`
+
+const num = (value: unknown) => (typeof value === "number" ? value : 0)
+
+/**
+ * The label inside an outlined shape, as the whiteboard makes one when a person types into a
+ * shape: a text inside it, centred, in the whiteboard's hand, in the shape's ink.
+ */
+export const labelFor = (shape: Shape, text: string, id: string, ink: string = INK): Shape => {
+	const line = Math.ceil(20 * 1.3)
+	const h = line * Math.max(1, text.split("\n").length)
+	return {
+		id,
+		kind: "text",
+		parent: String(shape["id"]),
+		name: "Label",
+		x: num(shape["x"]) + 8,
+		y: Math.round(num(shape["y"]) + num(shape["h"]) / 2 - h / 2),
+		w: Math.max(20, num(shape["w"]) - 16),
+		h,
+		text,
+		fills: paint(id, "f", ink),
+		font: { ...font(20, 1.3), align: "center" },
+	}
+}
+
+/**
+ * A shape an agent drew, as the whiteboard keeps it: a rect, ellipse or diamond's words become the
+ * label inside it, the way the whiteboard draws a shape's words.
+ */
+export const shapesFromDoor = (id: string, drawn: DoorShape): ReadonlyArray<Shape> => {
+	const { text: _, ...shape } = shapeFromDoor(id, drawn)
+	return !holdsLabel(drawn.kind) || drawn.text === undefined || drawn.text === ""
+		? [shapeFromDoor(id, drawn)]
+		: [shape, labelFor(shape, drawn.text, labelId(id), drawn.stroke)]
 }
 
 /** What an agent's change of a shape of this kind sets on it. */
