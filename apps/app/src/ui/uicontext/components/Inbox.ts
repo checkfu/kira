@@ -255,6 +255,8 @@ const styles = stylex.create({
 		color: color.muted,
 		fontSize: font.sm,
 	},
+	// the words said, quieter than who said them
+	said: { color: color.faint },
 	summaryTwoLines: { display: "-webkit-box", whiteSpace: "normal", WebkitBoxOrient: "vertical", WebkitLineClamp: 2 },
 	needs: {
 		flexShrink: 0,
@@ -529,7 +531,11 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 										item.closed === undefined &&
 										h.span.attrs(sx(styles.needs)).children(t(h, "inbox.needsYou2")),
 									" ",
-									h.span.attrs(sx(styles.summary, props.preview === "two-lines" && styles.summaryTwoLines)).children(item.closed ?? item.summary),
+									h.span.attrs(sx(styles.summary, props.preview === "two-lines" && styles.summaryTwoLines)).children(
+										item.closed ?? item.summary,
+										// what was said, after who said it: "Ada mentioned you: can you check…"
+										item.closed === undefined && item.detail !== undefined && item.detail !== "" && h.span.attrs(sx(styles.said)).children(`: ${item.detail}`),
+									),
 								),
 						),
 					// answers sit under the text, so a row that asks for a decision keeps its full title
