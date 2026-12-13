@@ -465,6 +465,28 @@ const TOOL_KEYS = [
 	{ key: "o", kind: "ellipse" },
 ] as const
 
+/**
+ * The frames of these layers that place nothing by offsets yet, made to: each a SetStyle that
+ * makes it the origin of the left and top of what is in it.
+ */
+export const anchors = (
+	layers: ReadonlyArray<{
+		readonly id: string
+		readonly parent: string | null
+		readonly styles: Readonly<Record<string, string>>
+	}>,
+	picked: ReadonlyArray<string>,
+): ReadonlyArray<Change> => {
+	const byId = new Map(layers.map((each) => [each.id, each]))
+	const frames = new Set(picked.flatMap((id) => byId.get(id)?.parent ?? []))
+	return [...frames].flatMap((frame) => {
+		const position = byId.get(frame)?.styles.position ?? "static"
+		return position === "static"
+			? [{ _tag: "SetStyle" as const, layer: frame, prop: "position", value: "relative" }]
+			: []
+	})
+}
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadImage", "That file isn't attached to this design."],
@@ -1349,19 +1371,52 @@ export const DesignPage = Html.component({
 					? $.model
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content }]),
 			// a style set in the inspector goes on every layer picked, as one edit
-			Styled: ({ props, value }) =>
-				selected === undefined
-					? $.model
-					: edit(
-							[selected.id, ...alsoOf($.model)].flatMap((layer) =>
-								props.map((prop) => ({
+			Styled: ({ props, value }) => {
+				if (selected === undefined) {
+					return $.model
+				}
+				const picked = [selected.id, ...alsoOf($.model)]
+				return edit([
+					...picked.flatMap((layer) =>
+						props.map((prop) => ({
+							_tag: "SetStyle" as const,
+							layer,
+							prop,
+							value: value === "" ? null : value,
+						})),
+					),
+					// a layer placed by its offsets is placed in its frame, which is then their origin
+					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
+				])
+			},
+			MovedLayer: ({ layer, phase, dx, dy, from }) => {
+				const zoom = $.model.camera.zoom
+				const left = Math.round(from.x + dx / zoom)
+				const top = Math.round(from.y + dy / zoom)
+				if (phase !== "end") {
+					const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
+					return $.evolve({ gesture }).run(tell(gesture, $.model.aim))
+				}
+				const was = layers.find((each) => each.id === layer)?.styles ?? {}
+				const placed = [
+					["left", `${left}px`],
+					["top", `${top}px`],
+				].filter(([prop, value]) => was[prop ?? ""] !== value)
+				return (
+					placed.length === 0
+						? $.evolve({})
+						: edit(
+								placed.map(([prop = "", value = ""]) => ({
 									_tag: "SetStyle" as const,
 									layer,
 									prop,
-									value: value === "" ? null : value,
+									value,
 								})),
-							),
-						),
+							)
+				)
+					.evolve({ gesture: null })
+					.run(...untold())
+			},
 			ToggledComponent: () =>
 				selected === undefined || selected.kind !== "frame"
 					? $.model

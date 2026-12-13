@@ -66,6 +66,17 @@ export const stageMessages = {
 	MovedPointer: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
 	/** a layer is being dragged over this place: where it would go is marked; null when nowhere */
 	DraggedOver: { mark: Schema.NullOr(Box) },
+	/**
+	 * a layer placed by its offsets (position: absolute) was carried: how far, in the stage's pixels,
+	 * from where it was when pressed, in its frame's own pixels
+	 */
+	MovedLayer: {
+		layer: Schema.String,
+		phase: Schema.Literals(["start", "move", "end"]),
+		dx: Schema.Finite,
+		dy: Schema.Finite,
+		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
+	},
 	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
 	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
 	/** the selected layer was cut: its HTML is on the clipboard, and it goes */
@@ -124,6 +135,21 @@ const escaped = (text: string) =>
 
 const isElement = (target: EventTarget | null): target is Element =>
 	target !== null && "closest" in target
+
+/**
+ * Where a layer placed by its offsets sits in its frame, as its left and top would say it; null
+ * for a layer in the frame's flow.
+ */
+const placedAt = (layer: Element | null | undefined): { x: number; y: number } | null => {
+	if (layer === null || layer === undefined) {
+		return null
+	}
+	// a placed layer's left and top read as the pixels it is at, even while they are auto
+	const style = getComputedStyle(layer)
+	return style.position === "absolute"
+		? { x: Number.parseFloat(style.left) || 0, y: Number.parseFloat(style.top) || 0 }
+		: null
+}
 
 /** The browser's own pinch would zoom the whole page. */
 const onGesture = (event: Event) => event.preventDefault()
@@ -266,14 +292,43 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
 					// a press on a layer may become a drag of it; words being typed are not dragged
 					if (id !== null && !event.shiftKey && under.closest("[contenteditable]") === null) {
-						press = { layer: id, x: event.clientX, y: event.clientY, far: false }
+						press = {
+							layer: id,
+							x: event.clientX,
+							y: event.clientY,
+							far: false,
+							from: placedAt(layer),
+						}
 					}
 				}
 				// A drag of a layer: once the pointer has gone DRAG_START from the press, the place
 				// under it is marked, and letting go there moves the layer. Over the middle of a
 				// frame it goes inside; over the start or end of any layer, before or after it,
 				// along the way its frame lays things out.
-				let press: { layer: string; x: number; y: number; far: boolean } | null = null
+				// a layer placed by its offsets is carried to a new place, not moved among the others
+				let press: {
+					layer: string
+					x: number
+					y: number
+					far: boolean
+					from: { x: number; y: number } | null
+				} | null = null
+				const moved = (
+					event: PointerEvent,
+					phase: "start" | "move" | "end",
+					held: NonNullable<typeof press>,
+				) =>
+					held.from === null
+						? undefined
+						: offer(
+								StageMessage.MovedLayer({
+									layer: held.layer,
+									phase,
+									dx: event.clientX - held.x,
+									dy: event.clientY - held.y,
+									from: held.from,
+								}),
+							)
 				let marked = ""
 				const aim = (event: PointerEvent) => {
 					const hit = document
@@ -336,7 +391,12 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					) {
 						return
 					}
+					const starting = !press.far
 					press.far = true
+					if (press.from !== null) {
+						moved(event, starting ? "start" : "move", press)
+						return
+					}
 					const aimed = aim(event)
 					const mark = aimed === null || aimed.over === press.layer ? null : aimed.mark
 					const said = JSON.stringify(mark)
@@ -354,6 +414,10 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					const was = press
 					press = null
 					if (was === null || !was.far) {
+						return
+					}
+					if (was.from !== null) {
+						moved(event, "end", was)
 						return
 					}
 					marked = ""

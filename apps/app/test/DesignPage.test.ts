@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DesignPage } from "../src/design/DesignPage.ts"
+import { anchors, DesignPage } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
@@ -272,6 +272,35 @@ describe("a design file's page", () => {
 			"grid-auto-flow": "row dense",
 		})
 		assert.strictEqual(styles("title")["grid-column-end"], "span 2")
+	})
+
+	it("places a layer by offsets in its frame, which becomes their origin", async () => {
+		const { board, layer } = seeded()
+		const styles = (id: string) => read(board).find((each) => each.id === id)?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			// in the flow, it has no offsets to set
+			yield* page.expect(HtmlLocator.label("X")).toHaveCount(0)
+			yield* page.change(HtmlLocator.label("Position"), "absolute")
+			yield* page.change(HtmlLocator.label("X"), "24px")
+			yield* page.change(HtmlLocator.label("Y"), "40px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(styles("title"), { position: "absolute", left: "24px", top: "40px" })
+		assert.strictEqual(styles("card").position, "relative")
+	})
+
+	it("makes a frame the origin of offsets only when it is not one already", () => {
+		const layers = [
+			{ id: "a", parent: null, styles: {} },
+			{ id: "b", parent: "a", styles: {} },
+			{ id: "c", parent: "a", styles: {} },
+			{ id: "d", parent: null, styles: { position: "sticky" } },
+			{ id: "e", parent: "d", styles: {} },
+		]
+		assert.deepStrictEqual(anchors(layers, ["b", "c", "e"]), [
+			{ _tag: "SetStyle", layer: "a", prop: "position", value: "relative" },
+		])
 	})
 
 	it("sets a text in italic and balances its lines", async () => {
