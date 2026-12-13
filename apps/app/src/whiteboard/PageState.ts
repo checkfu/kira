@@ -51,6 +51,13 @@ export const answered = (saving: Saving, mark: number | null): Moved =>
 	})
 
 /**
+ * Whether a nudge (someone else changed the whiteboard) reads the board now. Not while this
+ * person's changes are on their way: the board's answer to them reads it, with what the others
+ * did since.
+ */
+export const readsNow = (saving: Saving): boolean => saving._tag === "Saved"
+
+/**
  * Whether the board's scene, read at `mark`, must wait before the canvas takes it: a call is
  * out, or the read is from before this person's last step.
  */

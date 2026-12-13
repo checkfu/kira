@@ -1751,4 +1751,36 @@ describe("a design file's page", () => {
 		assert.strictEqual(holderFor(all, shape), "screen")
 		assert.strictEqual(holderFor(all, words), "screen")
 	})
+
+	it("shows what someone else added when the workspace nudges it, before any pulse", async () => {
+		const { board, layer, nudge } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+			board.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "o9",
+						_tag: "AddLayer",
+						layer: "badge",
+						kind: "frame",
+						home: { parent: "card" },
+						place: "p",
+						name: "Badge by Cy",
+					},
+				],
+				person("cy@example.com", 60_000),
+			)
+			// a nudge for another design reads nothing here
+			yield* nudge("other")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Badge by Cy" })).toBeAbsent()
+			// no pulse and no time passing: the nudge alone brings it
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Badge by Cy" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

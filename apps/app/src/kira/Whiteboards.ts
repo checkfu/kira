@@ -77,10 +77,22 @@ export class ChangeWhiteboard extends Command.Service<ChangeWhiteboard>()("kira/
 	)
 }
 
+/**
+ * Reads a whiteboard again, now: for a page nudged because someone else changed it, so their
+ * shapes show without waiting for the pulse's paced reading of everything.
+ */
+export class RereadWhiteboard extends Command.Service<RereadWhiteboard>()("kira/RereadWhiteboard", {
+	args: { id: Id },
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(Effect.succeed((args) => Whiteboard.invalidate(args)))
+}
+
 /** This file's services, whiteboards. */
 export const WhiteboardsData = pipe(
 	// read again by a refresh
 	refreshed(Whiteboard),
 	// the rest: commands
 	and(held(ChangeWhiteboard)),
+	and(held(RereadWhiteboard)),
 )

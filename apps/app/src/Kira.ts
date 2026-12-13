@@ -88,7 +88,12 @@ export {
 	RejectHunk,
 	DocsData,
 } from "./kira/Docs.ts"
-export { ChangeWhiteboard, Whiteboard, WhiteboardsData } from "./kira/Whiteboards.ts"
+export {
+	ChangeWhiteboard,
+	RereadWhiteboard,
+	Whiteboard,
+	WhiteboardsData,
+} from "./kira/Whiteboards.ts"
 export {
 	AddLayer,
 	AddPage,
@@ -97,6 +102,7 @@ export {
 	CanvasAgentEdits,
 	SeeAgentEdits,
 	EditCanvas,
+	RereadCanvas,
 	GroupLayers,
 	DesignsData,
 	ExportLayer,
