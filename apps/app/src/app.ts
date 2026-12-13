@@ -35,6 +35,7 @@ import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { LiveIssues } from "./LiveIssues.ts"
+import { NewIssueKey } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { chosenOf } from "./ListAddress.ts"
 import { ProjectPage } from "./ProjectPage.ts"
@@ -625,6 +626,19 @@ export const app = createApp({
 									// a phone's bar: the sections it has no room for, Settings and the account
 									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),
+									// C starts a new issue from any page; inside a project, in that project. The
+									// whiteboard and design canvases keep their single keys.
+									route._tag !== "Whiteboard" &&
+										route._tag !== "Design" &&
+										NewIssueKey(h, {
+											key: "new-issue-key",
+											props: {
+												project:
+													route._tag === "Project" || route._tag === "ProjectIssues"
+														? route.params.id
+														: null,
+											},
+										}),
 									// a whiteboard's canvas takes back its own steps: the key is its own there
 									route._tag !== "Whiteboard" && UndoKey(h, { key: "undo-key" }),
 									Settings(h, {
