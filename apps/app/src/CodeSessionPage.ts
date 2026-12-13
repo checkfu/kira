@@ -255,6 +255,11 @@ const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 /** The shell is narrow, below AppShell's NARROW (640px), as on a phone. */
 const NARROW_SHELL = "@container shell (max-width: 639px)"
 
+/** The chip of a session that stops to ask its person, and what it says in full. */
+export const ASKS_CHIP = "Asks before commands and edits"
+const ASKS_TITLE =
+	"It stops to ask its person before each command it runs and each file it writes, edits or deletes."
+
 const styles = stylex.create({
 	// where a session that could not be read says so
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
@@ -838,6 +843,10 @@ export const CodeSessionPage = Html.component({
 							`, ${state}`,
 						),
 					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
+					// said only when it asks: a session that doesn't looks as every one did before
+					card !== undefined &&
+						card.asks !== "never" &&
+						h.span.attrs({ title: ASKS_TITLE, ...sx(styles.chip) }).children(ASKS_CHIP),
 					// on a machine: the tool its person runs there, where the host's model is said
 					card !== undefined &&
 						onMachine &&
@@ -936,7 +945,9 @@ export const CodeSessionPage = Html.component({
 											card.life._tag === "NotStarted" &&
 											(card.life.why === "refused" ||
 												card.life.why === "unreachable" ||
-												card.life.why === "settings") &&
+												card.life.why === "settings" ||
+												card.life.why === "asks" ||
+												card.life.why === "unknown") &&
 											InlineNotice(h, {
 												tone: "danger",
 												// a try that failed again says it was tried: the same words alone
@@ -945,7 +956,10 @@ export const CodeSessionPage = Html.component({
 													retry === "failed again"
 														? `Tried again just now: ${startFailedWords(card.life.why, ON_THE_HOST)}`
 														: startFailedWords(card.life.why, ON_THE_HOST),
-												...(card.prompt === null || card.owner !== me?.email
+												// trying again on a host that can't ask fails the same way
+												...(card.prompt === null ||
+												card.owner !== me?.email ||
+												card.life.why === "asks"
 													? {}
 													: {
 															action: Button(h, { size: "sm" })

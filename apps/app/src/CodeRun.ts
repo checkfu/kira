@@ -4,6 +4,7 @@ import * as Sse from "effect/encoding/Sse"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
+import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
 import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "./Kira.ts"
@@ -105,6 +106,8 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		askedIn: Schema.NullOr(Schema.String),
 		/** the issue it works on, when it is started from one */
 		issue: Schema.NullOr(Schema.String),
+		/** what it stops to ask its person before; nothing when left out */
+		asks: Schema.optionalKey(AskChoice),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -123,7 +126,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ prompt, project, model, askedIn, issue }) =>
+			return ({ prompt, project, model, askedIn, issue, asks }) =>
 				Effect.gen(function* () {
 					const id = `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
@@ -136,6 +139,7 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 							project,
 							model,
 							...(issue === null ? {} : { issue }),
+							...(asks === undefined || asks === "never" ? {} : { asks }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),

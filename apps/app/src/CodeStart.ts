@@ -5,6 +5,7 @@ import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
+import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { repoName, vaultsOf } from "@kira/board/Projects"
 import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
@@ -208,10 +209,14 @@ export const StartAfter = Schema.Struct({
 })
 export type StartAfter = typeof StartAfter.Type
 
+/** The choice, as the start field offers it. */
+export const ASKS_LABEL = "Ask before it runs commands or changes files"
+
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
 	PickedMachine: { machine: Schema.String },
+	ToggledAsks: { asks: Schema.Boolean },
 	Sent: { text: Schema.String, request: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
@@ -280,6 +285,8 @@ export const StartSession = Html.component({
 		host: Schema.NullOr(Schema.Boolean),
 		/** the host's model picked; null takes its first */
 		model: Schema.NullOr(Schema.String),
+		/** whether a session on the host stops to ask before commands and file changes */
+		asks: Schema.Boolean,
 		outcome: Schema.NullOr(Outcome),
 	}),
 	message: StartSessionMessage,
@@ -298,6 +305,7 @@ export const StartSession = Html.component({
 			host: null,
 			// one that carries a session on starts on that session's model
 			model: $.props.after?.model ?? null,
+			asks: false,
 			outcome: null,
 		}),
 		update: ($, message) =>
@@ -312,6 +320,7 @@ export const StartSession = Html.component({
 							: $.model,
 				PickedMachine: ({ machine }) =>
 					machine === HOST ? $.evolve({ host: true }) : $.evolve({ machine, host: false }),
+				ToggledAsks: ({ asks }) => $.evolve({ asks }),
 				Sent: ({ text, request }) => {
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
@@ -339,6 +348,7 @@ export const StartSession = Html.component({
 										model,
 										askedIn: $.props.from?.id ?? null,
 										issue: issue?.id ?? null,
+										...($.model.asks ? { asks: "commands_and_files" as const } : {}),
 									}).pipe(answered),
 								)
 					}
@@ -512,6 +522,15 @@ export const StartSession = Html.component({
 						}),
 					},
 				}),
+				// on a machine its own tool asks, in its terminal: the choice is the host's alone
+				onHost &&
+					Switch(h, {
+						key: "asks",
+						size: "sm",
+						checked: model.asks,
+						label: ASKS_LABEL,
+						onToggle: (asks) => StartSessionMessage.ToggledAsks({ asks }),
+					}),
 				// said before the first word is typed: a session is the team's to read
 				h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
 					onHost

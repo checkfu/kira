@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AnswerCodeAsk, CodeAsks } from "../src/CodeRun.ts"
-import { HostAsks, READING_LENGTH, readingOf } from "../src/HostAsks.ts"
+import { doingOf, HostAsks, READING_LENGTH, readingOf } from "../src/HostAsks.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -142,7 +142,7 @@ describe("the card, drawn", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCard, {})
 			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
-			yield* page.expect(Locator.text("Pi wants to use bash")).toExist()
+			yield* page.expect(Locator.text("Pi wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
@@ -163,11 +163,22 @@ describe("the card, drawn", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCard, {})
 			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
-			yield* page.expect(Locator.text("Pi wants to use bash")).toExist()
+			yield* page.expect(Locator.text("Pi wants to run a command")).toExist()
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Why not, told to Pi with a Deny")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, host)), Effect.runPromise)
+	})
+})
+
+describe("what an ask is for, in words", () => {
+	it("says what each of the host's tools does, and any other by its name", () => {
+		assert.deepStrictEqual(doingOf("bash"), { wants: "run a command", label: "Runs" })
+		assert.deepStrictEqual(doingOf("write"), { wants: "write a file", label: "Writes" })
+		assert.deepStrictEqual(doingOf("edit"), { wants: "edit a file", label: "Edits" })
+		assert.deepStrictEqual(doingOf("delete"), { wants: "delete a file", label: "Deletes" })
+		assert.deepStrictEqual(doingOf("copy_file"), { wants: "copy a file", label: "Copies" })
+		assert.deepStrictEqual(doingOf("lookup"), { wants: "use lookup", label: "With" })
 	})
 })

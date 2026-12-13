@@ -24,6 +24,7 @@ import { assert, describe, it } from "vitest"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
 import {
+	ASKS_CHIP,
 	CodeSessionPage,
 	FEED_BROKEN,
 	FEED_GONE,
@@ -45,6 +46,18 @@ const ADA = "ada@example.com"
 
 /** The end, with what comes back from it left aside: a scene matches it by its arguments. */
 const ended = Command.match({ onSuccess: () => "ended", onFailure: () => "failed" })
+
+/** A session started on the host, asking as said. */
+const asking = (asks: "never" | "commands_and_files") =>
+	world(
+		(board) =>
+			void board.code.host(
+				{ id: "code_one", title: "Fix it", prompt: "Fix it", model: "sonnet", asks },
+				person(BEA, Date.now()),
+				"s1",
+			),
+		["sonnet"],
+	).layer
 
 const Page = Html.component({
 	name: "Page",
@@ -533,6 +546,28 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 
+	it("says in its header that it asks first, and only when it does", async () => {
+		const chip = Locator.text(ASKS_CHIP)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(chip).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([asking("commands_and_files"), FetchHttpClient.layer]),
+			Effect.runPromise,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix it" })).toExist()
+			yield* page.expect(chip).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([asking("never"), FetchHttpClient.layer]),
+			Effect.runPromise,
+		)
+	})
+
 	it("offers someone else's failed session no try, and no way to message it", async () => {
 		const { layer } = hosted(ADA, true)
 		await Effect.gen(function* () {
@@ -924,7 +959,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
-			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
 			// one truth: the turn stopped to ask, the header says it needs its person, and the box
@@ -940,7 +975,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Allow" }))
 			// the card stays, and a second look at the page sends nothing more
-			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			assert.deepStrictEqual(answers, [{ ask: "sevt_1", allow: true, why: null }])
 		}).pipe(
 			Effect.scoped,
@@ -955,7 +990,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
-			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()
