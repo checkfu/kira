@@ -36,6 +36,8 @@ const Spot = Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
 
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
+	/** a picture could not be put on the board, and why */
+	Refused: { reason: Schema.String },
 	/** a picture of the board was saved or copied, or could not be */
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	/** where this person points on the board; null off it */
@@ -128,6 +130,11 @@ export const WhiteboardPage = Html.component({
 					PointAt.make({ id: $.props.id, at }).pipe(Command.as(WhiteboardPageMessage.Said())),
 				),
 			Said: () => $.model,
+			Refused: ({ reason }) =>
+				$.set($.model).send(
+					ToastProvider,
+					showToast({ id: "picture:refused", title: reason, variant: "danger" }),
+				),
 			Pictured: ({ how, ok }) =>
 				$.set($.model).send(
 					ToastProvider,
@@ -214,6 +221,7 @@ export const WhiteboardPage = Html.component({
 					Board(h, {
 						key: `board:${h.props.id}`,
 						props: {
+							id: h.props.id,
 							label: file?.title ?? "Whiteboard",
 							shapes,
 							mark: board.mark,
@@ -231,9 +239,11 @@ export const WhiteboardPage = Html.component({
 						onEmit: (event) =>
 							event._tag === "Changed"
 								? WhiteboardPageMessage.Changed({ changes: event.changes })
-								: event._tag === "Pictured"
-									? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
-									: WhiteboardPageMessage.Aimed({ at: event.at }),
+								: event._tag === "Refused"
+									? WhiteboardPageMessage.Refused({ reason: event.reason })
+									: event._tag === "Pictured"
+										? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
+										: WhiteboardPageMessage.Aimed({ at: event.at }),
 					}),
 				model.error !== null &&
 					h.div
