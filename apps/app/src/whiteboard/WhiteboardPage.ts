@@ -29,6 +29,19 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { Board } from "./Board.ts"
+import {
+	answered,
+	holdsBack,
+	cleared,
+	openComment,
+	pinned,
+	pressed,
+	Saving,
+	Side,
+	stepped,
+	toggled,
+} from "./PageState.ts"
+import type { Moved } from "./PageState.ts"
 
 // A whiteboard: its canvas, and the board's shapes behind it. The canvas says each step as
 // changes; they are sent one call at a time, in the order they were made, and the board's
@@ -97,17 +110,11 @@ export const WhiteboardPage = Html.component({
 	name: "WhiteboardPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		/** steps made while a call was out, to go in the next call */
-		waiting: Schema.Array(WhiteboardChange),
-		/** a call is out */
-		sending: Schema.Boolean,
-		/** the board's count after this person's last step that was taken */
-		taken: Schema.Int,
+		/** this person's steps on their way to the board */
+		saving: Saving,
 		error: Schema.NullOr(Schema.String),
-		/** whether the comments are shown beside the canvas */
-		commenting: Schema.Boolean,
-		/** the comment last opened */
-		comment: Schema.NullOr(Schema.String),
+		/** what is beside the canvas */
+		side: Side,
 		/** the shapes picked on the canvas */
 		selected: Schema.Array(Schema.String),
 		/** who has this whiteboard open, by email */
@@ -141,12 +148,9 @@ export const WhiteboardPage = Html.component({
 		),
 	],
 	init: () => ({
-		waiting: [],
-		sending: false,
-		taken: 0,
+		saving: Saving.Saved({ taken: 0 }),
 		error: null,
-		commenting: false,
-		comment: null,
+		side: Side.Canvas(),
 		selected: [],
 		shown: null,
 		here: [],
@@ -154,39 +158,43 @@ export const WhiteboardPage = Html.component({
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
 	}),
 	update: ($, message) => {
-		const send = (changes: ReadonlyArray<WhiteboardChange>) =>
-			$.evolve({ waiting: [], sending: true }).run(
-				ChangeWhiteboard.make({ id: $.props.id, changes: [...changes] }).pipe(
-					Command.match({
-						onSuccess: ({ mark }) => WhiteboardPageMessage.Sent({ mark, reason: null }),
-						onFailure: (failure) =>
-							WhiteboardPageMessage.Sent({ mark: null, reason: failureText(failure) }),
-					}),
-				),
-			)
+		// a move in saving, and the call it asks for, if any
+		const saved = ({ saving, send }: Moved, error = $.model.error) => {
+			const next = $.evolve({ saving, error })
+			return send === null
+				? next
+				: next.run(
+						ChangeWhiteboard.make({ id: $.props.id, changes: [...send] }).pipe(
+							Command.match({
+								onSuccess: ({ mark }) => WhiteboardPageMessage.Sent({ mark, reason: null }),
+								onFailure: (failure) =>
+									WhiteboardPageMessage.Sent({ mark: null, reason: failureText(failure) }),
+							}),
+						),
+					)
+		}
 		return WhiteboardPageMessage.match(message, {
 			Aimed: ({ at }) =>
 				$.set($.model).run(
 					PointAt.make({ id: $.props.id, at }).pipe(Command.as(WhiteboardPageMessage.Said())),
 				),
 			Said: () => $.model,
-			ClickedComments: () => $.evolve({ commenting: (open) => !open, comment: null }),
+			ClickedComments: () => $.evolve({ side: toggled }),
 			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
 			// from the comments, its shape is picked and brought into view too
 			OpenedComment: ({ id, show }) => {
-				const closing = $.model.comment === id && !show
+				const closing = openComment($.model.side) === id && !show
 				const shape = Option.getOrElse(AsyncResult.value($.queries.thread), () => []).find(
 					(message) => message.id === id,
 				)?.spot?.item
 				return $.evolve({
-					comment: closing ? null : id,
-					commenting: (open) => open || show,
+					side: show ? pinned(id) : pressed($.model.side, id),
 					...(show || closing || shape === undefined
 						? {}
 						: { shown: { shape, asked: ($.model.shown?.asked ?? 0) + 1 } }),
 				})
 			},
-			CanceledComment: () => $.evolve({ comment: null }),
+			CanceledComment: () => $.evolve({ side: cleared }),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
 					ToastProvider,
@@ -226,18 +234,11 @@ export const WhiteboardPage = Html.component({
 				if (Option.isNone(read)) {
 					return $.evolve({ error: "This change couldn't be saved: the board can't read it." })
 				}
-				return $.model.sending
-					? $.evolve({ waiting: [...$.model.waiting, ...read.value] })
-					: send(read.value)
+				return saved(stepped($.model.saving, read.value))
 			},
 			// the next call carries every step made meanwhile; a refused one is said, and the
 			// canvas takes the board's scene again
-			Sent: ({ mark, reason }) => {
-				const taken = mark ?? $.model.taken
-				return $.model.waiting.length > 0 && reason === null
-					? send($.model.waiting).evolve({ taken })
-					: $.evolve({ sending: false, waiting: [], error: reason, taken })
-			},
+			Sent: ({ mark, reason }) => saved(answered($.model.saving, mark), reason),
 		})
 	},
 	head: ({ queries }) => [
@@ -292,7 +293,7 @@ export const WhiteboardPage = Html.component({
 				],
 				actions: [
 					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-pressed": model.commenting ? "true" : "false" })
+						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", WhiteboardPageMessage.ClickedComments())
 						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
 					others.length > 0 &&
@@ -316,7 +317,7 @@ export const WhiteboardPage = Html.component({
 							shapes,
 							mark: board.mark,
 							// a read from before this person's last step is not the board's scene yet
-							sending: model.sending || board.mark < model.taken,
+							sending: holdsBack(model.saving, board.mark),
 							pins: commented.flatMap((each) =>
 								each.at === undefined
 									? []
@@ -354,7 +355,7 @@ export const WhiteboardPage = Html.component({
 												? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
 												: WhiteboardPageMessage.Aimed({ at: event.at }),
 					}),
-				model.commenting &&
+				model.side._tag === "Comments" &&
 					h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
 						ThreadPanel(h, {
 							key: `comments:${h.props.id}`,
@@ -379,7 +380,7 @@ export const WhiteboardPage = Html.component({
 											},
 								gone: commented.flatMap(({ id, shape }) => (shape === undefined ? [id] : [])),
 								order: commented.map((each) => each.id),
-								open: model.comment,
+								open: model.side.open,
 							},
 							onEmit: (event) =>
 								event._tag === "OpenedSpot"
