@@ -459,6 +459,21 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Goodbye")
 	})
 
+	it("reads a number typed alone as what its property measures in", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Font size"), "56")
+			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("56px")
+			yield* page.change(HtmlLocator.label("Line height"), "1.2")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(read(board).find((each) => each.id === "title")?.styles ?? {}, {
+			"font-size": "56px",
+			"line-height": "1.2",
+		})
+	})
+
 	it("sets a text in italic and balances its lines", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

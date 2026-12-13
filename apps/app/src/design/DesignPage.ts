@@ -112,6 +112,7 @@ import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, Lie, pinched, scrolled, Stage } from "./Stage.ts"
+import { withUnit } from "./Units.ts"
 import type { Layer } from "./Stage.ts"
 import {
 	byPlace,
@@ -1460,7 +1461,8 @@ const DesignPageMade = Html.component({
 							_tag: "SetStyle" as const,
 							layer,
 							prop,
-							value: value === "" ? null : value,
+							// a number typed alone is what its property measures in: 56 is 56px
+							value: value === "" ? null : withUnit(prop, value),
 						})),
 					),
 					// a layer placed by its offsets is placed in its frame, which is then their origin
