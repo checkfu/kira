@@ -102,6 +102,10 @@ const SAVE_AFTER = 1500
 export const DOC_CLASH =
 	"Someone else changed this part while you were typing in it. Your words are here and not saved. Theirs:"
 
+/** Said when the reader moves to leave while their words wait on that choice. */
+export const CHOOSE_FIRST =
+	"Choose first which words stay: yours are not saved, and leaving this page would drop them."
+
 /** Said after the reader took the other's words, over what they had typed. */
 export const DOC_LET_GO = "You took their words. Yours were:"
 
@@ -426,8 +430,8 @@ export const DocBody = Html.component({
 					visible ? undefined : DocBodyMessage.LeftEditor(),
 				),
 			// a move to another page waits until the text is kept
-			// (words that wait on a choice do not hold the reader on the page: they were told)
-			((typed && sync._tag !== "Met") || writing(sync)) &&
+			// (words that wait on a choice hold it too: leaving is the one way they can still go)
+			(typed || writing(sync)) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 		]
 	},
@@ -459,6 +463,11 @@ export const DocBody = Html.component({
 			// one ask at a time: the move waits with what is on its way
 			if (onItsWay(sync)) {
 				return $.evolve({ leaving })
+			}
+			// words that wait on the reader's choice are not sent by a move away: the move stays,
+			// and the page says what it waits on
+			if (sync._tag === "Met") {
+				return $.evolve({ leaving: null, error: leaving === null ? $.model.error : CHOOSE_FIRST })
 			}
 			// nothing to send, or nothing read yet to send it against
 			if (sync._tag !== "Dirty" || held === null) {
@@ -585,6 +594,7 @@ export const DocBody = Html.component({
 			KeptMine: () =>
 				$.evolve({
 					clash: {},
+					error: null,
 					sync: (sync) => moved(sync, { _tag: "Chose" }),
 					tick: (tick) => tick + 1,
 					wait: SAVE_AFTER,
@@ -602,6 +612,7 @@ export const DocBody = Html.component({
 					blocks: page.blocks,
 					owners: page.owners,
 					clash: {},
+					error: null,
 					sync: (sync) => moved(sync, { _tag: "Chose" }),
 					tick: (tick) => tick + 1,
 					wait: SAVE_AFTER,
