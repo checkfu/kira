@@ -6,14 +6,30 @@ import type { Found } from "@kira/board/Api"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
-import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
+import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
-import type { Issue, Person } from "./Issue.ts"
+import type { DetailedIssue, Issue, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
-import { Channels, Everything, GetMe, People, peopleOf, prefixShown, readFailed } from "./Kira.ts"
+import {
+	Channels,
+	Everything,
+	GetMe,
+	IssueGet,
+	liveProjectsOf,
+	People,
+	peopleOf,
+	prefixShown,
+	Projects,
+	readFailed,
+} from "./Kira.ts"
+import type { PaletteEntry } from "./ActionsPalette.ts"
+import { paletteEntries, paletteHint, PaletteStep, shownEntries } from "./ActionsPalette.ts"
+import { editIssue } from "./kira/Edits.ts"
+import { Kbd } from "./ui/uicontext/components/Kbd.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { channelTitle } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { typedMentions } from "./Mentions.ts"
@@ -28,7 +44,13 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Typed: { query: Schema.String },
 	Submitted: {},
 	Navigated: {},
+	/** one of the open issue's commands: a step to pick in, or a change to make */
+	Chose: { id: Schema.String },
+	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 })
+
+/** what a command changed is named by, for its outcome */
+const ON_THE_MENU = "search:command"
 
 /** How many of each kind the palette shows. */
 const EACH = 6
@@ -215,6 +237,14 @@ const styles = stylex.create({
 		outline: "none",
 	},
 	first: { backgroundColor: color.hover },
+	command: {
+		width: "100%",
+		borderWidth: 0,
+		fontFamily: "inherit",
+		textAlign: "start",
+		cursor: "pointer",
+	},
+	mark: { display: "grid", placeItems: "center", width: 16, flexShrink: 0, color: color.muted },
 	key: { color: color.muted, minWidth: 48, fontVariantNumeric: "tabular-nums" },
 	title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	context: {
@@ -257,11 +287,47 @@ const namedBy =
 			peopleOf(queries.people),
 		)
 
+type Read<A> = AsyncResult.AsyncResult<A, unknown>
+
+/** The issue whose page is open, once read. */
+const openIssue = <I>(issue: Read<{ readonly issue: I }>) =>
+	Option.map(AsyncResult.value(issue), (detail) => detail.issue)
+
+/**
+ * The open issue's commands, the actions palette's own: assign, status, priority, project; in a
+ * step, its choices. None where no issue is open.
+ */
+const commandsOf = (
+	queries: {
+		readonly issue: Parameters<typeof openIssue<DetailedIssue>>[0]
+		readonly me: Read<{ readonly email: string }>
+		readonly people: Parameters<typeof peopleOf>[0]
+		readonly projects: Parameters<typeof liveProjectsOf>[0]
+	},
+	step: PaletteStep,
+): ReadonlyArray<PaletteEntry> =>
+	Option.match(openIssue(queries.issue), {
+		onNone: () => [],
+		onSome: (issue) => {
+			const people = peopleOf(queries.people)
+			const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email
+			return paletteEntries(
+				{ items: [issue.id], step, query: "", highlight: 0 },
+				[issue],
+				people,
+				people.find((person) => person.email === me),
+				liveProjectsOf(queries.projects),
+			)
+		},
+	})
+
 export const Search = Html.component({
 	name: "Search",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
-	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String }),
+	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String, step: PaletteStep }),
+	// the issue whose page is open, by its number: its commands come first
+	props: Schema.Struct({ issue: Schema.optionalKey(Schema.NullOr(Schema.Int)) }),
 	message: SearchMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
@@ -269,6 +335,16 @@ export const Search = Html.component({
 		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		// a message's channel by name; a direct conversation's, by who else is in it
 		channels: { query: Channels, args: ({ model }) => (model.open ? {} : undefined) },
+		// the open issue, for its commands; and where it can be moved
+		issue: {
+			query: IssueGet,
+			args: ({ model, props }) =>
+				model.open && typeof props.issue === "number" ? { number: props.issue } : undefined,
+		},
+		projects: {
+			query: Projects,
+			args: ({ model, props }) => (model.open && typeof props.issue === "number" ? {} : undefined),
+		},
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
 			query: Everything,
@@ -278,7 +354,7 @@ export const Search = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ open: false, query: "" }),
+	init: () => ({ open: false, query: "", step: "commands" as const }),
 	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
 	subscriptions: () => [
 		HtmlSubscription.shortcuts([
@@ -290,11 +366,44 @@ export const Search = Html.component({
 			},
 		]),
 	],
-	update: ($, message) =>
-		SearchMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, query: "" }),
+	update: ($, message) => {
+		const commands = () => commandsOf($.queries, $.model.step)
+		const choose = (entry: PaletteEntry) => {
+			if ("step" in entry.does) {
+				return $.evolve({ step: entry.does.step, query: "" })
+			}
+			const shown = Option.getOrUndefined(openIssue($.queries.issue))
+			if (shown === undefined) {
+				return $.model
+			}
+			const { description: _, ...change } = entry.does.change
+			return $.evolve({ open: false, query: "", step: "commands" }).run(
+				editIssue(ON_THE_MENU, shown, change),
+			)
+		}
+		return SearchMessage.match(message, {
+			ChangedOpen: ({ open }) => $.evolve({ open, query: "", step: "commands" }),
 			Typed: ({ query }) => $.evolve({ query }),
+			Chose: ({ id }) => {
+				const entry = commands().find((e) => e.id === id)
+				return entry === undefined ? $.model : choose(entry)
+			},
+			EditSettled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.evolve({}).send(
+							ToastProvider,
+							showToast({ id: "search:command", title: reason, variant: "danger" }),
+						),
 			Submitted: () => {
+				// a command the words name comes first; in a step, only its choices
+				const [command] = shownEntries(commands(), $.model.query)
+				if (command !== undefined) {
+					return choose(command)
+				}
+				if ($.model.step !== "commands") {
+					return $.model
+				}
 				const [first] = groupsOf(
 					Option.getOrUndefined(AsyncResult.value($.queries.found)),
 					prefixShown($.queries.me),
@@ -310,8 +419,45 @@ export const Search = Html.component({
 				)
 			},
 			Navigated: () => $.model,
-		}),
+		})
+	},
 	view: (h, model) => {
+		const shown = Option.getOrUndefined(openIssue(h.queries.issue))
+		const commands = shownEntries(commandsOf(h.queries, model.step), model.query)
+		const stepping = model.step !== "commands"
+		const commandView = (entry: PaletteEntry) =>
+			h.li.key(entry.id).children(
+				h.button
+					.attrs({ type: "button", ...sx(styles.result, styles.command) })
+					.on("click", SearchMessage.Chose({ id: entry.id }))
+					.children(
+						// the words name it; the mark only shows it
+						h.span
+							.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+							.children(
+								entry.glyph === "none"
+									? NoOne(h, entry.label, 14)
+									: entry.glyph === undefined
+										? "–"
+										: GlyphView(h, entry.glyph, 14),
+							),
+						h.span.attrs(sx(styles.title)).children(entry.label),
+						// the key that does it on the issue's page; a step's choices are picked here
+						!stepping && entry.key !== undefined
+							? h.span.attrs(sx(styles.context)).children(Kbd(h, entry.key.toUpperCase()))
+							: null,
+					),
+			)
+		const commandsPart =
+			shown === undefined || commands.length === 0
+				? null
+				: h.section
+						.key("commands")
+						.attrs({ "aria-label": `Commands for ${issueKey(prefixShown(h.queries.me), shown)}` })
+						.children(
+							h.h3.attrs(sx(styles.group)).children(issueKey(prefixShown(h.queries.me), shown)),
+							h.ul.attrs(sx(styles.results)).children(commands.map(commandView)),
+						)
 		const groups = groupsOf(
 			Option.getOrUndefined(AsyncResult.value(h.queries.found)),
 			prefixShown(h.queries.me),
@@ -362,37 +508,47 @@ export const Search = Html.component({
 					.attrs({
 						type: "search",
 						name: "query",
-						placeholder: "Search issues, projects, docs and messages…",
-						"aria-label": "Search",
+						placeholder: stepping
+							? paletteHint[model.step]
+							: shown === undefined
+								? "Search issues, projects, docs and messages…"
+								: "Type a command or search…",
+						"aria-label": stepping ? paletteHint[model.step] : "Search",
 						autocomplete: "off",
 						autofocus: "",
 						...sx(styles.input),
 					})
 					.value(model.query)
 					.on("input", ({ value }) => SearchMessage.Typed({ query: value })),
-				groups.length === 0
-					? h.p
-							.attrs(sx(styles.note))
-							.children(
-								readFailed(h.queries.found)
-									? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
-									: AsyncResult.isInitial(h.queries.found)
-										? "Searching…"
-										: model.query.trim() === ""
-											? "No issues yet."
-											: "Nothing matches.",
-							)
-					: h.div.attrs(sx(styles.groups)).children(
-							groups.map((group) =>
-								h.section
-									.key(group.name)
-									.attrs({ "aria-label": group.name })
+				stepping
+					? commands.length === 0
+						? h.p.attrs(sx(styles.note)).children("Nothing matches.")
+						: h.div.attrs(sx(styles.groups)).children(commandsPart)
+					: groups.length === 0 && commandsPart === null
+						? // nothing typed yet: nothing to say
+							model.query.trim() === ""
+							? null
+							: h.p
+									.attrs(sx(styles.note))
 									.children(
-										h.h3.attrs(sx(styles.group)).children(group.name),
-										h.ul.attrs(sx(styles.results)).children(group.hits.map(hitView)),
-									),
+										readFailed(h.queries.found)
+											? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
+											: AsyncResult.isInitial(h.queries.found)
+												? "Searching…"
+												: "Nothing matches.",
+									)
+						: h.div.attrs(sx(styles.groups)).children(
+								commandsPart,
+								...groups.map((group) =>
+									h.section
+										.key(group.name)
+										.attrs({ "aria-label": group.name })
+										.children(
+											h.h3.attrs(sx(styles.group)).children(group.name),
+											h.ul.attrs(sx(styles.results)).children(group.hits.map(hitView)),
+										),
+								),
 							),
-						),
 			],
 		})
 	},
