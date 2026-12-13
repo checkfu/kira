@@ -252,6 +252,25 @@ describe("channels", () => {
 		assert.strictEqual(made.notices.unreadIn(BOB, "channel", "c1"), 0)
 	})
 
+	// An emoji is outside history: no change line says it happened. The pages on its thread
+	// are told all the same, or the other person sees it only when something else is written.
+	it("an emoji put on a message, or taken off, moves the pulse and nudges its thread", () => {
+		const made = board()
+		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Hello" }, ada(), "k1")
+		made.toNudge()
+		const before = made.pulse()
+		made.emoji.set("m1", "👍", true, bob())
+		assert.deepStrictEqual(made.toNudge(), ["c1"])
+		const put = made.pulse()
+		assert.isAbove(put, before)
+		made.emoji.set("m1", "👍", false, bob())
+		assert.deepStrictEqual(made.toNudge(), ["c1"])
+		assert.isAbove(made.pulse(), put)
+		// one on a message that is not there is refused, and tells nobody
+		refused("NotFound", () => made.emoji.set("nope", "👍", true, bob()))
+		assert.deepStrictEqual(made.toNudge(), [])
+	})
+
 	it("goes with a backup, and a purge erases what was said in it", () => {
 		const made = board()
 		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Hello" }, ada(), "k1")

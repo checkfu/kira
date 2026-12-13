@@ -242,7 +242,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			firstAfter: (worker, at) => deploys.firstAfter(worker, at),
 		},
 	)
-	const emoji = makeEmoji(sql)
+	// an emoji writes no change line: the pulse is moved and the thread's pages nudged by hand
+	const emoji = makeEmoji(sql, (home) => {
+		nudged.add(home)
+		records.beat()
+	})
 	const refusals = makeRefusals(sql)
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
