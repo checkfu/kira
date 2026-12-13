@@ -382,16 +382,6 @@ const eventProblems = (
 			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(on)} has.`)
 		}
 	}
-	// SEEN: an issue is filed first and given its labels a moment later, in a change of its own
-	if (
-		trigger.when?.kind === "created" &&
-		on === "issue" &&
-		conditionsOf(trigger).some((condition) => condition.field === "labels")
-	) {
-		never(
-			"An issue gets its labels just after it is filed, in a change of their own, so a new one never has them yet: start it when its labels change instead.",
-		)
-	}
 	for (const condition of conditionsOf(trigger)) {
 		const { field } = condition
 		const kept = fieldOf(on, field)

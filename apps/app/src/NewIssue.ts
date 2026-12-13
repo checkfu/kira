@@ -10,7 +10,9 @@ import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
+import type { Label } from "./Kira.ts"
 import type { Project } from "./Project.ts"
+import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import type { PickerKey } from "./IssuePickers.ts"
 import { closedPicker, IssuePickers, PickerState, pickedChange } from "./IssuePickers.ts"
 
@@ -21,6 +23,8 @@ const Form = {
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
 	project: Schema.NullOr(ProjectId),
+	/** the labels it is filed with, by id */
+	labels: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** Create more: filing keeps the dialog open for the next one */
 	more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 }
@@ -51,6 +55,7 @@ export const writing = (
 	priority: "none",
 	assignee: null,
 	project,
+	labels: [],
 	more,
 	picker: closedPicker,
 	error: null,
@@ -58,7 +63,8 @@ export const writing = (
 
 /**
  * What follows a filed issue: the dialog closes, or with Create more on it's there again, empty,
- * for the next one, keeping what was picked for this one (its status, priority, assignee, project).
+ * for the next one, keeping what was picked for this one (its status, priority, assignee, project
+ * and labels).
  */
 export const afterFiled = (draft: Draft): Draft =>
 	draft._tag === "Saving" && draft.more
@@ -66,8 +72,20 @@ export const afterFiled = (draft: Draft): Draft =>
 				...writing(draft.status, draft.project, true),
 				priority: draft.priority,
 				assignee: draft.assignee,
+				labels: draft.labels,
 			}
 		: closedDraft
+
+/** What the board files from the dialog: its labels go on in the same change that files it. */
+export const newIssueOf = (draft: Writing) => ({
+	title: draft.title.trim(),
+	description: draft.description,
+	status: draft.status,
+	priority: draft.priority,
+	assignee: draft.assignee,
+	project: draft.project,
+	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
+})
 
 export interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
@@ -82,6 +100,17 @@ export interface DraftMessages<M> {
 }
 
 export const pick = (draft: Writing, value: string): Writing => {
+	// a label picked goes on, or comes off when it was there, and the list stays open for more
+	if (draft.picker?.key === "labels") {
+		return value === NEW_CHOICE
+			? draft
+			: {
+					...draft,
+					labels: draft.labels.includes(value)
+						? draft.labels.filter((each) => each !== value)
+						: [...draft.labels, value],
+				}
+	}
 	const change = pickedChange(draft.picker?.key ?? null, value)
 	return {
 		...draft,
@@ -103,8 +132,21 @@ const styles = stylex.create({
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
 	error: { margin: 0, fontSize: text.base, color: color.danger },
-	footer: { display: "flex", alignItems: "center", gap: space.sm, paddingBlockStart: space.md },
-	create: { marginInlineStart: "auto" },
+	footer: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.sm,
+		paddingBlockStart: space.md,
+	},
+	// the pills take the room there is; on a phone, a line of their own above Create
+	pills: {
+		flexGrow: 1,
+		flexBasis: { default: 0, "@media (max-width: 640px)": "100%" },
+		minWidth: 0,
+	},
+	// its words stay on one line beside however many pills
+	create: { marginInlineStart: "auto", flexShrink: 0, whiteSpace: "nowrap" },
 	title: {
 		borderWidth: 0,
 		borderStyle: "none",
@@ -136,6 +178,8 @@ export const NewIssueDialog = <M>(
 	draft: Draft,
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
+	/** the workspace's labels, to file it with */
+	labels: ReadonlyArray<Label>,
 	messages: DraftMessages<M>,
 	/** the button that opens it; none where a key opens it (C, from anywhere) */
 	trigger?: DialogOptions<M, []>["trigger"],
@@ -175,22 +219,26 @@ export const NewIssueDialog = <M>(
 				.value(form.description)
 				.on("input", ({ value }) => messages.typedDescription(value)),
 			h.div.attrs(sx(styles.footer)).children(
-				IssuePickers(h, {
-					status: form.status,
-					priority: form.priority,
-					assignee: form.assignee,
-					project: form.project,
-					people,
-					projects,
-					state: form._tag === "Writing" ? form.picker : closedPicker,
-					messages: {
-						opened: messages.openedPicker,
-						closed: messages.closedPicker,
-						typed: messages.typedQuery,
-						picked: messages.picked,
-					},
-					look: "chips",
-				}),
+				h.div.attrs(sx(styles.pills)).children(
+					IssuePickers(h, {
+						status: form.status,
+						priority: form.priority,
+						assignee: form.assignee,
+						project: form.project,
+						// labels are made in Settings: here they are only picked
+						labelling: { held: form.labels, labels, makes: false },
+						people,
+						projects,
+						state: form._tag === "Writing" ? form.picker : closedPicker,
+						messages: {
+							opened: messages.openedPicker,
+							closed: messages.closedPicker,
+							typed: messages.typedQuery,
+							picked: messages.picked,
+						},
+						look: "chips",
+					}),
+				),
 				h.span.attrs(sx(styles.create)).children(
 					Switch(h, {
 						key: "create-more",

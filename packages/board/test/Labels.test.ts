@@ -36,6 +36,36 @@ const board = () => {
 }
 
 describe("the workspace's labels", () => {
+	it("go on an issue as it is filed, in the one change that files it", () => {
+		const made = board()
+		const filed = made.issues.file(
+			{ id: "i3", title: "Crash on save", labels: ["l_design", "l_bug"] },
+			ada(5),
+			"i3",
+		)
+		assert.deepStrictEqual(filed.labels, ["l_bug", "l_design"])
+		const history = made.activity("issue", "i3")
+		assert.strictEqual(history.length, 1)
+		const now = history[0]?.now
+		assert.strictEqual(
+			typeof now === "object" && now !== null && "labels" in now ? now.labels : undefined,
+			labelIdsText(["l_bug", "l_design"]),
+		)
+		// one filed without labels is written as before
+		assert.deepStrictEqual(made.issues.file({ id: "i4", title: "Plain" }, ada(5), "i4").labels, [])
+		// a label the workspace hasn't, or has put away, files nothing
+		made.labels.edit("l_design", "archived", false, true, ada(6), "a")
+		refused("NotFound", () =>
+			made.issues.file({ id: "i5", title: "Old label", labels: ["l_design"] }, ada(7), "i5"),
+		)
+		refused("NotFound", () =>
+			made.issues.file({ id: "i6", title: "No such", labels: ["l_none"] }, ada(7), "i6"),
+		)
+		assert.isUndefined(made.issues.get("i5"))
+		assert.isUndefined(made.issues.get("i6"))
+		assert.strictEqual(made.issues.file({ id: "i7", title: "Next" }, ada(8), "i7").number, 5)
+	})
+
 	it("are made with a name and a colour, gray when none is said, and listed by name", () => {
 		const made = board()
 		assert.deepStrictEqual(

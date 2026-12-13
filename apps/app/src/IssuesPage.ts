@@ -32,7 +32,15 @@ import { changeOf, listFields, ISSUE_KEYS, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
 import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
-import { afterFiled, closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import {
+	afterFiled,
+	closedDraft,
+	DraftSchema,
+	NewIssueDialog,
+	newIssueOf,
+	pick,
+	writing,
+} from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import {
@@ -124,14 +132,7 @@ const FadeFresh = Command.make("FadeFresh", { args: { id: Schema.String } }, ({ 
 
 const fileIssue = (draft: Writing) => {
 	return FileIssue.make({
-		issue: {
-			title: draft.title.trim(),
-			description: draft.description,
-			status: draft.status,
-			priority: draft.priority,
-			assignee: draft.assignee,
-			project: draft.project,
-		},
+		issue: newIssueOf(draft),
 	}).pipe(
 		Command.match({
 			onSuccess: (issue) =>
@@ -527,6 +528,7 @@ const IssuesPageShown = Html.component({
 					model.draft,
 					peopleOf(h.queries.people),
 					projects,
+					AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 					{
 						opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
 						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),

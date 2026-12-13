@@ -105,6 +105,8 @@ export const IssuePickers = <M>(
 		readonly labelling?: {
 			readonly held: ReadonlyArray<string>
 			readonly labels: ReadonlyArray<Label>
+			/** whether a name typed that no label has is offered as a new label: yes, unless false */
+			readonly makes?: boolean
 		}
 		/**
 		 * Where the page offers "Parent" and "Duplicate of": the issues named
@@ -167,7 +169,7 @@ export const IssuePickers = <M>(
 		},
 		options.labelling && {
 			key: "labels",
-			field: labelsField(options.labelling.labels),
+			field: labelsField(options.labelling.labels, options.labelling.makes !== false),
 			value: options.labelling.held[0] ?? "",
 			// in the workspace's order, by name, not the order the ids are kept in
 			values: options.labelling.labels
