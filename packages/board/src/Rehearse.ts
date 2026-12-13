@@ -1,0 +1,629 @@
+// A deploy rehearsed against a workspace's own rows: a backup is restored into a fresh database
+// under this code (every migration run), and then everything the Api and the door serve is read.
+// A row this code can no longer read, or a record a list no longer holds, is found here and not
+// by a person after the deploy. Nothing is written but to the database it is given.
+import { Cause, Effect, Exit, Logger, Result, Schema } from "effect"
+import type { RpcClient, RpcGroup } from "effect/rpc"
+import { RpcTest } from "effect/rpc"
+import { Api } from "./Api.ts"
+import type { Backup } from "./Backup.ts"
+import { makeBoard } from "./Board.ts"
+import { answering, makeDoor } from "./Door.ts"
+import type { DoorCall } from "./Door.ts"
+import type { REACH, Rpc } from "./Gate.ts"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "./Handlers.ts"
+import type { Refused } from "./Refused.ts"
+import { isRefused } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { person } from "./Values.ts"
+
+/** Something a rehearsal found: which read, of what (its table and id where it has one), and why. */
+export interface Finding {
+	readonly read: string
+	readonly of: string
+	readonly why: string
+}
+
+/** The reads the Api serves: every RPC that only reads. */
+type ReadRpc = {
+	readonly [Name in Rpc]: (typeof REACH)[Name] extends "read" ? Name : never
+}[Rpc]
+
+/** One read to make: what it is of, and the ids it answered with when it is a list that is checked. */
+interface Read {
+	readonly of: string
+	readonly call: Effect.Effect<ReadonlyArray<string>, Refused>
+	/** The ids the answer must hold: one that is missing was left out. */
+	readonly holds?: { readonly table: string; readonly ids: ReadonlyArray<string> }
+}
+
+const Named = Schema.Struct({ id: Schema.String })
+const Numbered = Schema.Struct({ id: Schema.String, number: Schema.Int })
+
+/** The ids a table holds, by a column of it. */
+const idsOf = (sql: Sql, table: string, column = "id", where = "") =>
+	rows(sql, Named, `SELECT DISTINCT ${column} AS id FROM ${table} ${where}`).map((row) => row.id)
+
+/** A read whose answer is only looked at for whether it can be read. */
+const one = <A>(of: string, call: Effect.Effect<A, Refused>): Read => ({
+	of,
+	call: Effect.as(call, []),
+})
+
+interface Page<Entry> {
+	readonly entries: ReadonlyArray<Entry>
+	readonly next: string | null
+}
+
+/** A list read to its end, a page at a time: the ids of everything it held. */
+const toTheEnd = <Entry>(
+	page: (after: string | undefined) => Effect.Effect<Page<Entry>, Refused>,
+	idOf: (entry: Entry) => string,
+): Effect.Effect<ReadonlyArray<string>, Refused> =>
+	Effect.gen(function* () {
+		const seen: Array<string> = []
+		let after: string | null | undefined = undefined
+		// a workspace's lists end; this stops one that would not
+		for (let pages = 0; pages < 10_000 && after !== null; pages += 1) {
+			const got: Page<Entry> = yield* page(after)
+			seen.push(...got.entries.map(idOf))
+			after = got.next
+		}
+		return seen
+	})
+
+/** Everything a workspace holds that a read is named by. */
+const heldBy = (sql: Sql) => ({
+	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
+	projects: idsOf(sql, "projects"),
+	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc'"),
+	designs: idsOf(sql, "docs", "id", "WHERE kind = 'design'"),
+	whiteboards: idsOf(sql, "docs", "id", "WHERE kind = 'whiteboard'"),
+	versions: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, digest: Schema.String }),
+		"SELECT doc AS id, digest FROM doc_versions",
+	),
+	channels: idsOf(sql, "channels"),
+	messages: idsOf(sql, "messages"),
+	threads: rows(
+		sql,
+		Schema.Struct({ homeType: Schema.String, home: Schema.String }),
+		"SELECT DISTINCT home_type AS homeType, home FROM messages",
+	),
+	sessions: idsOf(sql, "code_sessions"),
+	bots: idsOf(sql, "bots"),
+	hosted: idsOf(sql, "hosted_bots", "bot"),
+	chats: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, person: Schema.String }),
+		"SELECT id, owner AS person FROM code_sessions WHERE bot IS NOT NULL",
+	),
+	connections: idsOf(sql, "connections"),
+	errors: idsOf(sql, "error_groups"),
+	dashboards: idsOf(sql, "dashboards"),
+	automations: idsOf(sql, "automations"),
+	tables: idsOf(sql, "data_tables"),
+	rows: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, table: Schema.String }),
+		"SELECT id, table_id AS 'table' FROM data_rows",
+	),
+	days: rows(
+		sql,
+		Schema.Struct({ bot: Schema.String, day: Schema.String }),
+		"SELECT DISTINCT bot, day FROM session_marks",
+	),
+})
+type Held = ReturnType<typeof heldBy>
+
+/** Who reads: the first person who is in the workspace. */
+const readerOf = (sql: Sql) =>
+	rows(
+		sql,
+		Schema.Struct({ email: Schema.String }),
+		"SELECT email FROM people WHERE state = 'active' ORDER BY joined_at, email LIMIT 1",
+	)[0]?.email
+
+const HOMES = ["issue", "project", "channel", "doc", "row"] as const
+const isHome = (type: string): type is (typeof HOMES)[number] => HOMES.some((home) => home === type)
+
+/**
+ * Every read the Api serves, and how it is made here: with its default arguments, and once for
+ * each record it is named by. A new read RPC does not typecheck until it is given a line.
+ */
+const readsOf = (
+	api: RpcClient.RpcClient<RpcGroup.Rpcs<typeof Api>>,
+	held: Held,
+	who: { readonly headers: { readonly [ACTOR_HEADER]: string } },
+	me: string,
+) => {
+	const each = <Of>(
+		items: ReadonlyArray<Of>,
+		of: (item: Of) => string,
+		call: (item: Of) => Effect.Effect<unknown, Refused>,
+	): ReadonlyArray<Read> => items.map((item) => one(of(item), call(item)))
+	const everyDoc = [...held.docs, ...held.designs, ...held.whiteboards]
+	return {
+		Me: [one("", api.Me(undefined, who))],
+		People: [one("", api.People(undefined, who))],
+		Bots: [one("", api.Bots(undefined, who))],
+		BotNames: [one("", api.BotNames(undefined, who))],
+		HostedBots: [one("", api.HostedBots(undefined, who))],
+		BotChats: each(
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.BotChats({ bot }, who),
+		),
+		BotChatGet: each(
+			held.chats.filter((chat) => chat.person === me),
+			(chat) => `code_sessions ${chat.id}`,
+			(chat) => api.BotChatGet({ id: chat.id }, who),
+		),
+		BotTasks: each(
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.BotTasks({ bot }, who),
+		),
+		Pulse: [one("", api.Pulse(undefined, who))],
+		IssueList: [
+			{
+				of: "every issue, archived too",
+				call: toTheEnd(
+					(after) =>
+						Effect.map(
+							api.IssueList(
+								{
+									filter: { archived: true },
+									take: 200,
+									...(after === undefined ? {} : { after }),
+								},
+								who,
+							),
+							(page) => ({ entries: page.entries, next: page.cursor }),
+						),
+					(issue) => issue.id,
+				),
+				holds: { table: "issues", ids: held.issues.map((issue) => issue.id) },
+			},
+			one("as a list opens", api.IssueList({ filter: {}, take: 50 }, who)),
+		],
+		IssueCounts: [one("", api.IssueCounts({ filter: {} }, who))],
+		IssueGet: each(
+			held.issues,
+			(issue) => `issues ${issue.id} (number ${issue.number})`,
+			(issue) => api.IssueGet({ number: issue.number }, who),
+		),
+		ProjectList: [
+			{
+				of: "every project, archived too",
+				call: toTheEnd(
+					(after) =>
+						Effect.map(
+							api.ProjectList(
+								{
+									filter: { archived: true },
+									take: 200,
+									...(after === undefined ? {} : { after }),
+								},
+								who,
+							),
+							(page) => ({ entries: page.entries, next: page.cursor }),
+						),
+					(project) => project.id,
+				),
+				holds: { table: "projects", ids: held.projects },
+			},
+		],
+		ProjectGet: each(
+			held.projects,
+			(id) => `projects ${id}`,
+			(id) => api.ProjectGet({ id }, who),
+		),
+		DocList: (["doc", "design", "whiteboard"] as const).map((kind) => ({
+			of: `every ${kind}, archived too`,
+			call: Effect.map(api.DocList({ filter: { archived: true, kind } }, who), (docs) =>
+				docs.map((doc) => doc.id),
+			),
+			holds: {
+				table: "docs",
+				ids: kind === "doc" ? held.docs : kind === "design" ? held.designs : held.whiteboards,
+			},
+		})),
+		DocGet: each(
+			everyDoc,
+			(id) => `docs ${id}`,
+			(id) => api.DocGet({ id }, who),
+		),
+		DocVersionGet: each(
+			held.versions,
+			(version) => `doc_versions ${version.id} ${version.digest}`,
+			(version) => api.DocVersionGet(version, who),
+		),
+		DocEdits: each(
+			held.docs,
+			(id) => `docs ${id}`,
+			(id) => api.DocEdits({ id }, who),
+		),
+		DocSuggestions: each(
+			held.docs,
+			(id) => `docs ${id}`,
+			(doc) => api.DocSuggestions({ doc }, who),
+		),
+		DesignVersions: each(
+			held.designs,
+			(id) => `docs ${id}`,
+			(id) => api.DesignVersions({ id }, who),
+		),
+		DesignAgentEdits: each(
+			held.designs,
+			(id) => `docs ${id}`,
+			(id) => api.DesignAgentEdits({ id }, who),
+		),
+		WhiteboardGet: each(
+			held.whiteboards,
+			(id) => `docs ${id}`,
+			(id) => api.WhiteboardGet({ id }, who),
+		),
+		Channels: [
+			{
+				of: "every channel, archived too",
+				call: Effect.map(api.Channels({ archived: true }, who), (channels) =>
+					channels.map((channel) => channel.id),
+				),
+				holds: { table: "channels", ids: held.channels },
+			},
+			one("as the list opens", api.Channels({}, who)),
+		],
+		ProjectThreads: [one("", api.ProjectThreads(undefined, who))],
+		ChannelGet: each(
+			held.channels,
+			(id) => `channels ${id}`,
+			(id) => api.ChannelGet({ id }, who),
+		),
+		Connections: [
+			{
+				of: "every connection",
+				call: Effect.map(api.Connections({}, who), (connections) =>
+					connections.map((connection) => connection.id),
+				),
+			},
+		],
+		ConnectionGet: each(
+			held.connections,
+			(id) => `connections ${id}`,
+			(id) => api.ConnectionGet({ id }, who),
+		),
+		StandingList: each(
+			held.connections,
+			(id) => `connections ${id}`,
+			(connection) => api.StandingList({ connection }, who),
+		),
+		ProjectChannels: each(
+			held.projects,
+			(id) => `projects ${id}`,
+			(project) => api.ProjectChannels({ project }, who),
+		),
+		ThreadsMine: [one("", api.ThreadsMine(undefined, who))],
+		CodeList: [
+			one(
+				"every session the reader may list",
+				toTheEnd(
+					(after) =>
+						Effect.map(
+							api.CodeList(
+								{ filter: {}, take: 200, ...(after === undefined ? {} : { after }) },
+								who,
+							),
+							(page) => ({ entries: page.entries, next: page.cursor }),
+						),
+					(session) => session.id,
+				),
+			),
+		],
+		CodeGet: each(
+			held.sessions,
+			(id) => `code_sessions ${id}`,
+			(id) => api.CodeGet({ id }, who),
+		),
+		CodeReviews: [one("", api.CodeReviews(undefined, who))],
+		Search: [one("for a common letter", api.Search({ text: "a", take: 50 }, who))],
+		Approvals: [one("", api.Approvals(undefined, who))],
+		ApprovalsPast: [one("", api.ApprovalsPast({ take: 200 }, who))],
+		Refusals: [one("", api.Refusals({ take: 200 }, who))],
+		Sessions: [one("", api.Sessions({ take: 200 }, who))],
+		SessionChanges: each(
+			held.days,
+			(session) => `session_marks ${session.bot} ${session.day}`,
+			(session) => api.SessionChanges(session, who),
+		),
+		Stars: [one("", api.Stars(undefined, who))],
+		Views: [one("", api.Views(undefined, who))],
+		ErrorList: [one("", api.ErrorList({}, who))],
+		ErrorGet: each(
+			held.errors,
+			(id) => `error_groups ${id}`,
+			(id) => api.ErrorGet({ id }, who),
+		),
+		DeployList: [one("", api.DeployList({}, who))],
+		DashboardList: [
+			{
+				of: "every dashboard, archived too",
+				call: Effect.map(api.DashboardList({ archived: true }, who), (dashboards) =>
+					dashboards.map((dashboard) => dashboard.id),
+				),
+				holds: { table: "dashboards", ids: held.dashboards },
+			},
+		],
+		DashboardGet: each(
+			held.dashboards,
+			(id) => `dashboards ${id}`,
+			(id) => api.DashboardGet({ id }, who),
+		),
+		AutomationList: [
+			{
+				of: "every automation, archived too",
+				call: Effect.map(api.AutomationList({ archived: true }, who), (automations) =>
+					automations.map((automation) => automation.id),
+				),
+				holds: { table: "automations", ids: held.automations },
+			},
+		],
+		AutomationGlances: [one("", api.AutomationGlances({}, who))],
+		AutomationGet: each(
+			held.automations,
+			(id) => `automations ${id}`,
+			(id) => api.AutomationGet({ id }, who),
+		),
+		AutomationsPaused: [one("", api.AutomationsPaused(undefined, who))],
+		AutomationRunsListed: [one("", api.AutomationRunsListed({}, who))],
+		// asking a question runs a query a person wrote: there is no default one, and none is kept
+		QuestionAsk: [],
+		TableList: [one("", api.TableList({}, who))],
+		RowsOpen: [one("", api.RowsOpen({}, who))],
+		RowCards: [
+			one(
+				"the first rows",
+				api.RowCards({ ids: held.rows.slice(0, 50).map((row) => row.id) }, who),
+			),
+		],
+		TableGet: each(
+			held.tables,
+			(id) => `data_tables ${id}`,
+			(id) => api.TableGet({ id }, who),
+		),
+		RowList: held.tables.map((table) => ({
+			of: `data_tables ${table}: every row, archived too`,
+			call: toTheEnd(
+				(after) =>
+					Effect.map(
+						api.RowList(
+							{ table, take: 200, archived: true, ...(after === undefined ? {} : { after }) },
+							who,
+						),
+						(page) => ({ entries: page.rows, next: page.next }),
+					),
+				(row) => row.id,
+			),
+			holds: {
+				table: "data_rows",
+				ids: held.rows.flatMap((row) => (row.table === table ? [row.id] : [])),
+			},
+		})),
+		RowGet: each(
+			held.rows,
+			(row) => `data_rows ${row.id}`,
+			(row) => api.RowGet({ id: row.id }, who),
+		),
+		InboxRead: [one("", api.InboxRead(undefined, who))],
+		NotificationsGet: [one("", api.NotificationsGet(undefined, who))],
+		Following: each(
+			held.projects.slice(0, 1),
+			(id) => `projects ${id}`,
+			(id) => api.Following({ type: "project", id }, who),
+		),
+		Attachments: [
+			...each(
+				held.issues,
+				(issue) => `issues ${issue.id}`,
+				(issue) => api.Attachments({ homeType: "issue", home: issue.id }, who),
+			),
+			...each(
+				held.projects,
+				(id) => `projects ${id}`,
+				(home) => api.Attachments({ homeType: "project", home }, who),
+			),
+		],
+		Contacts: [one("", api.Contacts({ take: 500 }, who))],
+		Files: [
+			...each(
+				held.issues,
+				(issue) => `issues ${issue.id}`,
+				(issue) => api.Files({ homeType: "issue", home: issue.id }, who),
+			),
+			...each(
+				held.projects,
+				(id) => `projects ${id}`,
+				(home) => api.Files({ homeType: "project", home }, who),
+			),
+			...each(
+				everyDoc,
+				(id) => `docs ${id}`,
+				(home) => api.Files({ homeType: "doc", home }, who),
+			),
+		],
+		Updates: each(
+			held.projects,
+			(id) => `projects ${id}`,
+			(project) => api.Updates({ project }, who),
+		),
+		Thread: held.threads.flatMap((thread) =>
+			isHome(thread.homeType)
+				? [
+						one(
+							`messages on ${thread.homeType} ${thread.home}`,
+							api.Thread({ homeType: thread.homeType, home: thread.home }, who),
+						),
+					]
+				: [
+						{
+							of: `messages on ${thread.homeType} ${thread.home}`,
+							call: Effect.die(`a thread on a ${thread.homeType}: no screen reads one`),
+						},
+					],
+		),
+		MessageGet: each(
+			held.messages,
+			(id) => `messages ${id}`,
+			(id) => api.MessageGet({ id }, who),
+		),
+	} satisfies { readonly [Name in ReadRpc]: ReadonlyArray<Read> }
+}
+
+/** What a failed read says: the refusal's words, or the defect's. */
+const said = (cause: Cause.Cause<Refused>): string => {
+	const refused = Cause.findErrorOption(cause)
+	return refused._tag === "Some"
+		? `${refused.value.tag}: ${refused.value.message}`
+		: String(Cause.squash(cause))
+}
+
+/** A read made outside the Api: nothing when it answered, and why when it did not. */
+const tried = <A>(read: string, of: string, work: () => A): ReadonlyArray<Finding> => {
+	try {
+		const answer = answering(work)
+		return Result.isFailure(answer)
+			? [{ read, of, why: `${answer.failure.refused}: ${answer.failure.reason}` }]
+			: []
+	} catch (error) {
+		return [{ read, of, why: isRefused(error) ? error.message : String(error) }]
+	}
+}
+
+/** The door's reads: search to its end, and a get of every record the door names. */
+const doorFindings = (sql: Sql, held: Held, me: string, at: number): ReadonlyArray<Finding> => {
+	const board = makeBoard(sql)
+	const door = makeDoor(board)
+	const call: DoorCall = {
+		actor: person(me, at, "mcp"),
+		link: (path) => `https://rehearsal.invalid${path}`,
+		newId: (type) => `${type}_rehearsal`,
+	}
+	const keys = new Map(held.issues.map((issue) => [issue.number, issue.id]))
+	const prefix = board.settings.prefix()
+	const seen = new Set<string>()
+	const searched = tried("door search", "every issue, archived too", () => {
+		let after: string | undefined = undefined
+		for (let pages = 0; pages < 10_000; pages += 1) {
+			const page = door.search(
+				{ archived: true, limit: 200, ...(after === undefined ? {} : { after }) },
+				call,
+			)
+			for (const issue of page.issues) {
+				seen.add(issue.key)
+			}
+			if (page.cursor === null) {
+				break
+			}
+			after = page.cursor
+		}
+	})
+	return [
+		...searched,
+		...(searched.length > 0
+			? []
+			: [...keys].flatMap(([number, id]) =>
+					seen.has(`${prefix}-${number}`)
+						? []
+						: [{ read: "door search", of: `issues ${id} (number ${number})`, why: "left out" }],
+				)),
+		...[...keys].flatMap(([number, id]) =>
+			tried("door get", `issues ${id} (number ${number})`, () =>
+				door.get({ key: `${prefix}-${number}` }, call),
+			),
+		),
+		...[...held.docs, ...held.designs, ...held.whiteboards].flatMap((id) =>
+			tried("door get", `docs ${id}`, () => door.get({ doc: id }, call)),
+		),
+		...held.projects.flatMap((id) =>
+			tried("door get", `projects ${id}`, () => door.get({ project: id }, call)),
+		),
+		...held.sessions.flatMap((id) =>
+			tried("door get", `code_sessions ${id}`, () => door.get({ code: id }, call)),
+		),
+		...held.automations.flatMap((id) =>
+			tried("door get", `automations ${id}`, () => door.get({ automation: id }, call)),
+		),
+		...tried("door whoami", "", () => door.whoami(call)),
+		...tried("door activity", "", () => door.activity({}, call)),
+		...tried("door approvals", "", () => door.approvals(call)),
+	]
+}
+
+/**
+ * Restores the backup into the database given (a fresh one), under this code, and reads
+ * everything: what could not be read, or was left out of a list that should hold it.
+ */
+export const rehearse = (
+	sql: Sql,
+	backup: Backup,
+	at: number,
+): Effect.Effect<{ readonly reads: number; readonly findings: ReadonlyArray<Finding> }> =>
+	Effect.gen(function* () {
+		const board = makeBoard(sql)
+		const unrestored = tried("restore", "", () => board.restore(backup))
+		if (unrestored.length > 0) {
+			return { reads: 0, findings: unrestored }
+		}
+		const me = readerOf(sql)
+		if (me === undefined) {
+			return { reads: 0, findings: [{ read: "restore", of: "people", why: "no one is in it" }] }
+		}
+		const held = heldBy(sql)
+		const api = yield* RpcTest.makeClient(Api).pipe(
+			Effect.provide(
+				Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, true))),
+			),
+		)
+		const plan: { readonly [name: string]: ReadonlyArray<Read> } = readsOf(
+			api,
+			held,
+			{ headers: { [ACTOR_HEADER]: me } },
+			me,
+		)
+		const findings: Array<Finding> = []
+		let reads = 0
+		for (const [read, each] of Object.entries(plan)) {
+			for (const { of, call, holds } of each) {
+				reads += 1
+				// what a read logs as it fails is why: the handlers answer a defect as Unavailable
+				const logged: Array<string> = []
+				const exit = yield* Effect.exit(call).pipe(
+					Effect.provide(
+						Logger.layer([
+							Logger.make(({ message, cause }) =>
+								logged.push(
+									[JSON.stringify(message), Cause.pretty(cause)]
+										.filter((part) => part !== "")
+										.join(" "),
+								),
+							),
+						]),
+					),
+				)
+				if (Exit.isFailure(exit)) {
+					findings.push({ read, of, why: [said(exit.cause), ...logged].join(" | ") })
+				} else if (holds !== undefined) {
+					const got = new Set(exit.value)
+					findings.push(
+						...holds.ids.flatMap((id) =>
+							got.has(id) ? [] : [{ read, of: `${holds.table} ${id}`, why: `left out of ${of}` }],
+						),
+					)
+				}
+			}
+		}
+		const door = doorFindings(sql, held, me, at)
+		return { reads, findings: [...findings, ...door] }
+	}).pipe(Effect.scoped)
