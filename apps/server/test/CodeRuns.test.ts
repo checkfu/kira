@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
 import { CheckfuError } from "../src/Checkfu.ts"
-import { attemptOf, BRIEF_END, briefOf, startRun } from "../src/CodeRuns.ts"
+import { attemptOf, BRIEF_END, briefOf, startFailureOf, startRun } from "../src/CodeRuns.ts"
 
 const ADA = "ada@example.com"
 const ada = person(ADA, 1)
@@ -80,6 +80,10 @@ const threw = () => {
 	throw new TypeError("the disk is full")
 }
 
+/** The host's answer to a start it did not make: in its own words unless said otherwise. */
+const hostSaid = (status: number, message = '{"error":{"message":"no"}}') =>
+	new CheckfuError({ status, message })
+
 describe("starting a run", () => {
 	it.effect(
 		"runs a session that names no model on the host's first, and fails in words when it lists none",
@@ -108,6 +112,53 @@ describe("starting a run", () => {
 					run: "cf_1",
 				})
 			}),
+	)
+
+	// SEEN on a stage whose host address answered 404 with nothing: the start read as refused,
+	// and its page blamed the model and the keys.
+	it("keeps a failed start by how it failed: the host said no, or the host was not reached", () => {
+		const rows: ReadonlyArray<readonly [{ readonly _tag: string }, "refused" | "unreachable"]> = [
+			// the host's no, about the model or the keys
+			[hostSaid(400), "refused"],
+			[hostSaid(401), "refused"],
+			[hostSaid(403), "refused"],
+			[hostSaid(422), "refused"],
+			// the model is not one of the host's, in the host's words
+			[hostSaid(404), "refused"],
+			// some other address answers where the host should be
+			[hostSaid(404, ""), "unreachable"],
+			[hostSaid(404, "<html>Not Found</html>"), "unreachable"],
+			[hostSaid(404, '"no"'), "unreachable"],
+			// it may take the start later
+			[hostSaid(408), "unreachable"],
+			[hostSaid(429), "unreachable"],
+			[hostSaid(500), "unreachable"],
+			[hostSaid(502, "Transport error"), "unreachable"],
+			[hostSaid(503), "unreachable"],
+			[hostSaid(504), "unreachable"],
+			// no answer in time
+			[{ _tag: "TimeoutError" }, "unreachable"],
+		]
+		for (const [failure, kept] of rows) {
+			assert.strictEqual(startFailureOf(failure), kept, JSON.stringify(failure))
+		}
+	})
+
+	it.effect("says the host was not reached when another address answers 404 in its place", () =>
+		Effect.gen(function* () {
+			const { board, session } = started()
+			const checkfu = {
+				models: () => Effect.succeed(["m"]),
+				environments: () => Effect.succeed([]),
+				vaults: () => Effect.succeed([]),
+				end: () => Effect.void,
+				start: () => Effect.fail(new CheckfuError({ status: 404, message: "" })),
+			}
+			assert.isTrue(yield* startRun(board, checkfu, session, ada))
+			assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "unreachable" })
+			// not a refusal: the same start is tried again, as the same run
+			assert.strictEqual(attemptOf(board, "s1"), "s1")
+		}),
 	)
 
 	it.effect("ends on the host a run it could not keep, and says the start failed", () =>

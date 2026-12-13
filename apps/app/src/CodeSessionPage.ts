@@ -21,7 +21,7 @@ import {
 	saidBy,
 	turnsOf,
 } from "./CodeRun.ts"
-import type { Turn } from "./CodeRun.ts"
+import type { FeedRead, Turn } from "./CodeRun.ts"
 import {
 	BotNames,
 	Bots,
@@ -112,15 +112,22 @@ type Action = typeof Action.Type
 const IDLE: Action = { _tag: "Idle" }
 
 /**
- * Whether a retry asked for here is still under way, by the session as it is read now. Taken, a
- * retry clears the failure, so the session reads as starting. A failure the session moved to
- * since the retry was asked is a new one: that try is over, and the page says it failed.
+ * How a retry asked for here stands, by the session as it is read now: none was asked; it is
+ * under way (taken, a retry clears the failure, so the session reads as starting); or it failed
+ * again: a failure the session moved to since the retry was asked is a new one, that try is
+ * over, and the page says so with why.
  */
-const retryUnderWay = (action: Action, session: SessionRecord): boolean =>
-	action._tag === "Retrying" &&
-	(session.life._tag !== "NotStarted" || session.updatedAt === action.from)
+export const retryOf = (
+	action: Action,
+	session: Pick<SessionRecord, "life" | "updatedAt">,
+): "none" | "under way" | "failed again" =>
+	action._tag !== "Retrying"
+		? "none"
+		: session.life._tag !== "NotStarted" || session.updatedAt === action.from
+			? "under way"
+			: "failed again"
 
-/** The feed the page follows: live, or lost with why. */
+/** The feed the page follows: live, or broken, with what the page says of it meanwhile. */
 const Feed = Schema.Union([
 	Schema.TaggedStruct("Live", {}),
 	Schema.TaggedStruct("Lost", { reason: Schema.String }),
@@ -186,9 +193,48 @@ const STALLED_AFTER = 45_000
 const sessionOf = (detail: AsyncResult.AsyncResult<{ readonly session: SessionRecord }, unknown>) =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), ({ session }) => session))
 
-/** The session whose feed to follow: one read, and run in the cloud. */
-const feedOf = (id: string, session: SessionRecord | undefined) =>
-	session === undefined || session.machine !== null ? null : id
+/**
+ * How a session's feed is read, by where the session is: `none` while there is no feed to ask
+ * for (it is not read yet, it runs on a machine, or it has no run); `gone` when its run went
+ * away on the host, which has nothing more of it to give; `live` while its run goes; `whole`,
+ * once, when its run is over and still on the host.
+ */
+export const feedPlan = (
+	session: Pick<SessionRecord, "machine" | "life" | "endedWhy"> | undefined,
+): "none" | "gone" | FeedRead => {
+	if (session === undefined || session.machine !== null) {
+		return "none"
+	}
+	switch (session.life._tag) {
+		case "Starting":
+		case "NotStarted":
+		case "Terminal":
+		case "Closed": {
+			return "none"
+		}
+		case "Ended": {
+			return session.endedWhy === "failed" ? "gone" : "whole"
+		}
+		case "Started":
+		case "Working":
+		case "Waiting":
+		case "Idle": {
+			return "live"
+		}
+	}
+}
+
+/** The session whose feed to read this way, by where it is now: null when it is not read so. */
+const feedOf = (id: string, session: SessionRecord | undefined, read: FeedRead) =>
+	feedPlan(session) === read ? id : null
+
+/** What the page says, once, while its session's feed is broken and asked for less often. */
+export const FEED_BROKEN =
+	"Can't hear this session right now. Kira keeps trying, less often the longer it takes."
+
+/** What stands where a session's turns would, when its run went away on the host. */
+export const FEED_GONE =
+	"The agents' host no longer has the rest of this session. What Kira kept of it is here."
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
@@ -369,6 +415,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	GotEvent: { event: CodeEvent },
 	GotPreview: { id: Schema.String, text: Schema.String },
 	LostFeed: { reason: Schema.String },
+	/** its feed, which had broken, is back */
+	MendedFeed: {},
 	SentMessage: { text: Schema.String },
 	RequestedStop: {},
 	CodeSent: { error: Schema.NullOr(Schema.String) },
@@ -428,29 +476,36 @@ export const CodeSessionPage = Html.component({
 			action: IDLE,
 			changesOpen: false,
 		}),
-		subscriptions: ($) => [
+		subscriptions: ($) =>
 			// a session on a machine has no feed: its terminal is its own line. Until the session
 			// is read nobody knows which it is, so the feed waits for it.
-			Subscription.make("code-feed", feedOf($.props.id, sessionOf($.queries.detail)), (follow) =>
-				follow === null
-					? Stream.empty
-					: Stream.unwrap(
-							Effect.map(Effect.service(CodeFeed), (feed) =>
-								feed.follow(follow).pipe(
-									Stream.map((item) =>
-										item._tag === "Event"
-											? CodeSessionMessage.GotEvent({ event: item.event })
-											: item._tag === "Preview"
-												? CodeSessionMessage.GotPreview({ id: item.id, text: item.text })
-												: CodeSessionMessage.LostFeed({
-														reason: "Lost the connection to this session. Reload to try again.",
-													}),
+			(["live", "whole"] as const).map((read) =>
+				Subscription.make(
+					// one that is going is followed as it goes; one that is over is read once
+					read === "live" ? "code-feed" : "code-feed-whole",
+					feedOf($.props.id, sessionOf($.queries.detail), read),
+					(follow) =>
+						follow === null
+							? Stream.empty
+							: Stream.unwrap(
+									Effect.map(Effect.service(CodeFeed), (feed) =>
+										feed
+											.follow(follow, read)
+											.pipe(
+												Stream.map((item) =>
+													item._tag === "Event"
+														? CodeSessionMessage.GotEvent({ event: item.event })
+														: item._tag === "Preview"
+															? CodeSessionMessage.GotPreview({ id: item.id, text: item.text })
+															: item._tag === "Broken"
+																? CodeSessionMessage.LostFeed({ reason: FEED_BROKEN })
+																: CodeSessionMessage.MendedFeed(),
+												),
+											),
 									),
 								),
-							),
-						),
+				),
 			),
-		],
 		update: ($, message) =>
 			CodeSessionMessage.match(message, {
 				GotEvent: ({ event }) =>
@@ -463,6 +518,7 @@ export const CodeSessionPage = Html.component({
 							}),
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
+				MendedFeed: () => $.evolve({ feed: LIVE }),
 				SentMessage: ({ text }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
 					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
@@ -574,8 +630,9 @@ export const CodeSessionPage = Html.component({
 					...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 				].map((bot) => [bot.id, bot.client]),
 			)
-			const run =
-				card === undefined ? "running" : startOf(card.life, retryUnderWay(model.action, card))
+			const retry = card === undefined ? "none" : retryOf(model.action, card)
+			const run = card === undefined ? "running" : startOf(card.life, retry === "under way")
+			const plan = feedPlan(card)
 			const lost = lostWords(model.feed)
 			const now = nowOf(h)
 			const starting = run === "starting" || run === "retrying"
@@ -723,6 +780,8 @@ export const CodeSessionPage = Html.component({
 													.children("Try again"),
 											}),
 										turns.length === 0 &&
+											// a run that went away on the host is not being read: nothing is coming
+											plan !== "gone" &&
 											(starting || (run === "running" && prompt !== "" && lost === null)) &&
 											!stalled &&
 											h.p
@@ -730,18 +789,22 @@ export const CodeSessionPage = Html.component({
 													role: "status",
 													"aria-label": queued
 														? "Waiting for a slot"
-														: heard
-															? "Reading the session"
-															: "Starting the agent",
+														: run === "retrying"
+															? "Trying again"
+															: heard
+																? "Reading the session"
+																: "Starting the agent",
 													...sx(styles.starting),
 												})
 												.children(
 													h.span.attrs(sx(styles.spinner)),
 													queued
 														? `Waiting for one of your ${HOSTED_SLOTS} running sessions to end…`
-														: heard
-															? "Reading the session…"
-															: "Starting the agent…",
+														: run === "retrying"
+															? "Trying again…"
+															: heard
+																? "Reading the session…"
+																: "Starting the agent…",
 												),
 										turns.length === 0 &&
 											run === "failed" &&
@@ -752,7 +815,12 @@ export const CodeSessionPage = Html.component({
 												card.life.why === "settings") &&
 											InlineNotice(h, {
 												tone: "danger",
-												text: failureWords(card.life.why),
+												// a try that failed again says it was tried: the same words alone
+												// would read as nothing having happened
+												text:
+													retry === "failed again"
+														? `Tried again just now: ${failureWords(card.life.why)}`
+														: failureWords(card.life.why),
 												...(card.prompt === null || card.owner !== me?.email
 													? {}
 													: {
@@ -762,6 +830,10 @@ export const CodeSessionPage = Html.component({
 														}),
 											}),
 										turns.length === 0 &&
+											plan === "gone" &&
+											h.p.attrs({ role: "status", ...sx(styles.note) }).children(FEED_GONE),
+										turns.length === 0 &&
+											plan !== "gone" &&
 											run === "running" &&
 											(prompt === "" || lost !== null) &&
 											h.p.attrs(sx(styles.note)).children(lost ?? "Loading the session…"),
@@ -880,9 +952,12 @@ export const CodeSessionPage = Html.component({
 										? "This session is archived."
 										: card !== undefined && card.owner !== me?.email
 											? `Only ${person} can message this session.`
-											: run !== "running"
-												? "Wait for the agent to start."
-												: null,
+											: run === "failed"
+												? // no agent is coming: the way on is above, or a new session
+													"This session didn't start. Try again above, or start a new session."
+												: run !== "running"
+													? "Wait for the agent to start."
+													: null,
 								hints: false,
 							},
 							onEmit: (event) =>

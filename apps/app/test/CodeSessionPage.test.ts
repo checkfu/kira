@@ -13,7 +13,13 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
-import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import {
+	CodeSessionPage,
+	FEED_BROKEN,
+	FEED_GONE,
+	feedPlan,
+	retryOf,
+} from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -86,7 +92,11 @@ const hosted = (
 	)
 
 /** A feed that is open and has said nothing yet. */
-const silent = HttpClient.make(() => Effect.never)
+const silent = HttpClient.make(() => Effect.never).pipe(
+	// the page asks by path, as a browser does on its own origin: without one the ask fails
+	// before it is made, which is a feed that broke, not one that is quiet
+	HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")),
+)
 
 const feeding = (changes: ReadonlyArray<CodeChange>) => {
 	const events = [
@@ -322,8 +332,8 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Try again" }))
-			// asked again, it is starting again
-			yield* page.expect(HtmlLocator.role("status", { name: "Starting the agent" })).toExist()
+			// asked again, it is being tried again
+			yield* page.expect(HtmlLocator.role("status", { name: "Trying again" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 
@@ -856,7 +866,7 @@ describe("a turn's calls", () => {
 
 /** The feed the page follows once the session is read: keyed by the session. */
 const FEED = `code-feed:${JSON.stringify("code_one")}`
-const LOST = "Lost the connection to this session. Reload to try again."
+const LOST = FEED_BROKEN
 
 /** The page of a session on a board of Bea's, read, with its end dialog closed. */
 const read = (seed: (board: Board) => void = () => undefined) => {
@@ -908,7 +918,8 @@ describe("what its person is doing with a session", () => {
 	const end = HtmlLocator.role("button", { name: "End session" })
 	const forGood = HtmlLocator.role("button", { name: "End for good" })
 	const again = HtmlLocator.role("button", { name: "Try again" })
-	const startingNote = HtmlLocator.role("status", { name: "Starting the agent" })
+	// another try at a start says it is one, for as long as it takes
+	const startingNote = HtmlLocator.role("status", { name: "Trying again" })
 
 	it("says why an end failed, under the conversation, until the next thing is asked", () => {
 		driven(running, (s) => {
@@ -1094,5 +1105,190 @@ describe("what its person is doing with a session", () => {
 				.expect(Locator.text(LOST))
 				.toBeAbsent()
 		})
+	})
+})
+
+// SEEN on a stage whose host answered 404, each of these.
+const gone = (board: Board) => {
+	board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")
+	board.code.finished("code_one", 4, "failed")
+}
+const finished = (board: Board) => {
+	board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")
+	board.code.finished("code_one", 4, "finished")
+}
+const unreachable = (board: Board) => {
+	board.code.fail("code_one", "unreachable", person(BEA, 3), "f1")
+}
+
+const planOf = (seed: (board: Board) => void) => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.code.host(
+		{ id: "code_one", title: "Go", prompt: "Go", model: "sonnet" },
+		person(BEA, 2),
+		"s1",
+	)
+	seed(board)
+	return feedPlan(board.code.get("code_one"))
+}
+const sessionAt = (life: "NotStarted" | "Starting", updatedAt: number) => ({
+	life:
+		life === "Starting"
+			? ({ _tag: "Starting" } as const)
+			: ({ _tag: "NotStarted", why: "unreachable" } as const),
+	updatedAt,
+})
+
+describe("a session the host cannot say more of", () => {
+	const reading = HtmlLocator.role("status", { name: "Reading the session" })
+	const again = HtmlLocator.role("button", { name: "Try again" })
+	it("reads a feed by where its session is: one row for each", () => {
+		assert.deepStrictEqual(
+			[
+				feedPlan(undefined),
+				// no run yet, and none coming: nothing to ask for
+				planOf(() => undefined),
+				planOf(unreachable),
+				// its run goes: followed as it goes
+				planOf((board) => void board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")),
+				// over and still on the host: read once
+				planOf(finished),
+				// went away on the host: not asked for
+				planOf(gone),
+			],
+			["none", "none", "none", "live", "whole", "gone"],
+		)
+	})
+
+	it("shows what Kira kept of a session whose run went away, and waits for nothing", () => {
+		driven(gone, (s) => {
+			s.expect(Locator.text("Fix the login bug"))
+				.toExist()
+				.expect(Locator.text(FEED_GONE))
+				.toExist()
+				.expect(reading)
+				.toBeAbsent()
+				.expect(Locator.text("This session failed: its run went away on the host."))
+				.toExist()
+		})
+	})
+
+	it("says once that a going session's feed broke, and stops saying so when it is back", () => {
+		driven(
+			(board) => void board.code.attach("code_one", "cf_1", person(BEA, 3), "a1"),
+			(s) => {
+				s.subscription(FEED, { _tag: "LostFeed", reason: FEED_BROKEN })
+					.expect(Locator.text(FEED_BROKEN))
+					.toExist()
+					.subscription(FEED, { _tag: "MendedFeed" })
+					.expect(Locator.text(FEED_BROKEN))
+					.toBeAbsent()
+			},
+		)
+	})
+
+	it("asks for no feed of a session whose run went away, or that never started", () => {
+		for (const seed of [gone, unreachable]) {
+			driven(seed, (s) => {
+				assert.throws(
+					() => s.subscription(FEED, { _tag: "LostFeed", reason: FEED_BROKEN }),
+					/inactive/u,
+				)
+				assert.throws(
+					() =>
+						s.subscription(FEED.replace("code-feed", "code-feed-whole"), { _tag: "MendedFeed" }),
+					/inactive/u,
+				)
+			})
+		}
+	})
+
+	it("still reads a session that finished", () => {
+		driven(finished, (s) => {
+			s.expect(reading).toExist().expect(Locator.text(FEED_GONE)).toBeAbsent()
+		})
+	})
+
+	it("blames the host, not the model or the keys, for a start the host was not reached for", () => {
+		driven(unreachable, (s) => {
+			s.expect(Locator.text("The agents' host could not be reached. Try again in a moment."))
+				.toExist()
+				.expect(Locator.text("The model may not be available to your keys."))
+				.toBeAbsent()
+		})
+	})
+
+	it("says how a retry stands: one row for each", () => {
+		const retrying = { _tag: "Retrying", from: 3 } as const
+		assert.deepStrictEqual(
+			[
+				retryOf({ _tag: "Idle" }, sessionAt("NotStarted", 3)),
+				retryOf({ _tag: "ConfirmingEnd" }, sessionAt("NotStarted", 3)),
+				// asked, and the failure being retried is still what is read
+				retryOf(retrying, sessionAt("NotStarted", 3)),
+				// taken: the failure is cleared
+				retryOf(retrying, sessionAt("Starting", 4)),
+				// a new failure since: that try is over
+				retryOf(retrying, sessionAt("NotStarted", 5)),
+			],
+			["none", "none", "under way", "under way", "failed again"],
+		)
+	})
+
+	it("shows a retry as tried: trying while it is, and tried again when it fails again", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEA, 2),
+			"s1",
+		)
+		unreachable(board)
+		board.code.retry("code_one", person(BEA, 4), "r1")
+		board.code.fail("code_one", "unreachable", person(BEA, 5), "f2")
+		const session = board.code.get("code_one")
+		if (session === undefined) {
+			throw new Error("The session was not made.")
+		}
+		const words = "The agents' host could not be reached. Try again in a moment."
+		driven(unreachable, (s) => {
+			s.expect(Locator.text(words))
+				.toExist()
+				.click(again)
+				.expect(HtmlLocator.role("status", { name: "Trying again" }))
+				.toExist()
+				.expect(Locator.text(words))
+				.toBeAbsent()
+				.resolve(RetryCode, undefined)
+				// the host was not reached this time either
+				.loaded("detail", {
+					session,
+					history: [],
+					asked: null,
+					discussed: [],
+					issue: null,
+					pullRequests: [],
+					waitsForSlot: false,
+					outside: [],
+				})
+				.expect(HtmlLocator.role("status", { name: "Trying again" }))
+				.toBeAbsent()
+				.expect(Locator.text(`Tried again just now: ${words}`))
+				.toExist()
+				.expect(again)
+				.toExist()
+		})
+	})
+
+	it("does not tell its person to wait for an agent that is not coming", async () => {
+		const { layer } = hosted(BEA, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("This session didn't start. Try again above, or start a new session."))
+				.toExist()
+			yield* page.expect(Locator.text("Wait for the agent to start.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 })

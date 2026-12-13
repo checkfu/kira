@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
-import { CheckfuError, sseOf } from "./Checkfu.ts"
+import { CheckfuError, feedBody } from "./Checkfu.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
@@ -159,22 +159,17 @@ export const makeCodeRoutes = (
 		Effect.gen(function* () {
 			const session = yield* shown(id)
 			const run = runIn(session.life)
-			if (run === null) {
-				// Nothing to follow yet: the screen asks again shortly.
+			// Nothing to follow: it has no run yet, or its run went away on the host, and asking
+			// the host for it again would only be told so again.
+			if (run === null || session.endedWhy === "failed") {
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
 			}
 			const request = yield* HttpServerRequest
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 			return HttpServerResponse.stream(
-				kept(id, checkfu.follow(run, Number.isSafeInteger(after) ? after : 0)).pipe(
-					Stream.map(sseOf),
-					Stream.encodeText,
-					// A stream that breaks ends the response; the screen reconnects after the last event.
-					Stream.catchCause((cause) =>
-						Stream.fromEffect(Effect.logWarning(`code: the feed of ${id} broke`, cause)).pipe(
-							Stream.drain,
-						),
-					),
+				feedBody(
+					`code: the feed of ${id}`,
+					kept(id, checkfu.follow(run, Number.isSafeInteger(after) ? after : 0)),
 				),
 				{
 					contentType: "text/event-stream",

@@ -11,7 +11,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
-import { sseOf } from "./Checkfu.ts"
+import { feedBody } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
 import { answeringFault } from "./Recover.ts"
@@ -140,16 +140,8 @@ export const makeBotRoutes = (
 				}),
 			)
 			return HttpServerResponse.stream(
-				items.pipe(
-					Stream.map(sseOf),
-					Stream.encodeText,
-					// a stream that breaks ends the response; the screen reconnects after the last event
-					Stream.catchCause((cause) =>
-						Stream.fromEffect(Effect.logWarning(`bots: the feed of ${id} broke`, cause)).pipe(
-							Stream.drain,
-						),
-					),
-				),
+				// a feed the host will not give says so in its last line, and the screen asks less often
+				feedBody(`bots: the feed of ${id}`, items),
 				{
 					contentType: "text/event-stream",
 					headers: { "cache-control": "no-cache, no-transform" },

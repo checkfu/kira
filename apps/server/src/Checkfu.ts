@@ -1,5 +1,5 @@
 import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
-import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
+import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
 import type { CodeChange } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
 import * as Cause from "effect/Cause"
@@ -1366,3 +1366,38 @@ export const sseOf = (item: CodeFeedItem) =>
 		id: item._tag === "Event" ? String(item.event.seq) : undefined,
 		data: encodeItem(item),
 	})
+
+const encodeBroke = Schema.encodeSync(Schema.fromJsonString(CodeFeedBroke))
+
+/**
+ * A feed as the body of a response. A feed the host will not give ends with a line that says so,
+ * and with the host's status: ended with nothing, it would read as a quiet run, and the screen
+ * would ask again a second later for ever. One line is logged for it, with no trace: the same
+ * failure comes back on every ask until the host does.
+ */
+export const feedBody = <E, R>(whose: string, feed: Stream.Stream<CodeFeedItem, E, R>) =>
+	feed.pipe(
+		Stream.map(sseOf),
+		Stream.catchCause((cause) => {
+			const error = Cause.squash(cause)
+			const status = error instanceof CheckfuError ? error.status : 0
+			return Stream.unwrap(
+				Effect.as(
+					Effect.logWarning(
+						status === 0
+							? `${whose} broke before the host answered`
+							: `${whose} broke: the host answered ${status}`,
+					),
+					Stream.succeed(
+						Sse.encoder.write({
+							_tag: "Event",
+							event: "Broke",
+							id: undefined,
+							data: encodeBroke({ _tag: "Broke", status }),
+						}),
+					),
+				),
+			)
+		}),
+		Stream.encodeText,
+	)

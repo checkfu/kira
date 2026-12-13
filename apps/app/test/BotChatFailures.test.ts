@@ -5,8 +5,8 @@ import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { assert, describe, it } from "vitest"
+import { BotChatPage, CHAT_FEED_BROKEN } from "../src/bots/ChatPage.ts"
 import { RetryBotChat } from "../src/Kira.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
@@ -67,6 +67,49 @@ describe("a chat the host would not start", () => {
 						.fail(RetryBotChat, new Refused({ tag: "Unavailable", message: "Still down." }))
 						.expect(Locator.text("Still down."))
 						.toExist()
+				}),
+			),
+		)
+	})
+})
+
+// A chat's feed is the same feed a coding session's is, asked for the same way.
+describe("a chat's feed", () => {
+	const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
+	const broke = { _tag: "LostFeed", reason: CHAT_FEED_BROKEN } as const
+
+	it("is not asked for while its chat has no run: not one starting, nor one that never got one", () => {
+		for (const failed of [false, true]) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(page(failed), (s) => {
+						assert.throws(() => s.subscription(FEED, broke), /inactive/u)
+					}),
+				),
+			)
+		}
+	})
+
+	it("says once that it broke while Kira keeps trying, and stops saying so when it is back", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+		board.hosted.attach(CHAT, "cf_chat", 6)
+		const chat = board.hosted.ownChat(CHAT, person(BEA, 7))
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", chat)
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("files", [])
+						.subscription(FEED, broke)
+						.expect(Locator.text(CHAT_FEED_BROKEN))
+						.toExist()
+						.subscription(FEED, { _tag: "MendedFeed" })
+						.expect(Locator.text(CHAT_FEED_BROKEN))
+						.toBeAbsent()
 				}),
 			),
 		)

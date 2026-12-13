@@ -7,10 +7,11 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
+import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
-import { CheckfuError } from "../src/Checkfu.ts"
+import { CheckfuError, feedBody } from "../src/Checkfu.ts"
 import { keepingEnd, makeCodeRoutes } from "../src/CodeRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -29,7 +30,7 @@ const memory = (): Sql => {
 }
 
 /** Ada's session with a run attached, Ben a member too, and a Checkfu that keeps what it was sent. */
-const setUp = () => {
+const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.empty) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person("ada@example.com", 1))
@@ -44,7 +45,7 @@ const setUp = () => {
 		models: () => Effect.succeed(["m"]),
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
 		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
-		follow: () => Stream.empty,
+		follow,
 		message: (run, text) => Effect.sync(() => void sent.push(`${run}: ${text}`)),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
 		end: (run) =>
@@ -95,6 +96,10 @@ const event = (seq: number, type: string, text = "", at = "2026-01-01T00:00:00Z"
 		},
 	}) as const
 
+/** A feed's body, as its response carries it. */
+const bodyOf = (feed: Stream.Stream<never, CheckfuError>) =>
+	Stream.mkString(Stream.decodeText(feedBody("code: the feed of code_x", feed)))
+
 describe("Code's routes", () => {
 	it.effect("are for members: any member reads a session, only its owner speaks to it", () =>
 		Effect.gen(function* () {
@@ -112,6 +117,56 @@ describe("Code's routes", () => {
 				[401, 403, 200, 200, 200, 404],
 			)
 		}),
+	)
+
+	// SEEN on a stage whose host answered 404: a failed session's page asked for its feed about
+	// once a second for ever, and each ask went to the host and logged a trace.
+	it.effect("do not ask the host for the feed of a session whose run went away there", () =>
+		Effect.gen(function* () {
+			let asked = 0
+			const { board, ask } = setUp(() => {
+				asked += 1
+				return Stream.fail(new CheckfuError({ status: 404, message: "gone" }))
+			})
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			board.code.finished(SESSION, 4, "failed")
+			assert.strictEqual(yield* ask(ADA, "GET", `/api/code/sessions/${SESSION}/feed`), 200)
+			assert.strictEqual(asked, 0)
+			// one that finished still has its run there, and what it said is read from it
+			const other = setUp(() => {
+				asked += 1
+				return Stream.empty
+			})
+			other.board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			other.board.code.finished(SESSION, 4, "finished")
+			yield* other.ask(ADA, "GET", `/api/code/sessions/${SESSION}/feed`)
+			assert.strictEqual(asked, 1)
+		}),
+	)
+
+	it.effect(
+		"end a feed the host would not give with a line that says so, and log one line for it",
+		() => {
+			const logged: Array<string> = []
+			return Effect.gen(function* () {
+				const gone = yield* bodyOf(Stream.fail(new CheckfuError({ status: 404, message: "gone" })))
+				assert.include(gone, "event: Broke")
+				assert.include(gone, '{"_tag":"Broke","status":404}')
+				// a defect has no status of the host's
+				assert.include(yield* bodyOf(Stream.die("boom")), '{"_tag":"Broke","status":0}')
+				// a feed that only ends says nothing more
+				assert.strictEqual(yield* bodyOf(Stream.empty), "")
+				// the session and the host's status, and no trace: the same line comes on every ask
+				assert.deepStrictEqual(logged, [
+					'["code: the feed of code_x broke: the host answered 404"]',
+					'["code: the feed of code_x broke before the host answered"]',
+				])
+			}).pipe(
+				Effect.provide(
+					Logger.layer([Logger.make(({ message }) => void logged.push(JSON.stringify(message)))]),
+				),
+			)
+		},
 	)
 
 	// a chat with a bot lives in the sessions' table too: it is its person's, never one of Code's

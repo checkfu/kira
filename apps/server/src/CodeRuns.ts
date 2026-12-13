@@ -219,6 +219,38 @@ export const attemptOf = (board: Board, session: string): string => {
 /** The project names an environment or vault the host no longer has. */
 class SettingsGone extends Data.TaggedError("SettingsGone") {}
 
+/** Whether these are the host's own words for a failure: it answers failures with a JSON object. */
+const saidByHost = (message: string): boolean => {
+	try {
+		const said: unknown = JSON.parse(message)
+		return typeof said === "object" && said !== null
+	} catch {
+		return false
+	}
+}
+
+/**
+ * What a start that failed is kept as, by how it failed. The host saying no (a 4xx about the
+ * model or the keys) is a refusal: the same start would be refused again. Everything else is
+ * the host not reached, to be tried again as it is: no answer, an answer in time's place (408,
+ * 429), a 5xx, and a 404 that is not in the host's words, which is some other address answering
+ * where the host should be.
+ */
+export const startFailureOf = (failure: {
+	readonly _tag: string
+	readonly status?: number
+	readonly message?: string
+}): "refused" | "unreachable" => {
+	if (failure._tag !== "CheckfuError" || failure.status === undefined) {
+		return "unreachable"
+	}
+	const { status } = failure
+	if (status < 400 || status >= 500 || status === 408 || status === 429) {
+		return "unreachable"
+	}
+	return status === 404 && !saidByHost(failure.message ?? "") ? "unreachable" : "refused"
+}
+
 export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, actor: Actor) =>
 	Effect.gen(function* () {
 		// a session on a person's machine has no run on Checkfu to start
@@ -314,17 +346,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			}).pipe(recovering(`Code: nor could ${session.id} be said to have failed to start`, false))
 		}
 		yield* Effect.logWarning("Code: Checkfu did not start a run", started.failure)
-		const failure = started.failure
-		// a 4xx other than a timeout or a rate limit is Checkfu saying no; the rest it may take later
-		const refused =
-			failure._tag === "CheckfuError" &&
-			failure.status >= 400 &&
-			failure.status < 500 &&
-			failure.status !== 408 &&
-			failure.status !== 429
 		board.code.fail(
 			session.id,
-			failure._tag === "SettingsGone" ? "settings" : refused ? "refused" : "unreachable",
+			started.failure._tag === "SettingsGone" ? "settings" : startFailureOf(started.failure),
 			actor,
 			`run:${attempt}:${board.history("code_session", session.id).length}:failed`,
 		)
