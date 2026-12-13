@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
+import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
@@ -19,6 +20,7 @@ import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradie
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
 import { labelOf, sizedAs, sizingOf, tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
+import { gathered } from "./Units.ts"
 import { FONT_FILES, fontStack } from "./Fonts.ts"
 import type { Layer } from "./Stage.ts"
 
@@ -104,6 +106,11 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	wide: { gridColumn: "1 / -1" },
+	// a field over the sides, and beside it the button that splits it into one for each side
+	sides: { display: "flex", alignItems: "flex-end", gap: 4 },
+	grow: { flexGrow: 1, minWidth: 0 },
+	split: { backgroundColor: color.selected, color: color.fg },
+	sidesHead: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 },
 	actions: { display: "flex", flexWrap: "wrap", gap: 4 },
 	scrub: { cursor: "ew-resize", userSelect: "none", touchAction: "none", alignSelf: "flex-start" },
 	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
@@ -141,10 +148,40 @@ const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
 	(corner) => `border-${corner}-radius`,
 )
 
-/** The one value the properties share, or "" when they differ or none is set. */
-export const shared = (layer: Layer, props: ReadonlyArray<string>): string => {
-	const first = layer.styles[props[0] ?? ""] ?? ""
-	return props.every((prop) => (layer.styles[prop] ?? "") === first) ? first : ""
+/** Two links of a chain: a field's sides held together, or split. */
+const SidesIcon = <M>(h: Html.H<M>) =>
+	h.svg
+		.attrs({
+			width: "14",
+			height: "14",
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.8",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+		})
+		.children(h.path.attrs({ d: iconPaths.link }))
+
+/**
+ * What the properties hold, as one value: the one they share, or each side's as CSS's shorthand
+ * writes them ("8px 16px") over a box's sides or a gap; "" when one is not set, or they differ
+ * otherwise.
+ */
+export const shared = (layer: Layer, props: ReadonlyArray<string>): string =>
+	sharedOf(layer.styles, props)
+
+const sharedOf = (
+	styles: Readonly<Record<string, string>>,
+	props: ReadonlyArray<string>,
+): string => {
+	const values = props.map((prop) => styles[prop] ?? "")
+	if (props.length === 2 || props.length === 4) {
+		return gathered(values)
+	}
+	const first = values[0] ?? ""
+	return values.every((value) => value === first) ? first : ""
 }
 
 /** What each part of a text style is called beside its field. */
@@ -167,6 +204,8 @@ export interface InspectorTo<M> {
 	readonly restyled: (styles: ReadonlyArray<readonly [string, string]>) => M
 	/** a color's swatch was pressed: its picker opens, or closes when it was open */
 	readonly picking: (prop: string | null) => M
+	/** a field over a box's sides opens a field for each side, or goes back to one for them all */
+	readonly eachSide: (label: string) => M
 	/** the picker moved: a color to show while it is dragged (live), or to keep */
 	readonly tinted: (props: ReadonlyArray<string>, value: string, live: boolean) => M
 	/** the layer goes into this frame, at its end */
@@ -274,6 +313,8 @@ export const Inspector = <M>(
 		readonly texts: ReadonlyArray<Layer>
 		/** how many layers are picked, the selected one among them */
 		readonly picked: number
+		/** the fields over a box's sides (Padding, Corners) shown as a field for each side */
+		readonly eachSide?: ReadonlyArray<string>
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -423,11 +464,8 @@ export const Inspector = <M>(
 		)
 	}
 	// what the layer is drawn with where every one of `props` agrees, or nothing
-	const drawnAs = (props: ReadonlyArray<string>) => {
-		const first = options.computed?.[props[0] ?? ""] ?? ""
-		return props.every((prop) => (options.computed?.[prop] ?? "") === first) ? first : ""
-	}
-	const field = (label: string, props: ReadonlyArray<string>, wide = false) =>
+	const drawnAs = (props: ReadonlyArray<string>) => sharedOf(options.computed ?? {}, props)
+	const field = (label: string, props: ReadonlyArray<string>, wide = false, named?: string) =>
 		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			// a number's caption is dragged sideways to change it
 			scrubbed(shared(layer, props), 0, false) === undefined || locked
@@ -440,12 +478,55 @@ export const Inspector = <M>(
 				.key(`${layer.id}:${props[0] ?? label}:${shared(layer, props)}`)
 				.attrs({
 					value: shared(layer, props),
+					"aria-label": named,
 					placeholder: drawnAs(props) || undefined,
 					disabled: locked ? "" : undefined,
 					spellcheck: "false",
 				})
 				.on("change", ({ value }) => to.styled(props, value.trim())),
 		)
+	// a field over a box's sides: one value for them all ("8px", "8px 16px"), or, split, one for each
+	// each side's caption, and what it is called aloud
+	const sides = (
+		label: string,
+		props: ReadonlyArray<string>,
+		names: ReadonlyArray<readonly [string, string]>,
+	) => {
+		const split = options.eachSide?.includes(label) === true
+		const toggle = Button(h, {
+			size: "sm",
+			emphasis: "ghost",
+			...(split && { style: styles.split }),
+		})
+			.attrs({
+				"aria-label": `${label} for each side`,
+				"aria-pressed": split ? "true" : "false",
+				title: split ? "One value for every side" : "A value for each side",
+			})
+			.on("click", to.eachSide(label))
+			.children(SidesIcon(h))
+		return split
+			? h.div
+					.attrs(sx(styles.field, styles.wide))
+					.children(
+						h.div.attrs(sx(styles.sidesHead)).children(h.span.children(label), toggle),
+						h.div
+							.attrs(sx(styles.pair))
+							.children(
+								props.map((prop, index) =>
+									field(
+										names[index]?.[0] ?? prop,
+										[prop],
+										false,
+										`${label} ${names[index]?.[1] ?? prop}`,
+									),
+								),
+							),
+					)
+			: h.div
+					.attrs(sx(styles.sides, styles.wide))
+					.children(h.div.attrs(sx(styles.grow)).children(field(label, props, true)), toggle)
+	}
 	// a grid's columns or rows: a count of equal ones, or any tracks as CSS writes them
 	const tracks = (label: string, prop: string) =>
 		h.label.attrs(sx(styles.field, styles.wide)).children(
@@ -1156,7 +1237,12 @@ export const Inspector = <M>(
 						"space-between",
 						"stretch",
 					]),
-				field("Padding", PADDING, true),
+				sides("Padding", PADDING, [
+					["Top", "top"],
+					["Right", "right"],
+					["Bottom", "bottom"],
+					["Left", "left"],
+				]),
 			),
 		// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
 		layer.kind === "vector" &&
@@ -1190,7 +1276,12 @@ export const Inspector = <M>(
 			layer.kind === "image" &&
 				choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
 			layer.kind === "image" && field("Position", ["object-position"]),
-			field("Corners", RADIUS),
+			sides("Corners", RADIUS, [
+				["Top left", "top left"],
+				["Top right", "top right"],
+				["Bottom right", "bottom right"],
+				["Bottom left", "bottom left"],
+			]),
 			field("Opacity", ["opacity"]),
 		),
 		group(

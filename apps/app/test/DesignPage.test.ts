@@ -480,6 +480,31 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("reads two values typed for a box's padding as CSS does, and shows them so", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Padding"), "8 16")
+			yield* page.expect(HtmlLocator.label("Padding")).toHaveValue("8px 16px")
+			// split, a field for each side, each showing its own
+			yield* page.click(HtmlLocator.role("button", { name: "Padding for each side" }))
+			yield* page.expect(HtmlLocator.label("Padding top")).toHaveValue("8px")
+			yield* page.expect(HtmlLocator.label("Padding right")).toHaveValue("16px")
+			yield* page.change(HtmlLocator.label("Padding left"), "24")
+			yield* page.expect(HtmlLocator.label("Padding left")).toHaveValue("24px")
+			// joined again, one field writing all four
+			yield* page.click(HtmlLocator.role("button", { name: "Padding for each side" }))
+			yield* page.expect(HtmlLocator.label("Padding")).toHaveValue("8px 16px 8px 24px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(read(board).find((each) => each.id === "card")?.styles ?? {}, {
+			"padding-top": "8px",
+			"padding-right": "16px",
+			"padding-bottom": "8px",
+			"padding-left": "24px",
+		})
+	})
+
 	it("sets a text in italic and balances its lines", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
