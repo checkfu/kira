@@ -287,6 +287,20 @@ export const handlers = (
 			}),
 		BotTaskRuns: ({ id }, { headers }) =>
 			read("BotTaskRuns", headers, (actor) => board.tasks.history(id, actor)),
+		BotTemplates: (_, { headers }) =>
+			read("BotTemplates", headers, (actor) => {
+				const names = new Map(board.people.list().map((each) => [each.email, each.name]))
+				return board.hosted.templates(actor.for ?? actor.by).map((template) => ({
+					...template,
+					byName: names.get(template.by) ?? template.by,
+					tasks: board.tasks
+						.of(template.id, template.by)
+						.map(({ prompt, cron, timezone }) => ({ prompt, cron, timezone })),
+					watches: board.watches
+						.of(template.id, template.by)
+						.map(({ prompt, phrase }) => ({ prompt, phrase })),
+				}))
+			}),
 		BotWatches: ({ bot }, { headers }) =>
 			read("BotWatches", headers, (actor) => board.watches.of(bot, actor.for ?? actor.by)),
 		BotWatchAdd: ({ watch }, { headers }) =>

@@ -60,6 +60,7 @@ const NOT_MOVES = {
 	edit: "changes a bot",
 	own: "a check that a bot is the caller's",
 	of: "a read: a person's bots",
+	templates: "a read: the bots teammates offer to copy",
 	work: "a read: the bots the host is behind on",
 	made: "the bot was made on the host: nothing of a chat",
 	heard: "the host has the bot's latest: nothing of a chat",

@@ -1,4 +1,4 @@
-import { Api } from "@kira/board/Api"
+import { Api, BotTemplateWhole } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch } from "@kira/board/BotWatches"
 import { BotChat, HostedBot } from "@kira/board/HostedBots"
@@ -55,6 +55,69 @@ export class MakeHostedBot extends Command.Service<MakeHostedBot>()("kira/MakeHo
 						Effect.flatMap(newId("agent"), (id) =>
 							client.HostedBotMake({ bot: { id, name, emoji, instructions, model } }),
 						),
+					),
+		),
+	)
+}
+
+/** The bots teammates offer as templates, each with what a copy starts with. */
+export class BotTemplates extends UiRpc.QueryService<BotTemplates>()("kira/BotTemplates", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTemplates",
+	staleTime: "1 minute",
+}) {}
+
+/**
+ * Makes a bot of the caller's own from a teammate's template: its name, mark, instructions and
+ * model, then its tasks (in the caller's time zone) and its watches. Nothing else of the
+ * template comes with it.
+ */
+export class CopyBotTemplate extends Command.Service<CopyBotTemplate>()("kira/CopyBotTemplate", {
+	args: { template: BotTemplateWhole },
+	success: HostedBot,
+	error: Failure,
+	invalidates: () => [HostedBots, Bots, BotNames],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ template }) =>
+					UiRpc.wrap(
+						Effect.gen(function* () {
+							const bot = yield* client.HostedBotMake({
+								bot: {
+									id: yield* newId("agent"),
+									name: template.name,
+									emoji: template.emoji,
+									instructions: template.instructions,
+									model: template.model,
+								},
+							})
+							const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+							for (const task of template.tasks) {
+								yield* client.BotTaskAdd({
+									task: {
+										id: yield* newId("task"),
+										bot: bot.id,
+										prompt: task.prompt,
+										cron: task.cron,
+										timezone,
+									},
+								})
+							}
+							for (const watch of template.watches) {
+								yield* client.BotWatchAdd({
+									watch: {
+										id: yield* newId("watch"),
+										bot: bot.id,
+										prompt: watch.prompt,
+										phrase: watch.phrase,
+									},
+								})
+							}
+							return bot
+						}),
 					),
 		),
 	)
@@ -237,10 +300,17 @@ export const HostedBotsData = pipe(
 	and(held(AddBotTask)),
 	and(held(EditBotTask)),
 	and(held(RunBotTask)),
-	and(refreshed(BotWatches)),
-	and(held(AddBotWatch)),
-	and(held(PauseBotWatch)),
-	and(held(RemoveBotWatch)),
 	and(refreshed(BotTaskRuns)),
 	and(held(RemoveBotTask)),
+	// a pipe takes twenty steps: what a bot does when something is said, and templates, in their own
+	and(
+		pipe(
+			refreshed(BotWatches),
+			and(held(AddBotWatch)),
+			and(held(PauseBotWatch)),
+			and(held(RemoveBotWatch)),
+			and(refreshed(BotTemplates)),
+			and(held(CopyBotTemplate)),
+		),
+	),
 )
