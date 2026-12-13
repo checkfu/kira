@@ -58,16 +58,10 @@ import { InboxSubject } from "./InboxSubject.ts"
 import { ProjectUpdates } from "./ProjectUpdates.ts"
 import { ProjectDocs } from "./ProjectDocs.ts"
 import { StarredLinks } from "./Stars.ts"
-import {
-	AppRoute,
-	automationsHref,
-	chatHref,
-	codeHref,
-	designsHref,
-	docsHref,
-	inboxHref,
-	numberOfKey,
-} from "./routes.ts"
+import { AppRoute, inboxHref, numberOfKey } from "./routes.ts"
+import { RailMore } from "./RailMore.ts"
+import { ON_THE_BAR, SECTIONS } from "./Sections.ts"
+import type { Section } from "./Sections.ts"
 import type { InboxList } from "./routes.ts"
 
 /** The shell is narrow, below AppShell's NARROW (640px): a drawer and a bottom bar, as its own regions are. */
@@ -112,6 +106,8 @@ const styles = stylex.create({
 		flexShrink: 0,
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
+	// on a phone's bottom bar, a section More lists instead
+	offTheBar: { display: { default: "grid", [NARROW_SHELL]: "none" } },
 	// what follows sits at the rail's foot: Search, Settings and the account
 	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	// the shell's main region is the page's card already: this only fills it
@@ -135,9 +131,6 @@ const homeIcon = <M>(h: Html.H<M>) =>
 		.children(
 			h.path.attr("d", "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"),
 		)
-
-/** The app's sections: each has a button in the rail and its own sidebar. */
-type Section = "home" | "inbox" | "docs" | "designs" | "chat" | "code" | "automations" | "bots"
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
@@ -194,24 +187,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	HostedBot: "bots",
 	BotChat: "bots",
 }
-
-/** The sections in the rail's order: the name, where its button goes, and its icon. */
-const SECTIONS: ReadonlyArray<{
-	readonly id: Section
-	readonly label: string
-	readonly href: string
-	/** "home" is drawn here; the rest are the frame's icons */
-	readonly icon: "home" | Parameters<typeof FrameIcon>[1]
-}> = [
-	{ id: "home", label: "Home", href: AppRoute.print(AppRoute.Issues()), icon: "home" },
-	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
-	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
-	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
-	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
-	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
-	{ id: "automations", label: "Automations", href: automationsHref(), icon: "flow" },
-	{ id: "bots", label: "Bots", href: AppRoute.print(AppRoute.BotsYours()), icon: "bot" },
-]
 
 const issuePage = <M>(h: Parameters<typeof IssuePage>[0] & Html.H<M>, key: string) =>
 	IssuePage(h, { key: `issue:${key}`, props: { number: numberOfKey(key) ?? null } })
@@ -615,7 +590,11 @@ export const app = createApp({
 												"aria-label": to.label,
 												title: to.label,
 												"aria-current": to.id === section ? "page" : undefined,
-												...sx(styles.railButton, to.id === section && styles.railCurrent),
+												...sx(
+													styles.railButton,
+													to.id === section && styles.railCurrent,
+													!ON_THE_BAR.has(to.id) && styles.offTheBar,
+												),
 											})
 											.children(
 												to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
@@ -625,6 +604,8 @@ export const app = createApp({
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 									Search(h, { key: "search" }),
+									// a phone's bar: the sections it has no room for, Settings and the account
+									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),
 									UndoKey(h, { key: "undo-key" }),
 									Settings(h, {
