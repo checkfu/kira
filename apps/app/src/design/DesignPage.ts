@@ -38,6 +38,7 @@ import {
 	failureText,
 } from "../Kira.ts"
 import { AgentEdits } from "./AgentEdits.ts"
+import { Drag, dragging, GestureSchema, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { panel, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
@@ -161,11 +162,6 @@ const styles = stylex.create({
 
 const Kind = Schema.Literals(["frame", "text", "box", "ellipse"])
 
-/** What a person drags a layer to, for now: see `Gesture`. */
-const GestureSchema = Schema.Struct({
-	layer: Schema.String,
-	styles: Schema.Record(Schema.String, Schema.String),
-})
 /**
  * Where a page points on a canvas: a place on one of its pages (none while the pointer is off
  * the stage), the layer selected there, and what it is dragging that layer to, if anything.
@@ -637,18 +633,12 @@ const DesignPageMade = Html.component({
 		points: Schema.Array(TabPoint),
 		/** where this page last said it points on the canvas, to say it again with a gesture */
 		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
-		/** what this page last told the others it is dragging a layer to; null when nothing */
-		gesture: Schema.NullOr(GestureSchema),
+		/** what this page is dragging on the canvas, and what the others are told of it */
+		drag: Drag,
 		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
 		marquee: Schema.NullOr(Box),
 		/** where the layer being carried snapped, in the stage's pixels */
 		guides: Schema.Array(GuideLine),
-		/** the layers carried along with the one dragged, as they are drawn until let go */
-		carried: Schema.Array(GestureSchema),
-		/** the selected layer being turned by its handle: its turn when pressed, and how far above its middle */
-		turning: Schema.NullOr(
-			Schema.Struct({ from: Schema.Finite, reach: Schema.Finite, stood: Schema.Finite }),
-		),
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		/** the drawing whose points are being moved, in its own units; null when none is */
@@ -734,13 +724,11 @@ const DesignPageMade = Html.component({
 		drop: null,
 		points: [],
 		aim: null,
-		gesture: null,
+		drag: Drag.None(),
 		pen: null,
 		marquee: null,
 		pathPoints: null,
 		guides: [],
-		carried: [],
-		turning: null,
 		measures: [],
 		camera: FIRST_VIEW,
 		error: null,
@@ -778,7 +766,7 @@ const DesignPageMade = Html.component({
 			}).pipe(Command.as(DesignPageMessage.Pointed()))
 		}
 		/** Tells the others a gesture ended, when one was told: the layer goes back to what it holds. */
-		const untold = () => ($.model.gesture === null ? [] : [tell(null, $.model.aim)])
+		const untold = () => (saidOf($.model.drag) === null ? [] : [tell(null, $.model.aim)])
 		/** a frame, a text or a rectangle: into the selected frame, or beside the selected layer */
 		const addLayer = (kind: typeof Kind.Type) => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
@@ -1329,7 +1317,7 @@ const DesignPageMade = Html.component({
 								x: Math.round(at.x / camera.zoom + camera.x),
 								y: Math.round(at.y / camera.zoom + camera.y),
 							}
-				return $.evolve({ aim }).run(tell($.model.gesture, aim))
+				return $.evolve({ aim }).run(tell(saidOf($.model.drag), aim))
 			},
 			Pointed: () => $.model,
 			PointedBy: ({ from, tab, at }) => {
@@ -1347,7 +1335,7 @@ const DesignPageMade = Html.component({
 				if (selected === undefined || lie === null || selected.locked) {
 					return $.model
 				}
-				const began = phase === "start" || $.model.turning === null ? null : $.model.turning
+				const began = turnBegan($.model.drag, phase === "start")
 				// the handle stands off the layer's own top, itself turned as the layer was when pressed
 				const turning = began ?? {
 					from: turnOf(selected.styles.rotate),
@@ -1358,7 +1346,9 @@ const DesignPageMade = Html.component({
 				const degrees = turned(turning.from, turning.reach, by.dx, by.dy, shift)
 				if (phase !== "end") {
 					const gesture = { layer: selected.id, styles: { rotate: `${degrees}deg` } }
-					return $.evolve({ turning, gesture }).run(tell(gesture, $.model.aim))
+					return $.evolve({
+						drag: dragging($.model.drag, Drag.Turning({ ...turning, said: gesture })),
+					}).run(tell(gesture, $.model.aim))
 				}
 				const value = degrees === 0 ? null : `${degrees}deg`
 				const moved = Math.abs(dx) >= 1 || Math.abs(dy) >= 1
@@ -1367,7 +1357,7 @@ const DesignPageMade = Html.component({
 						? $.evolve({})
 						: edit([{ _tag: "SetStyle", layer: selected.id, prop: "rotate", value }])
 				)
-					.evolve({ turning: null, gesture: null })
+					.evolve({ drag: released })
 					.run(...untold())
 			},
 			DraggedHandle: ({ edge, phase, dx: across, dy: down }) => {
@@ -1398,7 +1388,10 @@ const DesignPageMade = Html.component({
 							...(height === null ? {} : { height: `${height}px` }),
 						},
 					}
-					return $.evolve({ sizing, gesture }).run(tell(gesture, $.model.aim))
+					return $.evolve({
+						sizing,
+						drag: dragging($.model.drag, Drag.Sizing({ said: gesture })),
+					}).run(tell(gesture, $.model.aim))
 				}
 				const sized = [
 					...(width === null || `${width}px` === was.width ? [] : [["width", width] as const]),
@@ -1417,11 +1410,11 @@ const DesignPageMade = Html.component({
 								})),
 							).evolve({ sizing })
 				)
-					.evolve({ gesture: null })
+					.evolve({ drag: released })
 					.run(...untold())
 			},
 			TogglePicker: ({ prop }) =>
-				$.evolve({ picking: prop, tint: null, gesture: null }).run(...untold()),
+				$.evolve({ picking: prop, tint: null, drag: released }).run(...untold()),
 			Tinted: ({ props, value, live }) => {
 				if (selected === undefined) {
 					return $.model
@@ -1433,7 +1426,10 @@ const DesignPageMade = Html.component({
 						layer: selected.id,
 						styles: Object.fromEntries(props.map((prop) => [prop, value])),
 					}
-					return $.evolve({ tint, gesture }).run(tell(gesture, $.model.aim))
+					return $.evolve({
+						tint,
+						drag: dragging($.model.drag, Drag.Tinting({ said: gesture })),
+					}).run(tell(gesture, $.model.aim))
 				}
 				return (
 					value === was
@@ -1447,7 +1443,7 @@ const DesignPageMade = Html.component({
 								})),
 							).evolve({ tint })
 				)
-					.evolve({ gesture: null })
+					.evolve({ drag: released })
 					.run(...untold())
 			},
 			// a text drawn straight in an instance's component is typed as the instance's own words
@@ -1956,7 +1952,9 @@ const DesignPageMade = Html.component({
 				}))
 				if (phase !== "end") {
 					const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
-					return $.evolve({ gesture, carried }).run(tell(gesture, $.model.aim))
+					return $.evolve({
+						drag: dragging($.model.drag, Drag.Moving({ said: gesture, along: carried })),
+					}).run(tell(gesture, $.model.aim))
 				}
 				const was = layers.find((each) => each.id === layer)?.styles ?? {}
 				const placed = [
@@ -1973,7 +1971,7 @@ const DesignPageMade = Html.component({
 					...along,
 				]
 				return (changes.length === 0 ? $.evolve({}) : edit(changes))
-					.evolve({ gesture: null, carried: [] })
+					.evolve({ drag: released })
 					.run(...untold())
 			},
 			ToggledComponent: () =>
@@ -2088,13 +2086,7 @@ const DesignPageMade = Html.component({
 			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
 		)
 		const layers = (canvas?.layers ?? [])
-			.map(
-				gesturedBy([
-					...theirs,
-					...(model.gesture === null ? [] : [model.gesture]),
-					...model.carried,
-				]),
-			)
+			.map(gesturedBy([...theirs, ...shownBy(model.drag)]))
 			.map(sizedBy(sizing))
 			.map((layer) =>
 				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
